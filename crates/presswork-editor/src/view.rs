@@ -53,6 +53,16 @@ const TOOLTIP_WIDTH: f32 = 420.0;
 const TOOLTIP_PADDING: f32 = 8.0;
 const TOOLTIP_GAP: f32 = 4.0;
 const TOOLTIP_TEXT_SIZE: f32 = 13.0;
+const REMOTE_TINT: f32 = 0.22;
+const LABEL_PADDING: f32 = 3.0;
+const LABEL_TEXT_SIZE: f32 = 11.0;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RemoteCursor {
+    pub name: String,
+    pub color: Color,
+    pub selections: Vec<(Position, Position)>,
+}
 
 pub struct EditorView<'a, Message> {
     editor: &'a Editor,
@@ -66,6 +76,9 @@ pub struct EditorView<'a, Message> {
     on_complete: Option<Box<dyn Fn(CompletionEvent) -> Message + 'a>>,
     completions: Option<&'a CompletionList>,
     on_definition: Option<Box<dyn Fn(Position) -> Message + 'a>>,
+    remote_cursors: &'a [RemoteCursor],
+    on_view: Option<Box<dyn Fn(usize) -> Message + 'a>>,
+    scroll_to: Option<(u64, usize)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,6 +120,9 @@ pub fn view<'a, Message>(
         on_complete: None,
         completions: None,
         on_definition: None,
+        remote_cursors: &[],
+        on_view: None,
+        scroll_to: None,
     }
 }
 
@@ -157,6 +173,127 @@ impl<'a, Message> EditorView<'a, Message> {
     pub fn on_definition(mut self, on_definition: impl Fn(Position) -> Message + 'a) -> Self {
         self.on_definition = Some(Box::new(on_definition));
         self
+    }
+
+    #[must_use]
+    pub fn remote_cursors(mut self, remote_cursors: &'a [RemoteCursor]) -> Self {
+        self.remote_cursors = remote_cursors;
+        self
+    }
+
+    #[must_use]
+    pub fn on_view(mut self, on_view: impl Fn(usize) -> Message + 'a) -> Self {
+        self.on_view = Some(Box::new(on_view));
+        self
+    }
+
+    #[must_use]
+    pub fn scroll_to(mut self, request: Option<(u64, usize)>) -> Self {
+        self.scroll_to = request;
+        self
+    }
+
+    fn remote_selections(&self) -> impl Iterator<Item = (&RemoteCursor, Position, Position)> {
+        let len = self.editor.document().buffer().len();
+        let clamp = move |position: Position| Position::new(position.offset().min(len));
+        self.remote_cursors.iter().flat_map(move |cursor| {
+            cursor
+                .selections
+                .iter()
+                .map(move |(anchor, head)| (cursor, clamp(*anchor), clamp(*head)))
+        })
+    }
+
+    fn draw_remote_tints(
+        &self,
+        state: &State,
+        renderer: &mut Renderer,
+        offset: Vector,
+        visible: &std::ops::Range<f32>,
+    ) {
+        for (cursor, anchor, head) in self.remote_selections() {
+            if anchor == head {
+                continue;
+            }
+            for row in state.layout.selection(anchor.min(head)..anchor.max(head)) {
+                if row.y + row.height < visible.start || row.y > visible.end {
+                    continue;
+                }
+                renderer.fill_quad(
+                    Quad {
+                        bounds: row + offset,
+                        ..Quad::default()
+                    },
+                    Color {
+                        a: REMOTE_TINT,
+                        ..cursor.color
+                    },
+                );
+            }
+        }
+    }
+
+    fn draw_remote_carets(
+        &self,
+        state: &State,
+        renderer: &mut Renderer,
+        bounds: Rectangle,
+        visible: &std::ops::Range<f32>,
+    ) {
+        let origin = state.origin(bounds);
+        let mut labelled = Vec::new();
+        for (cursor, _, head) in self.remote_selections() {
+            let caret = state.layout.caret(head);
+            if caret.y + caret.height < visible.start || caret.y > visible.end {
+                continue;
+            }
+            let x = origin.x + caret.x - CARET_WIDTH / 2.0;
+            renderer.fill_quad(
+                Quad {
+                    bounds: Rectangle::new(
+                        Point::new(x, origin.y + caret.y),
+                        Size::new(CARET_WIDTH, caret.height),
+                    ),
+                    ..Quad::default()
+                },
+                cursor.color,
+            );
+            if labelled.contains(&std::ptr::from_ref(cursor)) {
+                continue;
+            }
+            labelled.push(std::ptr::from_ref(cursor));
+            let paragraph = Paragraph::with_text(small_label(cursor.name.as_str()));
+            let size = Size::new(
+                paragraph.min_width() + 2.0 * LABEL_PADDING,
+                paragraph.min_height() + 2.0 * LABEL_PADDING,
+            );
+            let above = caret.y - size.height;
+            let y = if above < visible.start {
+                caret.y + caret.height
+            } else {
+                above
+            };
+            let label = Rectangle::new(Point::new(x, origin.y + y), size);
+            renderer.with_layer(bounds, |renderer| {
+                renderer.fill_quad(
+                    Quad {
+                        bounds: label,
+                        border: Border {
+                            radius: 3.0.into(),
+                            ..Border::default()
+                        },
+                        ..Quad::default()
+                    },
+                    cursor.color,
+                );
+                renderer.fill_text(
+                    small_label(cursor.name.clone()),
+                    Point::new(label.x + LABEL_PADDING, label.y + LABEL_PADDING),
+                    self.colors.page,
+                    bounds,
+                );
+            });
+        }
     }
 
     fn shown_marks(
@@ -1007,11 +1144,13 @@ struct State {
     last_click: Option<mouse::Click>,
     dragging: bool,
     modifiers: keyboard::Modifiers,
-    revealed: Option<(u64, u64, Position)>,
+    revealed: Option<(u64, u64)>,
     hover: Option<Hover>,
     regions: Vec<fold::Region>,
     regions_of: Option<(u64, u64)>,
     gutter_hover: bool,
+    reported_top: Option<usize>,
+    scrolled: Option<u64>,
 }
 
 impl State {
@@ -1041,9 +1180,23 @@ impl State {
         }
     }
 
+    fn top_line(&self) -> usize {
+        let start = self.scroll - PADDING_TOP;
+        self.layout
+            .visible(start..start + self.viewport.height)
+            .next()
+            .map_or(0, |(index, _)| index)
+    }
+
+    fn scroll_to_line(&mut self, line: usize) {
+        if let Some(top) = self.layout.lines().get(line).map(|line| line.top) {
+            self.scroll = (top + PADDING_TOP).clamp(0.0, self.max_scroll());
+        }
+    }
+
     fn reveal(&mut self, editor: &Editor) {
         let head = editor.document().selection().primary().head;
-        let key = (editor.id(), editor.revision(), head);
+        let key = (editor.id(), editor.local_revision());
         if self.revealed != Some(key) {
             self.revealed = Some(key);
             let caret = self.layout.caret(head);
@@ -1089,6 +1242,20 @@ fn small_text<Content>(
         align_y: Vertical::Top,
         shaping: text::Shaping::Advanced,
         wrapping,
+    }
+}
+
+fn small_label<Content>(content: Content) -> Text<Content> {
+    Text {
+        content,
+        bounds: Size::new(f32::INFINITY, f32::INFINITY),
+        size: Pixels(LABEL_TEXT_SIZE),
+        line_height: text::LineHeight::Relative(1.2),
+        font: font::UI,
+        align_x: text::Alignment::Left,
+        align_y: Vertical::Top,
+        shaping: text::Shaping::Advanced,
+        wrapping: text::Wrapping::None,
     }
 }
 
@@ -1198,6 +1365,12 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
             state.regions_of = version;
         }
         state.reveal(self.editor);
+        if let Some((request, line)) = self.scroll_to
+            && state.scrolled != Some(request)
+        {
+            state.scrolled = Some(request);
+            state.scroll_to_line(line);
+        }
         layout::Node::new(size)
     }
 
@@ -1242,6 +1415,7 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
             }
             self.draw_matches(state, renderer, offset, &visible);
             self.draw_suggestion_tints(state, renderer, offset, &visible);
+            self.draw_remote_tints(state, renderer, offset, &visible);
             for range in selection.ranges().iter().filter(|range| !range.is_empty()) {
                 for row in state.layout.selection(range.start()..range.end()) {
                     if row.y + row.height < visible.start || row.y > visible.end {
@@ -1284,6 +1458,7 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
             renderer.with_layer(bounds, |renderer| {
                 self.draw_suggestion_lines(state, renderer, origin, &visible);
             });
+            self.draw_remote_carets(state, renderer, bounds, &visible);
             if state.focus.is_some_and(|focus| focus.caret_visible()) {
                 for range in selection.ranges() {
                     let caret = state.layout.caret(range.head);
@@ -1407,6 +1582,13 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                 );
             }
             _ => {}
+        }
+        if let Some(on_view) = &self.on_view {
+            let top = state.top_line();
+            if state.reported_top != Some(top) {
+                state.reported_top = Some(top);
+                shell.publish(on_view(top));
+            }
         }
     }
 
@@ -2570,6 +2752,182 @@ mod tests {
         });
 
         assert_eq!(actions, [Action::Insert("ü".to_owned())]);
+    }
+
+    const PERSON: iced::Color = presswork_ui::color::rgb(0x00, 0x7A, 0xFF);
+
+    fn bob(selections: &[(usize, usize)]) -> RemoteCursor {
+        RemoteCursor {
+            name: "Bob".to_owned(),
+            color: PERSON,
+            selections: selections
+                .iter()
+                .map(|(anchor, head)| (Position::new(*anchor), Position::new(*head)))
+                .collect(),
+        }
+    }
+
+    fn pixels_near(view: EditorView<'_, Action>, color: iced::Color) -> usize {
+        let wanted = color.into_rgba8();
+        let (_, pixels) = snapshot_pixels(view);
+        pixels
+            .iter()
+            .filter(|pixel| {
+                pixel
+                    .iter()
+                    .zip(wanted)
+                    .all(|(channel, want)| channel.abs_diff(want) <= 2)
+            })
+            .count()
+    }
+
+    #[test]
+    fn a_remote_cursor_shows_in_the_color_of_its_person() {
+        load_fonts();
+        let editor = Editor::new("The press stopped.\nAt noon.");
+        let cursors = [bob(&[(23, 23)])];
+
+        let without = pixels_with_color(view(&editor, &LIGHT, |action| action), PERSON);
+        let with = pixels_with_color(
+            view(&editor, &LIGHT, |action| action).remote_cursors(&cursors),
+            PERSON,
+        );
+
+        assert_eq!(without, 0);
+        assert!(with > 0);
+    }
+
+    #[test]
+    fn a_remote_selection_has_a_tint_of_its_person() {
+        load_fonts();
+        let editor = Editor::new("The press stopped.\nAt noon.");
+        let tint = presswork_ui::color::mix(LIGHT.page, PERSON, REMOTE_TINT);
+        let caret = [bob(&[(19, 19)])];
+        let selection = [bob(&[(19, 26)])];
+
+        let without = pixels_near(
+            view(&editor, &LIGHT, |action| action).remote_cursors(&caret),
+            tint,
+        );
+        let with = pixels_near(
+            view(&editor, &LIGHT, |action| action).remote_cursors(&selection),
+            tint,
+        );
+
+        assert!(
+            with > without + 100,
+            "{with} tinted pixels, {without} without"
+        );
+    }
+
+    #[test]
+    fn a_remote_cursor_after_the_text_does_no_harm() {
+        load_fonts();
+        let editor = Editor::new("Proof");
+        let cursors = [bob(&[(2, 400)])];
+
+        let mut ui = simulator(view(&editor, &LIGHT, |action| action).remote_cursors(&cursors));
+
+        assert!(ui.snapshot(&presswork_ui::theme::light()).is_ok());
+    }
+
+    #[derive(Debug, Clone, PartialEq)]
+    enum Seen {
+        Act(Action),
+        Top(usize),
+    }
+
+    fn tops(
+        editor: &Editor,
+        scroll_to: Option<(u64, usize)>,
+        interact: impl FnOnce(&mut Simulator<'_, Seen>),
+    ) -> Vec<usize> {
+        load_fonts();
+        let mut ui = simulator(
+            view(editor, &LIGHT, Seen::Act)
+                .on_view(Seen::Top)
+                .scroll_to(scroll_to),
+        );
+        interact(&mut ui);
+        ui.into_messages()
+            .filter_map(|seen| match seen {
+                Seen::Top(line) => Some(line),
+                Seen::Act(_) => None,
+            })
+            .collect()
+    }
+
+    fn redraw(ui: &mut Simulator<'_, Seen>) {
+        ui.simulate([Event::Window(
+            window::Event::RedrawRequested(Instant::now()),
+        )]);
+    }
+
+    #[test]
+    fn a_scroll_reports_the_new_top_line_one_time() {
+        let editor = Editor::new(&"line\n".repeat(200));
+
+        let tops = tops(&editor, None, |ui| {
+            redraw(ui);
+            ui.point_at(first_line(10.0));
+            ui.simulate([Event::Mouse(mouse::Event::WheelScrolled {
+                delta: mouse::ScrollDelta::Lines { x: 0.0, y: -3.0 },
+            })]);
+            redraw(ui);
+        });
+
+        assert_eq!(tops, [0, 8]);
+    }
+
+    #[test]
+    fn a_scroll_request_puts_its_line_at_the_top() {
+        let editor = Editor::new(&"line\n".repeat(200));
+
+        let tops = tops(&editor, Some((1, 50)), redraw);
+
+        assert_eq!(tops, [50]);
+    }
+
+    #[test]
+    fn a_remote_change_does_not_bring_the_caret_into_view() {
+        load_fonts();
+        let mut editor = Editor::new(&"line\n".repeat(200));
+        let mut state = State {
+            viewport: Size::new(400.0, 300.0),
+            ..State::default()
+        };
+        let layout = |state: &mut State, editor: &Editor| {
+            state
+                .layout
+                .update(editor, &mut state.highlighter, &LIGHT, 300.0);
+            state.reveal(editor);
+        };
+        layout(&mut state, &editor);
+        state.scroll_by(1000.0);
+
+        let end = editor.document().buffer().len();
+        editor
+            .apply_remote(
+                &presswork_text::ChangeSet::new(
+                    end,
+                    [presswork_text::Edit::insert(Position::new(end), "more")],
+                )
+                .unwrap(),
+                None,
+            )
+            .unwrap();
+        layout(&mut state, &editor);
+
+        assert!(
+            (state.scroll - 1000.0).abs() < f32::EPSILON,
+            "{}",
+            state.scroll
+        );
+        editor
+            .perform(Action::Insert("x".to_owned()), Instant::now())
+            .unwrap();
+        layout(&mut state, &editor);
+        assert!(state.scroll < 1000.0);
     }
 
     #[test]

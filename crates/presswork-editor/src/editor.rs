@@ -18,6 +18,7 @@ pub struct Editor {
     id: u64,
     document: Document,
     revision: u64,
+    local_revision: u64,
     goal: Option<f32>,
     word_search: bool,
     folds: Vec<Range<Position>>,
@@ -32,6 +33,7 @@ impl Editor {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             document: Document::new(text),
             revision: 0,
+            local_revision: 0,
             goal: None,
             word_search: false,
             folds: Vec::new(),
@@ -70,6 +72,11 @@ impl Editor {
     #[must_use]
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    #[must_use]
+    pub fn local_revision(&self) -> u64 {
+        self.local_revision
     }
 
     #[must_use]
@@ -125,6 +132,7 @@ impl Editor {
         action: Action,
         now: Instant,
     ) -> Result<Option<ChangeSet>, TextError> {
+        self.local_revision += 1;
         self.goal = None;
         let word_search = std::mem::take(&mut self.word_search);
         let buffer = self.document.buffer();
