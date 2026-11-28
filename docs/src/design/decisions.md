@@ -1776,3 +1776,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A file outside a project, or a path that is not there, gives a note. Presswork then starts with the scratchpad.
 - **Reason:** This is the first part of the integration with the operating system (D214). The file associations of the installers, "Open with", and the jump lists need it.
 - **Other options:** Open a `.typ` file outside a project as a project of one file. A second window for each path. Send the path to a Presswork that already runs.
+
+## D219. One Presswork for each user
+
+- **Status:** Accepted, 2026-11-28. **Origin:** Default, from a requirement of the project owner.
+- **Decision:**
+  - The first Presswork of a user listens for other starts. On Windows, it uses a named pipe with the application ID and the user name. Without a user name, each start opens its own window. On Linux and macOS, it uses the socket `instance.sock` in the runtime folder of the user, or in the local data folder.
+  - A second start sends one line: `open PATH` with the full path, or `show` without a path. Then it stops before it opens a window or a log file. If it cannot send, it starts as usual.
+  - The first Presswork brings its main window to the front. It opens a folder or a project file after the question about the changes that are not saved (D218). A path outside a project, or a path that is not there, gives only a note.
+  - Only the first listener can use the pipe or the socket. A socket file without a listener, for example after a crash, is replaced.
+  - The code uses the `net`, `io-util`, and `rt` features of tokio, which is already in the dependency tree. No new crate is necessary.
+- **Reason:** The file associations, "Open with", and the jump lists start Presswork again for each file. Without this, each file opens a new window, and two windows can change the same project.
+- **Other options:** A crate for single instances, such as `single-instance` or `interprocess`. A local TCP port. A window for each project.

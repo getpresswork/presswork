@@ -334,6 +334,11 @@ presswork books/novel/chapters/one.typ
 - Presswork uses the first argument that does not start with `-`. A relative path starts at the current folder.
 - The file associations of the installers come later. They use this argument.
 
+Only one Presswork runs for each user (D219):
+
+- When Presswork already runs, a second start does not open a second window. It gives its path to the Presswork that runs and stops. Without a path, it only brings the window to the front.
+- The Presswork that runs brings its window to the front and opens the path. If there are changes that are not saved, it asks about them first. A path outside a project only gives a note.
+
 ## Accessibility
 
 - You can use all functions with the keyboard.
