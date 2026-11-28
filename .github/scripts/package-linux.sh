@@ -32,6 +32,7 @@ stage() {
   local root="$1"
   install -D -m 755 "${binary}" "${root}/usr/bin/presswork"
   install -D -m 644 "packaging/linux/${id}.desktop" "${root}/usr/share/applications/${id}.desktop"
+  install -D -m 644 "packaging/linux/${id}.xml" "${root}/usr/share/mime/packages/${id}.xml"
   for size in 16 24 32 48 64 128 256 512; do
     install -D -m 644 "${icons}/presswork-${size}.png" \
       "${root}/usr/share/icons/hicolor/${size}x${size}/apps/${id}.png"
@@ -88,6 +89,7 @@ cp -a ${rpm_root}/. %{buildroot}/
 %files
 /usr/bin/presswork
 /usr/share/applications/${id}.desktop
+/usr/share/mime/packages/${id}.xml
 /usr/share/icons/hicolor/*/apps/${id}.*
 /usr/share/doc/presswork
 EOF

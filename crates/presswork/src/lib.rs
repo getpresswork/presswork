@@ -146,4 +146,36 @@ mod tests {
         );
         assert!(plist.contains(&format!("<string>{APPLICATION_ID}</string>")));
     }
+
+    #[test]
+    fn the_packages_offer_presswork_for_typst_files_and_folders() {
+        let packaging = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging");
+        let entry = fs::read_to_string(
+            packaging
+                .join("linux")
+                .join(format!("{APPLICATION_ID}.desktop")),
+        )
+        .unwrap();
+        let types = fs::read_to_string(
+            packaging
+                .join("linux")
+                .join(format!("{APPLICATION_ID}.xml")),
+        )
+        .unwrap();
+        let installer = fs::read_to_string(packaging.join("windows/presswork.wxs")).unwrap();
+
+        assert!(entry.lines().any(|line| line == "Exec=presswork %f"));
+        assert!(
+            entry
+                .lines()
+                .any(|line| line == "MimeType=text/vnd.typst;application/x-presswork-project;")
+        );
+        assert!(types.contains(r#"<mime-type type="text/vnd.typst">"#));
+        assert!(types.contains(r#"<glob pattern="*.typ"/>"#));
+        assert!(types.contains(r#"<mime-type type="application/x-presswork-project">"#));
+        assert!(types.contains(r#"<glob pattern="presswork.toml" weight="60"/>"#));
+        assert!(installer.contains(r#"Key=".typ\OpenWithProgIds""#));
+        assert!(installer.contains(r#"Key="Directory\shell\Presswork\command""#));
+        assert!(installer.contains(r#"Value="&quot;[#presswork.exe]&quot; &quot;%1&quot;""#));
+    }
 }

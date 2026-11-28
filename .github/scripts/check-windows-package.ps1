@@ -12,6 +12,9 @@ $folder = Join-Path $env:ProgramFiles 'Presswork'
 $program = Join-Path $folder 'presswork.exe'
 $shortcut = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Presswork.lnk'
 $failures = 0
+$classes = 'HKLM:\Software\Classes'
+$typst = "$classes\.typ\OpenWithProgIds"
+$folder_command = "$classes\Directory\shell\Presswork\command"
 
 function Invoke-Installer([string] $Action) {
     $process = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @(
@@ -37,10 +40,23 @@ $entry = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Unins
 if ($entry.DisplayVersion -ne $Version) {
     Fail "the installed version is '$($entry.DisplayVersion)', not '$Version'"
 }
+if ($null -eq (Get-ItemProperty $typst -Name 'Presswork.Typst' -ErrorAction SilentlyContinue)) {
+    Fail 'the installer does not offer Presswork for Typst files'
+}
+$command = (Get-ItemProperty $folder_command -ErrorAction SilentlyContinue).'(default)'
+if ($command -ne "`"$program`" `"%V`"") {
+    Fail "the folder command is '$command', not the Presswork program"
+}
 
 Invoke-Installer '/x'
 foreach ($file in $program, $shortcut) {
     if (Test-Path $file) { Fail "the removal does not remove $file" }
+}
+if ($null -ne (Get-ItemProperty $typst -Name 'Presswork.Typst' -ErrorAction SilentlyContinue)) {
+    Fail 'the removal does not remove Presswork from the Typst files'
+}
+if ((Get-ItemProperty $folder_command -ErrorAction SilentlyContinue).'(default)') {
+    Fail 'the removal does not remove the folder command'
 }
 
 if ($failures -ne 0) { throw "$failures Windows package checks failed." }

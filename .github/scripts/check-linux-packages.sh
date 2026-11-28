@@ -41,6 +41,7 @@ expect_files() {
 files=(
   /usr/bin/presswork
   "/usr/share/applications/${id}.desktop"
+  "/usr/share/mime/packages/${id}.xml"
   "/usr/share/icons/hicolor/16x16/apps/${id}.png"
   "/usr/share/icons/hicolor/256x256/apps/${id}.png"
   "/usr/share/icons/hicolor/scalable/apps/${id}.svg"
@@ -56,6 +57,12 @@ expect_files DEB "${list}" "${files[@]}"
 sudo apt-get install --yes --no-install-recommends "./${name}.deb"
 if [[ ! -x /usr/bin/presswork ]]; then
   fail "the DEB package does not install /usr/bin/presswork"
+fi
+if ! grep -q ':text/vnd.typst:\*\.typ' /usr/share/mime/globs2; then
+  fail "after the DEB package, the system does not know Typst files"
+fi
+if ! grep -q ':application/x-presswork-project:presswork\.toml' /usr/share/mime/globs2; then
+  fail "after the DEB package, the system does not know Presswork projects"
 fi
 sudo apt-get remove --yes presswork
 if [[ -e /usr/bin/presswork ]]; then

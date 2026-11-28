@@ -47,6 +47,21 @@
             Value="1"
             KeyPath="yes" />
       </Component>
+      <Component Id="TypstFiles" Directory="INSTALLFOLDER">
+        <RegistryValue Root="HKCR" Key="Presswork.Typst" Type="string" Value="Typst document" KeyPath="yes" />
+        <RegistryValue Root="HKCR" Key="Presswork.Typst\DefaultIcon" Type="string" Value="&quot;[#presswork.exe]&quot;,0" />
+        <RegistryValue Root="HKCR" Key="Presswork.Typst\shell\open\command" Type="string" Value="&quot;[#presswork.exe]&quot; &quot;%1&quot;" />
+        <RegistryValue Root="HKCR" Key=".typ\OpenWithProgIds" Name="Presswork.Typst" Type="string" Value="Presswork" />
+        <RegistryValue Root="HKCR" Key="Applications\presswork.exe\SupportedTypes" Name=".typ" Type="string" Value="Presswork" />
+      </Component>
+      <Component Id="Folders" Directory="INSTALLFOLDER">
+        <RegistryValue Root="HKCR" Key="Directory\shell\Presswork" Type="string" Value="Open with Presswork" KeyPath="yes" />
+        <RegistryValue Root="HKCR" Key="Directory\shell\Presswork" Name="Icon" Type="string" Value="&quot;[#presswork.exe]&quot;" />
+        <RegistryValue Root="HKCR" Key="Directory\shell\Presswork\command" Type="string" Value="&quot;[#presswork.exe]&quot; &quot;%V&quot;" />
+        <RegistryValue Root="HKCR" Key="Directory\Background\shell\Presswork" Type="string" Value="Open with Presswork" />
+        <RegistryValue Root="HKCR" Key="Directory\Background\shell\Presswork" Name="Icon" Type="string" Value="&quot;[#presswork.exe]&quot;" />
+        <RegistryValue Root="HKCR" Key="Directory\Background\shell\Presswork\command" Type="string" Value="&quot;[#presswork.exe]&quot; &quot;%V&quot;" />
+      </Component>
     </Feature>
 
     <ui:WixUI Id="WixUI_Minimal" />
