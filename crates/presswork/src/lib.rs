@@ -31,6 +31,7 @@ mod screens;
 mod server_dialog;
 mod sidecar;
 mod source_map;
+mod start;
 mod task_list;
 #[cfg(test)]
 mod testing;
@@ -52,10 +53,17 @@ pub fn run() -> iced::Result {
         || LogStore::with_capacity(1),
         |logging| logging.store.clone(),
     );
+    let start = start::argument(std::env::args_os()).map(|path| {
+        let current = std::env::current_dir().unwrap_or_default();
+        start::target(&path, &current)
+    });
     let boot = move || {
         let mut app = App::new(store.clone());
         let window = app.open_main_window();
-        let compile = app.request_compile();
+        let compile = match start.clone() {
+            Some(start) => app.open_at_start(start),
+            None => app.request_compile(),
+        };
         let dictionaries = app.load_dictionaries();
         let theme = iced::system::theme().map(app::Message::SystemTheme);
         (

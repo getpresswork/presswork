@@ -57,6 +57,7 @@ use crate::scratchpad::{self, Scratchpad};
 use crate::server_dialog::{self, ServerDialog};
 use crate::sidecar;
 use crate::source_map::SourceMap;
+use crate::start::Start;
 use crate::task_list::{self, TaskList};
 use crate::toolchain_panel::{self, Choice, ToolchainPanel, sentence, toolchain_directory};
 use crate::typeset_view;
@@ -632,6 +633,30 @@ impl App {
         args.set("folder", folder.display().to_string());
         self.notice = Some(self.localizer.format("home-folder-missing", &args));
         Task::none()
+    }
+
+    pub(crate) fn open_at_start(&mut self, start: Start) -> Task<Message> {
+        let mut args = FluentArgs::new();
+        let id = match start {
+            Start::Folder(root) => return self.open_project(&root),
+            Start::File { root, file } => {
+                let task = self.open_project(&root);
+                if self.project.is_some() {
+                    self.open_file(&file);
+                }
+                return task;
+            }
+            Start::NoProject(file) => {
+                args.set("file", file.display().to_string());
+                "start-no-project"
+            }
+            Start::Missing(path) => {
+                args.set("path", path.display().to_string());
+                "start-missing"
+            }
+        };
+        self.notice = Some(self.localizer.format(id, &args));
+        self.request_compile()
     }
 
     fn open_folder(&self) -> Task<Message> {
@@ -5807,6 +5832,73 @@ mod tests {
         );
         send(&mut app, Message::ForgetRecent(missing));
         assert_eq!(app.recent.projects().len(), 0);
+    }
+
+    #[test]
+    fn a_folder_from_the_command_line_opens_as_the_project() {
+        let folder = book();
+        let mut app = app();
+        app.workspace = Workspace::Home;
+
+        drop(app.open_at_start(Start::Folder(folder.path().to_path_buf())));
+
+        assert_eq!(
+            app.project
+                .as_ref()
+                .map(|project| project.manifest().name.as_str()),
+            Some("The Book")
+        );
+        assert_eq!(app.workspace, Workspace::Write);
+    }
+
+    #[test]
+    fn a_file_from_the_command_line_opens_in_its_project() {
+        let folder = chaptered();
+        let mut app = app();
+
+        drop(app.open_at_start(Start::File {
+            root: folder.path().to_path_buf(),
+            file: PathBuf::from("chapters").join("one.typ"),
+        }));
+
+        assert_eq!(
+            app.project
+                .as_ref()
+                .map(|project| project.manifest().name.as_str()),
+            Some("Field Notes")
+        );
+        assert_eq!(
+            app.file.as_deref(),
+            Some(PathBuf::from("chapters").join("one.typ").as_path())
+        );
+        assert_eq!(editor_text(&app), CHAPTER);
+    }
+
+    #[test]
+    fn a_start_path_without_a_project_or_a_file_gives_a_note() {
+        let mut app = app();
+
+        let idea = PathBuf::from("notes").join("idea.typ");
+        drop(app.open_at_start(Start::NoProject(idea.clone())));
+        assert!(app.project.is_none());
+        assert_eq!(
+            app.notice,
+            Some(format!(
+                "The file {} is not in a Presswork project. Open the folder of its project.",
+                idea.display()
+            ))
+        );
+
+        drop(app.open_at_start(Start::Missing(PathBuf::from("notes").join("gone"))));
+        assert!(app.project.is_none());
+        assert!(
+            app.notice
+                .as_deref()
+                .is_some_and(|notice| notice.starts_with("Presswork cannot find ")
+                    && notice.contains("gone")),
+            "{:?}",
+            app.notice
+        );
     }
 
     #[test]
