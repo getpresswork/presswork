@@ -147,6 +147,13 @@ pub async fn find_user(pool: &PgPool, email: &str) -> Result<Option<User>, Accou
     )
 }
 
+pub(crate) async fn user_name(pool: &PgPool, id: Uuid) -> Result<Option<String>, AccountError> {
+    Ok(sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_optional(pool)
+        .await?)
+}
+
 pub async fn authenticate(
     pool: &PgPool,
     email: &str,

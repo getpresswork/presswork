@@ -47,6 +47,7 @@ pub enum ClientError {
 pub struct Live {
     socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
     user: Uuid,
+    connection: u64,
 }
 
 impl Live {
@@ -62,6 +63,7 @@ impl Live {
         let mut live = Self {
             socket,
             user: Uuid::nil(),
+            connection: 0,
         };
         live.send(&ClientMessage::Hello {
             protocol: PROTOCOL,
@@ -72,8 +74,9 @@ impl Live {
             .await
             .map_err(|_| ClientError::TimedOut)??;
         match answer {
-            Some(ServerMessage::Welcome { user }) => {
+            Some(ServerMessage::Welcome { user, connection }) => {
                 live.user = user;
+                live.connection = connection;
                 Ok(live)
             }
             Some(ServerMessage::Error { code, message }) => {
@@ -87,6 +90,11 @@ impl Live {
     #[must_use]
     pub fn user(&self) -> Uuid {
         self.user
+    }
+
+    #[must_use]
+    pub fn connection(&self) -> u64 {
+        self.connection
     }
 
     pub async fn send(&mut self, message: &ClientMessage) -> Result<(), ClientError> {
@@ -200,7 +208,14 @@ mod tests {
                 token: "pws_ann".to_owned(),
             }
         );
-        write(socket, &ServerMessage::Welcome { user: ANN }).await;
+        write(
+            socket,
+            &ServerMessage::Welcome {
+                user: ANN,
+                connection: 12,
+            },
+        )
+        .await;
     }
 
     #[test]
@@ -233,6 +248,7 @@ mod tests {
         let live = Live::connect(&address, "pws_ann").await.unwrap();
 
         assert_eq!(live.user(), ANN);
+        assert_eq!(live.connection(), 12);
     }
 
     #[tokio::test]

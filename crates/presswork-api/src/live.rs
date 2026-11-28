@@ -7,7 +7,43 @@ use uuid::Uuid;
 
 use crate::Work;
 
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
+const OLDEST_PROTOCOL: u32 = 2;
+const PRESENCE_PROTOCOL: u32 = 3;
+
+#[must_use]
+pub fn supported(protocol: u32) -> bool {
+    (OLDEST_PROTOCOL..=PROTOCOL).contains(&protocol)
+}
+
+#[must_use]
+pub fn presence_protocol(protocol: u32) -> bool {
+    protocol >= PRESENCE_PROTOCOL
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Selection {
+    #[serde(with = "serde_bytes")]
+    pub anchor: Vec<u8>,
+    #[serde(with = "serde_bytes")]
+    pub head: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Presence {
+    pub selections: Vec<Selection>,
+    #[serde(default, with = "serde_bytes")]
+    pub view: Option<Vec<u8>>,
+    #[serde(default)]
+    pub following: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Peer {
+    pub connection: u64,
+    pub user: Uuid,
+    pub name: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatMessage {
@@ -44,6 +80,10 @@ pub enum ClientMessage {
         organization: Uuid,
         text: String,
     },
+    Presence {
+        document: Uuid,
+        presence: Presence,
+    },
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +91,8 @@ pub enum ClientMessage {
 pub enum ServerMessage {
     Welcome {
         user: Uuid,
+        #[serde(default)]
+        connection: u64,
     },
     Subscribed {
         document: Uuid,
@@ -81,6 +123,15 @@ pub enum ServerMessage {
     },
     WorkChanged {
         work: Box<Work>,
+    },
+    Presence {
+        document: Uuid,
+        peer: Peer,
+        presence: Box<Presence>,
+    },
+    Left {
+        document: Uuid,
+        connection: u64,
     },
 }
 
@@ -131,6 +182,11 @@ impl fmt::Debug for ClientMessage {
                 .field("organization", organization)
                 .field("text", &Characters(text.chars().count()))
                 .finish(),
+            Self::Presence { document, presence } => formatter
+                .debug_struct("Presence")
+                .field("document", document)
+                .field("selections", &presence.selections.len())
+                .finish(),
         }
     }
 }
@@ -146,9 +202,10 @@ impl fmt::Debug for Characters {
 impl fmt::Debug for ServerMessage {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Welcome { user } => formatter
+            Self::Welcome { user, connection } => formatter
                 .debug_struct("Welcome")
                 .field("user", user)
+                .field("connection", connection)
                 .finish(),
             Self::Subscribed {
                 document,
@@ -191,6 +248,24 @@ impl fmt::Debug for ServerMessage {
                 .debug_struct("WorkChanged")
                 .field("work", &work.id)
                 .finish(),
+            Self::Presence {
+                document,
+                peer,
+                presence,
+            } => formatter
+                .debug_struct("Presence")
+                .field("document", document)
+                .field("connection", &peer.connection)
+                .field("selections", &presence.selections.len())
+                .finish(),
+            Self::Left {
+                document,
+                connection,
+            } => formatter
+                .debug_struct("Left")
+                .field("document", document)
+                .field("connection", connection)
+                .finish(),
         }
     }
 }
@@ -215,6 +290,113 @@ mod tests {
             text: "The proofs are ready.".to_owned(),
             sent_at: "2026-11-16T09:30:00Z".parse().unwrap(),
         }
+    }
+
+    fn presence() -> Presence {
+        Presence {
+            selections: vec![Selection {
+                anchor: vec![1, 2],
+                head: vec![3, 4, 5],
+            }],
+            view: Some(vec![6]),
+            following: Some(4),
+        }
+    }
+
+    fn peer() -> Peer {
+        Peer {
+            connection: 4,
+            user: Uuid::from_u128(1),
+            name: "Ann".to_owned(),
+        }
+    }
+
+    #[test]
+    fn presence_messages_survive_a_round_trip() {
+        let client = ClientMessage::Presence {
+            document: document(),
+            presence: presence(),
+        };
+        let server = [
+            ServerMessage::Presence {
+                document: document(),
+                peer: peer(),
+                presence: Box::new(presence()),
+            },
+            ServerMessage::Left {
+                document: document(),
+                connection: 4,
+            },
+            ServerMessage::Welcome {
+                user: document(),
+                connection: 4,
+            },
+        ];
+
+        assert_eq!(
+            decode::<ClientMessage>(&encode(&client).unwrap()).unwrap(),
+            client
+        );
+        for message in server {
+            assert_eq!(
+                decode::<ServerMessage>(&encode(&message).unwrap()).unwrap(),
+                message
+            );
+        }
+    }
+
+    #[test]
+    fn the_debug_text_of_presence_gives_counts() {
+        let client = ClientMessage::Presence {
+            document: document(),
+            presence: presence(),
+        };
+        let server = ServerMessage::Presence {
+            document: document(),
+            peer: peer(),
+            presence: Box::new(presence()),
+        };
+
+        assert_eq!(
+            format!("{client:?}"),
+            format!("Presence {{ document: {}, selections: 1 }}", document())
+        );
+        assert_eq!(
+            format!("{server:?}"),
+            format!(
+                "Presence {{ document: {}, connection: 4, selections: 1 }}",
+                document()
+            )
+        );
+    }
+
+    #[test]
+    fn a_welcome_of_protocol_2_has_no_connection() {
+        #[derive(Serialize)]
+        #[serde(rename_all = "snake_case")]
+        enum Older {
+            Welcome { user: Uuid },
+        }
+        let bytes = rmp_serde::to_vec_named(&Older::Welcome { user: document() }).unwrap();
+
+        assert_eq!(
+            decode::<ServerMessage>(&bytes).unwrap(),
+            ServerMessage::Welcome {
+                user: document(),
+                connection: 0
+            }
+        );
+    }
+
+    #[test]
+    fn the_server_accepts_the_protocols_from_2() {
+        assert_eq!(PROTOCOL, 3);
+        assert!(supported(2));
+        assert!(supported(3));
+        assert!(!supported(1));
+        assert!(!supported(4));
+        assert!(!presence_protocol(2));
+        assert!(presence_protocol(3));
     }
 
     fn client_messages() -> [ClientMessage; 5] {
@@ -244,7 +426,10 @@ mod tests {
 
     fn server_messages() -> [ServerMessage; 8] {
         [
-            ServerMessage::Welcome { user: document() },
+            ServerMessage::Welcome {
+                user: document(),
+                connection: 4,
+            },
             ServerMessage::Subscribed {
                 document: document(),
                 version: vec![9],
@@ -334,7 +519,7 @@ mod tests {
                 format!("Updates {{ document: {}, id: 7, data: 40 bytes }}", document()),
                 format!("Join {{ organization: {} }}", document()),
                 format!("Say {{ organization: {}, text: 21 characters }}", document()),
-                format!("Welcome {{ user: {} }}", document()),
+                format!("Welcome {{ user: {}, connection: 4 }}", document()),
                 format!(
                     "Subscribed {{ document: {}, version: 1 bytes, data: 2 bytes }}",
                     document()

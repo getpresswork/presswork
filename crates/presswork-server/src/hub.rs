@@ -3,7 +3,7 @@ use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
 
-use presswork_api::live::{ChatMessage, ServerMessage};
+use presswork_api::live::{ChatMessage, Peer, Presence, ServerMessage};
 use presswork_sync::{SyncError, TextDocument};
 use tokio::sync::{Mutex, mpsc};
 use uuid::Uuid;
@@ -125,8 +125,24 @@ pub(crate) struct Room {
 
 struct State {
     text: TextDocument,
-    subscribers: HashMap<u64, Outbox>,
+    subscribers: HashMap<u64, Subscriber>,
+    presences: HashMap<u64, (Peer, Presence)>,
     closed: bool,
+}
+
+struct Subscriber {
+    outbox: Outbox,
+    presence: bool,
+}
+
+impl State {
+    fn tell_others(&self, connection: u64, message: &ServerMessage) {
+        for (subscriber, member) in &self.subscribers {
+            if *subscriber != connection && member.presence {
+                let _ = member.outbox.send(Outgoing::Message(message.clone()));
+            }
+        }
+    }
 }
 
 impl Room {
@@ -136,6 +152,7 @@ impl Room {
             state: Mutex::new(State {
                 text,
                 subscribers: HashMap::new(),
+                presences: HashMap::new(),
                 closed: false,
             }),
         }
@@ -150,6 +167,7 @@ impl Room {
         connection: u64,
         outbox: Outbox,
         version: &[u8],
+        presence: bool,
     ) -> Result<(), HubError> {
         let mut state = self.state.lock().await;
         let message = ServerMessage::Subscribed {
@@ -157,10 +175,41 @@ impl Room {
             data: state.text.updates_since(version)?,
             version: state.text.version(),
         };
-        if outbox.send(Outgoing::Message(message)).is_ok() {
-            state.subscribers.insert(connection, outbox);
+        if outbox.send(Outgoing::Message(message)).is_err() {
+            return Ok(());
         }
+        if presence {
+            for (peer, known) in state
+                .presences
+                .iter()
+                .filter(|(other, _)| **other != connection)
+                .map(|(_, known)| known)
+            {
+                let _ = outbox.send(Outgoing::Message(ServerMessage::Presence {
+                    document: self.document,
+                    peer: peer.clone(),
+                    presence: Box::new(known.clone()),
+                }));
+            }
+        }
+        state
+            .subscribers
+            .insert(connection, Subscriber { outbox, presence });
         Ok(())
+    }
+
+    pub(crate) async fn presence(&self, peer: Peer, presence: Presence) {
+        let mut state = self.state.lock().await;
+        let connection = peer.connection;
+        state.tell_others(
+            connection,
+            &ServerMessage::Presence {
+                document: self.document,
+                peer: peer.clone(),
+                presence: Box::new(presence.clone()),
+            },
+        );
+        state.presences.insert(connection, (peer, presence));
     }
 
     pub(crate) async fn publish<F, Fut>(
@@ -178,15 +227,15 @@ impl Room {
         if !data.is_empty() {
             state.text.merge(&data)?;
             if let Err(error) = store(data.clone()).await {
-                for outbox in state.subscribers.values() {
-                    let _ = outbox.send(Outgoing::Close);
+                for member in state.subscribers.values() {
+                    let _ = member.outbox.send(Outgoing::Close);
                 }
                 state.subscribers.clear();
                 state.closed = true;
                 return Err(error.into());
             }
         }
-        for (subscriber, outbox) in &state.subscribers {
+        for (subscriber, member) in &state.subscribers {
             let message = if *subscriber == connection {
                 ServerMessage::Ack {
                     document: self.document,
@@ -200,7 +249,7 @@ impl Room {
                     data: data.clone(),
                 }
             };
-            let _ = outbox.send(Outgoing::Message(message));
+            let _ = member.outbox.send(Outgoing::Message(message));
         }
         Ok(())
     }
@@ -208,6 +257,15 @@ impl Room {
     async fn remove(&self, connection: u64) -> bool {
         let mut state = self.state.lock().await;
         state.subscribers.remove(&connection);
+        if state.presences.remove(&connection).is_some() {
+            state.tell_others(
+                connection,
+                &ServerMessage::Left {
+                    document: self.document,
+                    connection,
+                },
+            );
+        }
         state.subscribers.is_empty()
     }
 }
@@ -216,7 +274,7 @@ impl Room {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use presswork_api::live::{ChatMessage, ServerMessage};
+    use presswork_api::live::{ChatMessage, Peer, Presence, Selection, ServerMessage};
     use presswork_sync::TextDocument;
     use presswork_text::{ChangeSet, Edit, Position};
     use tokio::sync::mpsc;
@@ -270,7 +328,7 @@ mod tests {
         connection: u64,
     ) -> (Vec<u8>, mpsc::UnboundedReceiver<Outgoing>) {
         let (sender, mut inbox) = outbox();
-        room.subscribe(connection, sender, &TextDocument::new().version())
+        room.subscribe(connection, sender, &TextDocument::new().version(), true)
             .await
             .unwrap();
         let Outgoing::Message(ServerMessage::Subscribed { data, .. }) = next(&mut inbox) else {
@@ -285,7 +343,7 @@ mod tests {
         let room = room(&hub, "Proof").await;
         let (sender, mut inbox) = outbox();
 
-        room.subscribe(1, sender, &TextDocument::new().version())
+        room.subscribe(1, sender, &TextDocument::new().version(), true)
             .await
             .unwrap();
 
@@ -380,6 +438,102 @@ mod tests {
         assert!(!Arc::ptr_eq(&room, &again));
         let (data, _) = subscribed(&again, 1).await;
         assert_eq!(TextDocument::load(&data).unwrap().text(), "Proof");
+    }
+
+    fn peer(connection: u64, name: &str) -> Peer {
+        Peer {
+            connection,
+            user: Uuid::from_u128(u128::from(connection)),
+            name: name.to_owned(),
+        }
+    }
+
+    fn at_line(line: u8) -> Presence {
+        Presence {
+            selections: vec![Selection {
+                anchor: vec![line],
+                head: vec![line],
+            }],
+            view: None,
+            following: None,
+        }
+    }
+
+    fn presence_of(outgoing: Outgoing) -> (u64, Presence) {
+        match outgoing {
+            Outgoing::Message(ServerMessage::Presence {
+                document: DOCUMENT,
+                peer,
+                presence,
+            }) => (peer.connection, *presence),
+            other => panic!("a presence was expected, not {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn presence_reaches_the_others_but_not_the_author() {
+        let hub = Hub::default();
+        let room = room(&hub, "Proof").await;
+        let (_, mut ann) = subscribed(&room, 1).await;
+        let (_, mut bob) = subscribed(&room, 2).await;
+
+        room.presence(peer(1, "Ann"), at_line(3)).await;
+
+        assert_eq!(presence_of(next(&mut bob)), (1, at_line(3)));
+        assert!(ann.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_new_subscriber_gets_the_presence_of_the_others() {
+        let hub = Hub::default();
+        let room = room(&hub, "Proof").await;
+        subscribed(&room, 1).await;
+        room.presence(peer(1, "Ann"), at_line(1)).await;
+        room.presence(peer(1, "Ann"), at_line(2)).await;
+
+        let (_, mut bob) = subscribed(&room, 2).await;
+
+        assert_eq!(presence_of(next(&mut bob)), (1, at_line(2)));
+        assert!(bob.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn the_others_learn_when_a_person_leaves() {
+        let hub = Hub::default();
+        let room = room(&hub, "Proof").await;
+        subscribed(&room, 1).await;
+        let (_, mut bob) = subscribed(&room, 2).await;
+        room.presence(peer(1, "Ann"), at_line(1)).await;
+        next(&mut bob);
+
+        hub.leave(DOCUMENT, 1).await;
+
+        assert!(matches!(
+            next(&mut bob),
+            Outgoing::Message(ServerMessage::Left {
+                document: DOCUMENT,
+                connection: 1
+            })
+        ));
+        let (_, mut late) = subscribed(&room, 3).await;
+        assert!(late.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_subscriber_of_protocol_2_gets_no_presence() {
+        let hub = Hub::default();
+        let room = room(&hub, "Proof").await;
+        let (sender, mut old) = outbox();
+        room.subscribe(2, sender, &TextDocument::new().version(), false)
+            .await
+            .unwrap();
+        next(&mut old);
+        subscribed(&room, 1).await;
+
+        room.presence(peer(1, "Ann"), at_line(1)).await;
+        hub.leave(DOCUMENT, 1).await;
+
+        assert!(old.try_recv().is_err());
     }
 
     const PRESS: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_00a1);

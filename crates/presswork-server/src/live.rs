@@ -8,7 +8,7 @@ use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
 use presswork_api::Role;
-use presswork_api::live::{self, ClientMessage, PROTOCOL, ServerMessage};
+use presswork_api::live::{self, ClientMessage, Peer, Presence, ServerMessage};
 use presswork_domain::{Action, allowed};
 use presswork_sync::SyncError;
 use tokio::sync::mpsc;
@@ -18,10 +18,12 @@ use uuid::Uuid;
 use crate::chat::{self, ChatError};
 use crate::hub::{HubError, Outbox, Outgoing, Room};
 use crate::routes::AppState;
-use crate::{documents, links, sessions};
+use crate::{accounts, documents, links, sessions};
 
 const HELLO_TIME: Duration = Duration::from_secs(10);
 const MAX_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
+const MAX_SELECTIONS: usize = 64;
+const MAX_CURSOR_BYTES: usize = 256;
 
 static CONNECTIONS: AtomicU64 = AtomicU64::new(1);
 
@@ -34,19 +36,30 @@ pub(crate) async fn upgrade(State(state): State<AppState>, upgrade: WebSocketUpg
 struct Connection {
     id: u64,
     user: Uuid,
+    name: String,
+    protocol: u32,
     outbox: Outbox,
     subscriptions: HashMap<Uuid, bool>,
     chats: HashSet<Uuid>,
 }
 
+struct Greeted {
+    user: Uuid,
+    name: String,
+    protocol: u32,
+}
+
 async fn session(mut socket: WebSocket, state: AppState) {
-    let Some(user) = hello(&mut socket, &state).await else {
+    let id = CONNECTIONS.fetch_add(1, Ordering::Relaxed);
+    let Some(greeted) = hello(&mut socket, &state, id).await else {
         return;
     };
     let (outbox, mut inbox) = mpsc::unbounded_channel();
     let mut connection = Connection {
-        id: CONNECTIONS.fetch_add(1, Ordering::Relaxed),
-        user,
+        id,
+        user: greeted.user,
+        name: greeted.name,
+        protocol: greeted.protocol,
         outbox,
         subscriptions: HashMap::new(),
         chats: HashSet::new(),
@@ -82,7 +95,7 @@ async fn session(mut socket: WebSocket, state: AppState) {
     }
 }
 
-async fn hello(socket: &mut WebSocket, state: &AppState) -> Option<Uuid> {
+async fn hello(socket: &mut WebSocket, state: &AppState, connection: u64) -> Option<Greeted> {
     let hello = match timeout(HELLO_TIME, socket.recv()).await {
         Ok(Some(Ok(Message::Binary(bytes)))) => live::decode::<ClientMessage>(&bytes).ok(),
         _ => None,
@@ -91,7 +104,7 @@ async fn hello(socket: &mut WebSocket, state: &AppState) -> Option<Uuid> {
         refuse(socket, invalid("The first message must be Hello.")).await;
         return None;
     };
-    if protocol != PROTOCOL {
+    if !live::supported(protocol) {
         refuse(
             socket,
             error(
@@ -102,17 +115,24 @@ async fn hello(socket: &mut WebSocket, state: &AppState) -> Option<Uuid> {
         .await;
         return None;
     }
-    match sessions::identify(&state.database, &token).await {
-        Ok(Some(signed)) => {
-            send(
-                socket,
-                &ServerMessage::Welcome {
-                    user: signed.user_id,
-                },
-            )
+    let identity = match sessions::identify(&state.database, &token).await {
+        Ok(Some(signed)) => accounts::user_name(&state.database, signed.user_id)
             .await
-            .ok()?;
-            Some(signed.user_id)
+            .map(|name| name.map(|name| (signed.user_id, name)))
+            .map_err(|problem| failed(&problem)),
+        Ok(None) => Ok(None),
+        Err(problem) => Err(failed(&problem)),
+    };
+    match identity {
+        Ok(Some((user, name))) => {
+            send(socket, &ServerMessage::Welcome { user, connection })
+                .await
+                .ok()?;
+            Some(Greeted {
+                user,
+                name,
+                protocol,
+            })
         }
         Ok(None) => {
             refuse(
@@ -122,8 +142,8 @@ async fn hello(socket: &mut WebSocket, state: &AppState) -> Option<Uuid> {
             .await;
             None
         }
-        Err(problem) => {
-            refuse(socket, failed(&problem)).await;
+        Err(answer) => {
+            refuse(socket, answer).await;
             None
         }
     }
@@ -142,6 +162,9 @@ impl Connection {
             Ok(ClientMessage::Say { organization, text }) => {
                 self.say(state, organization, &text).await
             }
+            Ok(ClientMessage::Presence { document, presence }) => {
+                self.presence(state, document, presence).await
+            }
             Ok(ClientMessage::Hello { .. }) => {
                 Err(invalid("The connection has a session already."))
             }
@@ -157,9 +180,14 @@ impl Connection {
     ) -> Result<(), ServerMessage> {
         let role = role(state, self.user, document).await?;
         let room = room(state, document).await?;
-        room.subscribe(self.id, self.outbox.clone(), version)
-            .await
-            .map_err(hub_error)?;
+        room.subscribe(
+            self.id,
+            self.outbox.clone(),
+            version,
+            live::presence_protocol(self.protocol),
+        )
+        .await
+        .map_err(hub_error)?;
         self.subscriptions
             .insert(document, allowed(role, Action::EditDocuments));
         Ok(())
@@ -189,6 +217,36 @@ impl Connection {
         })
         .await
         .map_err(hub_error)
+    }
+
+    async fn presence(
+        &self,
+        state: &AppState,
+        document: Uuid,
+        presence: Presence,
+    ) -> Result<(), ServerMessage> {
+        if !self.subscriptions.contains_key(&document) {
+            return Err(invalid(
+                "Subscribe to the document before you send your presence.",
+            ));
+        }
+        let too_large = presence.selections.len() > MAX_SELECTIONS
+            || presence
+                .selections
+                .iter()
+                .flat_map(|selection| [&selection.anchor, &selection.head])
+                .chain(&presence.view)
+                .any(|cursor| cursor.len() > MAX_CURSOR_BYTES);
+        if too_large {
+            return Err(invalid("The presence is too large."));
+        }
+        let peer = Peer {
+            connection: self.id,
+            user: self.user,
+            name: self.name.clone(),
+        };
+        room(state, document).await?.presence(peer, presence).await;
+        Ok(())
     }
 }
 
@@ -315,7 +373,7 @@ mod tests {
     use std::time::Duration;
 
     use presswork_api::Role;
-    use presswork_api::live::{ChatMessage, ClientMessage, ServerMessage};
+    use presswork_api::live::{ChatMessage, ClientMessage, Presence, Selection, ServerMessage};
     use presswork_client::{ClientError, Live};
     use presswork_sync::TextDocument;
     use presswork_text::{ChangeSet, Edit, Position};
@@ -618,6 +676,80 @@ mod tests {
         );
         let late = Person::join(&press, &press.bob).await;
         assert_eq!(late.text.text(), ann.text.text());
+    }
+
+    fn presence(cursor: Vec<u8>) -> Presence {
+        Presence {
+            selections: vec![Selection {
+                anchor: cursor.clone(),
+                head: cursor,
+            }],
+            view: None,
+            following: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn two_persons_see_the_cursor_of_the_other() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let press = press(&database.pool).await;
+        let mut ann = Person::join(&press, &press.ann).await;
+        ann.write(0, "The press stopped.", 1).await;
+        ann.settle(1, 0).await;
+        let mut bob = Person::join(&press, &press.bob).await;
+        let cursor = ann.text.cursor(Position::new(4)).unwrap();
+
+        ann.live
+            .send(&ClientMessage::Presence {
+                document: press.document,
+                presence: presence(cursor.clone()),
+            })
+            .await
+            .unwrap();
+
+        let ServerMessage::Presence { peer, presence, .. } = next(&mut bob.live).await else {
+            panic!("the presence did not arrive");
+        };
+        assert_eq!(peer.name, "Someone");
+        assert_eq!(peer.connection, ann.live.connection());
+        assert_eq!(
+            bob.text.position(&presence.selections[0].head),
+            Some(Position::new(4))
+        );
+        drop(ann);
+        let ServerMessage::Left { connection, .. } = next(&mut bob.live).await else {
+            panic!("the server did not tell that Ann left");
+        };
+        assert_ne!(connection, 0);
+    }
+
+    #[tokio::test]
+    async fn presence_needs_a_subscription_and_a_small_size() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let press = press(&database.pool).await;
+        let mut ann = Person::connect(&press, &press.ann).await;
+
+        ann.send(&ClientMessage::Presence {
+            document: press.document,
+            presence: presence(vec![1]),
+        })
+        .await
+        .unwrap();
+        assert_eq!(code(&next(&mut ann).await), "invalid_request");
+
+        let mut ann = Person::join(&press, &press.ann).await;
+        ann.live
+            .send(&ClientMessage::Presence {
+                document: press.document,
+                presence: presence(vec![0; 1000]),
+            })
+            .await
+            .unwrap();
+        assert_eq!(code(&next(&mut ann.live).await), "invalid_request");
     }
 
     #[tokio::test]
