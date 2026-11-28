@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use loro::cursor::PosType;
+use loro::cursor::{Cursor, PosType, Side};
 use loro::event::Diff;
 use loro::{
     ContainerTrait, ExpandType, ExportMode, LoroDoc, LoroEncodeError, LoroError, LoroText,
@@ -195,6 +195,28 @@ impl TextDocument {
         }
     }
 
+    #[must_use]
+    pub fn cursor(&self, position: Position) -> Option<Vec<u8>> {
+        let unicode = self
+            .text
+            .convert_pos(position.offset(), PosType::Bytes, PosType::Unicode)?;
+        self.text
+            .get_cursor(unicode, Side::Middle)
+            .map(|cursor| cursor.encode())
+    }
+
+    #[must_use]
+    pub fn position(&self, cursor: &[u8]) -> Option<Position> {
+        let cursor = Cursor::decode(cursor).ok()?;
+        if cursor.container != self.text.id() {
+            return None;
+        }
+        let found = self.doc.get_cursor_pos(&cursor).ok()?;
+        self.text
+            .convert_pos(found.current.pos, PosType::Unicode, PosType::Bytes)
+            .map(Position::new)
+    }
+
     pub fn updates_since(&self, version: &[u8]) -> Result<Vec<u8>, SyncError> {
         let version = VersionVector::decode(version).map_err(|_| SyncError::Version)?;
         self.export_since(&version)
@@ -385,6 +407,58 @@ mod tests {
         let mut second = TextDocument::new();
         second.import(&start).unwrap();
         (Person::new(first), Person::new(second))
+    }
+
+    #[test]
+    fn a_cursor_of_one_person_finds_its_text_for_the_other() {
+        let (mut ann, mut bob) = shared("Größe Maß");
+        let cursor = ann.document.cursor(at(7)).unwrap();
+
+        assert_eq!(bob.document.position(&cursor), Some(at(7)));
+        let update = bob.edit(&insert(&bob.document, 0, "Neue "));
+        assert_eq!(bob.document.position(&cursor), Some(at(12)));
+        ann.receive(&update);
+        assert_eq!(ann.document.position(&cursor), Some(at(12)));
+    }
+
+    #[test]
+    fn a_cursor_at_the_end_stays_at_the_end() {
+        let (ann, mut bob) = shared("Proof");
+        let cursor = ann.document.cursor(at(5)).unwrap();
+
+        bob.edit(&insert(&bob.document, 0, "The "));
+
+        assert_eq!(bob.document.position(&cursor), Some(at(9)));
+    }
+
+    #[test]
+    fn a_cursor_in_removed_text_goes_to_the_place_of_the_text() {
+        let (ann, mut bob) = shared("The old proof");
+        let cursor = ann.document.cursor(at(6)).unwrap();
+
+        bob.edit(&delete(&bob.document, 4, 8));
+
+        assert_eq!(bob.document.position(&cursor), Some(at(4)));
+    }
+
+    #[test]
+    fn a_cursor_in_text_that_did_not_arrive_or_bad_bytes_give_no_position() {
+        let (mut ann, bob) = shared("Proof");
+        ann.edit(&insert(&ann.document, 5, "s and more"));
+        let cursor = ann.document.cursor(at(9)).unwrap();
+
+        assert_eq!(bob.document.position(&cursor), None);
+        assert_eq!(bob.document.position(b"garbage"), None);
+    }
+
+    #[test]
+    fn a_cursor_in_an_empty_document_is_at_the_start() {
+        let document = TextDocument::new();
+
+        let cursor = document.cursor(at(0)).unwrap();
+
+        assert_eq!(document.position(&cursor), Some(at(0)));
+        assert_eq!(document.cursor(at(3)), None);
     }
 
     #[test]
