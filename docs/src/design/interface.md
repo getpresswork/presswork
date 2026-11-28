@@ -332,12 +332,19 @@ presswork books/novel/chapters/one.typ
 - A file opens in its project. The project is the nearest folder above the file with a `presswork.toml` file. Presswork opens the project and then shows the file in the editor.
 - If the file is not in a project, or the path is not there, Presswork starts with the scratchpad and gives a note.
 - Presswork uses the first argument that does not start with `-`. A relative path starts at the current folder.
-- The file associations of the installers come later. They use this argument.
+- The file associations of the installers use this argument.
 
 Only one Presswork runs for each user (D219):
 
 - When Presswork already runs, a second start does not open a second window. It gives its path to the Presswork that runs and stops. Without a path, it only brings the window to the front.
 - The Presswork that runs brings its window to the front and opens the path. If there are changes that are not saved, it asks about them first. A path outside a project only gives a note.
+
+The installers offer Presswork for Typst files and project folders (D220):
+
+- On Windows, Presswork is in the **Open with** list of `.typ` files. It does not replace the default program of `.typ` files. The context menu of a folder, and of the empty area in a folder, has **Open with Presswork**.
+- On Linux, the DEB and RPM packages add the media type `text/vnd.typst` for `.typ` files and `application/x-presswork-project` for `presswork.toml` files. Presswork can open the two types.
+- On macOS, the file associations come later. A macOS application gets the files to open from an Apple Event, not from the command line.
+- A `.typ` file outside a project opens with a note only (D218).
 
 ## Accessibility
 

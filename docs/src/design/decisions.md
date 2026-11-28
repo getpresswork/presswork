@@ -1788,3 +1788,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The code uses the `net`, `io-util`, and `rt` features of tokio, which is already in the dependency tree. No new crate is necessary.
 - **Reason:** The file associations, "Open with", and the jump lists start Presswork again for each file. Without this, each file opens a new window, and two windows can change the same project.
 - **Other options:** A crate for single instances, such as `single-instance` or `interprocess`. A local TCP port. A window for each project.
+
+## D220. File associations of the installers
+
+- **Status:** Accepted, 2026-11-28. **Origin:** Default.
+- **Decision:**
+  - The Windows installer adds the program ID `Presswork.Typst` and puts it in `.typ\OpenWithProgIds`. Thus Presswork is in the **Open with** list, but it does not replace the default program of `.typ` files. The command is `"presswork.exe" "%1"`.
+  - The Windows installer adds **Open with Presswork** to the context menu of folders and of the empty area in a folder. The command is `"presswork.exe" "%V"`. Windows associates files only by extension, so `presswork.toml` has no association: an association for all `.toml` files is not correct.
+  - The Linux packages install a shared MIME-info file. It adds `text/vnd.typst` (the IANA type) for `*.typ`, with the alias `text/x-typst`, and `application/x-presswork-project` for the file name `presswork.toml`. The desktop entry has `Exec=presswork %f` and the two types.
+  - The Linux desktop entry does not include `inode/directory`. With it, some desktops open all folders in Presswork.
+  - macOS has no file associations at this time. A macOS application gets the files to open from the Apple Event `application:openURLs:`, and winit 0.30 does not give this event to the application. Presswork must set its own application delegate through `objc2`.
+- **Reason:** D218 and D219 make it possible to open a path from the operating system. Writers open a chapter or a project from the file manager.
+- **Other options:** Make Presswork the default program of `.typ` files on Windows. Add `inode/directory` on Linux. Add `CFBundleDocumentTypes` on macOS without the Apple Event.

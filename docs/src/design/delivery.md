@@ -21,9 +21,9 @@ The build workflow makes the installers with the standard tool of each platform 
 
 | Package | Tool | Contents |
 | --- | --- | --- |
-| MSI | WiX 6 | `presswork.exe`, `LICENSE.txt`, and `NOTICE.txt` in `Program Files\Presswork`, and a Start menu shortcut. The installation is for all users (D159). |
+| MSI | WiX 6 | `presswork.exe`, `LICENSE.txt`, and `NOTICE.txt` in `Program Files\Presswork`, a Start menu shortcut, **Open with** for `.typ` files, and **Open with Presswork** for folders (D220). The installation is for all users (D159). |
 | DMG | `hdiutil` | `Presswork.app`, and a link to the Applications folder. |
-| DEB and RPM | `dpkg-deb` and `rpmbuild` | `/usr/bin/presswork`, the desktop file, the icons in the `hicolor` theme, and the license files. |
+| DEB and RPM | `dpkg-deb` and `rpmbuild` | `/usr/bin/presswork`, the desktop file, the media types for `.typ` and `presswork.toml` files (D220), the icons in the `hicolor` theme, and the license files. |
 | AppImage | `appimagetool` | The files of the DEB package in one file, which runs without an installation. |
 
 The templates are in the `packaging` folder. The scripts are in `.github/scripts`:
