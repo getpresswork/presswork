@@ -1755,3 +1755,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The job writes the table of the coverage for each file into the summary of the run.
 - **Reason:** The owner wants 95 % line coverage. A floor in CI stops a decrease. A table in the run shows the files with the most lines without tests.
 - **Other options:** A coverage service such as Codecov. Coverage only on a developer computer, without the PostgreSQL service.
+
+## D217. hayro follows Typst
+
+- **Status:** Accepted, 2026-11-28. **Origin:** Decision of the project owner.
+- **Decision:**
+  - `presswork-ocr` uses the same hayro version as Typst. Typst 0.15.1 uses hayro 0.7, thus `hayro` and `hayro-interpret` stay on 0.7.
+  - Dependabot does not open pull requests for a new 0.x version of the two crates. Patch versions still come in the weekly group.
+  - When a new Typst version changes to a new hayro version, `presswork-ocr` changes in the same pull request.
+- **Reason:** hayro 0.9 adds a second copy of the PDF crates: 13 more crates, which include `vello_cpu`, `skrifa`, and a new crate, `glifo`. D138 selected hayro because it was already in the dependency tree. A second copy makes the build longer and the supply chain larger.
+- **Other options:** Upgrade `presswork-ocr` to hayro 0.9 now, with two copies of hayro in the server build.
