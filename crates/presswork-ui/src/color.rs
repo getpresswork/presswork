@@ -22,6 +22,7 @@ pub struct Colors {
     pub close: Color,
     pub on_close: Color,
     pub guide: Color,
+    pub people: [Color; 6],
     pub editor: EditorColors,
 }
 
@@ -62,6 +63,14 @@ pub const LIGHT: Colors = Colors {
     close: rgb(0xC4, 0x2B, 0x1C),
     on_close: rgb(0xFF, 0xFF, 0xFF),
     guide: rgb(0xD6, 0x24, 0x9F),
+    people: [
+        rgb(0x2B, 0x58, 0xA0),
+        rgb(0x0F, 0x6B, 0x6B),
+        rgb(0x6B, 0x3F, 0xA0),
+        rgb(0x9A, 0x4A, 0x00),
+        rgb(0x2E, 0x6B, 0x2E),
+        rgb(0xA1, 0x2A, 0x6E),
+    ],
     editor: EditorColors {
         current_line: rgb(0xF4, 0xF1, 0xEB),
         selection: rgb(0xF2, 0xE3, 0xE4),
@@ -99,6 +108,14 @@ pub const DARK: Colors = Colors {
     close: rgb(0xC4, 0x2B, 0x1C),
     on_close: rgb(0xFF, 0xFF, 0xFF),
     guide: rgb(0xD6, 0x24, 0x9F),
+    people: [
+        rgb(0x8D, 0xB4, 0xF0),
+        rgb(0x6F, 0xCF, 0xC8),
+        rgb(0xC0, 0xA2, 0xEE),
+        rgb(0xF0, 0xA8, 0x68),
+        rgb(0x9A, 0xD2, 0x8A),
+        rgb(0xF0, 0x8C, 0xC4),
+    ],
     editor: EditorColors {
         current_line: rgb(0x21, 0x1F, 0x1D),
         selection: rgb(0x3B, 0x25, 0x28),
@@ -203,6 +220,25 @@ pub(crate) mod tests {
     fn the_guide_color_stands_out_on_white_paper() {
         for colors in [&LIGHT, &DARK] {
             assert!(contrast(colors.guide, rgb(0xFF, 0xFF, 0xFF)) >= 3.0);
+        }
+    }
+
+    #[test]
+    fn the_colors_of_people_are_readable_on_the_page_and_the_chrome_and_differ() {
+        for (theme, colors) in [("light", &LIGHT), ("dark", &DARK)] {
+            for (index, person) in colors.people.iter().enumerate() {
+                for (surface, background) in [("page", colors.page), ("chrome", colors.chrome)] {
+                    assert_readable(
+                        &format!("{theme} person {index} on {surface}"),
+                        *person,
+                        background,
+                    );
+                }
+                assert!(
+                    colors.people[..index].iter().all(|other| other != person),
+                    "{theme} person {index} has the color of another person"
+                );
+            }
         }
     }
 
