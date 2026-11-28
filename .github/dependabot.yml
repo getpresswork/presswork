@@ -11,6 +11,11 @@ updates:
       cargo:
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: hayro
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: hayro-interpret
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: github-actions
     directory: /
