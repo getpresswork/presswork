@@ -12,6 +12,7 @@ mod find_bar;
 mod home_view;
 mod i18n;
 mod icons;
+mod instance;
 mod library_view;
 mod links;
 mod live_session;
@@ -40,6 +41,9 @@ mod typeset_view;
 mod unsaved;
 mod workspace;
 
+use std::path::Path;
+use std::sync::Mutex;
+
 use app::App;
 use presswork_log::LogStore;
 use presswork_ui::{font, font_size};
@@ -47,16 +51,28 @@ use presswork_ui::{font, font_size};
 pub(crate) const APPLICATION_ID: &str = "io.github.getpresswork.Presswork";
 
 pub fn run() -> iced::Result {
+    let path = start::argument(std::env::args_os()).and_then(|path| std::path::absolute(path).ok());
+    let endpoint = instance::endpoint();
+    if let Some(endpoint) = &endpoint {
+        let request = path
+            .clone()
+            .map_or(instance::Request::Show, instance::Request::Open);
+        if instance::send(endpoint, &request).is_ok() {
+            return Ok(());
+        }
+    }
     let logging = logging::start();
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "Presswork started");
     let store = logging.as_ref().map_or_else(
         || LogStore::with_capacity(1),
         |logging| logging.store.clone(),
     );
-    let start = start::argument(std::env::args_os()).map(|path| {
-        let current = std::env::current_dir().unwrap_or_default();
-        start::target(&path, &current)
-    });
+    let requests = Mutex::new(endpoint.and_then(|endpoint| {
+        instance::listen(&endpoint)
+            .inspect_err(|error| tracing::warn!(%error, "Presswork does not receive other starts"))
+            .ok()
+    }));
+    let start = path.map(|path| start::target(&path, Path::new("")));
     let boot = move || {
         let mut app = App::new(store.clone());
         let window = app.open_main_window();
@@ -66,9 +82,16 @@ pub fn run() -> iced::Result {
         };
         let dictionaries = app.load_dictionaries();
         let theme = iced::system::theme().map(app::Message::SystemTheme);
+        let others = requests
+            .lock()
+            .ok()
+            .and_then(|mut requests| requests.take())
+            .map_or_else(iced::Task::none, |requests| {
+                iced::Task::run(requests, app::Message::Instance)
+            });
         (
             app,
-            iced::Task::batch([window, theme, compile, dictionaries]),
+            iced::Task::batch([window, theme, compile, dictionaries, others]),
         )
     };
     iced::daemon(boot, App::update, App::view_window)

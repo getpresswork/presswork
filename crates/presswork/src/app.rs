@@ -42,6 +42,7 @@ use crate::files;
 use crate::files::OpenFile;
 use crate::find_bar::{self, FindBar};
 use crate::i18n::{FluentArgs, Localizer};
+use crate::instance;
 use crate::library_view::{self, LibraryView};
 use crate::links;
 use crate::live_session::{self, LiveSession};
@@ -136,6 +137,7 @@ enum Pending {
     NewProject(PathBuf),
     Server(Document),
     Scratchpad,
+    Start(Start),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -271,6 +273,7 @@ pub(crate) enum Message {
     WindowResized(window::Id),
     Maximized(window::Id, bool),
     WindowClosed(window::Id),
+    Instance(instance::Request),
 }
 
 impl App {
@@ -657,6 +660,20 @@ impl App {
         };
         self.notice = Some(self.localizer.format(id, &args));
         self.request_compile()
+    }
+
+    fn instance_request(&mut self, request: instance::Request) -> Task<Message> {
+        let focus = window::gain_focus(self.main_window);
+        let instance::Request::Open(path) = request else {
+            return focus;
+        };
+        let opened = match crate::start::target(&path, Path::new("")) {
+            start @ (Start::Folder(_) | Start::File { .. }) => {
+                self.after_question(Pending::Start(start))
+            }
+            start => self.open_at_start(start),
+        };
+        Task::batch([focus, opened])
     }
 
     fn open_folder(&self) -> Task<Message> {
@@ -2875,6 +2892,7 @@ impl App {
             Message::ForgetRecent(folder) => self.recent.remove(&folder),
             Message::OpenScratchpad => return self.after_question(Pending::Scratchpad),
             Message::DismissNotice => self.notice = None,
+            Message::Instance(request) => return self.instance_request(request),
         }
         Task::none()
     }
@@ -2973,6 +2991,7 @@ impl App {
             },
             Pending::Server(document) => self.open_server_document(document),
             Pending::Scratchpad => self.open_scratchpad(),
+            Pending::Start(start) => self.open_at_start(start),
         }
     }
 
@@ -5465,6 +5484,63 @@ mod tests {
         assert_eq!(
             fs::read_to_string(folder.path().join("main.typ")).unwrap(),
             CHAPTERED_MAIN
+        );
+    }
+
+    #[test]
+    fn a_path_from_another_start_opens_after_the_question_about_the_changes() {
+        let folder = chaptered();
+        let other = book();
+        let mut app = app();
+        open(&mut app, &folder);
+        send(&mut app, insert("Late. "));
+
+        send(
+            &mut app,
+            Message::Instance(instance::Request::Open(other.path().to_path_buf())),
+        );
+
+        assert_eq!(editor_text(&app), format!("Late. {CHAPTERED_MAIN}"));
+        send(&mut app, Message::Unsaved(unsaved::Answer::Discard));
+        assert_eq!(editor_text(&app), "= Book");
+    }
+
+    #[test]
+    fn a_file_from_another_start_opens_in_its_project() {
+        let folder = chaptered();
+        let mut app = app();
+        let file = folder.path().join("chapters").join("one.typ");
+
+        send(&mut app, Message::Instance(instance::Request::Open(file)));
+
+        assert_eq!(
+            app.file.as_deref(),
+            Some(PathBuf::from("chapters").join("one.typ").as_path())
+        );
+        assert_eq!(editor_text(&app), CHAPTER);
+    }
+
+    #[test]
+    fn a_path_from_another_start_without_a_project_gives_only_a_note() {
+        let folder = chaptered();
+        let loose = tempfile::tempdir().unwrap();
+        let note = loose.path().join("note.typ");
+        fs::write(&note, "").unwrap();
+        let mut app = app();
+        open(&mut app, &folder);
+        send(&mut app, insert("Late. "));
+
+        send(&mut app, Message::Instance(instance::Request::Open(note)));
+        send(&mut app, Message::Instance(instance::Request::Show));
+
+        assert!(app.pending.is_none());
+        assert_eq!(editor_text(&app), format!("Late. {CHAPTERED_MAIN}"));
+        assert!(
+            app.notice
+                .as_deref()
+                .is_some_and(|notice| notice.contains("note.typ")),
+            "{:?}",
+            app.notice
         );
     }
 
