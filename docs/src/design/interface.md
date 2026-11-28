@@ -321,6 +321,19 @@ In milestone 2, the home dashboard has these parts (D214):
 - The file managers show thumbnails of Typst documents, and macOS Quick Look shows a preview.
 - The jump lists of Windows and the dock menu of macOS show recent projects.
 
+In milestone 2, Presswork opens a folder or a file from the command line (D218):
+
+```sh
+presswork books/novel
+presswork books/novel/chapters/one.typ
+```
+
+- A folder opens as a project, as **Open folder…** does.
+- A file opens in its project. The project is the nearest folder above the file with a `presswork.toml` file. Presswork opens the project and then shows the file in the editor.
+- If the file is not in a project, or the path is not there, Presswork starts with the scratchpad and gives a note.
+- Presswork uses the first argument that does not start with `-`. A relative path starts at the current folder.
+- The file associations of the installers come later. They use this argument.
+
 ## Accessibility
 
 - You can use all functions with the keyboard.

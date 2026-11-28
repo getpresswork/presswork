@@ -1765,3 +1765,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - When a new Typst version changes to a new hayro version, `presswork-ocr` changes in the same pull request.
 - **Reason:** hayro 0.9 adds a second copy of the PDF crates: 13 more crates, which include `vello_cpu`, `skrifa`, and a new crate, `glifo`. D138 selected hayro because it was already in the dependency tree. A second copy makes the build longer and the supply chain larger.
 - **Other options:** Upgrade `presswork-ocr` to hayro 0.9 now, with two copies of hayro in the server build.
+
+## D218. Open a folder or a file from the command line
+
+- **Status:** Accepted, 2026-11-28. **Origin:** Default.
+- **Decision:**
+  - `presswork PATH` opens the path at start. Presswork uses the first argument that does not start with `-`, because macOS can give options such as `-psn_...` to an application. A relative path starts at the current folder.
+  - A folder opens as a project, with the same checks as **Open folder…**.
+  - A file opens in the nearest folder above it that has a `presswork.toml` file. Then the editor shows the file. A file that is not text, for example an image, is selected in the files panel.
+  - A file outside a project, or a path that is not there, gives a note. Presswork then starts with the scratchpad.
+- **Reason:** This is the first part of the integration with the operating system (D214). The file associations of the installers, "Open with", and the jump lists need it.
+- **Other options:** Open a `.typ` file outside a project as a project of one file. A second window for each path. Send the path to a Presswork that already runs.
