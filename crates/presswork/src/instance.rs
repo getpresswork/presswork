@@ -235,11 +235,8 @@ mod tests {
     #[test]
     fn the_endpoint_belongs_to_the_application() {
         let endpoint = endpoint().unwrap();
-        let text = endpoint.0.to_string_lossy().into_owned();
-        assert!(
-            text.contains(crate::APPLICATION_ID) || text.contains("Presswork"),
-            "{text}"
-        );
+        let text = endpoint.0.to_string_lossy().to_lowercase();
+        assert!(text.contains("presswork"), "{text}");
     }
 
     #[test]
