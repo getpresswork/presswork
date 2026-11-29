@@ -1199,11 +1199,13 @@ fn render_chat(app: &mut App) {
         author_name: author.to_owned(),
         text: text.to_owned(),
         sent_at: Timestamp::from_second(1_795_340_000 + minutes * 60).unwrap(),
+        channel: Uuid::from_u128(90),
     };
     send(
         app,
         Message::Live(LiveEvent::Received(LiveMessage::Joined {
             organization: Uuid::from_u128(1),
+            channel: Uuid::from_u128(90),
             messages: vec![
                 said(
                     1,
@@ -1221,6 +1223,35 @@ fn render_chat(app: &mut App) {
             ],
         })),
     );
+    let channel = |id: u128, name: &str| presswork_api::Channel {
+        id: Uuid::from_u128(id),
+        organization_id: Uuid::from_u128(1),
+        name: name.to_owned(),
+        general: id == 90,
+        created_at: Timestamp::UNIX_EPOCH,
+    };
+    send(
+        app,
+        Message::ChannelsLoaded(
+            Uuid::from_u128(1),
+            Ok(vec![
+                channel(90, "general"),
+                channel(91, "cover"),
+                channel(92, "proofs"),
+            ]),
+        ),
+    );
+    for id in [10, 11] {
+        send(
+            app,
+            Message::Live(LiveEvent::Received(LiveMessage::Said {
+                message: Box::new(ChatMessage {
+                    channel: Uuid::from_u128(92),
+                    ..said(id, "Cleo", 5, "The second proofs are here.")
+                }),
+            })),
+        );
+    }
     send(app, Message::Chat(ChatPanelMessage::Toggle));
     send(
         app,
