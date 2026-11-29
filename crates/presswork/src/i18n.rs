@@ -18,6 +18,13 @@ impl Localizer {
         Self { bundle }
     }
 
+    pub(crate) fn language(&self) -> String {
+        self.bundle
+            .locales
+            .first()
+            .map_or_else(String::new, ToString::to_string)
+    }
+
     pub(crate) fn text(&self, id: &str) -> String {
         self.message(id, None)
     }
@@ -44,6 +51,11 @@ impl Localizer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_english_localizer_tells_its_language() {
+        assert_eq!(Localizer::english().language(), "en-US");
+    }
 
     #[test]
     fn english_messages_parse_without_errors() {

@@ -33,10 +33,12 @@ use crate::history_view::Message as HistoryMessage;
 use crate::inbox_panel::Message as InboxMessage;
 use crate::library_view::{Message as LibraryMessage, PickedFile, Target};
 use crate::live_session::Event as LiveEvent;
+use crate::members_dialog::{Message as MembersMessage, Team};
 use crate::packages_view::Message as PackagesMessage;
 use crate::proofreading::Message as ProofreadingMessage;
 use crate::publish_view::Message as PublishMessage;
-use crate::server_dialog::{Connection, Message as ServerMessage, Shelf};
+use crate::server_dialog::{Connection, Listed, Message as ServerMessage, Shelf};
+use crate::support_bundle::Message as SupportMessage;
 use crate::task_list::Message as TaskListMessage;
 use crate::ticket_panel::Message as TicketMessage;
 use crate::toolchain_panel::Message as ToolchainMessage;
@@ -275,6 +277,8 @@ fn render_screens() {
     send(&mut app, Message::Toolchains(ToolchainMessage::Toggle));
 
     render_server(&mut app);
+    render_members(&mut app);
+    render_support(&mut app);
     render_chat(&mut app);
     render_tasks(&mut app);
     render_library(&mut app);
@@ -1196,7 +1200,15 @@ fn render_server(app: &mut App) {
         shelf(2, "Field Notes", &["chapters/paper.typ", "main.typ"]),
         shelf(3, "Atlas of Presses", &[]),
     ];
-    send(app, Message::Server(ServerMessage::Loaded(Ok(shelves))));
+    let listed = Listed {
+        memberships: vec![presswork_api::Membership {
+            organization_id: Uuid::from_u128(1),
+            name: "Field Press".to_owned(),
+            role: presswork_api::Role::Administrator,
+        }],
+        shelves,
+    };
+    send(app, Message::Server(ServerMessage::Loaded(Ok(listed))));
     render(app, "server-documents");
 
     let document = Document {
@@ -1228,6 +1240,77 @@ fn render_server(app: &mut App) {
     );
     app.compile_now();
     render(app, "server-live");
+}
+
+fn render_members(app: &mut App) {
+    let member = |id: u128, name: &str, role: presswork_api::Role, days: i64| {
+        presswork_api::OrganizationMember {
+            id: Uuid::from_u128(id),
+            name: name.to_owned(),
+            email: format!("{}@fieldpress.example", name.to_lowercase()),
+            role,
+            joined_at: Timestamp::UNIX_EPOCH
+                .checked_add(jiff::SignedDuration::from_hours(days * 24))
+                .unwrap(),
+        }
+    };
+    let team = Team {
+        members: vec![
+            member(10, "Ann", presswork_api::Role::Administrator, 20_400),
+            member(11, "Cleo", presswork_api::Role::Member, 20_410),
+            member(12, "Dev", presswork_api::Role::Member, 20_420),
+        ],
+        invites: vec![presswork_api::PendingInvite {
+            id: Uuid::from_u128(20),
+            email: "eli@fieldpress.example".to_owned(),
+            role: presswork_api::Role::Member,
+            expires_at: "2026-12-06T10:00:00Z".parse().unwrap(),
+        }],
+    };
+    send(app, Message::MenuItem(menu::Item::Members));
+    send(
+        app,
+        Message::Members(MembersMessage::Loaded(Uuid::from_u128(1), Ok(team))),
+    );
+    send(
+        app,
+        Message::Members(MembersMessage::Email("fay@fieldpress.example".to_owned())),
+    );
+    send(
+        app,
+        Message::Members(MembersMessage::Invited(Ok(presswork_api::CreatedInvite {
+            token: "pwi_3kq8v2m7x4c9t6b1n5w0".to_owned(),
+            email: "fay@fieldpress.example".to_owned(),
+            role: presswork_api::Role::Member,
+            expires_at: "2026-12-06T10:00:00Z".parse().unwrap(),
+        }))),
+    );
+    send(
+        app,
+        Message::Members(MembersMessage::Remove(Uuid::from_u128(12))),
+    );
+    render(app, "members");
+    send(app, Message::Members(MembersMessage::Close));
+}
+
+fn render_support(app: &mut App) {
+    let logs = tempfile::tempdir().unwrap();
+    for (day, size) in [
+        ("2026-11-27", 9_000),
+        ("2026-11-28", 31_000),
+        ("2026-11-29", 4_000),
+    ] {
+        std::fs::write(
+            logs.path().join(format!("presswork.{day}.log")),
+            "{}\n".repeat(size / 3),
+        )
+        .unwrap();
+    }
+    app.set_log_folder(Some(logs.path().to_path_buf()));
+    send(app, Message::MenuItem(menu::Item::SupportBundle));
+    render(app, "support-bundle");
+    send(app, Message::Support(SupportMessage::Cancel));
+    app.set_log_folder(None);
 }
 
 fn render_chat(app: &mut App) {

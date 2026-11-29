@@ -2,7 +2,7 @@ use std::fmt;
 
 use iced::widget::{button, column, container, opaque, row, scrollable, space, text, text_input};
 use iced::{Element, Fill, Task};
-use presswork_api::{Document, Project};
+use presswork_api::{Document, Membership, Project, Role};
 use presswork_client::{Api, ClientError};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
@@ -69,6 +69,12 @@ pub(crate) struct Shelf {
     pub(crate) documents: Vec<Document>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct Listed {
+    pub(crate) memberships: Vec<Membership>,
+    pub(crate) shelves: Vec<Shelf>,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
     Address(String),
@@ -76,7 +82,7 @@ pub(crate) enum Message {
     Password(String),
     SignIn,
     SignedIn(Result<Connection, Problem>),
-    Loaded(Result<Vec<Shelf>, Problem>),
+    Loaded(Result<Listed, Problem>),
     Make(Uuid),
     Made(Result<Document, Problem>),
     Open(Document),
@@ -86,7 +92,7 @@ pub(crate) enum Message {
 #[derive(Debug)]
 enum Listing {
     Loading,
-    Loaded(Vec<Shelf>),
+    Loaded(Listed),
     Failed(Problem),
 }
 
@@ -123,13 +129,14 @@ impl ServerDialog {
 
     pub(crate) fn project_name(&self, project: Uuid) -> Option<String> {
         let Some(Browse {
-            listing: Listing::Loaded(shelves),
+            listing: Listing::Loaded(listed),
             ..
         }) = &self.browse
         else {
             return None;
         };
-        shelves
+        listed
+            .shelves
             .iter()
             .find(|shelf| shelf.project.id == project)
             .map(|shelf| shelf.project.name.clone())
@@ -137,16 +144,33 @@ impl ServerDialog {
 
     pub(crate) fn organization_of(&self, document: &Document) -> Option<(Uuid, String)> {
         let Some(Browse {
-            listing: Listing::Loaded(shelves),
+            listing: Listing::Loaded(listed),
             ..
         }) = &self.browse
         else {
             return None;
         };
-        shelves
+        listed
+            .shelves
             .iter()
             .find(|shelf| shelf.project.id == document.project_id)
             .map(|shelf| (shelf.project.organization_id, shelf.organization.clone()))
+    }
+
+    pub(crate) fn administered(&self) -> Vec<(Uuid, String)> {
+        let Some(Browse {
+            listing: Listing::Loaded(listed),
+            ..
+        }) = &self.browse
+        else {
+            return Vec::new();
+        };
+        listed
+            .memberships
+            .iter()
+            .filter(|membership| membership.role == Role::Administrator)
+            .map(|membership| (membership.organization_id, membership.name.clone()))
+            .collect()
     }
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
@@ -167,7 +191,7 @@ impl ServerDialog {
             Message::Loaded(result) => {
                 if let Some(browse) = &mut self.browse {
                     browse.listing = match result {
-                        Ok(shelves) => Listing::Loaded(shelves),
+                        Ok(listed) => Listing::Loaded(listed),
                         Err(problem) => Listing::Failed(problem),
                     };
                 }
@@ -251,13 +275,14 @@ impl ServerDialog {
 
     fn add(&mut self, document: Document) {
         let Some(Browse {
-            listing: Listing::Loaded(shelves),
+            listing: Listing::Loaded(listed),
             ..
         }) = &mut self.browse
         else {
             return;
         };
-        if let Some(shelf) = shelves
+        if let Some(shelf) = listed
+            .shelves
             .iter_mut()
             .find(|shelf| shelf.project.id == document.project_id)
         {
@@ -344,11 +369,11 @@ impl ServerDialog {
                 list = list
                     .push(text(problem_text(problem, localizer)).style(style::tone(Tone::Danger)));
             }
-            Listing::Loaded(shelves) if shelves.is_empty() => {
+            Listing::Loaded(listed) if listed.shelves.is_empty() => {
                 list = list.push(text(localizer.text("server-no-projects")).style(style::muted));
             }
-            Listing::Loaded(shelves) => {
-                for shelf in shelves {
+            Listing::Loaded(listed) => {
+                for shelf in &listed.shelves {
                     list = list.push(shelf_view(shelf, localizer));
                 }
             }
@@ -435,10 +460,11 @@ fn action<'a>(
         .style(look)
 }
 
-async fn shelves(connection: Connection) -> Result<Vec<Shelf>, Problem> {
+async fn shelves(connection: Connection) -> Result<Listed, Problem> {
     let Connection { api, token, .. } = connection;
     let mut shelves = Vec::new();
-    for membership in api.organizations(&token).await.map_err(problem)? {
+    let memberships = api.organizations(&token).await.map_err(problem)?;
+    for membership in &memberships {
         let projects = api
             .projects(&token, membership.organization_id)
             .await
@@ -452,7 +478,10 @@ async fn shelves(connection: Connection) -> Result<Vec<Shelf>, Problem> {
             });
         }
     }
-    Ok(shelves)
+    Ok(Listed {
+        memberships,
+        shelves,
+    })
 }
 
 pub(crate) fn problem(error: ClientError) -> Problem {
@@ -490,7 +519,7 @@ pub(crate) fn device_name() -> String {
 #[cfg(test)]
 mod tests {
     use iced_test::simulator;
-    use presswork_api::{Document, Project};
+    use presswork_api::{Document, Membership, Project, Role};
     use uuid::Uuid;
 
     use super::*;
@@ -668,6 +697,34 @@ mod tests {
         ]
     }
 
+    fn membership(role: Role) -> Membership {
+        Membership {
+            organization_id: PRESS,
+            name: "Field Press".to_owned(),
+            role,
+        }
+    }
+
+    fn listed() -> Listed {
+        Listed {
+            memberships: vec![membership(Role::Member)],
+            shelves: shelves(),
+        }
+    }
+
+    #[test]
+    fn only_organizations_with_the_administrator_role_are_administered() {
+        let mut dialog = browsing();
+        assert_eq!(dialog.administered(), Vec::<(Uuid, String)>::new());
+
+        let _ = dialog.update(Message::Loaded(Ok(Listed {
+            memberships: vec![membership(Role::Administrator)],
+            shelves: Vec::new(),
+        })));
+
+        assert_eq!(dialog.administered(), [(PRESS, "Field Press".to_owned())]);
+    }
+
     fn browsing() -> ServerDialog {
         let mut dialog = filled();
         let _ = dialog.update(Message::SignIn);
@@ -681,7 +738,7 @@ mod tests {
         assert!(dialog.is_open());
         assert!(shows(&dialog, "Presswork gets the projects."));
 
-        let _ = dialog.update(Message::Loaded(Ok(shelves())));
+        let _ = dialog.update(Message::Loaded(Ok(listed())));
 
         assert!(shows(&dialog, "Open a server document"));
         assert!(shows(&dialog, "Field Press · Field Notes"));
@@ -691,7 +748,7 @@ mod tests {
     #[test]
     fn a_click_on_a_document_opens_it() {
         let mut dialog = browsing();
-        let _ = dialog.update(Message::Loaded(Ok(shelves())));
+        let _ = dialog.update(Message::Loaded(Ok(listed())));
 
         let messages = clicks(&dialog, "main.typ");
 
@@ -706,7 +763,7 @@ mod tests {
     #[test]
     fn a_project_without_documents_offers_a_main_file() {
         let mut dialog = browsing();
-        let _ = dialog.update(Message::Loaded(Ok(shelves())));
+        let _ = dialog.update(Message::Loaded(Ok(listed())));
 
         assert!(matches!(
             clicks(&dialog, "Make main.typ").as_slice(),
@@ -720,7 +777,7 @@ mod tests {
     #[test]
     fn a_listed_document_knows_its_organization() {
         let mut dialog = browsing();
-        let _ = dialog.update(Message::Loaded(Ok(shelves())));
+        let _ = dialog.update(Message::Loaded(Ok(listed())));
 
         assert_eq!(
             dialog.organization_of(&main_document(NOTES)),
@@ -772,11 +829,7 @@ mod tests {
             ),
             Route::json(
                 "GET /api/v1/organizations",
-                &json([presswork_api::Membership {
-                    organization_id: PRESS,
-                    name: "Field Press".to_owned(),
-                    role: presswork_api::Role::Member,
-                }]),
+                &json([membership(Role::Member)]),
             ),
             Route::json(
                 &format!("GET /api/v1/organizations/{PRESS}/projects"),
@@ -822,7 +875,7 @@ mod tests {
         assert_eq!(connection.user_name, "Ann");
         assert_eq!(connection.token, "pws_ann");
         assert!(
-            matches!(loaded.as_slice(), [Message::Loaded(Ok(found))] if *found == shelves()),
+            matches!(loaded.as_slice(), [Message::Loaded(Ok(found))] if *found == listed()),
             "{loaded:?}"
         );
     }
@@ -836,7 +889,7 @@ mod tests {
             panic!("{signed:?}");
         };
         let _ = dialog.update(Message::SignedIn(Ok(connection.clone())));
-        let _ = dialog.update(Message::Loaded(Ok(shelves())));
+        let _ = dialog.update(Message::Loaded(Ok(listed())));
 
         let made = run_task(dialog.update(Message::Make(ATLAS)));
 
@@ -910,7 +963,7 @@ mod tests {
     #[test]
     fn a_failed_main_file_shows_the_problem() {
         let mut dialog = browsing();
-        let _ = dialog.update(Message::Loaded(Ok(shelves())));
+        let _ = dialog.update(Message::Loaded(Ok(listed())));
 
         let _ = dialog.update(Message::Made(Err(Problem::Status(502))));
 
@@ -943,7 +996,7 @@ mod tests {
         let mut dialog = browsing();
         assert_eq!(dialog.project_name(NOTES), None);
 
-        let _ = dialog.update(Message::Loaded(Ok(shelves())));
+        let _ = dialog.update(Message::Loaded(Ok(listed())));
         let _ = dialog.update(Message::Made(Ok(main_document(Uuid::nil()))));
 
         assert_eq!(dialog.project_name(NOTES), Some("Field Notes".to_owned()));
@@ -954,7 +1007,7 @@ mod tests {
     fn without_projects_the_dialog_tells_who_makes_them() {
         let mut dialog = browsing();
 
-        let _ = dialog.update(Message::Loaded(Ok(Vec::new())));
+        let _ = dialog.update(Message::Loaded(Ok(Listed::default())));
 
         assert!(shows(
             &dialog,

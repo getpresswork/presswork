@@ -49,6 +49,7 @@ use crate::library_view::{self, LibraryView};
 use crate::links;
 use crate::live_session::{self, Chat, LiveSession};
 use crate::log_panel::{self, LogPanel};
+use crate::members_dialog::{self, MembersDialog};
 use crate::menu;
 use crate::number_links::{self, NumberLinks};
 use crate::offline_queue::{self, OfflineQueue};
@@ -66,6 +67,7 @@ use crate::server_dialog::{self, ServerDialog};
 use crate::sidecar;
 use crate::source_map::SourceMap;
 use crate::start::Start;
+use crate::support_bundle::{self, SupportDialog};
 use crate::task_list::{self, TaskList};
 use crate::ticket_panel::{self, TicketPanel};
 use crate::toolchain_panel::{self, Choice, ToolchainPanel, sentence, toolchain_directory};
@@ -137,6 +139,9 @@ pub(crate) struct App {
     menu_open: bool,
     pending: Option<Pending>,
     server_dialog: ServerDialog,
+    members: Option<MembersDialog>,
+    support: Option<SupportDialog>,
+    log_folder: Option<PathBuf>,
     live: Option<LiveSession>,
     chat: ChatPanel,
     inbox: InboxPanel,
@@ -293,6 +298,8 @@ pub(crate) enum Message {
     MenuItem(menu::Item),
     Unsaved(unsaved::Answer),
     Server(server_dialog::Message),
+    Members(members_dialog::Message),
+    Support(support_bundle::Message),
     Live(live_session::Event),
     Chat(chat_panel::Message),
     ChannelsLoaded(
@@ -320,6 +327,7 @@ impl App {
         app.discard = files::to_trash;
         app.recent = RecentProjects::load(crate::recent::recent_projects_file());
         app.offline = OfflineQueue::load(offline_queue::offline_queue_file());
+        app.log_folder = crate::logging::log_directory();
         app.scratchpad = Scratchpad::new(scratchpad::scratchpad_file());
         app.editor = Editor::new(&app.scratchpad.text());
         app.saved = app.editor.revision();
@@ -391,6 +399,9 @@ impl App {
             menu_open: false,
             pending: None,
             server_dialog: ServerDialog::default(),
+            members: None,
+            support: None,
+            log_folder: None,
             live: None,
             chat: ChatPanel::default(),
             inbox: InboxPanel::default(),
@@ -2774,6 +2785,8 @@ impl App {
             Message::ChatPeople(people) => self.chat.set_people(people),
             Message::Offline(message) => return self.offline_message(&message),
             Message::QueueSent(id, result) => return self.queue_sent(id, result),
+            Message::Members(message) => return self.members_message(message),
+            Message::Support(message) => return self.support_message(message),
             _ => {}
         }
         Task::none()
@@ -3359,6 +3372,18 @@ impl App {
         }
     }
 
+    fn compile_failed(&mut self, generation: u64, revision: u64, error: &str) -> Task<Message> {
+        tracing::warn!(%error, "The Typst program did not compile");
+        let output = Arc::new(self.failed_output(error));
+        self.show_output(
+            generation,
+            revision,
+            output,
+            SourceMap::default(),
+            Vec::new(),
+        )
+    }
+
     fn failed_output(&self, error: &str) -> Output {
         let mut args = FluentArgs::new();
         args.set("error", sentence(error));
@@ -3596,7 +3621,9 @@ impl App {
             | Message::ChannelCreated(_)
             | Message::ChatPeople(_)
             | Message::Offline(_)
-            | Message::QueueSent(..)) => return self.team_message(message),
+            | Message::QueueSent(..)
+            | Message::Members(_)
+            | Message::Support(_)) => return self.team_message(message),
             Message::Tasks(message) => return self.task_message(message),
             Message::Library(message) => return self.library_message(message),
             Message::Compiled {
@@ -3610,17 +3637,7 @@ impl App {
                 generation,
                 revision,
                 error,
-            } => {
-                tracing::warn!(%error, "The Typst program did not compile");
-                let output = Arc::new(self.failed_output(&error));
-                return self.show_output(
-                    generation,
-                    revision,
-                    output,
-                    SourceMap::default(),
-                    Vec::new(),
-                );
-            }
+            } => return self.compile_failed(generation, revision, &error),
             Message::Preview(action) => return self.preview_action(action),
             Message::PagesRendered(rendered) => {
                 self.preview.rendered(rendered);
@@ -3699,6 +3716,10 @@ impl App {
             event::listen_with(unsaved::dialog_key)
         } else if self.server_dialog.is_open() {
             event::listen_with(server_key)
+        } else if self.members.is_some() {
+            event::listen_with(members_key)
+        } else if self.support.is_some() {
+            event::listen_with(support_key)
         } else if self.file_panel.is_busy() {
             event::listen_with(file_panel::panel_key).map(Message::Files)
         } else {
@@ -3711,6 +3732,8 @@ impl App {
             && !self.menu_open
             && self.pending.is_none()
             && !self.server_dialog.is_open()
+            && self.members.is_none()
+            && self.support.is_none()
             && !self.file_panel.is_busy()
         {
             event::listen_with(find_key)
@@ -3785,6 +3808,102 @@ impl App {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_log_folder(&mut self, folder: Option<PathBuf>) {
+        self.log_folder = folder;
+    }
+
+    pub(crate) fn can_manage_members(&self) -> bool {
+        self.live.is_some() && !self.server_dialog.administered().is_empty()
+    }
+
+    fn open_members(&mut self) -> Task<Message> {
+        let organizations = self.server_dialog.administered();
+        let Some(live) = &self.live else {
+            return Task::none();
+        };
+        let current = self.numbers.organization();
+        let Some(organization) = organizations
+            .iter()
+            .map(|(id, _)| *id)
+            .find(|id| Some(*id) == current)
+            .or_else(|| organizations.first().map(|(id, _)| *id))
+        else {
+            return Task::none();
+        };
+        let (dialog, task) =
+            MembersDialog::open(live.connection().clone(), organizations, organization);
+        self.members = Some(dialog);
+        task.map(Message::Members)
+    }
+
+    fn members_message(&mut self, message: members_dialog::Message) -> Task<Message> {
+        if matches!(message, members_dialog::Message::Close) {
+            self.members = None;
+            return Task::none();
+        }
+        self.members.as_mut().map_or_else(Task::none, |members| {
+            members.update(message).map(Message::Members)
+        })
+    }
+
+    fn support_facts(&self) -> support_bundle::Facts {
+        support_bundle::Facts {
+            presswork: env!("CARGO_PKG_VERSION").to_owned(),
+            system: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
+            typst: self.toolchains.embedded().to_string(),
+            installed: self
+                .toolchains
+                .installed()
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            pinned: self
+                .project
+                .as_ref()
+                .and_then(|project| project.manifest().typst.clone()),
+            language: self.localizer.language(),
+            server: self.live.as_ref().map(|_| presswork_api::live::PROTOCOL),
+            made: jiff::Timestamp::now(),
+        }
+    }
+
+    fn open_support(&mut self) {
+        let facts = self.support_facts();
+        let home = directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf());
+        let scrubber = support_bundle::Scrubber::new(
+            home.as_deref(),
+            self.project.as_ref().map(Project::root),
+        );
+        let bundle = support_bundle::collect(&facts, self.log_folder.as_deref(), &scrubber);
+        self.support = Some(SupportDialog::new(
+            bundle,
+            support_bundle::file_name(facts.made),
+        ));
+    }
+
+    fn support_message(&mut self, message: support_bundle::Message) -> Task<Message> {
+        let Some(support) = &mut self.support else {
+            return Task::none();
+        };
+        match message {
+            support_bundle::Message::Save => support
+                .pick(self.localizer.text("support-title"))
+                .map(Message::Support),
+            support_bundle::Message::Picked(path) => {
+                if let support_bundle::Outcome::Saved(path) = support.picked(path) {
+                    self.notice = Some(support_bundle::saved_text(&self.localizer, &path));
+                    self.support = None;
+                }
+                Task::none()
+            }
+            support_bundle::Message::Cancel => {
+                self.support = None;
+                Task::none()
+            }
+        }
+    }
+
     fn choose(&mut self, item: menu::Item) -> Task<Message> {
         match item {
             menu::Item::NewProject => {
@@ -3800,6 +3919,7 @@ impl App {
                 self.server_dialog.open();
                 Task::none()
             }
+            menu::Item::Members => self.open_members(),
             menu::Item::Typst => self.update(Message::Toolchains(toolchain_panel::Message::Toggle)),
             menu::Item::Documentation => self.open_pane(Pane::Docs),
             menu::Item::Packages => self.open_pane(Pane::Packages),
@@ -3808,6 +3928,10 @@ impl App {
                 Task::none()
             }
             menu::Item::Logs => self.update(Message::Logs(log_panel::Message::Toggle)),
+            menu::Item::SupportBundle => {
+                self.open_support();
+                Task::none()
+            }
             menu::Item::Quit => self.quit(),
         }
     }
@@ -3854,6 +3978,7 @@ impl App {
             layers = layers.push(menu::view(
                 &self.localizer,
                 self.project.is_some(),
+                self.can_manage_members(),
                 Controls::CURRENT,
             ));
         }
@@ -3863,6 +3988,12 @@ impl App {
                     .view(&self.localizer)
                     .map(Message::Server),
             );
+        }
+        if let Some(members) = &self.members {
+            layers = layers.push(members.view(&self.localizer).map(Message::Members));
+        }
+        if let Some(support) = &self.support {
+            layers = layers.push(support.view(&self.localizer).map(Message::Support));
         }
         if self.project.is_some() && self.pending.is_some() {
             let files: Vec<String> = self
@@ -4612,6 +4743,22 @@ fn server_key(event: iced::Event, _status: event::Status, _window: window::Id) -
     };
     (pressed == keyboard::Key::Named(keyboard::key::Named::Escape))
         .then_some(Message::Server(server_dialog::Message::Close))
+}
+
+fn support_key(event: iced::Event, _status: event::Status, _window: window::Id) -> Option<Message> {
+    let iced::Event::Keyboard(keyboard::Event::KeyPressed { key: pressed, .. }) = event else {
+        return None;
+    };
+    (pressed == keyboard::Key::Named(keyboard::key::Named::Escape))
+        .then_some(Message::Support(support_bundle::Message::Cancel))
+}
+
+fn members_key(event: iced::Event, _status: event::Status, _window: window::Id) -> Option<Message> {
+    let iced::Event::Keyboard(keyboard::Event::KeyPressed { key: pressed, .. }) = event else {
+        return None;
+    };
+    (pressed == keyboard::Key::Named(keyboard::key::Named::Escape))
+        .then_some(Message::Members(members_dialog::Message::Close))
 }
 
 fn find_key(event: iced::Event, _status: event::Status, _window: window::Id) -> Option<Message> {
@@ -9072,6 +9219,67 @@ mod tests {
     }
 
     #[test]
+    fn the_support_bundle_shows_its_content_and_cancel_closes_it() {
+        let mut app = app();
+
+        send(&mut app, Message::MenuItem(menu::Item::SupportBundle));
+
+        let summary = format!("Presswork {}", env!("CARGO_PKG_VERSION"));
+        assert!(simulator(app.view()).find("Make a support bundle").is_ok());
+        assert!(app.support_facts().summary_text().starts_with(&summary));
+        send(&mut app, Message::Support(support_bundle::Message::Cancel));
+        assert!(simulator(app.view()).find("Make a support bundle").is_err());
+    }
+
+    #[test]
+    fn a_saved_support_bundle_tells_where_it_is() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("bundle.zip");
+        let mut app = app();
+        send(&mut app, Message::MenuItem(menu::Item::SupportBundle));
+
+        send(
+            &mut app,
+            Message::Support(support_bundle::Message::Picked(Some(path.clone()))),
+        );
+
+        assert!(path.is_file());
+        assert!(
+            simulator(app.view())
+                .find(format!("The support bundle is in {}.", path.display()))
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn members_is_in_the_menu_only_for_administrators_on_a_server() {
+        let mut app = app();
+        assert!(!app.can_manage_members());
+
+        open_with_chat(&mut app);
+
+        assert!(app.can_manage_members());
+        send(&mut app, Message::ToggleMenu);
+        assert!(simulator(app.view()).find("Members…").is_ok());
+    }
+
+    #[test]
+    fn members_in_the_menu_opens_the_members_of_the_organization() {
+        let mut app = app();
+        open_with_chat(&mut app);
+
+        send(&mut app, Message::MenuItem(menu::Item::Members));
+
+        assert!(simulator(app.view()).find("Members of Field Press").is_ok());
+        send(&mut app, Message::Members(members_dialog::Message::Close));
+        assert!(
+            simulator(app.view())
+                .find("Members of Field Press")
+                .is_err()
+        );
+    }
+
+    #[test]
     fn a_server_document_opens_live_in_the_editor() {
         let mut app = app();
         let mut receiver = open_server_document(&mut app);
@@ -9321,9 +9529,17 @@ mod tests {
             },
             documents: vec![document.clone()],
         };
+        let listed = server_dialog::Listed {
+            memberships: vec![presswork_api::Membership {
+                organization_id: PRESS_ORGANIZATION,
+                name: "Field Press".to_owned(),
+                role: presswork_api::Role::Administrator,
+            }],
+            shelves: vec![shelf],
+        };
         send(
             app,
-            Message::Server(server_dialog::Message::Loaded(Ok(vec![shelf]))),
+            Message::Server(server_dialog::Message::Loaded(Ok(listed))),
         );
         send(app, Message::Server(server_dialog::Message::Open(document)));
         let (sender, receiver) = futures::channel::mpsc::unbounded();

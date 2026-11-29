@@ -56,6 +56,10 @@ pub(crate) fn comment_numbers(text: &str) -> Vec<(Range<usize>, i64)> {
 }
 
 impl NumberLinks {
+    pub(crate) fn organization(&self) -> Option<Uuid> {
+        self.organization
+    }
+
     pub(crate) fn set_organization(&mut self, organization: Option<Uuid>) {
         if self.organization != organization {
             self.organization = organization;

@@ -19,11 +19,13 @@ pub(crate) enum Item {
     OpenFolder,
     Save,
     Connect,
+    Members,
     Typst,
     Documentation,
     Packages,
     PersonalWords,
     Logs,
+    SupportBundle,
     Quit,
 }
 
@@ -34,11 +36,13 @@ impl Item {
             Self::OpenFolder => "menu-open-folder",
             Self::Save => "menu-save",
             Self::Connect => "menu-connect",
+            Self::Members => "menu-members",
             Self::Typst => "menu-typst",
             Self::Documentation => "menu-docs",
             Self::Packages => "menu-packages",
             Self::PersonalWords => "menu-personal-words",
             Self::Logs => "menu-logs",
+            Self::SupportBundle => "menu-support-bundle",
             Self::Quit => "menu-quit",
         }
     }
@@ -49,11 +53,13 @@ impl Item {
             Self::OpenFolder => Icon::FolderOpen,
             Self::Save => Icon::Save,
             Self::Connect => Icon::Server,
+            Self::Members => Icon::Users,
             Self::Typst => Icon::Package,
             Self::Documentation => Icon::BookOpen,
             Self::Packages => Icon::PackageSearch,
             Self::PersonalWords => Icon::SpellCheck,
             Self::Logs => Icon::ScrollText,
+            Self::SupportBundle => Icon::LifeBuoy,
             Self::Quit => Icon::Power,
         }
     }
@@ -65,11 +71,13 @@ impl Item {
             Self::Quit => Some('Q'),
             Self::NewProject
             | Self::Connect
+            | Self::Members
             | Self::Typst
             | Self::Documentation
             | Self::Packages
             | Self::PersonalWords
-            | Self::Logs => None,
+            | Self::Logs
+            | Self::SupportBundle => None,
         }
     }
 }
@@ -77,23 +85,30 @@ impl Item {
 pub(crate) fn view<'a>(
     localizer: &Localizer,
     can_save: bool,
+    can_manage: bool,
     controls: Controls,
 ) -> Element<'a, Message> {
-    let items = column![
+    let mut items = column![
         entry(localizer, Item::NewProject, true),
         entry(localizer, Item::OpenFolder, true),
         entry(localizer, Item::Save, can_save),
         separator(),
         entry(localizer, Item::Connect, true),
+    ];
+    if can_manage {
+        items = items.push(entry(localizer, Item::Members, true));
+    }
+    let items = items.extend([
         separator(),
         entry(localizer, Item::Typst, true),
         entry(localizer, Item::Documentation, true),
         entry(localizer, Item::Packages, true),
         entry(localizer, Item::PersonalWords, true),
         entry(localizer, Item::Logs, true),
+        entry(localizer, Item::SupportBundle, true),
         separator(),
         entry(localizer, Item::Quit, true),
-    ];
+    ]);
     let card = container(items)
         .id(MENU)
         .padding(gap::XS)
@@ -165,7 +180,7 @@ mod tests {
     use crate::i18n::Localizer;
     use crate::testing::key_press;
 
-    const LABELS: [(&str, Item); 10] = [
+    const LABELS: [(&str, Item); 11] = [
         ("New project…", Item::NewProject),
         ("Open folder…", Item::OpenFolder),
         ("Save", Item::Save),
@@ -175,11 +190,28 @@ mod tests {
         ("Typst packages", Item::Packages),
         ("Personal dictionary", Item::PersonalWords),
         ("Logs", Item::Logs),
+        ("Make a support bundle…", Item::SupportBundle),
         ("Quit", Item::Quit),
     ];
 
     fn menu(can_save: bool, controls: Controls) -> Element<'static, Message> {
-        view(&Localizer::english(), can_save, controls)
+        view(&Localizer::english(), can_save, false, controls)
+    }
+
+    #[test]
+    fn members_is_in_the_menu_only_when_the_user_can_manage_them() {
+        let localizer = Localizer::english();
+        let mut without = simulator(view(&localizer, true, false, Controls::Custom));
+        assert!(without.find("Members…").is_err());
+
+        let mut ui = simulator(view(&localizer, true, true, Controls::Custom));
+        ui.click("Members…").unwrap();
+
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert!(
+            matches!(messages.as_slice(), [Message::MenuItem(Item::Members)]),
+            "{messages:?}"
+        );
     }
 
     #[test]

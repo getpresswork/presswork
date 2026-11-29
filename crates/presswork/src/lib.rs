@@ -21,6 +21,7 @@ mod live_session;
 mod log_panel;
 mod logging;
 mod markdown;
+mod members_dialog;
 mod menu;
 mod number_links;
 mod offline_queue;
@@ -40,6 +41,7 @@ mod server_dialog;
 mod sidecar;
 mod source_map;
 mod start;
+mod support_bundle;
 mod task_list;
 #[cfg(test)]
 mod testing;
