@@ -100,7 +100,10 @@ The first part of revisions is for server projects (D223):
 - The **History** tab of the right pane lists the revisions of the project, the newest first. Write a message and click **Save revision** to save the current state.
 - Click a revision to see the changes of the open document since that revision. Presswork compares the lines of the two texts. Changed lines show with two lines of context, and a gap mark replaces the other lines.
 - The comparison follows the editor. When you or another person edit the document, it changes at once.
-- Page compare and a compare of two earlier revisions come later.
+- Click **Pages** to compare the typeset pages (D227). Presswork typesets the text of the revision with the built-in engine and compares it with the current pages. The list shows each different page: a changed page, a new page, or a removed page. Click a page to see the revision page and the current page side by side. A red tint marks the changed areas on the revision page, and a green tint marks them on the current page.
+- A page that only moved, for example after a new page before it, is not a change. Presswork compares how each page looks, not its page number.
+- The page compare also follows the editor. After each new typeset result, Presswork compares the pages again.
+- A compare of two earlier revisions comes later.
 
 ## Anchors
 

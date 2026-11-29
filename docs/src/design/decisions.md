@@ -1871,3 +1871,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A click on a member replaces the query with `@`, the full name, and a space. The server finds the mention as before (D225).
 - **Reason:** A mention works only with the full name, so persons must not have to remember how a name is written.
 - **Other options:** Suggestions at the cursor, which needs the cursor position of the text field (iced gives none to the application). A keyboard selection with Tab and arrows, which can come later. A user ID in the text, which needs a rich text field.
+## D227. Page compare of a revision
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Default.
+- **Decision:**
+  - The comparison of a revision has two views: **Text** and **Pages**. **Pages** typesets the text of the revision with the compiler of the open document, and compares the result with the current typeset pages. It needs the built-in engine, because an external Typst program gives no document to compare.
+  - `presswork-typst` gives `compare_pages`. Each page gets a key: the hash of a render at 0.75 pixels per point. The page hash of Typst is not usable, because it contains the page number and the source spans, so one new page changes the keys of all pages after it. The common start and end pair first. The pages between them pair by the longest common sequence of keys, if the table has 4 million cells or fewer. Pages without a pair become changed pages (in sequence), new pages, or removed pages.
+  - `mark_differences` compares two renders in cells of 6 pixels. It tints each different cell, and each cell outside the smaller page, by 35 percent: the danger color on the revision page and the success color on the current page.
+  - The list shows each different page. The selected page renders at 1.5 pixels per point on a separate thread. The first different page shows at once.
+  - After each new typeset result, the app compares the pages again with the stored revision pages. It does not typeset the revision again.
+- **Reason:** Typesetters and proofreaders must see how a text change moved the lines and pages, not only the text. Pixel keys find the pages that only moved.
+- **Other options:** Pairs by page number, which marks all pages after a new page. A frame hash without spans and page numbers, which needs a walk through all frame items. One image with both pages on top of each other, which is hard to read.
