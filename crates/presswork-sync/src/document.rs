@@ -4,8 +4,8 @@ use std::ops::Range;
 use loro::cursor::{Cursor, PosType, Side};
 use loro::event::Diff;
 use loro::{
-    ContainerTrait, ExpandType, ExportMode, LoroDoc, LoroEncodeError, LoroError, LoroText,
-    LoroValue, StyleConfig, StyleConfigMap, TextDelta, VersionVector,
+    ContainerTrait, ExpandType, ExportMode, Frontiers, LoroDoc, LoroEncodeError, LoroError,
+    LoroText, LoroValue, StyleConfig, StyleConfigMap, TextDelta, VersionVector,
 };
 use presswork_text::{ChangeSet, Edit, Position, Suggestion, SuggestionKind, TextError};
 
@@ -193,6 +193,20 @@ impl TextDocument {
             Some(delta) => changes(&old, delta),
             None => Ok(ChangeSet::empty(old.len())),
         }
+    }
+
+    #[must_use]
+    pub fn frontiers(&self) -> Vec<u8> {
+        self.doc.oplog_frontiers().encode()
+    }
+
+    pub fn text_at(&self, frontiers: &[u8]) -> Result<String, SyncError> {
+        let frontiers = Frontiers::decode(frontiers).map_err(|_| SyncError::Version)?;
+        let earlier = self
+            .doc
+            .fork_at(&frontiers)
+            .map_err(|_| SyncError::Version)?;
+        Ok(earlier.get_text(TEXT).to_string())
     }
 
     #[must_use]
@@ -478,6 +492,49 @@ mod tests {
         assert_eq!(bob.document.position(&start), Some(at(6)));
         assert_eq!(bob.document.position(&end), Some(at(10)));
         assert_eq!(ann.document.end_cursor(at(0)), ann.document.cursor(at(0)));
+    }
+
+    #[test]
+    fn the_text_at_a_saved_point_comes_back_after_more_edits() {
+        let (mut ann, mut bob) = shared("The press stopped.");
+        let first = ann.document.frontiers();
+        let update = bob.edit(&insert(&bob.document, 0, "Late: "));
+        ann.receive(&update);
+        let second = ann.document.frontiers();
+        ann.edit(&delete(&ann.document, 0, 6));
+
+        assert_eq!(ann.document.text_at(&first).unwrap(), "The press stopped.");
+        assert_eq!(
+            ann.document.text_at(&second).unwrap(),
+            "Late: The press stopped."
+        );
+        assert_eq!(ann.text(), "The press stopped.");
+        let reloaded = TextDocument::load(
+            &ann.document
+                .updates_since(&TextDocument::new().version())
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            reloaded.text_at(&second).unwrap(),
+            "Late: The press stopped."
+        );
+    }
+
+    #[test]
+    fn a_point_that_is_not_valid_gives_an_error() {
+        let (ann, _) = shared("Proof");
+
+        assert!(matches!(
+            ann.document.text_at(b"garbage"),
+            Err(SyncError::Version)
+        ));
+        assert_eq!(
+            TextDocument::new()
+                .text_at(&TextDocument::new().frontiers())
+                .unwrap(),
+            ""
+        );
     }
 
     #[test]
