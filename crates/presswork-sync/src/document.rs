@@ -206,14 +206,29 @@ impl TextDocument {
     }
 
     #[must_use]
+    pub fn end_cursor(&self, position: Position) -> Option<Vec<u8>> {
+        let unicode = self
+            .text
+            .convert_pos(position.offset(), PosType::Bytes, PosType::Unicode)?;
+        if unicode == 0 {
+            return self.cursor(position);
+        }
+        self.text
+            .get_cursor(unicode - 1, Side::Right)
+            .map(|cursor| cursor.encode())
+    }
+
+    #[must_use]
     pub fn position(&self, cursor: &[u8]) -> Option<Position> {
         let cursor = Cursor::decode(cursor).ok()?;
         if cursor.container != self.text.id() {
             return None;
         }
         let found = self.doc.get_cursor_pos(&cursor).ok()?;
+        let after = cursor.side == Side::Right && cursor.id.is_some() && found.update.is_none();
+        let unicode = found.current.pos + usize::from(after);
         self.text
-            .convert_pos(found.current.pos, PosType::Unicode, PosType::Bytes)
+            .convert_pos(unicode, PosType::Unicode, PosType::Bytes)
             .map(Position::new)
     }
 
@@ -449,6 +464,20 @@ mod tests {
 
         assert_eq!(bob.document.position(&cursor), None);
         assert_eq!(bob.document.position(b"garbage"), None);
+    }
+
+    #[test]
+    fn an_end_cursor_stays_before_text_typed_after_it() {
+        let (ann, mut bob) = shared("Maß four sheets");
+        let start = ann.document.cursor(at(5)).unwrap();
+        let end = ann.document.end_cursor(at(9)).unwrap();
+
+        bob.edit(&insert(&bob.document, 9, "teen"));
+        bob.edit(&insert(&bob.document, 5, ">"));
+
+        assert_eq!(bob.document.position(&start), Some(at(6)));
+        assert_eq!(bob.document.position(&end), Some(at(10)));
+        assert_eq!(ann.document.end_cursor(at(0)), ann.document.cursor(at(0)));
     }
 
     #[test]
