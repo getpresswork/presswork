@@ -29,7 +29,7 @@ mod world;
 pub use area::Area;
 pub use assist::{Completion, CompletionKind, Completions, Definition, Tooltip};
 pub use clock::today;
-pub use comments::comment_ranges;
+pub use comments::{citation_keys, comment_ranges};
 pub use compile::{Compilation, Diagnostic, Severity, compile};
 pub use docs::{
     DOCS_LINK, DocExample, DocKind, DocPage, DocParam, ParamFlag, Reference, example_id, reference,
