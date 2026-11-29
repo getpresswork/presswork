@@ -1,5 +1,6 @@
 mod buffer;
 mod change;
+mod compare;
 mod document;
 mod error;
 mod history;
@@ -13,6 +14,7 @@ mod transaction;
 
 pub use buffer::Buffer;
 pub use change::{Assoc, ChangeSet, Edit};
+pub use compare::{ComparedLine, LineChange, compare_lines};
 pub use document::Document;
 pub use error::TextError;
 pub use history::{GROUP_DELAY, History};
