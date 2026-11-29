@@ -114,9 +114,45 @@ impl fmt::Debug for CreatedInvite {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct OrganizationMember {
+    pub id: Uuid,
+    pub name: String,
+    pub email: String,
+    pub role: Role,
+    #[schema(value_type = String, format = DateTime)]
+    pub joined_at: Timestamp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RoleChange {
+    pub role: Role,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct PendingInvite {
+    pub id: Uuid,
+    pub email: String,
+    pub role: Role,
+    #[schema(value_type = String, format = DateTime)]
+    pub expires_at: Timestamp,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_role_change_has_the_role_name() {
+        let change = RoleChange {
+            role: Role::Administrator,
+        };
+
+        assert_eq!(
+            serde_json::to_value(change).unwrap(),
+            serde_json::json!({ "role": "administrator" })
+        );
+    }
 
     #[test]
     fn roles_have_lowercase_names() {

@@ -21,7 +21,10 @@ pub use library::{
     SearchHit, Work,
 };
 pub use notification::{Notification, NotificationKind, ReadNotifications};
-pub use organization::{AcceptInvite, CreatedInvite, Joined, NewInvite, NewPassword, Role};
+pub use organization::{
+    AcceptInvite, CreatedInvite, Joined, NewInvite, NewPassword, OrganizationMember, PendingInvite,
+    Role, RoleChange,
+};
 pub use reference::{Backlink, Reference, ReferenceTarget, numbers_in};
 pub use revision::{EditStep, EditText, NewRevision, Revision, RevisionText};
 pub use session::{AccessToken, CreatedAccessToken, NewAccessToken, Session, SignIn, SignedIn};

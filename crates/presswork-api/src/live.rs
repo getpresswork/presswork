@@ -10,7 +10,7 @@ use crate::{Channel, Notification, Ticket, Work};
 pub const PROTOCOL: u32 = 5;
 const OLDEST_PROTOCOL: u32 = 2;
 const PRESENCE_PROTOCOL: u32 = 3;
-const INBOX_PROTOCOL: u32 = 4;
+pub const INBOX_PROTOCOL: u32 = 4;
 const CHANNEL_PROTOCOL: u32 = 5;
 
 #[must_use]

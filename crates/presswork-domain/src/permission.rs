@@ -5,6 +5,7 @@ pub enum Action {
     ReadProjects,
     ManageProjects,
     InvitePeople,
+    ManageMembers,
     WriteTasks,
     DeleteTask { own: bool },
     EditDocuments,
@@ -29,7 +30,9 @@ pub fn allowed(role: Role, action: Action) -> bool {
             | Action::WriteTickets,
         ) => true,
         (Role::Member, Action::DeleteTask { own }) => own,
-        (Role::Member, Action::ManageProjects | Action::InvitePeople) => false,
+        (Role::Member, Action::ManageProjects | Action::InvitePeople | Action::ManageMembers) => {
+            false
+        }
     }
 }
 
@@ -43,6 +46,7 @@ mod tests {
             Action::ReadProjects,
             Action::ManageProjects,
             Action::InvitePeople,
+            Action::ManageMembers,
             Action::WriteTasks,
             Action::DeleteTask { own: false },
             Action::DeleteTask { own: true },
@@ -72,6 +76,7 @@ mod tests {
     fn members_cannot_change_the_structure_or_delete_the_tasks_of_others() {
         assert!(!allowed(Role::Member, Action::ManageProjects));
         assert!(!allowed(Role::Member, Action::InvitePeople));
+        assert!(!allowed(Role::Member, Action::ManageMembers));
         assert!(!allowed(Role::Member, Action::DeleteTask { own: false }));
     }
 }
