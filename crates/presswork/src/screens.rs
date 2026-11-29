@@ -638,6 +638,16 @@ fn render_history(app: &mut App, id: Uuid) {
         ))),
     );
     render(app, "history-compare");
+    let mut pending =
+        crate::testing::run_task(app.update(Message::History(HistoryMessage::ShowPages(true))));
+    for _ in 0..50 {
+        let Some(message) = pending.pop() else {
+            break;
+        };
+        pending.extend(crate::testing::run_task(app.update(message)));
+    }
+    render(app, "history-pages");
+    send(app, Message::History(HistoryMessage::ShowPages(false)));
     send(app, Message::History(HistoryMessage::Back));
     render_edits(app, id);
     send(app, Message::Pane(Pane::Preview));
