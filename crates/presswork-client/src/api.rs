@@ -5,7 +5,9 @@ use presswork_api::{
     NewEdition, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project, Revision,
     RevisionText, SearchHit, SignIn, SignedIn, Task, TaskChange, Ticket, TicketChange, Work,
 };
-use presswork_api::{Channel, Member, NewChannel, Notification, ReadNotifications, Reference};
+use presswork_api::{
+    Channel, Member, NewChannel, NewDirectChannel, Notification, ReadNotifications, Reference,
+};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
 use serde::de::DeserializeOwned;
@@ -255,6 +257,25 @@ impl Api {
         let path = format!("/api/v1/organizations/{organization}/channels");
         let request = NewChannel {
             name: name.to_owned(),
+        };
+        answer(
+            self.http
+                .post(self.url(&path))
+                .bearer_auth(token)
+                .json(&request),
+        )
+        .await
+    }
+
+    pub async fn direct_channel(
+        &self,
+        token: &str,
+        organization: Uuid,
+        members: &[Uuid],
+    ) -> Result<Channel, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/direct-channels");
+        let request = NewDirectChannel {
+            members: members.to_vec(),
         };
         answer(
             self.http
@@ -763,6 +784,8 @@ mod tests {
             name: name.to_owned(),
             general,
             created_at: Timestamp::UNIX_EPOCH,
+            direct: false,
+            members: Vec::new(),
         }
     }
 
@@ -780,6 +803,12 @@ mod tests {
         assert_eq!(made.name, "proofs");
         assert!(api.channels("pws_bob", PRESS).await.is_err());
         assert!(api.create_channel("pws_ann", NOTES, "x").await.is_err());
+        let direct = api
+            .direct_channel("pws_ann", PRESS, &[Uuid::from_u128(2)])
+            .await
+            .unwrap();
+        assert!(direct.direct);
+        assert_eq!(direct.members[0].id, Uuid::from_u128(2));
     }
 
     fn inbox_press() -> Router {
@@ -814,6 +843,19 @@ mod tests {
                         Ok((StatusCode::CREATED, Json(channel(&new.name, false))))
                     },
                 ),
+            )
+            .route(
+                "/api/v1/organizations/{id}/direct-channels",
+                post(|headers: HeaderMap, Path(id): Path<Uuid>, Json(new): Json<NewDirectChannel>| async move {
+                    if !signed_in(&headers) || id != PRESS {
+                        return Err(refused());
+                    }
+                    Ok((StatusCode::CREATED, Json(Channel {
+                        direct: true,
+                        members: new.members.iter().map(|id| Member { id: *id, name: "Bob".to_owned() }).collect(),
+                        ..channel("Bob", false)
+                    })))
+                }),
             )
             .route(
                 "/api/v1/organizations/{id}/numbers/{number}",
