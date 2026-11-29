@@ -1229,6 +1229,8 @@ fn render_chat(app: &mut App) {
         name: name.to_owned(),
         general: id == 90,
         created_at: Timestamp::UNIX_EPOCH,
+        direct: false,
+        members: Vec::new(),
     };
     send(
         app,
@@ -1238,6 +1240,10 @@ fn render_chat(app: &mut App) {
                 channel(90, "general"),
                 channel(91, "cover"),
                 channel(92, "proofs"),
+                presswork_api::Channel {
+                    direct: true,
+                    ..channel(93, "Cleo")
+                },
             ]),
         ),
     );
@@ -1253,6 +1259,13 @@ fn render_chat(app: &mut App) {
         );
     }
     send(app, Message::Chat(ChatPanelMessage::Toggle));
+    send(
+        app,
+        Message::ChatPeople(vec![crate::chat_panel::Person {
+            id: Uuid::from_u128(5),
+            name: "Dev".to_owned(),
+        }]),
+    );
     send(
         app,
         Message::Chat(ChatPanelMessage::Draft("Noon is fine.".to_owned())),
