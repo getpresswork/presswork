@@ -1917,3 +1917,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Private channels, direct messages, replies, files, Markdown, and a live message for a new channel come later.
 - **Reason:** A team talks about different publications and subjects. One channel for all of them mixes the conversations.
 - **Other options:** A new protocol version with new messages. Join only the selected channel, which gives no unread counts. Channels for each project, which do not fit subjects across projects.
+## D231. Direct messages
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Default.
+- **Decision:**
+  - A direct conversation is a row in `chat_channels` with `direct` and a member key: the sorted IDs of its members. A partial unique index on the organization and the key gives one conversation for each set of members. The name index of the channels is now only for channels that are not direct. `chat_channel_members` holds the members.
+  - A conversation has 2 to 9 members, and each must be a member of the organization. The user who asks is always a member. A request for a set that has a conversation gives that conversation.
+  - The server gives a direct conversation only to its members, in the channel list and on `Join` and `Say`. For each member, the name is the names of the other members.
+  - Live protocol 5 adds `ChannelAdded`. The hub keeps the protocol of each user connection and sends the message only to connections of version 5 or later. The desktop joins the conversation without selecting it.
+  - The desktop lists the members of the organization in **Message a person**. It hides the user by the name of the session, because the session has no user ID. If the user selects a person with the same name, the server answers with the conversation with that person.
+- **Reason:** Many questions are for one person. Without direct messages, the team uses a different tool for them.
+- **Other options:** A separate table for direct messages, which repeats the channel code. A name for each conversation, which the members must type. A new conversation each time, which spreads one exchange over many lists.

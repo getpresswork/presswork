@@ -19,6 +19,8 @@ When a server document is open, the **Chat** button in the status bar opens the 
 - The list at the left shows the channels of the organization. Each organization has **general**. A channel with new messages shows the number of unread messages.
 - Click a channel to read and write its messages. A message has 4000 characters or fewer.
 - To make a channel, type its name below the list and click **Add channel**. All members of the organization can read and write each channel.
+- **Direct messages** lists your conversations with one or more persons. Only the persons in a conversation can read it. To start one, select a person in **Message a person**. If you have a conversation with that person, it opens again.
+- When a person starts a conversation with you, it shows in the list at once.
 - Channels that other persons make show the next time that you open the chat.
 
 ## Library

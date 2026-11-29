@@ -33,9 +33,12 @@ An organization can have many channels (D230):
 
 - Each organization has the channel **general**. The migration moves all earlier messages into it.
 - Each member can make a channel with a name of 1 to 80 characters on one line. A `#` at the start of the name is removed. Two channels of one organization cannot have the same name, without a difference between capital and small letters.
-- All members of the organization can read and write each channel. Private channels and direct messages come later.
+- All members of the organization can read and write each channel. Private channels come later.
 - `GET /api/v1/organizations/{id}/channels` lists the channels, general first and then the others by name. `POST` makes a channel.
 - `Join` and `Say` have an optional `channel`. Without it, the server uses general, so the clients of 0.2 and earlier still use the chat. `Joined` and each message have the channel.
+- A direct conversation is a channel for 2 to 9 members of the organization (D231). Only its members can see it, join it, and write in it. The same members always get the same conversation: `POST /api/v1/organizations/{id}/direct-channels` with the other members gives the conversation that exists (200) or a new one (201). The name of a direct conversation is, for each member, the names of the other members.
+- When a direct conversation is new, the server sends `ChannelAdded` with the conversation to each live connection of each member. This message is in version 5 of the live protocol. The desktop application joins the conversation at once, so its messages arrive live and count as unread.
+- In the chat panel, **Channels** and **Direct messages** are two groups. **Message a person** lists the members of the organization. Select a person to open the conversation with them.
 - The desktop application joins all channels of the organization. Thus it gets the messages of all channels live. The chat panel lists the channels at the left with the number of unread messages, and shows the messages of the selected channel. Type a name below the list and click **Add channel** to make a channel. The list loads again each time that the chat panel opens.
 
 ## Inbox and notifications

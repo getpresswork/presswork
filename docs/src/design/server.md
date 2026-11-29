@@ -120,6 +120,7 @@ A ticket attaches to a text range of a document (D222). Its text is its first co
 | `GET /api/v1/organizations/{id}/members` | List the members of an organization, in name order. | Member |
 | `GET /api/v1/organizations/{id}/channels` | List the chat channels of an organization, general first (D230). | Member |
 | `POST /api/v1/organizations/{id}/channels` | Make a chat channel. A name that the organization has gives 409. | Member |
+| `POST /api/v1/organizations/{id}/direct-channels` | Give the direct conversation of the user with 1 to 8 other members, and make it if necessary (D231). | Member |
 | `GET /api/v1/organizations/{id}/numbers/{number}` | Give the ticket or the task with this number, and the ticket comments that refer to it, at most 100 (D228). | Member |
 | `GET /api/v1/notifications` | List the newest 200 notifications of the user, the newest first. | Session |
 | `POST /api/v1/notifications/read` | Mark 200 or fewer notifications of the user as read. | Session |
