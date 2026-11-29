@@ -370,7 +370,8 @@ impl LiveSession {
             ServerMessage::Welcome { .. }
             | ServerMessage::Ack { .. }
             | ServerMessage::WorkChanged { .. }
-            | ServerMessage::TicketChanged { .. } => Ok(None),
+            | ServerMessage::TicketChanged { .. }
+            | ServerMessage::Notified { .. } => Ok(None),
         }
     }
 

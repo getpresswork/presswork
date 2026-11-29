@@ -1,7 +1,11 @@
+use std::fmt;
+
 use iced::alignment::Vertical;
-use iced::widget::{button, checkbox, column, container, row, scrollable, text, text_input};
+use iced::widget::{
+    button, checkbox, column, container, pick_list, row, scrollable, text, text_input,
+};
 use iced::{Element, Fill, Task};
-use presswork_api::{Anchor, NewTicket, Ticket, TicketState};
+use presswork_api::{Anchor, Member, NewTicket, Patch, Ticket, TicketChange, TicketState};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::{font, font_size, size, space as gap};
@@ -13,7 +17,10 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 const QUOTE_CHARACTERS: usize = 80;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 14] = [
+pub(crate) const TEXT_IDS: [&str; 17] = [
+    "tickets-assignee",
+    "tickets-assign",
+    "tickets-nobody",
     "tickets-toggle",
     "tickets-title",
     "tickets-add",
@@ -44,8 +51,22 @@ pub(crate) enum Message {
     Reply,
     Replied(Result<Ticket, Problem>),
     SetState(Uuid, TicketState),
+    Assign(Uuid, Option<Uuid>),
     Changed(Result<Ticket, Problem>),
     ShowResolved(bool),
+    MembersLoaded(Result<Vec<Member>, Problem>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Choice {
+    id: Option<Uuid>,
+    label: String,
+}
+
+impl fmt::Display for Choice {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.label)
+    }
 }
 
 #[derive(Debug, Default)]
@@ -53,9 +74,11 @@ pub(crate) struct TicketPanel {
     document: Option<Uuid>,
     open: bool,
     tickets: Option<Vec<Ticket>>,
+    members: Vec<Member>,
     pending: Option<Anchor>,
     draft: String,
     selected: Option<Uuid>,
+    wanted: Option<(Uuid, Uuid)>,
     reply: String,
     show_resolved: bool,
     problem: Option<Problem>,
@@ -63,12 +86,48 @@ pub(crate) struct TicketPanel {
 
 impl TicketPanel {
     pub(crate) fn open_document(&mut self, document: Uuid) {
+        let wanted = self.wanted.filter(|(wanted, _)| *wanted == document);
         *self = Self {
             document: Some(document),
-            open: self.open,
+            open: self.open || wanted.is_some(),
             show_resolved: self.show_resolved,
+            members: std::mem::take(&mut self.members),
+            wanted,
             ..Self::default()
         };
+    }
+
+    pub(crate) fn reveal(&mut self, document: Uuid, ticket: Uuid) {
+        self.wanted = Some((document, ticket));
+        if self.document == Some(document) {
+            self.open = true;
+            self.select_wanted();
+        }
+    }
+
+    fn select_wanted(&mut self) {
+        let Some((document, ticket)) = self.wanted else {
+            return;
+        };
+        if self.document != Some(document) || self.tickets.is_none() {
+            return;
+        }
+        self.wanted = None;
+        if let Some(found) = self.ticket(ticket) {
+            if found.state == TicketState::Resolved {
+                self.show_resolved = true;
+            }
+            self.selected = Some(ticket);
+            self.reply.clear();
+        }
+    }
+
+    pub(crate) fn load_members(connection: &Connection, organization: Uuid) -> Task<Message> {
+        let Connection { api, token, .. } = connection.clone();
+        Task::perform(
+            async move { api.members(&token, organization).await.map_err(problem) },
+            Message::MembersLoaded,
+        )
     }
 
     pub(crate) fn close_document(&mut self) {
@@ -132,11 +191,16 @@ impl TicketPanel {
     pub(crate) fn update(&mut self, message: Message, connection: &Connection) -> Task<Message> {
         match message {
             Message::Toggle => self.open = !self.open,
-            Message::Loaded(Ok(tickets)) => self.tickets = Some(tickets),
+            Message::Loaded(Ok(tickets)) => {
+                self.tickets = Some(tickets);
+                self.select_wanted();
+            }
+            Message::MembersLoaded(Ok(members)) => self.members = members,
             Message::Loaded(Err(problem))
             | Message::Created(Err(problem))
             | Message::Replied(Err(problem))
-            | Message::Changed(Err(problem)) => self.problem = Some(problem),
+            | Message::Changed(Err(problem))
+            | Message::MembersLoaded(Err(problem)) => self.problem = Some(problem),
             Message::Start => {}
             Message::Draft(draft) => self.draft = draft,
             Message::Submit => return self.submit(connection),
@@ -162,7 +226,20 @@ impl TicketPanel {
                 self.reply.clear();
                 self.changed(ticket);
             }
-            Message::SetState(id, state) => return self.set_state(id, state, connection),
+            Message::SetState(id, state) => {
+                let change = TicketChange {
+                    state: Some(state),
+                    ..TicketChange::default()
+                };
+                return self.change(id, change, connection);
+            }
+            Message::Assign(id, assignee) => {
+                let change = TicketChange {
+                    assignee_id: assignee.map_or(Patch::Clear, Patch::Set),
+                    ..TicketChange::default()
+                };
+                return self.change(id, change, connection);
+            }
             Message::Changed(Ok(ticket)) => self.changed(ticket),
             Message::ShowResolved(show) => self.show_resolved = show,
         }
@@ -210,18 +287,29 @@ impl TicketPanel {
         )
     }
 
-    fn set_state(
-        &mut self,
-        id: Uuid,
-        state: TicketState,
-        connection: &Connection,
-    ) -> Task<Message> {
+    fn change(&mut self, id: Uuid, change: TicketChange, connection: &Connection) -> Task<Message> {
         self.problem = None;
         let Connection { api, token, .. } = connection.clone();
         Task::perform(
-            async move { api.change_ticket(&token, id, state).await.map_err(problem) },
+            async move {
+                api.change_ticket(&token, id, &change)
+                    .await
+                    .map_err(problem)
+            },
             Message::Changed,
         )
+    }
+
+    fn choices(&self, localizer: &Localizer) -> Vec<Choice> {
+        std::iter::once(Choice {
+            id: None,
+            label: localizer.text("tickets-nobody"),
+        })
+        .chain(self.members.iter().map(|member| Choice {
+            id: Some(member.id),
+            label: member.name.clone(),
+        }))
+        .collect()
     }
 
     pub(crate) fn toggle_button(&self, localizer: &Localizer) -> Element<'_, Message> {
@@ -343,6 +431,15 @@ impl TicketPanel {
     ) -> Element<'a, Message> {
         let selected = self.selected == Some(ticket.id);
         let mut thread = column![quote(&ticket.anchor.quote, detached, localizer)].spacing(gap::XS);
+        if let Some(assignee) = &ticket.assignee {
+            let mut args = FluentArgs::new();
+            args.set("name", assignee.name.clone());
+            thread = thread.push(
+                text(localizer.format("tickets-assignee", &args))
+                    .size(font_size::SMALL)
+                    .font(font::UI_MEDIUM),
+            );
+        }
         for comment in &ticket.comments {
             thread = thread.push(
                 column![
@@ -389,6 +486,34 @@ impl TicketPanel {
                 ]
                 .spacing(gap::XS),
             );
+        if !self.members.is_empty() {
+            let choices = self.choices(localizer);
+            let current = ticket.assignee.as_ref().and_then(|person| {
+                choices
+                    .iter()
+                    .find(|choice| choice.id == Some(person.id))
+                    .cloned()
+            });
+            let id = ticket.id;
+            thread = thread.push(
+                row![
+                    text(localizer.text("tickets-assign"))
+                        .size(font_size::SMALL)
+                        .style(style::muted),
+                    pick_list(choices, current, move |choice: Choice| {
+                        Message::Assign(id, choice.id)
+                    })
+                    .placeholder(localizer.text("tickets-nobody"))
+                    .text_size(font_size::SMALL)
+                    .padding([gap::XXS, gap::S])
+                    .width(Fill)
+                    .style(style::choice)
+                    .menu_style(style::choices),
+                ]
+                .spacing(gap::S)
+                .align_y(Vertical::Center),
+            );
+        }
         container(thread)
             .padding([gap::XS, gap::S])
             .width(Fill)
@@ -463,6 +588,14 @@ mod tests {
                     created_at: Timestamp::UNIX_EPOCH,
                 })
                 .collect(),
+            assignee: None,
+        }
+    }
+
+    fn bob() -> Member {
+        Member {
+            id: Uuid::from_u128(2),
+            name: "Bob".to_owned(),
         }
     }
 
@@ -614,6 +747,68 @@ mod tests {
             .collect();
         assert_eq!(open, ["noon"]);
         assert_eq!(panel.tickets().len(), 3);
+    }
+
+    #[test]
+    fn a_ticket_shows_its_assignee_and_offers_the_members() {
+        let mut panel = loaded();
+        let _ = panel.update(Message::Select(QUERY), &connection());
+        assert!(!shows(&panel, "Assign to", &[]));
+
+        let _ = panel.update(Message::MembersLoaded(Ok(vec![bob()])), &connection());
+        assert!(shows(&panel, "Assign to", &[]));
+        assert_eq!(
+            panel.choices(&Localizer::english()),
+            [
+                Choice {
+                    id: None,
+                    label: "Nobody".to_owned()
+                },
+                Choice {
+                    id: Some(bob().id),
+                    label: "Bob".to_owned()
+                },
+            ]
+        );
+        panel.changed(Ticket {
+            assignee: Some(bob()),
+            ..ticket(
+                QUERY,
+                "fourtwelve",
+                &[("Ann", "Which number?")],
+                TicketState::Open,
+            )
+        });
+
+        assert!(shows(&panel, "Assigned to Bob", &[]));
+        let _ = panel.update(Message::Select(FIXED), &connection());
+        assert!(shows(&panel, "Assigned to Bob", &[]));
+    }
+
+    #[test]
+    fn a_ticket_from_the_inbox_opens_the_panel_and_is_selected_when_it_loads() {
+        let mut panel = TicketPanel::default();
+        panel.reveal(MAIN, FIXED);
+        assert!(!panel.is_open());
+
+        panel.open_document(MAIN);
+        assert!(panel.is_open());
+        let _ = panel.update(
+            Message::Loaded(Ok(vec![ticket(
+                FIXED,
+                "Maß",
+                &[("Bob", "Fixed.")],
+                TicketState::Resolved,
+            )])),
+            &connection(),
+        );
+
+        assert_eq!(panel.selected, Some(FIXED));
+        assert!(panel.show_resolved);
+        assert!(shows(&panel, "Fixed.", &[]));
+        panel.reveal(MAIN, QUERY);
+        assert_eq!(panel.selected, Some(FIXED));
+        assert_eq!(panel.wanted, None);
     }
 
     #[test]

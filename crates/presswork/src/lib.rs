@@ -13,6 +13,7 @@ mod history_view;
 mod home_view;
 mod i18n;
 mod icons;
+mod inbox_panel;
 mod instance;
 mod library_view;
 mod links;

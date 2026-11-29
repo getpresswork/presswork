@@ -43,6 +43,7 @@ use crate::files::OpenFile;
 use crate::find_bar::{self, FindBar};
 use crate::history_view::{self, HistoryView};
 use crate::i18n::{FluentArgs, Localizer};
+use crate::inbox_panel::{self, InboxPanel};
 use crate::instance;
 use crate::library_view::{self, LibraryView};
 use crate::links;
@@ -132,6 +133,7 @@ pub(crate) struct App {
     server_dialog: ServerDialog,
     live: Option<LiveSession>,
     chat: ChatPanel,
+    inbox: InboxPanel,
     tasks: Option<TaskList>,
     library: Option<LibraryView>,
 }
@@ -278,6 +280,7 @@ pub(crate) enum Message {
     Server(server_dialog::Message),
     Live(live_session::Event),
     Chat(chat_panel::Message),
+    Inbox(inbox_panel::Message),
     Tasks(task_list::Message),
     Library(library_view::Message),
     Window(window::Id, chrome::Action),
@@ -365,6 +368,7 @@ impl App {
             server_dialog: ServerDialog::default(),
             live: None,
             chat: ChatPanel::default(),
+            inbox: InboxPanel::default(),
             tasks: None,
             library: None,
         }
@@ -913,6 +917,9 @@ impl App {
         tracing::info!(path = %document.path, "Server document opened");
         self.tickets.open_document(document.id);
         let tickets = self.tickets.load(live.connection()).map(Message::Tickets);
+        let members = organization.as_ref().map_or_else(Task::none, |(id, _)| {
+            TicketPanel::load_members(live.connection(), *id).map(Message::Tickets)
+        });
         let history = HistoryView::new(
             document.project_id,
             document.id,
@@ -929,6 +936,7 @@ impl App {
             self.request_compile(),
             self.load_library(),
             tickets,
+            members,
             revisions,
         ])
     }
@@ -2402,7 +2410,46 @@ impl App {
         if opening {
             self.logs.update(log_panel::Message::Close);
             self.toolchains.close();
+            self.inbox.close();
         }
+    }
+
+    fn inbox_message(&mut self, message: inbox_panel::Message) -> Task<Message> {
+        let Some(connection) = self.live.as_ref().map(|live| live.connection().clone()) else {
+            return Task::none();
+        };
+        let opening = matches!(message, inbox_panel::Message::Toggle) && !self.inbox.is_open();
+        let (task, opened) = self.inbox.update(message, &connection);
+        let task = task.map(Message::Inbox);
+        if opening {
+            self.logs.update(log_panel::Message::Close);
+            self.toolchains.close();
+            self.chat.close();
+        }
+        let Some(notification) = opened else {
+            return task;
+        };
+        Task::batch([task, self.open_notification(&notification)])
+    }
+
+    fn open_notification(&mut self, notification: &presswork_api::Notification) -> Task<Message> {
+        self.workspace = Workspace::Write;
+        self.tickets
+            .reveal(notification.document_id, notification.ticket_id);
+        let open = self
+            .live
+            .as_ref()
+            .and_then(LiveSession::document)
+            .is_some_and(|document| document.id == notification.document_id);
+        if open {
+            return Task::none();
+        }
+        let document = Document {
+            id: notification.document_id,
+            project_id: notification.project_id,
+            path: notification.path.clone(),
+        };
+        self.after_question(Pending::Server(document))
     }
 
     fn select_workspace(&mut self, workspace: Workspace) -> Task<Message> {
@@ -2457,6 +2504,20 @@ impl App {
             self.tickets.changed(*ticket);
             return Task::none();
         }
+        if let live_session::Event::Received(ServerMessage::Notified { notification }) = event {
+            self.inbox.arrived(*notification);
+            return Task::none();
+        }
+        let inbox = match (&event, &self.live) {
+            (live_session::Event::Connected(_), Some(live)) => {
+                InboxPanel::load(live.connection()).map(Message::Inbox)
+            }
+            _ => Task::none(),
+        };
+        Task::batch([inbox, self.share_live_event(event)])
+    }
+
+    fn share_live_event(&mut self, event: live_session::Event) -> Task<Message> {
         if let live_session::Event::Received(ServerMessage::WorkChanged { work }) = &event {
             let changed = self
                 .library
@@ -2802,6 +2863,7 @@ impl App {
         if toggled && self.toolchains.is_open() {
             self.logs.update(log_panel::Message::Close);
             self.chat.close();
+            self.inbox.close();
         }
         let sync = self.sync_backend();
         let reload = if dictionaries {
@@ -2969,8 +3031,10 @@ impl App {
                 if self.logs.is_open() {
                     self.toolchains.close();
                     self.chat.close();
+                    self.inbox.close();
                 }
             }
+            Message::Inbox(message) => return self.inbox_message(message),
             Message::Toolchains(message) => return self.toolchain_message(message),
             Message::SystemTheme(mode) => {
                 tracing::debug!(?mode, "System theme changed");
@@ -3227,6 +3291,11 @@ impl App {
                     .view(chat.name(), chat.messages(), &self.localizer)
                     .map(Message::Chat),
             );
+        }
+        if self.inbox.is_open() && self.live.is_some() {
+            content = content
+                .push(hairline())
+                .push(self.inbox.view(&self.localizer).map(Message::Inbox));
         }
         let content = content.push(hairline()).push(self.status_bar());
         let mut layers = stack![content];
@@ -3713,6 +3782,13 @@ impl App {
         }
         if self.live.as_ref().and_then(LiveSession::chat).is_some() {
             indicators = indicators.push(self.chat_button());
+        }
+        if self.live.is_some() {
+            indicators = indicators.push(
+                self.inbox
+                    .toggle_button(&self.localizer)
+                    .map(Message::Inbox),
+            );
         }
         indicators = indicators.push(self.typst_button());
         if errors > 0 {
@@ -7956,6 +8032,7 @@ mod tests {
                 text: words.to_owned(),
                 created_at: jiff::Timestamp::UNIX_EPOCH,
             }],
+            assignee: None,
         }
     }
 
@@ -8052,6 +8129,63 @@ mod tests {
             (selection.start(), selection.end()),
             (Position::new(22), Position::new(28))
         );
+    }
+
+    #[test]
+    fn a_live_notification_counts_in_the_inbox_and_opens_its_ticket() {
+        let mut app = app();
+        let _receiver = open_server_document(&mut app);
+        let server = server_with("The press prints four sheets.");
+        subscribed(&mut app, &server);
+        let anchor = presswork_api::Anchor {
+            start: server.cursor(Position::new(17)).unwrap(),
+            end: server.end_cursor(Position::new(21)).unwrap(),
+            quote: "four".to_owned(),
+        };
+        send(
+            &mut app,
+            Message::Tickets(ticket_panel::Message::Loaded(Ok(vec![ticket_with(
+                anchor, "Which?",
+            )]))),
+        );
+        assert!(simulator(app.view()).find("Inbox").is_ok());
+
+        send(
+            &mut app,
+            Message::Live(live_session::Event::Received(ServerMessage::Notified {
+                notification: Box::new(presswork_api::Notification {
+                    id: uuid::Uuid::from_u128(90),
+                    kind: presswork_api::NotificationKind::Assigned,
+                    ticket_id: uuid::Uuid::from_u128(40),
+                    document_id: SERVER_DOCUMENT,
+                    project_id: uuid::Uuid::from_u128(2),
+                    path: "main.typ".to_owned(),
+                    quote: "four".to_owned(),
+                    actor_id: None,
+                    actor_name: "Bob".to_owned(),
+                    excerpt: String::new(),
+                    created_at: jiff::Timestamp::UNIX_EPOCH,
+                    read: false,
+                }),
+            })),
+        );
+        assert!(simulator(app.view()).find("Inbox 1").is_ok());
+        send(&mut app, Message::Inbox(inbox_panel::Message::Toggle));
+        assert!(
+            simulator(app.view())
+                .find("Bob gave a ticket to you")
+                .is_ok()
+        );
+
+        send(
+            &mut app,
+            Message::Inbox(inbox_panel::Message::Open(uuid::Uuid::from_u128(90))),
+        );
+
+        assert!(!app.inbox.is_open());
+        assert_eq!(app.inbox.unread(), 0);
+        assert!(app.tickets.is_open());
+        assert!(simulator(app.view()).find("Reply").is_ok());
     }
 
     #[test]

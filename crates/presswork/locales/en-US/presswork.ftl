@@ -164,6 +164,17 @@ tickets-reopen = Open again
 tickets-show-resolved = Show the resolved tickets
 tickets-detached = The text of this ticket was deleted: “{ $quote }”
 tickets-select-text = Select the text for the ticket first.
+tickets-assignee = Assigned to { $name }
+tickets-assign = Assign to
+tickets-nobody = Nobody
+inbox-toggle = Inbox
+inbox-title = Inbox
+inbox-loading = Presswork gets the notifications.
+inbox-empty = You have no notifications.
+inbox-read-all = Mark all as read
+inbox-assigned = { $name } gave a ticket to you
+inbox-mentioned = { $name } wrote your name in a ticket
+inbox-replied = { $name } wrote a reply
 
 open-folder = Open folder
 open-folder-title = Open a project folder
