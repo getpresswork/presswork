@@ -12,7 +12,14 @@ When a server document is open, the **Plan** workspace shows the tasks of its pr
 
 ## Chat
 
-When a server document is open, the **Chat** button in the status bar opens the chat of its organization at the bottom of the window. Each member of the organization can read and write the chat. A message has 4000 characters or fewer.
+![The chat panel with the channels at the left and the messages of general](../images/chat.png)
+
+When a server document is open, the **Chat** button in the status bar opens the chat of its organization at the bottom of the window.
+
+- The list at the left shows the channels of the organization. Each organization has **general**. A channel with new messages shows the number of unread messages.
+- Click a channel to read and write its messages. A message has 4000 characters or fewer.
+- To make a channel, type its name below the list and click **Add channel**. All members of the organization can read and write each channel.
+- Channels that other persons make show the next time that you open the chat.
 
 ## Library
 

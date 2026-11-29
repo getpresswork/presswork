@@ -27,6 +27,17 @@ A message can arrive in `Joined` and in `Said`. The client keeps each message on
 
 In the desktop application, the **Chat** button in the status bar opens the chat of the organization of the open server document. The chat panel opens at the bottom of the window. Only one of the log panel, the Toolchains panel, and the chat panel is open at a time.
 
+### Channels in milestone 3
+
+An organization can have many channels (D230):
+
+- Each organization has the channel **general**. The migration moves all earlier messages into it.
+- Each member can make a channel with a name of 1 to 80 characters on one line. A `#` at the start of the name is removed. Two channels of one organization cannot have the same name, without a difference between capital and small letters.
+- All members of the organization can read and write each channel. Private channels and direct messages come later.
+- `GET /api/v1/organizations/{id}/channels` lists the channels, general first and then the others by name. `POST` makes a channel.
+- `Join` and `Say` have an optional `channel`. Without it, the server uses general, so the clients of 0.2 and earlier still use the chat. `Joined` and each message have the channel.
+- The desktop application joins all channels of the organization. Thus it gets the messages of all channels live. The chat panel lists the channels at the left with the number of unread messages, and shows the messages of the selected channel. Type a name below the list and click **Add channel** to make a channel. The list loads again each time that the chat panel opens.
+
 ## Inbox and notifications
 
 - The inbox of each person contains mentions, assignments, replies, approvals, and the events of watched objects.

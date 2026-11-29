@@ -1905,3 +1905,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The panel reads the text again only when the editor revision changes and the panel is open. It finds the section again at each cursor move from the stored headings.
 - **Reason:** Editors and authors need the open questions, the linked tasks, and the sources of the part that they edit, in one place.
 - **Other options:** The outline headings from the compilation, which need a compiled document and give the main file only. The selection or the paragraph as the scope, which gives too few results. A panel at the right of the editor, which competes with the preview.
+## D230. Chat channels
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Default.
+- **Decision:**
+  - A channel belongs to one organization and is open to all its members. The table `chat_channels` has the name, a `general` flag, the author, and the time. A unique index on the organization and the lowercase name prevents two channels with the same name. A partial unique index permits one general channel for each organization. The server makes the general channel when it needs it, so each organization has one, also a new organization. The migration makes general for each organization and moves the earlier messages into it.
+  - Each message has its channel. The live messages `Join` and `Say` have an optional `channel`, and `Joined` and `ChatMessage` have `channel` with a default. A client of 0.2 or earlier sends no channel, so it uses general. No new protocol version is necessary.
+  - The hub keeps the members of each channel. A library change for an organization goes to each connection that joined a channel of that organization, one time.
+  - `Said` holds a `Box<ChatMessage>`, because the channel made the message large for each `ServerMessage`.
+  - The desktop joins all channels of the organization, so it can count the unread messages of each channel. It loads the list when a server document opens and each time that the chat panel opens. A new channel of a different person shows after that.
+  - Private channels, direct messages, replies, files, Markdown, and a live message for a new channel come later.
+- **Reason:** A team talks about different publications and subjects. One channel for all of them mixes the conversations.
+- **Other options:** A new protocol version with new messages. Join only the selected channel, which gives no unread counts. Channels for each project, which do not fit subjects across projects.
