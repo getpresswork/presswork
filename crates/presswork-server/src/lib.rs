@@ -16,6 +16,7 @@ mod routes;
 pub mod sessions;
 #[cfg(test)]
 mod testing;
+pub mod tickets;
 pub mod work;
 
 use std::net::SocketAddr;

@@ -19,6 +19,7 @@ use crate::limits;
 use crate::links::LinkError;
 use crate::routes::AppState;
 use crate::sessions::{self, Identity, SessionError};
+use crate::tickets::TicketError;
 use crate::work::WorkError;
 
 const BEARER: &str = "Bearer ";
@@ -174,6 +175,18 @@ impl From<WorkError> for HttpError {
     }
 }
 
+impl From<TicketError> for HttpError {
+    fn from(error: TicketError) -> Self {
+        match error {
+            TicketError::InvalidText | TicketError::InvalidAnchor => {
+                Self::Invalid(sentence(&error.to_string()))
+            }
+            TicketError::NotFound => Self::NotFound,
+            TicketError::Database(_) => Self::Internal(error.to_string()),
+        }
+    }
+}
+
 impl From<LibraryError> for HttpError {
     fn from(error: LibraryError) -> Self {
         match error {
@@ -320,6 +333,8 @@ mod tests {
         expect(DocumentError::PathTaken, conflict, "conflict").await;
         expect(WorkError::AssigneeNotMember, invalid, "invalid_request").await;
         expect(WorkError::NotFound, missing, "not_found").await;
+        expect(TicketError::InvalidAnchor, invalid, "invalid_request").await;
+        expect(TicketError::NotFound, missing, "not_found").await;
         expect(LibraryError::Encrypted, invalid, "invalid_request").await;
         expect(LibraryError::KeyTaken, conflict, "conflict").await;
         expect(LibraryError::NotFound, missing, "not_found").await;

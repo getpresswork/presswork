@@ -351,7 +351,8 @@ impl LiveSession {
             }
             ServerMessage::Welcome { .. }
             | ServerMessage::Ack { .. }
-            | ServerMessage::WorkChanged { .. } => Ok(None),
+            | ServerMessage::WorkChanged { .. }
+            | ServerMessage::TicketChanged { .. } => Ok(None),
         }
     }
 

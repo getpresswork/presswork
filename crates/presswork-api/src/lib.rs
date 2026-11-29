@@ -5,6 +5,7 @@ mod library;
 pub mod live;
 mod organization;
 mod session;
+mod ticket;
 mod work;
 
 pub use document::{Document, NewDocument};
@@ -16,6 +17,7 @@ pub use library::{
 };
 pub use organization::{AcceptInvite, CreatedInvite, Joined, NewInvite, NewPassword, Role};
 pub use session::{AccessToken, CreatedAccessToken, NewAccessToken, Session, SignIn, SignedIn};
+pub use ticket::{Anchor, NewComment, NewTicket, Ticket, TicketChange, TicketComment, TicketState};
 pub use work::{
     Membership, NewProject, NewTask, Patch, Project, ProjectChange, Task, TaskChange, TaskState,
 };

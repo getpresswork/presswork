@@ -6,12 +6,14 @@ use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
+use presswork_api::live::ServerMessage;
 use presswork_api::{
-    AcceptInvite, AccessToken, ApiError, CreatedAccessToken, CreatedInvite, Document, Edition,
-    FileState, Health, Joined, LabelStyle, LibraryFile, Membership, NewAccessToken, NewDocument,
-    NewEdition, NewInvite, NewPassword, NewProject, NewTask, NewWork, PageMap, PageRange, Project,
-    ProjectChange, Role, SearchHit, Session, SignIn, SignedIn, Status, Task, TaskChange, TaskState,
-    Work,
+    AcceptInvite, AccessToken, Anchor, ApiError, CreatedAccessToken, CreatedInvite, Document,
+    Edition, FileState, Health, Joined, LabelStyle, LibraryFile, Membership, NewAccessToken,
+    NewComment, NewDocument, NewEdition, NewInvite, NewPassword, NewProject, NewTask, NewTicket,
+    NewWork, PageMap, PageRange, Project, ProjectChange, Role, SearchHit, Session, SignIn,
+    SignedIn, Status, Task, TaskChange, TaskState, Ticket, TicketChange, TicketComment,
+    TicketState, Work,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -27,7 +29,7 @@ use crate::hub::Hub;
 use crate::jobs::Jobs;
 use crate::library::{self, Library};
 use crate::limits::SignInLimits;
-use crate::{access_tokens, accounts, database, documents, links, sessions, work};
+use crate::{access_tokens, accounts, database, documents, links, sessions, tickets, work};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -57,6 +59,10 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
         create_task,
         update_task,
         delete_task,
+        list_tickets,
+        create_ticket,
+        add_ticket_comment,
+        change_ticket,
         list_documents,
         create_document,
         list_works,
@@ -91,6 +97,13 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
         TaskState,
         NewTask,
         TaskChange,
+        Ticket,
+        TicketState,
+        TicketComment,
+        Anchor,
+        NewTicket,
+        NewComment,
+        TicketChange,
         Document,
         NewDocument,
         Work,
@@ -182,6 +195,12 @@ pub fn router(state: AppState) -> Router {
             get(list_tasks).post(create_task),
         )
         .route("/api/v1/tasks/{id}", patch(update_task).delete(delete_task))
+        .route(
+            "/api/v1/documents/{id}/tickets",
+            get(list_tickets).post(create_ticket),
+        )
+        .route("/api/v1/tickets/{id}", patch(change_ticket))
+        .route("/api/v1/tickets/{id}/comments", post(add_ticket_comment))
         .route(
             "/api/v1/projects/{id}/documents",
             get(list_documents).post(create_document),
@@ -661,6 +680,125 @@ async fn delete_task(
     .await?;
     work::delete_task(&state.database, id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn document_organization(state: &AppState, document_id: Uuid) -> Result<Uuid, HttpError> {
+    documents::document_organization(&state.database, document_id)
+        .await?
+        .ok_or(HttpError::NotFound)
+}
+
+async fn ticket_organization(state: &AppState, ticket_id: Uuid) -> Result<Uuid, HttpError> {
+    let (organization, _) = tickets::ticket_place(&state.database, ticket_id)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    Ok(organization)
+}
+
+async fn announce(state: &AppState, ticket: &Ticket) {
+    let message = ServerMessage::TicketChanged {
+        ticket: Box::new(ticket.clone()),
+    };
+    state.hub.tell_document(ticket.document_id, &message).await;
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/documents/{id}/tickets",
+    tag = "tickets",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the document.")),
+    responses(
+        (status = 200, description = "The tickets of the document, with their comments.", body = [Ticket]),
+        (status = 404, description = "The document does not exist for this user.", body = ApiError)
+    )
+)]
+async fn list_tickets(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<Ticket>>, HttpError> {
+    let organization = document_organization(&state, id).await?;
+    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    Ok(Json(tickets::tickets(&state.database, id).await?))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/documents/{id}/tickets",
+    tag = "tickets",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the document.")),
+    request_body = NewTicket,
+    responses(
+        (status = 201, description = "The new ticket. Its state is open, and its text is the first comment.", body = Ticket),
+        (status = 400, description = "The request is not valid.", body = ApiError),
+        (status = 404, description = "The document does not exist for this user.", body = ApiError)
+    )
+)]
+async fn create_ticket(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+    Json(request): Json<NewTicket>,
+) -> Result<(StatusCode, Json<Ticket>), HttpError> {
+    let organization = document_organization(&state, id).await?;
+    authorize(&state, organization, signed.user_id, Action::WriteTickets).await?;
+    let ticket = tickets::create_ticket(&state.database, id, signed.user_id, &request).await?;
+    announce(&state, &ticket).await;
+    Ok((StatusCode::CREATED, Json(ticket)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/tickets/{id}/comments",
+    tag = "tickets",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the ticket.")),
+    request_body = NewComment,
+    responses(
+        (status = 201, description = "The ticket with the new comment.", body = Ticket),
+        (status = 400, description = "The request is not valid.", body = ApiError),
+        (status = 404, description = "The ticket does not exist for this user.", body = ApiError)
+    )
+)]
+async fn add_ticket_comment(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+    Json(request): Json<NewComment>,
+) -> Result<(StatusCode, Json<Ticket>), HttpError> {
+    let organization = ticket_organization(&state, id).await?;
+    authorize(&state, organization, signed.user_id, Action::WriteTickets).await?;
+    let ticket = tickets::add_comment(&state.database, id, signed.user_id, &request.text).await?;
+    announce(&state, &ticket).await;
+    Ok((StatusCode::CREATED, Json(ticket)))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/tickets/{id}",
+    tag = "tickets",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the ticket.")),
+    request_body = TicketChange,
+    responses(
+        (status = 200, description = "The changed ticket.", body = Ticket),
+        (status = 400, description = "The request is not valid.", body = ApiError),
+        (status = 404, description = "The ticket does not exist for this user.", body = ApiError)
+    )
+)]
+async fn change_ticket(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+    Json(request): Json<TicketChange>,
+) -> Result<Json<Ticket>, HttpError> {
+    let organization = ticket_organization(&state, id).await?;
+    authorize(&state, organization, signed.user_id, Action::WriteTickets).await?;
+    let ticket = tickets::change_state(&state.database, id, request.state).await?;
+    announce(&state, &ticket).await;
+    Ok(Json(ticket))
 }
 
 #[utoipa::path(
@@ -1766,6 +1904,81 @@ mod tests {
             ("/api/v1/projects/{id}/tasks", "post"),
             ("/api/v1/tasks/{id}", "patch"),
             ("/api/v1/tasks/{id}", "delete"),
+        ] {
+            assert!(body["paths"][path][method].is_object(), "{method} {path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn members_open_answer_and_resolve_tickets_on_a_document() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let (_, main) = document(pool, &project, &team.member, "main.typ").await;
+        let main = main["id"].as_str().unwrap().to_owned();
+        let tickets = format!("/api/v1/documents/{main}/tickets");
+        let new = json!({
+            "anchor": { "start": [1, 2], "end": [3], "quote": "fourtwelve" },
+            "text": "Which number is correct?"
+        });
+
+        let (status, _) = send(
+            app(pool),
+            "POST",
+            &tickets,
+            Some(&team.outsider),
+            Some(new.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, ticket) =
+            send(app(pool), "POST", &tickets, Some(&team.member), Some(new)).await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(ticket["state"], "open");
+        assert_eq!(ticket["anchor"]["quote"], "fourtwelve");
+        assert_eq!(ticket["comments"][0]["text"], "Which number is correct?");
+        let id = ticket["id"].as_str().unwrap().to_owned();
+
+        let (status, answered) = send(
+            app(pool),
+            "POST",
+            &format!("/api/v1/tickets/{id}/comments"),
+            Some(&team.administrator),
+            Some(json!({ "text": "Twelve." })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(answered["comments"][1]["text"], "Twelve.");
+        let (status, resolved) = send(
+            app(pool),
+            "PATCH",
+            &format!("/api/v1/tickets/{id}"),
+            Some(&team.member),
+            Some(json!({ "state": "resolved" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(resolved["state"], "resolved");
+
+        let (status, list) = send(app(pool), "GET", &tickets, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(list, json!([resolved]));
+        let (status, _) = send(app(pool), "GET", &tickets, Some(&team.outsider), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn the_openapi_description_contains_the_ticket_routes() {
+        let (_, body) = get("/api/v1/openapi.json").await;
+
+        for (path, method) in [
+            ("/api/v1/documents/{id}/tickets", "get"),
+            ("/api/v1/documents/{id}/tickets", "post"),
+            ("/api/v1/tickets/{id}", "patch"),
+            ("/api/v1/tickets/{id}/comments", "post"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{method} {path}");
         }

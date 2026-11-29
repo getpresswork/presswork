@@ -102,6 +102,13 @@ impl Hub {
         Ok(room)
     }
 
+    pub(crate) async fn tell_document(&self, document: Uuid, message: &ServerMessage) {
+        let room = self.rooms.lock().await.get(&document).map(Arc::clone);
+        if let Some(room) = room {
+            room.state.lock().await.tell_others(0, message);
+        }
+    }
+
     pub(crate) async fn leave(&self, document: Uuid, connection: u64) {
         let mut rooms = self.rooms.lock().await;
         if let Some(room) = rooms.get(&document)
@@ -533,6 +540,29 @@ mod tests {
         room.presence(peer(1, "Ann"), at_line(1)).await;
         hub.leave(DOCUMENT, 1).await;
 
+        assert!(old.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_document_message_reaches_its_subscribers_of_protocol_3() {
+        let hub = Hub::default();
+        let room = room(&hub, "Proof").await;
+        let (_, mut ann) = subscribed(&room, 1).await;
+        let (sender, mut old) = outbox();
+        room.subscribe(2, sender, &TextDocument::new().version(), false)
+            .await
+            .unwrap();
+        next(&mut old);
+        let message = ServerMessage::Left {
+            document: DOCUMENT,
+            connection: 9,
+        };
+
+        hub.tell_document(DOCUMENT, &message).await;
+        hub.tell_document(Uuid::from_u128(77), &message).await;
+
+        assert!(matches!(next(&mut ann), Outgoing::Message(told) if told == message));
+        assert!(ann.try_recv().is_err());
         assert!(old.try_recv().is_err());
     }
 

@@ -5,7 +5,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::Work;
+use crate::{Ticket, Work};
 
 pub const PROTOCOL: u32 = 3;
 const OLDEST_PROTOCOL: u32 = 2;
@@ -132,6 +132,9 @@ pub enum ServerMessage {
     Left {
         document: Uuid,
         connection: u64,
+    },
+    TicketChanged {
+        ticket: Box<Ticket>,
     },
 }
 
@@ -266,6 +269,10 @@ impl fmt::Debug for ServerMessage {
                 .field("document", document)
                 .field("connection", connection)
                 .finish(),
+            Self::TicketChanged { ticket } => formatter
+                .debug_struct("TicketChanged")
+                .field("ticket", &ticket.id)
+                .finish(),
         }
     }
 }
@@ -330,6 +337,22 @@ mod tests {
             ServerMessage::Welcome {
                 user: document(),
                 connection: 4,
+            },
+            ServerMessage::TicketChanged {
+                ticket: Box::new(crate::Ticket {
+                    id: Uuid::from_u128(5),
+                    document_id: document(),
+                    anchor: crate::Anchor {
+                        start: vec![1],
+                        end: vec![2],
+                        quote: "four".to_owned(),
+                    },
+                    state: crate::TicketState::Open,
+                    created_by: None,
+                    created_at: jiff::Timestamp::UNIX_EPOCH,
+                    updated_at: jiff::Timestamp::UNIX_EPOCH,
+                    comments: Vec::new(),
+                }),
             },
         ];
 
