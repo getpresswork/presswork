@@ -104,6 +104,8 @@ The server does not send email. The administrator gives each invite and each res
 
 With Docker Compose, put `docker compose exec server` before each command. An invite is valid for 7 days and for one use. Refer to [Connect to a server](connect.md#get-an-account) for the next step.
 
+After the first administrator has an account, the administrators can manage the members in the desktop application. Refer to [Manage the members](connect.md#manage-the-members).
+
 ## Settings
 
 The environment variable `PRESSWORK_CONFIG` gives the path of the settings file. Each setting also has an environment variable.
@@ -121,13 +123,38 @@ The server refuses a settings file with an unknown key. At the start, it applies
 
 ## Backups
 
-Make backups of the database and of the data folder. With Docker Compose, the volume `database` has the PostgreSQL data, and the volume `data` has the library files and the search index. For the database, use `pg_dump`:
+The command `backup` writes the database and the library files to one `.tar.gz` file. The server can run during a backup. With Docker Compose:
 
 ```sh
-docker compose exec -T database pg_dump --username presswork presswork > presswork.sql
+docker compose exec server presswork-server backup --output /var/lib/presswork/presswork-backup.tar.gz
+docker compose cp server:/var/lib/presswork/presswork-backup.tar.gz .
 ```
 
-If the search index is empty, the server makes it again at the start.
+With systemd:
+
+```sh
+sudo -u presswork PRESSWORK_CONFIG=/etc/presswork/server.toml presswork-server backup --output /var/lib/presswork/presswork-backup.tar.gz
+```
+
+Keep the backup files on a different computer. The command does not write over a file.
+
+### Restore
+
+The command `restore` reads a backup into a new server with an empty database and an empty data folder. Use the same Presswork release that made the backup. After the restore, install the new release if necessary.
+
+1. Stop the server.
+2. Restore the backup. With Docker Compose:
+
+   ```sh
+   docker compose cp presswork-backup.tar.gz server:/var/lib/presswork/
+   docker compose run --rm server restore --input /var/lib/presswork/presswork-backup.tar.gz
+   ```
+
+   With systemd, run `presswork-server restore --input <file>` as the `presswork` user with `PRESSWORK_CONFIG`.
+
+3. Start the server. At the start, it makes the search index again.
+
+The restore stops with a message if the database contains data, if the data folder contains library files, if the backup is from a different release, or if the file is damaged.
 
 ## Health checks
 

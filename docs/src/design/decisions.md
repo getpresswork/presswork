@@ -1939,3 +1939,39 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The queue does not show the waiting tickets and tasks in their panels. A local copy of the tickets and the tasks, and a queue for chat messages and checklists, come later.
 - **Reason:** Authors and editors work on trains and planes. A question that they write offline must not be lost, and must not stop their work.
 - **Other options:** Retry each request in the background without a list, which hides changes that the server refuses. A local database of all tickets and tasks with a sync protocol, which is much more work for the first part. A queue in memory only, which loses the changes at a restart.
+
+## D233. Server backups and restore
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Default.
+- **Decision:**
+  - `presswork-server backup --output <file>` writes one `.tar.gz` file. It contains `presswork-backup.json`, one file for each table in `tables/`, and the library files of the data folder in `blobs/`. The manifest has the format version 1, the server version, the database version (the number of the last migration), the time, the files count, and for each table the columns, the rows count, and the SHA-256 digest of its data.
+  - The tables come from the PostgreSQL catalog, without `_sqlx_migrations`, in the order of their foreign keys: a table comes after the tables that it refers to. `COPY ... TO STDOUT` in text format reads each table. All tables come from one transaction with `REPEATABLE READ, READ ONLY`, so they agree with each other. The library files are copied after the tables. A library file that has no row is not a problem. The server can run during a backup.
+  - `presswork-server restore --input <file>` restores into an empty database and an empty `blobs` folder only. The command applies the migrations, then checks the format, the database version, the digests, and the files count. Then it reads each table with `COPY ... FROM STDIN` in one transaction, sets each identity sequence after the largest value, and moves the library files into the data folder. It removes the search index, so the server makes it again at the next start. Stop the server before a restore.
+  - The database version of the backup must be the same as the version of the server. To go to a new release, restore with the old release, then start the new release.
+  - No new crate: the server uses `tar`, `flate2`, and `serde_json` of the workspace. It does not need `pg_dump`.
+  - Scheduled backups, a restore test, and point-in-time recovery stay for later.
+- **Reason:** Each team that runs a server must be able to make a backup and restore it with one command, also without the PostgreSQL tools of the same version.
+- **Other options:** `pg_dump` and `pg_restore`, which must have the version of the database server and do not copy the library files. A copy of the volumes, which needs a stopped database. A JSON export of each object, which must change with each migration.
+
+## D234. Member administration
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Default.
+- **Decision:**
+  - The new permission `ManageMembers` is for administrators only. With it, the API lists the members with email addresses, roles, and join times (`GET /organizations/{id}/memberships`), changes a role (`PATCH .../memberships/{user}`), and removes a member (`DELETE .../memberships/{user}`). It also lists the invites that are not used and not expired (`GET /organizations/{id}/invites`), and revokes one (`DELETE .../invites/{invite}`). The invite list does not contain the tokens.
+  - An organization keeps one administrator or more. A change or a removal that removes the last administrator gets `409 Conflict`. The check locks the membership rows of the administrators in the transaction.
+  - When a member is removed, the hub closes all live connections of that person. The client connects again, and the server then refuses the documents and the chat of the organization. Thus the hub now keeps all connections of each user, and inbox messages go only to connections of protocol 4 or later.
+  - In the desktop, **Members…** in the Presswork menu shows for administrators when a server connection is open. The dialog lists the members with a role list and **Remove**, which asks again before it removes. It lists the waiting invites with **Revoke**, and makes an invite with an email address and a role. It shows the token of the new invite with **Copy**. With more organizations, a list selects the organization.
+  - The admin console of the web portal, the storage use, the audit log, and the job queues stay for later.
+- **Reason:** Administrators must add and remove persons and change roles without a terminal on the server.
+- **Other options:** Server commands only, which need access to the server. A web page, which needs the web portal first. Remove the last administrator and let the server operator add one, which can leave an organization that nobody can manage.
+
+## D235. Support bundle
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Default.
+- **Decision:**
+  - **Make a support bundle…** in the Presswork menu makes a ZIP file with `presswork.txt` and the last 3 log files in `logs/`. `presswork.txt` gives the Presswork version, the operating system and the processor, the built-in Typst version, the installed Typst versions, the Typst version of the project, the language, the server state with the protocol, and the time.
+  - Before it shows the content, Presswork replaces the path of the project folder with `[project]`, the path of the home folder with `~`, and email addresses with `[email]`. It replaces each path in its normal form, with forward slashes, and with the doubled backslashes of JSON. The logs already contain no document text, passwords, or tokens (D53).
+  - A dialog shows the summary and the names and sizes of the log files. **Save…** asks for the place of the file. Presswork sends nothing.
+  - The bundle contains no settings, because the desktop has no settings file yet. It contains no server address and no project name.
+- **Reason:** A person who reports a problem must give the versions and the logs quickly, without private data.
+- **Other options:** Copy the log folder by hand, which gives the private paths. An automatic upload, which the design does not permit. All 14 log files, which make a large file with old entries.

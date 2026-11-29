@@ -54,6 +54,8 @@ The report does not list the packages yet (D203). It has no inputs, because Pres
 - Presswork removes personal data from the bundle.
 - Presswork shows the content of the bundle before you send it. It sends nothing automatically.
 
+In milestone 3, **Make a support bundle…** in the Presswork menu writes a ZIP file with a summary of the versions and the system, and the last 3 log files (D235). It replaces the path of the project, the path of the home folder, and email addresses. The bundle has no settings yet.
+
 ## OpenTelemetry
 
 - The server can send traces, metrics, and logs to an OpenTelemetry collector of the operator, for example for Grafana or Jaeger.

@@ -4,7 +4,7 @@ A Presswork server keeps the shared projects of an organization. Your administra
 
 ## Get an account
 
-Each account comes from an invite. Your administrator makes an invite for your email address and gives you its token. The token starts with `pwi_` and is valid for 7 days and one use.
+Each account comes from an invite. Your administrator makes an invite for your email address in **Members…** or with a server command, and gives you its token. The token starts with `pwi_` and is valid for 7 days and one use.
 
 The desktop application cannot accept an invite yet. Accept it with a request to the server. Replace the address, the token, your name, and your password:
 
@@ -39,6 +39,18 @@ The status bar shows the path of the document and the state of the connection:
 | Offline | The connection stopped. Presswork tries again every 3 seconds. Your changes stay in the document and go to the server when the connection is live again. |
 
 If you open a local project, it takes the place of the server document. The connection, the chat, and the inbox stay open.
+
+## Manage the members
+
+If you are an administrator of an organization, select **Members…** in the Presswork menu. The item shows when a server document is open.
+
+- The dialog lists the members with their email addresses. Select a role in the list of a member to change it.
+- **Remove** asks again, then removes the person from the organization. The live connections of that person close.
+- An organization keeps one administrator or more. The server refuses to remove the last administrator or to change the role.
+- **Invite a person**: type the email address, select the role, and select **Make invite**. Select **Copy**, and give the token to the person. The token shows only one time.
+- **Invites that wait** lists the invites that are not used. **Revoke** makes an invite not valid.
+
+If you administer more organizations, select the organization in the list at the top.
 
 ## Work offline
 

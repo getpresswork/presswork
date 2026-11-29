@@ -57,6 +57,13 @@ The API has these operations for accounts:
 | `POST /api/v1/invites/{token}/accept` | Accept an invite, and get a session. | None |
 | `POST /api/v1/password-resets/{token}` | Set a new password. | None |
 | `POST /api/v1/organizations/{id}/invites` | Make an invite link. | Session of an administrator |
+| `GET /api/v1/organizations/{id}/invites` | List the invites that are not used and not expired, without the tokens. | Administrator |
+| `DELETE /api/v1/organizations/{id}/invites/{invite}` | Revoke an invite. | Administrator |
+| `GET /api/v1/organizations/{id}/memberships` | List the members with their email addresses, roles, and join times. | Administrator |
+| `PATCH /api/v1/organizations/{id}/memberships/{user}` | Change the role of a member. | Administrator |
+| `DELETE /api/v1/organizations/{id}/memberships/{user}` | Remove a member, and close the live connections of that person. | Administrator |
+
+An organization keeps one administrator or more. A role change or a removal that removes the last administrator gets the status 409 (D234). The desktop application shows these operations in **Members…** in the Presswork menu.
 
 A request gives its session token in the `Authorization: Bearer` header. An error answer is JSON with a `code` and a `message`. The codes are `unauthenticated`, `wrong_credentials`, `too_many_attempts`, `invalid_request`, `conflict`, `forbidden`, `not_found`, `link_not_valid`, and `internal`. The desktop application shows a translated text for each code.
 
@@ -300,11 +307,27 @@ docker compose pull
 docker compose up --detach
 ```
 
-Make backups of the two volumes. The volume `database` contains the PostgreSQL data. The volume `data` contains the library files in `blobs` and the search index in `index`. If the search index is empty, the server makes it again at the start. For a backup of the database, use `pg_dump`:
+The volume `database` contains the PostgreSQL data. The volume `data` contains the library files in `blobs` and the search index in `index`. If the search index is empty, the server makes it again at the start.
+
+### Backups
+
+The command `backup` writes the database and the library files to one file (D233). The server can run during a backup:
 
 ```sh
-docker compose exec -T database pg_dump --username presswork presswork > presswork.sql
+docker compose exec server presswork-server backup --output /var/lib/presswork/presswork-2026-11-29.tar.gz
+docker compose cp server:/var/lib/presswork/presswork-2026-11-29.tar.gz .
 ```
+
+The command `restore` reads a backup into an empty database and an empty data folder. Use the same server release that made the backup. Stop the server first, and start it again after the restore. At the start, the server makes the search index again.
+
+```sh
+docker compose stop server
+docker compose cp presswork-2026-11-29.tar.gz server:/var/lib/presswork/
+docker compose run --rm server restore --input /var/lib/presswork/presswork-2026-11-29.tar.gz
+docker compose start server
+```
+
+A restore refuses a database that contains data, a data folder that contains library files, a backup from a different database version, and a file with changed data. With the server archive and systemd, use the same commands with `PRESSWORK_CONFIG`, for example `sudo -u presswork PRESSWORK_CONFIG=/etc/presswork/server.toml presswork-server backup --output /var/backups/presswork.tar.gz`.
 
 ### More OCR languages
 

@@ -13,7 +13,11 @@ The admin console is a part of the web portal for administrators. It shows:
 - The health of the server: the database, the blob store, the search index, and the workers.
 - The AI policy and the AI cost reports.
 
+In milestone 3, the desktop application has **Members…** for administrators: the members, their roles, and the invites (D234).
+
 ## Backups and restore
+
+In milestone 3, the commands `presswork-server backup` and `presswork-server restore` write and read one backup file with the database and the library files (D233). Refer to [Server](server.md). The plan:
 
 - The server makes scheduled backups of the database and the blobs.
 - Point-in-time recovery uses the write-ahead log of PostgreSQL.

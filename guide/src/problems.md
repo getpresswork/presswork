@@ -24,6 +24,12 @@ To get more details, start Presswork with the environment variable `PRESSWORK_LO
 | **To send** shows in red in the status bar. | The server refused a change that waited offline. Click **To send** to see the reason, then send it again or discard it. |
 | You must sign in again after each start. | Presswork keeps the session only while it runs in this release. |
 
+## Support bundle
+
+Select **Make a support bundle…** in the Presswork menu. The dialog shows the summary: the version of Presswork, the system, the Typst versions, and the server state. It also lists the last 3 log files.
+
+Presswork replaces the path of your home folder with `~`, the path of the project with `[project]`, and email addresses with `[email]`. Look at the content, then select **Save…** and select a place for the ZIP file. Presswork sends nothing.
+
 ## Report a problem
 
-Open an issue on [GitHub](https://github.com/getpresswork/presswork/issues). Tell the version of Presswork, your operating system, and the steps that show the problem. Add the log entries near the problem, if you have them. Do not add document text that is private.
+Open an issue on [GitHub](https://github.com/getpresswork/presswork/issues). Tell the steps that show the problem, and add the support bundle. Do not add document text that is private.
