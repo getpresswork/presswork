@@ -1,0 +1,130 @@
+/* The Presswork look for the mdBook books. Keep docs/presswork.css and guide/presswork.css equal to this file. */
+
+:root {
+    --mono-font: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, monospace;
+    --content-max-width: 780px;
+}
+
+html.light,
+html.rust {
+    --bg: #fbfaf7;
+    --fg: #1f1d1a;
+    --sidebar-bg: #f3f0e9;
+    --sidebar-fg: #1f1d1a;
+    --sidebar-non-existant: #8e877d;
+    --sidebar-active: #8c2f39;
+    --sidebar-spacer: #e2ddd3;
+    --sidebar-header-border-color: #8c2f39;
+    --scrollbar: #cec7b9;
+    --icons: #5f5950;
+    --icons-hover: #1f1d1a;
+    --links: #8c2f39;
+    --inline-code-color: #74252e;
+    --theme-popup-bg: #ffffff;
+    --theme-popup-border: #e2ddd3;
+    --theme-hover: #e9e5dc;
+    --quote-bg: #f3f0e9;
+    --quote-border: #e2ddd3;
+    --warning-border: #865000;
+    --table-border-color: #e2ddd3;
+    --table-header-bg: #e9e5dc;
+    --table-alternate-bg: #f6f3ee;
+    --searchbar-border-color: #cec7b9;
+    --searchbar-bg: #ffffff;
+    --searchbar-fg: #1f1d1a;
+    --searchbar-shadow-color: #e2ddd3;
+    --searchresults-header-fg: #5f5950;
+    --searchresults-border-color: #e2ddd3;
+    --searchresults-li-bg: #f3f0e9;
+    --search-mark-bg: #f7e9bf;
+    --blockquote-note-color: #1d4e89;
+    --blockquote-tip-color: #2c664a;
+    --blockquote-important-color: #6b3fa0;
+    --blockquote-warning-color: #865000;
+    --blockquote-caution-color: #a8231b;
+}
+
+html.navy,
+html.coal,
+html.ayu {
+    --bg: #1a1917;
+    --fg: #ece7df;
+    --sidebar-bg: #211f1d;
+    --sidebar-fg: #ece7df;
+    --sidebar-non-existant: #7d766c;
+    --sidebar-active: #e07a84;
+    --sidebar-spacer: #3a3632;
+    --sidebar-header-border-color: #e07a84;
+    --scrollbar: #4a4540;
+    --icons: #a9a196;
+    --icons-hover: #ece7df;
+    --links: #e07a84;
+    --inline-code-color: #ea97a0;
+    --theme-popup-bg: #2a2825;
+    --theme-popup-border: #3a3632;
+    --theme-hover: #312e2b;
+    --quote-bg: #211f1d;
+    --quote-border: #3a3632;
+    --warning-border: #e3ae5e;
+    --table-border-color: #3a3632;
+    --table-header-bg: #312e2b;
+    --table-alternate-bg: #1f1d1b;
+    --searchbar-border-color: #4a4540;
+    --searchbar-bg: #2a2825;
+    --searchbar-fg: #ece7df;
+    --searchbar-shadow-color: #3a3632;
+    --searchresults-header-fg: #a9a196;
+    --searchresults-border-color: #3a3632;
+    --searchresults-li-bg: #211f1d;
+    --search-mark-bg: #6b5321;
+    --blockquote-note-color: #7fb0e8;
+    --blockquote-tip-color: #7fc2a0;
+    --blockquote-important-color: #c0a2ee;
+    --blockquote-warning-color: #e3ae5e;
+    --blockquote-caution-color: #f2867c;
+}
+
+html {
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+
+.content h1,
+.content h2,
+.content h3,
+.menu-title {
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.content h1 {
+    font-size: 2.2em;
+}
+
+.content main {
+    line-height: 1.65;
+}
+
+.content img {
+    max-width: 100%;
+    border: 1px solid var(--table-border-color);
+    border-radius: 10px;
+}
+
+.content a:link,
+.content a:visited {
+    color: var(--links);
+}
+
+.content table {
+    margin: 1em 0;
+}
+
+.content table td,
+.content table th {
+    padding: 6px 10px;
+}
+
+.chapter li a.active {
+    font-weight: 600;
+}
