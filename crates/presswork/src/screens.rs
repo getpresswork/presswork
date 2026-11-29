@@ -30,6 +30,7 @@ use crate::chat_panel::Message as ChatPanelMessage;
 use crate::docs_view::Message as DocsMessage;
 use crate::find_bar::Message as FindMessage;
 use crate::history_view::Message as HistoryMessage;
+use crate::inbox_panel::Message as InboxMessage;
 use crate::library_view::{Message as LibraryMessage, PickedFile, Target};
 use crate::live_session::Event as LiveEvent;
 use crate::packages_view::Message as PackagesMessage;
@@ -516,7 +517,23 @@ fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
             comment("Cleo", "Is this rate for one press or for the shop?"),
             comment("Bob", "For one press."),
         ],
+        assignee: Some(presswork_api::Member {
+            id: Uuid::from_u128(71),
+            name: "Bob".to_owned(),
+        }),
     };
+    let members = ["Bob", "Cleo", "Dev"]
+        .into_iter()
+        .zip(71..)
+        .map(|(name, id)| presswork_api::Member {
+            id: Uuid::from_u128(id),
+            name: name.to_owned(),
+        })
+        .collect();
+    send(
+        app,
+        Message::Tickets(TicketMessage::MembersLoaded(Ok(members))),
+    );
     send(
         app,
         Message::Tickets(TicketMessage::Loaded(Ok(vec![ticket]))),
@@ -528,7 +545,62 @@ fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
     );
     render(app, "tickets");
     send(app, Message::Tickets(TicketMessage::Toggle));
+    render_inbox(app, id, stamp);
     render_history(app, id);
+}
+
+fn render_inbox(app: &mut App, document: Uuid, stamp: jiff::Timestamp) {
+    let notification = |id: u128,
+                        kind: presswork_api::NotificationKind,
+                        actor: &str,
+                        excerpt: &str,
+                        minutes: i64,
+                        read: bool| presswork_api::Notification {
+        id: Uuid::from_u128(id),
+        kind,
+        ticket_id: Uuid::from_u128(50),
+        document_id: document,
+        project_id: Uuid::from_u128(2),
+        path: "chapters/press.typ".to_owned(),
+        quote: "in an hour".to_owned(),
+        actor_id: None,
+        actor_name: actor.to_owned(),
+        excerpt: excerpt.to_owned(),
+        created_at: stamp
+            .checked_sub(jiff::SignedDuration::from_mins(minutes))
+            .unwrap(),
+        read,
+    };
+    let notifications = vec![
+        notification(
+            82,
+            presswork_api::NotificationKind::Replied,
+            "Bob",
+            "For one press.",
+            5,
+            false,
+        ),
+        notification(
+            81,
+            presswork_api::NotificationKind::Assigned,
+            "Cleo",
+            "",
+            40,
+            false,
+        ),
+        notification(
+            80,
+            presswork_api::NotificationKind::Mentioned,
+            "Cleo",
+            "@Ann is this rate for one press or for the shop?",
+            42,
+            true,
+        ),
+    ];
+    send(app, Message::Inbox(InboxMessage::Loaded(Ok(notifications))));
+    send(app, Message::Inbox(InboxMessage::Toggle));
+    render(app, "inbox");
+    send(app, Message::Inbox(InboxMessage::Toggle));
 }
 
 fn render_history(app: &mut App, id: Uuid) {
