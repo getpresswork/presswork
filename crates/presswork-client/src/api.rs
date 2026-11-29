@@ -1,8 +1,9 @@
 use std::time::Duration;
 
 use presswork_api::{
-    ApiError, Document, Edition, Membership, NewDocument, NewEdition, NewTask, NewWork, PageMap,
-    PageRange, Project, SearchHit, SignIn, SignedIn, Task, TaskChange, Work,
+    ApiError, Document, Edition, Membership, NewComment, NewDocument, NewEdition, NewTask,
+    NewTicket, NewWork, PageMap, PageRange, Project, SearchHit, SignIn, SignedIn, Task, TaskChange,
+    Ticket, TicketChange, TicketState, Work,
 };
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
@@ -123,6 +124,56 @@ impl Api {
         .await
     }
 
+    pub async fn tickets(&self, token: &str, document: Uuid) -> Result<Vec<Ticket>, ClientError> {
+        let path = format!("/api/v1/documents/{document}/tickets");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn create_ticket(
+        &self,
+        token: &str,
+        document: Uuid,
+        new: &NewTicket,
+    ) -> Result<Ticket, ClientError> {
+        let path = format!("/api/v1/documents/{document}/tickets");
+        answer(self.http.post(self.url(&path)).bearer_auth(token).json(new)).await
+    }
+
+    pub async fn comment_ticket(
+        &self,
+        token: &str,
+        ticket: Uuid,
+        text: &str,
+    ) -> Result<Ticket, ClientError> {
+        let path = format!("/api/v1/tickets/{ticket}/comments");
+        let request = NewComment {
+            text: text.to_owned(),
+        };
+        answer(
+            self.http
+                .post(self.url(&path))
+                .bearer_auth(token)
+                .json(&request),
+        )
+        .await
+    }
+
+    pub async fn change_ticket(
+        &self,
+        token: &str,
+        ticket: Uuid,
+        state: TicketState,
+    ) -> Result<Ticket, ClientError> {
+        let path = format!("/api/v1/tickets/{ticket}");
+        answer(
+            self.http
+                .patch(self.url(&path))
+                .bearer_auth(token)
+                .json(&TicketChange { state }),
+        )
+        .await
+    }
+
     pub async fn works(&self, token: &str, organization: Uuid) -> Result<Vec<Work>, ClientError> {
         let path = format!("/api/v1/organizations/{organization}/works");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
@@ -230,9 +281,10 @@ mod tests {
     use axum::{Json, Router};
     use jiff::Timestamp;
     use presswork_api::{
-        ApiError, Document, Edition, FileState, LabelStyle, LibraryFile, Membership, NewDocument,
-        NewEdition, NewTask, NewWork, PageMap, PageRange, Project, Role, SearchHit, Session,
-        SignIn, SignedIn, Task, TaskChange, TaskState, Work,
+        Anchor, ApiError, Document, Edition, FileState, LabelStyle, LibraryFile, Membership,
+        NewComment, NewDocument, NewEdition, NewTask, NewTicket, NewWork, PageMap, PageRange,
+        Project, Role, SearchHit, Session, SignIn, SignedIn, Task, TaskChange, TaskState, Ticket,
+        TicketChange, TicketComment, TicketState, Work,
     };
     use tokio::net::TcpListener;
     use uuid::Uuid;
@@ -457,6 +509,122 @@ mod tests {
         assert_eq!(new.title, "Print");
         assert_eq!(done.id, new.id);
         assert_eq!(done.state, TaskState::Done);
+    }
+
+    fn ticket(id: Uuid, document: Uuid, texts: &[&str], state: TicketState) -> Ticket {
+        Ticket {
+            id,
+            document_id: document,
+            anchor: Anchor {
+                start: vec![1],
+                end: vec![2],
+                quote: "fourtwelve".to_owned(),
+            },
+            state,
+            created_by: None,
+            created_at: Timestamp::UNIX_EPOCH,
+            updated_at: Timestamp::UNIX_EPOCH,
+            comments: texts
+                .iter()
+                .map(|text| TicketComment {
+                    id: Uuid::nil(),
+                    author_id: None,
+                    author_name: "Ann".to_owned(),
+                    text: (*text).to_owned(),
+                    created_at: Timestamp::UNIX_EPOCH,
+                })
+                .collect(),
+        }
+    }
+
+    fn tickets_press() -> Router {
+        const QUERY: Uuid = Uuid::from_u128(8);
+        Router::new()
+            .route(
+                "/api/v1/documents/{id}/tickets",
+                get(|headers: HeaderMap, Path(document): Path<Uuid>| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![ticket(QUERY, document, &["Which?"], TicketState::Open)]))
+                })
+                .post(
+                    |headers: HeaderMap, Path(document): Path<Uuid>, Json(new): Json<NewTicket>| async move {
+                        if !signed_in(&headers) {
+                            return Err(refused());
+                        }
+                        Ok((
+                            StatusCode::CREATED,
+                            Json(Ticket {
+                                anchor: new.anchor,
+                                ..ticket(QUERY, document, &[new.text.as_str()], TicketState::Open)
+                            }),
+                        ))
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/tickets/{id}/comments",
+                post(
+                    |headers: HeaderMap, Path(id): Path<Uuid>, Json(new): Json<NewComment>| async move {
+                        if !signed_in(&headers) {
+                            return Err(refused());
+                        }
+                        Ok((
+                            StatusCode::CREATED,
+                            Json(ticket(id, MAIN, &["Which?", new.text.as_str()], TicketState::Open)),
+                        ))
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/tickets/{id}",
+                axum::routing::patch(
+                    |headers: HeaderMap, Path(id): Path<Uuid>, Json(change): Json<TicketChange>| async move {
+                        if !signed_in(&headers) {
+                            return Err(refused());
+                        }
+                        Ok(Json(ticket(id, MAIN, &["Which?"], change.state)))
+                    },
+                ),
+            )
+    }
+
+    #[tokio::test]
+    async fn a_ticket_opens_gets_an_answer_and_is_resolved() {
+        let api = Api::new(&serve(tickets_press()).await).unwrap();
+        let anchor = Anchor {
+            start: vec![7, 7],
+            end: vec![9],
+            quote: "four".to_owned(),
+        };
+
+        let listed = api.tickets("pws_ann", MAIN).await.unwrap();
+        let opened = api
+            .create_ticket(
+                "pws_ann",
+                MAIN,
+                &NewTicket {
+                    anchor: anchor.clone(),
+                    text: "Which?".to_owned(),
+                },
+            )
+            .await
+            .unwrap();
+        let answered = api
+            .comment_ticket("pws_ann", opened.id, "Twelve.")
+            .await
+            .unwrap();
+        let resolved = api
+            .change_ticket("pws_ann", opened.id, TicketState::Resolved)
+            .await
+            .unwrap();
+
+        assert_eq!(listed[0].document_id, MAIN);
+        assert_eq!(opened.anchor, anchor);
+        assert_eq!(answered.comments[1].text, "Twelve.");
+        assert_eq!(resolved.state, TicketState::Resolved);
+        assert!(api.tickets("pws_bob", MAIN).await.is_err());
     }
 
     const FIELD_NOTES: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0010);
