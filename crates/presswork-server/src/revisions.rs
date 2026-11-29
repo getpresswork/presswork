@@ -1,5 +1,5 @@
 use jiff_sqlx::Timestamp as SqlTimestamp;
-use presswork_api::{Revision, RevisionText};
+use presswork_api::{EditStep, EditText, Revision, RevisionText};
 use presswork_sync::{SyncError, TextDocument};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -7,6 +7,8 @@ use uuid::Uuid;
 use crate::documents::{self, DocumentError};
 
 const MAX_MESSAGE_CHARACTERS: usize = 200;
+const MAX_STEPS: usize = 1000;
+const STEP_GAP: jiff::SignedDuration = jiff::SignedDuration::from_mins(5);
 
 #[derive(Debug, thiserror::Error)]
 pub enum RevisionError {
@@ -152,6 +154,73 @@ pub async fn text_at(
     })
 }
 
+#[derive(Debug)]
+pub(crate) struct StoredUpdate {
+    sequence: i64,
+    author: Option<Uuid>,
+    author_name: String,
+    at: jiff::Timestamp,
+}
+
+pub(crate) fn group_steps(updates: Vec<StoredUpdate>) -> Vec<EditStep> {
+    let mut steps: Vec<EditStep> = Vec::new();
+    for update in updates {
+        if let Some(step) = steps.last_mut().filter(|step| {
+            step.created_by == update.author && update.at.duration_since(step.ended_at) <= STEP_GAP
+        }) {
+            step.last = update.sequence;
+            step.ended_at = update.at;
+            continue;
+        }
+        steps.push(EditStep {
+            first: update.sequence,
+            last: update.sequence,
+            created_by: update.author,
+            author_name: update.author_name,
+            started_at: update.at,
+            ended_at: update.at,
+        });
+    }
+    let extra = steps.len().saturating_sub(MAX_STEPS);
+    steps.drain(..extra);
+    steps
+}
+
+pub async fn edit_steps(pool: &PgPool, document_id: Uuid) -> Result<Vec<EditStep>, RevisionError> {
+    let rows: Vec<(i64, Option<Uuid>, String, SqlTimestamp)> = sqlx::query_as(
+        "SELECT document_updates.sequence, document_updates.author_id, COALESCE(users.name, ''), \
+         document_updates.created_at FROM document_updates \
+         LEFT JOIN users ON users.id = document_updates.author_id \
+         WHERE document_updates.document_id = $1 ORDER BY document_updates.sequence",
+    )
+    .bind(document_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(group_steps(
+        rows.into_iter()
+            .map(|(sequence, author, author_name, at)| StoredUpdate {
+                sequence,
+                author,
+                author_name,
+                at: at.to_jiff(),
+            })
+            .collect(),
+    ))
+}
+
+pub async fn text_after(
+    pool: &PgPool,
+    document_id: Uuid,
+    sequence: i64,
+) -> Result<EditText, RevisionError> {
+    let updates = documents::updates_until(pool, document_id, sequence).await?;
+    Ok(EditText {
+        document_id,
+        sequence,
+        text: TextDocument::load_all(&updates)?.text(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use presswork_api::Role;
@@ -185,6 +254,61 @@ mod tests {
             None,
         )
         .unwrap()
+    }
+
+    fn stored(sequence: i64, author: u128, second: i64) -> StoredUpdate {
+        StoredUpdate {
+            sequence,
+            author: Some(Uuid::from_u128(author)),
+            author_name: if author == 1 { "Ann" } else { "Bob" }.to_owned(),
+            at: jiff::Timestamp::from_second(second).unwrap(),
+        }
+    }
+
+    #[test]
+    fn near_updates_of_one_author_become_one_step() {
+        let updates = vec![
+            stored(1, 1, 0),
+            stored(2, 1, 60),
+            stored(3, 2, 90),
+            stored(4, 1, 120),
+            stored(5, 1, 120 + 301),
+        ];
+
+        let steps = group_steps(updates);
+
+        let summary: Vec<(i64, i64, &str)> = steps
+            .iter()
+            .map(|step| (step.first, step.last, step.author_name.as_str()))
+            .collect();
+        assert_eq!(
+            summary,
+            [(1, 2, "Ann"), (3, 3, "Bob"), (4, 4, "Ann"), (5, 5, "Ann")]
+        );
+    }
+
+    #[test]
+    fn a_step_keeps_its_first_and_last_time() {
+        let steps = group_steps(vec![stored(1, 1, 0), stored(2, 1, 200)]);
+
+        assert_eq!(steps[0].started_at.as_second(), 0);
+        assert_eq!(steps[0].ended_at.as_second(), 200);
+        assert_eq!(steps[0].created_by, Some(Uuid::from_u128(1)));
+    }
+
+    #[test]
+    fn only_the_newest_steps_stay() {
+        let updates = (0..1005)
+            .map(|sequence| {
+                let author = if sequence % 2 == 0 { 1 } else { 2 };
+                stored(sequence + 1, author, sequence)
+            })
+            .collect();
+
+        let steps = group_steps(updates);
+
+        assert_eq!(steps.len(), MAX_STEPS);
+        assert_eq!(steps[0].first, 6);
     }
 
     #[test]
@@ -253,5 +377,39 @@ mod tests {
             revision_organization(pool, proofs.id).await.unwrap(),
             Some(press.id)
         );
+    }
+
+    #[tokio::test]
+    async fn the_edit_history_gives_each_step_and_the_text_after_it() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let press = create_organization(pool, "Field Press").await.unwrap();
+        let ann = member(pool, press.id).await;
+        let notes = create_project(pool, press.id, "Field Notes").await.unwrap();
+        let main = create_document(pool, notes.id, ann.id, "main.typ")
+            .await
+            .unwrap();
+        let mut text = TextDocument::new();
+        let first = insert(&mut text, 0, "The press stopped.");
+        append_update(pool, main.id, ann.id, &first).await.unwrap();
+        let later = insert(&mut text, 0, "Late: ");
+        append_update(pool, main.id, ann.id, &later).await.unwrap();
+
+        let steps = edit_steps(pool, main.id).await.unwrap();
+
+        assert_eq!(steps.len(), 1);
+        assert_eq!(steps[0].author_name, "Ann");
+        let (first, last) = (steps[0].first, steps[0].last);
+        assert_eq!(
+            text_after(pool, main.id, first).await.unwrap().text,
+            "The press stopped."
+        );
+        assert_eq!(
+            text_after(pool, main.id, last).await.unwrap().text,
+            "Late: The press stopped."
+        );
+        assert_eq!(text_after(pool, main.id, first - 1).await.unwrap().text, "");
     }
 }

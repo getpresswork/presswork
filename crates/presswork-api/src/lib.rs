@@ -17,7 +17,7 @@ pub use library::{
     SearchHit, Work,
 };
 pub use organization::{AcceptInvite, CreatedInvite, Joined, NewInvite, NewPassword, Role};
-pub use revision::{NewRevision, Revision, RevisionText};
+pub use revision::{EditStep, EditText, NewRevision, Revision, RevisionText};
 pub use session::{AccessToken, CreatedAccessToken, NewAccessToken, Session, SignIn, SignedIn};
 pub use ticket::{Anchor, NewComment, NewTicket, Ticket, TicketChange, TicketComment, TicketState};
 pub use work::{

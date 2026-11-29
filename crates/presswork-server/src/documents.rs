@@ -115,6 +115,21 @@ pub async fn updates(pool: &PgPool, document_id: Uuid) -> Result<Vec<Vec<u8>>, D
     .await?)
 }
 
+pub async fn updates_until(
+    pool: &PgPool,
+    document_id: Uuid,
+    sequence: i64,
+) -> Result<Vec<Vec<u8>>, DocumentError> {
+    Ok(sqlx::query_scalar(
+        "SELECT data FROM document_updates WHERE document_id = $1 AND sequence <= $2 \
+         ORDER BY sequence",
+    )
+    .bind(document_id)
+    .bind(sequence)
+    .fetch_all(pool)
+    .await?)
+}
+
 #[cfg(test)]
 mod tests {
     use presswork_api::Role;

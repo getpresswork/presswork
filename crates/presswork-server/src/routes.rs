@@ -9,11 +9,11 @@ use axum::{Json, Router};
 use presswork_api::live::ServerMessage;
 use presswork_api::{
     AcceptInvite, AccessToken, Anchor, ApiError, CreatedAccessToken, CreatedInvite, Document,
-    Edition, FileState, Health, Joined, LabelStyle, LibraryFile, Membership, NewAccessToken,
-    NewComment, NewDocument, NewEdition, NewInvite, NewPassword, NewProject, NewRevision, NewTask,
-    NewTicket, NewWork, PageMap, PageRange, Project, ProjectChange, Revision, RevisionText, Role,
-    SearchHit, Session, SignIn, SignedIn, Status, Task, TaskChange, TaskState, Ticket,
-    TicketChange, TicketComment, TicketState, Work,
+    EditStep, EditText, Edition, FileState, Health, Joined, LabelStyle, LibraryFile, Membership,
+    NewAccessToken, NewComment, NewDocument, NewEdition, NewInvite, NewPassword, NewProject,
+    NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project, ProjectChange, Revision,
+    RevisionText, Role, SearchHit, Session, SignIn, SignedIn, Status, Task, TaskChange, TaskState,
+    Ticket, TicketChange, TicketComment, TicketState, Work,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -64,6 +64,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
         list_revisions,
         create_revision,
         revision_text,
+        list_edits,
+        edit_text,
         list_tickets,
         create_ticket,
         add_ticket_comment,
@@ -105,6 +107,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
         Revision,
         NewRevision,
         RevisionText,
+        EditStep,
+        EditText,
         Ticket,
         TicketState,
         TicketComment,
@@ -215,6 +219,8 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/revisions/{id}/documents/{document}",
             get(revision_text),
         )
+        .route("/api/v1/documents/{id}/edits", get(list_edits))
+        .route("/api/v1/documents/{id}/edits/{sequence}", get(edit_text))
         .route("/api/v1/tickets/{id}", patch(change_ticket))
         .route("/api/v1/tickets/{id}/comments", post(add_ticket_comment))
         .route(
@@ -790,6 +796,53 @@ async fn revision_text(
     authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(
         revisions::text_at(&state.database, id, document).await?,
+    ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/documents/{id}/edits",
+    tag = "revisions",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the document.")),
+    responses(
+        (status = 200, description = "The edit steps of the document, the oldest first. A step is a sequence of stored updates of one author with less than 5 minutes between them. The list has the newest 1000 steps.", body = [EditStep]),
+        (status = 404, description = "The document does not exist for this user.", body = ApiError)
+    )
+)]
+async fn list_edits(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<EditStep>>, HttpError> {
+    let organization = document_organization(&state, id).await?;
+    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    Ok(Json(revisions::edit_steps(&state.database, id).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/documents/{id}/edits/{sequence}",
+    tag = "revisions",
+    security(("bearer" = [])),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the document."),
+        ("sequence" = i64, Path, description = "The sequence number of a stored update.")
+    ),
+    responses(
+        (status = 200, description = "The text of the document after the stored updates to this sequence number.", body = EditText),
+        (status = 404, description = "The document does not exist for this user.", body = ApiError)
+    )
+)]
+async fn edit_text(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path((id, sequence)): Path<(Uuid, i64)>,
+) -> Result<Json<EditText>, HttpError> {
+    let organization = document_organization(&state, id).await?;
+    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    Ok(Json(
+        revisions::text_after(&state.database, id, sequence).await?,
     ))
 }
 
@@ -2119,10 +2172,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn members_read_the_edit_history_of_a_document() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let (_, main) = document(pool, &project, &team.member, "main.typ").await;
+        let main = main["id"].as_str().unwrap().to_owned();
+        let edits = format!("/api/v1/documents/{main}/edits");
+
+        let (status, list) = send(app(pool), "GET", &edits, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(list, json!([]));
+        let (status, text) = send(
+            app(pool),
+            "GET",
+            &format!("{edits}/0"),
+            Some(&team.member),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(text["text"], "");
+        for path in [edits.clone(), format!("{edits}/0")] {
+            let (status, _) = send(app(pool), "GET", &path, Some(&team.outsider), None).await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+        }
+    }
+
+    #[tokio::test]
     async fn the_openapi_description_contains_the_ticket_routes() {
         let (_, body) = get("/api/v1/openapi.json").await;
 
         for (path, method) in [
+            ("/api/v1/documents/{id}/edits", "get"),
+            ("/api/v1/documents/{id}/edits/{sequence}", "get"),
             ("/api/v1/projects/{id}/revisions", "get"),
             ("/api/v1/projects/{id}/revisions", "post"),
             ("/api/v1/revisions/{id}/documents/{document}", "get"),
