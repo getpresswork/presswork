@@ -404,7 +404,7 @@ fn render_server_suggestions(app: &mut App) {
     send(app, Message::Unsaved(unsaved::Answer::Discard));
     let (sender, _receiver) = futures::channel::mpsc::unbounded();
     send(app, Message::Live(LiveEvent::Ready(sender)));
-    send(app, Message::Live(LiveEvent::Connected));
+    send(app, Message::Live(LiveEvent::Connected(1)));
     let by_bob = |kind, start: usize, end: usize| Suggestion {
         kind,
         range: Position::new(start)..Position::new(end),
@@ -447,6 +447,37 @@ fn render_server_suggestions(app: &mut App) {
     send(app, Message::Hover(Some(Position::new(four + 1))));
     render(app, "server-suggestions");
     send(app, Message::Hover(None));
+    let text = server.text();
+    let person = |connection: u64, name: &str, anchor: &str, head: &str, following| {
+        let at = |words: &str| {
+            server
+                .cursor(Position::new(text.find(words).unwrap()))
+                .unwrap()
+        };
+        LiveMessage::Presence {
+            document: id,
+            peer: presswork_api::live::Peer {
+                connection,
+                user: Uuid::from_u128(u128::from(connection)),
+                name: name.to_owned(),
+            },
+            presence: Box::new(presswork_api::live::Presence {
+                selections: vec![presswork_api::live::Selection {
+                    anchor: at(anchor),
+                    head: at(head),
+                }],
+                view: None,
+                following,
+            }),
+        }
+    };
+    for presence in [
+        person(3, "Bob", "Paper", "Paper", None),
+        person(4, "Cleo", "Each proof", "goes to", Some(1)),
+    ] {
+        send(app, Message::Live(LiveEvent::Received(presence)));
+    }
+    render(app, "presence");
 }
 
 const SUGGESTED: &str = "#set text(font: \"Libertinus Serif\")\n= Field notes\n\n\
@@ -912,7 +943,7 @@ fn render_server(app: &mut App) {
     send(app, Message::Unsaved(unsaved::Answer::Discard));
     let (sender, _receiver) = futures::channel::mpsc::unbounded();
     send(app, Message::Live(LiveEvent::Ready(sender)));
-    send(app, Message::Live(LiveEvent::Connected));
+    send(app, Message::Live(LiveEvent::Connected(1)));
     let mut server = TextDocument::new();
     server
         .apply(
