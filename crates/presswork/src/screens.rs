@@ -36,6 +36,7 @@ use crate::proofreading::Message as ProofreadingMessage;
 use crate::publish_view::Message as PublishMessage;
 use crate::server_dialog::{Connection, Message as ServerMessage, Shelf};
 use crate::task_list::Message as TaskListMessage;
+use crate::ticket_panel::Message as TicketMessage;
 use crate::toolchain_panel::Message as ToolchainMessage;
 use crate::typeset_view::Message as TypesetMessage;
 use crate::workspace::Workspace;
@@ -447,6 +448,11 @@ fn render_server_suggestions(app: &mut App) {
     send(app, Message::Hover(Some(Position::new(four + 1))));
     render(app, "server-suggestions");
     send(app, Message::Hover(None));
+    render_presence(app, id, &server);
+    render_tickets(app, id, &server);
+}
+
+fn render_presence(app: &mut App, id: Uuid, server: &TextDocument) {
     let text = server.text();
     let person = |connection: u64, name: &str, anchor: &str, head: &str, following| {
         let at = |words: &str| {
@@ -478,6 +484,49 @@ fn render_server_suggestions(app: &mut App) {
         send(app, Message::Live(LiveEvent::Received(presence)));
     }
     render(app, "presence");
+}
+
+fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
+    let text = server.text();
+    let stamp = jiff::Timestamp::UNIX_EPOCH;
+    let comment = |name: &str, words: &str| presswork_api::TicketComment {
+        id: Uuid::nil(),
+        author_id: None,
+        author_name: name.to_owned(),
+        text: words.to_owned(),
+        created_at: stamp,
+    };
+    let hour = text.find("in an hour").unwrap();
+    let ticket = presswork_api::Ticket {
+        id: Uuid::from_u128(50),
+        document_id: id,
+        anchor: presswork_api::Anchor {
+            start: server.cursor(Position::new(hour)).unwrap(),
+            end: server
+                .end_cursor(Position::new(hour + "in an hour".len()))
+                .unwrap(),
+            quote: "in an hour".to_owned(),
+        },
+        state: presswork_api::TicketState::Open,
+        created_by: None,
+        created_at: stamp,
+        updated_at: stamp,
+        comments: vec![
+            comment("Cleo", "Is this rate for one press or for the shop?"),
+            comment("Bob", "For one press."),
+        ],
+    };
+    send(
+        app,
+        Message::Tickets(TicketMessage::Loaded(Ok(vec![ticket]))),
+    );
+    send(app, Message::Tickets(TicketMessage::Toggle));
+    send(
+        app,
+        Message::Tickets(TicketMessage::Select(Uuid::from_u128(50))),
+    );
+    render(app, "tickets");
+    send(app, Message::Tickets(TicketMessage::Toggle));
 }
 
 const SUGGESTED: &str = "#set text(font: \"Libertinus Serif\")\n= Field notes\n\n\
