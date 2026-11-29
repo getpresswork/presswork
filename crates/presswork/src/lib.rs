@@ -31,6 +31,7 @@ mod problems;
 mod proofreading;
 mod publish_view;
 mod recent;
+mod related_panel;
 mod scratchpad;
 #[cfg(test)]
 mod screens;

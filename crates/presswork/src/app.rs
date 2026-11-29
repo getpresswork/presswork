@@ -59,6 +59,7 @@ use crate::problems::problem_sentence;
 use crate::proofreading::{self, Correction, Proofreader};
 use crate::publish_view::{self, PublishView};
 use crate::recent::RecentProjects;
+use crate::related_panel::{self, RelatedPanel};
 use crate::scratchpad::{self, Scratchpad};
 use crate::server_dialog::{self, ServerDialog};
 use crate::sidecar;
@@ -138,6 +139,7 @@ pub(crate) struct App {
     inbox: InboxPanel,
     numbers: NumberLinks,
     opening_number: Option<i64>,
+    related: RelatedPanel,
     tasks: Option<TaskList>,
     library: Option<LibraryView>,
 }
@@ -289,6 +291,7 @@ pub(crate) enum Message {
     Live(live_session::Event),
     Chat(chat_panel::Message),
     Inbox(inbox_panel::Message),
+    Related(related_panel::Message),
     Tasks(task_list::Message),
     Library(library_view::Message),
     Window(window::Id, chrome::Action),
@@ -379,6 +382,7 @@ impl App {
             inbox: InboxPanel::default(),
             numbers: NumberLinks::default(),
             opening_number: None,
+            related: RelatedPanel::default(),
             tasks: None,
             library: None,
         }
@@ -3171,10 +3175,151 @@ impl App {
             history.refresh(&self.editor);
         }
         self.numbers.refresh(&self.editor);
+        self.related.refresh(&self.editor);
         if self.in_scratchpad() {
             self.scratchpad.keep(&self.editor);
         }
-        task
+        Task::batch([task, self.fetch_related_numbers()])
+    }
+
+    fn related_section(&self) -> std::ops::Range<usize> {
+        self.related.section_at(self.cursor().offset()).0
+    }
+
+    fn fetch_related_numbers(&mut self) -> Task<Message> {
+        if !self.related.is_open() || self.tickets.document().is_none() {
+            return Task::none();
+        }
+        let Some(connection) = self.live.as_ref().map(|live| live.connection().clone()) else {
+            return Task::none();
+        };
+        let range = self.related_section();
+        let tasks: Vec<Task<Message>> = self
+            .numbers
+            .in_range(&range)
+            .into_iter()
+            .map(|number| {
+                self.numbers
+                    .fetch(number, &connection, Message::NumberFound)
+            })
+            .collect();
+        Task::batch(tasks)
+    }
+
+    fn collect_related(&self) -> related_panel::Related {
+        let (range, heading) = self.related.section_at(self.cursor().offset());
+        related_panel::Related {
+            section: heading.map(|heading| heading.title.clone()),
+            tickets: self.related_tickets(&range),
+            references: self.related_references(&range),
+            citations: self.related_citations(&range),
+        }
+    }
+
+    fn related_tickets(&self, range: &std::ops::Range<usize>) -> Vec<related_panel::Item> {
+        let Some(live) = &self.live else {
+            return Vec::new();
+        };
+        self.tickets
+            .open_tickets()
+            .filter(|ticket| {
+                live.place(&ticket.anchor).is_some_and(|place| {
+                    !place.is_empty()
+                        && place.start.offset() < range.end
+                        && place.end.offset() > range.start
+                })
+            })
+            .map(|ticket| related_panel::Item {
+                label: format!("#{} “{}”", ticket.number, ticket.anchor.quote),
+                detail: ticket.comments.first().map_or_else(String::new, |comment| {
+                    format!("{}: {}", comment.author_name, comment.text)
+                }),
+                action: related_panel::Message::Ticket(ticket.id),
+            })
+            .collect()
+    }
+
+    fn related_references(&self, range: &std::ops::Range<usize>) -> Vec<related_panel::Item> {
+        self.numbers
+            .in_range(range)
+            .into_iter()
+            .map(|number| {
+                let (label, detail) = match self.numbers.card(number) {
+                    Some(card) => {
+                        let text = number_links::card_text(number, card, &self.localizer);
+                        let mut lines = text.lines();
+                        (
+                            lines.next().unwrap_or_default().to_owned(),
+                            lines.next().unwrap_or_default().to_owned(),
+                        )
+                    }
+                    None => (format!("#{number}"), self.localizer.text("related-loading")),
+                };
+                related_panel::Item {
+                    label,
+                    detail,
+                    action: related_panel::Message::Number(number),
+                }
+            })
+            .collect()
+    }
+
+    fn related_citations(&self, range: &std::ops::Range<usize>) -> Vec<related_panel::Item> {
+        let works = self
+            .library
+            .as_ref()
+            .and_then(LibraryView::works)
+            .unwrap_or_default();
+        self.related
+            .citations_in(range)
+            .into_iter()
+            .map(|key| {
+                let detail = works.iter().find(|work| work.key == key).map_or_else(
+                    || self.localizer.text("related-not-in-library"),
+                    |work| {
+                        let mut args = FluentArgs::new();
+                        args.set("count", work.editions.len());
+                        let mut parts = vec![work.title.clone()];
+                        if !work.creators.is_empty() {
+                            parts.push(work.creators.join("; "));
+                        }
+                        parts.push(self.localizer.format("related-editions", &args));
+                        parts.join(" · ")
+                    },
+                );
+                related_panel::Item {
+                    label: format!("@{key}"),
+                    detail,
+                    action: related_panel::Message::Citation(key.to_owned()),
+                }
+            })
+            .collect()
+    }
+
+    fn related_message(&mut self, message: &related_panel::Message) -> Task<Message> {
+        match message {
+            related_panel::Message::Toggle => {
+                self.related.toggle();
+                Task::none()
+            }
+            related_panel::Message::Ticket(id) => {
+                if let Some(document) = self.tickets.document() {
+                    self.tickets.reveal(document, *id);
+                }
+                self.ticket_message(ticket_panel::Message::Select(*id))
+            }
+            related_panel::Message::Number(number) => self.open_number(*number),
+            related_panel::Message::Citation(_) => self.select_workspace(Workspace::Research),
+        }
+    }
+
+    fn logs_message(&mut self, message: log_panel::Message) {
+        self.logs.update(message);
+        if self.logs.is_open() {
+            self.toolchains.close();
+            self.chat.close();
+            self.inbox.close();
+        }
     }
 
     fn in_scratchpad(&self) -> bool {
@@ -3188,15 +3333,9 @@ impl App {
     fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::SelectWorkspace(workspace) => return self.select_workspace(workspace),
-            Message::Logs(message) => {
-                self.logs.update(message);
-                if self.logs.is_open() {
-                    self.toolchains.close();
-                    self.chat.close();
-                    self.inbox.close();
-                }
-            }
+            Message::Logs(message) => self.logs_message(message),
             Message::Inbox(message) => return self.inbox_message(message),
+            Message::Related(message) => return self.related_message(&message),
             Message::Toolchains(message) => return self.toolchain_message(message),
             Message::SystemTheme(mode) => {
                 tracing::debug!(?mode, "System theme changed");
@@ -3608,6 +3747,15 @@ impl App {
             );
             open = true;
         }
+        if self.related.is_open() && self.tickets.document().is_some() {
+            if open {
+                side = side.push(hairline());
+            }
+            side = side.push(
+                RelatedPanel::view(self.collect_related(), &self.localizer).map(Message::Related),
+            );
+            open = true;
+        }
         if let Some(project) = self.project.as_ref().filter(|_| self.file_panel.is_open()) {
             if open {
                 side = side.push(hairline());
@@ -3934,6 +4082,11 @@ impl App {
                 self.tickets
                     .toggle_button(&self.localizer)
                     .map(Message::Tickets),
+            );
+            indicators = indicators.push(
+                self.related
+                    .toggle_button(&self.localizer)
+                    .map(Message::Related),
             );
         }
         if self.workspace == Workspace::Write
@@ -8400,6 +8553,71 @@ mod tests {
         send(&mut app, Message::Definition(Position::new(17)));
         assert!(app.tickets.is_open());
         assert!(simulator(app.view()).find("Reply").is_ok());
+    }
+
+    #[test]
+    fn the_related_panel_shows_the_tickets_references_and_citations_of_the_section() {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        let text = "Intro.\n= Paper\nFour sheets. // #40\nAs @field-notes says.\n= Ink\nDry.\n";
+        let server = server_with(text);
+        subscribed(&mut app, &server);
+        let four = text.find("Four").unwrap();
+        let anchor = presswork_api::Anchor {
+            start: server.cursor(Position::new(four)).unwrap(),
+            end: server.end_cursor(Position::new(four + 4)).unwrap(),
+            quote: "Four".to_owned(),
+        };
+        send(
+            &mut app,
+            Message::Tickets(ticket_panel::Message::Loaded(Ok(vec![ticket_with(
+                anchor,
+                "Which number?",
+            )]))),
+        );
+        send(
+            &mut app,
+            Message::Library(library_view::Message::Loaded(Ok(vec![field_notes_work()]))),
+        );
+        assert!(simulator(app.view()).find("Related").is_ok());
+
+        send(&mut app, Message::Related(related_panel::Message::Toggle));
+        select(&mut app, four + 1, four + 1);
+        {
+            let mut ui = simulator(app.view());
+            for words in [
+                "In Paper",
+                "#40 “Four”",
+                "Bob: Which number?",
+                "Tasks and tickets in comments",
+                "Presswork gets the data.",
+                "@field-notes",
+            ] {
+                assert!(ui.find(words).is_ok(), "{words} is not in the panel");
+            }
+        }
+        select(
+            &mut app,
+            text.find("Dry").unwrap(),
+            text.find("Dry").unwrap(),
+        );
+        assert!(
+            simulator(app.view())
+                .find("Nothing in this part relates to tickets, tasks, or sources yet.")
+                .is_ok()
+        );
+
+        select(&mut app, four + 1, four + 1);
+        send(
+            &mut app,
+            Message::Related(related_panel::Message::Ticket(uuid::Uuid::from_u128(40))),
+        );
+        assert!(app.tickets.is_open());
+        let selection = app.editor.document().selection().primary();
+        assert_eq!(
+            (selection.start(), selection.end()),
+            (Position::new(four), Position::new(four + 4))
+        );
     }
 
     #[test]

@@ -168,6 +168,20 @@ tickets-assignee = Assigned to { $name }
 tickets-assign = Assign to
 tickets-nobody = Nobody
 tickets-mentioned-in = Mentioned in
+related-toggle = Related
+related-title = Related
+related-section = In { $title }
+related-start = Before the first heading
+related-tickets = Tickets on this text
+related-references = Tasks and tickets in comments
+related-citations = Citations
+related-empty = Nothing in this part relates to tickets, tasks, or sources yet.
+related-loading = Presswork gets the data.
+related-not-in-library = Not in the library
+related-editions = { $count ->
+    [one] 1 edition
+   *[other] { $count } editions
+}
 reference-ticket = #{ $number } · Ticket · { $state }
 reference-task = #{ $number } · Task · { $state }
 reference-open = Open

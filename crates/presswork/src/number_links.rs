@@ -96,6 +96,16 @@ impl NumberLinks {
             .map(|(_, number)| *number)
     }
 
+    pub(crate) fn in_range(&self, range: &Range<usize>) -> Vec<i64> {
+        let mut numbers = Vec::new();
+        for (found, number) in &self.found {
+            if range.contains(&found.start.offset()) && !numbers.contains(number) {
+                numbers.push(*number);
+            }
+        }
+        numbers
+    }
+
     pub(crate) fn card(&self, number: i64) -> Option<&Card> {
         self.cards.get(&number)
     }
