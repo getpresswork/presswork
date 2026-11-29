@@ -565,6 +565,9 @@ fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
         Message::Tickets(TicketMessage::ReplyDraft("Thanks. @d".to_owned())),
     );
     render(app, "tickets");
+    send(app, Message::Related(crate::related_panel::Message::Toggle));
+    render(app, "related");
+    send(app, Message::Related(crate::related_panel::Message::Toggle));
     send(app, Message::Tickets(TicketMessage::Toggle));
     render_inbox(app, id, stamp);
     render_history(app, id);
