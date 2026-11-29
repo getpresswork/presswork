@@ -1928,3 +1928,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The desktop lists the members of the organization in **Message a person**. It hides the user by the name of the session, because the session has no user ID. If the user selects a person with the same name, the server answers with the conversation with that person.
 - **Reason:** Many questions are for one person. Without direct messages, the team uses a different tool for them.
 - **Other options:** A separate table for direct messages, which repeats the channel code. A name for each conversation, which the members must type. A new conversation each time, which spreads one exchange over many lists.
+## D232. Offline queue for tickets and tasks
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Default.
+- **Decision:**
+  - The tickets panel and the task list send their changes through `offline_queue::request`. It sends the change to the server. If the server cannot be reached (`Problem::Unreachable`), the panel gets `Queued` with the change in place of an error, and the app puts the change into the queue. Other errors, for example a refused permission, show as before.
+  - A change is a serde value: a new ticket, a reply, a ticket edit (state or assignee), a new task, or a task edit. Each entry has a number, the server address, the account name, and an optional refusal reason. The queue is the JSON file `offline-queue.json` in the local data folder. Tests use no file.
+  - After each `Connected` event of the live session, the app sends the first waiting entry of the server and the account. After an answer, it sends the next one. An accepted change leaves the queue and updates the tickets panel or the task list. A refused change keeps its reason, and the app continues. An unreachable server stops the sequence until the next connection. One send runs at a time.
+  - The status bar shows **To send** with the number of entries of the current server and account, in the warning color, or in the danger color if a change was refused. A bottom panel lists the entries with **Send now** and **Discard**.
+  - The queue does not show the waiting tickets and tasks in their panels. A local copy of the tickets and the tasks, and a queue for chat messages and checklists, come later.
+- **Reason:** Authors and editors work on trains and planes. A question that they write offline must not be lost, and must not stop their work.
+- **Other options:** Retry each request in the background without a list, which hides changes that the server refuses. A local database of all tickets and tasks with a sync protocol, which is much more work for the first part. A queue in memory only, which loses the changes at a restart.

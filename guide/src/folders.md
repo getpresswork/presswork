@@ -15,6 +15,7 @@ Presswork keeps its data in these folders:
 | Your personal dictionary | `personal-words.txt` |
 | The scratchpad | `scratchpad.typ` |
 | The recent projects | `recent-projects.json` |
+| The changes that wait for the server | `offline-queue.json` |
 | The installed Typst versions | `toolchains` |
 | The downloaded dictionaries | `dictionaries` |
 | The log files | `logs` |

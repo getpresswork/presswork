@@ -162,6 +162,8 @@ The **Suggest** button starts or stops suggestion mode. While suggestion mode is
 
 The Toolchains panel, the log panel, and the chat panel open at the bottom of the window. Only one of them is open at a time.
 
+With a server document, the status bar has many buttons. If the window is narrower than 1800 pixels, the status bar does not show the duration of the compilation. If it is narrower than 1350 pixels, it also does not show the cursor position (D232).
+
 ## Projects
 
 A project is a folder with a `presswork.toml` manifest. The manifest has a `[project]` table:

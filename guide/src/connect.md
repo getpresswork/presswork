@@ -39,3 +39,13 @@ The status bar shows the path of the document and the state of the connection:
 | Offline | The connection stopped. Presswork tries again every 3 seconds. Your changes stay in the document and go to the server when the connection is live again. |
 
 If you open a local project, it takes the place of the server document. The connection, the chat, and the inbox stay open.
+
+## Work offline
+
+Your text changes stay in the document while you are offline, and go to the server when the connection is live again.
+
+Tickets, replies, and tasks can also wait. If Presswork cannot reach the server when you send one, it keeps the change and empties the field. The status bar then shows **To send** with the number of waiting changes. Presswork keeps them also when you close it.
+
+- When the connection is live again, Presswork sends the waiting changes in sequence.
+- If the server refuses a change, for example because your permission changed, **To send** shows in red. Click it to see each change and the reason.
+- **Send now** sends the changes again. **Discard** removes a change.

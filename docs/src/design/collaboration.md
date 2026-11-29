@@ -120,6 +120,18 @@ Tickets and comments can attach to a text range or to an area of a page.
 - Tickets, tasks, and checklists also have a local copy. Changes to them go into a local queue.
 - When the client connects again, it sends the queue in sequence. If the server does not accept a change, Presswork shows the change and the reason. For example, a permission can change while you are offline.
 
+### Offline queue in milestone 3
+
+The first part of the queue is for tickets and tasks of server projects (D232):
+
+- These changes can wait: a new ticket, a reply, a change of the state or the assignee of a ticket, a new task, and a change of a task.
+- If the server cannot be reached, Presswork puts the change into the queue. The field of the change becomes empty, as after a send. A task that you set to done stays done in the list.
+- Presswork keeps the queue in the file `offline-queue.json` in the local data folder. Thus the queue stays after a restart. Each change records the server address and the account name, and goes only to that server for that account.
+- Each time that the live connection starts, Presswork sends the waiting changes one at a time, in sequence. A change that the server accepts leaves the queue, and the panels show its result.
+- If the server refuses a change, the change stays in the queue with the reason, and Presswork continues with the next change. If the server cannot be reached again, Presswork stops and tries again at the next connection.
+- The status bar shows **To send** with the number of changes. Click it to see the changes. **Send now** sends again, also the refused changes. **Discard** removes a change.
+- Chat messages, checklists, and a local copy of the tickets and the tasks come later. A ticket that waits in the queue does not show in the tickets panel until the server accepts it.
+
 ## Co-publishing
 
 - An organization can share one publication with a partner organization on the same server.
