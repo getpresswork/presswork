@@ -3,7 +3,7 @@ FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1
 LABEL org.opencontainers.image.title="Presswork server" \
       org.opencontainers.image.description="The Presswork collaboration server" \
       org.opencontainers.image.source="https://github.com/getpresswork/presswork" \
-      org.opencontainers.image.documentation="https://getpresswork.github.io/presswork/design/server.html" \
+      org.opencontainers.image.documentation="https://getpresswork.github.io/presswork/guide/server.html" \
       org.opencontainers.image.licenses="Apache-2.0"
 
 RUN apt-get update \

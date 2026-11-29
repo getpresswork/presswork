@@ -62,7 +62,7 @@ Each push to `main` and each pull request runs these jobs:
 | OCR tests | Linux | `cargo test --package presswork-ocr` with OCRmyPDF and the ocrs models |
 | Dependencies | Linux | `cargo deny check` |
 | Scripts | Linux | The tests of the scripts in `.github/scripts` |
-| Documentation | Linux | `mdbook build docs` |
+| Documentation | Linux | `.github/scripts/build-site-test.sh`: builds the website and checks its pages and links |
 
 ## Release train
 
@@ -120,4 +120,17 @@ Until then, Windows SmartScreen shows a warning before the installation. The mac
 
 ## Documentation site
 
-After each push to `main`, the Pages workflow builds this book with mdBook. Then it publishes the book to GitHub Pages.
+The website at <https://getpresswork.github.io/presswork/> has three parts:
+
+| Path | Source | Content |
+| --- | --- | --- |
+| `/` | `site` | The home page: HTML and CSS without scripts, and screenshots from the `render_screens` scenes in `site/images`. |
+| `/guide/` | `guide` | The user guide, an mdBook book. |
+| `/book/` | `docs` | This design book. |
+
+- `.github/scripts/build-site.sh` builds the two books and puts the three parts into one folder. The pages of the design book were at the root before. For each of them, the script writes a page at the old path that sends the reader to the new path.
+- The two books use the colors and the fonts of the application from `site/presswork.css`. mdBook copies a style file only from the folder of the book, so `docs/presswork.css` and `guide/presswork.css` are copies. The script stops if a copy is different.
+- After each push to `main` that changes the website, the Pages workflow runs the script and publishes the result to GitHub Pages.
+- The user guide tells only about the functions of the current release, in ASD-STE100. When a change adds a function for users, also change the guide.
+
+To update a screenshot, run the `render_screens` test, then scale the PNG file to 1600 by 1000 pixels and put it in `site/images`.

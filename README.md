@@ -22,7 +22,10 @@ Presswork is a typesetting and publication workbench for [Typst](https://typst.a
 
 ## Documentation
 
-Read the documentation at <https://getpresswork.github.io/presswork/>. It contains the design and the contribution guide.
+The website is <https://getpresswork.github.io/presswork/>. It has:
+
+- The [user guide](https://getpresswork.github.io/presswork/guide/): how to install and use Presswork, and how to run a server.
+- The [design book](https://getpresswork.github.io/presswork/book/): how Presswork operates, the decisions, the roadmap, and the contribution guide.
 
 ## Install
 
@@ -36,7 +39,7 @@ Download a package of the desktop application from the [releases](https://github
 
 Use the `x86_64` packages for Intel and AMD processors, and the `aarch64` packages for Arm processors, for example Apple silicon. The packages have no digital signatures yet. Windows shows a SmartScreen warning before the installation. macOS opens the app only after you approve it in System Settings, in Privacy & Security.
 
-For the server, use the container image `ghcr.io/getpresswork/presswork-server` or the server archive from the releases. Refer to [Deployment](https://getpresswork.github.io/presswork/design/server.html#deployment).
+For the server, use the container image `ghcr.io/getpresswork/presswork-server` or the server archive from the releases. Refer to [Run a server](https://getpresswork.github.io/presswork/guide/server.html).
 
 The packages do not contain the command-line tool `presswork-cli`. To use it, build it from the source code. Refer to [Build from source](#build-from-source).
 

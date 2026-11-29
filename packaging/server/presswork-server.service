@@ -1,6 +1,6 @@
 [Unit]
 Description=Presswork server
-Documentation=https://getpresswork.github.io/presswork/design/server.html
+Documentation=https://getpresswork.github.io/presswork/guide/server.html
 After=network-online.target postgresql.service
 Wants=network-online.target
 
