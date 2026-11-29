@@ -87,6 +87,15 @@ A revision is a named point in the history of a project. It records:
 
 Presswork can show the differences between two revisions, file by file and page by page. An approval is always for one revision. A release export always uses a revision.
 
+The first part of revisions is for server projects (D223):
+
+- A revision keeps a message, the author, the time, and the Loro frontiers of each document of the project. The frontiers come from the stored updates of each document. The digests of binary files and the workflow stage come later.
+- The server gives the text of a document at a revision. It loads the stored updates and forks the document at the frontiers.
+- The **History** tab of the right pane lists the revisions of the project, the newest first. Write a message and click **Save revision** to save the current state.
+- Click a revision to see the changes of the open document since that revision. Presswork compares the lines of the two texts. Changed lines show with two lines of context, and a gap mark replaces the other lines.
+- The comparison follows the editor. When you or another person edit the document, it changes at once.
+- Page compare, a compare of two earlier revisions, and the history slider come later.
+
 ## Anchors
 
 Tickets and comments can attach to a text range or to an area of a page.

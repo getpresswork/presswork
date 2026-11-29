@@ -1826,3 +1826,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The desktop shows a tickets panel at the left of the editor, a tint on the text of each open ticket (`MarkKind::Ticket`, the editor color `ticket`), and a **Tickets** button with the number of open tickets. Ctrl+Alt+M starts a ticket on the selected text.
 - **Reason:** Editors and reviewers ask questions about the text of a chapter. The stable cursors of presence (D221) keep the anchor at its text during live edits.
 - **Other options:** Comments as Loro marks in the document, but then a comment thread and its state change the document history. Plain offsets that the server maps. Protocol version 4.
+
+## D223. Revisions of server projects
+
+- **Status:** Accepted, 2026-11-28. **Origin:** Default.
+- **Decision:**
+  - A revision is a row in `revisions` (project, message, author, time) and one row in `revision_documents` for each document, with the encoded Loro frontiers (`TextDocument::frontiers`). The server takes the frontiers from the stored updates. Each update is stored before the server relays it, so the stored updates are the agreed state.
+  - The text at a revision comes from `TextDocument::text_at`, which forks the document at the frontiers. The server loads all updates of the document for each request. A cache comes later, if large documents need it.
+  - `presswork-text` compares two texts line by line with the Myers algorithm (`compare_lines`). It removes the common start and end first. After 1500 differences it stops. Then it compares texts with the same number of lines line by line, and shows other texts as all removed and all added. Memory use stays below about 20 MB.
+  - The **History** tab shows only for a server document. It compares the selected revision with the editor text, and it compares again when the editor revision changes.
+- **Reason:** Revisions are the base for approvals, release exports, page compare, proof collation, and the Git bridge. Loro keeps the full history, so a revision needs only the frontiers.
+- **Other options:** A snapshot of the text in each revision, which uses more storage. The `diff` crate in the dependency tree, which uses a table of all line pairs (about 100 MB for two texts of 5000 lines). Revisions on the client only.

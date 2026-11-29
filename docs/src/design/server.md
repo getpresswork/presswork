@@ -95,6 +95,16 @@ The `presswork-domain` crate contains the permission check (D114). Administrator
 | `PATCH /api/v1/tasks/{id}` | Change a task. Absent fields stay the same. `null` removes the assignee or the due date. | Member |
 | `DELETE /api/v1/tasks/{id}` | Delete a task. | Administrator, or the member who made the task |
 
+### Revisions in milestone 3
+
+A revision records the stored version of each document of a project (D223).
+
+| Route | Function | Permission |
+| --- | --- | --- |
+| `GET /api/v1/projects/{id}/revisions` | List the revisions of a project, the newest first. | Member |
+| `POST /api/v1/projects/{id}/revisions` | Save a revision with a message of 1 to 200 characters. | Member |
+| `GET /api/v1/revisions/{id}/documents/{document}` | Give the text of a document at a revision. A document that did not exist at the revision gives 404. | Member |
+
 ### Tickets in milestone 3
 
 A ticket attaches to a text range of a document (D222). Its text is its first comment.
