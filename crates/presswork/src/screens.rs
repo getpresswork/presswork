@@ -563,7 +563,41 @@ fn render_history(app: &mut App, id: Uuid) {
     );
     render(app, "history-compare");
     send(app, Message::History(HistoryMessage::Back));
+    render_edits(app, id);
     send(app, Message::Pane(Pane::Preview));
+}
+
+fn render_edits(app: &mut App, id: Uuid) {
+    let step = |first: i64, last: i64, author: &str, second: i64| presswork_api::EditStep {
+        first,
+        last,
+        created_by: None,
+        author_name: author.to_owned(),
+        started_at: jiff::Timestamp::from_second(second - 240).unwrap(),
+        ended_at: jiff::Timestamp::from_second(second).unwrap(),
+    };
+    let text = |sequence: i64, text: String| {
+        Message::History(HistoryMessage::EditTextLoaded(Ok(
+            presswork_api::EditText {
+                document_id: id,
+                sequence,
+                text,
+            },
+        )))
+    };
+    send(app, Message::History(HistoryMessage::OpenEdits));
+    send(
+        app,
+        Message::History(HistoryMessage::EditsLoaded(Ok(vec![
+            step(1, 4, "Cleo", 1_795_000_000),
+            step(5, 9, "Dev", 1_795_200_000),
+            step(10, 12, "Cleo", 1_795_340_000),
+        ]))),
+    );
+    send(app, text(9, LIVE_SUGGESTED.replace("fourtwelve", "four")));
+    send(app, text(12, LIVE_SUGGESTED.to_owned()));
+    render(app, "history-edits");
+    send(app, Message::History(HistoryMessage::Back));
 }
 
 const SUGGESTED: &str = "#set text(font: \"Libertinus Serif\")\n= Field notes\n\n\
