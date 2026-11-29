@@ -13,6 +13,7 @@ use presswork_api::ApiError;
 
 use crate::access_tokens::AccessTokenError;
 use crate::accounts::AccountError;
+use crate::chat::ChatError;
 use crate::documents::DocumentError;
 use crate::library::LibraryError;
 use crate::limits;
@@ -184,6 +185,19 @@ impl From<RevisionError> for HttpError {
             RevisionError::Sync(_) | RevisionError::Database(_) => {
                 Self::Internal(error.to_string())
             }
+        }
+    }
+}
+
+impl From<ChatError> for HttpError {
+    fn from(error: ChatError) -> Self {
+        match error {
+            ChatError::InvalidText | ChatError::InvalidName => {
+                Self::Invalid(sentence(&error.to_string()))
+            }
+            ChatError::NameTaken => Self::Conflict(sentence(&error.to_string())),
+            ChatError::NotFound => Self::NotFound,
+            ChatError::Database(_) => Self::Internal(error.to_string()),
         }
     }
 }

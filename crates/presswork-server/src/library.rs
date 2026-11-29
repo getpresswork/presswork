@@ -1647,7 +1647,9 @@ mod tests {
         press
             .state
             .hub
-            .join(press.owner.0, 1, outbox, || async { Ok(Vec::new()) })
+            .join(press.owner.0, Uuid::nil(), 1, outbox, || async {
+                Ok(Vec::new())
+            })
             .await
             .unwrap();
         let _ = inbox.try_recv();

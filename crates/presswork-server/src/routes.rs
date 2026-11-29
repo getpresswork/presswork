@@ -16,7 +16,8 @@ use presswork_api::{
     Ticket, TicketChange, TicketComment, TicketState, Work,
 };
 use presswork_api::{
-    Backlink, Member, Notification, NotificationKind, ReadNotifications, Reference, ReferenceTarget,
+    Backlink, Channel, Member, NewChannel, Notification, NotificationKind, ReadNotifications,
+    Reference, ReferenceTarget,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -34,8 +35,8 @@ use crate::library::{self, Library};
 use crate::limits::SignInLimits;
 use crate::tickets::TicketError;
 use crate::{
-    access_tokens, accounts, database, documents, links, notifications, references, revisions,
-    sessions, tickets, work,
+    access_tokens, accounts, chat, database, documents, links, notifications, references,
+    revisions, sessions, tickets, work,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -77,6 +78,8 @@ const MAX_READ: usize = 200;
         add_ticket_comment,
         change_ticket,
         list_members,
+        list_channels,
+        create_channel,
         find_number,
         list_notifications,
         read_notifications,
@@ -130,6 +133,8 @@ const MAX_READ: usize = 200;
         Notification,
         NotificationKind,
         ReadNotifications,
+        Channel,
+        NewChannel,
         Reference,
         ReferenceTarget,
         Backlink,
@@ -241,6 +246,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/tickets/{id}", patch(change_ticket))
         .route("/api/v1/tickets/{id}/comments", post(add_ticket_comment))
         .route("/api/v1/organizations/{id}/members", get(list_members))
+        .route(
+            "/api/v1/organizations/{id}/channels",
+            get(list_channels).post(create_channel),
+        )
         .route(
             "/api/v1/organizations/{id}/numbers/{number}",
             get(find_number),
@@ -1028,6 +1037,51 @@ async fn list_members(
 ) -> Result<Json<Vec<Member>>, HttpError> {
     authorize(&state, id, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(work::members(&state.database, id).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{id}/channels",
+    tag = "chat",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the organization.")),
+    responses(
+        (status = 200, description = "The chat channels of the organization: general first, then the others by name.", body = [Channel]),
+        (status = 404, description = "The organization does not exist for this user.", body = ApiError)
+    )
+)]
+async fn list_channels(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<Channel>>, HttpError> {
+    authorize(&state, id, signed.user_id, Action::UseChat).await?;
+    Ok(Json(chat::channels(&state.database, id).await?))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/organizations/{id}/channels",
+    tag = "chat",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the organization.")),
+    request_body = NewChannel,
+    responses(
+        (status = 201, description = "The new channel. All members of the organization can read and write it.", body = Channel),
+        (status = 400, description = "The name is not valid.", body = ApiError),
+        (status = 404, description = "The organization does not exist for this user.", body = ApiError),
+        (status = 409, description = "The organization has a channel with this name.", body = ApiError)
+    )
+)]
+async fn create_channel(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+    Json(request): Json<NewChannel>,
+) -> Result<(StatusCode, Json<Channel>), HttpError> {
+    authorize(&state, id, signed.user_id, Action::UseChat).await?;
+    let channel = chat::create_channel(&state.database, id, signed.user_id, &request.name).await?;
+    Ok((StatusCode::CREATED, Json(channel)))
 }
 
 #[utoipa::path(
@@ -2368,6 +2422,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn members_list_and_make_chat_channels() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let channels = format!("/api/v1/organizations/{}/channels", team.organization);
+
+        let (status, channel) = send(
+            app(pool),
+            "POST",
+            &channels,
+            Some(&team.member),
+            Some(json!({ "name": "#proofs" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(channel["name"], "proofs");
+        assert_eq!(channel["general"], false);
+        let (status, _) = send(
+            app(pool),
+            "POST",
+            &channels,
+            Some(&team.member),
+            Some(json!({ "name": "Proofs" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        let (status, _) = send(
+            app(pool),
+            "POST",
+            &channels,
+            Some(&team.member),
+            Some(json!({ "name": " " })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let (status, list) = send(app(pool), "GET", &channels, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::OK);
+        let names: Vec<&str> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|channel| channel["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["general", "proofs"]);
+        let (status, _) = send(app(pool), "GET", &channels, Some(&team.outsider), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
     async fn members_find_a_ticket_or_a_task_by_its_number() {
         let Some(database) = test_database().await else {
             return;
@@ -2532,6 +2638,8 @@ mod tests {
             ("/api/v1/notifications", "get"),
             ("/api/v1/notifications/read", "post"),
             ("/api/v1/organizations/{id}/numbers/{number}", "get"),
+            ("/api/v1/organizations/{id}/channels", "get"),
+            ("/api/v1/organizations/{id}/channels", "post"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{method} {path}");
         }

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
@@ -30,8 +30,13 @@ pub(crate) enum HubError {
 #[derive(Default)]
 pub(crate) struct Hub {
     rooms: Mutex<HashMap<Uuid, Arc<Room>>>,
-    chats: Mutex<HashMap<Uuid, HashMap<u64, Outbox>>>,
+    chats: Mutex<HashMap<Uuid, ChatRoom>>,
     users: Mutex<HashMap<Uuid, HashMap<u64, Outbox>>>,
+}
+
+struct ChatRoom {
+    organization: Uuid,
+    members: HashMap<u64, Outbox>,
 }
 
 impl Hub {
@@ -66,6 +71,7 @@ impl Hub {
     pub(crate) async fn join<F, Fut>(
         &self,
         organization: Uuid,
+        channel: Uuid,
         connection: u64,
         outbox: Outbox,
         recent: F,
@@ -78,38 +84,55 @@ impl Hub {
         let messages = recent().await?;
         let joined = ServerMessage::Joined {
             organization,
+            channel,
             messages,
         };
         if outbox.send(Outgoing::Message(joined)).is_ok() {
             chats
-                .entry(organization)
-                .or_default()
+                .entry(channel)
+                .or_insert_with(|| ChatRoom {
+                    organization,
+                    members: HashMap::new(),
+                })
+                .members
                 .insert(connection, outbox);
         }
         Ok(())
     }
 
     pub(crate) async fn announce(&self, message: ChatMessage) {
-        let organization = message.organization;
-        self.tell(organization, &ServerMessage::Said { message })
-            .await;
-    }
-
-    pub(crate) async fn tell(&self, organization: Uuid, message: &ServerMessage) {
         let chats = self.chats.lock().await;
-        if let Some(members) = chats.get(&organization) {
-            for outbox in members.values() {
-                let _ = outbox.send(Outgoing::Message(message.clone()));
+        if let Some(room) = chats.get(&message.channel) {
+            let said = ServerMessage::Said {
+                message: Box::new(message),
+            };
+            for outbox in room.members.values() {
+                let _ = outbox.send(Outgoing::Message(said.clone()));
             }
         }
     }
 
-    pub(crate) async fn leave_chat(&self, organization: Uuid, connection: u64) {
+    pub(crate) async fn tell(&self, organization: Uuid, message: &ServerMessage) {
+        let chats = self.chats.lock().await;
+        let mut told = HashSet::new();
+        for room in chats
+            .values()
+            .filter(|room| room.organization == organization)
+        {
+            for (connection, outbox) in &room.members {
+                if told.insert(*connection) {
+                    let _ = outbox.send(Outgoing::Message(message.clone()));
+                }
+            }
+        }
+    }
+
+    pub(crate) async fn leave_chat(&self, channel: Uuid, connection: u64) {
         let mut chats = self.chats.lock().await;
-        if let Some(members) = chats.get_mut(&organization) {
-            members.remove(&connection);
-            if members.is_empty() {
-                chats.remove(&organization);
+        if let Some(room) = chats.get_mut(&channel) {
+            room.members.remove(&connection);
+            if room.members.is_empty() {
+                chats.remove(&channel);
             }
         }
     }
@@ -596,6 +619,8 @@ mod tests {
     }
 
     const PRESS: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_00a1);
+    const GENERAL: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_00a2);
+    const PROOFS: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_00a3);
 
     fn chat_message(text: &str) -> ChatMessage {
         ChatMessage {
@@ -605,6 +630,7 @@ mod tests {
             author_name: "Ann".to_owned(),
             text: text.to_owned(),
             sent_at: jiff::Timestamp::UNIX_EPOCH,
+            channel: GENERAL,
         }
     }
 
@@ -615,13 +641,13 @@ mod tests {
         let recent = vec![chat_message("Ready.")];
         let copy = recent.clone();
 
-        hub.join(PRESS, 1, sender, || async move { Ok(copy) })
+        hub.join(PRESS, GENERAL, 1, sender, || async move { Ok(copy) })
             .await
             .unwrap();
 
         assert!(matches!(
             next(&mut inbox),
-            Outgoing::Message(ServerMessage::Joined { organization: PRESS, messages }) if messages == recent
+            Outgoing::Message(ServerMessage::Joined { organization: PRESS, channel: GENERAL, messages }) if messages == recent
         ));
     }
 
@@ -630,10 +656,10 @@ mod tests {
         let hub = Hub::default();
         let (ann, mut ann_inbox) = outbox();
         let (bob, mut bob_inbox) = outbox();
-        hub.join(PRESS, 1, ann, || async { Ok(Vec::new()) })
+        hub.join(PRESS, GENERAL, 1, ann, || async { Ok(Vec::new()) })
             .await
             .unwrap();
-        hub.join(PRESS, 2, bob, || async { Ok(Vec::new()) })
+        hub.join(PRESS, GENERAL, 2, bob, || async { Ok(Vec::new()) })
             .await
             .unwrap();
         next(&mut ann_inbox);
@@ -645,7 +671,7 @@ mod tests {
         for inbox in [&mut ann_inbox, &mut bob_inbox] {
             assert!(matches!(
                 next(inbox),
-                Outgoing::Message(ServerMessage::Said { message: said }) if said == message
+                Outgoing::Message(ServerMessage::Said { message: said }) if *said == message
             ));
         }
     }
@@ -656,12 +682,14 @@ mod tests {
         let (ann, mut ann_inbox) = outbox();
         let (eve, mut eve_inbox) = outbox();
         let other = Uuid::from_u128(99);
-        hub.join(PRESS, 1, ann, || async { Ok(Vec::new()) })
+        hub.join(PRESS, GENERAL, 1, ann, || async { Ok(Vec::new()) })
             .await
             .unwrap();
-        hub.join(other, 2, eve, || async { Ok(Vec::new()) })
-            .await
-            .unwrap();
+        hub.join(other, Uuid::from_u128(98), 2, eve, || async {
+            Ok(Vec::new())
+        })
+        .await
+        .unwrap();
         next(&mut ann_inbox);
         next(&mut eve_inbox);
         let message = ServerMessage::Error {
@@ -676,15 +704,50 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_chat_message_stays_in_its_channel_and_an_organization_message_comes_one_time() {
+        let hub = Hub::default();
+        let (ann, mut ann_inbox) = outbox();
+        let (bob, mut bob_inbox) = outbox();
+        hub.join(PRESS, GENERAL, 1, ann.clone(), || async { Ok(Vec::new()) })
+            .await
+            .unwrap();
+        hub.join(PRESS, PROOFS, 1, ann, || async { Ok(Vec::new()) })
+            .await
+            .unwrap();
+        hub.join(PRESS, PROOFS, 2, bob, || async { Ok(Vec::new()) })
+            .await
+            .unwrap();
+        next(&mut ann_inbox);
+        next(&mut ann_inbox);
+        next(&mut bob_inbox);
+
+        hub.announce(chat_message("Only in general.")).await;
+        let told = ServerMessage::Error {
+            code: "test".to_owned(),
+            message: "For Field Press.".to_owned(),
+        };
+        hub.tell(PRESS, &told).await;
+
+        assert!(matches!(
+            next(&mut ann_inbox),
+            Outgoing::Message(ServerMessage::Said { .. })
+        ));
+        assert!(matches!(next(&mut ann_inbox), Outgoing::Message(message) if message == told));
+        assert!(ann_inbox.try_recv().is_err());
+        assert!(matches!(next(&mut bob_inbox), Outgoing::Message(message) if message == told));
+        assert!(bob_inbox.try_recv().is_err());
+    }
+
+    #[tokio::test]
     async fn a_member_who_left_the_chat_gets_no_messages() {
         let hub = Hub::default();
         let (ann, mut inbox) = outbox();
-        hub.join(PRESS, 1, ann, || async { Ok(Vec::new()) })
+        hub.join(PRESS, GENERAL, 1, ann, || async { Ok(Vec::new()) })
             .await
             .unwrap();
         next(&mut inbox);
 
-        hub.leave_chat(PRESS, 1).await;
+        hub.leave_chat(GENERAL, 1).await;
         hub.announce(chat_message("Ready.")).await;
 
         assert!(inbox.try_recv().is_err());

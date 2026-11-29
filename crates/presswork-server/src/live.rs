@@ -97,8 +97,8 @@ async fn session(mut socket: WebSocket, state: AppState) {
     for document in connection.subscriptions.keys() {
         state.hub.leave(*document, connection.id).await;
     }
-    for organization in &connection.chats {
-        state.hub.leave_chat(*organization, connection.id).await;
+    for channel in &connection.chats {
+        state.hub.leave_chat(*channel, connection.id).await;
     }
     if inbox_protocol {
         state.hub.forget(connection.user, connection.id).await;
@@ -168,10 +168,15 @@ impl Connection {
             Ok(ClientMessage::Updates { document, id, data }) => {
                 self.publish(state, document, id, data).await
             }
-            Ok(ClientMessage::Join { organization }) => self.join(state, organization).await,
-            Ok(ClientMessage::Say { organization, text }) => {
-                self.say(state, organization, &text).await
-            }
+            Ok(ClientMessage::Join {
+                organization,
+                channel,
+            }) => self.join(state, organization, channel).await,
+            Ok(ClientMessage::Say {
+                organization,
+                channel,
+                text,
+            }) => self.say(state, organization, channel, &text).await,
             Ok(ClientMessage::Presence { document, presence }) => {
                 self.presence(state, document, presence).await
             }
@@ -261,7 +266,12 @@ impl Connection {
 }
 
 impl Connection {
-    async fn join(&mut self, state: &AppState, organization: Uuid) -> Result<(), ServerMessage> {
+    async fn join(
+        &mut self,
+        state: &AppState,
+        organization: Uuid,
+        channel: Option<Uuid>,
+    ) -> Result<(), ServerMessage> {
         let role = links::role(&state.database, organization, self.user)
             .await
             .map_err(|problem| failed(&problem))?
@@ -269,15 +279,20 @@ impl Connection {
         if !allowed(role, Action::UseChat) {
             return Err(forbidden());
         }
+        let channel = channel_of(state, organization, channel).await?;
         let pool = state.database.clone();
         state
             .hub
-            .join(organization, self.id, self.outbox.clone(), || async move {
-                chat::recent(&pool, organization, chat::RECENT).await
-            })
+            .join(
+                organization,
+                channel,
+                self.id,
+                self.outbox.clone(),
+                || async move { chat::recent(&pool, channel, chat::RECENT).await },
+            )
             .await
             .map_err(chat_error)?;
-        self.chats.insert(organization);
+        self.chats.insert(channel);
         Ok(())
     }
 
@@ -285,12 +300,14 @@ impl Connection {
         &self,
         state: &AppState,
         organization: Uuid,
+        channel: Option<Uuid>,
         text: &str,
     ) -> Result<(), ServerMessage> {
-        if !self.chats.contains(&organization) {
+        let channel = channel_of(state, organization, channel).await?;
+        if !self.chats.contains(&channel) {
             return Err(invalid("Join the chat before you send messages."));
         }
-        let message = chat::post(&state.database, organization, self.user, text)
+        let message = chat::post(&state.database, channel, self.user, text)
             .await
             .map_err(chat_error)?;
         state.hub.announce(message).await;
@@ -298,9 +315,31 @@ impl Connection {
     }
 }
 
+async fn channel_of(
+    state: &AppState,
+    organization: Uuid,
+    channel: Option<Uuid>,
+) -> Result<Uuid, ServerMessage> {
+    let Some(channel) = channel else {
+        return chat::general_channel(&state.database, organization)
+            .await
+            .map_err(chat_error);
+    };
+    match chat::channel_organization(&state.database, channel).await {
+        Ok(Some(owner)) if owner == organization => Ok(channel),
+        Ok(_) => Err(not_found()),
+        Err(problem) => Err(chat_error(problem)),
+    }
+}
+
 fn chat_error(problem: ChatError) -> ServerMessage {
     match problem {
         ChatError::InvalidText => invalid("A message must have 1 to 4000 characters."),
+        ChatError::InvalidName => {
+            invalid("A channel name must have 1 to 80 characters and no line breaks.")
+        }
+        ChatError::NameTaken => error("conflict", "The organization has a channel with this name."),
+        ChatError::NotFound => not_found(),
         ChatError::Database(problem) => failed(&problem),
     }
 }
@@ -392,6 +431,7 @@ mod tests {
     use uuid::Uuid;
 
     use crate::accounts::create_user;
+    use crate::chat;
     use crate::documents::{self, create_document};
     use crate::links::create_organization;
     use crate::routes::{AppState, router};
@@ -544,9 +584,12 @@ mod tests {
     }
 
     async fn join(live: &mut Live, organization: Uuid) -> Vec<ChatMessage> {
-        live.send(&ClientMessage::Join { organization })
-            .await
-            .unwrap();
+        live.send(&ClientMessage::Join {
+            organization,
+            channel: None,
+        })
+        .await
+        .unwrap();
         let ServerMessage::Joined { messages, .. } = next(live).await else {
             panic!("the server did not answer the join");
         };
@@ -556,6 +599,7 @@ mod tests {
     fn say(organization: Uuid, text: &str) -> ClientMessage {
         ClientMessage::Say {
             organization,
+            channel: None,
             text: text.to_owned(),
         }
     }
@@ -603,6 +647,75 @@ mod tests {
             assert_eq!(notification.ticket_id, ticket.id);
             assert_eq!(notification.kind, presswork_api::NotificationKind::Assigned);
         }
+    }
+
+    #[tokio::test]
+    async fn a_message_in_a_channel_reaches_only_the_members_of_that_channel() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let press = press(&database.pool).await;
+        let ann_id = crate::accounts::find_user(&database.pool, "ann@example.com")
+            .await
+            .unwrap()
+            .unwrap()
+            .id;
+        let proofs = chat::create_channel(&database.pool, press.organization, ann_id, "proofs")
+            .await
+            .unwrap();
+        let other = create_organization(&database.pool, "Other Press")
+            .await
+            .unwrap();
+        let elsewhere = chat::general_channel(&database.pool, other.id)
+            .await
+            .unwrap();
+        let mut ann = Person::connect(&press, &press.ann).await;
+        let mut bob = Person::connect(&press, &press.bob).await;
+        join(&mut ann, press.organization).await;
+        ann.send(&ClientMessage::Join {
+            organization: press.organization,
+            channel: Some(proofs.id),
+        })
+        .await
+        .unwrap();
+        let ServerMessage::Joined { channel, .. } = next(&mut ann).await else {
+            panic!("the server did not answer the join of the channel");
+        };
+        assert_eq!(channel, proofs.id);
+        join(&mut bob, press.organization).await;
+
+        ann.send(&ClientMessage::Say {
+            organization: press.organization,
+            channel: Some(proofs.id),
+            text: "Only for the proofs.".to_owned(),
+        })
+        .await
+        .unwrap();
+        bob.send(&say(press.organization, "In general."))
+            .await
+            .unwrap();
+
+        let ServerMessage::Said { message } = next(&mut ann).await else {
+            panic!("the channel message did not arrive");
+        };
+        assert_eq!(
+            (message.channel, message.text.as_str()),
+            (proofs.id, "Only for the proofs.")
+        );
+        let ServerMessage::Said { message } = next(&mut bob).await else {
+            panic!("the general message did not arrive");
+        };
+        assert_eq!(message.text, "In general.");
+        ann.send(&ClientMessage::Join {
+            organization: press.organization,
+            channel: Some(elsewhere),
+        })
+        .await
+        .unwrap();
+        let answers = [next(&mut ann).await, next(&mut ann).await];
+        assert!(answers.iter().any(
+            |answer| matches!(answer, ServerMessage::Error { code, .. } if code == "not_found")
+        ));
     }
 
     #[tokio::test]
@@ -662,6 +775,7 @@ mod tests {
 
         eve.send(&ClientMessage::Join {
             organization: press.organization,
+            channel: None,
         })
         .await
         .unwrap();
