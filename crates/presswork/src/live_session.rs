@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use futures::channel::mpsc;
@@ -5,10 +6,10 @@ use futures::{SinkExt, StreamExt};
 use iced::Subscription;
 use iced::futures::Stream;
 use presswork_api::Document;
-use presswork_api::live::{ChatMessage, ClientMessage, ServerMessage};
+use presswork_api::live::{ChatMessage, ClientMessage, Peer, Presence, Selection, ServerMessage};
 use presswork_client::Live;
 use presswork_sync::{Remote, SyncError, TextDocument};
-use presswork_text::{ChangeSet, Suggestion};
+use presswork_text::{ChangeSet, Position, Suggestion};
 use uuid::Uuid;
 
 use crate::server_dialog::Connection;
@@ -25,9 +26,19 @@ pub(crate) enum State {
 #[derive(Debug, Clone)]
 pub(crate) enum Event {
     Ready(mpsc::UnboundedSender<ClientMessage>),
-    Connected,
+    Connected(u64),
     Received(ServerMessage),
     Disconnected,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Person {
+    pub(crate) connection: u64,
+    pub(crate) user: Uuid,
+    pub(crate) name: String,
+    pub(crate) selections: Vec<(Position, Position)>,
+    pub(crate) top: Option<Position>,
+    pub(crate) following: Option<u64>,
 }
 
 struct LiveDocument {
@@ -35,6 +46,8 @@ struct LiveDocument {
     text: TextDocument,
     subscribed: bool,
     next_id: u64,
+    peers: BTreeMap<u64, (Peer, Presence)>,
+    shown: Option<Presence>,
 }
 
 #[derive(Debug)]
@@ -63,6 +76,7 @@ impl Chat {
 pub(crate) struct LiveSession {
     connection: Connection,
     outbox: Option<mpsc::UnboundedSender<ClientMessage>>,
+    connection_id: Option<u64>,
     connected: bool,
     offline: bool,
     document: Option<LiveDocument>,
@@ -74,6 +88,7 @@ impl LiveSession {
         Self {
             connection,
             outbox: None,
+            connection_id: None,
             connected: false,
             offline: false,
             document: None,
@@ -104,12 +119,80 @@ impl LiveSession {
         self.chat.as_ref()
     }
 
+    pub(crate) fn connection_id(&self) -> Option<u64> {
+        self.connection_id
+    }
+
+    pub(crate) fn people(&self) -> Vec<Person> {
+        let Some(live) = &self.document else {
+            return Vec::new();
+        };
+        live.peers
+            .values()
+            .map(|(peer, presence)| Person {
+                connection: peer.connection,
+                user: peer.user,
+                name: peer.name.clone(),
+                selections: presence
+                    .selections
+                    .iter()
+                    .filter_map(|selection| {
+                        Some((
+                            live.text.position(&selection.anchor)?,
+                            live.text.position(&selection.head)?,
+                        ))
+                    })
+                    .collect(),
+                top: presence
+                    .view
+                    .as_ref()
+                    .and_then(|view| live.text.position(view)),
+                following: presence.following,
+            })
+            .collect()
+    }
+
+    pub(crate) fn show_presence(
+        &mut self,
+        selections: &[(Position, Position)],
+        top: Position,
+        following: Option<u64>,
+    ) {
+        let Some(live) = &mut self.document else {
+            return;
+        };
+        if !self.connected || !live.subscribed {
+            return;
+        }
+        let presence = Presence {
+            selections: selections
+                .iter()
+                .filter_map(|(anchor, head)| {
+                    Some(Selection {
+                        anchor: live.text.cursor(*anchor)?,
+                        head: live.text.cursor(*head)?,
+                    })
+                })
+                .collect(),
+            view: live.text.cursor(top),
+            following,
+        };
+        if live.shown.as_ref() == Some(&presence) {
+            return;
+        }
+        live.shown = Some(presence.clone());
+        let document = live.document.id;
+        self.send(ClientMessage::Presence { document, presence });
+    }
+
     pub(crate) fn open_document(&mut self, document: Document) {
         self.document = Some(LiveDocument {
             document,
             text: TextDocument::new(),
             subscribed: false,
             next_id: 1,
+            peers: BTreeMap::new(),
+            shown: None,
         });
         if self.connected {
             self.subscribe();
@@ -171,7 +254,8 @@ impl LiveSession {
     pub(crate) fn event(&mut self, event: Event) -> Result<Option<Remote>, SyncError> {
         match event {
             Event::Ready(outbox) => self.outbox = Some(outbox),
-            Event::Connected => {
+            Event::Connected(id) => {
+                self.connection_id = Some(id);
                 self.connected = true;
                 self.offline = false;
                 self.subscribe();
@@ -186,6 +270,8 @@ impl LiveSession {
                 self.offline = true;
                 if let Some(live) = &mut self.document {
                     live.subscribed = false;
+                    live.peers.clear();
+                    live.shown = None;
                 }
             }
         }
@@ -244,11 +330,28 @@ impl LiveSession {
                 tracing::warn!(%code, %message, "The server refused a live request");
                 Ok(None)
             }
+            ServerMessage::Presence {
+                document,
+                peer,
+                presence,
+            } => {
+                if let Some(live) = self.live_document(document) {
+                    live.peers.insert(peer.connection, (peer, *presence));
+                }
+                Ok(None)
+            }
+            ServerMessage::Left {
+                document,
+                connection,
+            } => {
+                if let Some(live) = self.live_document(document) {
+                    live.peers.remove(&connection);
+                }
+                Ok(None)
+            }
             ServerMessage::Welcome { .. }
             | ServerMessage::Ack { .. }
-            | ServerMessage::WorkChanged { .. }
-            | ServerMessage::Presence { .. }
-            | ServerMessage::Left { .. } => Ok(None),
+            | ServerMessage::WorkChanged { .. } => Ok(None),
         }
     }
 
@@ -269,6 +372,8 @@ impl LiveSession {
             return;
         };
         live.subscribed = false;
+        live.peers.clear();
+        live.shown = None;
         let message = ClientMessage::Subscribe {
             document: live.document.id,
             version: live.text.version(),
@@ -317,7 +422,11 @@ fn connect(key: &Key) -> impl Stream<Item = Event> + use<> {
             match Live::connect(&key.server, &key.token).await {
                 Ok(mut live) => {
                     while inbox.try_recv().is_ok() {}
-                    if output.send(Event::Connected).await.is_err() {
+                    if output
+                        .send(Event::Connected(live.connection()))
+                        .await
+                        .is_err()
+                    {
                         return;
                     }
                     loop {
@@ -355,7 +464,9 @@ fn connect(key: &Key) -> impl Stream<Item = Event> + use<> {
 mod tests {
     use futures::channel::mpsc;
     use presswork_api::Document;
-    use presswork_api::live::{ChatMessage, ClientMessage, ServerMessage};
+    use presswork_api::live::{
+        ChatMessage, ClientMessage, Peer, Presence, Selection, ServerMessage,
+    };
     use presswork_client::Api;
     use presswork_sync::TextDocument;
     use presswork_text::{Buffer, ChangeSet, Edit, Position, SuggestionKind};
@@ -469,7 +580,7 @@ mod tests {
         session.join_chat(PRESS, "Field Press".to_owned());
         assert_eq!(sent(&mut receiver), []);
 
-        session.event(Event::Connected).unwrap();
+        session.event(Event::Connected(7)).unwrap();
 
         let messages = sent(&mut receiver);
         assert!(
@@ -485,7 +596,7 @@ mod tests {
     #[test]
     fn a_document_opened_while_connected_subscribes_at_once() {
         let (mut session, mut receiver) = session();
-        session.event(Event::Connected).unwrap();
+        session.event(Event::Connected(7)).unwrap();
 
         session.open_document(document());
 
@@ -500,7 +611,7 @@ mod tests {
     fn the_subscription_brings_the_text_of_the_server() {
         let (mut session, _receiver) = session();
         session.open_document(document());
-        session.event(Event::Connected).unwrap();
+        session.event(Event::Connected(7)).unwrap();
 
         let changes = subscribed(&mut session, &server_text("Proof"))
             .unwrap()
@@ -515,7 +626,7 @@ mod tests {
         let (mut session, mut receiver) = session();
         let mut server = server_text("Proof");
         session.open_document(document());
-        session.event(Event::Connected).unwrap();
+        session.event(Event::Connected(7)).unwrap();
         subscribed(&mut session, &server);
         sent(&mut receiver);
 
@@ -532,7 +643,7 @@ mod tests {
         let (mut session, mut receiver) = session();
         let mut server = server_text("Proof");
         session.open_document(document());
-        session.event(Event::Connected).unwrap();
+        session.event(Event::Connected(7)).unwrap();
         subscribed(&mut session, &server);
         sent(&mut receiver);
 
@@ -551,7 +662,7 @@ mod tests {
         let (mut session, _receiver) = session();
         let mut server = server_text("Proof");
         session.open_document(document());
-        session.event(Event::Connected).unwrap();
+        session.event(Event::Connected(7)).unwrap();
         subscribed(&mut session, &server);
         let data = server
             .apply(&ChangeSet::empty(5), Some(&[deletion(1..3)]))
@@ -573,7 +684,7 @@ mod tests {
         let (mut session, mut receiver) = session();
         let mut server = server_text("Proof");
         session.open_document(document());
-        session.event(Event::Connected).unwrap();
+        session.event(Event::Connected(7)).unwrap();
         subscribed(&mut session, &server);
         session.event(Event::Disconnected).unwrap();
         sent(&mut receiver);
@@ -581,7 +692,7 @@ mod tests {
         session.local(&insert(5, 5, "s"), &[]).unwrap();
         assert_eq!(sent(&mut receiver), []);
         assert_eq!(session.state(), Some(State::Offline));
-        session.event(Event::Connected).unwrap();
+        session.event(Event::Connected(7)).unwrap();
         subscribed(&mut session, &server);
 
         let data = updates(&sent(&mut receiver));
@@ -595,7 +706,7 @@ mod tests {
         let (mut session, _receiver) = session();
         let mut server = server_text("Proof");
         session.open_document(document());
-        session.event(Event::Connected).unwrap();
+        session.event(Event::Connected(7)).unwrap();
         subscribed(&mut session, &server);
         let data = server.apply(&insert(5, 0, "The "), None).unwrap();
 
@@ -611,11 +722,156 @@ mod tests {
         assert_eq!(applied("Proof", &changes), "The Proof");
     }
 
+    fn presences(messages: &[ClientMessage]) -> Vec<Presence> {
+        messages
+            .iter()
+            .filter_map(|message| match message {
+                ClientMessage::Presence {
+                    document: MAIN,
+                    presence,
+                } => Some(presence.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn live(server: &TextDocument) -> (LiveSession, mpsc::UnboundedReceiver<ClientMessage>) {
+        let (mut session, mut receiver) = session();
+        session.open_document(document());
+        session.event(Event::Connected(7)).unwrap();
+        subscribed(&mut session, server);
+        sent(&mut receiver);
+        (session, receiver)
+    }
+
+    fn bob_at(server: &TextDocument, head: usize, top: usize) -> ServerMessage {
+        let cursor = server.cursor(Position::new(head)).unwrap();
+        ServerMessage::Presence {
+            document: MAIN,
+            peer: Peer {
+                connection: 9,
+                user: Uuid::from_u128(2),
+                name: "Bob".to_owned(),
+            },
+            presence: Box::new(Presence {
+                selections: vec![Selection {
+                    anchor: cursor.clone(),
+                    head: cursor,
+                }],
+                view: server.cursor(Position::new(top)),
+                following: Some(7),
+            }),
+        }
+    }
+
+    #[test]
+    fn the_connection_number_comes_with_the_connection() {
+        let (mut session, _receiver) = session();
+        assert_eq!(session.connection_id(), None);
+
+        session.event(Event::Connected(7)).unwrap();
+
+        assert_eq!(session.connection_id(), Some(7));
+    }
+
+    #[test]
+    fn the_presence_of_the_editor_goes_to_the_server_one_time() {
+        let server = server_text("The press stopped.");
+        let (mut session, mut receiver) = live(&server);
+        let at = |offset| Position::new(offset);
+
+        session.show_presence(&[(at(4), at(9))], at(0), None);
+        session.show_presence(&[(at(4), at(9))], at(0), None);
+
+        let shown = presences(&sent(&mut receiver));
+        assert_eq!(shown.len(), 1);
+        let selection = &shown[0].selections[0];
+        assert_eq!(server.position(&selection.anchor), Some(at(4)));
+        assert_eq!(server.position(&selection.head), Some(at(9)));
+        assert_eq!(
+            server.position(shown[0].view.as_ref().unwrap()),
+            Some(at(0))
+        );
+        session.show_presence(&[(at(5), at(5))], at(0), Some(9));
+        assert_eq!(presences(&sent(&mut receiver))[0].following, Some(9));
+    }
+
+    #[test]
+    fn the_presence_waits_for_the_subscription_and_goes_again_after_it() {
+        let (mut session, mut receiver) = session();
+        let server = server_text("Proof");
+        let at = |offset| Position::new(offset);
+        session.open_document(document());
+        session.event(Event::Connected(7)).unwrap();
+        sent(&mut receiver);
+
+        session.show_presence(&[(at(1), at(1))], at(0), None);
+        assert_eq!(presences(&sent(&mut receiver)), []);
+        subscribed(&mut session, &server);
+        session.show_presence(&[(at(1), at(1))], at(0), None);
+        assert_eq!(presences(&sent(&mut receiver)).len(), 1);
+
+        session.event(Event::Disconnected).unwrap();
+        session.event(Event::Connected(8)).unwrap();
+        subscribed(&mut session, &server);
+        session.show_presence(&[(at(1), at(1))], at(0), None);
+        assert_eq!(presences(&sent(&mut receiver)).len(), 1);
+    }
+
+    #[test]
+    fn the_people_of_the_document_come_from_the_server() {
+        let mut server = server_text("The press stopped.");
+        let (mut session, _receiver) = live(&server);
+
+        session
+            .event(Event::Received(bob_at(&server, 4, 0)))
+            .unwrap();
+        let data = server.apply(&insert(18, 0, "Late: "), None).unwrap();
+        session
+            .event(Event::Received(ServerMessage::Updates {
+                document: MAIN,
+                data,
+            }))
+            .unwrap();
+
+        let people = session.people();
+        assert_eq!(people.len(), 1);
+        assert_eq!(people[0].name, "Bob");
+        assert_eq!(people[0].connection, 9);
+        assert_eq!(people[0].following, Some(7));
+        assert_eq!(
+            people[0].selections,
+            [(Position::new(10), Position::new(10))]
+        );
+        assert_eq!(people[0].top, Some(Position::new(6)));
+
+        session
+            .event(Event::Received(ServerMessage::Left {
+                document: MAIN,
+                connection: 9,
+            }))
+            .unwrap();
+        assert_eq!(session.people(), []);
+    }
+
+    #[test]
+    fn the_people_go_away_with_the_connection() {
+        let server = server_text("Proof");
+        let (mut session, _receiver) = live(&server);
+        session
+            .event(Event::Received(bob_at(&server, 1, 0)))
+            .unwrap();
+
+        session.event(Event::Disconnected).unwrap();
+
+        assert_eq!(session.people(), []);
+    }
+
     #[test]
     fn the_chat_keeps_each_message_one_time() {
         let (mut session, _receiver) = session();
         session.join_chat(PRESS, "Field Press".to_owned());
-        session.event(Event::Connected).unwrap();
+        session.event(Event::Connected(7)).unwrap();
 
         session
             .event(Event::Received(ServerMessage::Joined {
@@ -645,7 +901,7 @@ mod tests {
         session.join_chat(PRESS, "Field Press".to_owned());
 
         assert!(!session.say("Too early."));
-        session.event(Event::Connected).unwrap();
+        session.event(Event::Connected(7)).unwrap();
         sent(&mut receiver);
         assert!(session.say("The proofs are ready."));
 

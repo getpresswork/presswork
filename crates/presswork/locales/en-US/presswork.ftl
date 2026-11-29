@@ -146,6 +146,9 @@ status-not-saved = Not saved
 status-live-connecting = { $path } · Connecting
 status-live = { $path } · Live
 status-live-offline = { $path } · Offline
+people-follow = Follow the view of { $name }.
+people-stop-following = Stop the follow mode for { $name }.
+people-follows-you = { $name } follows your view.
 
 open-folder = Open folder
 open-folder-title = Open a project folder

@@ -50,6 +50,7 @@ use crate::log_panel::{self, LogPanel};
 use crate::menu;
 use crate::outline_panel::{self, OutlinePanel};
 use crate::packages_view::{self, PackagesView};
+use crate::people::{self, People};
 use crate::problems::problem_sentence;
 use crate::proofreading::{self, Correction, Proofreader};
 use crate::publish_view::{self, PublishView};
@@ -88,6 +89,7 @@ pub(crate) struct App {
     compiled_revision: Option<u64>,
     pages_analysis: Option<Analysis>,
     outline: OutlinePanel,
+    people: People,
     file_panel: FilePanel,
     pane: Pane,
     docs_view: DocsView,
@@ -242,6 +244,7 @@ pub(crate) enum Message {
         checks: Option<Checks>,
     },
     Outline(outline_panel::Message),
+    People(people::Message),
     Files(file_panel::Message),
     Pane(Pane),
     Docs(docs_view::Message),
@@ -314,6 +317,7 @@ impl App {
             compiled_revision: None,
             pages_analysis: None,
             outline: OutlinePanel::default(),
+            people: People::default(),
             file_panel: FilePanel::default(),
             pane: Pane::default(),
             docs_view: DocsView::default(),
@@ -1271,6 +1275,7 @@ impl App {
     }
 
     fn edit(&mut self, action: presswork_editor::Action) -> Task<Message> {
+        self.people.stop_following();
         let typed = matches!(action, presswork_editor::Action::Insert(_));
         let revision = self.editor.revision();
         let head = self.cursor();
@@ -2781,6 +2786,9 @@ impl App {
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         let task = self.handle(message);
         self.find.refresh(&self.editor);
+        let colors = ui_theme::colors(&self.theme());
+        self.people
+            .refresh(self.live.as_mut(), &self.editor, colors);
         if self.in_scratchpad() {
             self.scratchpad.keep(&self.editor);
         }
@@ -2854,6 +2862,7 @@ impl App {
             }
             Message::Checked { run, checks } => self.apply_checks(run, checks),
             Message::Outline(message) => return self.outline_message(message),
+            Message::People(message) => self.people.update(message),
             Message::Files(message) => return self.file_message(message),
             Message::Pane(pane) => return self.open_pane(pane),
             Message::Docs(message) => return self.docs_message(message),
@@ -3268,7 +3277,10 @@ impl App {
                 .tooltip(self.tooltip.as_ref())
                 .on_complete(Message::Complete)
                 .completions(self.completions.as_ref())
-                .on_definition(Message::Definition);
+                .on_definition(Message::Definition)
+                .remote_cursors(self.people.cursors())
+                .on_view(|line| Message::People(people::Message::Top(line)))
+                .scroll_to(self.people.scroll());
             let editor: Element<'_, Message> = if self.find.is_open() {
                 let (start, end) = self.selection_bounds();
                 column![
@@ -3509,6 +3521,13 @@ impl App {
                     .map(Message::Outline),
             );
             indicators = indicators.push(self.suggest_button());
+        }
+        if self.workspace == Workspace::Write
+            && let Some(chips) = self
+                .people
+                .view(&self.localizer, ui_theme::colors(&self.theme()))
+        {
+            indicators = indicators.push(chips.map(Message::People));
         }
         if self.live.as_ref().and_then(LiveSession::chat).is_some() {
             indicators = indicators.push(self.chat_button());
@@ -7583,7 +7602,7 @@ mod tests {
         send(app, Message::Server(server_dialog::Message::Open(document)));
         let (sender, receiver) = futures::channel::mpsc::unbounded();
         send(app, Message::Live(live_session::Event::Ready(sender)));
-        send(app, Message::Live(live_session::Event::Connected));
+        send(app, Message::Live(live_session::Event::Connected(7)));
         receiver
     }
 
@@ -7621,6 +7640,124 @@ mod tests {
         messages
     }
 
+    fn updates_only(messages: Vec<ClientMessage>) -> Vec<ClientMessage> {
+        messages
+            .into_iter()
+            .filter(|message| matches!(message, ClientMessage::Updates { .. }))
+            .collect()
+    }
+
+    fn bob_at(server: &TextDocument, head: usize, top: usize, following: Option<u64>) -> Message {
+        let cursor = server.cursor(Position::new(head)).unwrap();
+        Message::Live(live_session::Event::Received(ServerMessage::Presence {
+            document: SERVER_DOCUMENT,
+            peer: presswork_api::live::Peer {
+                connection: 9,
+                user: uuid::Uuid::from_u128(2),
+                name: "Bob".to_owned(),
+            },
+            presence: Box::new(presswork_api::live::Presence {
+                selections: vec![presswork_api::live::Selection {
+                    anchor: cursor.clone(),
+                    head: cursor,
+                }],
+                view: server.cursor(Position::new(top)),
+                following,
+            }),
+        }))
+    }
+
+    fn line_start(server: &TextDocument, line: usize) -> usize {
+        presswork_text::Buffer::from(server.text().as_str())
+            .line_start(line)
+            .offset()
+    }
+
+    #[test]
+    fn the_cursor_goes_to_the_others_and_their_cursors_show() {
+        let mut app = app();
+        let mut receiver = open_server_document(&mut app);
+        let server = server_with("The press stopped.");
+        subscribed(&mut app, &server);
+        drained(&mut receiver);
+
+        send(
+            &mut app,
+            Message::Editor(presswork_editor::Action::MoveTo {
+                position: Position::new(4),
+                extend: false,
+                goal: None,
+            }),
+        );
+        let sent = drained(&mut receiver);
+        let Some(ClientMessage::Presence { presence, .. }) = sent.last() else {
+            panic!("the cursor did not go to the server: {sent:?}");
+        };
+        assert_eq!(
+            server.position(&presence.selections[0].head),
+            Some(Position::new(4))
+        );
+
+        send(&mut app, bob_at(&server, 9, 0, None));
+        let cursors = app.people.cursors();
+        assert_eq!(cursors.len(), 1);
+        assert_eq!(cursors[0].name, "Bob");
+        assert_eq!(
+            cursors[0].selections,
+            [(Position::new(9), Position::new(9))]
+        );
+        assert!(
+            ui_theme::colors(&app.theme())
+                .people
+                .contains(&cursors[0].color)
+        );
+        assert!(simulator(app.view()).find("Bob").is_ok());
+    }
+
+    #[test]
+    fn follow_mode_shows_the_view_of_the_person_until_you_act() {
+        let mut app = app();
+        let _receiver = open_server_document(&mut app);
+        let server = server_with(&"A line of text.\n".repeat(200));
+        subscribed(&mut app, &server);
+        send(&mut app, bob_at(&server, 0, line_start(&server, 120), None));
+        assert_eq!(app.people.scroll(), None);
+
+        send(&mut app, Message::People(people::Message::Follow(9)));
+        let first = app.people.scroll().unwrap();
+        assert_eq!(first.1, 120);
+        send(&mut app, bob_at(&server, 0, line_start(&server, 150), None));
+        let second = app.people.scroll().unwrap();
+        assert_eq!(second.1, 150);
+        assert_ne!(first.0, second.0);
+        assert_eq!(app.people.following(), Some(9));
+
+        send(&mut app, insert("x"));
+        assert_eq!(app.people.following(), None);
+    }
+
+    #[test]
+    fn a_person_who_follows_you_shows_it_and_a_person_who_leaves_goes() {
+        let mut app = app();
+        let _receiver = open_server_document(&mut app);
+        let server = server_with("The press stopped.");
+        subscribed(&mut app, &server);
+
+        send(&mut app, bob_at(&server, 1, 0, Some(7)));
+        assert_eq!(app.people.followers(), ["Bob"]);
+        send(&mut app, Message::People(people::Message::Follow(9)));
+
+        send(
+            &mut app,
+            Message::Live(live_session::Event::Received(ServerMessage::Left {
+                document: SERVER_DOCUMENT,
+                connection: 9,
+            })),
+        );
+        assert_eq!(app.people.cursors(), []);
+        assert_eq!(app.people.following(), None);
+    }
+
     #[test]
     fn connect_in_the_menu_opens_the_server_dialog() {
         let mut app = app();
@@ -7652,7 +7789,7 @@ mod tests {
         assert!(simulator(app.view()).find("main.typ · Live").is_ok());
 
         send(&mut app, insert("Late: "));
-        let sent = drained(&mut receiver);
+        let sent = updates_only(drained(&mut receiver));
         let [ClientMessage::Updates { data, .. }] = sent.as_slice() else {
             panic!("the edit did not go to the server: {sent:?}");
         };
@@ -7730,7 +7867,7 @@ mod tests {
 
         send(&mut app, insert("Late: "));
 
-        let sent = drained(&mut receiver);
+        let sent = updates_only(drained(&mut receiver));
         let [ClientMessage::Updates { data, .. }] = sent.as_slice() else {
             panic!("the edit did not go to the server: {sent:?}");
         };
@@ -7765,7 +7902,7 @@ mod tests {
         send(app, Message::Server(server_dialog::Message::Open(document)));
         let (sender, receiver) = futures::channel::mpsc::unbounded();
         send(app, Message::Live(live_session::Event::Ready(sender)));
-        send(app, Message::Live(live_session::Event::Connected));
+        send(app, Message::Live(live_session::Event::Connected(7)));
         receiver
     }
 
