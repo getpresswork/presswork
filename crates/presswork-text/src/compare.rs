@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 const MAX_DIFFERENCES: usize = 1500;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +61,48 @@ pub fn compare_lines(old: &str, new: &str) -> Vec<ComparedLine> {
         lines.push(same(old[x], x, y));
     }
     lines
+}
+
+#[must_use]
+pub fn line_replacements(old: &str, new: &str) -> Vec<(Range<usize>, String)> {
+    let old: Vec<&str> = old.split_inclusive('\n').collect();
+    let new: Vec<&str> = new.split_inclusive('\n').collect();
+    let prefix = old
+        .iter()
+        .zip(&new)
+        .take_while(|(left, right)| left == right)
+        .count();
+    let suffix = old[prefix..]
+        .iter()
+        .rev()
+        .zip(new[prefix..].iter().rev())
+        .take_while(|(left, right)| left == right)
+        .count();
+    let middle_old = &old[prefix..old.len() - suffix];
+    let middle_new = &new[prefix..new.len() - suffix];
+    let mut offset: usize = old[..prefix].iter().map(|line| line.len()).sum();
+    let mut replacements = Vec::new();
+    let mut open: Option<(Range<usize>, String)> = None;
+    for step in steps(middle_old, middle_new) {
+        match step {
+            Step::Same(x, _) => {
+                replacements.extend(open.take());
+                offset += middle_old[x].len();
+            }
+            Step::Removed(x) => {
+                let replacement = open.get_or_insert_with(|| (offset..offset, String::new()));
+                offset += middle_old[x].len();
+                replacement.0.end = offset;
+            }
+            Step::Added(y) => {
+                open.get_or_insert_with(|| (offset..offset, String::new()))
+                    .1
+                    .push_str(middle_new[y]);
+            }
+        }
+    }
+    replacements.extend(open);
+    replacements
 }
 
 fn split(text: &str) -> Vec<&str> {
@@ -246,7 +290,52 @@ mod tests {
         assert_eq!(added, 2000);
     }
 
+    fn replaced(old: &str, replacements: &[(Range<usize>, String)]) -> String {
+        let mut text = old.to_owned();
+        for (range, words) in replacements.iter().rev() {
+            text.replace_range(range.clone(), words);
+        }
+        text
+    }
+
+    #[test]
+    fn replacements_cover_only_the_changed_lines() {
+        let old = "= Paper\nfour sheets\nthe end\n";
+        let new = "= Paper\ntwelve sheets\nthe end\n";
+
+        let replacements = line_replacements(old, new);
+
+        assert_eq!(replacements, [(8..20, "twelve sheets\n".to_owned())]);
+    }
+
+    #[test]
+    fn replacements_can_only_insert_or_only_remove() {
+        assert_eq!(
+            line_replacements("a\nc\n", "a\nb\nc\n"),
+            [(2..2, "b\n".to_owned())]
+        );
+        assert_eq!(
+            line_replacements("a\nb\nc\n", "a\nc\n"),
+            [(2..4, String::new())]
+        );
+        assert_eq!(line_replacements("", "ä\n"), [(0..0, "ä\n".to_owned())]);
+    }
+
     proptest! {
+        #[test]
+        fn the_replacements_make_the_new_text(
+            old in proptest::collection::vec("[aä]{0,2}(\n|\r\n)?", 0..20),
+            new in proptest::collection::vec("[aä]{0,2}(\n|\r\n)?", 0..20),
+        ) {
+            let old = old.concat();
+            let new = new.concat();
+
+            let replacements = line_replacements(&old, &new);
+
+            prop_assert_eq!(replaced(&old, &replacements), new);
+            prop_assert!(replacements.windows(2).all(|pair| pair[0].0.end < pair[1].0.start));
+        }
+
         #[test]
         fn the_comparison_gives_back_both_texts(
             old in proptest::collection::vec("[abc]", 0..30),

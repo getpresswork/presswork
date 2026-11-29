@@ -14,7 +14,7 @@ mod transaction;
 
 pub use buffer::Buffer;
 pub use change::{Assoc, ChangeSet, Edit};
-pub use compare::{ComparedLine, LineChange, compare_lines};
+pub use compare::{ComparedLine, LineChange, compare_lines, line_replacements};
 pub use document::Document;
 pub use error::TextError;
 pub use history::{GROUP_DELAY, History};
