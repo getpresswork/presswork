@@ -17,6 +17,7 @@ use crate::documents::DocumentError;
 use crate::library::LibraryError;
 use crate::limits;
 use crate::links::LinkError;
+use crate::revisions::RevisionError;
 use crate::routes::AppState;
 use crate::sessions::{self, Identity, SessionError};
 use crate::tickets::TicketError;
@@ -171,6 +172,18 @@ impl From<WorkError> for HttpError {
             | WorkError::AssigneeNotMember => Self::Invalid(sentence(&error.to_string())),
             WorkError::NotFound => Self::NotFound,
             WorkError::Database(_) => Self::Internal(error.to_string()),
+        }
+    }
+}
+
+impl From<RevisionError> for HttpError {
+    fn from(error: RevisionError) -> Self {
+        match error {
+            RevisionError::InvalidMessage => Self::Invalid(sentence(&error.to_string())),
+            RevisionError::NotFound | RevisionError::NotInRevision => Self::NotFound,
+            RevisionError::Sync(_) | RevisionError::Database(_) => {
+                Self::Internal(error.to_string())
+            }
         }
     }
 }
@@ -335,6 +348,8 @@ mod tests {
         expect(WorkError::NotFound, missing, "not_found").await;
         expect(TicketError::InvalidAnchor, invalid, "invalid_request").await;
         expect(TicketError::NotFound, missing, "not_found").await;
+        expect(RevisionError::InvalidMessage, invalid, "invalid_request").await;
+        expect(RevisionError::NotInRevision, missing, "not_found").await;
         expect(LibraryError::Encrypted, invalid, "invalid_request").await;
         expect(LibraryError::KeyTaken, conflict, "conflict").await;
         expect(LibraryError::NotFound, missing, "not_found").await;

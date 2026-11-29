@@ -10,10 +10,10 @@ use presswork_api::live::ServerMessage;
 use presswork_api::{
     AcceptInvite, AccessToken, Anchor, ApiError, CreatedAccessToken, CreatedInvite, Document,
     Edition, FileState, Health, Joined, LabelStyle, LibraryFile, Membership, NewAccessToken,
-    NewComment, NewDocument, NewEdition, NewInvite, NewPassword, NewProject, NewTask, NewTicket,
-    NewWork, PageMap, PageRange, Project, ProjectChange, Role, SearchHit, Session, SignIn,
-    SignedIn, Status, Task, TaskChange, TaskState, Ticket, TicketChange, TicketComment,
-    TicketState, Work,
+    NewComment, NewDocument, NewEdition, NewInvite, NewPassword, NewProject, NewRevision, NewTask,
+    NewTicket, NewWork, PageMap, PageRange, Project, ProjectChange, Revision, RevisionText, Role,
+    SearchHit, Session, SignIn, SignedIn, Status, Task, TaskChange, TaskState, Ticket,
+    TicketChange, TicketComment, TicketState, Work,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -29,7 +29,9 @@ use crate::hub::Hub;
 use crate::jobs::Jobs;
 use crate::library::{self, Library};
 use crate::limits::SignInLimits;
-use crate::{access_tokens, accounts, database, documents, links, sessions, tickets, work};
+use crate::{
+    access_tokens, accounts, database, documents, links, revisions, sessions, tickets, work,
+};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -59,6 +61,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
         create_task,
         update_task,
         delete_task,
+        list_revisions,
+        create_revision,
+        revision_text,
         list_tickets,
         create_ticket,
         add_ticket_comment,
@@ -97,6 +102,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
         TaskState,
         NewTask,
         TaskChange,
+        Revision,
+        NewRevision,
+        RevisionText,
         Ticket,
         TicketState,
         TicketComment,
@@ -198,6 +206,14 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/documents/{id}/tickets",
             get(list_tickets).post(create_ticket),
+        )
+        .route(
+            "/api/v1/projects/{id}/revisions",
+            get(list_revisions).post(create_revision),
+        )
+        .route(
+            "/api/v1/revisions/{id}/documents/{document}",
+            get(revision_text),
         )
         .route("/api/v1/tickets/{id}", patch(change_ticket))
         .route("/api/v1/tickets/{id}/comments", post(add_ticket_comment))
@@ -700,6 +716,81 @@ async fn announce(state: &AppState, ticket: &Ticket) {
         ticket: Box::new(ticket.clone()),
     };
     state.hub.tell_document(ticket.document_id, &message).await;
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{id}/revisions",
+    tag = "revisions",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the project.")),
+    responses(
+        (status = 200, description = "The revisions of the project, the newest first.", body = [Revision]),
+        (status = 404, description = "The project does not exist for this user.", body = ApiError)
+    )
+)]
+async fn list_revisions(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<Revision>>, HttpError> {
+    let organization = project_organization(&state, id).await?;
+    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    Ok(Json(revisions::revisions(&state.database, id).await?))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/projects/{id}/revisions",
+    tag = "revisions",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the project.")),
+    request_body = NewRevision,
+    responses(
+        (status = 201, description = "The new revision. It records the stored version of each document of the project.", body = Revision),
+        (status = 400, description = "The request is not valid.", body = ApiError),
+        (status = 404, description = "The project does not exist for this user.", body = ApiError)
+    )
+)]
+async fn create_revision(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+    Json(request): Json<NewRevision>,
+) -> Result<(StatusCode, Json<Revision>), HttpError> {
+    let organization = project_organization(&state, id).await?;
+    authorize(&state, organization, signed.user_id, Action::EditDocuments).await?;
+    let revision =
+        revisions::create_revision(&state.database, id, signed.user_id, &request.message).await?;
+    Ok((StatusCode::CREATED, Json(revision)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/revisions/{id}/documents/{document}",
+    tag = "revisions",
+    security(("bearer" = [])),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the revision."),
+        ("document" = Uuid, Path, description = "The ID of the document.")
+    ),
+    responses(
+        (status = 200, description = "The text of the document at the revision.", body = RevisionText),
+        (status = 404, description = "The revision does not exist for this user, or the document did not exist at the revision.", body = ApiError)
+    )
+)]
+async fn revision_text(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path((id, document)): Path<(Uuid, Uuid)>,
+) -> Result<Json<RevisionText>, HttpError> {
+    let organization = revisions::revision_organization(&state.database, id)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    Ok(Json(
+        revisions::text_at(&state.database, id, document).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -1971,10 +2062,70 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn members_save_revisions_and_read_the_text_at_a_revision() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let (_, main) = document(pool, &project, &team.member, "main.typ").await;
+        let main = main["id"].as_str().unwrap().to_owned();
+        let revisions = format!("/api/v1/projects/{project}/revisions");
+
+        let (status, _) = send(
+            app(pool),
+            "POST",
+            &revisions,
+            Some(&team.outsider),
+            Some(json!({ "message": "First proofs" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, revision) = send(
+            app(pool),
+            "POST",
+            &revisions,
+            Some(&team.member),
+            Some(json!({ "message": "First proofs" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(revision["message"], "First proofs");
+        let id = revision["id"].as_str().unwrap().to_owned();
+
+        let (status, list) = send(app(pool), "GET", &revisions, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(list, json!([revision]));
+        let (status, text) = send(
+            app(pool),
+            "GET",
+            &format!("/api/v1/revisions/{id}/documents/{main}"),
+            Some(&team.member),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(text["text"], "");
+        let (status, _) = send(
+            app(pool),
+            "GET",
+            &format!("/api/v1/revisions/{id}/documents/{main}"),
+            Some(&team.outsider),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
     async fn the_openapi_description_contains_the_ticket_routes() {
         let (_, body) = get("/api/v1/openapi.json").await;
 
         for (path, method) in [
+            ("/api/v1/projects/{id}/revisions", "get"),
+            ("/api/v1/projects/{id}/revisions", "post"),
+            ("/api/v1/revisions/{id}/documents/{document}", "get"),
             ("/api/v1/documents/{id}/tickets", "get"),
             ("/api/v1/documents/{id}/tickets", "post"),
             ("/api/v1/tickets/{id}", "patch"),

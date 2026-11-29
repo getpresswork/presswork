@@ -12,6 +12,7 @@ pub mod library;
 mod limits;
 pub mod links;
 mod live;
+pub mod revisions;
 mod routes;
 pub mod sessions;
 #[cfg(test)]

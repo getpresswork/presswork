@@ -4,6 +4,7 @@ mod health;
 mod library;
 pub mod live;
 mod organization;
+mod revision;
 mod session;
 mod ticket;
 mod work;
@@ -16,6 +17,7 @@ pub use library::{
     SearchHit, Work,
 };
 pub use organization::{AcceptInvite, CreatedInvite, Joined, NewInvite, NewPassword, Role};
+pub use revision::{NewRevision, Revision, RevisionText};
 pub use session::{AccessToken, CreatedAccessToken, NewAccessToken, Session, SignIn, SignedIn};
 pub use ticket::{Anchor, NewComment, NewTicket, Ticket, TicketChange, TicketComment, TicketState};
 pub use work::{
