@@ -15,6 +15,8 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
 const QUOTE_CHARACTERS: usize = 80;
+const MAX_MENTION_QUERY: usize = 40;
+const MAX_SUGGESTIONS: usize = 5;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 17] = [
@@ -55,6 +57,58 @@ pub(crate) enum Message {
     Changed(Result<Ticket, Problem>),
     ShowResolved(bool),
     MembersLoaded(Result<Vec<Member>, Problem>),
+    Mention(Field, Uuid),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Field {
+    Draft,
+    Reply,
+}
+
+fn mention_query(text: &str) -> Option<(usize, &str)> {
+    let at = text.rfind('@')?;
+    if text[..at]
+        .chars()
+        .next_back()
+        .is_some_and(char::is_alphanumeric)
+    {
+        return None;
+    }
+    let fragment = &text[at + 1..];
+    (!fragment.contains('\n') && fragment.chars().count() <= MAX_MENTION_QUERY)
+        .then_some((at, fragment))
+}
+
+fn suggestions<'a>(fragment: &str, members: &'a [Member]) -> Vec<&'a Member> {
+    let wanted = fragment.to_lowercase();
+    let done = wanted.ends_with(' ')
+        && members
+            .iter()
+            .any(|member| member.name.to_lowercase() == wanted.trim_end());
+    if done {
+        return Vec::new();
+    }
+    members
+        .iter()
+        .filter(|member| {
+            let name = member.name.to_lowercase();
+            name.starts_with(&wanted)
+                || name
+                    .split_whitespace()
+                    .any(|word| word.starts_with(&wanted))
+        })
+        .take(MAX_SUGGESTIONS)
+        .collect()
+}
+
+fn complete(text: &mut String, member: &Member) {
+    if let Some((at, _)) = mention_query(text) {
+        text.truncate(at);
+        text.push('@');
+        text.push_str(&member.name);
+        text.push(' ');
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -196,6 +250,15 @@ impl TicketPanel {
                 self.select_wanted();
             }
             Message::MembersLoaded(Ok(members)) => self.members = members,
+            Message::Mention(field, id) => {
+                if let Some(member) = self.members.iter().find(|member| member.id == id) {
+                    let text = match field {
+                        Field::Draft => &mut self.draft,
+                        Field::Reply => &mut self.reply,
+                    };
+                    complete(text, member);
+                }
+            }
             Message::Loaded(Err(problem))
             | Message::Created(Err(problem))
             | Message::Replied(Err(problem))
@@ -407,6 +470,7 @@ impl TicketPanel {
                 .size(font_size::SMALL)
                 .padding([gap::XS, gap::S])
                 .style(style::field),
+            self.suggestion_list(&self.draft, Field::Draft),
             row![
                 button(text(localizer.text("tickets-send")).size(font_size::SMALL))
                     .padding([gap::XXS, gap::S])
@@ -420,6 +484,29 @@ impl TicketPanel {
             .spacing(gap::XS),
         ]
         .spacing(gap::XS)
+        .into()
+    }
+
+    fn suggestion_list<'a>(&'a self, typed: &str, field: Field) -> Element<'a, Message> {
+        let found: Vec<&Member> = mention_query(typed)
+            .into_iter()
+            .flat_map(|(_, fragment)| suggestions(fragment, &self.members))
+            .collect();
+        column(found.into_iter().map(|member| {
+            button(
+                row![
+                    icon(Icon::AtSign).size(size::ICON_SMALL),
+                    text(member.name.as_str()).size(font_size::SMALL)
+                ]
+                .spacing(gap::XS)
+                .align_y(Vertical::Center),
+            )
+            .padding([gap::XXS, gap::S])
+            .width(Fill)
+            .style(style::ghost)
+            .on_press(Message::Mention(field, member.id))
+            .into()
+        }))
         .into()
     }
 
@@ -473,6 +560,7 @@ impl TicketPanel {
                     .padding([gap::XS, gap::S])
                     .style(style::field),
             )
+            .push(self.suggestion_list(&self.reply, Field::Reply))
             .push(
                 row![
                     button(text(localizer.text("tickets-reply")).size(font_size::SMALL))
@@ -809,6 +897,78 @@ mod tests {
         panel.reveal(MAIN, QUERY);
         assert_eq!(panel.selected, Some(FIXED));
         assert_eq!(panel.wanted, None);
+    }
+
+    fn people() -> Vec<Member> {
+        ["Bob", "Bob Lee", "Ann Lee", "Zoë"]
+            .into_iter()
+            .zip(2..)
+            .map(|(name, id)| Member {
+                id: Uuid::from_u128(id),
+                name: name.to_owned(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_mention_query_is_the_text_after_the_last_free_at_sign() {
+        assert_eq!(mention_query("Ask @Bo"), Some((4, "Bo")));
+        assert_eq!(mention_query("@"), Some((0, "")));
+        assert_eq!(mention_query("(@Zo"), Some((1, "Zo")));
+        assert_eq!(mention_query("ann@bob"), None);
+        assert_eq!(mention_query("No sign"), None);
+        assert_eq!(mention_query("@Bob\nnext"), None);
+        assert_eq!(mention_query(&format!("@{}", "x".repeat(41))), None);
+    }
+
+    #[test]
+    fn suggestions_match_the_start_of_a_name_or_of_one_of_its_words() {
+        let members = people();
+        let names = |fragment: &str| -> Vec<String> {
+            suggestions(fragment, &members)
+                .into_iter()
+                .map(|member| member.name.clone())
+                .collect()
+        };
+
+        assert_eq!(names("bo"), ["Bob", "Bob Lee"]);
+        assert_eq!(names("LEE"), ["Bob Lee", "Ann Lee"]);
+        assert_eq!(names("zo"), ["Zoë"]);
+        assert_eq!(names("Bob L"), ["Bob Lee"]);
+        assert_eq!(names("Bob "), Vec::<String>::new());
+        assert_eq!(names("x"), Vec::<String>::new());
+        assert_eq!(names("").len(), 4);
+    }
+
+    #[test]
+    fn a_suggestion_completes_the_mention_in_the_draft_and_in_the_reply() {
+        let mut panel = loaded();
+        let _ = panel.update(Message::MembersLoaded(Ok(people())), &connection());
+        panel.begin(anchor("sheets"));
+        let _ = panel.update(Message::Draft("Ask @le".to_owned()), &connection());
+        let ann = Uuid::from_u128(4);
+
+        assert!(shows(&panel, "Bob Lee", &[]));
+        assert!(matches!(
+            clicks(&panel, "Ann Lee").as_slice(),
+            [Message::Mention(Field::Draft, id)] if *id == ann
+        ));
+        let _ = panel.update(Message::Mention(Field::Draft, ann), &connection());
+        assert_eq!(panel.draft, "Ask @Ann Lee ");
+        assert!(!shows(&panel, "Bob Lee", &[]));
+
+        let _ = panel.update(Message::Select(QUERY), &connection());
+        let _ = panel.update(Message::ReplyDraft("@b".to_owned()), &connection());
+        let _ = panel.update(
+            Message::Mention(Field::Reply, Uuid::from_u128(2)),
+            &connection(),
+        );
+        assert_eq!(panel.reply, "@Bob ");
+        let _ = panel.update(
+            Message::Mention(Field::Reply, Uuid::from_u128(99)),
+            &connection(),
+        );
+        assert_eq!(panel.reply, "@Bob ");
     }
 
     #[test]
