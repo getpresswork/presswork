@@ -95,6 +95,7 @@ pub enum MarkKind {
     Match,
     Spelling,
     Style,
+    Ticket,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -324,10 +325,14 @@ impl<'a, Message> EditorView<'a, Message> {
         offset: Vector,
         visible: &std::ops::Range<f32>,
     ) {
-        for mark in self
-            .shown_marks(state, visible)
-            .filter(|mark| mark.kind == MarkKind::Match)
-        {
+        for mark in self.shown_marks(state, visible) {
+            let color = match mark.kind {
+                MarkKind::Match => self.colors.editor.find_match,
+                MarkKind::Ticket => self.colors.editor.ticket,
+                MarkKind::Error | MarkKind::Warning | MarkKind::Spelling | MarkKind::Style => {
+                    continue;
+                }
+            };
             for row in state.layout.selection(mark.range.clone()) {
                 renderer.fill_quad(
                     Quad {
@@ -338,7 +343,7 @@ impl<'a, Message> EditorView<'a, Message> {
                         },
                         ..Quad::default()
                     },
-                    self.colors.editor.find_match,
+                    color,
                 );
             }
         }
@@ -440,7 +445,7 @@ impl<'a, Message> EditorView<'a, Message> {
             let color = match mark.kind {
                 MarkKind::Error | MarkKind::Spelling => self.colors.editor.error,
                 MarkKind::Warning | MarkKind::Style => self.colors.warning,
-                MarkKind::Match => continue,
+                MarkKind::Match | MarkKind::Ticket => continue,
             };
             let rows = if mark.range.start < mark.range.end {
                 state.layout.selection(mark.range.clone())
@@ -2832,6 +2837,26 @@ mod tests {
         let mut ui = simulator(view(&editor, &LIGHT, |action| action).remote_cursors(&cursors));
 
         assert!(ui.snapshot(&presswork_ui::theme::light()).is_ok());
+    }
+
+    #[test]
+    fn a_ticket_mark_has_the_ticket_background() {
+        load_fonts();
+        let editor = Editor::new("The press stopped.\nAt noon.");
+        let marks = vec![Mark {
+            range: Position::new(19)..Position::new(26),
+            kind: MarkKind::Ticket,
+        }];
+
+        let without =
+            pixels_with_color(view(&editor, &LIGHT, |action| action), LIGHT.editor.ticket);
+        let with = pixels_with_color(
+            view(&editor, &LIGHT, |action| action).marks(marks),
+            LIGHT.editor.ticket,
+        );
+
+        assert_eq!(without, 0);
+        assert!(with > 100, "{with}");
     }
 
     #[derive(Debug, Clone, PartialEq)]
