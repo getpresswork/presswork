@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::Member;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Channel {
     pub id: Uuid,
@@ -11,11 +13,20 @@ pub struct Channel {
     pub general: bool,
     #[schema(value_type = String, format = DateTime)]
     pub created_at: Timestamp,
+    #[serde(default)]
+    pub direct: bool,
+    #[serde(default)]
+    pub members: Vec<Member>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct NewChannel {
     pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct NewDirectChannel {
+    pub members: Vec<Uuid>,
 }
 
 #[cfg(test)]
@@ -27,13 +38,34 @@ mod tests {
         let channel = Channel {
             id: Uuid::from_u128(1),
             organization_id: Uuid::from_u128(2),
-            name: "proofs".to_owned(),
+            name: "Bob".to_owned(),
             general: false,
             created_at: Timestamp::UNIX_EPOCH,
+            direct: true,
+            members: vec![Member {
+                id: Uuid::from_u128(3),
+                name: "Bob".to_owned(),
+            }],
         };
 
         let json = serde_json::to_string(&channel).unwrap();
 
         assert_eq!(serde_json::from_str::<Channel>(&json).unwrap(), channel);
+    }
+
+    #[test]
+    fn a_channel_from_an_older_server_is_open() {
+        let json = serde_json::json!({
+            "id": Uuid::from_u128(1),
+            "organization_id": Uuid::from_u128(2),
+            "name": "proofs",
+            "general": false,
+            "created_at": "2026-11-29T09:00:00Z",
+        });
+
+        let channel: Channel = serde_json::from_value(json).unwrap();
+
+        assert!(!channel.direct);
+        assert_eq!(channel.members, []);
     }
 }

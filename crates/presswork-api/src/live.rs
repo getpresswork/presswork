@@ -5,12 +5,13 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{Notification, Ticket, Work};
+use crate::{Channel, Notification, Ticket, Work};
 
-pub const PROTOCOL: u32 = 4;
+pub const PROTOCOL: u32 = 5;
 const OLDEST_PROTOCOL: u32 = 2;
 const PRESENCE_PROTOCOL: u32 = 3;
 const INBOX_PROTOCOL: u32 = 4;
+const CHANNEL_PROTOCOL: u32 = 5;
 
 #[must_use]
 pub fn supported(protocol: u32) -> bool {
@@ -25,6 +26,11 @@ pub fn presence_protocol(protocol: u32) -> bool {
 #[must_use]
 pub fn inbox_protocol(protocol: u32) -> bool {
     protocol >= INBOX_PROTOCOL
+}
+
+#[must_use]
+pub fn channel_protocol(protocol: u32) -> bool {
+    protocol >= CHANNEL_PROTOCOL
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -152,6 +158,9 @@ pub enum ServerMessage {
     },
     Notified {
         notification: Box<Notification>,
+    },
+    ChannelAdded {
+        channel: Box<Channel>,
     },
 }
 
@@ -296,6 +305,10 @@ impl fmt::Debug for ServerMessage {
             Self::Notified { notification } => formatter
                 .debug_struct("Notified")
                 .field("notification", &notification.id)
+                .finish(),
+            Self::ChannelAdded { channel } => formatter
+                .debug_struct("ChannelAdded")
+                .field("channel", &channel.id)
                 .finish(),
         }
     }
@@ -456,16 +469,19 @@ mod tests {
 
     #[test]
     fn the_server_accepts_the_protocols_from_2() {
-        assert_eq!(PROTOCOL, 4);
+        assert_eq!(PROTOCOL, 5);
         assert!(supported(2));
         assert!(supported(3));
         assert!(supported(4));
+        assert!(supported(5));
         assert!(!supported(1));
-        assert!(!supported(5));
+        assert!(!supported(6));
         assert!(!presence_protocol(2));
         assert!(presence_protocol(3));
         assert!(!inbox_protocol(3));
         assert!(inbox_protocol(4));
+        assert!(!channel_protocol(4));
+        assert!(channel_protocol(5));
     }
 
     fn client_messages() -> [ClientMessage; 5] {

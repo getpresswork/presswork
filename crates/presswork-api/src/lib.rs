@@ -12,7 +12,7 @@ mod session;
 mod ticket;
 mod work;
 
-pub use chat::{Channel, NewChannel};
+pub use chat::{Channel, NewChannel, NewDirectChannel};
 pub use document::{Document, NewDocument};
 pub use error::ApiError;
 pub use health::{Health, Status};
