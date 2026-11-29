@@ -3,9 +3,9 @@ use std::time::Duration;
 use presswork_api::{
     ApiError, Document, EditStep, EditText, Edition, Membership, NewComment, NewDocument,
     NewEdition, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project, Revision,
-    RevisionText, SearchHit, SignIn, SignedIn, Task, TaskChange, Ticket, TicketChange, TicketState,
-    Work,
+    RevisionText, SearchHit, SignIn, SignedIn, Task, TaskChange, Ticket, TicketChange, Work,
 };
+use presswork_api::{Member, Notification, ReadNotifications};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
 use serde::de::DeserializeOwned;
@@ -216,14 +216,43 @@ impl Api {
         &self,
         token: &str,
         ticket: Uuid,
-        state: TicketState,
+        change: &TicketChange,
     ) -> Result<Ticket, ClientError> {
         let path = format!("/api/v1/tickets/{ticket}");
         answer(
             self.http
                 .patch(self.url(&path))
                 .bearer_auth(token)
-                .json(&TicketChange { state }),
+                .json(change),
+        )
+        .await
+    }
+
+    pub async fn members(
+        &self,
+        token: &str,
+        organization: Uuid,
+    ) -> Result<Vec<Member>, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/members");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn notifications(&self, token: &str) -> Result<Vec<Notification>, ClientError> {
+        answer(
+            self.http
+                .get(self.url("/api/v1/notifications"))
+                .bearer_auth(token),
+        )
+        .await
+    }
+
+    pub async fn read_notifications(&self, token: &str, ids: &[Uuid]) -> Result<(), ClientError> {
+        let request = ReadNotifications { ids: ids.to_vec() };
+        nothing(
+            self.http
+                .post(self.url("/api/v1/notifications/read"))
+                .bearer_auth(token)
+                .json(&request),
         )
         .await
     }
@@ -311,16 +340,28 @@ impl Api {
 
 async fn answer<T: DeserializeOwned>(request: RequestBuilder) -> Result<T, ClientError> {
     let response = request.send().await?;
-    let status = response.status();
-    if status.is_success() {
+    if response.status().is_success() {
         return Ok(response.json().await?);
     }
+    Err(refusal(response).await)
+}
+
+async fn nothing(request: RequestBuilder) -> Result<(), ClientError> {
+    let response = request.send().await?;
+    if response.status().is_success() {
+        return Ok(());
+    }
+    Err(refusal(response).await)
+}
+
+async fn refusal(response: reqwest::Response) -> ClientError {
+    let status = response.status();
     match response.json::<ApiError>().await {
-        Ok(error) => Err(ClientError::Refused {
+        Ok(error) => ClientError::Refused {
             code: error.code,
             message: error.message,
-        }),
-        Err(_) => Err(ClientError::Status(status.as_u16())),
+        },
+        Err(_) => ClientError::Status(status.as_u16()),
     }
 }
 
@@ -341,6 +382,7 @@ mod tests {
         Session, SignIn, SignedIn, Task, TaskChange, TaskState, Ticket, TicketChange,
         TicketComment, TicketState, Work,
     };
+    use presswork_api::{NotificationKind, Patch};
     use tokio::net::TcpListener;
     use uuid::Uuid;
 
@@ -589,6 +631,7 @@ mod tests {
                     created_at: Timestamp::UNIX_EPOCH,
                 })
                 .collect(),
+            assignee: None,
         }
     }
 
@@ -639,10 +682,96 @@ mod tests {
                         if !signed_in(&headers) {
                             return Err(refused());
                         }
-                        Ok(Json(ticket(id, MAIN, &["Which?"], change.state)))
+                        let state = change.state.unwrap_or(TicketState::Open);
+                        let assignee = match change.assignee_id {
+                            Patch::Set(id) => Some(Member {
+                                id,
+                                name: "Bob".to_owned(),
+                            }),
+                            Patch::Keep | Patch::Clear => None,
+                        };
+                        Ok(Json(Ticket {
+                            assignee,
+                            ..ticket(id, MAIN, &["Which?"], state)
+                        }))
                     },
                 ),
             )
+    }
+
+    fn notification(id: Uuid, read: bool) -> Notification {
+        Notification {
+            id,
+            kind: NotificationKind::Assigned,
+            ticket_id: Uuid::from_u128(8),
+            document_id: MAIN,
+            project_id: NOTES,
+            path: "main.typ".to_owned(),
+            quote: "fourtwelve".to_owned(),
+            actor_id: None,
+            actor_name: "Bob".to_owned(),
+            excerpt: String::new(),
+            created_at: Timestamp::UNIX_EPOCH,
+            read,
+        }
+    }
+
+    fn inbox_press() -> Router {
+        let read = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Uuid>::new()));
+        let marked = std::sync::Arc::clone(&read);
+        Router::new()
+            .route(
+                "/api/v1/organizations/{id}/members",
+                get(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
+                    if !signed_in(&headers) || id != PRESS {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![Member {
+                        id: Uuid::from_u128(2),
+                        name: "Bob".to_owned(),
+                    }]))
+                }),
+            )
+            .route(
+                "/api/v1/notifications",
+                get(move |headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    let id = Uuid::from_u128(30);
+                    let read = read.lock().unwrap().contains(&id);
+                    Ok(Json(vec![notification(id, read)]))
+                }),
+            )
+            .route(
+                "/api/v1/notifications/read",
+                post(
+                    move |headers: HeaderMap, Json(request): Json<ReadNotifications>| async move {
+                        if !signed_in(&headers) {
+                            return Err(refused());
+                        }
+                        marked.lock().unwrap().extend(request.ids);
+                        Ok(StatusCode::NO_CONTENT)
+                    },
+                ),
+            )
+    }
+
+    #[tokio::test]
+    async fn the_members_and_the_inbox_are_read() {
+        let api = Api::new(&serve(inbox_press()).await).unwrap();
+        let id = Uuid::from_u128(30);
+
+        let members = api.members("pws_ann", PRESS).await.unwrap();
+        let before = api.notifications("pws_ann").await.unwrap();
+        api.read_notifications("pws_ann", &[id]).await.unwrap();
+        let after = api.notifications("pws_ann").await.unwrap();
+
+        assert_eq!(members[0].name, "Bob");
+        assert_eq!(before, [notification(id, false)]);
+        assert_eq!(after, [notification(id, true)]);
+        assert!(api.read_notifications("pws_bob", &[id]).await.is_err());
+        assert!(api.members("pws_ann", NOTES).await.is_err());
     }
 
     #[tokio::test]
@@ -671,7 +800,25 @@ mod tests {
             .await
             .unwrap();
         let resolved = api
-            .change_ticket("pws_ann", opened.id, TicketState::Resolved)
+            .change_ticket(
+                "pws_ann",
+                opened.id,
+                &TicketChange {
+                    state: Some(TicketState::Resolved),
+                    ..TicketChange::default()
+                },
+            )
+            .await
+            .unwrap();
+        let assigned = api
+            .change_ticket(
+                "pws_ann",
+                opened.id,
+                &TicketChange {
+                    assignee_id: Patch::Set(Uuid::from_u128(2)),
+                    ..TicketChange::default()
+                },
+            )
             .await
             .unwrap();
 
@@ -679,6 +826,10 @@ mod tests {
         assert_eq!(opened.anchor, anchor);
         assert_eq!(answered.comments[1].text, "Twelve.");
         assert_eq!(resolved.state, TicketState::Resolved);
+        assert_eq!(
+            assigned.assignee.map(|person| person.name),
+            Some("Bob".to_owned())
+        );
         assert!(api.tickets("pws_bob", MAIN).await.is_err());
     }
 
