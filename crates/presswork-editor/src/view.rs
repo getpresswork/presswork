@@ -96,6 +96,7 @@ pub enum MarkKind {
     Spelling,
     Style,
     Ticket,
+    Reference,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -329,7 +330,11 @@ impl<'a, Message> EditorView<'a, Message> {
             let color = match mark.kind {
                 MarkKind::Match => self.colors.editor.find_match,
                 MarkKind::Ticket => self.colors.editor.ticket,
-                MarkKind::Error | MarkKind::Warning | MarkKind::Spelling | MarkKind::Style => {
+                MarkKind::Error
+                | MarkKind::Warning
+                | MarkKind::Spelling
+                | MarkKind::Style
+                | MarkKind::Reference => {
                     continue;
                 }
             };
@@ -445,6 +450,7 @@ impl<'a, Message> EditorView<'a, Message> {
             let color = match mark.kind {
                 MarkKind::Error | MarkKind::Spelling => self.colors.editor.error,
                 MarkKind::Warning | MarkKind::Style => self.colors.warning,
+                MarkKind::Reference => self.colors.editor.reference,
                 MarkKind::Match | MarkKind::Ticket => continue,
             };
             let rows = if mark.range.start < mark.range.end {
@@ -2150,6 +2156,17 @@ mod tests {
 
         assert!(dotted > 0, "{dotted}");
         assert!(dotted * 3 < solid * 2, "{dotted} of {solid}");
+    }
+
+    #[test]
+    fn a_reference_is_a_solid_line_in_the_reference_color() {
+        load_fonts();
+        let reference = LIGHT.editor.reference;
+
+        let underlined = marked_pixels(MarkKind::Reference, reference);
+
+        assert!(underlined > 0, "{underlined}");
+        assert_eq!(marked_pixels(MarkKind::Match, reference), 0);
     }
 
     fn found(start: usize, end: usize) -> Vec<Mark> {
