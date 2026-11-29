@@ -295,6 +295,7 @@ pub(crate) enum Message {
         Result<Vec<presswork_api::Channel>, server_dialog::Problem>,
     ),
     ChannelCreated(Result<presswork_api::Channel, server_dialog::Problem>),
+    ChatPeople(Vec<chat_panel::Person>),
     Inbox(inbox_panel::Message),
     Related(related_panel::Message),
     Tasks(task_list::Message),
@@ -2562,6 +2563,20 @@ impl App {
                     }
                 }
                 Some(chat_panel::Action::Select(channel)) => live.select_channel(channel),
+                Some(chat_panel::Action::Direct(person)) => {
+                    if let Some(organization) = live.chat().map(Chat::organization) {
+                        let server_dialog::Connection { api, token, .. } =
+                            live.connection().clone();
+                        task = Task::perform(
+                            async move {
+                                api.direct_channel(&token, organization, &[person])
+                                    .await
+                                    .map_err(server_dialog::problem)
+                            },
+                            Message::ChannelCreated,
+                        );
+                    }
+                }
                 Some(chat_panel::Action::Create(name)) => {
                     if let Some(organization) = live.chat().map(Chat::organization) {
                         let server_dialog::Connection { api, token, .. } =
@@ -2583,7 +2598,7 @@ impl App {
             self.logs.update(log_panel::Message::Close);
             self.toolchains.close();
             self.inbox.close();
-            return Task::batch([task, self.load_channels()]);
+            return Task::batch([task, self.load_channels(), self.load_chat_people()]);
         }
         task
     }
@@ -2606,6 +2621,35 @@ impl App {
         )
     }
 
+    fn load_chat_people(&self) -> Task<Message> {
+        let Some(live) = &self.live else {
+            return Task::none();
+        };
+        let Some(organization) = live.chat().map(Chat::organization) else {
+            return Task::none();
+        };
+        let server_dialog::Connection {
+            api,
+            token,
+            user_name,
+        } = live.connection().clone();
+        Task::perform(
+            async move { api.members(&token, organization).await },
+            move |result| {
+                let people = result
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|member| member.name != user_name)
+                    .map(|member| chat_panel::Person {
+                        id: member.id,
+                        name: member.name,
+                    })
+                    .collect();
+                Message::ChatPeople(people)
+            },
+        )
+    }
+
     fn channels_loaded(
         &mut self,
         organization: uuid::Uuid,
@@ -2623,7 +2667,7 @@ impl App {
     fn channel_created(&mut self, result: Result<presswork_api::Channel, server_dialog::Problem>) {
         match (result, &mut self.live) {
             (Ok(channel), Some(live)) => {
-                live.add_channel(channel);
+                live.add_channel(channel, true);
                 self.chat.channel_made();
             }
             (Err(problem), _) => self
@@ -3433,6 +3477,7 @@ impl App {
                 self.channels_loaded(organization, result);
             }
             Message::ChannelCreated(result) => self.channel_created(result),
+            Message::ChatPeople(people) => self.chat.set_people(people),
             Message::Tasks(message) => return self.task_message(message),
             Message::Library(message) => return self.library_message(message),
             Message::Compiled {
@@ -8990,6 +9035,8 @@ mod tests {
             name: name.to_owned(),
             general: id == GENERAL_CHANNEL,
             created_at: jiff::Timestamp::UNIX_EPOCH,
+            direct: false,
+            members: Vec::new(),
         }
     }
 

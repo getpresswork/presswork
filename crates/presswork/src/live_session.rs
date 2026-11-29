@@ -314,7 +314,7 @@ impl LiveSession {
         self.join_channels();
     }
 
-    pub(crate) fn add_channel(&mut self, channel: Channel) {
+    pub(crate) fn add_channel(&mut self, channel: Channel, select: bool) {
         let Some(chat) = self
             .chat
             .as_mut()
@@ -326,7 +326,10 @@ impl LiveSession {
         if !chat.channels.iter().any(|known| known.id == id) {
             chat.channels.push(channel);
         }
-        chat.selected = Some(id);
+        if select {
+            chat.selected = Some(id);
+            chat.unread.remove(&id);
+        }
         self.join_channels();
     }
 
@@ -501,6 +504,10 @@ impl LiveSession {
             | ServerMessage::WorkChanged { .. }
             | ServerMessage::TicketChanged { .. }
             | ServerMessage::Notified { .. } => Ok(None),
+            ServerMessage::ChannelAdded { channel } => {
+                self.add_channel(*channel, false);
+                Ok(None)
+            }
         }
     }
 
@@ -645,6 +652,8 @@ pub(crate) mod tests {
             name: name.to_owned(),
             general: id == GENERAL,
             created_at: jiff::Timestamp::UNIX_EPOCH,
+            direct: false,
+            members: Vec::new(),
         }
     }
 
@@ -1212,7 +1221,7 @@ pub(crate) mod tests {
         session.event(Event::Connected(7)).unwrap();
         sent(&mut receiver);
 
-        session.add_channel(channel(PROOFS, "proofs"));
+        session.add_channel(channel(PROOFS, "proofs"), true);
         assert_eq!(session.chat().unwrap().selected(), Some(PROOFS));
         assert_eq!(
             sent(&mut receiver),
@@ -1258,5 +1267,45 @@ pub(crate) mod tests {
 
         assert_eq!(session.chat().unwrap().messages().len(), 2);
         assert!(session.say("Still here."));
+    }
+
+    #[test]
+    fn a_conversation_from_another_person_is_joined_but_not_selected() {
+        let (mut session, mut receiver) = session();
+        session.join_chat(PRESS, "Field Press".to_owned());
+        session.event(Event::Connected(7)).unwrap();
+        session
+            .event(Event::Received(ServerMessage::Joined {
+                organization: PRESS,
+                channel: GENERAL,
+                messages: Vec::new(),
+            }))
+            .unwrap();
+        sent(&mut receiver);
+        let direct = Channel {
+            direct: true,
+            ..channel(PROOFS, "Bob")
+        };
+
+        session
+            .event(Event::Received(ServerMessage::ChannelAdded {
+                channel: Box::new(direct),
+            }))
+            .unwrap();
+
+        let chat = session.chat().unwrap();
+        assert_eq!(chat.selected(), Some(GENERAL));
+        assert!(
+            chat.channels()
+                .iter()
+                .any(|known| known.direct && known.name == "Bob")
+        );
+        assert_eq!(
+            sent(&mut receiver),
+            [ClientMessage::Join {
+                organization: PRESS,
+                channel: Some(PROOFS),
+            }]
+        );
     }
 }

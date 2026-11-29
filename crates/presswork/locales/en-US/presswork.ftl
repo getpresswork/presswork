@@ -105,6 +105,10 @@ chat-placeholder = Write a message
 chat-send = Send
 chat-new-channel = New channel name
 chat-add-channel = Add channel
+chat-channels = Channels
+chat-direct = Direct messages
+chat-message-person = Message a person
+chat-title-direct = Chat · { $organization } · { $channel }
 
 unsaved-title = Save the changes to { $file }?
 unsaved-body = If you do not save, the changes are lost.

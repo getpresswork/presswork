@@ -1,5 +1,7 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
+use iced::widget::{
+    button, column, container, pick_list, row, scrollable, space, text, text_input,
+};
 use iced::{Element, Fill};
 use jiff::tz::TimeZone;
 use presswork_api::live::ChatMessage;
@@ -14,7 +16,11 @@ use crate::live_session::Chat;
 const CHANNELS_WIDTH: f32 = 200.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 7] = [
+pub(crate) const TEXT_IDS: [&str; 11] = [
+    "chat-title-direct",
+    "chat-channels",
+    "chat-direct",
+    "chat-message-person",
     "chat-toggle",
     "chat-title",
     "chat-empty",
@@ -33,6 +39,19 @@ pub(crate) enum Message {
     Select(Uuid),
     ChannelDraft(String),
     AddChannel,
+    Direct(Person),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Person {
+    pub(crate) id: Uuid,
+    pub(crate) name: String,
+}
+
+impl std::fmt::Display for Person {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.name)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +59,7 @@ pub(crate) enum Action {
     Send(String),
     Select(Uuid),
     Create(String),
+    Direct(Uuid),
 }
 
 #[derive(Debug, Default)]
@@ -48,6 +68,7 @@ pub(crate) struct ChatPanel {
     draft: String,
     channel_draft: String,
     problem: Option<String>,
+    people: Vec<Person>,
 }
 
 impl ChatPanel {
@@ -66,6 +87,10 @@ impl ChatPanel {
     pub(crate) fn channel_made(&mut self) {
         self.channel_draft.clear();
         self.problem = None;
+    }
+
+    pub(crate) fn set_people(&mut self, people: Vec<Person>) {
+        self.people = people;
     }
 
     pub(crate) fn set_problem(&mut self, problem: String) {
@@ -87,6 +112,7 @@ impl ChatPanel {
                 let name = self.channel_draft.trim();
                 return (!name.is_empty()).then(|| Action::Create(name.to_owned()));
             }
+            Message::Direct(person) => return Some(Action::Direct(person.id)),
         }
         None
     }
@@ -96,16 +122,21 @@ impl ChatPanel {
         chat: &'a Chat,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
-        let channel_name = chat
+        let shown = chat
             .channels()
             .iter()
-            .find(|channel| Some(channel.id) == chat.selected())
-            .map_or("general", |channel| channel.name.as_str());
+            .find(|channel| Some(channel.id) == chat.selected());
+        let channel_name = shown.map_or("general", |channel| channel.name.as_str());
+        let title = if shown.is_some_and(|channel| channel.direct) {
+            "chat-title-direct"
+        } else {
+            "chat-title"
+        };
         let mut args = FluentArgs::new();
         args.set("organization", chat.name().to_owned());
         args.set("channel", channel_name.to_owned());
         let header = row![
-            text(localizer.format("chat-title", &args)).font(font::UI_SEMIBOLD),
+            text(localizer.format(title, &args)).font(font::UI_SEMIBOLD),
             space::horizontal(),
             button(icon(Icon::X).size(size::ICON_SMALL))
                 .padding(gap::XXS)
@@ -157,26 +188,34 @@ impl ChatPanel {
 
     fn channels<'a>(&'a self, chat: &'a Chat, localizer: &Localizer) -> Element<'a, Message> {
         let mut list = column![].spacing(gap::XXS);
-        for channel in chat.channels() {
-            let unread = chat.unread(channel.id);
-            let selected = chat.selected() == Some(channel.id);
-            let mut line = row![text(format!("# {}", channel.name)).size(font_size::SMALL)]
-                .spacing(gap::XS)
-                .align_y(Vertical::Center);
-            if unread > 0 {
-                line = line.push(space::horizontal()).push(
-                    text(unread.to_string())
-                        .size(font_size::CAPTION)
-                        .font(font::UI_SEMIBOLD)
-                        .style(style::tone(Tone::Accent)),
-                );
+        for (direct, title) in [(false, "chat-channels"), (true, "chat-direct")] {
+            let shown: Vec<_> = chat
+                .channels()
+                .iter()
+                .filter(|channel| channel.direct == direct)
+                .collect();
+            if shown.is_empty() && !direct {
+                continue;
             }
             list = list.push(
-                button(line)
+                text(localizer.text(title))
+                    .size(font_size::CAPTION)
+                    .font(font::UI_SEMIBOLD)
+                    .style(style::muted),
+            );
+            for channel in shown {
+                list = list.push(channel_line(chat, channel));
+            }
+        }
+        if !self.people.is_empty() {
+            list = list.push(
+                pick_list(self.people.as_slice(), None::<Person>, Message::Direct)
+                    .placeholder(localizer.text("chat-message-person"))
+                    .text_size(font_size::SMALL)
                     .padding([gap::XXS, gap::S])
                     .width(Fill)
-                    .style(style::list_item(selected))
-                    .on_press(Message::Select(channel.id)),
+                    .style(style::choice)
+                    .menu_style(style::choices),
             );
         }
         let ready = !self.channel_draft.trim().is_empty();
@@ -205,6 +244,33 @@ impl ChatPanel {
             .width(CHANNELS_WIDTH)
             .into()
     }
+}
+
+fn channel_line<'a>(chat: &Chat, channel: &'a presswork_api::Channel) -> Element<'a, Message> {
+    let unread = chat.unread(channel.id);
+    let selected = chat.selected() == Some(channel.id);
+    let label = if channel.direct {
+        channel.name.clone()
+    } else {
+        format!("# {}", channel.name)
+    };
+    let mut line = row![text(label).size(font_size::SMALL)]
+        .spacing(gap::XS)
+        .align_y(Vertical::Center);
+    if unread > 0 {
+        line = line.push(space::horizontal()).push(
+            text(unread.to_string())
+                .size(font_size::CAPTION)
+                .font(font::UI_SEMIBOLD)
+                .style(style::tone(Tone::Accent)),
+        );
+    }
+    button(line)
+        .padding([gap::XXS, gap::S])
+        .width(Fill)
+        .style(style::list_item(selected))
+        .on_press(Message::Select(channel.id))
+        .into()
 }
 
 fn entry(message: &ChatMessage) -> Element<'_, Message> {
@@ -296,6 +362,37 @@ mod tests {
         assert!(panel.is_open());
         panel.update(Message::Toggle);
         assert!(!panel.is_open());
+    }
+
+    #[test]
+    fn direct_conversations_have_their_own_group_and_a_person_starts_one() {
+        let localizer = Localizer::english();
+        let chat = crate::live_session::tests::chat_with_channels();
+        let mut panel = ChatPanel::default();
+        assert!(
+            simulator(panel.view(&chat, &localizer))
+                .find("Message a person")
+                .is_err()
+        );
+
+        panel.set_people(vec![Person {
+            id: Uuid::from_u128(2),
+            name: "Bob".to_owned(),
+        }]);
+
+        {
+            let mut ui = simulator(panel.view(&chat, &localizer));
+            for words in ["Channels", "Direct messages", "# general", "# proofs"] {
+                assert!(ui.find(words).is_ok(), "{words} is not shown");
+            }
+        }
+        assert_eq!(
+            panel.update(Message::Direct(Person {
+                id: Uuid::from_u128(2),
+                name: "Bob".to_owned(),
+            })),
+            Some(Action::Direct(Uuid::from_u128(2)))
+        );
     }
 
     #[test]
