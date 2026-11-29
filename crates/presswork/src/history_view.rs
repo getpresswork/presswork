@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{button, column, container, row, scrollable, slider, text, text_input};
@@ -13,7 +14,9 @@ use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
+use crate::page_compare_view::{self, MarkRequest, PageCompare};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
+use presswork_typst::PagedDocument;
 
 const CONTEXT: usize = 2;
 const CHANGE_TINT: f32 = 0.16;
@@ -56,6 +59,14 @@ pub(crate) enum Message {
     Later,
     EditTextLoaded(Result<EditText, Problem>),
     Restore,
+    ShowPages(bool),
+    Pages(page_compare_view::Message),
+}
+
+#[derive(Debug)]
+pub(crate) enum PageWork {
+    Start { revision: Uuid, text: String },
+    Mark(MarkRequest),
 }
 
 #[derive(Debug, Default)]
@@ -129,6 +140,7 @@ struct Compared {
     old: Option<String>,
     lines: Vec<ComparedLine>,
     editor: Option<(u64, u64)>,
+    pages: Option<PageCompare>,
 }
 
 #[derive(Debug)]
@@ -162,6 +174,23 @@ impl HistoryView {
             .as_ref()
             .and_then(Edits::texts)
             .map(|(_, after)| after)
+    }
+
+    pub(crate) fn page_work(&mut self) -> Option<PageWork> {
+        let compared = self.compared.as_mut()?;
+        let old = compared.old.as_ref()?;
+        let pages = compared.pages.as_mut()?;
+        if pages.start() {
+            return Some(PageWork::Start {
+                revision: compared.revision,
+                text: old.clone(),
+            });
+        }
+        pages.mark_request().map(PageWork::Mark)
+    }
+
+    pub(crate) fn revision_pages(&self) -> Option<(Uuid, Arc<PagedDocument>, usize)> {
+        self.compared.as_ref()?.pages.as_ref()?.revision_pages()
     }
 
     pub(crate) fn load(&self, connection: &Connection) -> Task<Message> {
@@ -201,6 +230,25 @@ impl HistoryView {
             Message::Back => {
                 self.compared = None;
                 self.edits = None;
+            }
+            Message::ShowPages(show) => {
+                if let Some(compared) = &mut self.compared {
+                    compared.pages = show.then(|| {
+                        compared
+                            .pages
+                            .take()
+                            .unwrap_or_else(|| PageCompare::new(compared.revision))
+                    });
+                }
+            }
+            Message::Pages(message) => {
+                if let Some(pages) = self
+                    .compared
+                    .as_mut()
+                    .and_then(|compared| compared.pages.as_mut())
+                {
+                    pages.update(message);
+                }
             }
             message => return self.edits_update(message, connection),
         }
@@ -294,6 +342,7 @@ impl HistoryView {
             old: None,
             lines: Vec::new(),
             editor: None,
+            pages: None,
         });
         let Connection { api, token, .. } = connection.clone();
         let document = self.document;
@@ -428,6 +477,24 @@ impl HistoryView {
             ]
             .spacing(gap::S)
             .into();
+        }
+        let pages_shown = compared.pages.is_some();
+        let switch = row![
+            button(text(localizer.text("history-show-text")).size(font_size::SMALL))
+                .padding([gap::XXS, gap::S])
+                .style(style::tab(!pages_shown))
+                .on_press(Message::ShowPages(false)),
+            button(text(localizer.text("history-show-pages")).size(font_size::SMALL))
+                .padding([gap::XXS, gap::S])
+                .style(style::tab(pages_shown))
+                .on_press(Message::ShowPages(true)),
+        ]
+        .spacing(gap::XS);
+        let header = column![header, switch].spacing(gap::S);
+        if let Some(pages) = &compared.pages {
+            return column![header, pages.view(localizer).map(Message::Pages)]
+                .spacing(gap::S)
+                .into();
         }
         let added = count(&compared.lines, LineChange::Added);
         let removed = count(&compared.lines, LineChange::Removed);

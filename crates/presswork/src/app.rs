@@ -41,7 +41,7 @@ use crate::file_panel::{self, FilePanel};
 use crate::files;
 use crate::files::OpenFile;
 use crate::find_bar::{self, FindBar};
-use crate::history_view::{self, HistoryView};
+use crate::history_view::{self, HistoryView, PageWork};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::inbox_panel::{self, InboxPanel};
 use crate::instance;
@@ -52,6 +52,7 @@ use crate::log_panel::{self, LogPanel};
 use crate::menu;
 use crate::outline_panel::{self, OutlinePanel};
 use crate::packages_view::{self, PackagesView};
+use crate::page_compare_view;
 use crate::people::{self, People};
 use crate::problems::problem_sentence;
 use crate::proofreading::{self, Correction, Proofreader};
@@ -611,9 +612,58 @@ impl App {
         }
         let connection = self.live.as_ref().map(|live| live.connection().clone());
         if let (Some(history), Some(connection)) = (&mut self.history, connection) {
-            return history.update(message, &connection).map(Message::History);
+            let task = history.update(message, &connection).map(Message::History);
+            return Task::batch([task, self.page_work()]);
         }
         Task::none()
+    }
+
+    fn typeset_document(&self) -> Option<Arc<presswork_typst::PagedDocument>> {
+        if self.compiler.backend() != &Backend::Embedded {
+            return None;
+        }
+        self.compiled
+            .as_ref()?
+            .analysis
+            .as_ref()?
+            .shared_document()
+            .cloned()
+    }
+
+    fn page_work(&mut self) -> Task<Message> {
+        let marks = page_compare_view::Marks::new(ui_theme::colors(&self.theme()));
+        let after = self.typeset_document();
+        let Some(work) = self.history.as_mut().and_then(HistoryView::page_work) else {
+            return Task::none();
+        };
+        let task = match work {
+            PageWork::Start { revision, text } => match after {
+                Some(after) => page_compare_view::compile_and_compare(
+                    revision,
+                    self.compiler.job(Sources::main(&text)),
+                    after,
+                    marks,
+                ),
+                None => Task::done(page_compare_view::Message::Compared(
+                    revision,
+                    Err(page_compare_view::Failure::Engine),
+                )),
+            },
+            PageWork::Mark(request) => page_compare_view::mark(request, marks),
+        };
+        task.map(|message| Message::History(history_view::Message::Pages(message)))
+    }
+
+    fn compare_pages_again(&self) -> Task<Message> {
+        let marks = page_compare_view::Marks::new(ui_theme::colors(&self.theme()));
+        let (Some((revision, before, selected)), Some(after)) = (
+            self.history.as_ref().and_then(HistoryView::revision_pages),
+            self.typeset_document(),
+        ) else {
+            return Task::none();
+        };
+        page_compare_view::compare(revision, before, after, selected, marks)
+            .map(|message| Message::History(history_view::Message::Pages(message)))
     }
 
     fn restore_as_suggestions(&mut self, text: &str) -> Task<Message> {
@@ -2777,11 +2827,17 @@ impl App {
         } else {
             Task::none()
         };
+        let typeset = output.has_pages();
         self.compiled = Some(output);
+        let compare = if typeset {
+            self.compare_pages_again()
+        } else {
+            Task::none()
+        };
         if self.compiler.finish() {
-            return Task::batch([pages, checks, proofread, self.start_compile()]);
+            return Task::batch([pages, checks, proofread, compare, self.start_compile()]);
         }
-        Task::batch([pages, checks, proofread])
+        Task::batch([pages, checks, proofread, compare])
     }
 
     fn check_inputs(&self) -> (TypesetSettings, Vec<ExportProfile>) {
@@ -8236,6 +8292,61 @@ mod tests {
         send(&mut app, Message::Unsaved(unsaved::Answer::Discard));
         assert_eq!(app.pane, Pane::Preview);
         assert!(app.history.is_none());
+    }
+
+    fn settle(app: &mut App, task: Task<Message>) {
+        let mut pending = crate::testing::run_task(task);
+        for _ in 0..50 {
+            let Some(message) = pending.pop() else {
+                return;
+            };
+            pending.extend(crate::testing::run_task(app.update(message)));
+        }
+    }
+
+    #[test]
+    fn the_pages_of_a_revision_compare_with_the_typeset_pages() {
+        let mut app = app();
+        let _receiver = open_server_document(&mut app);
+        let server = server_with("One.\n#pagebreak()\nThe press prints twelve sheets.");
+        subscribed(&mut app, &server);
+        let proofs = uuid::Uuid::from_u128(60);
+        send(&mut app, Message::Pane(Pane::History));
+        send(
+            &mut app,
+            Message::History(history_view::Message::Select(proofs)),
+        );
+        send(
+            &mut app,
+            Message::History(history_view::Message::TextLoaded(Ok(
+                presswork_api::RevisionText {
+                    revision_id: proofs,
+                    document_id: SERVER_DOCUMENT,
+                    text: "One.\n#pagebreak()\nThe press prints four sheets.".to_owned(),
+                },
+            ))),
+        );
+
+        let early = app.update(Message::History(history_view::Message::ShowPages(true)));
+        settle(&mut app, early);
+        assert!(
+            simulator(app.view())
+                .find("Page compare needs the built-in Typst engine and typeset pages of the document.")
+                .is_ok()
+        );
+        send(
+            &mut app,
+            Message::History(history_view::Message::ShowPages(false)),
+        );
+        app.compile_now();
+        let task = app.update(Message::History(history_view::Message::ShowPages(true)));
+        settle(&mut app, task);
+
+        let mut ui = simulator(app.view());
+        assert!(ui.find("Different pages: 1").is_ok());
+        assert!(ui.find("Page 2").is_ok());
+        assert!(ui.find("Revision").is_ok());
+        assert!(ui.find("Now").is_ok());
     }
 
     #[test]

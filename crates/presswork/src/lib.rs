@@ -24,6 +24,7 @@ mod markdown;
 mod menu;
 mod outline_panel;
 mod packages_view;
+mod page_compare_view;
 mod people;
 mod problems;
 mod proofreading;
