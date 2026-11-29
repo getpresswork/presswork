@@ -1,5 +1,6 @@
+use iced::overlay::menu;
 use iced::widget::slider as bar;
-use iced::widget::{button, container, rule, text, text_input};
+use iced::widget::{button, container, pick_list, rule, text, text_input};
 use iced::{Background, Border, Color, Shadow, Theme};
 
 use crate::color::{Colors, mix};
@@ -365,6 +366,44 @@ pub fn field(theme: &Theme, status: text_input::Status) -> text_input::Style {
 }
 
 #[must_use]
+pub fn choice(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
+    let colors = colors(theme);
+    let border = match status {
+        pick_list::Status::Opened { .. } => colors.accent,
+        pick_list::Status::Hovered => colors.rule_strong,
+        pick_list::Status::Active => colors.rule,
+    };
+    pick_list::Style {
+        text_color: colors.ink,
+        placeholder_color: colors.ink_muted,
+        handle_color: colors.ink_muted,
+        background: colors.raised.into(),
+        border: Border {
+            color: border,
+            width: 1.0,
+            radius: radius::MEDIUM.into(),
+        },
+    }
+}
+
+#[must_use]
+pub fn choices(theme: &Theme) -> menu::Style {
+    let colors = colors(theme);
+    menu::Style {
+        background: colors.raised.into(),
+        border: Border {
+            color: colors.rule,
+            width: 1.0,
+            radius: radius::MEDIUM.into(),
+        },
+        text_color: colors.ink,
+        selected_text_color: colors.ink,
+        selected_background: colors.accent_soft.into(),
+        shadow: Shadow::default(),
+    }
+}
+
+#[must_use]
 pub fn slider(theme: &Theme, status: bar::Status) -> bar::Style {
     let colors = colors(theme);
     let handle = match status {
@@ -467,6 +506,21 @@ mod tests {
         assert_eq!(
             dragged.handle.background,
             Background::Color(DARK.accent_strong)
+        );
+    }
+
+    #[test]
+    fn a_choice_looks_like_a_field_and_its_menu_marks_the_selected_option() {
+        let quiet = choice(&light(), pick_list::Status::Active);
+        let opened = choice(&dark(), pick_list::Status::Opened { is_hovered: false });
+        let menu = choices(&light());
+
+        assert_eq!(quiet.background, Background::Color(LIGHT.raised));
+        assert_eq!(quiet.border.color, LIGHT.rule);
+        assert_eq!(opened.border.color, DARK.accent);
+        assert_eq!(
+            menu.selected_background,
+            Background::Color(LIGHT.accent_soft)
         );
     }
 
