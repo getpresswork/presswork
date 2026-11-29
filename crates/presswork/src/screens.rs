@@ -570,7 +570,46 @@ fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
     send(app, Message::Related(crate::related_panel::Message::Toggle));
     send(app, Message::Tickets(TicketMessage::Toggle));
     render_inbox(app, id, stamp);
+    render_offline(app);
     render_history(app, id);
+}
+
+fn render_offline(app: &mut App) {
+    use crate::offline_queue::{Change, Message as OfflineMessage};
+    for change in [
+        Change::Comment {
+            ticket: Uuid::from_u128(50),
+            text: "For one press, at 24 sheets in an hour.".to_owned(),
+        },
+        Change::EditTicket {
+            ticket: Uuid::from_u128(50),
+            change: presswork_api::TicketChange {
+                state: Some(presswork_api::TicketState::Resolved),
+                ..presswork_api::TicketChange::default()
+            },
+        },
+    ] {
+        send(app, Message::Tickets(TicketMessage::Queued(change)));
+    }
+    send(
+        app,
+        Message::QueueSent(
+            1,
+            Err(crate::server_dialog::Problem::Refused(
+                "You do not have the permission for this function.".to_owned(),
+            )),
+        ),
+    );
+    send(
+        app,
+        Message::QueueSent(2, Err(crate::server_dialog::Problem::Unreachable)),
+    );
+    send(app, Message::Offline(OfflineMessage::Toggle));
+    render(app, "offline-queue");
+    for id in [1, 2] {
+        send(app, Message::Offline(OfflineMessage::Discard(id)));
+    }
+    send(app, Message::Offline(OfflineMessage::Close));
 }
 
 fn render_inbox(app: &mut App, document: Uuid, stamp: jiff::Timestamp) {
