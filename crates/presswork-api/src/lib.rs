@@ -3,6 +3,7 @@ mod error;
 mod health;
 mod library;
 pub mod live;
+mod notification;
 mod organization;
 mod revision;
 mod session;
@@ -16,10 +17,13 @@ pub use library::{
     Edition, FileState, LabelStyle, LibraryFile, NewEdition, NewWork, PageMap, PageRange,
     SearchHit, Work,
 };
+pub use notification::{Notification, NotificationKind, ReadNotifications};
 pub use organization::{AcceptInvite, CreatedInvite, Joined, NewInvite, NewPassword, Role};
 pub use revision::{EditStep, EditText, NewRevision, Revision, RevisionText};
 pub use session::{AccessToken, CreatedAccessToken, NewAccessToken, Session, SignIn, SignedIn};
-pub use ticket::{Anchor, NewComment, NewTicket, Ticket, TicketChange, TicketComment, TicketState};
+pub use ticket::{
+    Anchor, Member, NewComment, NewTicket, Ticket, TicketChange, TicketComment, TicketState,
+};
 pub use work::{
     Membership, NewProject, NewTask, Patch, Project, ProjectChange, Task, TaskChange, TaskState,
 };

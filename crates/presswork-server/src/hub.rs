@@ -31,9 +31,38 @@ pub(crate) enum HubError {
 pub(crate) struct Hub {
     rooms: Mutex<HashMap<Uuid, Arc<Room>>>,
     chats: Mutex<HashMap<Uuid, HashMap<u64, Outbox>>>,
+    users: Mutex<HashMap<Uuid, HashMap<u64, Outbox>>>,
 }
 
 impl Hub {
+    pub(crate) async fn greet(&self, user: Uuid, connection: u64, outbox: Outbox) {
+        self.users
+            .lock()
+            .await
+            .entry(user)
+            .or_default()
+            .insert(connection, outbox);
+    }
+
+    pub(crate) async fn forget(&self, user: Uuid, connection: u64) {
+        let mut users = self.users.lock().await;
+        if let Some(connections) = users.get_mut(&user) {
+            connections.remove(&connection);
+            if connections.is_empty() {
+                users.remove(&user);
+            }
+        }
+    }
+
+    pub(crate) async fn tell_user(&self, user: Uuid, message: &ServerMessage) {
+        let users = self.users.lock().await;
+        if let Some(connections) = users.get(&user) {
+            for outbox in connections.values() {
+                let _ = outbox.send(Outgoing::Message(message.clone()));
+            }
+        }
+    }
+
     pub(crate) async fn join<F, Fut>(
         &self,
         organization: Uuid,

@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::Patch;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TicketState {
@@ -58,6 +60,14 @@ pub struct Ticket {
     #[schema(value_type = String, format = DateTime)]
     pub updated_at: Timestamp,
     pub comments: Vec<TicketComment>,
+    #[serde(default)]
+    pub assignee: Option<Member>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+pub struct Member {
+    pub id: Uuid,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -71,9 +81,13 @@ pub struct NewComment {
     pub text: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct TicketChange {
-    pub state: TicketState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<TicketState>,
+    #[serde(default, skip_serializing_if = "Patch::is_keep")]
+    #[schema(value_type = Option<Uuid>, nullable)]
+    pub assignee_id: Patch<Uuid>,
 }
 
 #[cfg(test)]
@@ -114,11 +128,52 @@ mod tests {
                 text: "Which number is correct?".to_owned(),
                 created_at: Timestamp::UNIX_EPOCH,
             }],
+            assignee: Some(Member {
+                id: Uuid::from_u128(5),
+                name: "Bob".to_owned(),
+            }),
         };
 
         let json = serde_json::to_string(&ticket).unwrap();
 
         assert_eq!(serde_json::from_str::<Ticket>(&json).unwrap(), ticket);
         assert!(json.contains(r#""start":[1,2,200]"#), "{json}");
+    }
+
+    #[test]
+    fn a_ticket_from_an_older_server_has_no_assignee() {
+        let json = serde_json::json!({
+            "id": Uuid::from_u128(1),
+            "document_id": Uuid::from_u128(2),
+            "anchor": { "start": [1], "end": [2], "quote": "four" },
+            "state": "open",
+            "created_by": null,
+            "created_at": "2026-11-29T09:00:00Z",
+            "updated_at": "2026-11-29T09:00:00Z",
+            "comments": [],
+        });
+
+        let ticket: Ticket = serde_json::from_value(json).unwrap();
+
+        assert_eq!(ticket.assignee, None);
+    }
+
+    #[test]
+    fn a_ticket_change_writes_only_the_fields_it_changes() {
+        let older: TicketChange = serde_json::from_str(r#"{ "state": "resolved" }"#).unwrap();
+        let cleared: TicketChange = serde_json::from_str(r#"{ "assignee_id": null }"#).unwrap();
+
+        assert_eq!(older.state, Some(TicketState::Resolved));
+        assert_eq!(older.assignee_id, Patch::Keep);
+        assert_eq!(cleared.state, None);
+        assert_eq!(cleared.assignee_id, Patch::Clear);
+        assert_eq!(
+            serde_json::to_value(TicketChange {
+                assignee_id: Patch::Set(Uuid::from_u128(7)),
+                ..TicketChange::default()
+            })
+            .unwrap(),
+            serde_json::json!({ "assignee_id": Uuid::from_u128(7) })
+        );
     }
 }

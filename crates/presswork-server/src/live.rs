@@ -64,6 +64,13 @@ async fn session(mut socket: WebSocket, state: AppState) {
         subscriptions: HashMap::new(),
         chats: HashSet::new(),
     };
+    let inbox_protocol = live::inbox_protocol(connection.protocol);
+    if inbox_protocol {
+        state
+            .hub
+            .greet(connection.user, id, connection.outbox.clone())
+            .await;
+    }
     loop {
         tokio::select! {
             incoming = socket.recv() => match incoming {
@@ -92,6 +99,9 @@ async fn session(mut socket: WebSocket, state: AppState) {
     }
     for organization in &connection.chats {
         state.hub.leave_chat(*organization, connection.id).await;
+    }
+    if inbox_protocol {
+        state.hub.forget(connection.user, connection.id).await;
     }
 }
 
@@ -547,6 +557,51 @@ mod tests {
         ClientMessage::Say {
             organization,
             text: text.to_owned(),
+        }
+    }
+
+    #[tokio::test]
+    async fn an_assignee_gets_a_notification_on_each_open_connection() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let press = press(&database.pool).await;
+        let mut laptop = Person::connect(&press, &press.ann).await;
+        let mut desktop = Person::connect(&press, &press.ann).await;
+        let api = presswork_client::Api::new(&press.server).unwrap();
+        let ticket = api
+            .create_ticket(
+                &press.bob,
+                press.document,
+                &presswork_api::NewTicket {
+                    anchor: presswork_api::Anchor {
+                        start: vec![1],
+                        end: vec![2],
+                        quote: "four".to_owned(),
+                    },
+                    text: "Which?".to_owned(),
+                },
+            )
+            .await
+            .unwrap();
+
+        api.change_ticket(
+            &press.bob,
+            ticket.id,
+            &presswork_api::TicketChange {
+                assignee_id: presswork_api::Patch::Set(laptop.user()),
+                ..presswork_api::TicketChange::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        for live in [&mut laptop, &mut desktop] {
+            let ServerMessage::Notified { notification } = next(live).await else {
+                panic!("the notification did not arrive");
+            };
+            assert_eq!(notification.ticket_id, ticket.id);
+            assert_eq!(notification.kind, presswork_api::NotificationKind::Assigned);
         }
     }
 

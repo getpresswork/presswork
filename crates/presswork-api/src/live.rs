@@ -5,11 +5,12 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{Ticket, Work};
+use crate::{Notification, Ticket, Work};
 
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 const OLDEST_PROTOCOL: u32 = 2;
 const PRESENCE_PROTOCOL: u32 = 3;
+const INBOX_PROTOCOL: u32 = 4;
 
 #[must_use]
 pub fn supported(protocol: u32) -> bool {
@@ -19,6 +20,11 @@ pub fn supported(protocol: u32) -> bool {
 #[must_use]
 pub fn presence_protocol(protocol: u32) -> bool {
     protocol >= PRESENCE_PROTOCOL
+}
+
+#[must_use]
+pub fn inbox_protocol(protocol: u32) -> bool {
+    protocol >= INBOX_PROTOCOL
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,6 +141,9 @@ pub enum ServerMessage {
     },
     TicketChanged {
         ticket: Box<Ticket>,
+    },
+    Notified {
+        notification: Box<Notification>,
     },
 }
 
@@ -273,6 +282,10 @@ impl fmt::Debug for ServerMessage {
                 .debug_struct("TicketChanged")
                 .field("ticket", &ticket.id)
                 .finish(),
+            Self::Notified { notification } => formatter
+                .debug_struct("Notified")
+                .field("notification", &notification.id)
+                .finish(),
         }
     }
 }
@@ -352,6 +365,23 @@ mod tests {
                     created_at: jiff::Timestamp::UNIX_EPOCH,
                     updated_at: jiff::Timestamp::UNIX_EPOCH,
                     comments: Vec::new(),
+                    assignee: None,
+                }),
+            },
+            ServerMessage::Notified {
+                notification: Box::new(crate::Notification {
+                    id: Uuid::from_u128(6),
+                    kind: crate::NotificationKind::Assigned,
+                    ticket_id: Uuid::from_u128(5),
+                    document_id: document(),
+                    project_id: Uuid::from_u128(7),
+                    path: "main.typ".to_owned(),
+                    quote: "four".to_owned(),
+                    actor_id: None,
+                    actor_name: String::new(),
+                    excerpt: String::new(),
+                    created_at: jiff::Timestamp::UNIX_EPOCH,
+                    read: false,
                 }),
             },
         ];
@@ -413,13 +443,16 @@ mod tests {
 
     #[test]
     fn the_server_accepts_the_protocols_from_2() {
-        assert_eq!(PROTOCOL, 3);
+        assert_eq!(PROTOCOL, 4);
         assert!(supported(2));
         assert!(supported(3));
+        assert!(supported(4));
         assert!(!supported(1));
-        assert!(!supported(4));
+        assert!(!supported(5));
         assert!(!presence_protocol(2));
         assert!(presence_protocol(3));
+        assert!(!inbox_protocol(3));
+        assert!(inbox_protocol(4));
     }
 
     fn client_messages() -> [ClientMessage; 5] {

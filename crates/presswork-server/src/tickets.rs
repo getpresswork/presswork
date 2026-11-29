@@ -1,15 +1,20 @@
 use std::collections::HashMap;
 
 use jiff_sqlx::Timestamp as SqlTimestamp;
-use presswork_api::{Anchor, NewTicket, Ticket, TicketComment, TicketState};
+use presswork_api::{
+    Anchor, Member, NewTicket, Patch, Ticket, TicketChange, TicketComment, TicketState,
+};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 const MAX_TEXT_CHARACTERS: usize = 10_000;
 const MAX_QUOTE_CHARACTERS: usize = 2000;
 const MAX_CURSOR_BYTES: usize = 256;
-const TICKET_COLUMNS: &str = "id, document_id, anchor_start, anchor_end, quote, state, created_by, \
-                              created_at, updated_at";
+const TICKET_SELECT: &str = "SELECT tickets.id, tickets.document_id, tickets.anchor_start, \
+                             tickets.anchor_end, tickets.quote, tickets.state, \
+                             tickets.created_by, tickets.created_at, tickets.updated_at, \
+                             tickets.assignee_id, assignee.name FROM tickets \
+                             LEFT JOIN users assignee ON assignee.id = tickets.assignee_id";
 
 #[derive(Debug, thiserror::Error)]
 pub enum TicketError {
@@ -19,6 +24,8 @@ pub enum TicketError {
         "an anchor must have two cursors of 1 to 256 bytes and a quote of 2000 characters or fewer"
     )]
     InvalidAnchor,
+    #[error("the assignee must be a member of the organization")]
+    AssigneeNotMember,
     #[error("the item does not exist")]
     NotFound,
     #[error("the database failed: {0}")]
@@ -35,6 +42,8 @@ type TicketRow = (
     Option<Uuid>,
     SqlTimestamp,
     SqlTimestamp,
+    Option<Uuid>,
+    Option<String>,
 );
 
 type CommentRow = (Uuid, Uuid, Option<Uuid>, String, String, SqlTimestamp);
@@ -61,7 +70,8 @@ pub(crate) fn check_anchor(anchor: &Anchor) -> Result<(), TicketError> {
 }
 
 fn ticket(row: TicketRow, comments: Vec<TicketComment>) -> Ticket {
-    let (id, document_id, start, end, quote, state, created_by, created, updated) = row;
+    let (id, document_id, start, end, quote, state, created_by, created, updated, assignee, name) =
+        row;
     Ticket {
         id,
         document_id,
@@ -71,6 +81,10 @@ fn ticket(row: TicketRow, comments: Vec<TicketComment>) -> Ticket {
         created_at: created.to_jiff(),
         updated_at: updated.to_jiff(),
         comments,
+        assignee: assignee.map(|id| Member {
+            id,
+            name: name.unwrap_or_default(),
+        }),
     }
 }
 
@@ -138,7 +152,7 @@ async fn insert_comment(
 
 pub async fn find(pool: &PgPool, ticket_id: Uuid) -> Result<Option<Ticket>, TicketError> {
     let row: Option<TicketRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {TICKET_COLUMNS} FROM tickets WHERE id = $1"
+        "{TICKET_SELECT} WHERE tickets.id = $1"
     )))
     .bind(ticket_id)
     .fetch_optional(pool)
@@ -161,7 +175,7 @@ pub async fn find(pool: &PgPool, ticket_id: Uuid) -> Result<Option<Ticket>, Tick
 
 pub async fn tickets(pool: &PgPool, document_id: Uuid) -> Result<Vec<Ticket>, TicketError> {
     let rows: Vec<TicketRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {TICKET_COLUMNS} FROM tickets WHERE document_id = $1 ORDER BY created_at, id"
+        "{TICKET_SELECT} WHERE tickets.document_id = $1 ORDER BY tickets.created_at, tickets.id"
     )))
     .bind(document_id)
     .fetch_all(pool)
@@ -221,20 +235,97 @@ pub async fn add_comment(
     find(pool, ticket_id).await?.ok_or(TicketError::NotFound)
 }
 
-pub async fn change_state(
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Changed {
+    pub ticket: Ticket,
+    pub previous_assignee: Option<Uuid>,
+}
+
+pub async fn change_ticket(
     pool: &PgPool,
     ticket_id: Uuid,
-    state: TicketState,
-) -> Result<Ticket, TicketError> {
-    let changed = sqlx::query("UPDATE tickets SET state = $2, updated_at = now() WHERE id = $1")
-        .bind(ticket_id)
-        .bind(state.as_str())
-        .execute(pool)
+    organization_id: Uuid,
+    change: &TicketChange,
+) -> Result<Changed, TicketError> {
+    if let Patch::Set(assignee) = change.assignee_id {
+        let member: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM memberships \
+             WHERE organization_id = $1 AND user_id = $2)",
+        )
+        .bind(organization_id)
+        .bind(assignee)
+        .fetch_one(pool)
         .await?;
-    if changed.rows_affected() == 0 {
-        return Err(TicketError::NotFound);
+        if !member {
+            return Err(TicketError::AssigneeNotMember);
+        }
     }
-    find(pool, ticket_id).await?.ok_or(TicketError::NotFound)
+    let (assign, assignee) = match change.assignee_id {
+        Patch::Keep => (false, None),
+        Patch::Clear => (true, None),
+        Patch::Set(id) => (true, Some(id)),
+    };
+    let previous: Option<(Option<Uuid>,)> = sqlx::query_as(
+        "WITH old AS (SELECT assignee_id FROM tickets WHERE id = $1 FOR UPDATE) \
+         UPDATE tickets SET state = COALESCE($2, tickets.state), \
+         assignee_id = CASE WHEN $3 THEN $4 ELSE tickets.assignee_id END, \
+         updated_at = now() FROM old WHERE tickets.id = $1 RETURNING old.assignee_id",
+    )
+    .bind(ticket_id)
+    .bind(change.state.map(TicketState::as_str))
+    .bind(assign)
+    .bind(assignee)
+    .fetch_optional(pool)
+    .await?;
+    let Some((previous_assignee,)) = previous else {
+        return Err(TicketError::NotFound);
+    };
+    let ticket = find(pool, ticket_id).await?.ok_or(TicketError::NotFound)?;
+    Ok(Changed {
+        ticket,
+        previous_assignee,
+    })
+}
+
+pub(crate) fn mentioned(text: &str, members: &[Member]) -> Vec<Uuid> {
+    let mut found = Vec::new();
+    for (at, _) in text.match_indices('@') {
+        let before = text[..at].chars().next_back();
+        if before.is_some_and(char::is_alphanumeric) {
+            continue;
+        }
+        let rest = &text[at + 1..];
+        let best = members
+            .iter()
+            .filter_map(|member| Some((mention_length(rest, &member.name)?, member.id)))
+            .max_by_key(|(length, _)| *length);
+        if let Some((_, id)) = best
+            && !found.contains(&id)
+        {
+            found.push(id);
+        }
+    }
+    found
+}
+
+fn mention_length(rest: &str, name: &str) -> Option<usize> {
+    if name.is_empty() {
+        return None;
+    }
+    let mut chars = rest.char_indices();
+    for wanted in name.chars() {
+        let (_, got) = chars.next()?;
+        if !got.to_lowercase().eq(wanted.to_lowercase()) {
+            return None;
+        }
+    }
+    let end = chars.next().map_or(
+        rest.len(),
+        |(index, next)| {
+            if next.is_alphanumeric() { 0 } else { index }
+        },
+    );
+    (end > 0).then_some(end)
 }
 
 #[cfg(test)]
@@ -275,6 +366,102 @@ mod tests {
             .await
             .unwrap();
         user
+    }
+
+    fn resolve() -> TicketChange {
+        TicketChange {
+            state: Some(TicketState::Resolved),
+            ..TicketChange::default()
+        }
+    }
+
+    fn assign(assignee: Patch<Uuid>) -> TicketChange {
+        TicketChange {
+            assignee_id: assignee,
+            ..TicketChange::default()
+        }
+    }
+
+    fn people() -> Vec<Member> {
+        [(1, "Bob"), (2, "Bob Lee"), (3, "Zoë"), (4, "")]
+            .into_iter()
+            .map(|(id, name)| Member {
+                id: Uuid::from_u128(id),
+                name: name.to_owned(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_mention_is_the_longest_member_name_after_an_at_sign() {
+        let ids = |text: &str| -> Vec<u128> {
+            mentioned(text, &people())
+                .into_iter()
+                .map(|id| id.as_u128())
+                .collect()
+        };
+
+        assert_eq!(ids("@Bob, which number?"), [1]);
+        assert_eq!(ids("@bob lee and @ZOË: please check."), [2, 3]);
+        assert_eq!(ids("@Bob again, @Bob."), [1]);
+        assert_eq!(
+            ids("@Bobby, ann@bob.example, and @ alone"),
+            Vec::<u128>::new()
+        );
+        assert_eq!(ids("(@Zoë)"), [3]);
+        assert_eq!(ids("@"), Vec::<u128>::new());
+    }
+
+    #[tokio::test]
+    async fn a_ticket_has_an_assignee_from_the_organization() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let press = create_organization(pool, "Field Press").await.unwrap();
+        let ann = member(pool, press.id, "ann@example.com", "Ann").await;
+        let bob = member(pool, press.id, "bob@example.com", "Bob").await;
+        let outsider = create_user(pool, "eve@example.com", "Eve", "correct horse battery")
+            .await
+            .unwrap();
+        let notes = create_project(pool, press.id, "Field Notes").await.unwrap();
+        let main = create_document(pool, notes.id, ann.id, "main.typ")
+            .await
+            .unwrap();
+        let created = create_ticket(pool, main.id, ann.id, &new_ticket("Which?"))
+            .await
+            .unwrap();
+
+        let given = change_ticket(pool, created.id, press.id, &assign(Patch::Set(bob.id)))
+            .await
+            .unwrap();
+        let resolved = change_ticket(pool, created.id, press.id, &resolve())
+            .await
+            .unwrap();
+        let cleared = change_ticket(pool, created.id, press.id, &assign(Patch::Clear))
+            .await
+            .unwrap();
+        let refused =
+            change_ticket(pool, created.id, press.id, &assign(Patch::Set(outsider.id))).await;
+
+        assert_eq!(created.assignee, None);
+        assert_eq!(given.previous_assignee, None);
+        assert_eq!(
+            given.ticket.assignee,
+            Some(Member {
+                id: bob.id,
+                name: "Bob".to_owned()
+            })
+        );
+        assert_eq!(resolved.previous_assignee, Some(bob.id));
+        assert_eq!(
+            resolved.ticket.assignee.map(|person| person.id),
+            Some(bob.id)
+        );
+        assert_eq!(resolved.ticket.state, TicketState::Resolved);
+        assert_eq!(cleared.ticket.assignee, None);
+        assert_eq!(cleared.ticket.state, TicketState::Resolved);
+        assert!(matches!(refused, Err(TicketError::AssigneeNotMember)));
     }
 
     #[test]
@@ -331,9 +518,10 @@ mod tests {
         let answered = add_comment(pool, created.id, bob.id, "Twelve.")
             .await
             .unwrap();
-        let resolved = change_state(pool, created.id, TicketState::Resolved)
+        let resolved = change_ticket(pool, created.id, press.id, &resolve())
             .await
-            .unwrap();
+            .unwrap()
+            .ticket;
 
         assert_eq!(created.state, TicketState::Open);
         assert_eq!(created.anchor, anchor("fourtwelve"));
@@ -366,7 +554,7 @@ mod tests {
             Err(TicketError::NotFound)
         ));
         assert!(matches!(
-            change_state(pool, missing, TicketState::Resolved).await,
+            change_ticket(pool, missing, Uuid::now_v7(), &resolve()).await,
             Err(TicketError::NotFound)
         ));
         assert_eq!(ticket_place(pool, missing).await.unwrap(), None);

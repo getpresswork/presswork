@@ -1,5 +1,7 @@
 use jiff_sqlx::{Date as SqlDate, Timestamp as SqlTimestamp, ToSqlx};
-use presswork_api::{Membership, NewTask, Patch, Project, Role, Task, TaskChange, TaskState};
+use presswork_api::{
+    Member, Membership, NewTask, Patch, Project, Role, Task, TaskChange, TaskState,
+};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -127,6 +129,21 @@ pub async fn memberships(pool: &PgPool, user_id: Uuid) -> Result<Vec<Membership>
                 role: Role::parse(&role)?,
             })
         })
+        .collect())
+}
+
+pub async fn members(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Member>, WorkError> {
+    let rows: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT users.id, users.name FROM memberships \
+         JOIN users ON users.id = memberships.user_id \
+         WHERE memberships.organization_id = $1 ORDER BY users.name, users.id",
+    )
+    .bind(organization_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, name)| Member { id, name })
         .collect())
 }
 
@@ -500,6 +517,28 @@ mod tests {
         assert_eq!(changed.assignee_id, Some(ann.id));
         assert_eq!(changed.due_date, None);
         assert!(changed.updated_at >= task.updated_at);
+    }
+
+    #[tokio::test]
+    async fn the_members_of_an_organization_come_in_name_order() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let press = create_organization(pool, "Field Press").await.unwrap();
+        let other = create_organization(pool, "Other Press").await.unwrap();
+        let ann = member(pool, press.id, "ann@example.com", Role::Member).await;
+        member(pool, other.id, "bob@example.com", Role::Member).await;
+
+        let found = members(pool, press.id).await.unwrap();
+
+        assert_eq!(
+            found,
+            [Member {
+                id: ann.id,
+                name: ann.name.clone()
+            }]
+        );
     }
 
     #[tokio::test]

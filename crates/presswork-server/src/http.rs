@@ -191,9 +191,9 @@ impl From<RevisionError> for HttpError {
 impl From<TicketError> for HttpError {
     fn from(error: TicketError) -> Self {
         match error {
-            TicketError::InvalidText | TicketError::InvalidAnchor => {
-                Self::Invalid(sentence(&error.to_string()))
-            }
+            TicketError::InvalidText
+            | TicketError::InvalidAnchor
+            | TicketError::AssigneeNotMember => Self::Invalid(sentence(&error.to_string())),
             TicketError::NotFound => Self::NotFound,
             TicketError::Database(_) => Self::Internal(error.to_string()),
         }

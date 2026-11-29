@@ -1,0 +1,446 @@
+use std::collections::HashMap;
+
+use jiff_sqlx::Timestamp as SqlTimestamp;
+use presswork_api::{Notification, NotificationKind, Ticket};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::tickets::Changed;
+
+pub const INBOX: i64 = 200;
+const MAX_EXCERPT_CHARACTERS: usize = 200;
+
+const NOTIFICATION_SELECT: &str = "SELECT notifications.id, notifications.kind, \
+     notifications.ticket_id, tickets.document_id, documents.project_id, documents.path, \
+     tickets.quote, notifications.actor_id, COALESCE(actor.name, ''), \
+     COALESCE(ticket_comments.text, ''), notifications.created_at, \
+     notifications.read_at IS NOT NULL \
+     FROM notifications \
+     JOIN tickets ON tickets.id = notifications.ticket_id \
+     JOIN documents ON documents.id = tickets.document_id \
+     JOIN projects ON projects.id = documents.project_id \
+     JOIN memberships ON memberships.organization_id = projects.organization_id \
+     AND memberships.user_id = notifications.user_id \
+     LEFT JOIN users actor ON actor.id = notifications.actor_id \
+     LEFT JOIN ticket_comments ON ticket_comments.id = notifications.comment_id";
+
+type NotificationRow = (
+    Uuid,
+    String,
+    Uuid,
+    Uuid,
+    Uuid,
+    String,
+    String,
+    Option<Uuid>,
+    String,
+    String,
+    SqlTimestamp,
+    bool,
+);
+
+fn notification(row: NotificationRow) -> Option<Notification> {
+    let (
+        id,
+        kind,
+        ticket_id,
+        document_id,
+        project_id,
+        path,
+        quote,
+        actor_id,
+        actor,
+        text,
+        at,
+        read,
+    ) = row;
+    Some(Notification {
+        id,
+        kind: NotificationKind::parse(&kind)?,
+        ticket_id,
+        document_id,
+        project_id,
+        path,
+        quote,
+        actor_id,
+        actor_name: actor,
+        excerpt: excerpt(&text),
+        created_at: at.to_jiff(),
+        read,
+    })
+}
+
+fn excerpt(text: &str) -> String {
+    let mut characters = text.chars();
+    let mut short: String = characters.by_ref().take(MAX_EXCERPT_CHARACTERS).collect();
+    if characters.next().is_some() {
+        short.push('…');
+    }
+    short
+}
+
+pub(crate) fn for_comment(
+    ticket: &Ticket,
+    actor: Uuid,
+    mentioned: &[Uuid],
+) -> Vec<(Uuid, NotificationKind)> {
+    let mut found: Vec<(Uuid, NotificationKind)> = mentioned
+        .iter()
+        .filter(|person| **person != actor)
+        .map(|person| (*person, NotificationKind::Mentioned))
+        .collect();
+    let participants = ticket
+        .created_by
+        .into_iter()
+        .chain(ticket.assignee.as_ref().map(|person| person.id))
+        .chain(
+            ticket
+                .comments
+                .iter()
+                .filter_map(|comment| comment.author_id),
+        );
+    for person in participants {
+        if person != actor && !found.iter().any(|(known, _)| *known == person) {
+            found.push((person, NotificationKind::Replied));
+        }
+    }
+    found
+}
+
+pub(crate) fn for_change(changed: &Changed, actor: Uuid) -> Option<Uuid> {
+    let assignee = changed.ticket.assignee.as_ref()?.id;
+    (assignee != actor && changed.previous_assignee != Some(assignee)).then_some(assignee)
+}
+
+pub async fn notify(
+    pool: &PgPool,
+    ticket_id: Uuid,
+    comment_id: Option<Uuid>,
+    actor: Uuid,
+    recipients: &[(Uuid, NotificationKind)],
+) -> Result<Vec<(Uuid, Notification)>, sqlx::Error> {
+    if recipients.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut ids = Vec::with_capacity(recipients.len());
+    let mut users = HashMap::with_capacity(recipients.len());
+    let mut transaction = pool.begin().await?;
+    for (user, kind) in recipients {
+        let id = Uuid::now_v7();
+        users.insert(id, *user);
+        sqlx::query(
+            "INSERT INTO notifications (id, user_id, kind, ticket_id, comment_id, actor_id) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(id)
+        .bind(user)
+        .bind(kind.as_str())
+        .bind(ticket_id)
+        .bind(comment_id)
+        .bind(actor)
+        .execute(&mut *transaction)
+        .await?;
+        ids.push(id);
+    }
+    transaction.commit().await?;
+    let rows: Vec<NotificationRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{NOTIFICATION_SELECT} WHERE notifications.id = ANY($1) ORDER BY notifications.id"
+    )))
+    .bind(&ids)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(notification)
+        .filter_map(|found| Some((*users.get(&found.id)?, found)))
+        .collect())
+}
+
+pub async fn inbox(pool: &PgPool, user: Uuid) -> Result<Vec<Notification>, sqlx::Error> {
+    let rows: Vec<NotificationRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{NOTIFICATION_SELECT} WHERE notifications.user_id = $1 \
+         ORDER BY notifications.created_at DESC, notifications.id DESC LIMIT $2"
+    )))
+    .bind(user)
+    .bind(INBOX)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().filter_map(notification).collect())
+}
+
+pub async fn mark_read(pool: &PgPool, user: Uuid, ids: &[Uuid]) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE notifications SET read_at = now() \
+         WHERE user_id = $1 AND id = ANY($2) AND read_at IS NULL",
+    )
+    .bind(user)
+    .bind(ids)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::Timestamp;
+    use presswork_api::{
+        Anchor, Member, NewTicket, Patch, Role, TicketChange, TicketComment, TicketState,
+    };
+
+    use super::*;
+    use crate::accounts::{User, create_user};
+    use crate::documents::create_document;
+    use crate::links::create_organization;
+    use crate::testing::test_database;
+    use crate::tickets::{add_comment, change_ticket, create_ticket};
+    use crate::work::create_project;
+
+    const ANN: Uuid = Uuid::from_u128(1);
+    const BOB: Uuid = Uuid::from_u128(2);
+    const CLEO: Uuid = Uuid::from_u128(3);
+    const DEV: Uuid = Uuid::from_u128(4);
+
+    fn comment(author: Uuid) -> TicketComment {
+        TicketComment {
+            id: Uuid::now_v7(),
+            author_id: Some(author),
+            author_name: String::new(),
+            text: "Text".to_owned(),
+            created_at: Timestamp::UNIX_EPOCH,
+        }
+    }
+
+    fn ticket(authors: &[Uuid], assignee: Option<Uuid>) -> Ticket {
+        Ticket {
+            id: Uuid::from_u128(9),
+            document_id: Uuid::from_u128(10),
+            anchor: Anchor {
+                start: vec![1],
+                end: vec![2],
+                quote: "four".to_owned(),
+            },
+            state: TicketState::Open,
+            created_by: authors.first().copied(),
+            created_at: Timestamp::UNIX_EPOCH,
+            updated_at: Timestamp::UNIX_EPOCH,
+            comments: authors.iter().copied().map(comment).collect(),
+            assignee: assignee.map(|id| Member {
+                id,
+                name: String::new(),
+            }),
+        }
+    }
+
+    #[test]
+    fn a_new_ticket_tells_only_the_members_that_it_mentions() {
+        assert_eq!(
+            for_comment(&ticket(&[ANN], None), ANN, &[BOB, ANN]),
+            [(BOB, NotificationKind::Mentioned)]
+        );
+    }
+
+    #[test]
+    fn a_reply_tells_the_author_the_assignee_and_the_other_commenters_one_time() {
+        let replied = ticket(&[ANN, BOB, ANN, CLEO], Some(DEV));
+
+        assert_eq!(
+            for_comment(&replied, CLEO, &[BOB]),
+            [
+                (BOB, NotificationKind::Mentioned),
+                (ANN, NotificationKind::Replied),
+                (DEV, NotificationKind::Replied),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_new_assignee_is_told_unless_it_assigns_itself_or_did_not_change() {
+        let changed = |assignee: Option<Uuid>, previous: Option<Uuid>| Changed {
+            ticket: ticket(&[ANN], assignee),
+            previous_assignee: previous,
+        };
+
+        assert_eq!(for_change(&changed(Some(BOB), None), ANN), Some(BOB));
+        assert_eq!(for_change(&changed(Some(BOB), Some(ANN)), ANN), Some(BOB));
+        assert_eq!(for_change(&changed(Some(ANN), None), ANN), None);
+        assert_eq!(for_change(&changed(Some(BOB), Some(BOB)), ANN), None);
+        assert_eq!(for_change(&changed(None, Some(BOB)), ANN), None);
+    }
+
+    #[test]
+    fn a_long_comment_gives_a_short_excerpt() {
+        assert_eq!(excerpt("Which one?"), "Which one?");
+        let long = excerpt(&"ß".repeat(300));
+        assert_eq!(long.chars().count(), 201);
+        assert!(long.ends_with('…'));
+    }
+
+    async fn member(pool: &PgPool, organization: Uuid, email: &str, name: &str) -> User {
+        let user = create_user(pool, email, name, "correct horse battery")
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, $3)")
+            .bind(organization)
+            .bind(user.id)
+            .bind(Role::Member.as_str())
+            .execute(pool)
+            .await
+            .unwrap();
+        user
+    }
+
+    #[tokio::test]
+    async fn the_inbox_keeps_the_notifications_of_a_member_until_they_are_read() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let press = create_organization(pool, "Field Press").await.unwrap();
+        let ann = member(pool, press.id, "ann@example.com", "Ann").await;
+        let bob = member(pool, press.id, "bob@example.com", "Bob").await;
+        let notes = create_project(pool, press.id, "Field Notes").await.unwrap();
+        let main = create_document(pool, notes.id, ann.id, "chapters/one.typ")
+            .await
+            .unwrap();
+        let created = create_ticket(
+            pool,
+            main.id,
+            ann.id,
+            &NewTicket {
+                anchor: Anchor {
+                    start: vec![1],
+                    end: vec![2],
+                    quote: "fourtwelve".to_owned(),
+                },
+                text: "@Bob which number?".to_owned(),
+            },
+        )
+        .await
+        .unwrap();
+        let assigned = change_ticket(
+            pool,
+            created.id,
+            press.id,
+            &TicketChange {
+                assignee_id: Patch::Set(bob.id),
+                ..TicketChange::default()
+            },
+        )
+        .await
+        .unwrap();
+        let first = created.comments[0].id;
+
+        let mentioned = notify(
+            pool,
+            created.id,
+            Some(first),
+            ann.id,
+            &[(bob.id, NotificationKind::Mentioned)],
+        )
+        .await
+        .unwrap();
+        let given = notify(
+            pool,
+            created.id,
+            None,
+            ann.id,
+            &[(bob.id, NotificationKind::Assigned)],
+        )
+        .await
+        .unwrap();
+        let answered = add_comment(pool, created.id, bob.id, "Twelve.")
+            .await
+            .unwrap();
+        notify(
+            pool,
+            created.id,
+            answered.comments.last().map(|comment| comment.id),
+            bob.id,
+            &[(ann.id, NotificationKind::Replied)],
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(assigned.ticket.assignee.unwrap().id, bob.id);
+        assert_eq!(mentioned.len(), 1);
+        let (user, sent) = &mentioned[0];
+        assert_eq!(*user, bob.id);
+        assert_eq!(sent.kind, NotificationKind::Mentioned);
+        assert_eq!(sent.path, "chapters/one.typ");
+        assert_eq!(sent.project_id, notes.id);
+        assert_eq!(sent.document_id, main.id);
+        assert_eq!(sent.quote, "fourtwelve");
+        assert_eq!(sent.actor_name, "Ann");
+        assert_eq!(sent.excerpt, "@Bob which number?");
+        assert!(!sent.read);
+        let inbox_of_bob = inbox(pool, bob.id).await.unwrap();
+        let kinds: Vec<NotificationKind> = inbox_of_bob
+            .iter()
+            .map(|notification| notification.kind)
+            .collect();
+        assert_eq!(
+            kinds,
+            [NotificationKind::Assigned, NotificationKind::Mentioned]
+        );
+        assert_eq!(given[0].1.excerpt, "");
+        assert_eq!(inbox(pool, ann.id).await.unwrap()[0].excerpt, "Twelve.");
+
+        mark_read(pool, bob.id, &[sent.id]).await.unwrap();
+        mark_read(pool, ann.id, &[given[0].1.id]).await.unwrap();
+
+        let read: Vec<bool> = inbox(pool, bob.id)
+            .await
+            .unwrap()
+            .iter()
+            .map(|notification| notification.read)
+            .collect();
+        assert_eq!(read, [false, true]);
+    }
+
+    #[tokio::test]
+    async fn a_person_that_leaves_the_organization_does_not_see_its_notifications() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let press = create_organization(pool, "Field Press").await.unwrap();
+        let ann = member(pool, press.id, "ann@example.com", "Ann").await;
+        let bob = member(pool, press.id, "bob@example.com", "Bob").await;
+        let notes = create_project(pool, press.id, "Field Notes").await.unwrap();
+        let main = create_document(pool, notes.id, ann.id, "main.typ")
+            .await
+            .unwrap();
+        let created = create_ticket(
+            pool,
+            main.id,
+            ann.id,
+            &NewTicket {
+                anchor: Anchor {
+                    start: vec![1],
+                    end: vec![2],
+                    quote: "four".to_owned(),
+                },
+                text: "Which?".to_owned(),
+            },
+        )
+        .await
+        .unwrap();
+        notify(
+            pool,
+            created.id,
+            None,
+            ann.id,
+            &[(bob.id, NotificationKind::Assigned)],
+        )
+        .await
+        .unwrap();
+
+        sqlx::query("DELETE FROM memberships WHERE user_id = $1")
+            .bind(bob.id)
+            .execute(pool)
+            .await
+            .unwrap();
+
+        assert_eq!(inbox(pool, bob.id).await.unwrap(), []);
+    }
+}

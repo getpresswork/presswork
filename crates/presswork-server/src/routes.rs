@@ -15,6 +15,7 @@ use presswork_api::{
     RevisionText, Role, SearchHit, Session, SignIn, SignedIn, Status, Task, TaskChange, TaskState,
     Ticket, TicketChange, TicketComment, TicketState, Work,
 };
+use presswork_api::{Member, Notification, NotificationKind, ReadNotifications};
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
@@ -29,11 +30,14 @@ use crate::hub::Hub;
 use crate::jobs::Jobs;
 use crate::library::{self, Library};
 use crate::limits::SignInLimits;
+use crate::tickets::TicketError;
 use crate::{
-    access_tokens, accounts, database, documents, links, revisions, sessions, tickets, work,
+    access_tokens, accounts, database, documents, links, notifications, revisions, sessions,
+    tickets, work,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+const MAX_READ: usize = 200;
 
 #[derive(OpenApi)]
 #[openapi(
@@ -70,6 +74,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
         create_ticket,
         add_ticket_comment,
         change_ticket,
+        list_members,
+        list_notifications,
+        read_notifications,
         list_documents,
         create_document,
         list_works,
@@ -116,6 +123,10 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
         NewTicket,
         NewComment,
         TicketChange,
+        Member,
+        Notification,
+        NotificationKind,
+        ReadNotifications,
         Document,
         NewDocument,
         Work,
@@ -223,6 +234,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/documents/{id}/edits/{sequence}", get(edit_text))
         .route("/api/v1/tickets/{id}", patch(change_ticket))
         .route("/api/v1/tickets/{id}/comments", post(add_ticket_comment))
+        .route("/api/v1/organizations/{id}/members", get(list_members))
+        .route("/api/v1/notifications", get(list_notifications))
+        .route("/api/v1/notifications/read", post(read_notifications))
         .route(
             "/api/v1/projects/{id}/documents",
             get(list_documents).post(create_document),
@@ -888,9 +902,44 @@ async fn create_ticket(
 ) -> Result<(StatusCode, Json<Ticket>), HttpError> {
     let organization = document_organization(&state, id).await?;
     authorize(&state, organization, signed.user_id, Action::WriteTickets).await?;
+    let members = work::members(&state.database, organization).await?;
     let ticket = tickets::create_ticket(&state.database, id, signed.user_id, &request).await?;
     announce(&state, &ticket).await;
+    tell_commented(&state, &ticket, signed.user_id, &request.text, &members).await;
     Ok((StatusCode::CREATED, Json(ticket)))
+}
+
+async fn tell_commented(
+    state: &AppState,
+    ticket: &Ticket,
+    actor: Uuid,
+    text: &str,
+    members: &[Member],
+) {
+    let mentioned = tickets::mentioned(text, members);
+    let recipients = notifications::for_comment(ticket, actor, &mentioned);
+    let comment = ticket.comments.last().map(|comment| comment.id);
+    tell(state, ticket.id, comment, actor, &recipients).await;
+}
+
+async fn tell(
+    state: &AppState,
+    ticket: Uuid,
+    comment: Option<Uuid>,
+    actor: Uuid,
+    recipients: &[(Uuid, NotificationKind)],
+) {
+    match notifications::notify(&state.database, ticket, comment, actor, recipients).await {
+        Ok(sent) => {
+            for (user, notification) in sent {
+                let message = ServerMessage::Notified {
+                    notification: Box::new(notification),
+                };
+                state.hub.tell_user(user, &message).await;
+            }
+        }
+        Err(error) => tracing::error!(%error, "The server cannot store a notification"),
+    }
 }
 
 #[utoipa::path(
@@ -914,8 +963,10 @@ async fn add_ticket_comment(
 ) -> Result<(StatusCode, Json<Ticket>), HttpError> {
     let organization = ticket_organization(&state, id).await?;
     authorize(&state, organization, signed.user_id, Action::WriteTickets).await?;
+    let members = work::members(&state.database, organization).await?;
     let ticket = tickets::add_comment(&state.database, id, signed.user_id, &request.text).await?;
     announce(&state, &ticket).await;
+    tell_commented(&state, &ticket, signed.user_id, &request.text, &members).await;
     Ok((StatusCode::CREATED, Json(ticket)))
 }
 
@@ -940,9 +991,79 @@ async fn change_ticket(
 ) -> Result<Json<Ticket>, HttpError> {
     let organization = ticket_organization(&state, id).await?;
     authorize(&state, organization, signed.user_id, Action::WriteTickets).await?;
-    let ticket = tickets::change_state(&state.database, id, request.state).await?;
-    announce(&state, &ticket).await;
-    Ok(Json(ticket))
+    let changed = tickets::change_ticket(&state.database, id, organization, &request).await?;
+    announce(&state, &changed.ticket).await;
+    if let Some(assignee) = notifications::for_change(&changed, signed.user_id) {
+        let recipients = [(assignee, NotificationKind::Assigned)];
+        tell(&state, id, None, signed.user_id, &recipients).await;
+    }
+    Ok(Json(changed.ticket))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{id}/members",
+    tag = "organizations",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the organization.")),
+    responses(
+        (status = 200, description = "The members of the organization, in name order.", body = [Member]),
+        (status = 404, description = "The organization does not exist for this user.", body = ApiError)
+    )
+)]
+async fn list_members(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<Member>>, HttpError> {
+    authorize(&state, id, signed.user_id, Action::ReadProjects).await?;
+    Ok(Json(work::members(&state.database, id).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/notifications",
+    tag = "notifications",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "The newest 200 notifications of the user, the newest first.", body = [Notification])
+    )
+)]
+async fn list_notifications(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+) -> Result<Json<Vec<Notification>>, HttpError> {
+    let found = notifications::inbox(&state.database, signed.user_id)
+        .await
+        .map_err(TicketError::from)?;
+    Ok(Json(found))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/notifications/read",
+    tag = "notifications",
+    security(("bearer" = [])),
+    request_body = ReadNotifications,
+    responses(
+        (status = 204, description = "The notifications are read."),
+        (status = 400, description = "The request has more than 200 notifications.", body = ApiError)
+    )
+)]
+async fn read_notifications(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Json(request): Json<ReadNotifications>,
+) -> Result<StatusCode, HttpError> {
+    if request.ids.len() > MAX_READ {
+        return Err(HttpError::Invalid(
+            "A request can mark 200 notifications or fewer.".to_owned(),
+        ));
+    }
+    notifications::mark_read(&state.database, signed.user_id, &request.ids)
+        .await
+        .map_err(TicketError::from)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(
@@ -2115,6 +2236,121 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn assignments_mentions_and_replies_go_to_the_inbox() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        for (email, name) in [("ann@example.com", "Ann"), ("bob@example.com", "Bob")] {
+            sqlx::query("UPDATE users SET name = $2 WHERE email = $1")
+                .bind(email)
+                .bind(name)
+                .execute(pool)
+                .await
+                .unwrap();
+        }
+        let project = project(pool, &team).await;
+        let (_, main) = document(pool, &project, &team.member, "main.typ").await;
+        let main = main["id"].as_str().unwrap().to_owned();
+        let members = format!("/api/v1/organizations/{}/members", team.organization);
+
+        let (status, people) = send(app(pool), "GET", &members, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::OK);
+        let names: Vec<&str> = people
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|person| person["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["Ann", "Bob"]);
+        let ann = people[0]["id"].as_str().unwrap().to_owned();
+        let (status, _) = send(app(pool), "GET", &members, Some(&team.outsider), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let new = json!({
+            "anchor": { "start": [1], "end": [2], "quote": "fourtwelve" },
+            "text": "@Ann which number is correct?"
+        });
+        let (_, ticket) = send(
+            app(pool),
+            "POST",
+            &format!("/api/v1/documents/{main}/tickets"),
+            Some(&team.member),
+            Some(new),
+        )
+        .await;
+        let id = ticket["id"].as_str().unwrap().to_owned();
+        let (status, assigned) = send(
+            app(pool),
+            "PATCH",
+            &format!("/api/v1/tickets/{id}"),
+            Some(&team.member),
+            Some(json!({ "assignee_id": ann })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(assigned["assignee"]["name"], "Ann");
+        assert_eq!(assigned["state"], "open");
+        send(
+            app(pool),
+            "POST",
+            &format!("/api/v1/tickets/{id}/comments"),
+            Some(&team.administrator),
+            Some(json!({ "text": "Twelve." })),
+        )
+        .await;
+
+        let inbox = inbox_of(pool, &team.administrator).await;
+        let kinds: Vec<&str> = inbox
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|notification| notification["kind"].as_str().unwrap())
+            .collect();
+        assert_eq!(kinds, ["assigned", "mentioned"]);
+        assert_eq!(inbox[1]["actor_name"], "Bob");
+        assert_eq!(inbox[1]["path"], "main.typ");
+        let replies = inbox_of(pool, &team.member).await;
+        assert_eq!(replies[0]["kind"], "replied");
+        assert_eq!(replies[0]["excerpt"], "Twelve.");
+        assert_eq!(replies.as_array().unwrap().len(), 1);
+
+        let read = json!({ "ids": [inbox[0]["id"]] });
+        assert_eq!(
+            mark_read(pool, &team.administrator, read).await,
+            StatusCode::NO_CONTENT
+        );
+        let inbox = inbox_of(pool, &team.administrator).await;
+        assert_eq!(inbox[0]["read"], true);
+        assert_eq!(inbox[1]["read"], false);
+        let too_many: Vec<Uuid> = (0..201).map(|_| Uuid::now_v7()).collect();
+        assert_eq!(
+            mark_read(pool, &team.administrator, json!({ "ids": too_many })).await,
+            StatusCode::BAD_REQUEST
+        );
+    }
+
+    async fn inbox_of(pool: &PgPool, token: &str) -> Value {
+        let (status, inbox) =
+            send(app(pool), "GET", "/api/v1/notifications", Some(token), None).await;
+        assert_eq!(status, StatusCode::OK);
+        inbox
+    }
+
+    async fn mark_read(pool: &PgPool, token: &str, request: Value) -> StatusCode {
+        send(
+            app(pool),
+            "POST",
+            "/api/v1/notifications/read",
+            Some(token),
+            Some(request),
+        )
+        .await
+        .0
+    }
+
+    #[tokio::test]
     async fn members_save_revisions_and_read_the_text_at_a_revision() {
         let Some(database) = test_database().await else {
             return;
@@ -2216,6 +2452,9 @@ mod tests {
             ("/api/v1/documents/{id}/tickets", "post"),
             ("/api/v1/tickets/{id}", "patch"),
             ("/api/v1/tickets/{id}/comments", "post"),
+            ("/api/v1/organizations/{id}/members", "get"),
+            ("/api/v1/notifications", "get"),
+            ("/api/v1/notifications/read", "post"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{method} {path}");
         }
