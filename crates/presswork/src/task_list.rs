@@ -268,6 +268,7 @@ mod tests {
             created_by: None,
             created_at: Timestamp::UNIX_EPOCH,
             updated_at: Timestamp::UNIX_EPOCH,
+            number: 3,
         }
     }
 

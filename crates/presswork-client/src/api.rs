@@ -5,7 +5,7 @@ use presswork_api::{
     NewEdition, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project, Revision,
     RevisionText, SearchHit, SignIn, SignedIn, Task, TaskChange, Ticket, TicketChange, Work,
 };
-use presswork_api::{Member, Notification, ReadNotifications};
+use presswork_api::{Member, Notification, ReadNotifications, Reference};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
 use serde::de::DeserializeOwned;
@@ -234,6 +234,16 @@ impl Api {
         organization: Uuid,
     ) -> Result<Vec<Member>, ClientError> {
         let path = format!("/api/v1/organizations/{organization}/members");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn reference(
+        &self,
+        token: &str,
+        organization: Uuid,
+        number: i64,
+    ) -> Result<Reference, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/numbers/{number}");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
 
@@ -521,6 +531,7 @@ mod tests {
             created_by: None,
             created_at: Timestamp::UNIX_EPOCH,
             updated_at: Timestamp::UNIX_EPOCH,
+            number: 1,
         }
     }
 
@@ -632,6 +643,7 @@ mod tests {
                 })
                 .collect(),
             assignee: None,
+            number: 1,
         }
     }
 
@@ -733,6 +745,30 @@ mod tests {
                 }),
             )
             .route(
+                "/api/v1/organizations/{id}/numbers/{number}",
+                get(
+                    |headers: HeaderMap, Path((id, number)): Path<(Uuid, i64)>| async move {
+                        if !signed_in(&headers) || id != PRESS || number != 12 {
+                            return Err(refused());
+                        }
+                        Ok(Json(Reference {
+                            number,
+                            target: presswork_api::ReferenceTarget::Ticket {
+                                ticket: Box::new(ticket(
+                                    Uuid::from_u128(8),
+                                    MAIN,
+                                    &["Which?"],
+                                    TicketState::Open,
+                                )),
+                                project_id: NOTES,
+                                path: "main.typ".to_owned(),
+                            },
+                            backlinks: Vec::new(),
+                        }))
+                    },
+                ),
+            )
+            .route(
                 "/api/v1/notifications",
                 get(move |headers: HeaderMap| async move {
                     if !signed_in(&headers) {
@@ -772,6 +808,9 @@ mod tests {
         assert_eq!(after, [notification(id, true)]);
         assert!(api.read_notifications("pws_bob", &[id]).await.is_err());
         assert!(api.members("pws_ann", NOTES).await.is_err());
+        let found = api.reference("pws_ann", PRESS, 12).await.unwrap();
+        assert_eq!(found.number, 12);
+        assert!(api.reference("pws_ann", PRESS, 13).await.is_err());
     }
 
     #[tokio::test]

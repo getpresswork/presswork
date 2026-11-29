@@ -677,6 +677,7 @@ mod tests {
                 })
                 .collect(),
             assignee: None,
+            number: i64::try_from(id.as_u128()).unwrap_or(0),
         }
     }
 

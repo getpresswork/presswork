@@ -8089,6 +8089,7 @@ mod tests {
                 created_at: jiff::Timestamp::UNIX_EPOCH,
             }],
             assignee: None,
+            number: 40,
         }
     }
 
@@ -8794,6 +8795,7 @@ mod tests {
             created_by: None,
             created_at: jiff::Timestamp::UNIX_EPOCH,
             updated_at: jiff::Timestamp::UNIX_EPOCH,
+            number: 7,
         };
         send(
             &mut app,

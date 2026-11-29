@@ -521,6 +521,7 @@ fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
             id: Uuid::from_u128(71),
             name: "Bob".to_owned(),
         }),
+        number: 12,
     };
     let members = ["Bob", "Cleo", "Dev"]
         .into_iter()
@@ -1223,6 +1224,7 @@ fn render_tasks(app: &mut App) {
         created_by: None,
         created_at: Timestamp::UNIX_EPOCH,
         updated_at: Timestamp::UNIX_EPOCH,
+        number: i64::try_from(id).unwrap_or(0),
     };
     let tasks = vec![
         task(1, "Order the paper", TaskState::Done, Some((2026, 11, 18))),
