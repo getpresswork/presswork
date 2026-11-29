@@ -287,7 +287,10 @@ impl<'a, Message> EditorView<'a, Message> {
                     cursor.color,
                 );
                 renderer.fill_text(
-                    small_label(cursor.name.clone()),
+                    Text {
+                        bounds: Size::new(paragraph.min_width() + 1.0, paragraph.min_height()),
+                        ..small_label(cursor.name.clone())
+                    },
                     Point::new(label.x + LABEL_PADDING, label.y + LABEL_PADDING),
                     self.colors.page,
                     bounds,
