@@ -1,9 +1,10 @@
 use std::time::Duration;
 
 use presswork_api::{
-    ApiError, Document, Edition, Membership, NewComment, NewDocument, NewEdition, NewRevision,
-    NewTask, NewTicket, NewWork, PageMap, PageRange, Project, Revision, RevisionText, SearchHit,
-    SignIn, SignedIn, Task, TaskChange, Ticket, TicketChange, TicketState, Work,
+    ApiError, Document, EditStep, EditText, Edition, Membership, NewComment, NewDocument,
+    NewEdition, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project, Revision,
+    RevisionText, SearchHit, SignIn, SignedIn, Task, TaskChange, Ticket, TicketChange, TicketState,
+    Work,
 };
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
@@ -159,6 +160,21 @@ impl Api {
         document: Uuid,
     ) -> Result<RevisionText, ClientError> {
         let path = format!("/api/v1/revisions/{revision}/documents/{document}");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn edits(&self, token: &str, document: Uuid) -> Result<Vec<EditStep>, ClientError> {
+        let path = format!("/api/v1/documents/{document}/edits");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn edit_text(
+        &self,
+        token: &str,
+        document: Uuid,
+        sequence: i64,
+    ) -> Result<EditText, ClientError> {
+        let path = format!("/api/v1/documents/{document}/edits/{sequence}");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
 
@@ -319,10 +335,11 @@ mod tests {
     use axum::{Json, Router};
     use jiff::Timestamp;
     use presswork_api::{
-        Anchor, ApiError, Document, Edition, FileState, LabelStyle, LibraryFile, Membership,
-        NewComment, NewDocument, NewEdition, NewRevision, NewTask, NewTicket, NewWork, PageMap,
-        PageRange, Project, Revision, RevisionText, Role, SearchHit, Session, SignIn, SignedIn,
-        Task, TaskChange, TaskState, Ticket, TicketChange, TicketComment, TicketState, Work,
+        Anchor, ApiError, Document, EditStep, EditText, Edition, FileState, LabelStyle,
+        LibraryFile, Membership, NewComment, NewDocument, NewEdition, NewRevision, NewTask,
+        NewTicket, NewWork, PageMap, PageRange, Project, Revision, RevisionText, Role, SearchHit,
+        Session, SignIn, SignedIn, Task, TaskChange, TaskState, Ticket, TicketChange,
+        TicketComment, TicketState, Work,
     };
     use tokio::net::TcpListener;
     use uuid::Uuid;
@@ -737,6 +754,54 @@ mod tests {
         assert_eq!(text.document_id, MAIN);
         assert_eq!(text.text, "The press stopped.");
         assert!(api.revisions("pws_bob", NOTES).await.is_err());
+    }
+
+    fn edits_press() -> Router {
+        Router::new()
+            .route(
+                "/api/v1/documents/{id}/edits",
+                get(|headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![EditStep {
+                        first: 1,
+                        last: 4,
+                        created_by: None,
+                        author_name: "Ann".to_owned(),
+                        started_at: Timestamp::UNIX_EPOCH,
+                        ended_at: Timestamp::UNIX_EPOCH,
+                    }]))
+                }),
+            )
+            .route(
+                "/api/v1/documents/{id}/edits/{sequence}",
+                get(
+                    |headers: HeaderMap, Path((document, sequence)): Path<(Uuid, i64)>| async move {
+                        if !signed_in(&headers) {
+                            return Err(refused());
+                        }
+                        Ok(Json(EditText {
+                            document_id: document,
+                            sequence,
+                            text: format!("Text after {sequence}"),
+                        }))
+                    },
+                ),
+            )
+    }
+
+    #[tokio::test]
+    async fn the_edit_history_and_its_texts_are_read() {
+        let api = Api::new(&serve(edits_press()).await).unwrap();
+
+        let steps = api.edits("pws_ann", MAIN).await.unwrap();
+        let text = api.edit_text("pws_ann", MAIN, 4).await.unwrap();
+
+        assert_eq!((steps[0].first, steps[0].last), (1, 4));
+        assert_eq!(text.document_id, MAIN);
+        assert_eq!(text.text, "Text after 4");
+        assert!(api.edits("pws_bob", MAIN).await.is_err());
     }
 
     const FIELD_NOTES: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0010);
