@@ -1,0 +1,563 @@
+use std::fs;
+use std::path::PathBuf;
+
+use iced::alignment::Vertical;
+use iced::widget::{button, column, container, row, scrollable, space, text};
+use iced::{Element, Fill, Task};
+use presswork_api::{NewTask, NewTicket, Task as ProjectTask, TaskChange, Ticket, TicketChange};
+use presswork_client::{Api, ClientError};
+use presswork_ui::icon::{Icon, icon};
+use presswork_ui::style::{self, Tone};
+use presswork_ui::{font, font_size, size, space as gap};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::i18n::{FluentArgs, Localizer};
+use crate::server_dialog::{Connection, Problem, problem};
+
+const FILE: &str = "offline-queue.json";
+const SHORT: usize = 60;
+
+#[cfg(test)]
+pub(crate) const TEXT_IDS: [&str; 11] = [
+    "offline-toggle",
+    "offline-title",
+    "offline-send-now",
+    "offline-discard",
+    "offline-waiting",
+    "offline-refused",
+    "offline-new-ticket",
+    "offline-comment",
+    "offline-change-ticket",
+    "offline-new-task",
+    "offline-change-task",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum Change {
+    NewTicket { document: Uuid, ticket: NewTicket },
+    Comment { ticket: Uuid, text: String },
+    EditTicket { ticket: Uuid, change: TicketChange },
+    NewTask { project: Uuid, task: NewTask },
+    EditTask { task: Uuid, change: TaskChange },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Sent {
+    Ticket(Box<Ticket>),
+    Task(Box<ProjectTask>),
+}
+
+impl Sent {
+    pub(crate) fn ticket(result: Result<Self, Problem>) -> Result<Ticket, Problem> {
+        match result? {
+            Self::Ticket(ticket) => Ok(*ticket),
+            Self::Task(_) => Err(Problem::Status(500)),
+        }
+    }
+
+    pub(crate) fn task(result: Result<Self, Problem>) -> Result<ProjectTask, Problem> {
+        match result? {
+            Self::Task(task) => Ok(*task),
+            Self::Ticket(_) => Err(Problem::Status(500)),
+        }
+    }
+}
+
+pub(crate) async fn send(api: &Api, token: &str, change: &Change) -> Result<Sent, ClientError> {
+    Ok(match change {
+        Change::NewTicket { document, ticket } => {
+            Sent::Ticket(Box::new(api.create_ticket(token, *document, ticket).await?))
+        }
+        Change::Comment { ticket, text } => {
+            Sent::Ticket(Box::new(api.comment_ticket(token, *ticket, text).await?))
+        }
+        Change::EditTicket { ticket, change } => {
+            Sent::Ticket(Box::new(api.change_ticket(token, *ticket, change).await?))
+        }
+        Change::NewTask { project, task } => {
+            Sent::Task(Box::new(api.create_task(token, *project, task).await?))
+        }
+        Change::EditTask { task, change } => {
+            Sent::Task(Box::new(api.update_task(token, *task, change).await?))
+        }
+    })
+}
+
+pub(crate) fn request<M: Send + 'static>(
+    connection: &Connection,
+    change: Change,
+    done: impl FnOnce(Result<Sent, Problem>) -> M + Send + 'static,
+    queued: impl FnOnce(Change) -> M + Send + 'static,
+) -> Task<M> {
+    let Connection { api, token, .. } = connection.clone();
+    Task::perform(
+        async move {
+            match send(&api, &token, &change).await {
+                Ok(sent) => Ok(sent),
+                Err(error) => match problem(error) {
+                    Problem::Unreachable => Err(None),
+                    other => Err(Some(other)),
+                },
+            }
+            .map_err(|failure| (failure, change))
+        },
+        move |result| match result {
+            Ok(sent) => done(Ok(sent)),
+            Err((Some(problem), _)) => done(Err(problem)),
+            Err((None, change)) => queued(change),
+        },
+    )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Entry {
+    pub(crate) id: u64,
+    pub(crate) server: String,
+    pub(crate) account: String,
+    pub(crate) change: Change,
+    #[serde(default)]
+    pub(crate) refused: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum Message {
+    Toggle,
+    Close,
+    SendNow,
+    Discard(u64),
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct OfflineQueue {
+    file: Option<PathBuf>,
+    entries: Vec<Entry>,
+    open: bool,
+}
+
+impl OfflineQueue {
+    pub(crate) fn load(file: Option<PathBuf>) -> Self {
+        let entries = file
+            .as_deref()
+            .and_then(|file| fs::read_to_string(file).ok())
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+        Self {
+            file,
+            entries,
+            open: false,
+        }
+    }
+
+    pub(crate) fn is_open(&self) -> bool {
+        self.open
+    }
+
+    pub(crate) fn close(&mut self) {
+        self.open = false;
+    }
+
+    pub(crate) fn toggle(&mut self) {
+        self.open = !self.open;
+    }
+
+    pub(crate) fn push(&mut self, connection: &Connection, change: Change) {
+        let id = self.entries.iter().map(|entry| entry.id).max().unwrap_or(0) + 1;
+        self.entries.push(Entry {
+            id,
+            server: connection.api.server().to_owned(),
+            account: connection.user_name.clone(),
+            change,
+            refused: None,
+        });
+        self.save();
+    }
+
+    pub(crate) fn entries_for<'a>(
+        &'a self,
+        connection: &'a Connection,
+    ) -> impl Iterator<Item = &'a Entry> + 'a {
+        self.entries.iter().filter(move |entry| {
+            entry.server == connection.api.server() && entry.account == connection.user_name
+        })
+    }
+
+    pub(crate) fn next_waiting<'a>(&'a self, connection: &'a Connection) -> Option<&'a Entry> {
+        self.entries_for(connection)
+            .find(|entry| entry.refused.is_none())
+    }
+
+    pub(crate) fn sent(&mut self, id: u64) {
+        self.entries.retain(|entry| entry.id != id);
+        self.save();
+    }
+
+    pub(crate) fn refused(&mut self, id: u64, reason: String) {
+        if let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) {
+            entry.refused = Some(reason);
+        }
+        self.save();
+    }
+
+    pub(crate) fn discard(&mut self, id: u64) {
+        self.sent(id);
+    }
+
+    pub(crate) fn retry_refused(&mut self, connection: &Connection) {
+        let server = connection.api.server().to_owned();
+        for entry in &mut self.entries {
+            if entry.server == server && entry.account == connection.user_name {
+                entry.refused = None;
+            }
+        }
+        self.save();
+    }
+
+    fn save(&self) {
+        let Some(file) = &self.file else {
+            return;
+        };
+        let written = file
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| {
+                let text =
+                    serde_json::to_string_pretty(&self.entries).map_err(std::io::Error::other)?;
+                fs::write(file, text)
+            });
+        if let Err(error) = written {
+            tracing::warn!(%error, path = %file.display(), "The offline queue was not saved");
+        }
+    }
+
+    pub(crate) fn toggle_button<'a>(
+        &self,
+        connection: &Connection,
+        localizer: &Localizer,
+    ) -> Option<Element<'a, Message>> {
+        let count = self.entries_for(connection).count();
+        if count == 0 {
+            return None;
+        }
+        let mut args = FluentArgs::new();
+        args.set("count", count);
+        let tone = if self
+            .entries_for(connection)
+            .any(|entry| entry.refused.is_some())
+        {
+            Tone::Danger
+        } else {
+            Tone::Warning
+        };
+        Some(
+            button(
+                row![
+                    icon(Icon::CloudOff)
+                        .size(size::ICON_SMALL)
+                        .style(style::tone(tone)),
+                    text(localizer.format("offline-toggle", &args)).size(font_size::SMALL)
+                ]
+                .spacing(gap::XS)
+                .align_y(Vertical::Center),
+            )
+            .padding([gap::XXS, gap::S])
+            .style(style::tab(self.open))
+            .on_press(Message::Toggle)
+            .into(),
+        )
+    }
+
+    pub(crate) fn view<'a>(
+        &'a self,
+        connection: &'a Connection,
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let header = row![
+            text(localizer.text("offline-title")).font(font::UI_SEMIBOLD),
+            space::horizontal(),
+            button(text(localizer.text("offline-send-now")).size(font_size::SMALL))
+                .padding([gap::XXS, gap::S])
+                .style(style::secondary)
+                .on_press(Message::SendNow),
+            button(icon(Icon::X).size(size::ICON_SMALL))
+                .padding(gap::XXS)
+                .style(style::ghost)
+                .on_press(Message::Close),
+        ]
+        .spacing(gap::S)
+        .align_y(Vertical::Center);
+        let rows = self.entries_for(connection).map(|entry| {
+            let state: Element<'a, Message> = match &entry.refused {
+                None => text(localizer.text("offline-waiting"))
+                    .size(font_size::SMALL)
+                    .style(style::muted)
+                    .into(),
+                Some(reason) => {
+                    let mut args = FluentArgs::new();
+                    args.set("reason", reason.clone());
+                    text(localizer.format("offline-refused", &args))
+                        .size(font_size::SMALL)
+                        .style(style::tone(Tone::Danger))
+                        .into()
+                }
+            };
+            row![
+                column![
+                    text(describe(&entry.change, localizer)).size(font_size::SMALL),
+                    state
+                ]
+                .spacing(gap::XXS)
+                .width(Fill),
+                button(text(localizer.text("offline-discard")).size(font_size::SMALL))
+                    .padding([gap::XXS, gap::S])
+                    .style(style::ghost)
+                    .on_press(Message::Discard(entry.id)),
+            ]
+            .spacing(gap::S)
+            .align_y(Vertical::Center)
+            .into()
+        });
+        container(
+            column![
+                header,
+                scrollable(column(rows).spacing(gap::S)).height(Fill)
+            ]
+            .spacing(gap::S),
+        )
+        .padding([gap::S, gap::L])
+        .width(Fill)
+        .height(size::PANEL)
+        .style(style::chrome)
+        .into()
+    }
+}
+
+pub(crate) fn describe(change: &Change, localizer: &Localizer) -> String {
+    let mut args = FluentArgs::new();
+    let id = match change {
+        Change::NewTicket { ticket, .. } => {
+            args.set("quote", short(&ticket.anchor.quote));
+            "offline-new-ticket"
+        }
+        Change::Comment { text, .. } => {
+            args.set("text", short(text));
+            "offline-comment"
+        }
+        Change::EditTicket { .. } => "offline-change-ticket",
+        Change::NewTask { task, .. } => {
+            args.set("title", short(&task.title));
+            "offline-new-task"
+        }
+        Change::EditTask { .. } => "offline-change-task",
+    };
+    localizer.format(id, &args)
+}
+
+fn short(text: &str) -> String {
+    let mut short: String = text.chars().take(SHORT).collect();
+    if text.chars().count() > SHORT {
+        short.push('…');
+    }
+    short
+}
+
+pub(crate) fn offline_queue_file() -> Option<PathBuf> {
+    directories::ProjectDirs::from("io.github", "getpresswork", "Presswork")
+        .map(|folders| folders.data_local_dir().join(FILE))
+}
+
+#[cfg(test)]
+mod tests {
+    use iced_test::simulator;
+    use presswork_api::{Anchor, Patch, TaskState, TicketState};
+
+    use super::*;
+
+    fn connection(server: &str, account: &str) -> Connection {
+        Connection {
+            api: Api::new(server).unwrap(),
+            token: "pws_ann".to_owned(),
+            user_name: account.to_owned(),
+        }
+    }
+
+    fn comment(text: &str) -> Change {
+        Change::Comment {
+            ticket: Uuid::from_u128(1),
+            text: text.to_owned(),
+        }
+    }
+
+    #[test]
+    fn each_text_of_the_queue_is_in_the_english_messages() {
+        let localizer = Localizer::english();
+
+        for id in TEXT_IDS {
+            assert_ne!(localizer.text(id), id, "{id} has no English text");
+        }
+    }
+
+    #[test]
+    fn a_change_survives_json() {
+        let changes = [
+            Change::NewTicket {
+                document: Uuid::from_u128(1),
+                ticket: NewTicket {
+                    anchor: Anchor {
+                        start: vec![1],
+                        end: vec![2],
+                        quote: "four".to_owned(),
+                    },
+                    text: "Which?".to_owned(),
+                },
+            },
+            comment("Twelve."),
+            Change::EditTicket {
+                ticket: Uuid::from_u128(1),
+                change: TicketChange {
+                    state: Some(TicketState::Resolved),
+                    assignee_id: Patch::Clear,
+                },
+            },
+            Change::NewTask {
+                project: Uuid::from_u128(2),
+                task: NewTask {
+                    title: "Proof the cover".to_owned(),
+                    ..NewTask::default()
+                },
+            },
+            Change::EditTask {
+                task: Uuid::from_u128(3),
+                change: TaskChange {
+                    state: Some(TaskState::Done),
+                    ..TaskChange::default()
+                },
+            },
+        ];
+
+        for change in changes {
+            let json = serde_json::to_string(&change).unwrap();
+            assert_eq!(
+                serde_json::from_str::<Change>(&json).unwrap(),
+                change,
+                "{json}"
+            );
+        }
+    }
+
+    #[derive(Debug)]
+    enum Outcome {
+        Done,
+        Queued(Change),
+    }
+
+    #[test]
+    fn a_change_for_a_server_that_does_not_answer_goes_into_the_queue() {
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = closed.local_addr().unwrap();
+        drop(closed);
+        let offline = connection(&format!("http://{address}"), "Ann");
+
+        let outcomes = crate::testing::run_task(request(
+            &offline,
+            comment("Twelve."),
+            |_| Outcome::Done,
+            Outcome::Queued,
+        ));
+
+        assert!(
+            matches!(outcomes.as_slice(), [Outcome::Queued(change)] if *change == comment("Twelve.")),
+            "{outcomes:?}"
+        );
+    }
+
+    #[test]
+    fn the_queue_keeps_its_order_on_disk_and_only_for_its_account() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("data").join(FILE);
+        let ann = connection("https://press.example.com", "Ann");
+        let bob = connection("https://press.example.com", "Bob");
+        let elsewhere = connection("https://other.example.com", "Ann");
+        let mut queue = OfflineQueue::load(Some(file.clone()));
+
+        queue.push(&ann, comment("First."));
+        queue.push(&ann, comment("Second."));
+        queue.push(&bob, comment("Of Bob."));
+
+        let loaded = OfflineQueue::load(Some(file));
+        let texts: Vec<&Change> = loaded
+            .entries_for(&ann)
+            .map(|entry| &entry.change)
+            .collect();
+        assert_eq!(texts, [&comment("First."), &comment("Second.")]);
+        assert_eq!(loaded.entries_for(&elsewhere).count(), 0);
+        assert_eq!(
+            loaded.next_waiting(&bob).unwrap().change,
+            comment("Of Bob.")
+        );
+    }
+
+    #[test]
+    fn a_refused_change_waits_for_the_person_and_a_sent_change_goes() {
+        let ann = connection("https://press.example.com", "Ann");
+        let mut queue = OfflineQueue::default();
+        queue.push(&ann, comment("First."));
+        queue.push(&ann, comment("Second."));
+        let first = queue.next_waiting(&ann).unwrap().id;
+
+        queue.refused(
+            first,
+            "You do not have the permission for this function.".to_owned(),
+        );
+        let second = queue.next_waiting(&ann).unwrap().id;
+        queue.sent(second);
+
+        assert_eq!(queue.next_waiting(&ann), None);
+        assert_eq!(queue.entries_for(&ann).count(), 1);
+        queue.retry_refused(&ann);
+        assert_eq!(queue.next_waiting(&ann).unwrap().id, first);
+        queue.discard(first);
+        assert_eq!(queue.entries_for(&ann).count(), 0);
+    }
+
+    #[test]
+    fn the_panel_shows_each_change_and_its_state() {
+        let localizer = Localizer::english();
+        let ann = connection("https://press.example.com", "Ann");
+        let mut queue = OfflineQueue::default();
+        queue.push(&ann, comment("Twelve."));
+        queue.push(
+            &ann,
+            Change::NewTask {
+                project: Uuid::from_u128(2),
+                task: NewTask {
+                    title: "Proof the cover".to_owned(),
+                    ..NewTask::default()
+                },
+            },
+        );
+        queue.refused(2, "The project does not exist.".to_owned());
+
+        let mut ui = simulator(queue.view(&ann, &localizer));
+        for words in [
+            "Changes to send",
+            "Reply: Twelve.",
+            "Waits for the connection.",
+            "New task: Proof the cover",
+            "The server refused the change: The project does not exist.",
+        ] {
+            assert!(ui.find(words).is_ok(), "{words} is not shown");
+        }
+        assert!(
+            simulator(queue.toggle_button(&ann, &localizer).unwrap())
+                .find("To send: 2")
+                .is_ok()
+        );
+        assert!(
+            queue
+                .toggle_button(&connection("https://other.example.com", "Ann"), &localizer)
+                .is_none()
+        );
+    }
+}

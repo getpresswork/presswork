@@ -23,6 +23,7 @@ mod logging;
 mod markdown;
 mod menu;
 mod number_links;
+mod offline_queue;
 mod outline_panel;
 mod packages_view;
 mod page_compare_view;
