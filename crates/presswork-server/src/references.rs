@@ -1,5 +1,5 @@
 use jiff_sqlx::Timestamp as SqlTimestamp;
-use presswork_api::{Backlink, Reference, ReferenceTarget};
+use presswork_api::{Backlink, Reference, ReferenceTarget, numbers_in};
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -7,27 +7,13 @@ use crate::notifications::excerpt;
 use crate::tickets::{self, TicketError};
 use crate::work;
 
-const MAX_DIGITS: usize = 15;
 const MAX_BACKLINKS: i64 = 100;
 
 #[must_use]
 pub fn numbers(text: &str) -> Vec<i64> {
     let mut found = Vec::new();
-    for (at, _) in text.match_indices('#') {
-        let before = text[..at].chars().next_back();
-        if before.is_some_and(|character| character.is_alphanumeric() || character == '#') {
-            continue;
-        }
-        let rest = &text[at + 1..];
-        let digits = rest.chars().take_while(char::is_ascii_digit).count();
-        let after = rest[digits..].chars().next();
-        if digits == 0 || digits > MAX_DIGITS || after.is_some_and(char::is_alphanumeric) {
-            continue;
-        }
-        if let Ok(number) = rest[..digits].parse::<i64>()
-            && number > 0
-            && !found.contains(&number)
-        {
+    for (_, number) in numbers_in(text) {
+        if !found.contains(&number) {
             found.push(number);
         }
     }

@@ -1,9 +1,36 @@
+use std::ops::Range;
+
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{Task, Ticket};
+
+const MAX_DIGITS: usize = 15;
+
+#[must_use]
+pub fn numbers_in(text: &str) -> Vec<(Range<usize>, i64)> {
+    let mut found = Vec::new();
+    for (at, _) in text.match_indices('#') {
+        let before = text[..at].chars().next_back();
+        if before.is_some_and(|character| character.is_alphanumeric() || character == '#') {
+            continue;
+        }
+        let rest = &text[at + 1..];
+        let digits = rest.chars().take_while(char::is_ascii_digit).count();
+        let after = rest[digits..].chars().next();
+        if digits == 0 || digits > MAX_DIGITS || after.is_some_and(char::is_alphanumeric) {
+            continue;
+        }
+        if let Ok(number) = rest[..digits].parse::<i64>()
+            && number > 0
+        {
+            found.push((at..at + 1 + digits, number));
+        }
+    }
+    found
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -42,6 +69,14 @@ pub struct Reference {
 mod tests {
     use super::*;
     use crate::{TaskState, TicketState};
+
+    #[test]
+    fn a_reference_is_a_number_after_a_free_hash_sign() {
+        assert_eq!(numbers_in("Wait for #12."), [(9..12, 12)]);
+        assert_eq!(numbers_in("ß #3"), [(3..5, 3)]);
+        assert_eq!(numbers_in("#0 ##5 a#6 #7b #x # 8"), []);
+        assert_eq!(numbers_in(&format!("#{}", "9".repeat(16))), []);
+    }
 
     #[test]
     fn a_reference_to_a_task_and_to_a_ticket_survives_json() {
