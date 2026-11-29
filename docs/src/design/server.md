@@ -116,9 +116,12 @@ A ticket attaches to a text range of a document (D222). Its text is its first co
 | `GET /api/v1/documents/{id}/tickets` | List the tickets of a document, with their comments. | Member |
 | `POST /api/v1/documents/{id}/tickets` | Make a ticket with an anchor and a text. Its state is `open`. | Member |
 | `POST /api/v1/tickets/{id}/comments` | Add a comment to a ticket. | Member |
-| `PATCH /api/v1/tickets/{id}` | Set the state: `open` or `resolved`. | Member |
+| `PATCH /api/v1/tickets/{id}` | Set the state (`open` or `resolved`), the assignee, or both. An assignee must be a member of the organization. `"assignee_id": null` removes the assignee (D225). | Member |
+| `GET /api/v1/organizations/{id}/members` | List the members of an organization, in name order. | Member |
+| `GET /api/v1/notifications` | List the newest 200 notifications of the user, the newest first. | Session |
+| `POST /api/v1/notifications/read` | Mark 200 or fewer notifications of the user as read. | Session |
 
-After each change, the server sends `TicketChanged` with the full ticket to the live subscribers of the document.
+After each change, the server sends `TicketChanged` with the full ticket to the live subscribers of the document. Assignments, mentions, and comments also make notifications. Refer to [Communication](communication.md#inbox-in-milestone-3).
 
 ### Documents and live sync in milestone 1
 

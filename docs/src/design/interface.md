@@ -282,8 +282,12 @@ The **Tickets** button in the status bar opens the tickets panel at the left of 
 - The tickets of other persons appear at once.
 - If a person deletes all of the text of a ticket, the panel shows the deleted text.
 - **Show the resolved tickets** shows the resolved tickets too.
+- A ticket shows its assignee. To give a ticket to a member, click the ticket and select the member in **Assign to**. Select **Nobody** to remove the assignee (D225).
+- To tell a member about a ticket, write `@` and their name in the ticket or in a reply.
 
 When a server document is open, the **Chat** button in the status bar opens the chat of its organization. Refer to [Communication](communication.md).
+
+When you are signed in to a server, the **Inbox** button in the status bar shows the number of unread notifications. Click a notification to open its ticket. Refer to [Communication](communication.md#inbox-in-milestone-3).
 
 If you open a local project, it takes the place of the server document. The connection and the chat stay open.
 

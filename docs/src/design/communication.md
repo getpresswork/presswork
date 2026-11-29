@@ -33,6 +33,32 @@ In the desktop application, the **Chat** button in the status bar opens the chat
 - Each person selects which events make a notification: in the application, through the operating system, or by email.
 - A person can get a summary email each day or each week, in place of single emails.
 
+### Inbox in milestone 3
+
+The first part of the inbox is for tickets (D225). The server makes a notification for these events:
+
+| Event | Who gets a notification |
+| --- | --- |
+| A person gives a ticket to a different member. | The new assignee. |
+| A ticket or a comment contains `@` and the name of a member. | That member. |
+| A person adds a comment to a ticket. | The author of the ticket, the assignee, and the other persons that wrote a comment. |
+
+- A person does not get a notification for their own change. Each person gets one notification for one change.
+- A mention is `@` and the full name of a member, for example `@Ann Lee`. Upper case and lower case are the same. If two names agree, the longer name is the mention. The `@` must be at the start of the text or after a character that is not a letter or a digit. Thus an email address is not a mention.
+- The server stores each notification in the `notifications` table until the person or the ticket is deleted.
+- A notification shows only while the person is a member of the organization of the ticket.
+- The server sends `Notified` with the notification to each live connection of the person. This message is in version 4 of the live protocol.
+- The desktop application loads the inbox each time that its live connection starts. Thus it also gets the notifications that came while it was offline.
+
+In the desktop application, the **Inbox** button in the status bar shows the number of unread notifications. It opens the inbox panel at the bottom of the window:
+
+- Each notification shows who did what, the file, the quoted text, the time, and the start of the comment. Unread notifications have a tint.
+- Click a notification to open its document in the Write workspace. The Tickets panel opens and selects the ticket. The notification becomes read.
+- Click **Mark all as read** to make all notifications read.
+- Only one of the log panel, the Toolchains panel, the chat panel, and the inbox panel is open at a time.
+
+Notifications for approvals and watched objects, notifications through the operating system, emails, and web push come later.
+
 ## Email bridge
 
 - Each publication can have an email address on the server.

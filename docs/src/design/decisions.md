@@ -1849,3 +1849,16 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The slider does not show steps that arrive after it opens. Open it again to see them.
 - **Reason:** The stored updates already keep the author and the time of each change. Loro peer IDs do not identify a person, so the server must give the authors. Steps of 5 minutes give a useful number of positions for a long history.
 - **Other options:** One slider position for each update, which gives too many positions. Loro history on the client, which has no author names. Restore as a normal edit, which other members cannot review.
+## D225. Ticket assignees and the inbox
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Default.
+- **Decision:**
+  - A ticket has an optional assignee, a member of the organization of the ticket. `PATCH /api/v1/tickets/{id}` changes the state, the assignee, or both. An absent field does not change, and `"assignee_id": null` removes the assignee. The `Ticket` type has `assignee` with the ID and the name, and an older peer without the field reads `None`.
+  - `GET /api/v1/organizations/{id}/members` gives the members of an organization, so the desktop can show them in **Assign to**.
+  - A mention is `@` and the full name of a member, without case. The longest name that agrees is the mention. The `@` must be at the start or after a character that is not a letter or a digit, so email addresses are not mentions. The server finds mentions; the client does not mark them.
+  - The server makes notifications for three events: a new assignee (not the person that assigns, and not the same assignee again), a mention, and a comment (to the ticket author, the assignee, and the other commenters). A person gets one notification for one change, and none for their own change. A mention wins over a reply.
+  - The server stores notifications in `notifications`, with the kind, the ticket, the comment, the actor, and the read time. The inbox gives the newest 200 and shows only the notifications of organizations where the person is still a member. A failed notification does not fail the ticket change; the server records the error.
+  - Live protocol 4 adds `Notified`. The hub keeps the connections of each user of protocol 4 and sends the notification to all of them. The server still accepts protocols 2 and 3.
+  - The desktop loads the inbox each time that the live connection starts, and adds each `Notified` at the top, one time for each ID. The **Inbox** button shows the unread count. A click on a notification marks it read, opens its document in the Write workspace, and selects the ticket when the tickets load.
+- **Reason:** Without assignees and notifications, a person must open each document to find the tickets for them. Tickets are useful to a team only when they get to the person that must act.
+- **Other options:** Mentions with a member picker that stores user IDs in the text, which needs a rich text field. A separate `PUT` route for the assignee. Notifications in memory only, which lose the events while a person is offline. Polling the inbox, in place of a live message.
