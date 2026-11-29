@@ -9,6 +9,7 @@ mod examples;
 mod file_panel;
 mod files;
 mod find_bar;
+mod history_view;
 mod home_view;
 mod i18n;
 mod icons;

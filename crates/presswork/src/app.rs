@@ -41,6 +41,7 @@ use crate::file_panel::{self, FilePanel};
 use crate::files;
 use crate::files::OpenFile;
 use crate::find_bar::{self, FindBar};
+use crate::history_view::{self, HistoryView};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::instance;
 use crate::library_view::{self, LibraryView};
@@ -92,6 +93,7 @@ pub(crate) struct App {
     outline: OutlinePanel,
     people: People,
     tickets: TicketPanel,
+    history: Option<HistoryView>,
     file_panel: FilePanel,
     pane: Pane,
     docs_view: DocsView,
@@ -150,16 +152,18 @@ pub(crate) enum Pane {
     Preview,
     Docs,
     Packages,
+    History,
 }
 
 impl Pane {
-    const ALL: [Self; 3] = [Self::Preview, Self::Docs, Self::Packages];
+    const ALL: [Self; 4] = [Self::Preview, Self::Docs, Self::Packages, Self::History];
 
     fn text_id(self) -> &'static str {
         match self {
             Self::Preview => "pane-preview",
             Self::Docs => "pane-docs",
             Self::Packages => "pane-packages",
+            Self::History => "pane-history",
         }
     }
 }
@@ -248,6 +252,7 @@ pub(crate) enum Message {
     Outline(outline_panel::Message),
     People(people::Message),
     Tickets(ticket_panel::Message),
+    History(history_view::Message),
     Files(file_panel::Message),
     Pane(Pane),
     Docs(docs_view::Message),
@@ -322,6 +327,7 @@ impl App {
             outline: OutlinePanel::default(),
             people: People::default(),
             tickets: TicketPanel::default(),
+            history: None,
             file_panel: FilePanel::default(),
             pane: Pane::default(),
             docs_view: DocsView::default(),
@@ -590,6 +596,21 @@ impl App {
             .collect()
     }
 
+    fn history_message(&mut self, message: history_view::Message) -> Task<Message> {
+        let connection = self.live.as_ref().map(|live| live.connection().clone());
+        if let (Some(history), Some(connection)) = (&mut self.history, connection) {
+            return history.update(message, &connection).map(Message::History);
+        }
+        Task::none()
+    }
+
+    fn close_history(&mut self) {
+        self.history = None;
+        if self.pane == Pane::History {
+            self.pane = Pane::Preview;
+        }
+    }
+
     fn typeset_message(&mut self, message: typeset_view::Message) -> Task<Message> {
         match message {
             typeset_view::Message::Show(index) => self.show_layout_problem(index),
@@ -779,6 +800,7 @@ impl App {
                     live.close_document();
                 }
                 self.tickets.close_document();
+                self.close_history();
                 self.tasks = None;
                 self.library = None;
                 let root = opened.project.root().to_path_buf();
@@ -847,6 +869,7 @@ impl App {
             live.close_document();
         }
         self.tickets.close_document();
+        self.close_history();
         self.tasks = None;
         self.library = None;
         self.leave_project(Editor::new(&self.scratchpad.text()));
@@ -867,12 +890,24 @@ impl App {
         tracing::info!(path = %document.path, "Server document opened");
         self.tickets.open_document(document.id);
         let tickets = self.tickets.load(live.connection()).map(Message::Tickets);
+        let history = HistoryView::new(
+            document.project_id,
+            document.id,
+            jiff::tz::TimeZone::system(),
+        );
+        let revisions = history.load(live.connection()).map(Message::History);
         live.open_document(document);
         if let Some((organization, name)) = organization {
             live.join_chat(organization, name);
         }
         self.leave_project(Editor::new(""));
-        Task::batch([self.request_compile(), self.load_library(), tickets])
+        self.history = Some(history);
+        Task::batch([
+            self.request_compile(),
+            self.load_library(),
+            tickets,
+            revisions,
+        ])
     }
 
     fn leave_project(&mut self, editor: Editor) {
@@ -944,7 +979,7 @@ impl App {
         self.pane = pane;
         let workspace = self.select_workspace(Workspace::Write);
         let shown = match pane {
-            Pane::Preview | Pane::Docs => Task::none(),
+            Pane::Preview | Pane::Docs | Pane::History => Task::none(),
             Pane::Packages => self
                 .packages_view
                 .open(self.packages.as_ref())
@@ -956,7 +991,7 @@ impl App {
     fn open_pane(&mut self, pane: Pane) -> Task<Message> {
         let shown = self.show_pane(pane);
         let search = match pane {
-            Pane::Preview => return shown,
+            Pane::Preview | Pane::History => return shown,
             Pane::Docs => docs_view::SEARCH_INPUT,
             Pane::Packages => packages_view::SEARCH_INPUT,
         };
@@ -2886,6 +2921,9 @@ impl App {
         let colors = ui_theme::colors(&self.theme());
         self.people
             .refresh(self.live.as_mut(), &self.editor, colors);
+        if let Some(history) = &mut self.history {
+            history.refresh(&self.editor);
+        }
         if self.in_scratchpad() {
             self.scratchpad.keep(&self.editor);
         }
@@ -2961,6 +2999,7 @@ impl App {
             Message::Outline(message) => return self.outline_message(message),
             Message::People(message) => self.people.update(message),
             Message::Tickets(message) => return self.ticket_message(message),
+            Message::History(message) => return self.history_message(message),
             Message::Files(message) => return self.file_message(message),
             Message::Pane(pane) => return self.open_pane(pane),
             Message::Docs(message) => return self.docs_message(message),
@@ -3437,13 +3476,16 @@ impl App {
     }
 
     fn right_pane(&self) -> Element<'_, Message> {
-        let tabs = row(Pane::ALL.into_iter().map(|pane| {
-            button(text(self.localizer.text(pane.text_id())).size(font_size::SMALL))
-                .padding([gap::XXS, gap::S])
-                .style(style::tab(pane == self.pane))
-                .on_press(Message::Pane(pane))
-                .into()
-        }))
+        let tabs = row(Pane::ALL
+            .into_iter()
+            .filter(|pane| *pane != Pane::History || self.history.is_some())
+            .map(|pane| {
+                button(text(self.localizer.text(pane.text_id())).size(font_size::SMALL))
+                    .padding([gap::XXS, gap::S])
+                    .style(style::tab(pane == self.pane))
+                    .on_press(Message::Pane(pane))
+                    .into()
+            }))
         .spacing(gap::XXS);
         let header = container(tabs)
             .padding([gap::XXS, gap::S])
@@ -3464,6 +3506,12 @@ impl App {
                 .packages_view
                 .view(&self.localizer, &self.theme())
                 .map(Message::Packages),
+            Pane::History => match &self.history {
+                Some(history) => history
+                    .view(&self.localizer, ui_theme::colors(&self.theme()))
+                    .map(Message::History),
+                None => self.preview.view(self.preview_text(), Message::Preview),
+            },
         };
         column![header, hairline(), body].into()
     }
@@ -7981,6 +8029,56 @@ mod tests {
             (selection.start(), selection.end()),
             (Position::new(22), Position::new(28))
         );
+    }
+
+    #[test]
+    fn the_history_of_a_server_document_compares_a_revision_with_the_editor() {
+        let mut app = app();
+        assert!(simulator(app.view()).find("History").is_err());
+        let _receiver = open_server_document(&mut app);
+        let server = server_with("The press prints twelve sheets.");
+        subscribed(&mut app, &server);
+        assert!(simulator(app.view()).find("History").is_ok());
+        let proofs = uuid::Uuid::from_u128(60);
+
+        send(&mut app, Message::Pane(Pane::History));
+        send(
+            &mut app,
+            Message::History(history_view::Message::Loaded(Ok(vec![
+                presswork_api::Revision {
+                    id: proofs,
+                    project_id: uuid::Uuid::from_u128(2),
+                    message: "First proofs".to_owned(),
+                    created_by: None,
+                    author_name: "Ann".to_owned(),
+                    created_at: jiff::Timestamp::UNIX_EPOCH,
+                },
+            ]))),
+        );
+        send(
+            &mut app,
+            Message::History(history_view::Message::Select(proofs)),
+        );
+        send(
+            &mut app,
+            Message::History(history_view::Message::TextLoaded(Ok(
+                presswork_api::RevisionText {
+                    revision_id: proofs,
+                    document_id: SERVER_DOCUMENT,
+                    text: "The press prints four sheets.".to_owned(),
+                },
+            ))),
+        );
+
+        {
+            let mut ui = simulator(app.view());
+            assert!(ui.find("Changes since First proofs").is_ok());
+            assert!(ui.find("1 line added, 1 line removed").is_ok());
+        }
+        send(&mut app, Message::OpenScratchpad);
+        send(&mut app, Message::Unsaved(unsaved::Answer::Discard));
+        assert_eq!(app.pane, Pane::Preview);
+        assert!(app.history.is_none());
     }
 
     #[test]

@@ -257,6 +257,22 @@ files-delete-error = Presswork cannot move { $file } to the trash. The file stay
 pane-preview = Preview
 pane-docs = Docs
 pane-packages = Packages
+pane-history = History
+history-title = History
+history-placeholder = Describe this revision, for example "First proofs".
+history-save = Save revision
+history-loading = Presswork gets the revisions.
+history-empty = This project has no revisions. Save the first revision.
+history-changes = Changes since { $message }
+history-no-changes = The document has no changes since this revision.
+history-counts = { $added ->
+    [one] 1 line added
+   *[other] { $added } lines added
+}, { $removed ->
+    [one] 1 line removed
+   *[other] { $removed } lines removed
+}
+history-back = Back
 pane-preview-in-window = The preview is in its own window.
 
 packages-search = Search the Typst packages
