@@ -6,7 +6,8 @@ use presswork_api::{
     RevisionText, SearchHit, SignIn, SignedIn, Task, TaskChange, Ticket, TicketChange, Work,
 };
 use presswork_api::{
-    Channel, Member, NewChannel, NewDirectChannel, Notification, ReadNotifications, Reference,
+    Channel, CreatedInvite, Member, NewChannel, NewDirectChannel, NewInvite, Notification,
+    OrganizationMember, PendingInvite, ReadNotifications, Reference, Role, RoleChange,
 };
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
@@ -237,6 +238,77 @@ impl Api {
     ) -> Result<Vec<Member>, ClientError> {
         let path = format!("/api/v1/organizations/{organization}/members");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn memberships(
+        &self,
+        token: &str,
+        organization: Uuid,
+    ) -> Result<Vec<OrganizationMember>, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/memberships");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn change_role(
+        &self,
+        token: &str,
+        organization: Uuid,
+        user: Uuid,
+        role: Role,
+    ) -> Result<OrganizationMember, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/memberships/{user}");
+        answer(
+            self.http
+                .patch(self.url(&path))
+                .bearer_auth(token)
+                .json(&RoleChange { role }),
+        )
+        .await
+    }
+
+    pub async fn remove_member(
+        &self,
+        token: &str,
+        organization: Uuid,
+        user: Uuid,
+    ) -> Result<(), ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/memberships/{user}");
+        nothing(self.http.delete(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn invites(
+        &self,
+        token: &str,
+        organization: Uuid,
+    ) -> Result<Vec<PendingInvite>, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/invites");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn create_invite(
+        &self,
+        token: &str,
+        organization: Uuid,
+        invite: &NewInvite,
+    ) -> Result<CreatedInvite, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/invites");
+        answer(
+            self.http
+                .post(self.url(&path))
+                .bearer_auth(token)
+                .json(invite),
+        )
+        .await
+    }
+
+    pub async fn revoke_invite(
+        &self,
+        token: &str,
+        organization: Uuid,
+        invite: Uuid,
+    ) -> Result<(), ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/invites/{invite}");
+        nothing(self.http.delete(self.url(&path)).bearer_auth(token)).await
     }
 
     pub async fn channels(
@@ -904,6 +976,133 @@ mod tests {
                     },
                 ),
             )
+    }
+
+    fn organization_member(role: Role) -> OrganizationMember {
+        OrganizationMember {
+            id: Uuid::from_u128(2),
+            name: "Bob".to_owned(),
+            email: "bob@example.com".to_owned(),
+            role,
+            joined_at: Timestamp::UNIX_EPOCH,
+        }
+    }
+
+    fn admin_press() -> Router {
+        let path = "/api/v1/organizations/{id}/memberships/{user}";
+        Router::new()
+            .route(
+                "/api/v1/organizations/{id}/memberships",
+                get(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
+                    if !signed_in(&headers) || id != PRESS {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![organization_member(Role::Member)]))
+                }),
+            )
+            .route(
+                path,
+                axum::routing::patch(
+                    |headers: HeaderMap,
+                     Path((id, _)): Path<(Uuid, Uuid)>,
+                     Json(change): Json<RoleChange>| async move {
+                        if !signed_in(&headers) || id != PRESS {
+                            return Err(refused());
+                        }
+                        Ok(Json(organization_member(change.role)))
+                    },
+                )
+                .delete(
+                    |headers: HeaderMap, Path((id, _)): Path<(Uuid, Uuid)>| async move {
+                        if !signed_in(&headers) || id != PRESS {
+                            return Err(refused());
+                        }
+                        Ok(StatusCode::NO_CONTENT)
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/organizations/{id}/invites",
+                get(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
+                    if !signed_in(&headers) || id != PRESS {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![PendingInvite {
+                        id: Uuid::from_u128(40),
+                        email: "dee@example.com".to_owned(),
+                        role: Role::Member,
+                        expires_at: Timestamp::UNIX_EPOCH,
+                    }]))
+                })
+                .post(
+                    |headers: HeaderMap, Path(id): Path<Uuid>, Json(new): Json<NewInvite>| async move {
+                        if !signed_in(&headers) || id != PRESS {
+                            return Err(refused());
+                        }
+                        Ok((
+                            StatusCode::CREATED,
+                            Json(CreatedInvite {
+                                token: "pwi_new".to_owned(),
+                                email: new.email,
+                                role: new.role,
+                                expires_at: Timestamp::UNIX_EPOCH,
+                            }),
+                        ))
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/organizations/{id}/invites/{invite}",
+                axum::routing::delete(
+                    |headers: HeaderMap, Path((id, invite)): Path<(Uuid, Uuid)>| async move {
+                        if !signed_in(&headers) || id != PRESS || invite != Uuid::from_u128(40) {
+                            return Err(refused());
+                        }
+                        Ok(StatusCode::NO_CONTENT)
+                    },
+                ),
+            )
+    }
+
+    #[tokio::test]
+    async fn administrators_manage_members_and_invites() {
+        let api = Api::new(&serve(admin_press()).await).unwrap();
+        let bob = Uuid::from_u128(2);
+
+        let members = api.memberships("pws_ann", PRESS).await.unwrap();
+        let changed = api
+            .change_role("pws_ann", PRESS, bob, Role::Administrator)
+            .await
+            .unwrap();
+        api.remove_member("pws_ann", PRESS, bob).await.unwrap();
+        let invites = api.invites("pws_ann", PRESS).await.unwrap();
+        let created = api
+            .create_invite(
+                "pws_ann",
+                PRESS,
+                &NewInvite {
+                    email: "eve@example.com".to_owned(),
+                    role: Role::Member,
+                },
+            )
+            .await
+            .unwrap();
+        api.revoke_invite("pws_ann", PRESS, invites[0].id)
+            .await
+            .unwrap();
+
+        assert_eq!(members, [organization_member(Role::Member)]);
+        assert_eq!(changed.role, Role::Administrator);
+        assert_eq!(invites[0].email, "dee@example.com");
+        assert_eq!(created.token, "pwi_new");
+        assert_eq!(created.email, "eve@example.com");
+        assert!(api.memberships("pws_bob", PRESS).await.is_err());
+        assert!(api.remove_member("pws_ann", NOTES, bob).await.is_err());
+        assert!(
+            api.revoke_invite("pws_ann", PRESS, Uuid::from_u128(41))
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]
