@@ -118,6 +118,7 @@ A ticket attaches to a text range of a document (D222). Its text is its first co
 | `POST /api/v1/tickets/{id}/comments` | Add a comment to a ticket. | Member |
 | `PATCH /api/v1/tickets/{id}` | Set the state (`open` or `resolved`), the assignee, or both. An assignee must be a member of the organization. `"assignee_id": null` removes the assignee (D225). | Member |
 | `GET /api/v1/organizations/{id}/members` | List the members of an organization, in name order. | Member |
+| `GET /api/v1/organizations/{id}/numbers/{number}` | Give the ticket or the task with this number, and the ticket comments that refer to it, at most 100 (D228). | Member |
 | `GET /api/v1/notifications` | List the newest 200 notifications of the user, the newest first. | Session |
 | `POST /api/v1/notifications/read` | Mark 200 or fewer notifications of the user as read. | Session |
 

@@ -37,7 +37,7 @@ On macOS, use Cmd in place of Ctrl, and Option in place of Alt, with the excepti
 | Ctrl+Space | Show the completions. |
 | Ctrl+. | Show the corrections, or accept or reject a suggestion. |
 | Ctrl+Shift+E | Start or stop suggestion mode. |
-| F12 | Go to the definition. |
+| F12 | Go to the definition, or open the ticket or the task of a reference such as `// #12`. |
 | Ctrl+Alt+M | Add a ticket on the selected text. |
 
 ## Find, cursors, and folds

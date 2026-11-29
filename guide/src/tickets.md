@@ -33,6 +33,16 @@ Click a ticket, and select a member in **Assign to**. Select **Nobody** to remov
 
 Write `@` and the name of a member in a ticket or a reply, for example `@Ann Lee`. After `@`, the panel shows the members whose name, or a word of their name, starts with the letters that you typed. Click a member to complete the name.
 
+## Numbers and references
+
+Each ticket and each task has a number in its organization, for example `#12`. The tickets panel and the task list show it. Tickets and tasks share the numbers, so `#12` is always one object.
+
+- Write `#12` in a ticket or a reply to refer to ticket or task 12.
+- In a Typst file, write the number in a comment, for example `// #12 check this figure`. In Typst text, `#` starts code, so a number outside of a comment is not a reference.
+- The editor underlines each reference in a comment. Keep the mouse pointer on it to see a card with the type, the state, the text or the title, and the tickets that refer to it.
+- Push F12, or Ctrl+click the reference, to open it. A ticket opens in the tickets panel. A task opens the task list in the Plan workspace.
+- When you click a ticket, the panel shows **Mentioned in** with each reply that refers to it. Click a line to open that ticket.
+
 ## The inbox
 
 ![The inbox with unread notifications](../images/inbox.png)

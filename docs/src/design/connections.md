@@ -28,6 +28,18 @@ Typst files stay normal Typst files. In Typst files, these objects connect to th
 
 Each object shows the objects that link to it. For example, an edition shows the chapters that cite it, the tickets about it, and the chat messages that mention it.
 
+## Numbers in milestone 3
+
+The first part of links is for tasks and tickets (D228):
+
+- Each ticket and each task gets the next number of its organization: `#1`, `#2`, and so on. Tickets and tasks share one sequence, so one number identifies one object. The tickets panel and the task list show the number.
+- A reference is `#` and a number, at the start of a text or after a character that is not a letter, a digit, or `#`. A letter or a digit must not follow the number.
+- In a ticket and in a reply, the server records each reference. These records are the backlinks of the referenced ticket or task.
+- In a Typst file, a reference counts only in a comment, for example `// #12` or `/* see #7 */`. In Typst markup and code, `#` starts code.
+- The editor underlines each reference in a comment in the reference color. Keep the mouse pointer on it to see a hover card: the type, the state, the text or the title, the first comment, the assignee or the due date, and the tickets that mention it. F12 or Ctrl+click opens the ticket in the tickets panel, or the task list in the Plan workspace.
+- The selected ticket in the tickets panel shows **Mentioned in** with each ticket comment that refers to it. Click a line to open that ticket.
+- The Related panel, `[[` links, mentions in chat, and hover cards for other objects come later.
+
 ## Related panel
 
 The Related panel shows the objects that relate to the current selection:

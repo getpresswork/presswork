@@ -8,7 +8,7 @@ When a server document is open, the **Plan** workspace shows the tasks of its pr
 
 - To add a task, type its title in the field at the top, and push Enter or select **Add**.
 - Click the check box of a task to set it to done. Click it again to set it back.
-- Each task shows its due date. A task in progress shows **In progress**.
+- Each task shows its number and its due date. A task in progress shows **In progress**. Refer to a task with its number, for example `#7`. Refer to [Tickets and the inbox](tickets.md#numbers-and-references).
 
 ## Chat
 

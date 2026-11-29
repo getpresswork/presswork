@@ -1882,3 +1882,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - After each new typeset result, the app compares the pages again with the stored revision pages. It does not typeset the revision again.
 - **Reason:** Typesetters and proofreaders must see how a text change moved the lines and pages, not only the text. Pixel keys find the pages that only moved.
 - **Other options:** Pairs by page number, which marks all pages after a new page. A frame hash without spans and page numbers, which needs a walk through all frame items. One image with both pages on top of each other, which is hard to read.
+## D228. Numbers, references, and backlinks for tickets and tasks
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Default.
+- **Decision:**
+  - Tickets and tasks share one number sequence in each organization. `organizations.next_number` holds the next number. A new ticket or task takes it in the same transaction as its insert. The migration gives the existing tickets and tasks numbers in the sequence of their creation. `Ticket` and `Task` have `number`, and an older peer reads 0.
+  - `presswork_api::numbers_in` is the one rule for a reference: `#`, then 1 to 15 digits, a value above 0, not after a letter, a digit, or `#`, and not before a letter or a digit. The server and the desktop use it.
+  - The server stores the references of each ticket comment in `ticket_mentions` when it stores the comment. `GET /api/v1/organizations/{id}/numbers/{number}` gives the ticket (with its project and path) or the task, and at most 100 backlinks, the oldest first. A comment of the ticket itself is not a backlink.
+  - In the editor, a reference counts only in a Typst comment. `presswork_typst::comment_ranges` finds the comments with the Typst parser. The app looks again when the editor revision changes. The references show with `MarkKind::Reference`, a solid line in the reference color. The hover card is a tooltip with lines of text, from a cache of looked-up numbers for the organization. A number that does not exist shows a note. F12 and Ctrl+click open the ticket (with `reveal`) or the Plan workspace.
+  - The tickets panel shows the number of each ticket. When a ticket is selected, the panel gets its backlinks and shows them under **Mentioned in**.
+  - References in chat, `@` and `[[` links to other objects, buttons in hover cards, and the Related panel come later.
+- **Reason:** Editors and authors already write "see #12" in their notes. One sequence for tickets and tasks makes each number unique, so a reference needs no type.
+- **Other options:** A sequence for each project, which gives the same number to many objects of an organization. References in all Typst text, which clash with Typst code. Backlinks that the client finds from the text of all tickets, which needs all tickets of the organization.
