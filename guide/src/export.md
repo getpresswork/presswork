@@ -1,0 +1,67 @@
+# Export and preflight
+
+![The Publish workspace with an export profile and its result](../images/publish.png)
+
+## Export
+
+1. Select the **Publish** workspace. It shows the export profiles of the project.
+2. Click **Export** next to a profile.
+3. Read the result below the profile: the files, the build report, and the preflight problems.
+4. Click a problem to open its source in the Write workspace.
+
+The export uses the text in the editor, also the changes that you did not save. Presswork writes export files only in the project folder. Exports need the built-in Typst engine.
+
+If the project has no export profiles, the Publish workspace shows one PDF profile.
+
+## Export profiles
+
+Each `[[export]]` table in `presswork.toml` is one profile:
+
+```toml
+[[export]]
+name = "print"
+standards = ["a-2b"]
+image-ppi = 300
+page-size = "148mm x 210mm"
+colors = "cmyk"
+output = "out/field-notes-print.pdf"
+
+[[export]]
+name = "pages"
+format = "png"
+output = "out/pages/page-{0p}.png"
+```
+
+| Key | Value | Default |
+| --- | --- | --- |
+| `name` | The name of the profile. This key is necessary. | |
+| `format` | `pdf`, `png`, or `svg`. | `pdf` |
+| `standards` | PDF standards, for example `["a-2b", "ua-1"]`. | None |
+| `output` | The path of the file in the project folder. For PNG and SVG, `{p}` is the page number, and `{0p}` is the page number with zeros at the start. | Next to the main file |
+| `ppi` | The resolution of PNG files. | `144` |
+| `image-ppi` | Preflight: the lowest resolution of images. | No check |
+| `page-size` | Preflight: the trim size of each page, for example `"6in x 9in"`. | No check |
+| `colors` | Preflight: `cmyk` permits CMYK, gray, and spot colors. `gray` permits only gray. | No check |
+
+The standards are `1.4`, `1.5`, `1.6`, `1.7`, `2.0`, `a-1b`, `a-1a`, `a-2b`, `a-2u`, `a-2a`, `a-3b`, `a-3u`, `a-3a`, `a-4`, `a-4f`, `a-4e`, and `ua-1`.
+
+## Preflight
+
+Preflight examines each export for the limits of its profile: images with a lower resolution, pages with a different size, and colors that the profile does not permit. In the Write workspace, the preview puts a box in the error color around each preflight problem.
+
+## Build reports
+
+Each export writes a build report, `<profile name>.report.json`, next to the export files. It records the versions of Presswork and Typst, the profile, the time, the number of pages, the fonts, the warnings, the preflight problems, and the size and the SHA-256 digest of each file.
+
+## The command-line tool
+
+`presswork-cli` uses the same profiles without a window, for example in CI. Refer to [Install Presswork](install.md#the-command-line-tool).
+
+| Command | Result |
+| --- | --- |
+| `presswork-cli build` | Compiles the project in the current folder and writes the files of all export profiles. |
+| `presswork-cli build --profile print` | Writes only the files of the profile `print`. Give the option again for more profiles. |
+| `presswork-cli check` | Compiles the project and finds preflight problems, spelling problems, and house style problems. It writes no files. |
+| `presswork-cli check books/field-notes` | Checks the project in a different folder. |
+
+`check` fails when it finds a preflight problem, a misspelled word, or a house style problem. It lists the typesetting QA problems too, but they do not make it fail. It uses the word list of the project, but not your personal dictionary.

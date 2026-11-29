@@ -1,0 +1,36 @@
+# Folders and network access
+
+## Data folders
+
+Presswork keeps its data in these folders:
+
+| System | Folder |
+| --- | --- |
+| Windows | `%APPDATA%\getpresswork\Presswork\data` and `%LOCALAPPDATA%\getpresswork\Presswork\data` |
+| macOS | `~/Library/Application Support/io.github.getpresswork.Presswork` |
+| Linux | `~/.local/share/presswork` |
+
+| Data | File or folder |
+| --- | --- |
+| Your personal dictionary | `personal-words.txt` |
+| The scratchpad | `scratchpad.typ` |
+| The recent projects | `recent-projects.json` |
+| The installed Typst versions | `toolchains` |
+| The downloaded dictionaries | `dictionaries` |
+| The log files | `logs` |
+
+On Windows, the personal dictionary and the scratchpad are in the `%APPDATA%` folder. The other data is in the `%LOCALAPPDATA%` folder.
+
+Typst packages go into the standard Typst package folders. Thus the Typst command-line tool uses the same packages.
+
+## Network access
+
+The desktop application connects to the network only for these actions:
+
+| Server | When |
+| --- | --- |
+| `api.github.com` and `github.com` | You open the Toolchains panel, install a Typst version, or download a dictionary. |
+| `packages.typst.org` | A document imports a package that is not on your computer, or you use the Packages tab. |
+| Your Presswork server | You sign in to a server. |
+
+The requests contain no personal data. They identify the application as "Presswork" with its version. The Typst documentation is built in and does not use the network.

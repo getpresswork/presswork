@@ -1,0 +1,45 @@
+# The editor
+
+The Write workspace shows the editor in the middle. The editor knows Typst: it colors the syntax, and it uses the Typst engine for completion, tooltips, and go to definition. Long lines wrap at the edge of the editor, so you can write paragraphs without line breaks.
+
+## Files and outline
+
+- The **Files** button in the status bar opens the files panel at the left. Click a file to open it. The changes in each file stay when you open a different file. The preview always uses the changes of all open files, also before you save them.
+- To make a file, click the plus icon in the header of the files panel, type a path such as `chapters/two.typ`, and push Enter.
+- The open file has a **Rename** button and a **Delete** button. After a rename, Presswork changes the paths to the file in `#include`, `#import`, and `image` in the other Typst files. Delete moves the file to the trash of your system.
+- The **Outline** button opens the outline: the headings of the document with their numbers and pages. Click a heading to go to it in the editor and in the preview.
+
+## Completion and tooltips
+
+- While you type code, for example after `#`, the editor shows completions. Push Ctrl+Space to see the completions at the cursor.
+- Up and Down select an item. Enter or Tab inserts it. Escape closes the list.
+- For a reference after `@`, the list shows each label with its kind and its page, for example "Figure, page 4: A cat".
+- Keep the mouse pointer on the text for half a second to see a tooltip, for example the description of a function or a length in other units.
+
+## Go to definition
+
+Push F12, or Ctrl+click a name, to go to its definition. For a function of the Typst library, the Docs tab opens at its page. For a package from Typst Universe, the Packages tab opens.
+
+## Find and replace
+
+- Push Ctrl+F to open the find bar. Enter or F3 goes to the next result, and Shift+Enter or Shift+F3 to the previous result.
+- **Match case**, **Whole word**, and **Regular expression** change the search. In a regular expression, `$1` in the replacement gives the first group.
+- Push Ctrl+H to show the replace row. **Replace** changes one result. **Replace all** changes all results in one step, and one undo restores them.
+- Escape closes the bar.
+
+## Many cursors
+
+- Alt+click to add a cursor. Alt+click a cursor to remove it.
+- Ctrl+Alt+Up and Ctrl+Alt+Down add a cursor on the line above or below.
+- Ctrl+D selects the word at the cursor. Push it again to add the next place of the same text. Ctrl+Shift+L selects all places.
+- Escape keeps only the last cursor.
+
+## Folding
+
+Move the pointer over the line numbers to see an arrow next to each heading and each block that can fold. Click the arrow to fold or unfold. Ctrl+Shift+[ folds the part at the cursor, and Ctrl+Shift+] unfolds it.
+
+## Scripts and input methods
+
+The editor supports right-to-left text, for example Arabic and Hebrew, and the input methods for Chinese, Japanese, and Korean.
+
+On macOS, use Cmd in place of Ctrl. Refer to [Keyboard shortcuts](shortcuts.md) for all keys.

@@ -1,0 +1,139 @@
+# Run a server
+
+The Presswork server keeps the shared projects, the accounts, the tickets, the revisions, and the library of your organizations. It runs on Linux on x86_64 or aarch64, and it needs PostgreSQL. CI tests it with PostgreSQL 17.
+
+The server has no TLS. Put a reverse proxy in front of it for HTTPS, for example Caddy or nginx.
+
+You can run the server in two ways:
+
+- **Docker Compose** with the container image. The image contains the server, OCRmyPDF, and the English data of Tesseract for OCR.
+- **systemd** with the server archive from the releases. You install PostgreSQL and the OCR tools.
+
+## Docker Compose
+
+1. Get `compose.yaml` from [the repository](https://github.com/getpresswork/presswork/blob/main/packaging/server/compose.yaml) or from the server archive. Put it in an empty folder.
+2. In the same folder, make the file `.env` with a password for the database. Use only letters and digits. `openssl rand -hex 24` gives a good password.
+
+   ```sh
+   PRESSWORK_DATABASE_PASSWORD=<password>
+   ```
+
+3. Start the database and the server:
+
+   ```sh
+   docker compose up --detach
+   ```
+
+4. Make the first organization. The command writes an invite for its administrator:
+
+   ```sh
+   docker compose exec server presswork-server create-organization --name "Example Press" --administrator ann@example.com
+   ```
+
+The file `.env` can also set these variables:
+
+| Variable | Default | Use |
+| --- | --- | --- |
+| `PRESSWORK_IMAGE` | `ghcr.io/getpresswork/presswork-server:latest` | The server image. |
+| `PRESSWORK_PORT` | `127.0.0.1:8080` | The address and the port on the host. |
+| `PRESSWORK_TRUST_FORWARDED` | `false` | Set `true` only behind a reverse proxy that adds `X-Forwarded-For`. |
+
+To install a new release:
+
+```sh
+docker compose pull
+docker compose up --detach
+```
+
+## systemd
+
+These steps are for Debian and Ubuntu. Download the archive `presswork-server-<version>-<target>.tar.gz` from the releases, and extract it.
+
+1. Install PostgreSQL and the OCR tools:
+
+   ```sh
+   sudo apt-get install postgresql ocrmypdf tesseract-ocr-eng
+   ```
+
+2. Make a database user and a database. The first command asks for a password:
+
+   ```sh
+   sudo -u postgres createuser --pwprompt presswork
+   sudo -u postgres createdb --owner presswork presswork
+   ```
+
+3. Make a system user for the server:
+
+   ```sh
+   sudo useradd --system --user-group --home-dir /var/lib/presswork --no-create-home --shell /usr/sbin/nologin presswork
+   ```
+
+4. Install the program, the settings file, and the unit:
+
+   ```sh
+   sudo install --mode 755 presswork-server /usr/local/bin/
+   sudo install -D --mode 640 --group presswork server.toml /etc/presswork/server.toml
+   sudo install --mode 644 presswork-server.service /etc/systemd/system/
+   ```
+
+5. In `/etc/presswork/server.toml`, replace `change-this-password` with the password from step 2.
+6. Start the server:
+
+   ```sh
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now presswork-server
+   ```
+
+7. Make the first organization:
+
+   ```sh
+   sudo -u presswork PRESSWORK_CONFIG=/etc/presswork/server.toml presswork-server create-organization --name "Example Press" --administrator ann@example.com
+   ```
+
+To read the logs, use `journalctl --unit presswork-server`.
+
+## Accounts
+
+The server does not send email. The administrator gives each invite and each reset to the person.
+
+| Command | Result |
+| --- | --- |
+| `presswork-server create-organization --name "Example Press" --administrator ann@example.com` | A new organization, and an invite for its first administrator. |
+| `presswork-server invite --organization <ID> --email bob@example.com --role member` | An invite for a member or an administrator. The default role is `member`. |
+| `presswork-server reset-password --email ann@example.com` | A password reset, valid for 24 hours. |
+
+With Docker Compose, put `docker compose exec server` before each command. An invite is valid for 7 days and for one use. Refer to [Connect to a server](connect.md#get-an-account) for the next step.
+
+## Settings
+
+The environment variable `PRESSWORK_CONFIG` gives the path of the settings file. Each setting also has an environment variable.
+
+| Setting | Environment variable | Default | Use |
+| --- | --- | --- | --- |
+| `listen` | `PRESSWORK_LISTEN` | `127.0.0.1:8080` | The address and the port of the API. |
+| `database_url` | `PRESSWORK_DATABASE_URL` | None. Necessary. | The PostgreSQL connection URL. |
+| `data` | `PRESSWORK_DATA` | `data` | The folder for the library files and the search index. |
+| `trust_forwarded` | `PRESSWORK_TRUST_FORWARDED` | `false` | Use the `X-Forwarded-For` header for the sign-in limits. |
+| `ocrmypdf` | `PRESSWORK_OCRMYPDF` | `ocrmypdf` | The OCRmyPDF program. An empty value turns OCR off. |
+| `ocr_languages` | `PRESSWORK_OCR_LANGUAGES` | `eng` | The Tesseract languages for editions without Tesseract data, for example `eng+deu`. |
+
+The server refuses a settings file with an unknown key. At the start, it applies the new database migrations.
+
+## Backups
+
+Make backups of the database and of the data folder. With Docker Compose, the volume `database` has the PostgreSQL data, and the volume `data` has the library files and the search index. For the database, use `pg_dump`:
+
+```sh
+docker compose exec -T database pg_dump --username presswork presswork > presswork.sql
+```
+
+If the search index is empty, the server makes it again at the start.
+
+## Health checks
+
+| Path | Answer |
+| --- | --- |
+| `GET /api/v1/health/live` | 200 when the server process runs. |
+| `GET /api/v1/health/ready` | 200 when the server can use its database, and 503 when it cannot. |
+
+For more details, refer to the [server chapter of the design book](../book/design/server.html).

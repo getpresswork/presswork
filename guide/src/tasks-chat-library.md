@@ -1,0 +1,40 @@
+# Tasks, chat, and the library
+
+## Tasks
+
+![The task list of a project in the Plan workspace](../images/tasks.png)
+
+When a server document is open, the **Plan** workspace shows the tasks of its project.
+
+- To add a task, type its title in the field at the top, and push Enter or select **Add**.
+- Click the check box of a task to set it to done. Click it again to set it back.
+- Each task shows its due date. A task in progress shows **In progress**.
+
+## Chat
+
+When a server document is open, the **Chat** button in the status bar opens the chat of its organization at the bottom of the window. Each member of the organization can read and write the chat. A message has 4000 characters or fewer.
+
+## Library
+
+![The library of an organization with works and editions](../images/library.png)
+
+When a server document is open, the **Research** workspace shows the library of its organization. The library keeps the PDF files of your sources. The server reads the text of each page, also of scanned pages.
+
+### Add a source
+
+1. Select **Add PDF…** and select a PDF file of 64 MiB or less.
+2. Presswork proposes a title and a citation key. Type the data of the edition, and change the values if necessary.
+3. Select **Add**. The server reads the text of the pages. When it is ready, the edition shows the number of pages with text.
+
+To add a different edition of the same work, for example a translation, select **Add edition…** next to the work. Select **Make standard** to make an edition the standard edition for citations.
+
+### Correct the page numbers
+
+If the printed page numbers do not agree with the PDF pages, select **Page numbers…** next to the edition. Add a correction, for example "PDF page 15 is printed page 1", with the number style. Select **Save**.
+
+### Find and cite
+
+1. Type words in the search field and push Enter. The results show each page with all the words, with its printed page number.
+2. Select **Cite** next to a result. Presswork opens the Write workspace and puts `@key[p. N]` at the cursor.
+
+If the document has no bibliography, Presswork adds `#bibliography("library.yml")` at the end. The file `library.yml` has the standard editions of the works, so the citations compile in the preview.

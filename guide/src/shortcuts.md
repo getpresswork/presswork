@@ -1,0 +1,77 @@
+# Keyboard shortcuts
+
+On macOS, use Cmd in place of Ctrl, and Option in place of Alt, with the exceptions in the last table.
+
+## Files and windows
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+O | Open a project folder. |
+| Ctrl+S | Save the file in the editor. |
+| Ctrl+Q | Close Presswork. |
+| F1 | Open the Typst documentation. |
+| Escape | Close the Presswork menu or a dialog. |
+
+## Move and select
+
+| Keys | Action |
+| --- | --- |
+| Arrow keys | Move the cursor. With Shift, extend the selection. |
+| Ctrl+Left and Ctrl+Right | Move to the previous or the next word. |
+| Home | Move to the first text of the line. Push again to go to the start of the line. |
+| End | Move to the end of the line. |
+| Ctrl+Home and Ctrl+End | Move to the start or the end of the document. |
+| Page Up and Page Down | Move by one page. |
+| Ctrl+A | Select all. |
+
+## Edit
+
+| Keys | Action |
+| --- | --- |
+| Backspace and Delete | Delete one character. With Ctrl, delete one word. |
+| Enter | Start a new line with the same indentation. |
+| Tab | Insert two spaces. |
+| Ctrl+C, Ctrl+X, and Ctrl+V | Copy, cut, and paste. |
+| Ctrl+Z | Undo. |
+| Ctrl+Y or Ctrl+Shift+Z | Redo. |
+| Ctrl+Space | Show the completions. |
+| Ctrl+. | Show the corrections, or accept or reject a suggestion. |
+| Ctrl+Shift+E | Start or stop suggestion mode. |
+| F12 | Go to the definition. |
+| Ctrl+Alt+M | Add a ticket on the selected text. |
+
+## Find, cursors, and folds
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+F | Open the find bar. |
+| Ctrl+H | Open the find bar with the replace row. |
+| F3 and Shift+F3 | Go to the next or the previous result. |
+| Ctrl+D | Select the word, then add the next place of the same text. |
+| Ctrl+Shift+L | Select all places of the selected text. |
+| Ctrl+Alt+Up and Ctrl+Alt+Down | Add a cursor above or below. |
+| Escape | Keep only one cursor. |
+| Ctrl+Shift+[ and Ctrl+Shift+] | Fold or unfold. |
+
+## Mouse
+
+| Action | Result |
+| --- | --- |
+| Double-click and triple-click | Select a word or a line. |
+| Shift+click | Extend the selection. |
+| Ctrl+click | Go to the definition. |
+| Alt+click | Add or remove a cursor. |
+| Click on a page | Go to the source of that point. |
+
+## macOS exceptions
+
+| Keys | Action |
+| --- | --- |
+| Option+Left and Option+Right | Move to the previous or the next word. |
+| Cmd+Left and Cmd+Right | Move to the start or the end of the line. |
+| Ctrl+Space | Show the completions. Cmd+Space opens Spotlight. |
+| Cmd+Option+F | Open the replace row. Cmd+H hides the application. |
+| Cmd+Option+Up and Cmd+Option+Down | Add a cursor above or below. |
+| Cmd+Option+[ and Cmd+Option+] | Fold or unfold. |
+| Shift+Cmd+E | Start or stop suggestion mode. |
+| Cmd+Option+M | Add a ticket. |

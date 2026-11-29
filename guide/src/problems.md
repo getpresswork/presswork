@@ -1,0 +1,28 @@
+# Problems and logs
+
+## The log panel
+
+The status bar shows the number of log errors and warnings. Click a number, or click **Logs**, to open the log panel at the bottom of the window. The panel shows the entries live, with the time, the level, the area, and the message.
+
+Presswork also writes its logs to files in the `logs` folder of its data folder. It starts a new file each day and keeps the files of the last 14 days. Refer to [Folders and network access](folders.md). The logs never contain your document text, passwords, or tokens.
+
+To get more details, start Presswork with the environment variable `PRESSWORK_LOG`, for example `PRESSWORK_LOG=debug`.
+
+## Frequent problems
+
+| Problem | What to do |
+| --- | --- |
+| Windows shows a SmartScreen warning. | The packages have no digital signatures yet. Select **More info**, then **Run anyway**. |
+| macOS does not open Presswork. | Open **System Settings** > **Privacy & Security**, and select **Open Anyway**. |
+| The AppImage does not start on Linux. | Make it executable with `chmod +x`. The Linux packages need glibc 2.39 or later. |
+| The folder does not open as a project. | Add a `presswork.toml` file with a `[project]` table and a `name`. |
+| The status bar shows a warning on the Typst version. | The project pins a version that is not installed. Install it in the Toolchains panel. |
+| Completion, the outline, or the exports are not available. | The project uses a Typst version that is not built in. Refer to [Typst versions](typst-versions.md). |
+| No words have a spelling mark. | Download the dictionary for the language of the text, and set `lang` in the document. |
+| A package does not download. | Make sure that the computer can connect to `packages.typst.org`. |
+| The server document shows **Offline**. | Presswork tries again every 3 seconds. Your changes stay, and go to the server when the connection is live again. |
+| You must sign in again after each start. | Presswork keeps the session only while it runs in this release. |
+
+## Report a problem
+
+Open an issue on [GitHub](https://github.com/getpresswork/presswork/issues). Tell the version of Presswork, your operating system, and the steps that show the problem. Add the log entries near the problem, if you have them. Do not add document text that is private.

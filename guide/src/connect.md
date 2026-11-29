@@ -1,0 +1,41 @@
+# Connect to a server
+
+A Presswork server keeps the shared projects of an organization. Your administrator runs the server, or you run it yourself. Refer to [Run a server](server.md).
+
+## Get an account
+
+Each account comes from an invite. Your administrator makes an invite for your email address and gives you its token. The token starts with `pwi_` and is valid for 7 days and one use.
+
+The desktop application cannot accept an invite yet. Accept it with a request to the server. Replace the address, the token, your name, and your password:
+
+```sh
+curl --request POST https://press.example.com/api/v1/invites/pwi_your_token/accept \
+  --header "Content-Type: application/json" \
+  --data '{"name": "Ann Lee", "password": "a long password", "device": "Laptop"}'
+```
+
+A password must have 12 or more characters. If you have an account on the server already, give the password of that account. The invite then adds the organization to your account.
+
+## Sign in
+
+![The server dialog with the projects and documents of an organization](../images/server-documents.png)
+
+1. Select **Connect to a server…** in the Presswork menu or on the Home tab.
+2. Type the server address, your email address, and your password. Select **Sign in**.
+3. The dialog shows the projects of your organizations and their documents. Select a document. If a project has no documents, select **Make main.typ**.
+
+The document opens in the Write workspace in place of the local project. The preview compiles it as one file.
+
+Presswork keeps your session only while it runs. After a restart, sign in again. After 5 wrong passwords in 15 minutes, the server refuses sign-ins for your email address for 15 minutes.
+
+## The connection
+
+The status bar shows the path of the document and the state of the connection:
+
+| State | Meaning |
+| --- | --- |
+| Connecting | Presswork connects to the server and gets the document. |
+| Live | Your changes go to the server at once, and the changes of the other persons come to you. |
+| Offline | The connection stopped. Presswork tries again every 3 seconds. Your changes stay in the document and go to the server when the connection is live again. |
+
+If you open a local project, it takes the place of the server document. The connection, the chat, and the inbox stay open.

@@ -1,0 +1,68 @@
+# First steps
+
+## The window
+
+![The Home tab with the start buttons and the recent projects](../images/home.png)
+
+The bar at the top of the window has these items:
+
+- **Presswork** opens the Presswork menu: new project, open folder, save, connect to a server, Typst versions, the Typst documentation, Typst packages, your personal dictionary, logs, and quit.
+- The workspace tabs: **Home**, **Plan**, **Research**, **Write**, **Translate**, **Review**, **Typeset**, and **Publish**. Each workspace is a layout for one activity. Some workspaces, for example Translate, have no functions yet.
+- **Open folder** opens a project folder.
+
+The status bar at the bottom shows the open file, the time of the last compilation, the cursor position, buttons for panels, the Typst version, and the number of log errors and warnings.
+
+On Windows and Linux, Presswork draws its own title bar. Drag an empty area of the top bar to move the window. Double-click it to maximize the window.
+
+## The Home tab
+
+Presswork starts with the **Home** tab. It has:
+
+- **Open folder…**, **New project…**, and **Connect to a server…**.
+- **Scratchpad**, which opens the Typst scratchpad.
+- **Recent projects**: the last 10 projects that you opened. Click a project to open it. The **X** button removes a project from the list. The folder stays on the disk.
+
+## The scratchpad
+
+The scratchpad is a Typst document outside of projects. Use it to try an idea. Presswork saves the scratchpad after each change, so it is there when you start Presswork again. The scratchpad cannot read other files, for example images.
+
+## Make a project
+
+1. Select **New project…** on the Home tab or in the Presswork menu.
+2. Select an empty folder, or make a new folder.
+3. Presswork writes `presswork.toml` and `main.typ` in the folder and opens the project.
+
+The Write workspace shows `main.typ` in the editor and its pages in the preview.
+
+## Open a project
+
+A project is a folder with a `presswork.toml` file. To open a project, click **Open folder** or push Ctrl+O (Cmd+O on macOS), and select the folder.
+
+To use an existing Typst project, add a `presswork.toml` file to its folder:
+
+```toml
+[project]
+name = "Field Notes"
+main = "book.typ"
+```
+
+`main` is the path of the main Typst file. The default is `main.typ`. Refer to [Project files](project-files.md).
+
+You can also open a project from a terminal. A file opens in its project:
+
+```sh
+presswork books/field-notes
+presswork books/field-notes/chapters/one.typ
+```
+
+Only one Presswork runs at a time. If Presswork runs already, it brings its window to the front and opens the path.
+
+## Save your work
+
+- Push Ctrl+S (Cmd+S on macOS) to save the file in the editor.
+- A dot after a file name in the files panel, and **Not saved** in the status bar, show changes that are not saved. Click **Not saved** to save.
+- Before Presswork closes or opens a different project, a dialog names each file with changes. **Save** saves all of them. **Do not save** removes the changes. **Cancel** keeps the open project.
+
+## Help
+
+Push F1 to open the Typst documentation next to the editor. The Presswork menu has the other commands. Refer to [Keyboard shortcuts](shortcuts.md).
