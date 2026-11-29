@@ -1814,3 +1814,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A remote change no longer scrolls the view to your cursor. The editor reveals the cursor only after a local action (`Editor::local_revision`).
 - **Reason:** Milestone 3 starts with presence because it uses the live sync of milestone 1 and all collaborators use it. Stable cursors stay at their text through concurrent edits, also when a presence arrives before the change that it refers to.
 - **Other options:** The Loro `EphemeralStore`, but then the server cannot add the verified name of the user. A new protocol version that refuses version 2. Plain positions instead of stable cursors. A color in the protocol.
+
+## D222. Tickets with text anchors
+
+- **Status:** Accepted, 2026-11-28. **Origin:** Default.
+- **Decision:**
+  - The first part of tickets is for text in server documents. A ticket has an anchor, a state (`open` or `resolved`), and comments. Its text is its first comment. Ticket types, severity, assignees, and page anchors come later.
+  - The anchor has two encoded Loro stable cursors and the quoted text. The start cursor is on the first character. The end cursor is on the right side of the last character (`TextDocument::end_cursor`), so text typed after the quote stays outside. When all of the quoted text is deleted, the range becomes empty and the panel shows the ticket as detached.
+  - The server keeps tickets in the tables `tickets` and `ticket_comments`. The HTTP API lists, makes, comments, and changes tickets. Members can do all of these (`Action::WriteTickets`).
+  - After each change, the server sends `TicketChanged` with the full ticket to the subscribers of the document that use protocol 3. Protocol 3 was not released before this, so it has no new version.
+  - The desktop shows a tickets panel at the left of the editor, a tint on the text of each open ticket (`MarkKind::Ticket`, the editor color `ticket`), and a **Tickets** button with the number of open tickets. Ctrl+Alt+M starts a ticket on the selected text.
+- **Reason:** Editors and reviewers ask questions about the text of a chapter. The stable cursors of presence (D221) keep the anchor at its text during live edits.
+- **Other options:** Comments as Loro marks in the document, but then a comment thread and its state change the document history. Plain offsets that the server maps. Protocol version 4.

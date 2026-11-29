@@ -272,6 +272,15 @@ The other persons in the document show in the status bar, each with the name in 
 - Click a name to follow the view of that person. An eye icon shows in the name. Click the name again, or type or click in the editor, to stop.
 - When a person follows your view, a second icon shows in their name, and the tooltip tells it.
 
+The **Tickets** button in the status bar opens the tickets panel at the left of the editor. The button shows the number of open tickets (D222).
+
+- To add a ticket, select text, then click **Add** in the panel or push Ctrl+Alt+M (Cmd+Option+M on macOS). Write the problem or the question, then click **Send**.
+- The text of each open ticket has a tint in the editor.
+- Click a ticket to select its text. Then you can write a reply, and resolve or open the ticket again.
+- The tickets of other persons appear at once.
+- If a person deletes all of the text of a ticket, the panel shows the deleted text.
+- **Show the resolved tickets** shows the resolved tickets too.
+
 When a server document is open, the **Chat** button in the status bar opens the chat of its organization. Refer to [Communication](communication.md).
 
 If you open a local project, it takes the place of the server document. The connection and the chat stay open.

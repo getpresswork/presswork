@@ -44,7 +44,7 @@ The client and the server send messages through one WebSocket at `/api/v1/live`.
 5. The server sends `Ack` with the ID of an update when it has stored the update. The client keeps each change until it gets the `Ack` for it.
 6. If the server cannot do a request, it sends `Error` with a code and a message. The codes are the codes of the HTTP API, and `unsupported_protocol`.
 
-The protocol version is 3. Version 2 added `WorkChanged`: after a client sends `Join` for an organization, the server tells it each change of the state of a library file in that organization (D145). Version 3 added presence (D221): `Presence` and `Left`, and the connection number in `Welcome`. The server also accepts version 2, but it sends no presence to a client of version 2.
+The protocol version is 3. Version 2 added `WorkChanged`: after a client sends `Join` for an organization, the server tells it each change of the state of a library file in that organization (D145). Version 3 added presence (D221): `Presence` and `Left`, and the connection number in `Welcome`. It also added `TicketChanged`: when a person adds a ticket, a comment, or a state change, the server sends the full ticket to the subscribers of its document (D222). The server also accepts version 2, but it sends no presence to a client of version 2.
 
 A version vector tells which changes a peer has. Thus the protocol sends each change only one time. This is also true after a long time offline.
 
@@ -91,8 +91,9 @@ Presswork can show the differences between two revisions, file by file and page 
 
 Tickets and comments can attach to a text range or to an area of a page.
 
-- A text anchor uses two Loro stable cursors. The anchor moves with its text when other persons edit the document.
+- A text anchor uses two Loro stable cursors. The anchor moves with its text when other persons edit the document. The start cursor is on the first character. The end cursor is on the right side of the last character, so text that a person types after the quoted text is not part of the anchor (D222).
 - If a person deletes all of the text of an anchor, the anchor becomes detached. Presswork keeps the original text and shows the ticket as detached.
+- The anchor also keeps the quoted text, at most 2000 characters.
 - A page anchor records the revision, the page number, and a rectangle. It also records a text anchor for the source at that point, if the engine can find one.
 
 ## Offline operation

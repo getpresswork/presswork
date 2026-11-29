@@ -95,6 +95,19 @@ The `presswork-domain` crate contains the permission check (D114). Administrator
 | `PATCH /api/v1/tasks/{id}` | Change a task. Absent fields stay the same. `null` removes the assignee or the due date. | Member |
 | `DELETE /api/v1/tasks/{id}` | Delete a task. | Administrator, or the member who made the task |
 
+### Tickets in milestone 3
+
+A ticket attaches to a text range of a document (D222). Its text is its first comment.
+
+| Route | Function | Permission |
+| --- | --- | --- |
+| `GET /api/v1/documents/{id}/tickets` | List the tickets of a document, with their comments. | Member |
+| `POST /api/v1/documents/{id}/tickets` | Make a ticket with an anchor and a text. Its state is `open`. | Member |
+| `POST /api/v1/tickets/{id}/comments` | Add a comment to a ticket. | Member |
+| `PATCH /api/v1/tickets/{id}` | Set the state: `open` or `resolved`. | Member |
+
+After each change, the server sends `TicketChanged` with the full ticket to the live subscribers of the document.
+
 ### Documents and live sync in milestone 1
 
 A project has text documents (D126). Each document has a path in the project, for example `main.typ`. A path is unique in its project. It has 1 to 500 characters and uses `/` between its parts. It cannot start with `/`. It cannot contain an empty part, `.`, `..`, a control character, or the characters `\ : * ? " < > |`. Thus each path is also a valid file path on Windows, Linux, and macOS.
