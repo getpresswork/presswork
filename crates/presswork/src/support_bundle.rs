@@ -63,7 +63,7 @@ impl Facts {
             self.typst,
             self.pinned.as_deref().unwrap_or("not set"),
             self.language,
-            self.made,
+            self.made.strftime("%Y-%m-%dT%H:%M:%SZ"),
         )
     }
 }
@@ -355,7 +355,7 @@ mod tests {
             pinned: None,
             language: "en-US".to_owned(),
             server: Some(5),
-            made: "2026-11-29T10:00:00Z".parse().unwrap(),
+            made: "2026-11-29T10:00:00.25Z".parse().unwrap(),
         }
     }
 
