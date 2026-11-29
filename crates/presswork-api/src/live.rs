@@ -59,6 +59,8 @@ pub struct ChatMessage {
     pub author_name: String,
     pub text: String,
     pub sent_at: Timestamp,
+    #[serde(default)]
+    pub channel: Uuid,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,9 +83,13 @@ pub enum ClientMessage {
     },
     Join {
         organization: Uuid,
+        #[serde(default)]
+        channel: Option<Uuid>,
     },
     Say {
         organization: Uuid,
+        #[serde(default)]
+        channel: Option<Uuid>,
         text: String,
     },
     Presence {
@@ -122,10 +128,12 @@ pub enum ServerMessage {
     },
     Joined {
         organization: Uuid,
+        #[serde(default)]
+        channel: Uuid,
         messages: Vec<ChatMessage>,
     },
     Said {
-        message: ChatMessage,
+        message: Box<ChatMessage>,
     },
     WorkChanged {
         work: Box<Work>,
@@ -185,11 +193,13 @@ impl fmt::Debug for ClientMessage {
                 .field("id", id)
                 .field("data", &Bytes(data.len()))
                 .finish(),
-            Self::Join { organization } => formatter
+            Self::Join { organization, .. } => formatter
                 .debug_struct("Join")
                 .field("organization", organization)
                 .finish(),
-            Self::Say { organization, text } => formatter
+            Self::Say {
+                organization, text, ..
+            } => formatter
                 .debug_struct("Say")
                 .field("organization", organization)
                 .field("text", &Characters(text.chars().count()))
@@ -247,6 +257,7 @@ impl fmt::Debug for ServerMessage {
             Self::Joined {
                 organization,
                 messages,
+                ..
             } => formatter
                 .debug_struct("Joined")
                 .field("organization", organization)
@@ -309,6 +320,7 @@ mod tests {
             author_name: "Ann".to_owned(),
             text: "The proofs are ready.".to_owned(),
             sent_at: "2026-11-16T09:30:00Z".parse().unwrap(),
+            channel: Uuid::from_u128(12),
         }
     }
 
@@ -473,9 +485,11 @@ mod tests {
             },
             ClientMessage::Join {
                 organization: document(),
+                channel: None,
             },
             ClientMessage::Say {
                 organization: document(),
+                channel: Some(Uuid::from_u128(12)),
                 text: "The proofs are ready.".to_owned(),
             },
         ]
@@ -506,10 +520,11 @@ mod tests {
             },
             ServerMessage::Joined {
                 organization: document(),
+                channel: Uuid::from_u128(12),
                 messages: vec![chat_message()],
             },
             ServerMessage::Said {
-                message: chat_message(),
+                message: Box::new(chat_message()),
             },
             ServerMessage::WorkChanged {
                 work: Box::new(crate::Work {
@@ -637,6 +652,27 @@ mod tests {
             ClientMessage::Hello {
                 protocol: PROTOCOL,
                 token: "pws_secret".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn a_chat_message_of_an_older_peer_has_no_channel() {
+        #[derive(Serialize)]
+        #[serde(rename_all = "snake_case")]
+        enum Older {
+            Join { organization: Uuid },
+        }
+        let bytes = rmp_serde::to_vec_named(&Older::Join {
+            organization: document(),
+        })
+        .unwrap();
+
+        assert_eq!(
+            decode::<ClientMessage>(&bytes).unwrap(),
+            ClientMessage::Join {
+                organization: document(),
+                channel: None
             }
         );
     }
