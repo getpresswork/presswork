@@ -5,6 +5,7 @@ mod library;
 pub mod live;
 mod notification;
 mod organization;
+mod reference;
 mod revision;
 mod session;
 mod ticket;
@@ -19,6 +20,7 @@ pub use library::{
 };
 pub use notification::{Notification, NotificationKind, ReadNotifications};
 pub use organization::{AcceptInvite, CreatedInvite, Joined, NewInvite, NewPassword, Role};
+pub use reference::{Backlink, Reference, ReferenceTarget};
 pub use revision::{EditStep, EditText, NewRevision, Revision, RevisionText};
 pub use session::{AccessToken, CreatedAccessToken, NewAccessToken, Session, SignIn, SignedIn};
 pub use ticket::{

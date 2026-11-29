@@ -62,6 +62,8 @@ pub struct Ticket {
     pub comments: Vec<TicketComment>,
     #[serde(default)]
     pub assignee: Option<Member>,
+    #[serde(default)]
+    pub number: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
@@ -132,6 +134,7 @@ mod tests {
                 id: Uuid::from_u128(5),
                 name: "Bob".to_owned(),
             }),
+            number: 12,
         };
 
         let json = serde_json::to_string(&ticket).unwrap();

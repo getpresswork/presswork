@@ -70,7 +70,7 @@ fn notification(row: NotificationRow) -> Option<Notification> {
     })
 }
 
-fn excerpt(text: &str) -> String {
+pub(crate) fn excerpt(text: &str) -> String {
     let mut characters = text.chars();
     let mut short: String = characters.by_ref().take(MAX_EXCERPT_CHARACTERS).collect();
     if characters.next().is_some() {
@@ -228,6 +228,7 @@ mod tests {
                 id,
                 name: String::new(),
             }),
+            number: 1,
         }
     }
 

@@ -7,13 +7,15 @@ use presswork_api::{
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::references;
+
 const MAX_TEXT_CHARACTERS: usize = 10_000;
 const MAX_QUOTE_CHARACTERS: usize = 2000;
 const MAX_CURSOR_BYTES: usize = 256;
 const TICKET_SELECT: &str = "SELECT tickets.id, tickets.document_id, tickets.anchor_start, \
                              tickets.anchor_end, tickets.quote, tickets.state, \
                              tickets.created_by, tickets.created_at, tickets.updated_at, \
-                             tickets.assignee_id, assignee.name FROM tickets \
+                             tickets.assignee_id, assignee.name, tickets.number FROM tickets \
                              LEFT JOIN users assignee ON assignee.id = tickets.assignee_id";
 
 #[derive(Debug, thiserror::Error)]
@@ -44,6 +46,7 @@ type TicketRow = (
     SqlTimestamp,
     Option<Uuid>,
     Option<String>,
+    i64,
 );
 
 type CommentRow = (Uuid, Uuid, Option<Uuid>, String, String, SqlTimestamp);
@@ -70,8 +73,20 @@ pub(crate) fn check_anchor(anchor: &Anchor) -> Result<(), TicketError> {
 }
 
 fn ticket(row: TicketRow, comments: Vec<TicketComment>) -> Ticket {
-    let (id, document_id, start, end, quote, state, created_by, created, updated, assignee, name) =
-        row;
+    let (
+        id,
+        document_id,
+        start,
+        end,
+        quote,
+        state,
+        created_by,
+        created,
+        updated,
+        assignee,
+        name,
+        number,
+    ) = row;
     Ticket {
         id,
         document_id,
@@ -85,6 +100,7 @@ fn ticket(row: TicketRow, comments: Vec<TicketComment>) -> Ticket {
             id,
             name: name.unwrap_or_default(),
         }),
+        number,
     }
 }
 
@@ -114,9 +130,12 @@ pub async fn create_ticket(
     let text = parse_text(&new.text)?;
     let id = Uuid::now_v7();
     let mut transaction = pool.begin().await?;
+    let number = references::allocate_for_document(&mut transaction, document_id)
+        .await?
+        .ok_or(TicketError::NotFound)?;
     sqlx::query(
-        "INSERT INTO tickets (id, document_id, anchor_start, anchor_end, quote, state, created_by) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO tickets (id, document_id, anchor_start, anchor_end, quote, state, \
+         created_by, number) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(id)
     .bind(document_id)
@@ -125,6 +144,7 @@ pub async fn create_ticket(
     .bind(&new.anchor.quote)
     .bind(TicketState::Open.as_str())
     .bind(author_id)
+    .bind(number)
     .execute(&mut *transaction)
     .await?;
     insert_comment(&mut transaction, id, author_id, text).await?;
@@ -138,16 +158,39 @@ async fn insert_comment(
     author_id: Uuid,
     text: &str,
 ) -> Result<(), TicketError> {
+    let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO ticket_comments (id, ticket_id, author_id, text) VALUES ($1, $2, $3, $4)",
     )
-    .bind(Uuid::now_v7())
+    .bind(id)
     .bind(ticket_id)
     .bind(author_id)
     .bind(text)
     .execute(&mut **transaction)
     .await?;
+    references::record(transaction, id, text).await?;
     Ok(())
+}
+
+pub async fn ticket_by_number(
+    pool: &PgPool,
+    organization_id: Uuid,
+    number: i64,
+) -> Result<Option<(Ticket, Uuid, String)>, TicketError> {
+    let found: Option<(Uuid, Uuid, String)> = sqlx::query_as(
+        "SELECT tickets.id, documents.project_id, documents.path FROM tickets \
+         JOIN documents ON documents.id = tickets.document_id \
+         JOIN projects ON projects.id = documents.project_id \
+         WHERE projects.organization_id = $1 AND tickets.number = $2",
+    )
+    .bind(organization_id)
+    .bind(number)
+    .fetch_optional(pool)
+    .await?;
+    let Some((id, project, path)) = found else {
+        return Ok(None);
+    };
+    Ok(find(pool, id).await?.map(|ticket| (ticket, project, path)))
 }
 
 pub async fn find(pool: &PgPool, ticket_id: Uuid) -> Result<Option<Ticket>, TicketError> {

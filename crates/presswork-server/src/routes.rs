@@ -15,7 +15,9 @@ use presswork_api::{
     RevisionText, Role, SearchHit, Session, SignIn, SignedIn, Status, Task, TaskChange, TaskState,
     Ticket, TicketChange, TicketComment, TicketState, Work,
 };
-use presswork_api::{Member, Notification, NotificationKind, ReadNotifications};
+use presswork_api::{
+    Backlink, Member, Notification, NotificationKind, ReadNotifications, Reference, ReferenceTarget,
+};
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
@@ -32,8 +34,8 @@ use crate::library::{self, Library};
 use crate::limits::SignInLimits;
 use crate::tickets::TicketError;
 use crate::{
-    access_tokens, accounts, database, documents, links, notifications, revisions, sessions,
-    tickets, work,
+    access_tokens, accounts, database, documents, links, notifications, references, revisions,
+    sessions, tickets, work,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -75,6 +77,7 @@ const MAX_READ: usize = 200;
         add_ticket_comment,
         change_ticket,
         list_members,
+        find_number,
         list_notifications,
         read_notifications,
         list_documents,
@@ -127,6 +130,9 @@ const MAX_READ: usize = 200;
         Notification,
         NotificationKind,
         ReadNotifications,
+        Reference,
+        ReferenceTarget,
+        Backlink,
         Document,
         NewDocument,
         Work,
@@ -235,6 +241,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/tickets/{id}", patch(change_ticket))
         .route("/api/v1/tickets/{id}/comments", post(add_ticket_comment))
         .route("/api/v1/organizations/{id}/members", get(list_members))
+        .route(
+            "/api/v1/organizations/{id}/numbers/{number}",
+            get(find_number),
+        )
         .route("/api/v1/notifications", get(list_notifications))
         .route("/api/v1/notifications/read", post(read_notifications))
         .route(
@@ -1018,6 +1028,32 @@ async fn list_members(
 ) -> Result<Json<Vec<Member>>, HttpError> {
     authorize(&state, id, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(work::members(&state.database, id).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{id}/numbers/{number}",
+    tag = "organizations",
+    security(("bearer" = [])),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the organization."),
+        ("number" = i64, Path, description = "The number of a ticket or a task, for example 12 for #12.")
+    ),
+    responses(
+        (status = 200, description = "The ticket or the task with this number, and the ticket comments that mention it.", body = Reference),
+        (status = 404, description = "The organization or the number does not exist for this user.", body = ApiError)
+    )
+)]
+async fn find_number(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path((id, number)): Path<(Uuid, i64)>,
+) -> Result<Json<Reference>, HttpError> {
+    authorize(&state, id, signed.user_id, Action::ReadProjects).await?;
+    references::find(&state.database, id, number)
+        .await?
+        .map(Json)
+        .ok_or(HttpError::NotFound)
 }
 
 #[utoipa::path(
@@ -2331,6 +2367,46 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn members_find_a_ticket_or_a_task_by_its_number() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let (_, main) = document(pool, &project, &team.member, "main.typ").await;
+        let main = main["id"].as_str().unwrap().to_owned();
+        let new = json!({
+            "anchor": { "start": [1], "end": [2], "quote": "fourtwelve" },
+            "text": "Which number?"
+        });
+        let (_, ticket) = send(
+            app(pool),
+            "POST",
+            &format!("/api/v1/documents/{main}/tickets"),
+            Some(&team.member),
+            Some(new),
+        )
+        .await;
+        let number = ticket["number"].as_i64().unwrap();
+        let path = format!(
+            "/api/v1/organizations/{}/numbers/{number}",
+            team.organization
+        );
+
+        let (status, found) = send(app(pool), "GET", &path, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(found["number"], number);
+        assert_eq!(found["target"]["ticket"]["path"], "main.typ");
+        assert_eq!(found["backlinks"], json!([]));
+        let (status, _) = send(app(pool), "GET", &path, Some(&team.outsider), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let missing = format!("/api/v1/organizations/{}/numbers/999", team.organization);
+        let (status, _) = send(app(pool), "GET", &missing, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
     async fn inbox_of(pool: &PgPool, token: &str) -> Value {
         let (status, inbox) =
             send(app(pool), "GET", "/api/v1/notifications", Some(token), None).await;
@@ -2455,6 +2531,7 @@ mod tests {
             ("/api/v1/organizations/{id}/members", "get"),
             ("/api/v1/notifications", "get"),
             ("/api/v1/notifications/read", "post"),
+            ("/api/v1/organizations/{id}/numbers/{number}", "get"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{method} {path}");
         }

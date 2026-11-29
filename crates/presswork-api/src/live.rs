@@ -366,6 +366,7 @@ mod tests {
                     updated_at: jiff::Timestamp::UNIX_EPOCH,
                     comments: Vec::new(),
                     assignee: None,
+                    number: 5,
                 }),
             },
             ServerMessage::Notified {

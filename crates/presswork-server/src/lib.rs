@@ -13,6 +13,7 @@ mod limits;
 pub mod links;
 mod live;
 pub mod notifications;
+pub mod references;
 pub mod revisions;
 mod routes;
 pub mod sessions;

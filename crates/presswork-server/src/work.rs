@@ -5,11 +5,14 @@ use presswork_api::{
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::references;
+
 const MAX_PROJECT_NAME_CHARACTERS: usize = 200;
 const MAX_TITLE_CHARACTERS: usize = 300;
 const MAX_DESCRIPTION_CHARACTERS: usize = 100_000;
-const TASK_COLUMNS: &str = "id, project_id, title, description, state, assignee_id, due_date, \
-                            created_by, created_at, updated_at";
+const TASK_COLUMNS: &str = "tasks.id, tasks.project_id, tasks.title, tasks.description, \
+                            tasks.state, tasks.assignee_id, tasks.due_date, tasks.created_by, \
+                            tasks.created_at, tasks.updated_at, tasks.number";
 
 #[derive(Debug, thiserror::Error)]
 pub enum WorkError {
@@ -38,6 +41,7 @@ type TaskRow = (
     Option<Uuid>,
     SqlTimestamp,
     SqlTimestamp,
+    i64,
 );
 
 fn task(row: TaskRow) -> Task {
@@ -52,6 +56,7 @@ fn task(row: TaskRow) -> Task {
         created_by,
         created,
         updated,
+        number,
     ) = row;
     Task {
         id,
@@ -64,7 +69,24 @@ fn task(row: TaskRow) -> Task {
         created_by,
         created_at: created.to_jiff(),
         updated_at: updated.to_jiff(),
+        number,
     }
+}
+
+pub async fn task_by_number(
+    pool: &PgPool,
+    organization_id: Uuid,
+    number: i64,
+) -> Result<Option<Task>, WorkError> {
+    let row: Option<TaskRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {TASK_COLUMNS} FROM tasks JOIN projects ON projects.id = tasks.project_id \
+         WHERE projects.organization_id = $1 AND tasks.number = $2"
+    )))
+    .bind(organization_id)
+    .bind(number)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(task))
 }
 
 fn parse_project_name(name: &str) -> Result<&str, WorkError> {
@@ -229,9 +251,11 @@ pub async fn create_task(
     if let Some(assignee) = new.assignee_id {
         check_assignee(pool, organization_id, assignee).await?;
     }
+    let mut transaction = pool.begin().await?;
+    let number = references::allocate(&mut transaction, organization_id).await?;
     let row: TaskRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO tasks (id, project_id, title, description, state, assignee_id, due_date, created_by) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING {TASK_COLUMNS}"
+        "INSERT INTO tasks (id, project_id, title, description, state, assignee_id, due_date, \
+         created_by, number) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING {TASK_COLUMNS}"
     )))
     .bind(Uuid::now_v7())
     .bind(project_id)
@@ -241,14 +265,16 @@ pub async fn create_task(
     .bind(new.assignee_id)
     .bind(new.due_date.map(ToSqlx::to_sqlx))
     .bind(created_by)
-    .fetch_one(pool)
+    .bind(number)
+    .fetch_one(&mut *transaction)
     .await?;
+    transaction.commit().await?;
     Ok(task(row))
 }
 
 pub async fn tasks(pool: &PgPool, project_id: Uuid) -> Result<Vec<Task>, WorkError> {
     let rows: Vec<TaskRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {TASK_COLUMNS} FROM tasks WHERE project_id = $1 ORDER BY created_at, id"
+        "SELECT {TASK_COLUMNS} FROM tasks WHERE project_id = $1 ORDER BY number, id"
     )))
     .bind(project_id)
     .fetch_all(pool)
