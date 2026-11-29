@@ -1,8 +1,10 @@
-use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, scrollable, text, text_input};
+use std::collections::{HashMap, HashSet};
+
+use iced::alignment::{Horizontal, Vertical};
+use iced::widget::{button, column, container, row, scrollable, slider, text, text_input};
 use iced::{Background, Element, Fill, Task};
 use jiff::tz::TimeZone;
-use presswork_api::{Revision, RevisionText};
+use presswork_api::{EditStep, EditText, Revision, RevisionText};
 use presswork_editor::Editor;
 use presswork_text::{ComparedLine, LineChange, compare_lines};
 use presswork_ui::color::{Colors, mix};
@@ -17,7 +19,7 @@ const CONTEXT: usize = 2;
 const CHANGE_TINT: f32 = 0.16;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 9] = [
+pub(crate) const TEXT_IDS: [&str; 17] = [
     "history-title",
     "history-placeholder",
     "history-save",
@@ -27,6 +29,14 @@ pub(crate) const TEXT_IDS: [&str; 9] = [
     "history-no-changes",
     "history-counts",
     "history-back",
+    "history-edits",
+    "history-edits-loading",
+    "history-edits-empty",
+    "history-step",
+    "history-earlier",
+    "history-later",
+    "history-restore",
+    "history-step-no-changes",
 ];
 
 #[derive(Debug, Clone)]
@@ -38,6 +48,79 @@ pub(crate) enum Message {
     Select(Uuid),
     TextLoaded(Result<RevisionText, Problem>),
     Back,
+    OpenEdits,
+    EditsLoaded(Result<Vec<EditStep>, Problem>),
+    Slide(u32),
+    Fetch,
+    Earlier,
+    Later,
+    EditTextLoaded(Result<EditText, Problem>),
+    Restore,
+}
+
+#[derive(Debug, Default)]
+struct Edits {
+    steps: Option<Vec<EditStep>>,
+    at: usize,
+    texts: HashMap<i64, String>,
+    asked: HashSet<i64>,
+    lines: Vec<ComparedLine>,
+    lines_for: Option<usize>,
+}
+
+impl Edits {
+    fn step(&self) -> Option<&EditStep> {
+        self.steps.as_ref()?.get(self.at)
+    }
+
+    fn texts(&self) -> Option<(&str, &str)> {
+        let step = self.step()?;
+        let before = self.texts.get(&(step.first - 1))?;
+        let after = self.texts.get(&step.last)?;
+        Some((before, after))
+    }
+
+    fn compare(&mut self) {
+        if self.lines_for == Some(self.at) {
+            return;
+        }
+        if let Some((before, after)) = self.texts() {
+            self.lines = compare_lines(before, after);
+            self.lines_for = Some(self.at);
+        }
+    }
+
+    fn fetch(&mut self, document: Uuid, connection: &Connection) -> Task<Message> {
+        let Some(step) = self.step() else {
+            return Task::none();
+        };
+        let wanted = [step.first - 1, step.last];
+        let tasks: Vec<Task<Message>> = wanted
+            .into_iter()
+            .filter(|sequence| self.asked.insert(*sequence))
+            .map(|sequence| {
+                let Connection { api, token, .. } = connection.clone();
+                Task::perform(
+                    async move {
+                        api.edit_text(&token, document, sequence)
+                            .await
+                            .map_err(problem)
+                    },
+                    Message::EditTextLoaded,
+                )
+            })
+            .collect();
+        Task::batch(tasks)
+    }
+
+    fn go(&mut self, at: usize) {
+        let last = self
+            .steps
+            .as_ref()
+            .map_or(0, |steps| steps.len().saturating_sub(1));
+        self.at = at.min(last);
+        self.compare();
+    }
 }
 
 #[derive(Debug)]
@@ -56,6 +139,7 @@ pub(crate) struct HistoryView {
     revisions: Option<Vec<Revision>>,
     draft: String,
     compared: Option<Compared>,
+    edits: Option<Edits>,
     problem: Option<Problem>,
 }
 
@@ -68,8 +152,16 @@ impl HistoryView {
             revisions: None,
             draft: String::new(),
             compared: None,
+            edits: None,
             problem: None,
         }
+    }
+
+    pub(crate) fn restored_text(&self) -> Option<&str> {
+        self.edits
+            .as_ref()
+            .and_then(Edits::texts)
+            .map(|(_, after)| after)
     }
 
     pub(crate) fn load(&self, connection: &Connection) -> Task<Message> {
@@ -106,9 +198,61 @@ impl HistoryView {
                     compared.editor = None;
                 }
             }
-            Message::Back => self.compared = None,
+            Message::Back => {
+                self.compared = None;
+                self.edits = None;
+            }
+            message => return self.edits_update(message, connection),
         }
         Task::none()
+    }
+
+    fn edits_update(&mut self, message: Message, connection: &Connection) -> Task<Message> {
+        if let Message::OpenEdits = message {
+            return self.open_edits(connection);
+        }
+        let document = self.document;
+        let Some(edits) = &mut self.edits else {
+            return Task::none();
+        };
+        match message {
+            Message::EditsLoaded(Ok(steps)) => {
+                edits.at = steps.len().saturating_sub(1);
+                edits.steps = Some(steps);
+                return edits.fetch(document, connection);
+            }
+            Message::EditsLoaded(Err(problem)) | Message::EditTextLoaded(Err(problem)) => {
+                self.problem = Some(problem);
+            }
+            Message::EditTextLoaded(Ok(loaded)) => {
+                edits.texts.insert(loaded.sequence, loaded.text);
+                edits.compare();
+            }
+            Message::Slide(at) => edits.go(usize::try_from(at).unwrap_or(usize::MAX)),
+            Message::Fetch => return edits.fetch(document, connection),
+            Message::Earlier => {
+                edits.go(edits.at.saturating_sub(1));
+                return edits.fetch(document, connection);
+            }
+            Message::Later => {
+                edits.go(edits.at + 1);
+                return edits.fetch(document, connection);
+            }
+            _ => {}
+        }
+        Task::none()
+    }
+
+    fn open_edits(&mut self, connection: &Connection) -> Task<Message> {
+        self.problem = None;
+        self.compared = None;
+        self.edits = Some(Edits::default());
+        let Connection { api, token, .. } = connection.clone();
+        let document = self.document;
+        Task::perform(
+            async move { api.edits(&token, document).await.map_err(problem) },
+            Message::EditsLoaded,
+        )
     }
 
     pub(crate) fn refresh(&mut self, editor: &Editor) {
@@ -183,8 +327,15 @@ impl HistoryView {
         }
         let body = if let Some(compared) = &self.compared {
             self.comparison(compared, localizer, colors)
+        } else if let Some(edits) = &self.edits {
+            self.edit_history(edits, localizer, colors)
         } else {
-            content = content.push(self.save_row(localizer));
+            content = content.push(self.save_row(localizer)).push(
+                button(text(localizer.text("history-edits")).size(font_size::SMALL))
+                    .padding([gap::XXS, gap::S])
+                    .style(style::secondary)
+                    .on_press(Message::OpenEdits),
+            );
             self.list(localizer)
         };
         container(content.push(body))
@@ -223,11 +374,7 @@ impl HistoryView {
                 .into(),
             Some(revisions) => scrollable(
                 column(revisions.iter().map(|revision| {
-                    let when = revision
-                        .created_at
-                        .to_zoned_datetime(self.zone.clone())
-                        .strftime("%-d %B %Y, %H:%M")
-                        .to_string();
+                    let when = self.time(revision.created_at);
                     button(
                         column![
                             text(revision.message.as_str()).font(font::UI_SEMIBOLD),
@@ -292,22 +439,125 @@ impl HistoryView {
             .spacing(gap::S)
             .into();
         }
-        args.set("added", added);
-        args.set("removed", removed);
-        let rows = shown(&compared.lines).into_iter().map(|line| match line {
-            Some(line) => line_row(line, colors),
-            None => text("⋯").font(font::MONO).style(style::muted).into(),
-        });
-        column![
-            header,
-            text(localizer.format("history-counts", &args))
-                .size(font_size::SMALL)
-                .style(style::muted),
-            scrollable(column(rows)).height(Fill),
-        ]
-        .spacing(gap::S)
-        .into()
+        column![header, changed_lines(&compared.lines, localizer, colors)]
+            .spacing(gap::S)
+            .into()
     }
+
+    fn edit_history<'a>(
+        &'a self,
+        edits: &'a Edits,
+        localizer: &Localizer,
+        colors: &Colors,
+    ) -> Element<'a, Message> {
+        let header = || {
+            row![
+                text(localizer.text("history-edits"))
+                    .font(font::UI_SEMIBOLD)
+                    .width(Fill),
+                button(text(localizer.text("history-back")).size(font_size::SMALL))
+                    .padding([gap::XXS, gap::S])
+                    .style(style::ghost)
+                    .on_press(Message::Back),
+            ]
+            .align_y(Vertical::Center)
+        };
+        let (Some(steps), Some(step)) = (&edits.steps, edits.step()) else {
+            let id = if edits.steps.is_some() {
+                "history-edits-empty"
+            } else {
+                "history-edits-loading"
+            };
+            return column![header(), text(localizer.text(id)).style(style::muted)]
+                .spacing(gap::S)
+                .into();
+        };
+        let mut args = FluentArgs::new();
+        args.set("step", edits.at + 1);
+        args.set("count", steps.len());
+        let last = u32::try_from(steps.len() - 1).unwrap_or(u32::MAX);
+        let at = u32::try_from(edits.at).unwrap_or(u32::MAX);
+        let mut content = column![
+            header(),
+            slider(0..=last, at, Message::Slide)
+                .on_release(Message::Fetch)
+                .style(style::slider),
+            row![
+                button(text(localizer.text("history-earlier")).size(font_size::SMALL))
+                    .padding([gap::XXS, gap::S])
+                    .style(style::secondary)
+                    .on_press_maybe((edits.at > 0).then_some(Message::Earlier)),
+                text(localizer.format("history-step", &args))
+                    .size(font_size::SMALL)
+                    .width(Fill)
+                    .align_x(Horizontal::Center),
+                button(text(localizer.text("history-later")).size(font_size::SMALL))
+                    .padding([gap::XXS, gap::S])
+                    .style(style::secondary)
+                    .on_press_maybe((edits.at + 1 < steps.len()).then_some(Message::Later)),
+            ]
+            .align_y(Vertical::Center),
+            text(format!(
+                "{} · {}",
+                step.author_name,
+                self.time(step.ended_at)
+            ))
+            .size(font_size::SMALL)
+            .style(style::muted),
+        ]
+        .spacing(gap::S);
+        if edits.lines_for != Some(edits.at) {
+            return content
+                .push(text(localizer.text("history-edits-loading")).style(style::muted))
+                .into();
+        }
+        content = content.push(
+            button(text(localizer.text("history-restore")).size(font_size::SMALL))
+                .padding([gap::XXS, gap::S])
+                .style(style::secondary)
+                .on_press(Message::Restore),
+        );
+        if !edits
+            .lines
+            .iter()
+            .any(|line| line.change != LineChange::Same)
+        {
+            return content
+                .push(text(localizer.text("history-step-no-changes")).style(style::muted))
+                .into();
+        }
+        content
+            .push(changed_lines(&edits.lines, localizer, colors))
+            .into()
+    }
+
+    fn time(&self, at: jiff::Timestamp) -> String {
+        at.to_zoned_datetime(self.zone.clone())
+            .strftime("%-d %B %Y, %H:%M")
+            .to_string()
+    }
+}
+
+fn changed_lines<'a>(
+    lines: &'a [ComparedLine],
+    localizer: &Localizer,
+    colors: &Colors,
+) -> Element<'a, Message> {
+    let mut args = FluentArgs::new();
+    args.set("added", count(lines, LineChange::Added));
+    args.set("removed", count(lines, LineChange::Removed));
+    let rows = shown(lines).into_iter().map(|line| match line {
+        Some(line) => line_row(line, colors),
+        None => text("⋯").font(font::MONO).style(style::muted).into(),
+    });
+    column![
+        text(localizer.format("history-counts", &args))
+            .size(font_size::SMALL)
+            .style(style::muted),
+        scrollable(column(rows)).height(Fill),
+    ]
+    .spacing(gap::S)
+    .into()
 }
 
 fn count(lines: &[ComparedLine], change: LineChange) -> usize {
@@ -405,6 +655,18 @@ mod tests {
         view
     }
 
+    impl HistoryView {
+        fn asked(&self) -> Vec<i64> {
+            let mut asked: Vec<i64> = self
+                .edits
+                .iter()
+                .flat_map(|edits| edits.asked.iter().copied())
+                .collect();
+            asked.sort_unstable();
+            asked
+        }
+    }
+
     fn shows(view: &HistoryView, words: &str) -> bool {
         let localizer = Localizer::english();
         simulator(view.view(&localizer, &LIGHT)).find(words).is_ok()
@@ -495,6 +757,106 @@ mod tests {
             &view,
             "The document has no changes since this revision."
         ));
+    }
+
+    fn step(first: i64, last: i64, author: &str, minute: i64) -> EditStep {
+        let at = Timestamp::from_second(1_795_340_000 + minute * 60).unwrap();
+        EditStep {
+            first,
+            last,
+            created_by: None,
+            author_name: author.to_owned(),
+            started_at: at,
+            ended_at: at,
+        }
+    }
+
+    fn edit_text(sequence: i64, text: &str) -> Message {
+        Message::EditTextLoaded(Ok(EditText {
+            document_id: MAIN,
+            sequence,
+            text: text.to_owned(),
+        }))
+    }
+
+    fn edits() -> HistoryView {
+        let mut view = loaded();
+        let _ = view.update(Message::OpenEdits, &connection());
+        let _ = view.update(
+            Message::EditsLoaded(Ok(vec![step(1, 3, "Ann", 0), step(4, 6, "Bob", 7)])),
+            &connection(),
+        );
+        view
+    }
+
+    #[test]
+    fn the_edit_history_opens_from_the_list_of_revisions() {
+        let view = loaded();
+
+        assert!(matches!(
+            clicks(&view, "Edit history").as_slice(),
+            [Message::OpenEdits]
+        ));
+    }
+
+    #[test]
+    fn the_slider_starts_at_the_newest_step_with_its_author_and_time() {
+        let view = edits();
+
+        assert!(shows(&view, "Step 2 of 2"));
+        assert!(shows(&view, "Bob · 22 November 2026, 09:40"));
+        assert_eq!(view.asked(), [3, 6]);
+        assert!(clicks(&view, "Later").is_empty());
+        assert!(matches!(
+            clicks(&view, "Earlier").as_slice(),
+            [Message::Earlier]
+        ));
+    }
+
+    #[test]
+    fn a_step_shows_the_lines_that_it_changed() {
+        let mut view = edits();
+
+        let _ = view.update(edit_text(3, "= Paper\nfour sheets"), &connection());
+        let _ = view.update(edit_text(6, "= Paper\ntwelve sheets"), &connection());
+
+        assert!(shows(&view, "1 line added, 1 line removed"));
+        assert!(shows(&view, "four sheets"));
+        assert!(shows(&view, "twelve sheets"));
+        assert_eq!(view.restored_text(), Some("= Paper\ntwelve sheets"));
+    }
+
+    #[test]
+    fn earlier_goes_one_step_back_and_asks_for_its_texts() {
+        let mut view = edits();
+
+        let _ = view.update(Message::Earlier, &connection());
+
+        assert!(shows(&view, "Step 1 of 2"));
+        assert!(shows(&view, "Ann · 22 November 2026, 09:33"));
+        assert_eq!(view.asked(), [0, 3, 6]);
+        assert_eq!(view.restored_text(), None);
+    }
+
+    #[test]
+    fn the_slider_asks_for_texts_only_when_it_is_released() {
+        let mut view = edits();
+
+        let _ = view.update(Message::Slide(0), &connection());
+        assert_eq!(view.asked(), [3, 6]);
+        let _ = view.update(Message::Fetch, &connection());
+
+        assert_eq!(view.asked(), [0, 3, 6]);
+    }
+
+    #[test]
+    fn a_document_without_edits_says_so() {
+        let mut view = loaded();
+        let _ = view.update(Message::OpenEdits, &connection());
+        let _ = view.update(Message::EditsLoaded(Ok(Vec::new())), &connection());
+
+        assert!(shows(&view, "The document has no stored edits."));
+        assert!(matches!(clicks(&view, "Back").as_slice(), [Message::Back]));
     }
 
     #[test]

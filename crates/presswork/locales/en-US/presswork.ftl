@@ -273,6 +273,14 @@ history-counts = { $added ->
    *[other] { $removed } lines removed
 }
 history-back = Back
+history-edits = Edit history
+history-edits-loading = Presswork gets the edits.
+history-edits-empty = The document has no stored edits.
+history-step = Step { $step } of { $count }
+history-earlier = Earlier
+history-later = Later
+history-restore = Restore this text as suggestions
+history-step-no-changes = This step changed no lines.
 pane-preview-in-window = The preview is in its own window.
 
 packages-search = Search the Typst packages

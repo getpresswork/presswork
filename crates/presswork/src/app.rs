@@ -21,7 +21,7 @@ use presswork_editor::{
 use presswork_log::{Level, LogStore};
 use presswork_preview::{Preview, ProblemMark};
 use presswork_project::{ExportFormat, ExportProfile, Project, TypesetSettings};
-use presswork_text::{ChangeSet, Position, Unit};
+use presswork_text::{ChangeSet, Position, Unit, line_replacements};
 use presswork_toolchain::{Engine, Packages, Version, choose, parse_pin};
 use presswork_typst::{
     Analysis, Diagnostic, Downloader, Jump, LabelKind, LabelTarget, Output, PagePoint, Problem,
@@ -597,11 +597,34 @@ impl App {
     }
 
     fn history_message(&mut self, message: history_view::Message) -> Task<Message> {
+        if let history_view::Message::Restore = message {
+            let text = self
+                .history
+                .as_ref()
+                .and_then(HistoryView::restored_text)
+                .map(str::to_owned);
+            return text.map_or_else(Task::none, |text| self.restore_as_suggestions(&text));
+        }
         let connection = self.live.as_ref().map(|live| live.connection().clone());
         if let (Some(history), Some(connection)) = (&mut self.history, connection) {
             return history.update(message, &connection).map(Message::History);
         }
         Task::none()
+    }
+
+    fn restore_as_suggestions(&mut self, text: &str) -> Task<Message> {
+        let current = self.editor.document().buffer().to_string();
+        let replacements = line_replacements(&current, text)
+            .into_iter()
+            .map(|(range, words)| (Position::new(range.start)..Position::new(range.end), words))
+            .collect();
+        let mode = self.edit_mode;
+        self.edit_mode = EditMode::Suggest;
+        self.apply_suggesting();
+        let task = self.edit(presswork_editor::Action::ReplaceAll(replacements));
+        self.edit_mode = mode;
+        self.apply_suggesting();
+        task
     }
 
     fn close_history(&mut self) {
@@ -8079,6 +8102,66 @@ mod tests {
         send(&mut app, Message::Unsaved(unsaved::Answer::Discard));
         assert_eq!(app.pane, Pane::Preview);
         assert!(app.history.is_none());
+    }
+
+    #[test]
+    fn the_text_of_an_edit_step_comes_back_as_suggestions() {
+        let mut app = app();
+        let mut receiver = open_server_document(&mut app);
+        let server = server_with("The press prints twelve sheets.");
+        subscribed(&mut app, &server);
+        drained(&mut receiver);
+        let history = |message| Message::History(message);
+        let loaded = |sequence, text: &str| {
+            history(history_view::Message::EditTextLoaded(Ok(
+                presswork_api::EditText {
+                    document_id: SERVER_DOCUMENT,
+                    sequence,
+                    text: text.to_owned(),
+                },
+            )))
+        };
+
+        send(&mut app, Message::Pane(Pane::History));
+        send(&mut app, history(history_view::Message::OpenEdits));
+        send(
+            &mut app,
+            history(history_view::Message::EditsLoaded(Ok(vec![
+                presswork_api::EditStep {
+                    first: 1,
+                    last: 1,
+                    created_by: None,
+                    author_name: "Ann".to_owned(),
+                    started_at: jiff::Timestamp::UNIX_EPOCH,
+                    ended_at: jiff::Timestamp::UNIX_EPOCH,
+                },
+            ]))),
+        );
+        send(&mut app, loaded(0, ""));
+        send(&mut app, loaded(1, "The press prints four sheets."));
+        send(&mut app, history(history_view::Message::Restore));
+
+        let suggested: Vec<presswork_text::SuggestionKind> = app
+            .editor
+            .document()
+            .suggestions()
+            .iter()
+            .map(|suggestion| suggestion.kind)
+            .collect();
+        assert_eq!(
+            suggested,
+            [
+                presswork_text::SuggestionKind::Deletion,
+                presswork_text::SuggestionKind::Insertion
+            ]
+        );
+        assert_eq!(app.edit_mode, EditMode::Change);
+        assert_eq!(app.editor.suggesting(), None);
+        assert!(
+            drained(&mut receiver)
+                .iter()
+                .any(|message| matches!(message, ClientMessage::Updates { .. }))
+        );
     }
 
     #[test]
