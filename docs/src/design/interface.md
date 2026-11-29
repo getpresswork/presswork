@@ -283,7 +283,7 @@ The **Tickets** button in the status bar opens the tickets panel at the left of 
 - If a person deletes all of the text of a ticket, the panel shows the deleted text.
 - **Show the resolved tickets** shows the resolved tickets too.
 - A ticket shows its assignee. To give a ticket to a member, click the ticket and select the member in **Assign to**. Select **Nobody** to remove the assignee (D225).
-- To tell a member about a ticket, write `@` and their name in the ticket or in a reply.
+- To tell a member about a ticket, write `@` and their name in the ticket or in a reply. After `@`, the panel shows at most five members whose name, or a word of their name, starts with the letters that you typed. Click a member to complete the name (D226).
 
 When a server document is open, the **Chat** button in the status bar opens the chat of its organization. Refer to [Communication](communication.md).
 

@@ -1862,3 +1862,12 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The desktop loads the inbox each time that the live connection starts, and adds each `Notified` at the top, one time for each ID. The **Inbox** button shows the unread count. A click on a notification marks it read, opens its document in the Write workspace, and selects the ticket when the tickets load.
 - **Reason:** Without assignees and notifications, a person must open each document to find the tickets for them. Tickets are useful to a team only when they get to the person that must act.
 - **Other options:** Mentions with a member picker that stores user IDs in the text, which needs a rich text field. A separate `PUT` route for the assignee. Notifications in memory only, which lose the events while a person is offline. Polling the inbox, in place of a live message.
+## D226. Mention suggestions in the tickets panel
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Default.
+- **Decision:**
+  - The tickets panel looks at the end of the text in the new ticket field and in the reply field. If the last `@` is at the start or after a character that is not a letter or a digit, and the text after it has no line break and 40 or fewer characters, that text is the query.
+  - The panel shows at most five members of the organization whose name, or a word of their name, starts with the query, without case. When the query is a full member name and a space, the list closes.
+  - A click on a member replaces the query with `@`, the full name, and a space. The server finds the mention as before (D225).
+- **Reason:** A mention works only with the full name, so persons must not have to remember how a name is written.
+- **Other options:** Suggestions at the cursor, which needs the cursor position of the text field (iced gives none to the application). A keyboard selection with Tab and arrows, which can come later. A user ID in the text, which needs a rich text field.
