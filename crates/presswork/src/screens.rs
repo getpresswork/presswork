@@ -543,6 +543,10 @@ fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
         app,
         Message::Tickets(TicketMessage::Select(Uuid::from_u128(50))),
     );
+    send(
+        app,
+        Message::Tickets(TicketMessage::ReplyDraft("Thanks. @d".to_owned())),
+    );
     render(app, "tickets");
     send(app, Message::Tickets(TicketMessage::Toggle));
     render_inbox(app, id, stamp);
