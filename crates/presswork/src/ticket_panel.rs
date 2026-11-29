@@ -1,0 +1,639 @@
+use iced::alignment::Vertical;
+use iced::widget::{button, checkbox, column, container, row, scrollable, text, text_input};
+use iced::{Element, Fill, Task};
+use presswork_api::{Anchor, NewTicket, Ticket, TicketState};
+use presswork_ui::icon::{Icon, icon};
+use presswork_ui::style::{self, Tone};
+use presswork_ui::{font, font_size, size, space as gap};
+use uuid::Uuid;
+
+use crate::i18n::{FluentArgs, Localizer};
+use crate::server_dialog::{Connection, Problem, problem, problem_text};
+
+const QUOTE_CHARACTERS: usize = 80;
+
+#[cfg(test)]
+pub(crate) const TEXT_IDS: [&str; 14] = [
+    "tickets-toggle",
+    "tickets-title",
+    "tickets-add",
+    "tickets-loading",
+    "tickets-empty",
+    "tickets-placeholder",
+    "tickets-send",
+    "tickets-cancel",
+    "tickets-reply-placeholder",
+    "tickets-reply",
+    "tickets-resolve",
+    "tickets-reopen",
+    "tickets-show-resolved",
+    "tickets-detached",
+];
+
+#[derive(Debug, Clone)]
+pub(crate) enum Message {
+    Toggle,
+    Loaded(Result<Vec<Ticket>, Problem>),
+    Start,
+    Draft(String),
+    Submit,
+    Cancel,
+    Created(Result<Ticket, Problem>),
+    Select(Uuid),
+    ReplyDraft(String),
+    Reply,
+    Replied(Result<Ticket, Problem>),
+    SetState(Uuid, TicketState),
+    Changed(Result<Ticket, Problem>),
+    ShowResolved(bool),
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct TicketPanel {
+    document: Option<Uuid>,
+    open: bool,
+    tickets: Option<Vec<Ticket>>,
+    pending: Option<Anchor>,
+    draft: String,
+    selected: Option<Uuid>,
+    reply: String,
+    show_resolved: bool,
+    problem: Option<Problem>,
+}
+
+impl TicketPanel {
+    pub(crate) fn open_document(&mut self, document: Uuid) {
+        *self = Self {
+            document: Some(document),
+            open: self.open,
+            show_resolved: self.show_resolved,
+            ..Self::default()
+        };
+    }
+
+    pub(crate) fn close_document(&mut self) {
+        self.open_document(Uuid::nil());
+        self.document = None;
+    }
+
+    pub(crate) fn document(&self) -> Option<Uuid> {
+        self.document
+    }
+
+    pub(crate) fn is_open(&self) -> bool {
+        self.open && self.document.is_some()
+    }
+
+    pub(crate) fn begin(&mut self, anchor: Anchor) {
+        self.open = true;
+        self.pending = Some(anchor);
+        self.draft.clear();
+        self.problem = None;
+    }
+
+    pub(crate) fn tickets(&self) -> &[Ticket] {
+        self.tickets.as_deref().unwrap_or_default()
+    }
+
+    pub(crate) fn open_tickets(&self) -> impl Iterator<Item = &Ticket> {
+        self.tickets()
+            .iter()
+            .filter(|ticket| ticket.state == TicketState::Open)
+    }
+
+    pub(crate) fn ticket(&self, id: Uuid) -> Option<&Ticket> {
+        self.tickets().iter().find(|ticket| ticket.id == id)
+    }
+
+    pub(crate) fn changed(&mut self, ticket: Ticket) {
+        if Some(ticket.document_id) != self.document {
+            return;
+        }
+        let Some(tickets) = &mut self.tickets else {
+            return;
+        };
+        match tickets.iter_mut().find(|known| known.id == ticket.id) {
+            Some(known) => *known = ticket,
+            None => tickets.push(ticket),
+        }
+    }
+
+    pub(crate) fn load(&self, connection: &Connection) -> Task<Message> {
+        let Some(document) = self.document else {
+            return Task::none();
+        };
+        let Connection { api, token, .. } = connection.clone();
+        Task::perform(
+            async move { api.tickets(&token, document).await.map_err(problem) },
+            Message::Loaded,
+        )
+    }
+
+    pub(crate) fn update(&mut self, message: Message, connection: &Connection) -> Task<Message> {
+        match message {
+            Message::Toggle => self.open = !self.open,
+            Message::Loaded(Ok(tickets)) => self.tickets = Some(tickets),
+            Message::Loaded(Err(problem))
+            | Message::Created(Err(problem))
+            | Message::Replied(Err(problem))
+            | Message::Changed(Err(problem)) => self.problem = Some(problem),
+            Message::Start => {}
+            Message::Draft(draft) => self.draft = draft,
+            Message::Submit => return self.submit(connection),
+            Message::Cancel => {
+                self.pending = None;
+                self.draft.clear();
+            }
+            Message::Created(Ok(ticket)) => {
+                self.pending = None;
+                self.draft.clear();
+                self.selected = Some(ticket.id);
+                self.changed(ticket);
+            }
+            Message::Select(id) => {
+                if self.selected != Some(id) {
+                    self.reply.clear();
+                }
+                self.selected = Some(id);
+            }
+            Message::ReplyDraft(reply) => self.reply = reply,
+            Message::Reply => return self.send_reply(connection),
+            Message::Replied(Ok(ticket)) => {
+                self.reply.clear();
+                self.changed(ticket);
+            }
+            Message::SetState(id, state) => return self.set_state(id, state, connection),
+            Message::Changed(Ok(ticket)) => self.changed(ticket),
+            Message::ShowResolved(show) => self.show_resolved = show,
+        }
+        Task::none()
+    }
+
+    fn submit(&mut self, connection: &Connection) -> Task<Message> {
+        let (Some(document), Some(anchor)) = (self.document, self.pending.clone()) else {
+            return Task::none();
+        };
+        let text = self.draft.trim().to_owned();
+        if text.is_empty() {
+            return Task::none();
+        }
+        self.problem = None;
+        let Connection { api, token, .. } = connection.clone();
+        let new = NewTicket { anchor, text };
+        Task::perform(
+            async move {
+                api.create_ticket(&token, document, &new)
+                    .await
+                    .map_err(problem)
+            },
+            Message::Created,
+        )
+    }
+
+    fn send_reply(&mut self, connection: &Connection) -> Task<Message> {
+        let Some(ticket) = self.selected else {
+            return Task::none();
+        };
+        let text = self.reply.trim().to_owned();
+        if text.is_empty() {
+            return Task::none();
+        }
+        self.problem = None;
+        let Connection { api, token, .. } = connection.clone();
+        Task::perform(
+            async move {
+                api.comment_ticket(&token, ticket, &text)
+                    .await
+                    .map_err(problem)
+            },
+            Message::Replied,
+        )
+    }
+
+    fn set_state(
+        &mut self,
+        id: Uuid,
+        state: TicketState,
+        connection: &Connection,
+    ) -> Task<Message> {
+        self.problem = None;
+        let Connection { api, token, .. } = connection.clone();
+        Task::perform(
+            async move { api.change_ticket(&token, id, state).await.map_err(problem) },
+            Message::Changed,
+        )
+    }
+
+    pub(crate) fn toggle_button(&self, localizer: &Localizer) -> Element<'_, Message> {
+        let count = self.open_tickets().count();
+        let mut label = localizer.text("tickets-toggle");
+        if count > 0 {
+            label = format!("{label} {count}");
+        }
+        button(
+            row![
+                icon(Icon::MessageSquareText).size(size::ICON_SMALL),
+                text(label).size(font_size::SMALL)
+            ]
+            .spacing(gap::XS)
+            .align_y(Vertical::Center),
+        )
+        .padding([gap::XXS, gap::S])
+        .style(style::tab(self.open))
+        .on_press(Message::Toggle)
+        .into()
+    }
+
+    pub(crate) fn view<'a>(
+        &'a self,
+        localizer: &Localizer,
+        detached: &[Uuid],
+    ) -> Element<'a, Message> {
+        let header = row![
+            text(localizer.text("tickets-title"))
+                .font(font::UI_SEMIBOLD)
+                .width(Fill),
+            button(text(localizer.text("tickets-add")).size(font_size::SMALL))
+                .padding([gap::XXS, gap::S])
+                .style(style::ghost)
+                .on_press(Message::Start),
+        ]
+        .align_y(Vertical::Center);
+        let mut content = column![header].spacing(gap::S);
+        if let Some(anchor) = &self.pending {
+            content = content.push(self.new_ticket(anchor, localizer));
+        }
+        if let Some(problem) = &self.problem {
+            content = content.push(
+                text(problem_text(problem, localizer))
+                    .size(font_size::SMALL)
+                    .style(style::tone(Tone::Danger)),
+            );
+        }
+        let shown: Vec<&Ticket> = self
+            .tickets()
+            .iter()
+            .filter(|ticket| self.show_resolved || ticket.state == TicketState::Open)
+            .collect();
+        let body: Element<'a, Message> = match &self.tickets {
+            None => text(localizer.text("tickets-loading"))
+                .size(font_size::SMALL)
+                .style(style::muted)
+                .into(),
+            Some(_) if shown.is_empty() => text(localizer.text("tickets-empty"))
+                .size(font_size::SMALL)
+                .style(style::muted)
+                .into(),
+            Some(_) => scrollable(
+                column(
+                    shown
+                        .into_iter()
+                        .map(|ticket| self.card(ticket, detached.contains(&ticket.id), localizer)),
+                )
+                .spacing(gap::S),
+            )
+            .height(Fill)
+            .into(),
+        };
+        content = content.push(body).push(
+            checkbox(self.show_resolved)
+                .label(localizer.text("tickets-show-resolved"))
+                .text_size(font_size::SMALL)
+                .on_toggle(Message::ShowResolved),
+        );
+        container(content)
+            .padding([gap::S, gap::S])
+            .width(size::PANEL)
+            .height(Fill)
+            .style(style::chrome)
+            .into()
+    }
+
+    fn new_ticket<'a>(&'a self, anchor: &'a Anchor, localizer: &Localizer) -> Element<'a, Message> {
+        let ready = !self.draft.trim().is_empty();
+        column![
+            quote(&anchor.quote, false, localizer),
+            text_input(&localizer.text("tickets-placeholder"), &self.draft)
+                .on_input(Message::Draft)
+                .on_submit(Message::Submit)
+                .size(font_size::SMALL)
+                .padding([gap::XS, gap::S])
+                .style(style::field),
+            row![
+                button(text(localizer.text("tickets-send")).size(font_size::SMALL))
+                    .padding([gap::XXS, gap::S])
+                    .style(style::primary)
+                    .on_press_maybe(ready.then_some(Message::Submit)),
+                button(text(localizer.text("tickets-cancel")).size(font_size::SMALL))
+                    .padding([gap::XXS, gap::S])
+                    .style(style::ghost)
+                    .on_press(Message::Cancel),
+            ]
+            .spacing(gap::XS),
+        ]
+        .spacing(gap::XS)
+        .into()
+    }
+
+    fn card<'a>(
+        &'a self,
+        ticket: &'a Ticket,
+        detached: bool,
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let selected = self.selected == Some(ticket.id);
+        let mut thread = column![quote(&ticket.anchor.quote, detached, localizer)].spacing(gap::XS);
+        for comment in &ticket.comments {
+            thread = thread.push(
+                column![
+                    text(comment.author_name.as_str())
+                        .font(font::UI_SEMIBOLD)
+                        .size(font_size::SMALL),
+                    text(comment.text.as_str()).size(font_size::SMALL),
+                ]
+                .spacing(gap::XXS),
+            );
+        }
+        if !selected {
+            return button(thread)
+                .padding([gap::XS, gap::S])
+                .width(Fill)
+                .style(style::list_item(false))
+                .on_press(Message::Select(ticket.id))
+                .into();
+        }
+        let ready = !self.reply.trim().is_empty();
+        let (label, state) = match ticket.state {
+            TicketState::Open => ("tickets-resolve", TicketState::Resolved),
+            TicketState::Resolved => ("tickets-reopen", TicketState::Open),
+        };
+        thread = thread
+            .push(
+                text_input(&localizer.text("tickets-reply-placeholder"), &self.reply)
+                    .on_input(Message::ReplyDraft)
+                    .on_submit(Message::Reply)
+                    .size(font_size::SMALL)
+                    .padding([gap::XS, gap::S])
+                    .style(style::field),
+            )
+            .push(
+                row![
+                    button(text(localizer.text("tickets-reply")).size(font_size::SMALL))
+                        .padding([gap::XXS, gap::S])
+                        .style(style::primary)
+                        .on_press_maybe(ready.then_some(Message::Reply)),
+                    button(text(localizer.text(label)).size(font_size::SMALL))
+                        .padding([gap::XXS, gap::S])
+                        .style(style::ghost)
+                        .on_press(Message::SetState(ticket.id, state)),
+                ]
+                .spacing(gap::XS),
+            );
+        container(thread)
+            .padding([gap::XS, gap::S])
+            .width(Fill)
+            .style(style::popup)
+            .into()
+    }
+}
+
+fn quote<'a>(quote: &str, detached: bool, localizer: &Localizer) -> Element<'a, Message> {
+    let mut short: String = quote.chars().take(QUOTE_CHARACTERS).collect();
+    if quote.chars().count() > QUOTE_CHARACTERS {
+        short.push('…');
+    }
+    let words = if detached {
+        let mut args = FluentArgs::new();
+        args.set("quote", short);
+        localizer.format("tickets-detached", &args)
+    } else {
+        format!("“{short}”")
+    };
+    text(words)
+        .size(font_size::SMALL)
+        .style(style::muted)
+        .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use iced_test::simulator;
+    use jiff::Timestamp;
+    use presswork_api::TicketComment;
+    use presswork_client::Api;
+
+    use super::*;
+
+    const MAIN: Uuid = Uuid::from_u128(3);
+    const QUERY: Uuid = Uuid::from_u128(8);
+    const FIXED: Uuid = Uuid::from_u128(9);
+
+    fn connection() -> Connection {
+        Connection {
+            api: Api::new("https://press.example.com").unwrap(),
+            token: "pws_ann".to_owned(),
+            user_name: "Ann".to_owned(),
+        }
+    }
+
+    fn anchor(quote: &str) -> Anchor {
+        Anchor {
+            start: vec![1],
+            end: vec![2],
+            quote: quote.to_owned(),
+        }
+    }
+
+    fn ticket(id: Uuid, quote: &str, texts: &[(&str, &str)], state: TicketState) -> Ticket {
+        Ticket {
+            id,
+            document_id: MAIN,
+            anchor: anchor(quote),
+            state,
+            created_by: None,
+            created_at: Timestamp::UNIX_EPOCH,
+            updated_at: Timestamp::UNIX_EPOCH,
+            comments: texts
+                .iter()
+                .map(|(name, words)| TicketComment {
+                    id: Uuid::nil(),
+                    author_id: None,
+                    author_name: (*name).to_owned(),
+                    text: (*words).to_owned(),
+                    created_at: Timestamp::UNIX_EPOCH,
+                })
+                .collect(),
+        }
+    }
+
+    fn loaded() -> TicketPanel {
+        let mut panel = TicketPanel::default();
+        panel.open_document(MAIN);
+        let _ = panel.update(Message::Toggle, &connection());
+        let _ = panel.update(
+            Message::Loaded(Ok(vec![
+                ticket(
+                    QUERY,
+                    "fourtwelve",
+                    &[("Ann", "Which number?")],
+                    TicketState::Open,
+                ),
+                ticket(FIXED, "Maß", &[("Bob", "Fixed.")], TicketState::Resolved),
+            ])),
+            &connection(),
+        );
+        panel
+    }
+
+    fn shows(panel: &TicketPanel, words: &str, detached: &[Uuid]) -> bool {
+        let localizer = Localizer::english();
+        simulator(panel.view(&localizer, detached))
+            .find(words)
+            .is_ok()
+    }
+
+    fn clicks(panel: &TicketPanel, label: &str) -> Vec<Message> {
+        let localizer = Localizer::english();
+        let mut ui = simulator(panel.view(&localizer, &[]));
+        ui.click(label).unwrap();
+        ui.into_messages().collect()
+    }
+
+    #[test]
+    fn each_text_of_the_panel_is_in_the_english_messages() {
+        let localizer = Localizer::english();
+
+        for id in TEXT_IDS {
+            assert_ne!(localizer.text(id), id, "{id} has no English text");
+        }
+    }
+
+    #[test]
+    fn the_panel_shows_the_open_tickets_with_their_quote_and_comments() {
+        let mut panel = loaded();
+
+        assert!(shows(&panel, "“fourtwelve”", &[]));
+        assert!(shows(&panel, "Which number?", &[]));
+        assert!(!shows(&panel, "Fixed.", &[]));
+        let _ = panel.update(Message::ShowResolved(true), &connection());
+        assert!(shows(&panel, "Fixed.", &[]));
+        assert_eq!(panel.open_tickets().count(), 1);
+    }
+
+    #[test]
+    fn a_ticket_with_deleted_text_shows_it() {
+        let panel = loaded();
+
+        assert!(shows(
+            &panel,
+            "The text of this ticket was deleted: “fourtwelve”",
+            &[QUERY]
+        ));
+    }
+
+    #[test]
+    fn a_new_ticket_waits_for_its_text_and_then_shows() {
+        let mut panel = loaded();
+        assert!(matches!(clicks(&panel, "Add").as_slice(), [Message::Start]));
+
+        panel.begin(anchor("sheets"));
+        assert!(shows(&panel, "“sheets”", &[]));
+        assert!(clicks(&panel, "Send").is_empty());
+        let _ = panel.update(Message::Draft("Plural?".to_owned()), &connection());
+        assert!(matches!(
+            clicks(&panel, "Send").as_slice(),
+            [Message::Submit]
+        ));
+        let _ = panel.update(
+            Message::Created(Ok(ticket(
+                Uuid::from_u128(10),
+                "sheets",
+                &[("Ann", "Plural?")],
+                TicketState::Open,
+            ))),
+            &connection(),
+        );
+
+        assert!(shows(&panel, "Plural?", &[]));
+        assert!(!shows(&panel, "Send", &[]));
+        assert_eq!(panel.open_tickets().count(), 2);
+    }
+
+    #[test]
+    fn a_selected_ticket_takes_a_reply_and_can_be_resolved() {
+        let mut panel = loaded();
+        assert!(matches!(
+            clicks(&panel, "Which number?").as_slice(),
+            [Message::Select(QUERY)]
+        ));
+
+        let _ = panel.update(Message::Select(QUERY), &connection());
+        assert!(clicks(&panel, "Reply").is_empty());
+        assert!(matches!(
+            clicks(&panel, "Resolve").as_slice(),
+            [Message::SetState(QUERY, TicketState::Resolved)]
+        ));
+        let _ = panel.update(Message::ReplyDraft("Twelve.".to_owned()), &connection());
+        assert!(matches!(
+            clicks(&panel, "Reply").as_slice(),
+            [Message::Reply]
+        ));
+        let _ = panel.update(
+            Message::Replied(Ok(ticket(
+                QUERY,
+                "fourtwelve",
+                &[("Ann", "Which number?"), ("Bob", "Twelve.")],
+                TicketState::Open,
+            ))),
+            &connection(),
+        );
+
+        assert!(shows(&panel, "Twelve.", &[]));
+        assert_eq!(panel.reply, "");
+    }
+
+    #[test]
+    fn a_change_from_another_person_replaces_or_adds_a_ticket_of_this_document() {
+        let mut panel = loaded();
+
+        panel.changed(ticket(QUERY, "fourtwelve", &[], TicketState::Resolved));
+        panel.changed(ticket(
+            Uuid::from_u128(11),
+            "noon",
+            &[("Cleo", "Time?")],
+            TicketState::Open,
+        ));
+        panel.changed(Ticket {
+            document_id: Uuid::from_u128(99),
+            ..ticket(Uuid::from_u128(12), "other", &[], TicketState::Open)
+        });
+
+        let open: Vec<&str> = panel
+            .open_tickets()
+            .map(|ticket| ticket.anchor.quote.as_str())
+            .collect();
+        assert_eq!(open, ["noon"]);
+        assert_eq!(panel.tickets().len(), 3);
+    }
+
+    #[test]
+    fn a_refused_ticket_shows_the_problem_and_keeps_the_draft() {
+        let mut panel = loaded();
+        panel.begin(anchor("sheets"));
+        let _ = panel.update(Message::Draft("Plural?".to_owned()), &connection());
+
+        let _ = panel.update(
+            Message::Created(Err(Problem::Refused(
+                "You do not have the permission for this function.".to_owned(),
+            ))),
+            &connection(),
+        );
+
+        assert!(shows(
+            &panel,
+            "You do not have the permission for this function.",
+            &[]
+        ));
+        assert_eq!(panel.draft, "Plural?");
+    }
+}

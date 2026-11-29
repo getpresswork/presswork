@@ -37,6 +37,7 @@ mod start;
 mod task_list;
 #[cfg(test)]
 mod testing;
+mod ticket_panel;
 mod toolchain_panel;
 mod typeset_view;
 mod unsaved;

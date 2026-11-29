@@ -61,6 +61,7 @@ use crate::sidecar;
 use crate::source_map::SourceMap;
 use crate::start::Start;
 use crate::task_list::{self, TaskList};
+use crate::ticket_panel::{self, TicketPanel};
 use crate::toolchain_panel::{self, Choice, ToolchainPanel, sentence, toolchain_directory};
 use crate::typeset_view;
 use crate::unsaved;
@@ -90,6 +91,7 @@ pub(crate) struct App {
     pages_analysis: Option<Analysis>,
     outline: OutlinePanel,
     people: People,
+    tickets: TicketPanel,
     file_panel: FilePanel,
     pane: Pane,
     docs_view: DocsView,
@@ -245,6 +247,7 @@ pub(crate) enum Message {
     },
     Outline(outline_panel::Message),
     People(people::Message),
+    Tickets(ticket_panel::Message),
     Files(file_panel::Message),
     Pane(Pane),
     Docs(docs_view::Message),
@@ -318,6 +321,7 @@ impl App {
             pages_analysis: None,
             outline: OutlinePanel::default(),
             people: People::default(),
+            tickets: TicketPanel::default(),
             file_panel: FilePanel::default(),
             pane: Pane::default(),
             docs_view: DocsView::default(),
@@ -555,7 +559,89 @@ impl App {
                 kind: MarkKind::Match,
             }));
         }
+        if let Some(live) = &self.live {
+            marks.extend(
+                self.tickets
+                    .open_tickets()
+                    .filter_map(|ticket| live.place(&ticket.anchor))
+                    .filter(|range| !range.is_empty())
+                    .map(|range| Mark {
+                        range,
+                        kind: MarkKind::Ticket,
+                    }),
+            );
+        }
         marks
+    }
+
+    fn detached_tickets(&self) -> Vec<uuid::Uuid> {
+        let Some(live) = &self.live else {
+            return Vec::new();
+        };
+        self.tickets
+            .tickets()
+            .iter()
+            .filter(|ticket| !ticket.anchor.quote.is_empty())
+            .filter(|ticket| {
+                live.place(&ticket.anchor)
+                    .is_some_and(|range| range.is_empty())
+            })
+            .map(|ticket| ticket.id)
+            .collect()
+    }
+
+    fn typeset_message(&mut self, message: typeset_view::Message) -> Task<Message> {
+        match message {
+            typeset_view::Message::Show(index) => self.show_layout_problem(index),
+            typeset_view::Message::Source(index) => self.show_layout_source(index),
+        }
+    }
+
+    fn ticket_message(&mut self, message: ticket_panel::Message) -> Task<Message> {
+        let Some(connection) = self.live.as_ref().map(|live| live.connection().clone()) else {
+            return Task::none();
+        };
+        let select = match &message {
+            ticket_panel::Message::Start => {
+                self.start_ticket();
+                return Task::none();
+            }
+            ticket_panel::Message::Select(id) => self
+                .tickets
+                .ticket(*id)
+                .zip(self.live.as_ref())
+                .and_then(|(ticket, live)| live.place(&ticket.anchor))
+                .filter(|range| !range.is_empty()),
+            _ => None,
+        };
+        let task = self
+            .tickets
+            .update(message, &connection)
+            .map(Message::Tickets);
+        match select {
+            Some(range) => Task::batch([
+                task,
+                self.select_range(range.start.offset(), range.end.offset()),
+            ]),
+            None => task,
+        }
+    }
+
+    fn start_ticket(&mut self) {
+        let selection = self.editor.document().selection().primary();
+        let range = selection.start()..selection.end();
+        if range.is_empty() {
+            self.notice = Some(self.localizer.text("tickets-select-text"));
+            return;
+        }
+        let quote = self.editor.document().buffer().slice(range.clone());
+        if let Some(anchor) = self
+            .live
+            .as_ref()
+            .and_then(|live| live.anchor(range, &quote))
+        {
+            self.tickets.begin(anchor);
+        }
     }
 
     fn diagnostic_marks(&self) -> Vec<Mark> {
@@ -692,6 +778,7 @@ impl App {
                 if let Some(live) = &mut self.live {
                     live.close_document();
                 }
+                self.tickets.close_document();
                 self.tasks = None;
                 self.library = None;
                 let root = opened.project.root().to_path_buf();
@@ -759,6 +846,7 @@ impl App {
         if let Some(live) = &mut self.live {
             live.close_document();
         }
+        self.tickets.close_document();
         self.tasks = None;
         self.library = None;
         self.leave_project(Editor::new(&self.scratchpad.text()));
@@ -777,12 +865,14 @@ impl App {
             .as_ref()
             .map(|(id, name)| LibraryView::new(*id, name.clone()));
         tracing::info!(path = %document.path, "Server document opened");
+        self.tickets.open_document(document.id);
+        let tickets = self.tickets.load(live.connection()).map(Message::Tickets);
         live.open_document(document);
         if let Some((organization, name)) = organization {
             live.join_chat(organization, name);
         }
         self.leave_project(Editor::new(""));
-        Task::batch([self.request_compile(), self.load_library()])
+        Task::batch([self.request_compile(), self.load_library(), tickets])
     }
 
     fn leave_project(&mut self, editor: Editor) {
@@ -1367,6 +1457,9 @@ impl App {
             Some('q') => return self.quit(),
             Some('f') => return self.open_find(cfg!(target_os = "macos") && modifiers.alt()),
             Some('h') if !cfg!(target_os = "macos") => return self.open_find(true),
+            Some('m') if modifiers.alt() && self.tickets.document().is_some() => {
+                self.start_ticket();
+            }
             _ => {}
         }
         Task::none()
@@ -2302,6 +2395,10 @@ impl App {
     }
 
     fn live_event(&mut self, event: live_session::Event) -> Task<Message> {
+        if let live_session::Event::Received(ServerMessage::TicketChanged { ticket }) = event {
+            self.tickets.changed(*ticket);
+            return Task::none();
+        }
         if let live_session::Event::Received(ServerMessage::WorkChanged { work }) = &event {
             let changed = self
                 .library
@@ -2863,18 +2960,14 @@ impl App {
             Message::Checked { run, checks } => self.apply_checks(run, checks),
             Message::Outline(message) => return self.outline_message(message),
             Message::People(message) => self.people.update(message),
+            Message::Tickets(message) => return self.ticket_message(message),
             Message::Files(message) => return self.file_message(message),
             Message::Pane(pane) => return self.open_pane(pane),
             Message::Docs(message) => return self.docs_message(message),
             Message::Packages(message) => return self.packages_message(message),
             Message::Find(message) => return self.find_message(message),
             Message::Publish(message) => return self.publish_message(message),
-            Message::Typeset(typeset_view::Message::Show(index)) => {
-                return self.show_layout_problem(index);
-            }
-            Message::Typeset(typeset_view::Message::Source(index)) => {
-                return self.show_layout_source(index);
-            }
+            Message::Typeset(message) => return self.typeset_message(message),
             Message::Proofreading(message) => return self.proofreading_message(message),
             Message::ToggleMenu => self.menu_open = !self.menu_open,
             Message::CloseMenu => self.menu_open = false,
@@ -3213,7 +3306,18 @@ impl App {
     fn side_panels(&self) -> Option<Element<'_, Message>> {
         let mut side = column![];
         let mut open = false;
+        if self.tickets.is_open() {
+            side = side.push(
+                self.tickets
+                    .view(&self.localizer, &self.detached_tickets())
+                    .map(Message::Tickets),
+            );
+            open = true;
+        }
         if let Some(project) = self.project.as_ref().filter(|_| self.file_panel.is_open()) {
+            if open {
+                side = side.push(hairline());
+            }
             side = side.push(
                 self.file_panel
                     .view(
@@ -3521,6 +3625,13 @@ impl App {
                     .map(Message::Outline),
             );
             indicators = indicators.push(self.suggest_button());
+        }
+        if self.workspace == Workspace::Write && self.tickets.document().is_some() {
+            indicators = indicators.push(
+                self.tickets
+                    .toggle_button(&self.localizer)
+                    .map(Message::Tickets),
+            );
         }
         if self.workspace == Workspace::Write
             && let Some(chips) = self
@@ -7756,6 +7867,120 @@ mod tests {
         );
         assert_eq!(app.people.cursors(), []);
         assert_eq!(app.people.following(), None);
+    }
+
+    fn ticket_with(anchor: presswork_api::Anchor, words: &str) -> presswork_api::Ticket {
+        presswork_api::Ticket {
+            id: uuid::Uuid::from_u128(40),
+            document_id: SERVER_DOCUMENT,
+            anchor,
+            state: presswork_api::TicketState::Open,
+            created_by: None,
+            created_at: jiff::Timestamp::UNIX_EPOCH,
+            updated_at: jiff::Timestamp::UNIX_EPOCH,
+            comments: vec![presswork_api::TicketComment {
+                id: uuid::Uuid::nil(),
+                author_id: None,
+                author_name: "Bob".to_owned(),
+                text: words.to_owned(),
+                created_at: jiff::Timestamp::UNIX_EPOCH,
+            }],
+        }
+    }
+
+    fn ticket_marks(app: &App) -> Vec<std::ops::Range<Position>> {
+        app.marks()
+            .into_iter()
+            .filter(|mark| mark.kind == MarkKind::Ticket)
+            .map(|mark| mark.range)
+            .collect()
+    }
+
+    fn select(app: &mut App, start: usize, end: usize) {
+        for (position, extend) in [(start, false), (end, true)] {
+            send(
+                app,
+                Message::Editor(presswork_editor::Action::MoveTo {
+                    position: Position::new(position),
+                    extend,
+                    goal: None,
+                }),
+            );
+        }
+    }
+
+    #[test]
+    fn a_ticket_on_selected_text_gets_an_anchor_and_marks_the_text() {
+        let mut app = app();
+        let _receiver = open_server_document(&mut app);
+        let server = server_with("The press prints four sheets.");
+        subscribed(&mut app, &server);
+        send(
+            &mut app,
+            Message::Tickets(ticket_panel::Message::Loaded(Ok(Vec::new()))),
+        );
+
+        send(&mut app, Message::Tickets(ticket_panel::Message::Start));
+        assert_eq!(
+            app.notice.as_deref(),
+            Some("Select the text for the ticket first.")
+        );
+        select(&mut app, 17, 21);
+        send(&mut app, Message::Tickets(ticket_panel::Message::Start));
+        assert!(simulator(app.view()).find("“four”").is_ok());
+
+        let anchor = app
+            .live
+            .as_ref()
+            .unwrap()
+            .anchor(Position::new(17)..Position::new(21), "four")
+            .unwrap();
+        send(
+            &mut app,
+            Message::Tickets(ticket_panel::Message::Created(Ok(ticket_with(
+                anchor,
+                "Four or twelve?",
+            )))),
+        );
+        assert_eq!(ticket_marks(&app), [Position::new(17)..Position::new(21)]);
+        assert!(simulator(app.view()).find("Four or twelve?").is_ok());
+    }
+
+    #[test]
+    fn a_ticket_of_another_person_arrives_live_and_a_click_selects_its_text() {
+        let mut app = app();
+        let _receiver = open_server_document(&mut app);
+        let server = server_with("The press prints four sheets.");
+        subscribed(&mut app, &server);
+        send(
+            &mut app,
+            Message::Tickets(ticket_panel::Message::Loaded(Ok(Vec::new()))),
+        );
+        let anchor = presswork_api::Anchor {
+            start: server.cursor(Position::new(22)).unwrap(),
+            end: server.end_cursor(Position::new(28)).unwrap(),
+            quote: "sheets".to_owned(),
+        };
+
+        send(
+            &mut app,
+            Message::Live(live_session::Event::Received(
+                ServerMessage::TicketChanged {
+                    ticket: Box::new(ticket_with(anchor, "Plural?")),
+                },
+            )),
+        );
+        assert_eq!(ticket_marks(&app), [Position::new(22)..Position::new(28)]);
+
+        send(
+            &mut app,
+            Message::Tickets(ticket_panel::Message::Select(uuid::Uuid::from_u128(40))),
+        );
+        let selection = app.editor.document().selection().primary();
+        assert_eq!(
+            (selection.start(), selection.end()),
+            (Position::new(22), Position::new(28))
+        );
     }
 
     #[test]

@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::time::Duration;
 
 use futures::channel::mpsc;
 use futures::{SinkExt, StreamExt};
 use iced::Subscription;
 use iced::futures::Stream;
-use presswork_api::Document;
 use presswork_api::live::{ChatMessage, ClientMessage, Peer, Presence, Selection, ServerMessage};
+use presswork_api::{Anchor, Document};
 use presswork_client::Live;
 use presswork_sync::{Remote, SyncError, TextDocument};
 use presswork_text::{ChangeSet, Position, Suggestion};
@@ -15,6 +16,7 @@ use uuid::Uuid;
 use crate::server_dialog::Connection;
 
 const RETRY: Duration = Duration::from_secs(3);
+const MAX_QUOTE_CHARACTERS: usize = 2000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum State {
@@ -150,6 +152,22 @@ impl LiveSession {
                 following: presence.following,
             })
             .collect()
+    }
+
+    pub(crate) fn anchor(&self, range: Range<Position>, quote: &str) -> Option<Anchor> {
+        let live = self.document.as_ref()?;
+        Some(Anchor {
+            start: live.text.cursor(range.start)?,
+            end: live.text.end_cursor(range.end)?,
+            quote: quote.chars().take(MAX_QUOTE_CHARACTERS).collect(),
+        })
+    }
+
+    pub(crate) fn place(&self, anchor: &Anchor) -> Option<Range<Position>> {
+        let live = self.document.as_ref()?;
+        let start = live.text.position(&anchor.start)?;
+        let end = live.text.position(&anchor.end)?;
+        Some(start..end.max(start))
     }
 
     pub(crate) fn show_presence(
@@ -866,6 +884,66 @@ mod tests {
         session.event(Event::Disconnected).unwrap();
 
         assert_eq!(session.people(), []);
+    }
+
+    #[test]
+    fn an_anchor_follows_its_text_and_shows_when_the_text_is_gone() {
+        let mut server = server_text("The press prints four sheets.");
+        let (mut session, _receiver) = live(&server);
+        let at = |offset| Position::new(offset);
+
+        let anchor = session.anchor(at(17)..at(21), "four").unwrap();
+        assert_eq!(anchor.quote, "four");
+        assert_eq!(session.place(&anchor), Some(at(17)..at(21)));
+
+        let data = server.apply(&insert(29, 0, "Late: "), None).unwrap();
+        session
+            .event(Event::Received(ServerMessage::Updates {
+                document: MAIN,
+                data,
+            }))
+            .unwrap();
+        assert_eq!(session.place(&anchor), Some(at(23)..at(27)));
+        let data = server.apply(&insert(35, 27, "teen"), None).unwrap();
+        session
+            .event(Event::Received(ServerMessage::Updates {
+                document: MAIN,
+                data,
+            }))
+            .unwrap();
+        assert_eq!(session.place(&anchor), Some(at(23)..at(27)));
+
+        let data = server
+            .apply(
+                &ChangeSet::new(39, [Edit::delete(at(22)..at(32))]).unwrap(),
+                None,
+            )
+            .unwrap();
+        session
+            .event(Event::Received(ServerMessage::Updates {
+                document: MAIN,
+                data,
+            }))
+            .unwrap();
+        let place = session.place(&anchor).unwrap();
+        assert!(place.is_empty(), "{place:?}");
+    }
+
+    #[test]
+    fn an_anchor_needs_a_live_document_and_a_long_quote_is_cut() {
+        let (session, _receiver) = session();
+        assert_eq!(
+            session.anchor(Position::new(0)..Position::new(1), "x"),
+            None
+        );
+
+        let server = server_text(&"word ".repeat(1000));
+        let (session, _receiver) = live(&server);
+        let quote = "word ".repeat(1000);
+        let anchor = session
+            .anchor(Position::new(0)..Position::new(5000), &quote)
+            .unwrap();
+        assert_eq!(anchor.quote.chars().count(), 2000);
     }
 
     #[test]
