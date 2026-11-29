@@ -210,10 +210,13 @@ fn line<'a>(task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message
             .label(task.title.as_str())
             .spacing(gap::S)
             .on_toggle(move |_| Message::Toggle(id)),
-        space::horizontal(),
     ]
     .spacing(gap::M)
     .align_y(Vertical::Center);
+    if task.number > 0 {
+        line = line.push(text(format!("#{}", task.number)).style(style::muted));
+    }
+    line = line.push(space::horizontal());
     if task.state == TaskState::InProgress {
         line = line.push(
             text(localizer.text("tasks-in-progress"))

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fmt;
 
 use iced::alignment::Vertical;
@@ -5,7 +6,9 @@ use iced::widget::{
     button, checkbox, column, container, pick_list, row, scrollable, text, text_input,
 };
 use iced::{Element, Fill, Task};
-use presswork_api::{Anchor, Member, NewTicket, Patch, Ticket, TicketChange, TicketState};
+use presswork_api::{
+    Anchor, Backlink, Member, NewTicket, Patch, Ticket, TicketChange, TicketState,
+};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::{font, font_size, size, space as gap};
@@ -19,7 +22,8 @@ const MAX_MENTION_QUERY: usize = 40;
 const MAX_SUGGESTIONS: usize = 5;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 17] = [
+pub(crate) const TEXT_IDS: [&str; 18] = [
+    "tickets-mentioned-in",
     "tickets-assignee",
     "tickets-assign",
     "tickets-nobody",
@@ -58,6 +62,8 @@ pub(crate) enum Message {
     ShowResolved(bool),
     MembersLoaded(Result<Vec<Member>, Problem>),
     Mention(Field, Uuid),
+    BacklinksLoaded(Uuid, Result<Vec<Backlink>, Problem>),
+    OpenBacklink(Backlink),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,6 +142,8 @@ pub(crate) struct TicketPanel {
     reply: String,
     show_resolved: bool,
     problem: Option<Problem>,
+    organization: Option<Uuid>,
+    backlinks: HashMap<Uuid, Vec<Backlink>>,
 }
 
 impl TicketPanel {
@@ -146,9 +154,14 @@ impl TicketPanel {
             open: self.open || wanted.is_some(),
             show_resolved: self.show_resolved,
             members: std::mem::take(&mut self.members),
+            organization: self.organization,
             wanted,
             ..Self::default()
         };
+    }
+
+    pub(crate) fn set_organization(&mut self, organization: Option<Uuid>) {
+        self.organization = organization;
     }
 
     pub(crate) fn reveal(&mut self, document: Uuid, ticket: Uuid) {
@@ -263,8 +276,9 @@ impl TicketPanel {
             | Message::Created(Err(problem))
             | Message::Replied(Err(problem))
             | Message::Changed(Err(problem))
-            | Message::MembersLoaded(Err(problem)) => self.problem = Some(problem),
-            Message::Start => {}
+            | Message::MembersLoaded(Err(problem))
+            | Message::BacklinksLoaded(_, Err(problem)) => self.problem = Some(problem),
+            Message::Start | Message::OpenBacklink(_) => {}
             Message::Draft(draft) => self.draft = draft,
             Message::Submit => return self.submit(connection),
             Message::Cancel => {
@@ -282,6 +296,10 @@ impl TicketPanel {
                     self.reply.clear();
                 }
                 self.selected = Some(id);
+                return self.load_backlinks(id, connection);
+            }
+            Message::BacklinksLoaded(id, Ok(backlinks)) => {
+                self.backlinks.insert(id, backlinks);
             }
             Message::ReplyDraft(reply) => self.reply = reply,
             Message::Reply => return self.send_reply(connection),
@@ -307,6 +325,27 @@ impl TicketPanel {
             Message::ShowResolved(show) => self.show_resolved = show,
         }
         Task::none()
+    }
+
+    fn load_backlinks(&self, id: Uuid, connection: &Connection) -> Task<Message> {
+        let (Some(organization), Some(number)) = (
+            self.organization,
+            self.ticket(id)
+                .map(|ticket| ticket.number)
+                .filter(|number| *number > 0),
+        ) else {
+            return Task::none();
+        };
+        let Connection { api, token, .. } = connection.clone();
+        Task::perform(
+            async move {
+                api.reference(&token, organization, number)
+                    .await
+                    .map(|reference| reference.backlinks)
+                    .map_err(problem)
+            },
+            move |result| Message::BacklinksLoaded(id, result),
+        )
     }
 
     fn submit(&mut self, connection: &Connection) -> Task<Message> {
@@ -517,7 +556,7 @@ impl TicketPanel {
         localizer: &Localizer,
     ) -> Element<'a, Message> {
         let selected = self.selected == Some(ticket.id);
-        let mut thread = column![quote(&ticket.anchor.quote, detached, localizer)].spacing(gap::XS);
+        let mut thread = column![heading(ticket, detached, localizer)].spacing(gap::XS);
         if let Some(assignee) = &ticket.assignee {
             let mut args = FluentArgs::new();
             args.set("name", assignee.name.clone());
@@ -602,12 +641,62 @@ impl TicketPanel {
                 .align_y(Vertical::Center),
             );
         }
+        thread = thread.push(self.backlink_list(ticket.id, localizer));
         container(thread)
             .padding([gap::XS, gap::S])
             .width(Fill)
             .style(style::popup)
             .into()
     }
+}
+
+impl TicketPanel {
+    fn backlink_list(&self, ticket: Uuid, localizer: &Localizer) -> Element<'_, Message> {
+        let Some(backlinks) = self
+            .backlinks
+            .get(&ticket)
+            .filter(|links| !links.is_empty())
+        else {
+            return column![].into();
+        };
+        let mut list = column![
+            text(localizer.text("tickets-mentioned-in"))
+                .size(font_size::SMALL)
+                .font(font::UI_SEMIBOLD)
+        ]
+        .spacing(gap::XXS);
+        for link in backlinks {
+            list = list.push(
+                button(
+                    text(format!(
+                        "#{} · {}: {}",
+                        link.ticket_number, link.author_name, link.excerpt
+                    ))
+                    .size(font_size::SMALL),
+                )
+                .padding([gap::XXS, gap::S])
+                .width(Fill)
+                .style(style::ghost)
+                .on_press(Message::OpenBacklink(link.clone())),
+            );
+        }
+        list.into()
+    }
+}
+
+fn heading<'a>(ticket: &Ticket, detached: bool, localizer: &Localizer) -> Element<'a, Message> {
+    let mut heading = row![].spacing(gap::XS).align_y(Vertical::Center);
+    if ticket.number > 0 {
+        heading = heading.push(
+            text(format!("#{}", ticket.number))
+                .size(font_size::SMALL)
+                .font(font::UI_SEMIBOLD)
+                .style(style::muted),
+        );
+    }
+    heading
+        .push(quote(&ticket.anchor.quote, detached, localizer))
+        .into()
 }
 
 fn quote<'a>(quote: &str, detached: bool, localizer: &Localizer) -> Element<'a, Message> {
@@ -970,6 +1059,35 @@ mod tests {
             &connection(),
         );
         assert_eq!(panel.reply, "@Bob ");
+    }
+
+    #[test]
+    fn a_selected_ticket_shows_its_number_and_the_tickets_that_mention_it() {
+        let mut panel = loaded();
+        assert!(shows(&panel, "#8", &[]));
+        let link = Backlink {
+            ticket_id: Uuid::from_u128(14),
+            ticket_number: 14,
+            document_id: Uuid::from_u128(30),
+            project_id: Uuid::from_u128(31),
+            path: "chapters/two.typ".to_owned(),
+            author_name: "Cleo".to_owned(),
+            excerpt: "Same as #8.".to_owned(),
+            created_at: Timestamp::UNIX_EPOCH,
+        };
+
+        let _ = panel.update(Message::Select(QUERY), &connection());
+        assert!(!shows(&panel, "Mentioned in", &[]));
+        let _ = panel.update(
+            Message::BacklinksLoaded(QUERY, Ok(vec![link.clone()])),
+            &connection(),
+        );
+
+        assert!(shows(&panel, "Mentioned in", &[]));
+        assert!(matches!(
+            clicks(&panel, "#14 · Cleo: Same as #8.").as_slice(),
+            [Message::OpenBacklink(found)] if *found == link
+        ));
     }
 
     #[test]

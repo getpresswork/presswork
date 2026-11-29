@@ -50,6 +50,7 @@ use crate::links;
 use crate::live_session::{self, LiveSession};
 use crate::log_panel::{self, LogPanel};
 use crate::menu;
+use crate::number_links::{self, NumberLinks};
 use crate::outline_panel::{self, OutlinePanel};
 use crate::packages_view::{self, PackagesView};
 use crate::page_compare_view;
@@ -135,6 +136,8 @@ pub(crate) struct App {
     live: Option<LiveSession>,
     chat: ChatPanel,
     inbox: InboxPanel,
+    numbers: NumberLinks,
+    opening_number: Option<i64>,
     tasks: Option<TaskList>,
     library: Option<LibraryView>,
 }
@@ -212,6 +215,10 @@ pub(crate) enum Message {
     Editor(presswork_editor::Action),
     Hover(Option<Position>),
     Definition(Position),
+    NumberFound(
+        i64,
+        Result<Option<presswork_api::Reference>, server_dialog::Problem>,
+    ),
     DefinitionFound {
         revision: u64,
         definition: Option<presswork_typst::Definition>,
@@ -370,6 +377,8 @@ impl App {
             live: None,
             chat: ChatPanel::default(),
             inbox: InboxPanel::default(),
+            numbers: NumberLinks::default(),
+            opening_number: None,
             tasks: None,
             library: None,
         }
@@ -564,6 +573,7 @@ impl App {
                 .into_iter()
                 .map(|mark| Self::mapped_mark(&map, &mark)),
         );
+        marks.extend(self.numbers.marks());
         if self.find.is_open() {
             marks.extend(self.find.matches().iter().map(|found| Mark {
                 range: Position::new(found.start)..Position::new(found.end),
@@ -696,6 +706,9 @@ impl App {
     }
 
     fn ticket_message(&mut self, message: ticket_panel::Message) -> Task<Message> {
+        if let ticket_panel::Message::OpenBacklink(link) = message {
+            return self.open_ticket(link.document_id, link.project_id, link.path, link.ticket_id);
+        }
         let Some(connection) = self.live.as_ref().map(|live| live.connection().clone()) else {
             return Task::none();
         };
@@ -877,6 +890,7 @@ impl App {
                     live.close_document();
                 }
                 self.tickets.close_document();
+                self.numbers.set_organization(None);
                 self.close_history();
                 self.tasks = None;
                 self.library = None;
@@ -977,10 +991,13 @@ impl App {
         );
         let revisions = history.load(live.connection()).map(Message::History);
         live.open_document(document);
+        let organization_id = organization.as_ref().map(|(id, _)| *id);
         if let Some((organization, name)) = organization {
             live.join_chat(organization, name);
         }
         self.leave_project(Editor::new(""));
+        self.numbers.set_organization(organization_id);
+        self.tickets.set_organization(organization_id);
         self.history = Some(history);
         Task::batch([
             self.request_compile(),
@@ -1006,6 +1023,7 @@ impl App {
         self.clear_pages();
         self.notice = None;
         self.workspace = Workspace::Write;
+        self.numbers.set_organization(None);
     }
 
     fn file_message(&mut self, message: file_panel::Message) -> Task<Message> {
@@ -1861,7 +1879,12 @@ impl App {
                 word,
                 suggestions,
             } => self.corrections_found(revision, range, suggestions, Some(word)),
-            Message::Definition(position) => return self.find_definition(position),
+            Message::Definition(position) => {
+                if let Some(number) = self.numbers.at(position) {
+                    return self.open_number(number);
+                }
+                return self.find_definition(position);
+            }
             Message::DefinitionFound {
                 revision,
                 definition,
@@ -2281,6 +2304,9 @@ impl App {
         let Some(position) = position else {
             return Task::none();
         };
+        if let Some(number) = self.numbers.at(position) {
+            return self.show_number(position, number);
+        }
         if let Some(text) = self.suggestion_tip(position) {
             self.tooltip = Some(presswork_editor::Tooltip {
                 position,
@@ -2316,6 +2342,71 @@ impl App {
                 tooltip,
             },
         )
+    }
+
+    fn show_number(&mut self, position: Position, number: i64) -> Task<Message> {
+        if let Some(card) = self.numbers.card(number) {
+            self.tooltip = Some(presswork_editor::Tooltip {
+                position,
+                text: number_links::card_text(number, card, &self.localizer),
+                code: false,
+            });
+            return Task::none();
+        }
+        let Some(connection) = self.live.as_ref().map(|live| live.connection().clone()) else {
+            return Task::none();
+        };
+        self.numbers
+            .fetch(number, &connection, Message::NumberFound)
+    }
+
+    fn number_found(
+        &mut self,
+        number: i64,
+        result: Result<Option<presswork_api::Reference>, server_dialog::Problem>,
+    ) -> Task<Message> {
+        self.numbers.found(number, result);
+        let mut task = Task::none();
+        if let Some(position) = self.hovered
+            && self.numbers.at(position) == Some(number)
+        {
+            task = self.show_number(position, number);
+        }
+        if self.opening_number == Some(number) {
+            self.opening_number = None;
+            return Task::batch([task, self.open_number(number)]);
+        }
+        task
+    }
+
+    fn open_number(&mut self, number: i64) -> Task<Message> {
+        let target = match self.numbers.card(number) {
+            Some(number_links::Card::Found(reference)) => reference.target.clone(),
+            Some(number_links::Card::Missing) => {
+                let mut args = FluentArgs::new();
+                args.set("number", number);
+                self.notice = Some(self.localizer.format("reference-missing", &args));
+                return Task::none();
+            }
+            None => {
+                self.opening_number = Some(number);
+                let Some(connection) = self.live.as_ref().map(|live| live.connection().clone())
+                else {
+                    return Task::none();
+                };
+                return self
+                    .numbers
+                    .fetch(number, &connection, Message::NumberFound);
+            }
+        };
+        match target {
+            presswork_api::ReferenceTarget::Ticket {
+                ticket,
+                project_id,
+                path,
+            } => self.open_ticket(ticket.document_id, project_id, path, ticket.id),
+            presswork_api::ReferenceTarget::Task { .. } => self.select_workspace(Workspace::Plan),
+        }
     }
 
     fn suggestion_tip(&self, position: Position) -> Option<String> {
@@ -2483,21 +2574,35 @@ impl App {
     }
 
     fn open_notification(&mut self, notification: &presswork_api::Notification) -> Task<Message> {
+        self.open_ticket(
+            notification.document_id,
+            notification.project_id,
+            notification.path.clone(),
+            notification.ticket_id,
+        )
+    }
+
+    fn open_ticket(
+        &mut self,
+        document_id: uuid::Uuid,
+        project_id: uuid::Uuid,
+        path: String,
+        ticket_id: uuid::Uuid,
+    ) -> Task<Message> {
         self.workspace = Workspace::Write;
-        self.tickets
-            .reveal(notification.document_id, notification.ticket_id);
+        self.tickets.reveal(document_id, ticket_id);
         let open = self
             .live
             .as_ref()
             .and_then(LiveSession::document)
-            .is_some_and(|document| document.id == notification.document_id);
+            .is_some_and(|document| document.id == document_id);
         if open {
             return Task::none();
         }
         let document = Document {
-            id: notification.document_id,
-            project_id: notification.project_id,
-            path: notification.path.clone(),
+            id: document_id,
+            project_id,
+            path,
         };
         self.after_question(Pending::Server(document))
     }
@@ -3065,6 +3170,7 @@ impl App {
         if let Some(history) = &mut self.history {
             history.refresh(&self.editor);
         }
+        self.numbers.refresh(&self.editor);
         if self.in_scratchpad() {
             self.scratchpad.keep(&self.editor);
         }
@@ -3106,6 +3212,7 @@ impl App {
             | Message::DefinitionFound { .. }
             | Message::Complete(_)
             | Message::CompletionsFound { .. }) => return self.assist_message(message),
+            Message::NumberFound(number, result) => return self.number_found(number, result),
             Message::Server(message) => return self.server(message),
             Message::Live(event) => return self.live_event(event),
             Message::Chat(message) => self.chat_message(message),
@@ -8241,6 +8348,56 @@ mod tests {
 
         assert!(!app.inbox.is_open());
         assert_eq!(app.inbox.unread(), 0);
+        assert!(app.tickets.is_open());
+        assert!(simulator(app.view()).find("Reply").is_ok());
+    }
+
+    #[test]
+    fn a_number_in_a_typst_comment_shows_a_card_and_opens_its_ticket() {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        let server = server_with("Four sheets. // #40\n");
+        subscribed(&mut app, &server);
+        let anchor = presswork_api::Anchor {
+            start: server.cursor(Position::new(0)).unwrap(),
+            end: server.end_cursor(Position::new(4)).unwrap(),
+            quote: "Four".to_owned(),
+        };
+        let ticket = ticket_with(anchor, "Which number?");
+        send(
+            &mut app,
+            Message::Tickets(ticket_panel::Message::Loaded(Ok(vec![ticket.clone()]))),
+        );
+        assert!(
+            app.marks()
+                .iter()
+                .any(|mark| mark.kind == MarkKind::Reference
+                    && mark.range == (Position::new(16)..Position::new(19)))
+        );
+
+        send(
+            &mut app,
+            Message::NumberFound(
+                40,
+                Ok(Some(presswork_api::Reference {
+                    number: 40,
+                    target: presswork_api::ReferenceTarget::Ticket {
+                        ticket: Box::new(ticket),
+                        project_id: uuid::Uuid::from_u128(2),
+                        path: "main.typ".to_owned(),
+                    },
+                    backlinks: Vec::new(),
+                })),
+            ),
+        );
+        send(&mut app, Message::Hover(Some(Position::new(17))));
+
+        let card = app.tooltip.as_ref().map(|tooltip| tooltip.text.clone());
+        assert_eq!(
+            card.as_deref(),
+            Some("#40 · Ticket · Open\n“Four” · main.typ\nBob: Which number?")
+        );
+        send(&mut app, Message::Definition(Position::new(17)));
         assert!(app.tickets.is_open());
         assert!(simulator(app.view()).find("Reply").is_ok());
     }

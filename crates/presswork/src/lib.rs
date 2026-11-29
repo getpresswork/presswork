@@ -22,6 +22,7 @@ mod log_panel;
 mod logging;
 mod markdown;
 mod menu;
+mod number_links;
 mod outline_panel;
 mod packages_view;
 mod page_compare_view;
