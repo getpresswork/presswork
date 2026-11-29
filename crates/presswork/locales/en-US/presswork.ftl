@@ -99,10 +99,12 @@ library-uploading = Presswork uploads the file and reads its pages.
 library-too-large = The file is larger than 64 MiB. Select a smaller file.
 
 chat-toggle = Chat
-chat-title = Chat · { $organization }
+chat-title = Chat · { $organization } · #{ $channel }
 chat-empty = No messages yet. Write the first message.
 chat-placeholder = Write a message
 chat-send = Send
+chat-new-channel = New channel name
+chat-add-channel = Add channel
 
 unsaved-title = Save the changes to { $file }?
 unsaved-body = If you do not save, the changes are lost.

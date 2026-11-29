@@ -47,7 +47,7 @@ use crate::inbox_panel::{self, InboxPanel};
 use crate::instance;
 use crate::library_view::{self, LibraryView};
 use crate::links;
-use crate::live_session::{self, LiveSession};
+use crate::live_session::{self, Chat, LiveSession};
 use crate::log_panel::{self, LogPanel};
 use crate::menu;
 use crate::number_links::{self, NumberLinks};
@@ -290,6 +290,11 @@ pub(crate) enum Message {
     Server(server_dialog::Message),
     Live(live_session::Event),
     Chat(chat_panel::Message),
+    ChannelsLoaded(
+        uuid::Uuid,
+        Result<Vec<presswork_api::Channel>, server_dialog::Problem>,
+    ),
+    ChannelCreated(Result<presswork_api::Channel, server_dialog::Problem>),
     Inbox(inbox_panel::Message),
     Related(related_panel::Message),
     Tasks(task_list::Message),
@@ -1006,6 +1011,7 @@ impl App {
         Task::batch([
             self.request_compile(),
             self.load_library(),
+            self.load_channels(),
             tickets,
             members,
             revisions,
@@ -2544,18 +2550,86 @@ impl App {
         }
     }
 
-    fn chat_message(&mut self, message: chat_panel::Message) {
+    fn chat_message(&mut self, message: chat_panel::Message) -> Task<Message> {
         let opening = matches!(message, chat_panel::Message::Toggle) && !self.chat.is_open();
-        if let Some(text) = self.chat.update(message)
-            && let Some(live) = &mut self.live
-            && live.say(&text)
-        {
-            self.chat.clear_draft();
+        let action = self.chat.update(message);
+        let mut task = Task::none();
+        if let Some(live) = &mut self.live {
+            match action {
+                Some(chat_panel::Action::Send(text)) => {
+                    if live.say(&text) {
+                        self.chat.clear_draft();
+                    }
+                }
+                Some(chat_panel::Action::Select(channel)) => live.select_channel(channel),
+                Some(chat_panel::Action::Create(name)) => {
+                    if let Some(organization) = live.chat().map(Chat::organization) {
+                        let server_dialog::Connection { api, token, .. } =
+                            live.connection().clone();
+                        task = Task::perform(
+                            async move {
+                                api.create_channel(&token, organization, &name)
+                                    .await
+                                    .map_err(server_dialog::problem)
+                            },
+                            Message::ChannelCreated,
+                        );
+                    }
+                }
+                None => {}
+            }
         }
         if opening {
             self.logs.update(log_panel::Message::Close);
             self.toolchains.close();
             self.inbox.close();
+            return Task::batch([task, self.load_channels()]);
+        }
+        task
+    }
+
+    fn load_channels(&self) -> Task<Message> {
+        let Some(live) = &self.live else {
+            return Task::none();
+        };
+        let Some(organization) = live.chat().map(Chat::organization) else {
+            return Task::none();
+        };
+        let server_dialog::Connection { api, token, .. } = live.connection().clone();
+        Task::perform(
+            async move {
+                api.channels(&token, organization)
+                    .await
+                    .map_err(server_dialog::problem)
+            },
+            move |result| Message::ChannelsLoaded(organization, result),
+        )
+    }
+
+    fn channels_loaded(
+        &mut self,
+        organization: uuid::Uuid,
+        result: Result<Vec<presswork_api::Channel>, server_dialog::Problem>,
+    ) {
+        match (result, &mut self.live) {
+            (Ok(channels), Some(live)) => live.set_channels(organization, channels),
+            (Err(problem), _) => self
+                .chat
+                .set_problem(server_dialog::problem_text(&problem, &self.localizer)),
+            (Ok(_), None) => {}
+        }
+    }
+
+    fn channel_created(&mut self, result: Result<presswork_api::Channel, server_dialog::Problem>) {
+        match (result, &mut self.live) {
+            (Ok(channel), Some(live)) => {
+                live.add_channel(channel);
+                self.chat.channel_made();
+            }
+            (Err(problem), _) => self
+                .chat
+                .set_problem(server_dialog::problem_text(&problem, &self.localizer)),
+            (Ok(_), None) => {}
         }
     }
 
@@ -3354,7 +3428,11 @@ impl App {
             Message::NumberFound(number, result) => return self.number_found(number, result),
             Message::Server(message) => return self.server(message),
             Message::Live(event) => return self.live_event(event),
-            Message::Chat(message) => self.chat_message(message),
+            Message::Chat(message) => return self.chat_message(message),
+            Message::ChannelsLoaded(organization, result) => {
+                self.channels_loaded(organization, result);
+            }
+            Message::ChannelCreated(result) => self.channel_created(result),
             Message::Tasks(message) => return self.task_message(message),
             Message::Library(message) => return self.library_message(message),
             Message::Compiled {
@@ -3588,11 +3666,9 @@ impl App {
         if self.chat.is_open()
             && let Some(chat) = self.live.as_ref().and_then(LiveSession::chat)
         {
-            content = content.push(hairline()).push(
-                self.chat
-                    .view(chat.name(), chat.messages(), &self.localizer)
-                    .map(Message::Chat),
-            );
+            content = content
+                .push(hairline())
+                .push(self.chat.view(chat, &self.localizer).map(Message::Chat));
         }
         if self.inbox.is_open() && self.live.is_some() {
             content = content
@@ -8904,6 +8980,72 @@ mod tests {
     }
 
     const PRESS_ORGANIZATION: uuid::Uuid = uuid::Uuid::from_u128(1);
+    const GENERAL_CHANNEL: uuid::Uuid = uuid::Uuid::from_u128(70);
+    const PROOFS_CHANNEL: uuid::Uuid = uuid::Uuid::from_u128(71);
+
+    fn chat_channel(id: uuid::Uuid, name: &str) -> presswork_api::Channel {
+        presswork_api::Channel {
+            id,
+            organization_id: PRESS_ORGANIZATION,
+            name: name.to_owned(),
+            general: id == GENERAL_CHANNEL,
+            created_at: jiff::Timestamp::UNIX_EPOCH,
+        }
+    }
+
+    #[test]
+    fn the_chat_lists_the_channels_and_makes_a_new_channel() {
+        let mut app = app();
+        let mut receiver = open_with_chat(&mut app);
+        send(
+            &mut app,
+            Message::ChannelsLoaded(
+                PRESS_ORGANIZATION,
+                Ok(vec![chat_channel(GENERAL_CHANNEL, "general")]),
+            ),
+        );
+        drained(&mut receiver);
+        send(&mut app, Message::Chat(chat_panel::Message::Toggle));
+        assert!(simulator(app.view()).find("# general").is_ok());
+
+        send(
+            &mut app,
+            Message::ChannelCreated(Ok(chat_channel(PROOFS_CHANNEL, "proofs"))),
+        );
+
+        assert!(
+            simulator(app.view())
+                .find("Chat · Field Press · #proofs")
+                .is_ok()
+        );
+        assert_eq!(
+            drained(&mut receiver),
+            [ClientMessage::Join {
+                organization: PRESS_ORGANIZATION,
+                channel: Some(PROOFS_CHANNEL),
+            }]
+        );
+        send(
+            &mut app,
+            Message::ChannelCreated(Err(server_dialog::Problem::Refused(
+                "The organization has a channel with this name.".to_owned(),
+            ))),
+        );
+        assert!(
+            simulator(app.view())
+                .find("The organization has a channel with this name.")
+                .is_ok()
+        );
+        send(
+            &mut app,
+            Message::Chat(chat_panel::Message::Select(GENERAL_CHANNEL)),
+        );
+        assert!(
+            simulator(app.view())
+                .find("Chat · Field Press · #general")
+                .is_ok()
+        );
+    }
 
     fn open_with_chat(app: &mut App) -> futures::channel::mpsc::UnboundedReceiver<ClientMessage> {
         signed_in(app);
@@ -8938,7 +9080,8 @@ mod tests {
         let mut app = app();
         let mut receiver = open_with_chat(&mut app);
         assert!(drained(&mut receiver).contains(&ClientMessage::Join {
-            organization: PRESS_ORGANIZATION
+            organization: PRESS_ORGANIZATION,
+            channel: None,
         }));
         let message = presswork_api::live::ChatMessage {
             id: uuid::Uuid::from_u128(7),
@@ -8947,11 +9090,13 @@ mod tests {
             author_name: "Bob".to_owned(),
             text: "Are the proofs ready?".to_owned(),
             sent_at: jiff::Timestamp::UNIX_EPOCH,
+            channel: GENERAL_CHANNEL,
         };
         send(
             &mut app,
             Message::Live(live_session::Event::Received(ServerMessage::Joined {
                 organization: PRESS_ORGANIZATION,
+                channel: GENERAL_CHANNEL,
                 messages: vec![message],
             })),
         );
@@ -8983,6 +9128,7 @@ mod tests {
             drained(&mut receiver),
             [ClientMessage::Say {
                 organization: PRESS_ORGANIZATION,
+                channel: None,
                 text: "Ready.".to_owned(),
             }]
         );

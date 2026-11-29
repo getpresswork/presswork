@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::time::Duration;
 
@@ -7,7 +7,7 @@ use futures::{SinkExt, StreamExt};
 use iced::Subscription;
 use iced::futures::Stream;
 use presswork_api::live::{ChatMessage, ClientMessage, Peer, Presence, Selection, ServerMessage};
-use presswork_api::{Anchor, Document};
+use presswork_api::{Anchor, Channel, Document};
 use presswork_client::Live;
 use presswork_sync::{Remote, SyncError, TextDocument};
 use presswork_text::{ChangeSet, Position, Suggestion};
@@ -56,21 +56,82 @@ struct LiveDocument {
 pub(crate) struct Chat {
     organization: Uuid,
     name: String,
-    messages: Vec<ChatMessage>,
+    channels: Vec<Channel>,
+    general: Option<Uuid>,
+    selected: Option<Uuid>,
+    joined: HashSet<Uuid>,
+    messages: HashMap<Uuid, Vec<ChatMessage>>,
+    unread: HashMap<Uuid, usize>,
 }
 
 impl Chat {
+    fn new(organization: Uuid, name: String) -> Self {
+        Self {
+            organization,
+            name,
+            channels: Vec::new(),
+            general: None,
+            selected: None,
+            joined: HashSet::new(),
+            messages: HashMap::new(),
+            unread: HashMap::new(),
+        }
+    }
+
     pub(crate) fn name(&self) -> &str {
         &self.name
     }
 
-    pub(crate) fn messages(&self) -> &[ChatMessage] {
-        &self.messages
+    pub(crate) fn organization(&self) -> Uuid {
+        self.organization
     }
 
-    fn add(&mut self, message: ChatMessage) {
-        if !self.messages.iter().any(|known| known.id == message.id) {
-            self.messages.push(message);
+    pub(crate) fn channels(&self) -> &[Channel] {
+        &self.channels
+    }
+
+    pub(crate) fn selected(&self) -> Option<Uuid> {
+        self.selected
+    }
+
+    pub(crate) fn unread(&self, channel: Uuid) -> usize {
+        self.unread.get(&channel).copied().unwrap_or(0)
+    }
+
+    pub(crate) fn messages(&self) -> &[ChatMessage] {
+        self.selected
+            .and_then(|channel| self.messages.get(&channel))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    fn channel_of(&self, channel: Uuid) -> Uuid {
+        if channel.is_nil() {
+            self.general.unwrap_or(channel)
+        } else {
+            channel
+        }
+    }
+
+    fn joined(&mut self, channel: Uuid, messages: Vec<ChatMessage>) {
+        if self.general.is_none() && self.joined.is_empty() {
+            self.general = Some(channel);
+        }
+        self.selected.get_or_insert(channel);
+        self.joined.insert(channel);
+        let earlier = std::mem::replace(self.messages.entry(channel).or_default(), messages);
+        for message in earlier {
+            self.add(channel, message, false);
+        }
+    }
+
+    fn add(&mut self, channel: Uuid, message: ChatMessage, count: bool) {
+        let messages = self.messages.entry(channel).or_default();
+        if messages.iter().any(|known| known.id == message.id) {
+            return;
+        }
+        messages.push(message);
+        if count && self.selected != Some(channel) {
+            *self.unread.entry(channel).or_default() += 1;
         }
     }
 }
@@ -229,13 +290,73 @@ impl LiveSession {
         {
             return;
         }
-        self.chat = Some(Chat {
-            organization,
-            name,
-            messages: Vec::new(),
-        });
+        self.chat = Some(Chat::new(organization, name));
         if self.connected {
-            self.send(ClientMessage::Join { organization });
+            self.send(ClientMessage::Join {
+                organization,
+                channel: None,
+            });
+        }
+    }
+
+    pub(crate) fn set_channels(&mut self, organization: Uuid, channels: Vec<Channel>) {
+        let Some(chat) = self
+            .chat
+            .as_mut()
+            .filter(|chat| chat.organization == organization)
+        else {
+            return;
+        };
+        if let Some(general) = channels.iter().find(|channel| channel.general) {
+            chat.general = Some(general.id);
+        }
+        chat.channels = channels;
+        self.join_channels();
+    }
+
+    pub(crate) fn add_channel(&mut self, channel: Channel) {
+        let Some(chat) = self
+            .chat
+            .as_mut()
+            .filter(|chat| chat.organization == channel.organization_id)
+        else {
+            return;
+        };
+        let id = channel.id;
+        if !chat.channels.iter().any(|known| known.id == id) {
+            chat.channels.push(channel);
+        }
+        chat.selected = Some(id);
+        self.join_channels();
+    }
+
+    pub(crate) fn select_channel(&mut self, channel: Uuid) {
+        if let Some(chat) = &mut self.chat {
+            chat.selected = Some(channel);
+            chat.unread.remove(&channel);
+        }
+    }
+
+    fn join_channels(&mut self) {
+        if !self.connected {
+            return;
+        }
+        let Some(chat) = &mut self.chat else {
+            return;
+        };
+        let organization = chat.organization;
+        let wanted: Vec<Uuid> = chat
+            .channels
+            .iter()
+            .map(|channel| channel.id)
+            .filter(|id| !chat.joined.contains(id))
+            .collect();
+        chat.joined.extend(wanted.iter().copied());
+        for channel in wanted {
+            self.send(ClientMessage::Join {
+                organization,
+                channel: Some(channel),
+            });
         }
     }
 
@@ -248,6 +369,7 @@ impl LiveSession {
         }
         let message = ClientMessage::Say {
             organization: chat.organization,
+            channel: chat.selected.filter(|channel| !channel.is_nil()),
             text: text.to_owned(),
         };
         self.send(message);
@@ -277,10 +399,17 @@ impl LiveSession {
                 self.connected = true;
                 self.offline = false;
                 self.subscribe();
-                if let Some(chat) = &self.chat {
-                    let organization = chat.organization;
-                    self.send(ClientMessage::Join { organization });
+                if let Some(chat) = &mut self.chat {
+                    chat.joined.clear();
+                    if chat.channels.is_empty() {
+                        let organization = chat.organization;
+                        self.send(ClientMessage::Join {
+                            organization,
+                            channel: None,
+                        });
+                    }
                 }
+                self.join_channels();
             }
             Event::Received(message) => return self.receive(message),
             Event::Disconnected => {
@@ -328,19 +457,19 @@ impl LiveSession {
             },
             ServerMessage::Joined {
                 organization,
+                channel,
                 messages,
             } => {
                 if let Some(chat) = self.chat_of(organization) {
-                    let earlier = std::mem::replace(&mut chat.messages, messages);
-                    for message in earlier {
-                        chat.add(message);
-                    }
+                    let channel = chat.channel_of(channel);
+                    chat.joined(channel, messages);
                 }
                 Ok(None)
             }
             ServerMessage::Said { message } => {
                 if let Some(chat) = self.chat_of(message.organization) {
-                    chat.add(message);
+                    let channel = chat.channel_of(message.channel);
+                    chat.add(channel, *message, true);
                 }
                 Ok(None)
             }
@@ -481,7 +610,7 @@ fn connect(key: &Key) -> impl Stream<Item = Event> + use<> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use futures::channel::mpsc;
     use presswork_api::Document;
     use presswork_api::live::{
@@ -506,6 +635,26 @@ mod tests {
 
     const MAIN: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0004);
     const PRESS: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0001);
+    const GENERAL: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_00a2);
+    const PROOFS: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_00a3);
+
+    fn channel(id: Uuid, name: &str) -> Channel {
+        Channel {
+            id,
+            organization_id: PRESS,
+            name: name.to_owned(),
+            general: id == GENERAL,
+            created_at: jiff::Timestamp::UNIX_EPOCH,
+        }
+    }
+
+    pub(crate) fn chat_with_channels() -> Chat {
+        let mut chat = Chat::new(PRESS, "Field Press".to_owned());
+        chat.channels = vec![channel(GENERAL, "general"), channel(PROOFS, "proofs")];
+        chat.general = Some(GENERAL);
+        chat.joined(GENERAL, vec![chat_message(1, "Ready?")]);
+        chat
+    }
 
     fn connection() -> Connection {
         Connection {
@@ -590,6 +739,7 @@ mod tests {
             author_name: "Bob".to_owned(),
             text: text.to_owned(),
             sent_at: jiff::Timestamp::UNIX_EPOCH,
+            channel: GENERAL,
         }
     }
 
@@ -609,7 +759,8 @@ mod tests {
                 .any(|message| matches!(message, ClientMessage::Subscribe { document: MAIN, .. }))
         );
         assert!(messages.contains(&ClientMessage::Join {
-            organization: PRESS
+            organization: PRESS,
+            channel: None,
         }));
     }
 
@@ -956,12 +1107,15 @@ mod tests {
         session
             .event(Event::Received(ServerMessage::Joined {
                 organization: PRESS,
+                channel: GENERAL,
                 messages: vec![chat_message(1, "Ready?")],
             }))
             .unwrap();
         for message in [chat_message(1, "Ready?"), chat_message(2, "Yes.")] {
             session
-                .event(Event::Received(ServerMessage::Said { message }))
+                .event(Event::Received(ServerMessage::Said {
+                    message: Box::new(message),
+                }))
                 .unwrap();
         }
 
@@ -989,8 +1143,120 @@ mod tests {
             sent(&mut receiver),
             [ClientMessage::Say {
                 organization: PRESS,
+                channel: None,
                 text: "The proofs are ready.".to_owned(),
             }]
         );
+    }
+
+    #[test]
+    fn the_channels_are_joined_and_a_message_elsewhere_counts_as_unread() {
+        let (mut session, mut receiver) = session();
+        session.join_chat(PRESS, "Field Press".to_owned());
+        session.event(Event::Connected(7)).unwrap();
+        session
+            .event(Event::Received(ServerMessage::Joined {
+                organization: PRESS,
+                channel: GENERAL,
+                messages: Vec::new(),
+            }))
+            .unwrap();
+        sent(&mut receiver);
+
+        session.set_channels(
+            PRESS,
+            vec![channel(GENERAL, "general"), channel(PROOFS, "proofs")],
+        );
+
+        assert_eq!(
+            sent(&mut receiver),
+            [ClientMessage::Join {
+                organization: PRESS,
+                channel: Some(PROOFS),
+            }]
+        );
+        let message = ChatMessage {
+            channel: PROOFS,
+            ..chat_message(5, "Proofs are here.")
+        };
+        session
+            .event(Event::Received(ServerMessage::Said {
+                message: Box::new(message),
+            }))
+            .unwrap();
+        let chat = session.chat().unwrap();
+        assert_eq!(chat.selected(), Some(GENERAL));
+        assert_eq!(chat.unread(PROOFS), 1);
+        assert_eq!(chat.messages(), []);
+
+        session.select_channel(PROOFS);
+        assert!(session.say("Thanks."));
+
+        let chat = session.chat().unwrap();
+        assert_eq!(chat.unread(PROOFS), 0);
+        assert_eq!(chat.messages()[0].text, "Proofs are here.");
+        assert_eq!(
+            sent(&mut receiver),
+            [ClientMessage::Say {
+                organization: PRESS,
+                channel: Some(PROOFS),
+                text: "Thanks.".to_owned(),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_new_channel_is_joined_selected_and_joined_again_after_a_new_connection() {
+        let (mut session, mut receiver) = session();
+        session.join_chat(PRESS, "Field Press".to_owned());
+        session.event(Event::Connected(7)).unwrap();
+        sent(&mut receiver);
+
+        session.add_channel(channel(PROOFS, "proofs"));
+        assert_eq!(session.chat().unwrap().selected(), Some(PROOFS));
+        assert_eq!(
+            sent(&mut receiver),
+            [ClientMessage::Join {
+                organization: PRESS,
+                channel: Some(PROOFS),
+            }]
+        );
+        session.event(Event::Disconnected).unwrap();
+        session.event(Event::Connected(8)).unwrap();
+
+        assert!(sent(&mut receiver).contains(&ClientMessage::Join {
+            organization: PRESS,
+            channel: Some(PROOFS),
+        }));
+    }
+
+    #[test]
+    fn a_message_of_an_older_server_goes_to_the_general_channel() {
+        let (mut session, _receiver) = session();
+        session.join_chat(PRESS, "Field Press".to_owned());
+        session.event(Event::Connected(7)).unwrap();
+        let older = ChatMessage {
+            channel: Uuid::nil(),
+            ..chat_message(1, "Old.")
+        };
+
+        session
+            .event(Event::Received(ServerMessage::Joined {
+                organization: PRESS,
+                channel: Uuid::nil(),
+                messages: vec![older.clone()],
+            }))
+            .unwrap();
+        session
+            .event(Event::Received(ServerMessage::Said {
+                message: Box::new(ChatMessage {
+                    id: Uuid::from_u128(2),
+                    ..older
+                }),
+            }))
+            .unwrap();
+
+        assert_eq!(session.chat().unwrap().messages().len(), 2);
+        assert!(session.say("Still here."));
     }
 }

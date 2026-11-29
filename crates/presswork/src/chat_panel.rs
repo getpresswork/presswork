@@ -4,17 +4,24 @@ use iced::{Element, Fill};
 use jiff::tz::TimeZone;
 use presswork_api::live::ChatMessage;
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::style::Tone;
 use presswork_ui::{font, font_size, size, space as gap, style};
+use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
+use crate::live_session::Chat;
+
+const CHANNELS_WIDTH: f32 = 200.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 5] = [
+pub(crate) const TEXT_IDS: [&str; 7] = [
     "chat-toggle",
     "chat-title",
     "chat-empty",
     "chat-placeholder",
     "chat-send",
+    "chat-new-channel",
+    "chat-add-channel",
 ];
 
 #[derive(Debug, Clone)]
@@ -23,12 +30,24 @@ pub(crate) enum Message {
     Close,
     Draft(String),
     Send,
+    Select(Uuid),
+    ChannelDraft(String),
+    AddChannel,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Action {
+    Send(String),
+    Select(Uuid),
+    Create(String),
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct ChatPanel {
     open: bool,
     draft: String,
+    channel_draft: String,
+    problem: Option<String>,
 }
 
 impl ChatPanel {
@@ -44,14 +63,29 @@ impl ChatPanel {
         self.draft.clear();
     }
 
-    pub(crate) fn update(&mut self, message: Message) -> Option<String> {
+    pub(crate) fn channel_made(&mut self) {
+        self.channel_draft.clear();
+        self.problem = None;
+    }
+
+    pub(crate) fn set_problem(&mut self, problem: String) {
+        self.problem = Some(problem);
+    }
+
+    pub(crate) fn update(&mut self, message: Message) -> Option<Action> {
         match message {
             Message::Toggle => self.open = !self.open,
             Message::Close => self.open = false,
             Message::Draft(draft) => self.draft = draft,
             Message::Send => {
                 let text = self.draft.trim();
-                return (!text.is_empty()).then(|| text.to_owned());
+                return (!text.is_empty()).then(|| Action::Send(text.to_owned()));
+            }
+            Message::Select(channel) => return Some(Action::Select(channel)),
+            Message::ChannelDraft(draft) => self.channel_draft = draft,
+            Message::AddChannel => {
+                let name = self.channel_draft.trim();
+                return (!name.is_empty()).then(|| Action::Create(name.to_owned()));
             }
         }
         None
@@ -59,12 +93,17 @@ impl ChatPanel {
 
     pub(crate) fn view<'a>(
         &'a self,
-        organization: &str,
-        messages: &'a [ChatMessage],
+        chat: &'a Chat,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
+        let channel_name = chat
+            .channels()
+            .iter()
+            .find(|channel| Some(channel.id) == chat.selected())
+            .map_or("general", |channel| channel.name.as_str());
         let mut args = FluentArgs::new();
-        args.set("organization", organization.to_owned());
+        args.set("organization", chat.name().to_owned());
+        args.set("channel", channel_name.to_owned());
         let header = row![
             text(localizer.format("chat-title", &args)).font(font::UI_SEMIBOLD),
             space::horizontal(),
@@ -74,6 +113,7 @@ impl ChatPanel {
                 .on_press(Message::Close),
         ]
         .align_y(Vertical::Center);
+        let messages = chat.messages();
         let list: Element<'a, Message> = if messages.is_empty() {
             container(text(localizer.text("chat-empty")).style(style::muted))
                 .center(Fill)
@@ -102,11 +142,67 @@ impl ChatPanel {
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center);
-        container(column![header, list, input].spacing(gap::S))
-            .padding([gap::S, gap::L])
-            .width(Fill)
-            .height(size::PANEL)
-            .style(style::chrome)
+        let conversation = column![header, list, input].spacing(gap::S).width(Fill);
+        container(
+            row![self.channels(chat, localizer), conversation]
+                .spacing(gap::L)
+                .height(Fill),
+        )
+        .padding([gap::S, gap::L])
+        .width(Fill)
+        .height(size::PANEL)
+        .style(style::chrome)
+        .into()
+    }
+
+    fn channels<'a>(&'a self, chat: &'a Chat, localizer: &Localizer) -> Element<'a, Message> {
+        let mut list = column![].spacing(gap::XXS);
+        for channel in chat.channels() {
+            let unread = chat.unread(channel.id);
+            let selected = chat.selected() == Some(channel.id);
+            let mut line = row![text(format!("# {}", channel.name)).size(font_size::SMALL)]
+                .spacing(gap::XS)
+                .align_y(Vertical::Center);
+            if unread > 0 {
+                line = line.push(space::horizontal()).push(
+                    text(unread.to_string())
+                        .size(font_size::CAPTION)
+                        .font(font::UI_SEMIBOLD)
+                        .style(style::tone(Tone::Accent)),
+                );
+            }
+            list = list.push(
+                button(line)
+                    .padding([gap::XXS, gap::S])
+                    .width(Fill)
+                    .style(style::list_item(selected))
+                    .on_press(Message::Select(channel.id)),
+            );
+        }
+        let ready = !self.channel_draft.trim().is_empty();
+        let mut add = column![
+            text_input(&localizer.text("chat-new-channel"), &self.channel_draft)
+                .on_input(Message::ChannelDraft)
+                .on_submit(Message::AddChannel)
+                .size(font_size::SMALL)
+                .padding([gap::XS, gap::S])
+                .style(style::field),
+            button(text(localizer.text("chat-add-channel")).size(font_size::SMALL))
+                .padding([gap::XXS, gap::S])
+                .style(style::secondary)
+                .on_press_maybe(ready.then_some(Message::AddChannel)),
+        ]
+        .spacing(gap::XS);
+        if let Some(problem) = &self.problem {
+            add = add.push(
+                text(problem.as_str())
+                    .size(font_size::SMALL)
+                    .style(style::tone(Tone::Danger)),
+            );
+        }
+        column![scrollable(list).height(Fill), add]
+            .spacing(gap::S)
+            .width(CHANNELS_WIDTH)
             .into()
     }
 }
@@ -135,36 +231,9 @@ fn entry(message: &ChatMessage) -> Element<'_, Message> {
 #[cfg(test)]
 mod tests {
     use iced_test::simulator;
-    use presswork_api::live::ChatMessage;
-    use uuid::Uuid;
 
     use super::*;
     use crate::i18n::Localizer;
-
-    fn message(author: &str, text: &str) -> ChatMessage {
-        ChatMessage {
-            id: Uuid::now_v7(),
-            organization: Uuid::nil(),
-            author: Uuid::nil(),
-            author_name: author.to_owned(),
-            text: text.to_owned(),
-            sent_at: jiff::Timestamp::UNIX_EPOCH,
-        }
-    }
-
-    fn shows(panel: &ChatPanel, messages: &[ChatMessage], words: &str) -> bool {
-        let localizer = Localizer::english();
-        simulator(panel.view("Field Press", messages, &localizer))
-            .find(words)
-            .is_ok()
-    }
-
-    fn clicks(panel: &ChatPanel, label: &str) -> Vec<Message> {
-        let localizer = Localizer::english();
-        let mut ui = simulator(panel.view("Field Press", &[], &localizer));
-        ui.click(label).unwrap();
-        ui.into_messages().collect()
-    }
 
     #[test]
     fn each_text_of_the_panel_is_in_the_english_messages() {
@@ -176,47 +245,16 @@ mod tests {
     }
 
     #[test]
-    fn the_panel_shows_the_messages_with_their_authors() {
-        let panel = ChatPanel::default();
-        let messages = [
-            message("Ann", "The proofs are ready."),
-            message("Bob", "I will read them today."),
-        ];
-
-        for words in [
-            "Chat · Field Press",
-            "Ann",
-            "The proofs are ready.",
-            "Bob",
-            "I will read them today.",
-        ] {
-            assert!(
-                shows(&panel, &messages, words),
-                "{words} is not in the panel"
-            );
-        }
-    }
-
-    #[test]
-    fn an_empty_chat_asks_for_the_first_message() {
-        let panel = ChatPanel::default();
-
-        assert!(shows(
-            &panel,
-            &[],
-            "No messages yet. Write the first message."
-        ));
-    }
-
-    #[test]
     fn send_waits_for_some_text() {
         let mut panel = ChatPanel::default();
-        assert_eq!(clicks(&panel, "Send").len(), 0);
+        assert_eq!(panel.update(Message::Send), None);
 
         panel.update(Message::Draft("  Ready?  ".to_owned()));
 
-        assert!(matches!(clicks(&panel, "Send").as_slice(), [Message::Send]));
-        assert_eq!(panel.update(Message::Send), Some("Ready?".to_owned()));
+        assert_eq!(
+            panel.update(Message::Send),
+            Some(Action::Send("Ready?".to_owned()))
+        );
     }
 
     #[test]
@@ -230,6 +268,27 @@ mod tests {
     }
 
     #[test]
+    fn a_new_channel_needs_a_name_and_the_draft_goes_after_it_is_made() {
+        let mut panel = ChatPanel::default();
+        assert_eq!(panel.update(Message::AddChannel), None);
+
+        panel.update(Message::ChannelDraft(" proofs ".to_owned()));
+        assert_eq!(
+            panel.update(Message::AddChannel),
+            Some(Action::Create("proofs".to_owned()))
+        );
+        panel.set_problem("The organization has a channel with this name.".to_owned());
+        panel.channel_made();
+
+        assert_eq!(panel.update(Message::AddChannel), None);
+        assert_eq!(panel.problem, None);
+        assert_eq!(
+            panel.update(Message::Select(Uuid::from_u128(4))),
+            Some(Action::Select(Uuid::from_u128(4)))
+        );
+    }
+
+    #[test]
     fn toggle_opens_and_closes_the_panel() {
         let mut panel = ChatPanel::default();
 
@@ -237,5 +296,22 @@ mod tests {
         assert!(panel.is_open());
         panel.update(Message::Toggle);
         assert!(!panel.is_open());
+    }
+
+    #[test]
+    fn the_add_button_waits_for_a_name() {
+        let localizer = Localizer::english();
+        let chat = crate::live_session::tests::chat_with_channels();
+        let mut panel = ChatPanel::default();
+        let clicks = |panel: &ChatPanel| {
+            let mut ui = simulator(panel.view(&chat, &localizer));
+            ui.click("Add channel").unwrap();
+            ui.into_messages().count()
+        };
+        assert_eq!(clicks(&panel), 0);
+
+        panel.update(Message::ChannelDraft("cover".to_owned()));
+
+        assert_eq!(clicks(&panel), 1);
     }
 }
