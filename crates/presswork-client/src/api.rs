@@ -1,9 +1,9 @@
 use std::time::Duration;
 
 use presswork_api::{
-    ApiError, Document, Edition, Membership, NewComment, NewDocument, NewEdition, NewTask,
-    NewTicket, NewWork, PageMap, PageRange, Project, SearchHit, SignIn, SignedIn, Task, TaskChange,
-    Ticket, TicketChange, TicketState, Work,
+    ApiError, Document, Edition, Membership, NewComment, NewDocument, NewEdition, NewRevision,
+    NewTask, NewTicket, NewWork, PageMap, PageRange, Project, Revision, RevisionText, SearchHit,
+    SignIn, SignedIn, Task, TaskChange, Ticket, TicketChange, TicketState, Work,
 };
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
@@ -122,6 +122,44 @@ impl Api {
                 .json(change),
         )
         .await
+    }
+
+    pub async fn revisions(
+        &self,
+        token: &str,
+        project: Uuid,
+    ) -> Result<Vec<Revision>, ClientError> {
+        let path = format!("/api/v1/projects/{project}/revisions");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn create_revision(
+        &self,
+        token: &str,
+        project: Uuid,
+        message: &str,
+    ) -> Result<Revision, ClientError> {
+        let path = format!("/api/v1/projects/{project}/revisions");
+        let request = NewRevision {
+            message: message.to_owned(),
+        };
+        answer(
+            self.http
+                .post(self.url(&path))
+                .bearer_auth(token)
+                .json(&request),
+        )
+        .await
+    }
+
+    pub async fn revision_text(
+        &self,
+        token: &str,
+        revision: Uuid,
+        document: Uuid,
+    ) -> Result<RevisionText, ClientError> {
+        let path = format!("/api/v1/revisions/{revision}/documents/{document}");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
 
     pub async fn tickets(&self, token: &str, document: Uuid) -> Result<Vec<Ticket>, ClientError> {
@@ -282,9 +320,9 @@ mod tests {
     use jiff::Timestamp;
     use presswork_api::{
         Anchor, ApiError, Document, Edition, FileState, LabelStyle, LibraryFile, Membership,
-        NewComment, NewDocument, NewEdition, NewTask, NewTicket, NewWork, PageMap, PageRange,
-        Project, Role, SearchHit, Session, SignIn, SignedIn, Task, TaskChange, TaskState, Ticket,
-        TicketChange, TicketComment, TicketState, Work,
+        NewComment, NewDocument, NewEdition, NewRevision, NewTask, NewTicket, NewWork, PageMap,
+        PageRange, Project, Revision, RevisionText, Role, SearchHit, Session, SignIn, SignedIn,
+        Task, TaskChange, TaskState, Ticket, TicketChange, TicketComment, TicketState, Work,
     };
     use tokio::net::TcpListener;
     use uuid::Uuid;
@@ -625,6 +663,80 @@ mod tests {
         assert_eq!(answered.comments[1].text, "Twelve.");
         assert_eq!(resolved.state, TicketState::Resolved);
         assert!(api.tickets("pws_bob", MAIN).await.is_err());
+    }
+
+    fn revision(id: Uuid, project: Uuid, message: &str) -> Revision {
+        Revision {
+            id,
+            project_id: project,
+            message: message.to_owned(),
+            created_by: None,
+            author_name: "Ann".to_owned(),
+            created_at: Timestamp::UNIX_EPOCH,
+        }
+    }
+
+    fn revisions_press() -> Router {
+        Router::new()
+            .route(
+                "/api/v1/projects/{id}/revisions",
+                get(|headers: HeaderMap, Path(project): Path<Uuid>| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![revision(
+                        Uuid::from_u128(20),
+                        project,
+                        "First proofs",
+                    )]))
+                })
+                .post(
+                    |headers: HeaderMap,
+                     Path(project): Path<Uuid>,
+                     Json(new): Json<NewRevision>| async move {
+                        if !signed_in(&headers) {
+                            return Err(refused());
+                        }
+                        Ok((
+                            StatusCode::CREATED,
+                            Json(revision(Uuid::from_u128(21), project, &new.message)),
+                        ))
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/revisions/{id}/documents/{document}",
+                get(
+                    |headers: HeaderMap, Path((id, document)): Path<(Uuid, Uuid)>| async move {
+                        if !signed_in(&headers) {
+                            return Err(refused());
+                        }
+                        Ok(Json(RevisionText {
+                            revision_id: id,
+                            document_id: document,
+                            text: "The press stopped.".to_owned(),
+                        }))
+                    },
+                ),
+            )
+    }
+
+    #[tokio::test]
+    async fn revisions_are_listed_saved_and_read() {
+        let api = Api::new(&serve(revisions_press()).await).unwrap();
+
+        let listed = api.revisions("pws_ann", NOTES).await.unwrap();
+        let saved = api
+            .create_revision("pws_ann", NOTES, "Second proofs")
+            .await
+            .unwrap();
+        let text = api.revision_text("pws_ann", saved.id, MAIN).await.unwrap();
+
+        assert_eq!(listed[0].message, "First proofs");
+        assert_eq!(saved.message, "Second proofs");
+        assert_eq!(text.document_id, MAIN);
+        assert_eq!(text.text, "The press stopped.");
+        assert!(api.revisions("pws_bob", NOTES).await.is_err());
     }
 
     const FIELD_NOTES: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0010);
