@@ -1,5 +1,7 @@
 pub mod access_tokens;
 pub mod accounts;
+pub mod admin;
+pub mod backup;
 pub mod chat;
 pub mod cli;
 mod config;
@@ -42,7 +44,7 @@ pub enum ServerError {
     #[error("the server cannot listen on its address: {0}")]
     Listen(#[source] std::io::Error),
     #[error("the command failed: {0}")]
-    Command(#[source] links::LinkError),
+    Command(#[source] cli::CommandError),
     #[error("the library cannot start: {0}")]
     Library(#[source] library::LibraryError),
 }
@@ -63,7 +65,7 @@ async fn prepare(config: &Config) -> Result<sqlx::PgPool, ServerError> {
 
 pub async fn administer(config: &Config, command: cli::Command) -> Result<String, ServerError> {
     let pool = prepare(config).await?;
-    cli::execute(&pool, command)
+    cli::execute(&pool, &config.data, command)
         .await
         .map_err(ServerError::Command)
 }

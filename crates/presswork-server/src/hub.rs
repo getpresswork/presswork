@@ -60,8 +60,12 @@ impl Hub {
         }
     }
 
-    pub(crate) async fn tell_user(&self, user: Uuid, message: &ServerMessage) {
-        self.tell_user_since(user, 0, message).await;
+    pub(crate) async fn close_user(&self, user: Uuid) {
+        if let Some(connections) = self.users.lock().await.get(&user) {
+            for (_, outbox) in connections.values() {
+                let _ = outbox.send(Outgoing::Close);
+            }
+        }
     }
 
     pub(crate) async fn tell_user_since(&self, user: Uuid, protocol: u32, message: &ServerMessage) {
@@ -367,6 +371,43 @@ mod tests {
 
     fn next(inbox: &mut mpsc::UnboundedReceiver<Outgoing>) -> Outgoing {
         inbox.try_recv().expect("a message waits in the outbox")
+    }
+
+    #[tokio::test]
+    async fn closing_a_user_closes_each_connection_of_the_user_only() {
+        let hub = Hub::default();
+        let (ann, bob) = (Uuid::now_v7(), Uuid::now_v7());
+        let (laptop, mut laptop_inbox) = outbox();
+        let (phone, mut phone_inbox) = outbox();
+        let (other, mut other_inbox) = outbox();
+        hub.greet(ann, 1, 3, laptop).await;
+        hub.greet(ann, 2, 5, phone).await;
+        hub.greet(bob, 3, 5, other).await;
+
+        hub.close_user(ann).await;
+
+        assert!(matches!(next(&mut laptop_inbox), Outgoing::Close));
+        assert!(matches!(next(&mut phone_inbox), Outgoing::Close));
+        assert!(other_inbox.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_message_for_a_user_goes_only_to_connections_that_know_it() {
+        let hub = Hub::default();
+        let ann = Uuid::now_v7();
+        let (old, mut old_inbox) = outbox();
+        let (new, mut new_inbox) = outbox();
+        hub.greet(ann, 1, 3, old).await;
+        hub.greet(ann, 2, 4, new).await;
+        let message = ServerMessage::Error {
+            code: "test".to_owned(),
+            message: "test".to_owned(),
+        };
+
+        hub.tell_user_since(ann, 4, &message).await;
+
+        assert!(old_inbox.try_recv().is_err());
+        assert!(matches!(next(&mut new_inbox), Outgoing::Message(_)));
     }
 
     async fn room(hub: &Hub, text: &str) -> Arc<Room> {

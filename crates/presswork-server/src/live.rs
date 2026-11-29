@@ -64,18 +64,15 @@ async fn session(mut socket: WebSocket, state: AppState) {
         subscriptions: HashMap::new(),
         chats: HashSet::new(),
     };
-    let inbox_protocol = live::inbox_protocol(connection.protocol);
-    if inbox_protocol {
-        state
-            .hub
-            .greet(
-                connection.user,
-                id,
-                connection.protocol,
-                connection.outbox.clone(),
-            )
-            .await;
-    }
+    state
+        .hub
+        .greet(
+            connection.user,
+            id,
+            connection.protocol,
+            connection.outbox.clone(),
+        )
+        .await;
     loop {
         tokio::select! {
             incoming = socket.recv() => match incoming {
@@ -105,9 +102,7 @@ async fn session(mut socket: WebSocket, state: AppState) {
     for channel in &connection.chats {
         state.hub.leave_chat(*channel, connection.id).await;
     }
-    if inbox_protocol {
-        state.hub.forget(connection.user, connection.id).await;
-    }
+    state.hub.forget(connection.user, connection.id).await;
 }
 
 async fn hello(socket: &mut WebSocket, state: &AppState, connection: u64) -> Option<Greeted> {

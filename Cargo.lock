@@ -5410,6 +5410,7 @@ dependencies = [
  "trash",
  "unic-langid",
  "uuid",
+ "zip",
 ]
 
 [[package]]
@@ -5573,6 +5574,8 @@ dependencies = [
  "argon2",
  "axum",
  "clap",
+ "flate2",
+ "futures",
  "getrandom 0.4.3",
  "http-body-util",
  "jiff",
@@ -5590,6 +5593,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.2",
  "sqlx",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

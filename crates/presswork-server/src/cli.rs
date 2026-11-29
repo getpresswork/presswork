@@ -1,9 +1,20 @@
+use std::path::{Path, PathBuf};
+
 use clap::{Parser, Subcommand};
 use presswork_api::Role;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::backup::{self, BackupError, Summary};
 use crate::links::{self, LinkError};
+
+#[derive(Debug, thiserror::Error)]
+pub enum CommandError {
+    #[error(transparent)]
+    Link(#[from] LinkError),
+    #[error(transparent)]
+    Backup(#[from] BackupError),
+}
 
 #[derive(Debug, Parser)]
 #[command(
@@ -53,13 +64,30 @@ pub enum Command {
         #[arg(long, help = "The email address of the user.")]
         email: String,
     },
+    #[command(about = "Write a backup of the database and the library files to a file.")]
+    Backup {
+        #[arg(long, help = "The new backup file, for example presswork.tar.gz.")]
+        output: PathBuf,
+    },
+    #[command(about = "Restore a backup into an empty database and an empty data folder.")]
+    Restore {
+        #[arg(long, help = "The backup file.")]
+        input: PathBuf,
+    },
+}
+
+fn describe(summary: &Summary) -> String {
+    format!(
+        "{} tables, {} rows, {} library files, database version {}",
+        summary.tables, summary.rows, summary.files, summary.migration
+    )
 }
 
 fn parse_role(text: &str) -> Result<Role, String> {
     Role::parse(text).ok_or_else(|| format!("{text} is not a role. Use administrator or member."))
 }
 
-pub async fn execute(pool: &PgPool, command: Command) -> Result<String, LinkError> {
+pub async fn execute(pool: &PgPool, data: &Path, command: Command) -> Result<String, CommandError> {
     match command {
         Command::Serve => Ok(String::new()),
         Command::CreateOrganization {
@@ -91,6 +119,22 @@ pub async fn execute(pool: &PgPool, command: Command) -> Result<String, LinkErro
             let token = links::reset_link(pool, &email).await?;
             Ok(format!(
                 "Password reset link for {email}, valid for 24 hours:\n{token}\n"
+            ))
+        }
+        Command::Backup { output } => {
+            let summary = backup::backup(pool, data, &output).await?;
+            Ok(format!(
+                "Backup written to {}: {}\n",
+                output.display(),
+                describe(&summary)
+            ))
+        }
+        Command::Restore { input } => {
+            let summary = backup::restore(pool, data, &input).await?;
+            Ok(format!(
+                "Backup restored from {}: {}\nStart the server to make the search index again.\n",
+                input.display(),
+                describe(&summary)
             ))
         }
     }
@@ -158,6 +202,42 @@ mod tests {
     }
 
     #[test]
+    fn backup_and_restore_read_a_file() {
+        assert_eq!(
+            parse(&["backup", "--output", "presswork.tar.gz"])
+                .unwrap()
+                .command(),
+            Command::Backup {
+                output: PathBuf::from("presswork.tar.gz")
+            }
+        );
+        assert_eq!(
+            parse(&["restore", "--input", "presswork.tar.gz"])
+                .unwrap()
+                .command(),
+            Command::Restore {
+                input: PathBuf::from("presswork.tar.gz")
+            }
+        );
+        assert!(parse(&["backup"]).is_err());
+    }
+
+    #[test]
+    fn a_summary_tells_the_counts() {
+        let summary = Summary {
+            tables: 30,
+            rows: 1200,
+            files: 4,
+            migration: 19,
+        };
+
+        assert_eq!(
+            describe(&summary),
+            "30 tables, 1200 rows, 4 library files, database version 19"
+        );
+    }
+
+    #[test]
     fn an_unknown_role_is_an_error() {
         let result = parse(&[
             "invite",
@@ -180,6 +260,7 @@ mod tests {
 
         let output = execute(
             &database.pool,
+            Path::new("data"),
             Command::CreateOrganization {
                 name: "Field Press".to_owned(),
                 administrator: "ann@example.com".to_owned(),
@@ -221,6 +302,7 @@ mod tests {
 
         let output = execute(
             &database.pool,
+            Path::new("data"),
             Command::ResetPassword {
                 email: "ann@example.com".to_owned(),
             },

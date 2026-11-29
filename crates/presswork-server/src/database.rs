@@ -1,11 +1,13 @@
 use std::time::Duration;
 
 use sqlx::PgPool;
-use sqlx::migrate::MigrateError;
+use sqlx::migrate::{MigrateError, Migrator};
 use sqlx::postgres::PgPoolOptions;
 
 const MAX_CONNECTIONS: u32 = 16;
 const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5);
+
+static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 pub(crate) async fn connect(url: &str) -> Result<PgPool, sqlx::Error> {
     PgPoolOptions::new()
@@ -16,7 +18,15 @@ pub(crate) async fn connect(url: &str) -> Result<PgPool, sqlx::Error> {
 }
 
 pub(crate) async fn migrate(pool: &PgPool) -> Result<(), MigrateError> {
-    sqlx::migrate!("./migrations").run(pool).await
+    MIGRATOR.run(pool).await
+}
+
+pub(crate) fn latest_migration() -> i64 {
+    MIGRATOR
+        .iter()
+        .map(|migration| migration.version)
+        .max()
+        .unwrap_or(0)
 }
 
 pub(crate) async fn is_ready(pool: &PgPool) -> bool {
@@ -35,6 +45,11 @@ pub(crate) fn unreachable() -> PgPool {
 mod tests {
     use super::*;
     use crate::testing::test_database;
+
+    #[test]
+    fn the_latest_migration_is_the_last_file() {
+        assert_eq!(latest_migration(), 19);
+    }
 
     #[tokio::test]
     async fn an_unreachable_database_is_not_ready() {

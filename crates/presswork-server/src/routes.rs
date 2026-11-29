@@ -17,7 +17,7 @@ use presswork_api::{
 };
 use presswork_api::{
     Backlink, Channel, Member, NewChannel, NewDirectChannel, Notification, NotificationKind,
-    ReadNotifications, Reference, ReferenceTarget,
+    OrganizationMember, PendingInvite, ReadNotifications, Reference, ReferenceTarget, RoleChange,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -35,7 +35,7 @@ use crate::library::{self, Library};
 use crate::limits::SignInLimits;
 use crate::tickets::TicketError;
 use crate::{
-    access_tokens, accounts, chat, database, documents, links, notifications, references,
+    access_tokens, accounts, admin, chat, database, documents, links, notifications, references,
     revisions, sessions, tickets, work,
 };
 
@@ -60,6 +60,11 @@ const MAX_READ: usize = 200;
         accept_invite,
         reset_password,
         create_invite,
+        list_invites,
+        revoke_invite,
+        list_memberships,
+        change_membership,
+        remove_membership,
         list_organizations,
         list_projects,
         create_project,
@@ -110,6 +115,9 @@ const MAX_READ: usize = 200;
         NewPassword,
         NewInvite,
         CreatedInvite,
+        PendingInvite,
+        OrganizationMember,
+        RoleChange,
         Membership,
         Project,
         NewProject,
@@ -219,7 +227,22 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/access-tokens/{id}", delete(revoke_access_token))
         .route("/api/v1/invites/{token}/accept", post(accept_invite))
         .route("/api/v1/password-resets/{token}", post(reset_password))
-        .route("/api/v1/organizations/{id}/invites", post(create_invite))
+        .route(
+            "/api/v1/organizations/{id}/invites",
+            post(create_invite).get(list_invites),
+        )
+        .route(
+            "/api/v1/organizations/{id}/invites/{invite}",
+            delete(revoke_invite),
+        )
+        .route(
+            "/api/v1/organizations/{id}/memberships",
+            get(list_memberships),
+        )
+        .route(
+            "/api/v1/organizations/{id}/memberships/{user}",
+            patch(change_membership).delete(remove_membership),
+        )
         .route("/api/v1/organizations", get(list_organizations))
         .route(
             "/api/v1/organizations/{id}/projects",
@@ -960,7 +983,10 @@ async fn tell(
                 let message = ServerMessage::Notified {
                     notification: Box::new(notification),
                 };
-                state.hub.tell_user(user, &message).await;
+                state
+                    .hub
+                    .tell_user_since(user, presswork_api::live::INBOX_PROTOCOL, &message)
+                    .await;
             }
         }
         Err(error) => tracing::error!(%error, "The server cannot store a notification"),
@@ -1300,6 +1326,131 @@ async fn create_invite(
         expires_at: invite.expires_at,
     };
     Ok((StatusCode::CREATED, Json(created)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{id}/invites",
+    tag = "administration",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the organization.")),
+    responses(
+        (status = 200, description = "The invites that are not used and not expired, oldest first.", body = [PendingInvite]),
+        (status = 403, description = "Only administrators see the invites.", body = ApiError)
+    )
+)]
+async fn list_invites(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<PendingInvite>>, HttpError> {
+    authorize(&state, id, signed.user_id, Action::ManageMembers).await?;
+    Ok(Json(admin::invites(&state.database, id).await?))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/organizations/{id}/invites/{invite}",
+    tag = "administration",
+    security(("bearer" = [])),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the organization."),
+        ("invite" = Uuid, Path, description = "The ID of the invite.")
+    ),
+    responses(
+        (status = 204, description = "The invite link is not valid now."),
+        (status = 403, description = "Only administrators revoke invites.", body = ApiError),
+        (status = 404, description = "The organization has no such invite, or it was used.", body = ApiError)
+    )
+)]
+async fn revoke_invite(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path((id, invite)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, HttpError> {
+    authorize(&state, id, signed.user_id, Action::ManageMembers).await?;
+    if !admin::revoke_invite(&state.database, id, invite).await? {
+        return Err(HttpError::NotFound);
+    }
+    tracing::info!(organization = %id, invite = %invite, "Invite revoked");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{id}/memberships",
+    tag = "administration",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the organization.")),
+    responses(
+        (status = 200, description = "The members with their email addresses and roles, in name order.", body = [OrganizationMember]),
+        (status = 403, description = "Only administrators see the email addresses and the roles.", body = ApiError)
+    )
+)]
+async fn list_memberships(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<OrganizationMember>>, HttpError> {
+    authorize(&state, id, signed.user_id, Action::ManageMembers).await?;
+    Ok(Json(admin::members(&state.database, id).await?))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/organizations/{id}/memberships/{user}",
+    tag = "administration",
+    security(("bearer" = [])),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the organization."),
+        ("user" = Uuid, Path, description = "The ID of the member.")
+    ),
+    request_body = RoleChange,
+    responses(
+        (status = 200, description = "The member with the new role.", body = OrganizationMember),
+        (status = 403, description = "Only administrators change roles.", body = ApiError),
+        (status = 404, description = "The person is not a member.", body = ApiError),
+        (status = 409, description = "The member is the last administrator.", body = ApiError)
+    )
+)]
+async fn change_membership(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path((id, user)): Path<(Uuid, Uuid)>,
+    Json(change): Json<RoleChange>,
+) -> Result<Json<OrganizationMember>, HttpError> {
+    authorize(&state, id, signed.user_id, Action::ManageMembers).await?;
+    let member = admin::change_role(&state.database, id, user, change.role).await?;
+    tracing::info!(organization = %id, user = %user, role = change.role.as_str(), "Role changed");
+    Ok(Json(member))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/organizations/{id}/memberships/{user}",
+    tag = "administration",
+    security(("bearer" = [])),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the organization."),
+        ("user" = Uuid, Path, description = "The ID of the member.")
+    ),
+    responses(
+        (status = 204, description = "The person is not a member now. Their live connections close."),
+        (status = 403, description = "Only administrators remove members.", body = ApiError),
+        (status = 404, description = "The person is not a member.", body = ApiError),
+        (status = 409, description = "The member is the last administrator.", body = ApiError)
+    )
+)]
+async fn remove_membership(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path((id, user)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, HttpError> {
+    authorize(&state, id, signed.user_id, Action::ManageMembers).await?;
+    admin::remove_member(&state.database, id, user).await?;
+    state.hub.close_user(user).await;
+    tracing::info!(organization = %id, user = %user, "Member removed");
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(
@@ -2073,6 +2224,189 @@ mod tests {
         ] {
             assert!(body["paths"][path][method].is_object(), "{path}");
         }
+    }
+
+    #[tokio::test]
+    async fn the_openapi_description_contains_the_administration_routes() {
+        let (_, body) = get("/api/v1/openapi.json").await;
+
+        for (path, method) in [
+            ("/api/v1/organizations/{id}/invites", "get"),
+            ("/api/v1/organizations/{id}/invites/{invite}", "delete"),
+            ("/api/v1/organizations/{id}/memberships", "get"),
+            ("/api/v1/organizations/{id}/memberships/{user}", "patch"),
+            ("/api/v1/organizations/{id}/memberships/{user}", "delete"),
+        ] {
+            assert!(body["paths"][path][method].is_object(), "{path} {method}");
+        }
+    }
+
+    #[tokio::test]
+    async fn administrators_manage_the_members_and_members_cannot() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let team = team(&database.pool).await;
+        let path = format!("/api/v1/organizations/{}/memberships", team.organization);
+        let (status, members) = send(
+            app(&database.pool),
+            "GET",
+            &path,
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let emails: Vec<&str> = members
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|member| member["email"].as_str().unwrap())
+            .collect();
+        assert_eq!(emails.len(), 2);
+        assert!(emails.contains(&"bob@example.com"));
+        let bob = members
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|member| member["email"] == "bob@example.com")
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        for token in [&team.member, &team.outsider] {
+            let (status, _) = send(app(&database.pool), "GET", &path, Some(token), None).await;
+            assert_ne!(status, StatusCode::OK);
+        }
+
+        let (status, changed) = send(
+            app(&database.pool),
+            "PATCH",
+            &format!("{path}/{bob}"),
+            Some(&team.administrator),
+            Some(json!({ "role": "administrator" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(changed["role"], "administrator");
+
+        let (status, _) = send(
+            app(&database.pool),
+            "DELETE",
+            &format!("{path}/{bob}"),
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, _) = send(
+            app(&database.pool),
+            "GET",
+            &format!("/api/v1/organizations/{}/projects", team.organization),
+            Some(&team.member),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn the_last_administrator_cannot_leave() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let team = team(&database.pool).await;
+        let path = format!("/api/v1/organizations/{}/memberships", team.organization);
+        let (_, members) = send(
+            app(&database.pool),
+            "GET",
+            &path,
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        let ann = members
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|member| member["email"] == "ann@example.com")
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        let (status, body) = send(
+            app(&database.pool),
+            "DELETE",
+            &format!("{path}/{ann}"),
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert!(body["message"].as_str().unwrap().contains("administrator"));
+    }
+
+    #[tokio::test]
+    async fn administrators_see_and_revoke_the_pending_invites() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let team = team(&database.pool).await;
+        let path = format!("/api/v1/organizations/{}/invites", team.organization);
+        let (status, _) = send(
+            app(&database.pool),
+            "POST",
+            &path,
+            Some(&team.administrator),
+            Some(json!({ "email": "dee@example.com", "role": "member" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+
+        let (status, pending) = send(
+            app(&database.pool),
+            "GET",
+            &path,
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(pending[0]["email"], "dee@example.com");
+        assert!(pending[0].get("token").is_none());
+        let invite = pending[0]["id"].as_str().unwrap().to_owned();
+        let (status, _) = send(app(&database.pool), "GET", &path, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+
+        let (status, _) = send(
+            app(&database.pool),
+            "DELETE",
+            &format!("{path}/{invite}"),
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, pending) = send(
+            app(&database.pool),
+            "GET",
+            &path,
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        assert_eq!(pending, json!([]));
+        let (status, _) = send(
+            app(&database.pool),
+            "DELETE",
+            &format!("{path}/{invite}"),
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
     struct Team {
