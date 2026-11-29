@@ -75,7 +75,13 @@ In follow mode, your view follows the view of a different member, for example wh
 
 ## History slider
 
-The history slider shows the edit history of a document. Move the slider to see the text at an earlier time, with the author of each change. You can restore the text of any point as a suggestion. The slider uses the history of the Loro document.
+The history slider shows the edit history of a server document (D224):
+
+- The server groups the stored updates of a document into steps. A step is a sequence of updates of one author with 5 minutes or less between them. The slider has the newest 1000 steps.
+- Click **Edit history** in the **History** tab. The slider starts at the newest step. Move it, or click **Earlier** or **Later**, to see a different step.
+- For each step, Presswork shows the author, the time, and the lines that the step changed.
+- Click **Restore this text as suggestions** to change the document to the text after the step. The changes become suggestions, so the team can accept or reject them.
+- Steps that arrive after you open the slider do not show. Open it again to see them.
 
 ## Revisions
 
@@ -94,7 +100,7 @@ The first part of revisions is for server projects (D223):
 - The **History** tab of the right pane lists the revisions of the project, the newest first. Write a message and click **Save revision** to save the current state.
 - Click a revision to see the changes of the open document since that revision. Presswork compares the lines of the two texts. Changed lines show with two lines of context, and a gap mark replaces the other lines.
 - The comparison follows the editor. When you or another person edit the document, it changes at once.
-- Page compare, a compare of two earlier revisions, and the history slider come later.
+- Page compare and a compare of two earlier revisions come later.
 
 ## Anchors
 

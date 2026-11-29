@@ -272,7 +272,7 @@ The other persons in the document show in the status bar, each with the name in 
 - Click a name to follow the view of that person. An eye icon shows in the name. Click the name again, or type or click in the editor, to stop.
 - When a person follows your view, a second icon shows in their name, and the tooltip tells it.
 
-The **History** tab of the right pane lists the revisions of the project. Save a revision with a message, or click a revision to see the changes of the document since then (D223).
+The **History** tab of the right pane lists the revisions of the project. Save a revision with a message, or click a revision to see the changes of the document since then (D223). Click **Edit history** to move through the edit steps of the document with a slider, and to restore the text after a step as suggestions (D224).
 
 The **Tickets** button in the status bar opens the tickets panel at the left of the editor. The button shows the number of open tickets (D222).
 

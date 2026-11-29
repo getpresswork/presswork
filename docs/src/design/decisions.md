@@ -1837,3 +1837,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The **History** tab shows only for a server document. It compares the selected revision with the editor text, and it compares again when the editor revision changes.
 - **Reason:** Revisions are the base for approvals, release exports, page compare, proof collation, and the Git bridge. Loro keeps the full history, so a revision needs only the frontiers.
 - **Other options:** A snapshot of the text in each revision, which uses more storage. The `diff` crate in the dependency tree, which uses a table of all line pairs (about 100 MB for two texts of 5000 lines). Revisions on the client only.
+
+## D224. History slider
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Default.
+- **Decision:**
+  - The server makes the steps of the slider from the stored updates of a document. A step is a sequence of updates of one author with 5 minutes or less between two updates. `GET /api/v1/documents/{id}/edits` gives the newest 1000 steps, the oldest first. Each step has the sequence numbers of its first and last update, the author, and the start and end time.
+  - `GET /api/v1/documents/{id}/edits/{sequence}` gives the text after the stored updates to that sequence number. The server loads those updates and reads the text. It does not use frontiers, because the sequence of the stored updates is the order in which the server accepted them.
+  - The **Edit history** button of the **History** tab opens the slider. It starts at the newest step. It shows the author and the time of the step, and the lines that the step changed (the text before the first update of the step, compared with the text after the last update). The client asks for the two texts when the slider is released or when you click **Earlier** or **Later**, and it keeps each text that it got.
+  - **Restore this text as suggestions** changes the editor text to the text after the step. `presswork-text` gives the line replacements (`line_replacements`), and the editor applies them in suggestion mode for this one action. Thus the team accepts or rejects the restore like other suggestions.
+  - The slider does not show steps that arrive after it opens. Open it again to see them.
+- **Reason:** The stored updates already keep the author and the time of each change. Loro peer IDs do not identify a person, so the server must give the authors. Steps of 5 minutes give a useful number of positions for a long history.
+- **Other options:** One slider position for each update, which gives too many positions. Loro history on the client, which has no author names. Restore as a normal edit, which other members cannot review.

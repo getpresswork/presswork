@@ -104,6 +104,8 @@ A revision records the stored version of each document of a project (D223).
 | `GET /api/v1/projects/{id}/revisions` | List the revisions of a project, the newest first. | Member |
 | `POST /api/v1/projects/{id}/revisions` | Save a revision with a message of 1 to 200 characters. | Member |
 | `GET /api/v1/revisions/{id}/documents/{document}` | Give the text of a document at a revision. A document that did not exist at the revision gives 404. | Member |
+| `GET /api/v1/documents/{id}/edits` | List the edit steps of a document, the oldest first: the newest 1000 steps (D224). | Member |
+| `GET /api/v1/documents/{id}/edits/{sequence}` | Give the text of a document after the stored updates to a sequence number. | Member |
 
 ### Tickets in milestone 3
 
