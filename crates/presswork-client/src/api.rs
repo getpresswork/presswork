@@ -5,7 +5,7 @@ use presswork_api::{
     NewEdition, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project, Revision,
     RevisionText, SearchHit, SignIn, SignedIn, Task, TaskChange, Ticket, TicketChange, Work,
 };
-use presswork_api::{Member, Notification, ReadNotifications, Reference};
+use presswork_api::{Channel, Member, NewChannel, Notification, ReadNotifications, Reference};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
 use serde::de::DeserializeOwned;
@@ -235,6 +235,34 @@ impl Api {
     ) -> Result<Vec<Member>, ClientError> {
         let path = format!("/api/v1/organizations/{organization}/members");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn channels(
+        &self,
+        token: &str,
+        organization: Uuid,
+    ) -> Result<Vec<Channel>, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/channels");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn create_channel(
+        &self,
+        token: &str,
+        organization: Uuid,
+        name: &str,
+    ) -> Result<Channel, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/channels");
+        let request = NewChannel {
+            name: name.to_owned(),
+        };
+        answer(
+            self.http
+                .post(self.url(&path))
+                .bearer_auth(token)
+                .json(&request),
+        )
+        .await
     }
 
     pub async fn reference(
@@ -728,6 +756,32 @@ mod tests {
         }
     }
 
+    fn channel(name: &str, general: bool) -> Channel {
+        Channel {
+            id: Uuid::from_u128(if general { 40 } else { 41 }),
+            organization_id: PRESS,
+            name: name.to_owned(),
+            general,
+            created_at: Timestamp::UNIX_EPOCH,
+        }
+    }
+
+    #[tokio::test]
+    async fn the_channels_of_an_organization_are_listed_and_made() {
+        let api = Api::new(&serve(inbox_press()).await).unwrap();
+
+        let listed = api.channels("pws_ann", PRESS).await.unwrap();
+        let made = api
+            .create_channel("pws_ann", PRESS, "proofs")
+            .await
+            .unwrap();
+
+        assert_eq!(listed, [channel("general", true)]);
+        assert_eq!(made.name, "proofs");
+        assert!(api.channels("pws_bob", PRESS).await.is_err());
+        assert!(api.create_channel("pws_ann", NOTES, "x").await.is_err());
+    }
+
     fn inbox_press() -> Router {
         let read = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Uuid>::new()));
         let marked = std::sync::Arc::clone(&read);
@@ -743,6 +797,23 @@ mod tests {
                         name: "Bob".to_owned(),
                     }]))
                 }),
+            )
+            .route(
+                "/api/v1/organizations/{id}/channels",
+                get(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
+                    if !signed_in(&headers) || id != PRESS {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![channel("general", true)]))
+                })
+                .post(
+                    |headers: HeaderMap, Path(id): Path<Uuid>, Json(new): Json<NewChannel>| async move {
+                        if !signed_in(&headers) || id != PRESS {
+                            return Err(refused());
+                        }
+                        Ok((StatusCode::CREATED, Json(channel(&new.name, false))))
+                    },
+                ),
             )
             .route(
                 "/api/v1/organizations/{id}/numbers/{number}",
