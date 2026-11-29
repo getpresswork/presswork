@@ -1,3 +1,4 @@
+use iced::widget::slider as bar;
 use iced::widget::{button, container, rule, text, text_input};
 use iced::{Background, Border, Color, Shadow, Theme};
 
@@ -363,6 +364,31 @@ pub fn field(theme: &Theme, status: text_input::Status) -> text_input::Style {
     }
 }
 
+#[must_use]
+pub fn slider(theme: &Theme, status: bar::Status) -> bar::Style {
+    let colors = colors(theme);
+    let handle = match status {
+        bar::Status::Active => colors.accent,
+        bar::Status::Hovered | bar::Status::Dragged => colors.accent_strong,
+    };
+    bar::Style {
+        rail: bar::Rail {
+            backgrounds: (colors.accent.into(), colors.rule.into()),
+            width: 4.0,
+            border: Border {
+                radius: radius::SMALL.into(),
+                ..Border::default()
+            },
+        },
+        handle: bar::Handle {
+            shape: bar::HandleShape::Circle { radius: 7.0 },
+            background: handle.into(),
+            border_width: 2.0,
+            border_color: colors.page,
+        },
+    }
+}
+
 fn surface(background: Color, colors: &Colors) -> container::Style {
     container::Style {
         text_color: Some(colors.ink),
@@ -428,6 +454,20 @@ mod tests {
         let style = field(&light(), text_input::Status::Focused { is_hovered: false });
 
         assert_eq!(style.border.color, LIGHT.accent);
+    }
+
+    #[test]
+    fn a_slider_fills_its_rail_with_the_accent_up_to_the_handle() {
+        let style = slider(&light(), bar::Status::Active);
+        let dragged = slider(&dark(), bar::Status::Dragged);
+
+        assert_eq!(style.rail.backgrounds.0, Background::Color(LIGHT.accent));
+        assert_eq!(style.rail.backgrounds.1, Background::Color(LIGHT.rule));
+        assert_eq!(style.handle.background, Background::Color(LIGHT.accent));
+        assert_eq!(
+            dragged.handle.background,
+            Background::Color(DARK.accent_strong)
+        );
     }
 
     #[test]
