@@ -1800,3 +1800,17 @@ Do not change what an accepted decision says. You can correct its language. To c
   - macOS has no file associations at this time. A macOS application gets the files to open from the Apple Event `application:openURLs:`, and winit 0.30 does not give this event to the application. Presswork must set its own application delegate through `objc2`.
 - **Reason:** D218 and D219 make it possible to open a path from the operating system. Writers open a chapter or a project from the file manager.
 - **Other options:** Make Presswork the default program of `.typ` files on Windows. Add `inode/directory` on Linux. Add `CFBundleDocumentTypes` on macOS without the Apple Event.
+
+## D221. Presence and follow mode
+
+- **Status:** Accepted, 2026-11-28. **Origin:** Default.
+- **Decision:**
+  - The live protocol is version 3. `Presence` has the selections and the first line of the view as encoded Loro stable cursors, and the connection that the person follows. The server adds a `Peer` with the connection number, the user, and the name. `Left` tells that a subscriber left. `Welcome` gives the connection number, so a client knows who follows it.
+  - The server accepts versions 2 and 3. It sends no presence to a subscriber of version 2, so Presswork 0.2 clients keep their connection.
+  - The server keeps the last presence of each subscriber in the room, in memory only. A new subscriber gets it after `Subscribed`. Limits: 64 selections, 256 bytes for each cursor.
+  - The client sends a presence after each message of the application, but only when it changed. The editor reports the first visible line, and the client sends the start of that line as a cursor.
+  - The color of a person is one of six colors of the theme, from the user ID. No color goes through the protocol.
+  - Follow mode scrolls the editor so that the first line of the view of the other person is at the top. Each action of your own in the editor stops it. The status bar shows the persons as name chips.
+  - A remote change no longer scrolls the view to your cursor. The editor reveals the cursor only after a local action (`Editor::local_revision`).
+- **Reason:** Milestone 3 starts with presence because it uses the live sync of milestone 1 and all collaborators use it. Stable cursors stay at their text through concurrent edits, also when a presence arrives before the change that it refers to.
+- **Other options:** The Loro `EphemeralStore`, but then the server cannot add the verified name of the user. A new protocol version that refuses version 2. Plain positions instead of stable cursors. A color in the protocol.

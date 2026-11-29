@@ -44,7 +44,7 @@ The client and the server send messages through one WebSocket at `/api/v1/live`.
 5. The server sends `Ack` with the ID of an update when it has stored the update. The client keeps each change until it gets the `Ack` for it.
 6. If the server cannot do a request, it sends `Error` with a code and a message. The codes are the codes of the HTTP API, and `unsupported_protocol`.
 
-The protocol version is 2. Version 2 added `WorkChanged`: after a client sends `Join` for an organization, the server tells it each change of the state of a library file in that organization (D145).
+The protocol version is 3. Version 2 added `WorkChanged`: after a client sends `Join` for an organization, the server tells it each change of the state of a library file in that organization (D145). Version 3 added presence (D221): `Presence` and `Left`, and the connection number in `Welcome`. The server also accepts version 2, but it sends no presence to a client of version 2.
 
 A version vector tells which changes a peer has. Thus the protocol sends each change only one time. This is also true after a long time offline.
 
@@ -52,15 +52,26 @@ The `presswork-sync` crate keeps the text model and the Loro document of a file 
 
 ## Presence
 
-Presence data is temporary. The server does not store it. It contains:
+Presence data is temporary. The server keeps it in memory only, and it does not store it in the database. It contains:
 
 - The user and a color.
 - The open file, the cursor, and the selection ranges.
-- The current workspace, for example Write or Review.
+- The first line of the view.
+- The connection that the person follows, if there is one.
+- Later: the current workspace, for example Write or Review.
 
-Cursor ranges use Loro stable cursors. Thus a remote cursor stays at the correct text when other persons edit the document.
+Cursor ranges use Loro stable cursors. Thus a remote cursor stays at the correct text when other persons edit the document. A cursor in text that did not arrive yet has no position. It shows when its change arrives.
 
-In follow mode, your view follows the view and the cursor of a different member, for example when the team examines a chapter together. The member sees who follows them.
+The presence goes through the live connection (D221):
+
+1. A client sends `Presence` for a document after it subscribes. It sends it again only when its cursors, its view, or the person that it follows change.
+2. The server adds the user, the name of the user, and the connection number. Then it sends `Presence` to the other subscribers. A new subscriber gets the last presence of each other subscriber.
+3. When a subscriber leaves, the server sends `Left` to the others.
+4. The server refuses a presence for a document without a subscription, a presence with more than 64 selections, and a cursor of more than 256 bytes.
+
+The color of a person comes from the user ID. Thus each person has the same color on all computers. Each theme has six colors for persons, and each color has a contrast of 4.5:1 or more on the page and on the status bar.
+
+In follow mode, your view follows the view of a different member, for example when the team examines a chapter together. Click the name of a member in the status bar to follow them. Click it again, or type or click in the editor, to stop. The member sees who follows them.
 
 ## History slider
 

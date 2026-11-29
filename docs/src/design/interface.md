@@ -267,6 +267,11 @@ The status bar shows the path of the document and the state of the connection:
 
 Presswork keeps the session in memory only (D131). After a restart, sign in again.
 
+The other persons in the document show in the status bar, each with the name in the color of the person (D221). Their cursors and selections show in the editor in the same colors.
+
+- Click a name to follow the view of that person. An eye icon shows in the name. Click the name again, or type or click in the editor, to stop.
+- When a person follows your view, a second icon shows in their name, and the tooltip tells it.
+
 When a server document is open, the **Chat** button in the status bar opens the chat of its organization. Refer to [Communication](communication.md).
 
 If you open a local project, it takes the place of the server document. The connection and the chat stay open.
