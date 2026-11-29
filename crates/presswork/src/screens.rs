@@ -29,6 +29,7 @@ use crate::app::{App, Message, Pane, send};
 use crate::chat_panel::Message as ChatPanelMessage;
 use crate::docs_view::Message as DocsMessage;
 use crate::find_bar::Message as FindMessage;
+use crate::history_view::Message as HistoryMessage;
 use crate::library_view::{Message as LibraryMessage, PickedFile, Target};
 use crate::live_session::Event as LiveEvent;
 use crate::packages_view::Message as PackagesMessage;
@@ -527,6 +528,42 @@ fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
     );
     render(app, "tickets");
     send(app, Message::Tickets(TicketMessage::Toggle));
+    render_history(app, id);
+}
+
+fn render_history(app: &mut App, id: Uuid) {
+    let proofs = Uuid::from_u128(60);
+    let revision = |revision_id: Uuid, message: &str, second: i64| presswork_api::Revision {
+        id: revision_id,
+        project_id: Uuid::from_u128(2),
+        message: message.to_owned(),
+        created_by: None,
+        author_name: "Cleo".to_owned(),
+        created_at: jiff::Timestamp::from_second(second).unwrap(),
+    };
+    send(app, Message::Pane(Pane::History));
+    send(
+        app,
+        Message::History(HistoryMessage::Loaded(Ok(vec![
+            revision(proofs, "First proofs", 1_795_340_000),
+            revision(Uuid::from_u128(61), "Draft for the author", 1_795_000_000),
+        ]))),
+    );
+    render(app, "history");
+    send(app, Message::History(HistoryMessage::Select(proofs)));
+    send(
+        app,
+        Message::History(HistoryMessage::TextLoaded(Ok(
+            presswork_api::RevisionText {
+                revision_id: proofs,
+                document_id: id,
+                text: LIVE_SUGGESTED.replace("fourtwelve", "four"),
+            },
+        ))),
+    );
+    render(app, "history-compare");
+    send(app, Message::History(HistoryMessage::Back));
+    send(app, Message::Pane(Pane::Preview));
 }
 
 const SUGGESTED: &str = "#set text(font: \"Libertinus Serif\")\n= Field notes\n\n\
