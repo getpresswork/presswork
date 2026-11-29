@@ -43,6 +43,16 @@ Each ticket and each task has a number in its organization, for example `#12`. T
 - Push F12, or Ctrl+click the reference, to open it. A ticket opens in the tickets panel. A task opens the task list in the Plan workspace.
 - When you click a ticket, the panel shows **Mentioned in** with each reply that refers to it. Click a line to open that ticket.
 
+## The Related panel
+
+The **Related** button in the status bar opens the Related panel below the tickets panel. It shows what relates to the section of the cursor: the text from the heading above the cursor to the next heading of the same level or a higher level.
+
+- **Tickets on this text**: the open tickets in the section. Click a ticket to select it and its text.
+- **Tasks and tickets in comments**: each reference such as `// #12` in the section, with its state. Click it to open it.
+- **Citations**: each `@key` in the section, with the title and the creators of the work in the library. Click it to open the library in the Research workspace.
+
+When you move the cursor to a different section, the panel changes.
+
 ## The inbox
 
 ![The inbox with unread notifications](../images/inbox.png)

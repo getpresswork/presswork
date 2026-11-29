@@ -52,6 +52,18 @@ The Related panel shows the objects that relate to the current selection:
 | An asset | The pages that use it, its clearance, its renditions |
 | A person | Their tasks, their open tickets, their time entries of this week |
 
+### Related panel in milestone 3
+
+The first part of the Related panel is for text in a server document (D229):
+
+- The **Related** button in the status bar opens the panel at the left of the editor, below the tickets panel. The button shows in the Write workspace when a server document is open.
+- The panel shows the section of the cursor: the text from the heading above the cursor to the next heading of the same level or a higher level. A heading is a line that starts with `=` and a space. The text before the first heading is one section.
+- **Tickets on this text** lists the open tickets whose text is in the section, with the number, the quoted text, and the first comment. Click a ticket to select it and its text.
+- **Tasks and tickets in comments** lists each reference in a comment of the section, for example `// #12`, with the first two lines of its hover card. Click it to open it, as with F12.
+- **Citations** lists each `@key` of the section, with the title, the creators, and the number of editions of the work in the library. A key that is not in the library shows "Not in the library". Click it to open the Research workspace.
+- The panel reads the text again only when the text changes, and only while it is open.
+- The edit history of the section, the task of the chapter, quotations, and the panels for a task, a work, an asset, or a person come later.
+
 ## Hover cards
 
 Put the mouse pointer on a link to see a hover card. The card shows the main data of the object and its main actions. For example, a task card shows the status, the assignee, and the due date. It also has buttons to complete the task and to open it.

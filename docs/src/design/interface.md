@@ -286,6 +286,8 @@ The **Tickets** button in the status bar opens the tickets panel at the left of 
 - Each ticket shows its number, for example `#12`. Write `#12` in a ticket, in a reply, or in a Typst comment to refer to ticket or task 12. The selected ticket shows **Mentioned in** with the tickets that refer to it. Refer to [Connections](connections.md#numbers-in-milestone-3) (D228).
 - To tell a member about a ticket, write `@` and their name in the ticket or in a reply. After `@`, the panel shows at most five members whose name, or a word of their name, starts with the letters that you typed. Click a member to complete the name (D226).
 
+The **Related** button in the status bar opens the Related panel. It shows the tickets, the references in comments, and the citations of the section at the cursor. Refer to [Connections](connections.md#related-panel-in-milestone-3) (D229).
+
 When a server document is open, the **Chat** button in the status bar opens the chat of its organization. Refer to [Communication](communication.md).
 
 When you are signed in to a server, the **Inbox** button in the status bar shows the number of unread notifications. Click a notification to open its ticket. Refer to [Communication](communication.md#inbox-in-milestone-3).

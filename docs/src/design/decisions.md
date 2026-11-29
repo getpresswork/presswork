@@ -1894,3 +1894,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - References in chat, `@` and `[[` links to other objects, buttons in hover cards, and the Related panel come later.
 - **Reason:** Editors and authors already write "see #12" in their notes. One sequence for tickets and tasks makes each number unique, so a reference needs no type.
 - **Other options:** A sequence for each project, which gives the same number to many objects of an organization. References in all Typst text, which clash with Typst code. Backlinks that the client finds from the text of all tickets, which needs all tickets of the organization.
+## D229. Related panel for the section at the cursor
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Default.
+- **Decision:**
+  - The Related panel is a side panel at the left of the editor, for server documents only. It shows the objects of the section at the cursor, not of the selection or the line, because a section is the unit that editors examine.
+  - A section starts at a line that starts with `=` and a space, and ends before the next such line with the same number or fewer `=`. The text before the first heading is one section. The panel finds the headings in the text and does not wait for a compilation, so it also works with errors and with a Typst version that is not built in.
+  - `presswork_typst::citation_keys` finds the `@key` references with the Typst parser, so references in comments, strings, and code do not count. As in Typst, `ann@example.com` is a reference. The panel matches the keys with the works of the library of the organization.
+  - The panel uses the tickets of the tickets panel (with their place from the live document), the references of `NumberLinks` (D228), and the cards that it gets for the references of the section.
+  - The panel reads the text again only when the editor revision changes and the panel is open. It finds the section again at each cursor move from the stored headings.
+- **Reason:** Editors and authors need the open questions, the linked tasks, and the sources of the part that they edit, in one place.
+- **Other options:** The outline headings from the compilation, which need a compiled document and give the main file only. The selection or the paragraph as the scope, which gives too few results. A panel at the right of the editor, which competes with the preview.
