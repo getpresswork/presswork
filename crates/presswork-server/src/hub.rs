@@ -18,6 +18,7 @@ pub(crate) enum Outgoing {
 }
 
 pub(crate) type Outbox = mpsc::UnboundedSender<Outgoing>;
+type UserConnections = HashMap<u64, (u32, Outbox)>;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum HubError {
@@ -31,7 +32,7 @@ pub(crate) enum HubError {
 pub(crate) struct Hub {
     rooms: Mutex<HashMap<Uuid, Arc<Room>>>,
     chats: Mutex<HashMap<Uuid, ChatRoom>>,
-    users: Mutex<HashMap<Uuid, HashMap<u64, Outbox>>>,
+    users: Mutex<HashMap<Uuid, UserConnections>>,
 }
 
 struct ChatRoom {
@@ -40,13 +41,13 @@ struct ChatRoom {
 }
 
 impl Hub {
-    pub(crate) async fn greet(&self, user: Uuid, connection: u64, outbox: Outbox) {
+    pub(crate) async fn greet(&self, user: Uuid, connection: u64, protocol: u32, outbox: Outbox) {
         self.users
             .lock()
             .await
             .entry(user)
             .or_default()
-            .insert(connection, outbox);
+            .insert(connection, (protocol, outbox));
     }
 
     pub(crate) async fn forget(&self, user: Uuid, connection: u64) {
@@ -60,9 +61,13 @@ impl Hub {
     }
 
     pub(crate) async fn tell_user(&self, user: Uuid, message: &ServerMessage) {
+        self.tell_user_since(user, 0, message).await;
+    }
+
+    pub(crate) async fn tell_user_since(&self, user: Uuid, protocol: u32, message: &ServerMessage) {
         let users = self.users.lock().await;
         if let Some(connections) = users.get(&user) {
-            for outbox in connections.values() {
+            for (_, outbox) in connections.values().filter(|(known, _)| *known >= protocol) {
                 let _ = outbox.send(Outgoing::Message(message.clone()));
             }
         }

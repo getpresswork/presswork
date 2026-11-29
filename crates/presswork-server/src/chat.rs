@@ -1,6 +1,6 @@
 use jiff_sqlx::Timestamp as SqlTimestamp;
-use presswork_api::Channel;
 use presswork_api::live::ChatMessage;
+use presswork_api::{Channel, Member};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -9,6 +9,8 @@ const MAX_TEXT_CHARACTERS: usize = 4000;
 const MAX_NAME_CHARACTERS: usize = 80;
 const GENERAL: &str = "general";
 const UNIQUE_VIOLATION: &str = "23505";
+const MAX_OTHERS: usize = 8;
+const DIRECT: &str = "direct";
 
 #[derive(Debug, thiserror::Error)]
 pub enum ChatError {
@@ -18,6 +20,8 @@ pub enum ChatError {
     InvalidName,
     #[error("the organization has a channel with this name")]
     NameTaken,
+    #[error("a direct conversation needs 1 to 8 other members of the organization")]
+    InvalidMembers,
     #[error("the item does not exist")]
     NotFound,
     #[error("the database failed: {0}")]
@@ -25,7 +29,7 @@ pub enum ChatError {
 }
 
 type MessageRow = (Uuid, Uuid, Uuid, Option<Uuid>, String, String, SqlTimestamp);
-type ChannelRow = (Uuid, Uuid, String, bool, SqlTimestamp);
+type ChannelRow = (Uuid, Uuid, String, bool, SqlTimestamp, bool);
 
 fn message(
     (id, organization, channel, author, author_name, text, sent_at): MessageRow,
@@ -41,13 +45,15 @@ fn message(
     }
 }
 
-fn channel((id, organization_id, name, general, created): ChannelRow) -> Channel {
+fn channel((id, organization_id, name, general, created, direct): ChannelRow) -> Channel {
     Channel {
         id,
         organization_id,
         name,
         general,
         created_at: created.to_jiff(),
+        direct,
+        members: Vec::new(),
     }
 }
 
@@ -87,16 +93,161 @@ pub async fn general_channel(pool: &PgPool, organization_id: Uuid) -> Result<Uui
         .ok_or(ChatError::NotFound)
 }
 
-pub async fn channels(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Channel>, ChatError> {
+pub async fn channels(
+    pool: &PgPool,
+    organization_id: Uuid,
+    user_id: Uuid,
+) -> Result<Vec<Channel>, ChatError> {
     general_channel(pool, organization_id).await?;
     let rows: Vec<ChannelRow> = sqlx::query_as(
-        "SELECT id, organization_id, name, general, created_at FROM chat_channels \
-         WHERE organization_id = $1 ORDER BY general DESC, lower(name), id",
+        "SELECT chat_channels.id, chat_channels.organization_id, \
+         CASE WHEN chat_channels.direct THEN COALESCE((\
+             SELECT string_agg(users.name, ', ' ORDER BY users.name) \
+             FROM chat_channel_members JOIN users ON users.id = chat_channel_members.user_id \
+             WHERE chat_channel_members.channel_id = chat_channels.id \
+             AND chat_channel_members.user_id <> $2), '') \
+         ELSE chat_channels.name END AS shown, \
+         chat_channels.general, chat_channels.created_at, chat_channels.direct \
+         FROM chat_channels WHERE chat_channels.organization_id = $1 \
+         AND (NOT chat_channels.direct OR EXISTS (SELECT 1 FROM chat_channel_members \
+              WHERE chat_channel_members.channel_id = chat_channels.id \
+              AND chat_channel_members.user_id = $2)) \
+         ORDER BY chat_channels.direct, chat_channels.general DESC, lower(name), \
+         chat_channels.id",
     )
     .bind(organization_id)
+    .bind(user_id)
     .fetch_all(pool)
     .await?;
-    Ok(rows.into_iter().map(channel).collect())
+    let mut found: Vec<Channel> = rows.into_iter().map(channel).collect();
+    let direct: Vec<Uuid> = found
+        .iter()
+        .filter(|channel| channel.direct)
+        .map(|channel| channel.id)
+        .collect();
+    if !direct.is_empty() {
+        let members: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
+            "SELECT chat_channel_members.channel_id, users.id, users.name \
+             FROM chat_channel_members JOIN users ON users.id = chat_channel_members.user_id \
+             WHERE chat_channel_members.channel_id = ANY($1) ORDER BY users.name, users.id",
+        )
+        .bind(&direct)
+        .fetch_all(pool)
+        .await?;
+        for (channel_id, id, name) in members {
+            if let Some(channel) = found.iter_mut().find(|channel| channel.id == channel_id) {
+                channel.members.push(Member { id, name });
+            }
+        }
+    }
+    Ok(found)
+}
+
+pub async fn channel_for(
+    pool: &PgPool,
+    channel_id: Uuid,
+    user_id: Uuid,
+) -> Result<Option<Channel>, ChatError> {
+    let Some(organization) = channel_organization(pool, channel_id).await? else {
+        return Ok(None);
+    };
+    Ok(channels(pool, organization, user_id)
+        .await?
+        .into_iter()
+        .find(|channel| channel.id == channel_id))
+}
+
+pub async fn may_use(pool: &PgPool, channel_id: Uuid, user_id: Uuid) -> Result<bool, ChatError> {
+    let allowed: Option<bool> = sqlx::query_scalar(
+        "SELECT NOT direct OR EXISTS (SELECT 1 FROM chat_channel_members \
+         WHERE channel_id = $1 AND user_id = $2) FROM chat_channels WHERE id = $1",
+    )
+    .bind(channel_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(allowed.unwrap_or(false))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Direct {
+    pub channel: Channel,
+    pub created: bool,
+    pub members: Vec<Uuid>,
+}
+
+pub async fn direct_channel(
+    pool: &PgPool,
+    organization_id: Uuid,
+    user_id: Uuid,
+    others: &[Uuid],
+) -> Result<Direct, ChatError> {
+    let mut members: Vec<Uuid> = others.iter().copied().chain([user_id]).collect();
+    members.sort_unstable();
+    members.dedup();
+    if !(2..=MAX_OTHERS + 1).contains(&members.len()) {
+        return Err(ChatError::InvalidMembers);
+    }
+    let known: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM memberships WHERE organization_id = $1 AND user_id = ANY($2)",
+    )
+    .bind(organization_id)
+    .bind(&members)
+    .fetch_one(pool)
+    .await?;
+    if usize::try_from(known).ok() != Some(members.len()) {
+        return Err(ChatError::InvalidMembers);
+    }
+    let key = members
+        .iter()
+        .map(Uuid::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut transaction = pool.begin().await?;
+    let inserted: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO chat_channels (id, organization_id, name, direct, members_key, created_by) \
+         VALUES ($1, $2, $3, true, $4, $5) ON CONFLICT DO NOTHING RETURNING id",
+    )
+    .bind(Uuid::now_v7())
+    .bind(organization_id)
+    .bind(DIRECT)
+    .bind(&key)
+    .bind(user_id)
+    .fetch_optional(&mut *transaction)
+    .await?;
+    let id = match inserted {
+        Some(id) => {
+            for member in &members {
+                sqlx::query(
+                    "INSERT INTO chat_channel_members (channel_id, user_id) VALUES ($1, $2)",
+                )
+                .bind(id)
+                .bind(member)
+                .execute(&mut *transaction)
+                .await?;
+            }
+            id
+        }
+        None => {
+            sqlx::query_scalar(
+                "SELECT id FROM chat_channels WHERE organization_id = $1 AND direct \
+             AND members_key = $2",
+            )
+            .bind(organization_id)
+            .bind(&key)
+            .fetch_one(&mut *transaction)
+            .await?
+        }
+    };
+    transaction.commit().await?;
+    let channel = channel_for(pool, id, user_id)
+        .await?
+        .ok_or(ChatError::NotFound)?;
+    Ok(Direct {
+        channel,
+        created: inserted.is_some(),
+        members,
+    })
 }
 
 pub async fn create_channel(
@@ -109,7 +260,7 @@ pub async fn create_channel(
     general_channel(pool, organization_id).await?;
     let row: Result<ChannelRow, sqlx::Error> = sqlx::query_as(
         "INSERT INTO chat_channels (id, organization_id, name, created_by) VALUES ($1, $2, $3, $4) \
-         RETURNING id, organization_id, name, general, created_at",
+         RETURNING id, organization_id, name, general, created_at, direct",
     )
     .bind(Uuid::now_v7())
     .bind(organization_id)
@@ -264,7 +415,7 @@ mod tests {
         let taken = create_channel(pool, press.id, ann.id, "PROOFS").await;
         let elsewhere = create_channel(pool, guild.id, ann.id, "proofs").await;
 
-        let names: Vec<(String, bool)> = channels(pool, press.id)
+        let names: Vec<(String, bool)> = channels(pool, press.id, ann.id)
             .await
             .unwrap()
             .into_iter()
@@ -288,6 +439,86 @@ mod tests {
             general_channel(pool, press.id).await.unwrap(),
             general_channel(pool, press.id).await.unwrap()
         );
+    }
+
+    async fn member(pool: &PgPool, organization: Uuid, email: &str, name: &str) -> Uuid {
+        let user = create_user(pool, email, name, "correct horse battery")
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, 'member')",
+        )
+        .bind(organization)
+        .bind(user.id)
+        .execute(pool)
+        .await
+        .unwrap();
+        user.id
+    }
+
+    #[tokio::test]
+    async fn a_direct_conversation_is_only_for_its_members_and_comes_back() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let press = create_organization(pool, "Field Press").await.unwrap();
+        let ann = member(pool, press.id, "ann@example.com", "Ann").await;
+        let bob = member(pool, press.id, "bob@example.com", "Bob").await;
+        let eve = member(pool, press.id, "eve@example.com", "Eve").await;
+        let cleo = create_user(pool, "cleo@example.com", "Cleo", "correct horse battery")
+            .await
+            .unwrap()
+            .id;
+
+        let made = direct_channel(pool, press.id, ann, &[bob]).await.unwrap();
+        let again = direct_channel(pool, press.id, bob, &[ann, ann])
+            .await
+            .unwrap();
+
+        assert!(made.created);
+        assert!(!again.created);
+        assert_eq!(made.channel.id, again.channel.id);
+        assert!(made.channel.direct);
+        assert_eq!(made.channel.name, "Bob");
+        assert_eq!(again.channel.name, "Ann");
+        let names: Vec<&str> = made
+            .channel
+            .members
+            .iter()
+            .map(|person| person.name.as_str())
+            .collect();
+        assert_eq!(names, ["Ann", "Bob"]);
+        let mut both = vec![ann, bob];
+        both.sort_unstable();
+        assert_eq!(made.members, both);
+        let of_ann: Vec<(String, bool)> = channels(pool, press.id, ann)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|channel| (channel.name, channel.direct))
+            .collect();
+        assert_eq!(
+            of_ann,
+            [("general".to_owned(), false), ("Bob".to_owned(), true)]
+        );
+        assert_eq!(channels(pool, press.id, eve).await.unwrap().len(), 1);
+        assert!(may_use(pool, made.channel.id, bob).await.unwrap());
+        assert!(!may_use(pool, made.channel.id, eve).await.unwrap());
+        let general = general_channel(pool, press.id).await.unwrap();
+        assert!(may_use(pool, general, eve).await.unwrap());
+        assert_eq!(channel_for(pool, made.channel.id, eve).await.unwrap(), None);
+        for others in [vec![], vec![ann], vec![cleo]] {
+            assert!(matches!(
+                direct_channel(pool, press.id, ann, &others).await,
+                Err(ChatError::InvalidMembers)
+            ));
+        }
+        let group = direct_channel(pool, press.id, ann, &[bob, eve])
+            .await
+            .unwrap();
+        assert!(group.created);
+        assert_eq!(group.channel.name, "Bob, Eve");
     }
 
     #[tokio::test]

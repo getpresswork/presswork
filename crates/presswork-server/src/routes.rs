@@ -16,8 +16,8 @@ use presswork_api::{
     Ticket, TicketChange, TicketComment, TicketState, Work,
 };
 use presswork_api::{
-    Backlink, Channel, Member, NewChannel, Notification, NotificationKind, ReadNotifications,
-    Reference, ReferenceTarget,
+    Backlink, Channel, Member, NewChannel, NewDirectChannel, Notification, NotificationKind,
+    ReadNotifications, Reference, ReferenceTarget,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -80,6 +80,7 @@ const MAX_READ: usize = 200;
         list_members,
         list_channels,
         create_channel,
+        create_direct_channel,
         find_number,
         list_notifications,
         read_notifications,
@@ -135,6 +136,7 @@ const MAX_READ: usize = 200;
         ReadNotifications,
         Channel,
         NewChannel,
+        NewDirectChannel,
         Reference,
         ReferenceTarget,
         Backlink,
@@ -249,6 +251,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/organizations/{id}/channels",
             get(list_channels).post(create_channel),
+        )
+        .route(
+            "/api/v1/organizations/{id}/direct-channels",
+            post(create_direct_channel),
         )
         .route(
             "/api/v1/organizations/{id}/numbers/{number}",
@@ -1056,7 +1062,9 @@ async fn list_channels(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Channel>>, HttpError> {
     authorize(&state, id, signed.user_id, Action::UseChat).await?;
-    Ok(Json(chat::channels(&state.database, id).await?))
+    Ok(Json(
+        chat::channels(&state.database, id, signed.user_id).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -1082,6 +1090,52 @@ async fn create_channel(
     authorize(&state, id, signed.user_id, Action::UseChat).await?;
     let channel = chat::create_channel(&state.database, id, signed.user_id, &request.name).await?;
     Ok((StatusCode::CREATED, Json(channel)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/organizations/{id}/direct-channels",
+    tag = "chat",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the organization.")),
+    request_body = NewDirectChannel,
+    responses(
+        (status = 200, description = "The direct conversation with these members, which existed. Its name is the names of the other members.", body = Channel),
+        (status = 201, description = "The new direct conversation. The server sends ChannelAdded to the live connections of each member.", body = Channel),
+        (status = 400, description = "The conversation needs 1 to 8 other members of the organization.", body = ApiError),
+        (status = 404, description = "The organization does not exist for this user.", body = ApiError)
+    )
+)]
+async fn create_direct_channel(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+    Json(request): Json<NewDirectChannel>,
+) -> Result<(StatusCode, Json<Channel>), HttpError> {
+    authorize(&state, id, signed.user_id, Action::UseChat).await?;
+    let direct =
+        chat::direct_channel(&state.database, id, signed.user_id, &request.members).await?;
+    if !direct.created {
+        return Ok((StatusCode::OK, Json(direct.channel)));
+    }
+    for member in &direct.members {
+        match chat::channel_for(&state.database, direct.channel.id, *member).await {
+            Ok(Some(channel)) => {
+                let message = ServerMessage::ChannelAdded {
+                    channel: Box::new(channel),
+                };
+                state
+                    .hub
+                    .tell_user_since(*member, presswork_api::live::PROTOCOL, &message)
+                    .await;
+            }
+            Ok(None) => {}
+            Err(error) => {
+                tracing::error!(%error, "The server cannot tell a member about a channel");
+            }
+        }
+    }
+    Ok((StatusCode::CREATED, Json(direct.channel)))
 }
 
 #[utoipa::path(
@@ -2640,6 +2694,7 @@ mod tests {
             ("/api/v1/organizations/{id}/numbers/{number}", "get"),
             ("/api/v1/organizations/{id}/channels", "get"),
             ("/api/v1/organizations/{id}/channels", "post"),
+            ("/api/v1/organizations/{id}/direct-channels", "post"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{method} {path}");
         }
