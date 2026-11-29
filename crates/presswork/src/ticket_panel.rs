@@ -15,6 +15,7 @@ use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
+use crate::offline_queue::{self, Change, Sent};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
 const QUOTE_CHARACTERS: usize = 80;
@@ -64,6 +65,7 @@ pub(crate) enum Message {
     Mention(Field, Uuid),
     BacklinksLoaded(Uuid, Result<Vec<Backlink>, Problem>),
     OpenBacklink(Backlink),
+    Queued(Change),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -278,10 +280,10 @@ impl TicketPanel {
             | Message::Changed(Err(problem))
             | Message::MembersLoaded(Err(problem))
             | Message::BacklinksLoaded(_, Err(problem)) => self.problem = Some(problem),
-            Message::Start | Message::OpenBacklink(_) => {}
+            Message::Queued(Change::Comment { .. }) => self.reply.clear(),
             Message::Draft(draft) => self.draft = draft,
             Message::Submit => return self.submit(connection),
-            Message::Cancel => {
+            Message::Cancel | Message::Queued(Change::NewTicket { .. }) => {
                 self.pending = None;
                 self.draft.clear();
             }
@@ -323,6 +325,7 @@ impl TicketPanel {
             }
             Message::Changed(Ok(ticket)) => self.changed(ticket),
             Message::ShowResolved(show) => self.show_resolved = show,
+            Message::Start | Message::OpenBacklink(_) | Message::Queued(_) => {}
         }
         Task::none()
     }
@@ -357,15 +360,15 @@ impl TicketPanel {
             return Task::none();
         }
         self.problem = None;
-        let Connection { api, token, .. } = connection.clone();
-        let new = NewTicket { anchor, text };
-        Task::perform(
-            async move {
-                api.create_ticket(&token, document, &new)
-                    .await
-                    .map_err(problem)
-            },
-            Message::Created,
+        let change = Change::NewTicket {
+            document,
+            ticket: NewTicket { anchor, text },
+        };
+        offline_queue::request(
+            connection,
+            change,
+            |result| Message::Created(Sent::ticket(result)),
+            Message::Queued,
         )
     }
 
@@ -378,27 +381,21 @@ impl TicketPanel {
             return Task::none();
         }
         self.problem = None;
-        let Connection { api, token, .. } = connection.clone();
-        Task::perform(
-            async move {
-                api.comment_ticket(&token, ticket, &text)
-                    .await
-                    .map_err(problem)
-            },
-            Message::Replied,
+        offline_queue::request(
+            connection,
+            Change::Comment { ticket, text },
+            |result| Message::Replied(Sent::ticket(result)),
+            Message::Queued,
         )
     }
 
     fn change(&mut self, id: Uuid, change: TicketChange, connection: &Connection) -> Task<Message> {
         self.problem = None;
-        let Connection { api, token, .. } = connection.clone();
-        Task::perform(
-            async move {
-                api.change_ticket(&token, id, &change)
-                    .await
-                    .map_err(problem)
-            },
-            Message::Changed,
+        offline_queue::request(
+            connection,
+            Change::EditTicket { ticket: id, change },
+            |result| Message::Changed(Sent::ticket(result)),
+            Message::Queued,
         )
     }
 
@@ -1088,6 +1085,35 @@ mod tests {
             clicks(&panel, "#14 · Cleo: Same as #8.").as_slice(),
             [Message::OpenBacklink(found)] if *found == link
         ));
+    }
+
+    #[test]
+    fn a_queued_ticket_or_reply_clears_its_field() {
+        let mut panel = loaded();
+        panel.begin(anchor("sheets"));
+        let _ = panel.update(Message::Draft("Plural?".to_owned()), &connection());
+        let new = Change::NewTicket {
+            document: MAIN,
+            ticket: NewTicket {
+                anchor: anchor("sheets"),
+                text: "Plural?".to_owned(),
+            },
+        };
+
+        let _ = panel.update(Message::Queued(new), &connection());
+        assert_eq!(panel.draft, "");
+        assert!(!shows(&panel, "Send", &[]));
+
+        let _ = panel.update(Message::Select(QUERY), &connection());
+        let _ = panel.update(Message::ReplyDraft("Twelve.".to_owned()), &connection());
+        let _ = panel.update(
+            Message::Queued(Change::Comment {
+                ticket: QUERY,
+                text: "Twelve.".to_owned(),
+            }),
+            &connection(),
+        );
+        assert_eq!(panel.reply, "");
     }
 
     #[test]

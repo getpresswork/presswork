@@ -51,6 +51,7 @@ use crate::live_session::{self, Chat, LiveSession};
 use crate::log_panel::{self, LogPanel};
 use crate::menu;
 use crate::number_links::{self, NumberLinks};
+use crate::offline_queue::{self, OfflineQueue};
 use crate::outline_panel::{self, OutlinePanel};
 use crate::packages_view::{self, PackagesView};
 use crate::page_compare_view;
@@ -80,6 +81,8 @@ const DRAG_SPACE: f32 = 48.0;
 const DESCRIPTION_WIDTH: f32 = 380.0;
 const MAIN_WINDOW: Size = Size::new(1280.0, 800.0);
 const PREVIEW_WINDOW: Size = Size::new(720.0, 900.0);
+const ROOMY_STATUS_BAR: f32 = 1800.0;
+const NARROW_STATUS_BAR: f32 = 1350.0;
 const BIBLIOGRAPHY_FILE: &str = "library.yml";
 
 pub(crate) struct App {
@@ -140,6 +143,8 @@ pub(crate) struct App {
     numbers: NumberLinks,
     opening_number: Option<i64>,
     related: RelatedPanel,
+    offline: OfflineQueue,
+    flushing: bool,
     tasks: Option<TaskList>,
     library: Option<LibraryView>,
 }
@@ -296,6 +301,8 @@ pub(crate) enum Message {
     ),
     ChannelCreated(Result<presswork_api::Channel, server_dialog::Problem>),
     ChatPeople(Vec<chat_panel::Person>),
+    Offline(offline_queue::Message),
+    QueueSent(u64, Result<offline_queue::Sent, server_dialog::Problem>),
     Inbox(inbox_panel::Message),
     Related(related_panel::Message),
     Tasks(task_list::Message),
@@ -312,6 +319,7 @@ impl App {
         let mut app = Self::with_toolchains(store, toolchain_directory());
         app.discard = files::to_trash;
         app.recent = RecentProjects::load(crate::recent::recent_projects_file());
+        app.offline = OfflineQueue::load(offline_queue::offline_queue_file());
         app.scratchpad = Scratchpad::new(scratchpad::scratchpad_file());
         app.editor = Editor::new(&app.scratchpad.text());
         app.saved = app.editor.revision();
@@ -389,6 +397,8 @@ impl App {
             numbers: NumberLinks::default(),
             opening_number: None,
             related: RelatedPanel::default(),
+            offline: OfflineQueue::default(),
+            flushing: false,
             tasks: None,
             library: None,
         }
@@ -716,6 +726,9 @@ impl App {
     }
 
     fn ticket_message(&mut self, message: ticket_panel::Message) -> Task<Message> {
+        if let ticket_panel::Message::Queued(change) = &message {
+            self.queue_change(change.clone());
+        }
         if let ticket_panel::Message::OpenBacklink(link) = message {
             return self.open_ticket(link.document_id, link.project_id, link.path, link.ticket_id);
         }
@@ -2598,6 +2611,7 @@ impl App {
             self.logs.update(log_panel::Message::Close);
             self.toolchains.close();
             self.inbox.close();
+            self.offline.close();
             return Task::batch([task, self.load_channels(), self.load_chat_people()]);
         }
         task
@@ -2688,11 +2702,105 @@ impl App {
             self.logs.update(log_panel::Message::Close);
             self.toolchains.close();
             self.chat.close();
+            self.offline.close();
         }
         let Some(notification) = opened else {
             return task;
         };
         Task::batch([task, self.open_notification(&notification)])
+    }
+
+    fn queue_change(&mut self, change: offline_queue::Change) {
+        if let Some(live) = &self.live {
+            self.offline.push(live.connection(), change);
+        }
+    }
+
+    fn flush_queue(&mut self) -> Task<Message> {
+        if self.flushing {
+            return Task::none();
+        }
+        let Some(live) = &self.live else {
+            return Task::none();
+        };
+        let connection = live.connection().clone();
+        let Some(entry) = self.offline.next_waiting(&connection).cloned() else {
+            return Task::none();
+        };
+        self.flushing = true;
+        let server_dialog::Connection { api, token, .. } = connection;
+        Task::perform(
+            async move {
+                offline_queue::send(&api, &token, &entry.change)
+                    .await
+                    .map_err(server_dialog::problem)
+            },
+            move |result| Message::QueueSent(entry.id, result),
+        )
+    }
+
+    fn queue_sent(
+        &mut self,
+        id: u64,
+        result: Result<offline_queue::Sent, server_dialog::Problem>,
+    ) -> Task<Message> {
+        self.flushing = false;
+        match result {
+            Ok(offline_queue::Sent::Ticket(ticket)) => {
+                self.offline.sent(id);
+                self.tickets.changed(*ticket);
+            }
+            Ok(offline_queue::Sent::Task(task)) => {
+                self.offline.sent(id);
+                if let Some(tasks) = &mut self.tasks {
+                    tasks.changed(*task);
+                }
+            }
+            Err(server_dialog::Problem::Unreachable) => return Task::none(),
+            Err(problem) => {
+                let reason = server_dialog::problem_text(&problem, &self.localizer);
+                self.offline.refused(id, reason);
+            }
+        }
+        self.flush_queue()
+    }
+
+    fn team_message(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::ChannelsLoaded(organization, result) => {
+                self.channels_loaded(organization, result);
+            }
+            Message::ChannelCreated(result) => self.channel_created(result),
+            Message::ChatPeople(people) => self.chat.set_people(people),
+            Message::Offline(message) => return self.offline_message(&message),
+            Message::QueueSent(id, result) => return self.queue_sent(id, result),
+            _ => {}
+        }
+        Task::none()
+    }
+
+    fn offline_message(&mut self, message: &offline_queue::Message) -> Task<Message> {
+        match message {
+            offline_queue::Message::Toggle => {
+                self.offline.toggle();
+                if self.offline.is_open() {
+                    self.logs.update(log_panel::Message::Close);
+                    self.toolchains.close();
+                    self.chat.close();
+                    self.inbox.close();
+                }
+            }
+            offline_queue::Message::Close => self.offline.close(),
+            offline_queue::Message::Discard(id) => self.offline.discard(*id),
+            offline_queue::Message::SendNow => {
+                if let Some(live) = &self.live {
+                    let connection = live.connection().clone();
+                    self.offline.retry_refused(&connection);
+                }
+                return self.flush_queue();
+            }
+        }
+        Task::none()
     }
 
     fn open_notification(&mut self, notification: &presswork_api::Notification) -> Task<Message> {
@@ -2745,6 +2853,9 @@ impl App {
     }
 
     fn task_message(&mut self, message: task_list::Message) -> Task<Message> {
+        if let task_list::Message::Queued(change) = &message {
+            self.queue_change(change.clone());
+        }
         match (&mut self.tasks, &self.live) {
             (Some(tasks), Some(live)) => {
                 tasks.update(message, live.connection()).map(Message::Tasks)
@@ -2791,7 +2902,13 @@ impl App {
             }
             _ => Task::none(),
         };
-        Task::batch([inbox, self.share_live_event(event)])
+        let flush = if matches!(event, live_session::Event::Connected(_)) {
+            self.flushing = false;
+            self.flush_queue()
+        } else {
+            Task::none()
+        };
+        Task::batch([inbox, flush, self.share_live_event(event)])
     }
 
     fn share_live_event(&mut self, event: live_session::Event) -> Task<Message> {
@@ -3147,6 +3264,7 @@ impl App {
             self.logs.update(log_panel::Message::Close);
             self.chat.close();
             self.inbox.close();
+            self.offline.close();
         }
         let sync = self.sync_backend();
         let reload = if dictionaries {
@@ -3437,6 +3555,7 @@ impl App {
             self.toolchains.close();
             self.chat.close();
             self.inbox.close();
+            self.offline.close();
         }
     }
 
@@ -3473,11 +3592,11 @@ impl App {
             Message::Server(message) => return self.server(message),
             Message::Live(event) => return self.live_event(event),
             Message::Chat(message) => return self.chat_message(message),
-            Message::ChannelsLoaded(organization, result) => {
-                self.channels_loaded(organization, result);
-            }
-            Message::ChannelCreated(result) => self.channel_created(result),
-            Message::ChatPeople(people) => self.chat.set_people(people),
+            message @ (Message::ChannelsLoaded(..)
+            | Message::ChannelCreated(_)
+            | Message::ChatPeople(_)
+            | Message::Offline(_)
+            | Message::QueueSent(..)) => return self.team_message(message),
             Message::Tasks(message) => return self.task_message(message),
             Message::Library(message) => return self.library_message(message),
             Message::Compiled {
@@ -3719,6 +3838,15 @@ impl App {
             content = content
                 .push(hairline())
                 .push(self.inbox.view(&self.localizer).map(Message::Inbox));
+        }
+        if self.offline.is_open()
+            && let Some(live) = &self.live
+        {
+            content = content.push(hairline()).push(
+                self.offline
+                    .view(live.connection(), &self.localizer)
+                    .map(Message::Offline),
+            );
         }
         let content = content.push(hairline()).push(self.status_bar());
         let mut layers = stack![content];
@@ -4170,11 +4298,45 @@ impl App {
         )
     }
 
+    fn team_indicators<'a>(
+        &'a self,
+        mut indicators: iced::widget::Row<'a, Message>,
+    ) -> iced::widget::Row<'a, Message> {
+        if self.live.as_ref().and_then(LiveSession::chat).is_some() {
+            indicators = indicators.push(self.chat_button());
+        }
+        if let Some(live) = &self.live {
+            indicators = indicators.push(
+                self.inbox
+                    .toggle_button(&self.localizer)
+                    .map(Message::Inbox),
+            );
+            if let Some(waiting) = self
+                .offline
+                .toggle_button(live.connection(), &self.localizer)
+            {
+                indicators = indicators.push(waiting.map(Message::Offline));
+            }
+        }
+        indicators
+    }
+
     fn status_bar(&self) -> Element<'_, Message> {
+        responsive(move |available| self.status_bar_content(available.width))
+            .height(size::STATUS_BAR)
+            .into()
+    }
+
+    fn status_bar_content(&self, width: f32) -> Element<'_, Message> {
         let (errors, warnings) = self.logs.counts();
+        let busy = self.tickets.document().is_some();
         let mut indicators = row![].spacing(gap::XS).align_y(Vertical::Center);
         if self.workspace == Workspace::Write {
-            if let Some(output) = &self.compiled {
+            if let Some(output) = self
+                .compiled
+                .as_ref()
+                .filter(|_| !busy || width >= ROOMY_STATUS_BAR)
+            {
                 let mut args = FluentArgs::new();
                 let milliseconds = u64::try_from(output.duration.as_millis())
                     .unwrap_or(u64::MAX)
@@ -4183,7 +4345,9 @@ impl App {
                 indicators =
                     indicators.push(status_text(self.localizer.format("status-compiled", &args)));
             }
-            indicators = indicators.push(status_text(self.cursor_position()));
+            if !busy || width >= NARROW_STATUS_BAR {
+                indicators = indicators.push(status_text(self.cursor_position()));
+            }
             if self.project.is_some() {
                 indicators = indicators.push(
                     self.file_panel
@@ -4217,17 +4381,9 @@ impl App {
         {
             indicators = indicators.push(chips.map(Message::People));
         }
-        if self.live.as_ref().and_then(LiveSession::chat).is_some() {
-            indicators = indicators.push(self.chat_button());
-        }
-        if self.live.is_some() {
-            indicators = indicators.push(
-                self.inbox
-                    .toggle_button(&self.localizer)
-                    .map(Message::Inbox),
-            );
-        }
+        indicators = self.team_indicators(indicators);
         indicators = indicators.push(self.typst_button());
+
         if errors > 0 {
             indicators = indicators.push(count_button(
                 Icon::CircleX,
@@ -9038,6 +9194,60 @@ mod tests {
             direct: false,
             members: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_change_without_a_connection_waits_and_goes_when_the_server_answers() {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        let reply = offline_queue::Change::Comment {
+            ticket: uuid::Uuid::from_u128(40),
+            text: "Twelve.".to_owned(),
+        };
+        assert!(simulator(app.view()).find("To send: 1").is_err());
+
+        send(
+            &mut app,
+            Message::Tickets(ticket_panel::Message::Queued(reply.clone())),
+        );
+        send(
+            &mut app,
+            Message::Tasks(task_list::Message::Queued(offline_queue::Change::NewTask {
+                project: uuid::Uuid::from_u128(2),
+                task: presswork_api::NewTask {
+                    title: "Print".to_owned(),
+                    ..presswork_api::NewTask::default()
+                },
+            })),
+        );
+        assert!(simulator(app.view()).find("To send: 2").is_ok());
+        send(&mut app, Message::Offline(offline_queue::Message::Toggle));
+        assert!(simulator(app.view()).find("Reply: Twelve.").is_ok());
+
+        send(
+            &mut app,
+            Message::QueueSent(
+                1,
+                Err(server_dialog::Problem::Refused(
+                    "You do not have the permission for this function.".to_owned(),
+                )),
+            ),
+        );
+        assert!(
+            simulator(app.view())
+                .find("The server refused the change: You do not have the permission for this function.")
+                .is_ok()
+        );
+        send(
+            &mut app,
+            Message::QueueSent(2, Err(server_dialog::Problem::Unreachable)),
+        );
+        assert!(simulator(app.view()).find("To send: 2").is_ok());
+        send(
+            &mut app,
+            Message::Offline(offline_queue::Message::Discard(1)),
+        );
+        assert!(simulator(app.view()).find("To send: 1").is_ok());
     }
 
     #[test]

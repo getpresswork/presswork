@@ -7,6 +7,7 @@ use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
+use crate::offline_queue::{self, Change, Sent};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
 const LIST_WIDTH: f32 = 640.0;
@@ -29,6 +30,7 @@ pub(crate) enum Message {
     Draft(String),
     Add,
     Added(Result<ProjectTask, Problem>),
+    Queued(Change),
 }
 
 #[derive(Debug)]
@@ -84,11 +86,11 @@ impl TaskList {
             Message::Draft(draft) => self.draft = draft,
             Message::Add => return self.add(connection),
             Message::Added(Ok(task)) => {
-                if let Some(tasks) = &mut self.tasks {
-                    tasks.push(task);
-                }
+                self.changed(task);
                 self.draft.clear();
             }
+            Message::Queued(Change::NewTask { .. }) => self.draft.clear(),
+            Message::Queued(_) => {}
         }
         Task::none()
     }
@@ -111,11 +113,25 @@ impl TaskList {
             ..TaskChange::default()
         };
         self.problem = None;
-        let Connection { api, token, .. } = connection.clone();
-        Task::perform(
-            async move { api.update_task(&token, id, &change).await.map_err(problem) },
-            Message::Changed,
+        offline_queue::request(
+            connection,
+            Change::EditTask { task: id, change },
+            |result| Message::Changed(Sent::task(result)),
+            Message::Queued,
         )
+    }
+
+    pub(crate) fn changed(&mut self, task: ProjectTask) {
+        if task.project_id != self.project {
+            return;
+        }
+        let Some(tasks) = &mut self.tasks else {
+            return;
+        };
+        match tasks.iter_mut().find(|known| known.id == task.id) {
+            Some(known) => *known = task,
+            None => tasks.push(task),
+        }
     }
 
     fn replace(&mut self, task: ProjectTask) {
@@ -134,19 +150,18 @@ impl TaskList {
             return Task::none();
         }
         self.problem = None;
-        let Connection { api, token, .. } = connection.clone();
-        let project = self.project;
-        let new = NewTask {
-            title,
-            ..NewTask::default()
-        };
-        Task::perform(
-            async move {
-                api.create_task(&token, project, &new)
-                    .await
-                    .map_err(problem)
+        let change = Change::NewTask {
+            project: self.project,
+            task: NewTask {
+                title,
+                ..NewTask::default()
             },
-            Message::Added,
+        };
+        offline_queue::request(
+            connection,
+            change,
+            |result| Message::Added(Sent::task(result)),
+            Message::Queued,
         )
     }
 
@@ -371,6 +386,35 @@ mod tests {
             &list,
             "You do not have the permission for this function."
         ));
+    }
+
+    #[test]
+    fn a_queued_task_clears_the_field_and_a_sent_task_comes_in_once() {
+        let mut list = loaded();
+        let _ = list.update(Message::Draft("Print".to_owned()), &connection());
+
+        let _ = list.update(
+            Message::Queued(Change::NewTask {
+                project: NOTES,
+                task: NewTask {
+                    title: "Print".to_owned(),
+                    ..NewTask::default()
+                },
+            }),
+            &connection(),
+        );
+        assert!(clicks(&list, "Add").is_empty());
+        let later = task(Uuid::from_u128(8), "Print", TaskState::ToDo);
+        list.changed(later.clone());
+        list.changed(later);
+        list.changed(ProjectTask {
+            project_id: Uuid::from_u128(99),
+            ..task(Uuid::from_u128(9), "Elsewhere", TaskState::ToDo)
+        });
+
+        assert!(shows(&list, "Print"));
+        assert!(!shows(&list, "Elsewhere"));
+        assert_eq!(list.tasks.as_ref().unwrap().len(), 3);
     }
 
     #[test]
