@@ -298,6 +298,7 @@ pub(crate) enum Message {
     MenuItem(menu::Item),
     Unsaved(unsaved::Answer),
     Server(server_dialog::Message),
+    Escape,
     Admin(admin_panel::Message),
     Support(support_bundle::Message),
     Live(live_session::Event),
@@ -3616,6 +3617,7 @@ impl App {
             | Message::CompletionsFound { .. }) => return self.assist_message(message),
             Message::NumberFound(number, result) => return self.number_found(number, result),
             Message::Server(message) => return self.server(message),
+            Message::Escape => return self.escape(),
             Message::Live(event) => return self.live_event(event),
             Message::Chat(message) => return self.chat_message(message),
             message @ (Message::ChannelsLoaded(..)
@@ -3715,32 +3717,18 @@ impl App {
         };
         let dialog = if self.pending.is_some() {
             event::listen_with(unsaved::dialog_key)
-        } else if self.server_dialog.is_open() {
-            event::listen_with(server_key)
-        } else if self.admin.is_some() {
-            event::listen_with(admin_key)
-        } else if self.support.is_some() {
-            event::listen_with(support_key)
+        } else if self.server_dialog.is_open() || self.admin.is_some() || self.support.is_some() {
+            event::listen_with(escape_key)
         } else if self.file_panel.is_busy() {
             event::listen_with(file_panel::panel_key).map(Message::Files)
+        } else if self.find.is_open() && !self.menu_open {
+            event::listen_with(escape_key)
         } else {
             Subscription::none()
         };
         let live = self.live.as_ref().map_or_else(Subscription::none, |live| {
             live.subscription().map(Message::Live)
         });
-        let find = if self.find.is_open()
-            && !self.menu_open
-            && self.pending.is_none()
-            && !self.server_dialog.is_open()
-            && self.admin.is_none()
-            && self.support.is_none()
-            && !self.file_panel.is_busy()
-        {
-            event::listen_with(find_key)
-        } else {
-            Subscription::none()
-        };
         Subscription::batch([
             self.logs.subscription().map(Message::Logs),
             system::theme_changes().map(Message::SystemTheme),
@@ -3749,8 +3737,22 @@ impl App {
             menu,
             dialog,
             live,
-            find,
         ])
+    }
+
+    fn escape(&mut self) -> Task<Message> {
+        let message = if self.server_dialog.is_open() {
+            Message::Server(server_dialog::Message::Close)
+        } else if self.support.is_some() {
+            Message::Support(support_bundle::Message::Cancel)
+        } else if self.admin.is_some() {
+            Message::Admin(admin_panel::Message::Close)
+        } else if self.find.is_open() {
+            Message::Find(find_bar::Message::Close)
+        } else {
+            return Task::none();
+        };
+        self.update(message)
     }
 
     fn close_window(&mut self, id: window::Id) -> Task<Message> {
@@ -4742,38 +4744,12 @@ fn label_width(words: &str, size: f32) -> f32 {
     f32::from(characters) * LABEL_ADVANCE * size
 }
 
-fn server_key(event: iced::Event, _status: event::Status, _window: window::Id) -> Option<Message> {
+fn escape_key(event: iced::Event, _status: event::Status, _window: window::Id) -> Option<Message> {
     let iced::Event::Keyboard(keyboard::Event::KeyPressed { key: pressed, .. }) = event else {
         return None;
     };
-    (pressed == keyboard::Key::Named(keyboard::key::Named::Escape))
-        .then_some(Message::Server(server_dialog::Message::Close))
+    (pressed == keyboard::Key::Named(keyboard::key::Named::Escape)).then_some(Message::Escape)
 }
-
-fn support_key(event: iced::Event, _status: event::Status, _window: window::Id) -> Option<Message> {
-    let iced::Event::Keyboard(keyboard::Event::KeyPressed { key: pressed, .. }) = event else {
-        return None;
-    };
-    (pressed == keyboard::Key::Named(keyboard::key::Named::Escape))
-        .then_some(Message::Support(support_bundle::Message::Cancel))
-}
-
-fn admin_key(event: iced::Event, _status: event::Status, _window: window::Id) -> Option<Message> {
-    let iced::Event::Keyboard(keyboard::Event::KeyPressed { key: pressed, .. }) = event else {
-        return None;
-    };
-    (pressed == keyboard::Key::Named(keyboard::key::Named::Escape))
-        .then_some(Message::Admin(admin_panel::Message::Close))
-}
-
-fn find_key(event: iced::Event, _status: event::Status, _window: window::Id) -> Option<Message> {
-    let iced::Event::Keyboard(keyboard::Event::KeyPressed { key: pressed, .. }) = event else {
-        return None;
-    };
-    (pressed == keyboard::Key::Named(keyboard::key::Named::Escape))
-        .then_some(Message::Find(find_bar::Message::Close))
-}
-
 fn window_event((id, event): (window::Id, window::Event)) -> Option<Message> {
     match event {
         window::Event::Closed => Some(Message::WindowClosed(id)),
@@ -6163,7 +6139,7 @@ mod tests {
     }
 
     #[test]
-    fn escape_closes_the_find_bar_also_from_its_field() {
+    fn escape_is_a_message_also_from_a_field() {
         let escape = keyboard::Key::Named(keyboard::key::Named::Escape);
         let event = iced::Event::Keyboard(keyboard::Event::KeyPressed {
             key: escape.clone(),
@@ -6175,12 +6151,9 @@ mod tests {
             repeat: false,
         });
 
-        let message = find_key(event, event::Status::Captured, window::Id::unique());
+        let message = escape_key(event, event::Status::Captured, window::Id::unique());
 
-        assert!(matches!(
-            message,
-            Some(Message::Find(find_bar::Message::Close))
-        ));
+        assert!(matches!(message, Some(Message::Escape)));
     }
 
     #[test]
@@ -9254,6 +9227,21 @@ mod tests {
                 .find(format!("The support bundle is in {}.", path.display()))
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn escape_closes_the_support_bundle_then_administration() {
+        let mut app = app();
+        open_with_chat(&mut app);
+        send(&mut app, Message::MenuItem(menu::Item::Admin));
+        send(&mut app, Message::MenuItem(menu::Item::SupportBundle));
+
+        send(&mut app, Message::Escape);
+        assert!(simulator(app.view()).find("Make a support bundle").is_err());
+        assert!(simulator(app.view()).find("Administration").is_ok());
+
+        send(&mut app, Message::Escape);
+        assert!(simulator(app.view()).find("Administration").is_err());
     }
 
     #[test]

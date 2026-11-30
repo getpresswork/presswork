@@ -1,10 +1,12 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use iced::widget::{button, column, container, opaque, row, scrollable, space, text};
+use iced::widget::{column, container, opaque, row, scrollable, space, text};
 use iced::{Element, Fill, Task};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::{font, font_size, size, space as gap};
+
+use presswork_ui::widget::dialog_button;
 
 use crate::i18n::{FluentArgs, Localizer};
 
@@ -309,9 +311,10 @@ impl SupportDialog {
         content = content.push(
             row![
                 space::horizontal(),
-                action(localizer.text("support-cancel"), style::secondary)
+                dialog_button(localizer.text("support-cancel"), style::secondary)
                     .on_press(Message::Cancel),
-                action(localizer.text("support-save"), style::primary).on_press(Message::Save),
+                dialog_button(localizer.text("support-save"), style::primary)
+                    .on_press(Message::Save),
             ]
             .spacing(gap::S),
         );
@@ -327,15 +330,6 @@ pub(crate) fn saved_text(localizer: &Localizer, path: &Path) -> String {
     let mut args = FluentArgs::new();
     args.set("path", path.display().to_string());
     localizer.format("support-saved", &args)
-}
-
-fn action<'a>(
-    words: String,
-    look: fn(&iced::Theme, button::Status) -> button::Style,
-) -> button::Button<'a, Message> {
-    button(text(words))
-        .padding([gap::XS + gap::XXS, gap::M])
-        .style(look)
 }
 
 #[cfg(test)]

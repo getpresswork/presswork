@@ -1,10 +1,11 @@
 use iced::keyboard::{self, key};
-use iced::widget::{button, column, container, opaque, row, space, text};
-use iced::{Element, Event, Fill, Theme, event, window};
+use iced::widget::{column, container, opaque, row, space, text};
+use iced::{Element, Event, Fill, event, window};
 use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::app::Message;
 use crate::i18n::{FluentArgs, Localizer};
+use presswork_ui::widget::{Look, dialog_button};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Answer {
@@ -63,14 +64,8 @@ pub(crate) fn dialog_key(
     }
 }
 
-fn answer<'a>(
-    words: String,
-    answer: Answer,
-    look: fn(&Theme, button::Status) -> button::Style,
-) -> Element<'a, Message> {
-    button(text(words))
-        .padding([gap::XS + gap::XXS, gap::M])
-        .style(look)
+fn answer<'a>(words: String, answer: Answer, look: Look) -> Element<'a, Message> {
+    dialog_button(words, look)
         .on_press(Message::Unsaved(answer))
         .into()
 }

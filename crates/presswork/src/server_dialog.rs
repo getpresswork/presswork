@@ -9,6 +9,8 @@ use presswork_ui::style::{self, Tone};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
+use presswork_ui::widget::dialog_button;
+
 use crate::i18n::{FluentArgs, Localizer};
 
 const MAIN_FILE: &str = "main.typ";
@@ -525,8 +527,9 @@ impl ServerDialog {
         row![
             links,
             space::horizontal(),
-            action(localizer.text("server-cancel"), style::secondary).on_press(Message::Close),
-            action(localizer.text(submit), style::primary)
+            dialog_button(localizer.text("server-cancel"), style::secondary)
+                .on_press(Message::Close),
+            dialog_button(localizer.text(submit), style::primary)
                 .on_press_maybe(self.ready().then_some(Message::SignIn)),
         ]
         .spacing(gap::S)
@@ -559,7 +562,8 @@ impl ServerDialog {
         }
         let buttons = row![
             space::horizontal(),
-            action(localizer.text("server-close"), style::secondary).on_press(Message::Close),
+            dialog_button(localizer.text("server-close"), style::secondary)
+                .on_press(Message::Close),
         ];
         column![
             title(localizer.text("server-browse-title")),
@@ -628,15 +632,6 @@ fn title<'a>(words: String) -> Element<'a, Message> {
         .font(font::UI_SEMIBOLD)
         .size(font_size::LARGE)
         .into()
-}
-
-fn action<'a>(
-    words: String,
-    look: fn(&iced::Theme, button::Status) -> button::Style,
-) -> button::Button<'a, Message> {
-    button(text(words))
-        .padding([gap::XS + gap::XXS, gap::M])
-        .style(look)
 }
 
 async fn shelves(connection: Connection) -> Result<Listed, Problem> {

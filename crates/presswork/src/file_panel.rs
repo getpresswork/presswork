@@ -5,7 +5,7 @@ use iced::keyboard::{self, key};
 use iced::widget::{
     button, column, container, opaque, row, scrollable, space, text, text_input, tooltip,
 };
-use iced::{Element, Event, Fill, Theme, event, padding, window};
+use iced::{Element, Event, Fill, event, padding, window};
 use presswork_project::MANIFEST;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
@@ -14,6 +14,7 @@ use presswork_ui::{font, font_size, size, space as gap};
 use crate::chrome;
 use crate::files::display_path;
 use crate::i18n::{FluentArgs, Localizer};
+use presswork_ui::widget::Look;
 
 pub(crate) const TOGGLE: &str = "files-toggle";
 pub(crate) const NAME_INPUT: &str = "files-name";
@@ -315,14 +316,8 @@ fn icon_button<'a>(
         .into()
 }
 
-fn dialog_button<'a>(
-    words: String,
-    message: Message,
-    look: fn(&Theme, button::Status) -> button::Style,
-) -> Element<'a, Message> {
-    button(text(words))
-        .padding([gap::XS + gap::XXS, gap::M])
-        .style(look)
+fn dialog_button<'a>(words: String, message: Message, look: Look) -> Element<'a, Message> {
+    presswork_ui::widget::dialog_button(words, look)
         .on_press(message)
         .into()
 }

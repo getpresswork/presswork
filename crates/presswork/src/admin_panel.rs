@@ -15,6 +15,8 @@ use presswork_ui::style::{self, Tone};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
+use presswork_ui::widget::small_button;
+
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
 
@@ -426,10 +428,9 @@ impl AdminPanel {
                 .on_press(Message::Show(section)),
             );
         }
-        sidebar = sidebar
-            .push(sections)
-            .push(space::vertical())
-            .push(action(localizer.text("admin-close"), style::secondary).on_press(Message::Close));
+        sidebar = sidebar.push(sections).push(space::vertical()).push(
+            small_button(localizer.text("admin-close"), style::secondary).on_press(Message::Close),
+        );
         container(sidebar)
             .width(SIDEBAR_WIDTH)
             .height(Fill)
@@ -472,12 +473,12 @@ impl AdminPanel {
             let remove = if self.removing == Some(id) {
                 let mut args = FluentArgs::new();
                 args.set("name", member.name.clone());
-                action(
+                small_button(
                     localizer.format("members-remove-confirm", &args),
                     style::primary,
                 )
             } else {
-                action(localizer.text("members-remove"), style::secondary)
+                small_button(localizer.text("members-remove"), style::secondary)
             };
             list = list.push(
                 row![
@@ -531,7 +532,7 @@ impl AdminPanel {
                         .style(style::muted)
                     ]
                     .width(Fill),
-                    action(localizer.text("members-revoke"), style::secondary)
+                    small_button(localizer.text("members-revoke"), style::secondary)
                         .on_press(Message::Revoke(invite.id)),
                 ]
                 .spacing(gap::S)
@@ -558,7 +559,7 @@ impl AdminPanel {
                     .padding([gap::XS + gap::XXS, gap::S])
                     .style(style::field),
                 choose(roles, selected, Message::InviteRole),
-                action(localizer.text("members-make-invite"), style::primary)
+                small_button(localizer.text("members-make-invite"), style::primary)
                     .on_press_maybe(self.can_invite().then_some(Message::Invite)),
             ]
             .spacing(gap::S)
@@ -573,7 +574,7 @@ impl AdminPanel {
                     text(localizer.format("members-invite-made", &args)).size(font_size::SMALL),
                     row![
                         text(&created.token).font(font::MONO).width(Fill),
-                        action(localizer.text("members-copy"), style::secondary)
+                        small_button(localizer.text("members-copy"), style::secondary)
                             .on_press(Message::Copy),
                     ]
                     .spacing(gap::S)
@@ -722,14 +723,6 @@ fn choose<'a, T: Clone + PartialEq + 'a>(
         .into()
 }
 
-fn action<'a>(
-    words: String,
-    look: fn(&iced::Theme, button::Status) -> button::Style,
-) -> button::Button<'a, Message> {
-    button(text(words).size(font_size::SMALL))
-        .padding([gap::XS, gap::S])
-        .style(look)
-}
 #[cfg(test)]
 mod tests {
     use iced_test::simulator;
