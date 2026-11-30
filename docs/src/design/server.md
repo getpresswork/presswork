@@ -62,9 +62,10 @@ The API has these operations for accounts:
 | `GET /api/v1/organizations/{id}/memberships` | List the members with their email addresses, roles, and join times. | Administrator |
 | `PATCH /api/v1/organizations/{id}/memberships/{user}` | Change the role of a member. | Administrator |
 | `DELETE /api/v1/organizations/{id}/memberships/{user}` | Remove a member, and close the live connections of that person. | Administrator |
+| `GET /api/v1/organizations/{id}/overview` | The counts of the members, the administrators, the waiting invites, the projects, the documents, the open tickets, the library works and files, the library storage in bytes, and the files in OCR or failed. | Administrator |
 | `GET /api/v1/organizations/{id}/audit` | List the last 200 administration events, newest first (D237). | Administrator |
 
-An organization keeps one administrator or more. A role change or a removal that removes the last administrator gets the status 409 (D234). The desktop application shows these operations in **Members…** in the Presswork menu. The server records each invite, revoke, accepted invite, role change, and removal in the audit log (D237). The desktop application also accepts invites and sets new passwords with reset tokens (D236).
+An organization keeps one administrator or more. A role change or a removal that removes the last administrator gets the status 409 (D234). The desktop application shows these operations in **Administration…** in the Presswork menu (D239). The server records each invite, revoke, accepted invite, role change, and removal in the audit log (D237). The desktop application also accepts invites and sets new passwords with reset tokens (D236).
 
 A request gives its session token in the `Authorization: Bearer` header. An error answer is JSON with a `code` and a `message`. The codes are `unauthenticated`, `wrong_credentials`, `too_many_attempts`, `invalid_request`, `conflict`, `forbidden`, `not_found`, `link_not_valid`, and `internal`. The desktop application shows a translated text for each code.
 

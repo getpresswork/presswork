@@ -4,7 +4,7 @@ A Presswork server keeps the shared projects of an organization. Your administra
 
 ## Get an account
 
-Each account comes from an invite. Your administrator makes an invite for your email address in **Members…** or with a server command, and gives you its token. The token starts with `pwi_` and is valid for 7 days and one use.
+Each account comes from an invite. Your administrator makes an invite for your email address in **Administration…** or with a server command, and gives you its token. The token starts with `pwi_` and is valid for 7 days and one use.
 
 1. Select **Connect to a server…** in the Presswork menu or on the Home tab.
 2. Select **I have an invite**.
@@ -46,19 +46,16 @@ The status bar shows the path of the document and the state of the connection:
 
 If you open a local project, it takes the place of the server document. The connection, the chat, and the inbox stay open.
 
-## Manage the members
+## Administration
 
-If you are an administrator of an organization, select **Members…** in the Presswork menu. The item shows when a server document is open.
+If you are an administrator of an organization, select **Administration…** in the Presswork menu. The item shows when a server document is open. The panel takes the place of the workspace. Select **Close** or a workspace to go back.
 
-- The dialog lists the members with their email addresses. Select a role in the list of a member to change it.
-- **Remove** asks again, then removes the person from the organization. The live connections of that person close.
-- An organization keeps one administrator or more. The server refuses to remove the last administrator or to change the role.
-- **Invite a person**: type the email address, select the role, and select **Make invite**. Select **Copy**, and give the token to the person. The token shows only one time.
-- **Invites that wait** lists the invites that are not used. **Revoke** makes an invite not valid.
+- **Overview** shows the numbers of members, administrators, waiting invites, projects, documents, open tickets, and library works and files, and the storage of the library files. It also tells if library files wait for OCR or failed.
+- **Members** lists the members with their email addresses. Select a role in the list of a member to change it. **Remove** asks again, then removes the person from the organization. The live connections of that person close. An organization keeps one administrator or more, so the server refuses to remove the last administrator or to change the role.
+- **Invites**: type the email address, select the role, and select **Make invite**. Select **Copy**, and give the token to the person. The token shows only one time. The list below shows the invites that are not used. **Revoke** makes an invite not valid.
 - **Activity** lists the last 200 changes: invites, revokes, accepted invites, role changes, and removals, with the person and the time.
 
-If you administer more organizations, select the organization in the list at the top.
-
+If you administer more organizations, select the organization in the list at the top of the panel.
 ## Work offline
 
 Your text changes stay in the document while you are offline, and go to the server when the connection is live again.

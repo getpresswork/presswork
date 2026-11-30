@@ -104,7 +104,7 @@ The server does not send email. The administrator gives each invite and each res
 
 With Docker Compose, put `docker compose exec server` before each command. An invite is valid for 7 days and for one use. Refer to [Connect to a server](connect.md#get-an-account) for the next step.
 
-After the first administrator has an account, the administrators can manage the members in the desktop application. Refer to [Manage the members](connect.md#manage-the-members).
+After the first administrator has an account, the administrators can manage the members in the desktop application. Refer to [Administration](connect.md#administration).
 
 ## Settings
 

@@ -2011,3 +2011,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The Docker Compose file passes the three variables. Without `PRESSWORK_BACKUP_FOLDER` in `.env`, scheduled backups are off.
 - **Reason:** A backup that a person must remember is often missing when it is necessary.
 - **Other options:** A cron job or a systemd timer with `presswork-server backup`, which each operator must make and which does not remove old files. Backups to object storage, which needs credentials and a new crate.
+
+## D239. Administration panel
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Requested by the user ("a centralized admin panel in the app").
+- **Decision:**
+  - **Administration…** in the Presswork menu replaces **Members…**. It shows a panel in the main area in place of the workspace, with a side bar: the organization (a list when the user administers more than one), the sections **Overview**, **Members**, **Invites**, and **Activity**, and **Close**. A workspace tab or Escape also closes it. While it is open, no workspace tab shows as selected.
+  - **Overview** shows cards with the counts of the organization from `GET /organizations/{id}/overview` (`ManageMembers`): members, administrators, waiting invites, projects, documents, open tickets, library works, library files, and library storage. A note tells the number of files that wait for OCR or that failed. One SQL query with subqueries makes the counts.
+  - The panel loads the overview, the members, the invites, and the activity together. After each change, it updates its list at once and loads all four again, so the counts and the activity stay correct.
+  - The text and the logic of the members, the invites, and the activity are those of D234 and D237.
+  - Server-wide pages (all organizations, all users, the server health, the job queues, and the backups) need a server administrator role, which does not exist yet. They come later.
+- **Reason:** Administrators need one place for the state and the people of an organization. A small dialog did not have space for more sections.
+- **Other options:** A ninth workspace tab, which is not a stage of a publication. A web page of the server, which needs the web portal. Separate dialogs for each part.
