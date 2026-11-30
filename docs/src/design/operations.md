@@ -13,11 +13,11 @@ The admin console is a part of the web portal for administrators. It shows:
 - The health of the server: the database, the blob store, the search index, and the workers.
 - The AI policy and the AI cost reports.
 
-In milestone 3, the desktop application has **Members…** for administrators: the members, their roles, and the invites (D234).
+In milestone 3, the desktop application has **Members…** for administrators: the members, their roles, the invites (D234), and the audit log of these changes (D237).
 
 ## Backups and restore
 
-In milestone 3, the commands `presswork-server backup` and `presswork-server restore` write and read one backup file with the database and the library files (D233). Refer to [Server](server.md). The plan:
+In milestone 3, the commands `presswork-server backup` and `presswork-server restore` write and read one backup file with the database and the library files (D233). With `backup_folder`, the server makes a backup each day, checks it, and keeps the last files (D238). `presswork-server check-backup` checks one file. Refer to [Server](server.md). The plan:
 
 - The server makes scheduled backups of the database and the blobs.
 - Point-in-time recovery uses the write-ahead log of PostgreSQL.

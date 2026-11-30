@@ -1975,3 +1975,39 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The bundle contains no settings, because the desktop has no settings file yet. It contains no server address and no project name.
 - **Reason:** A person who reports a problem must give the versions and the logs quickly, without private data.
 - **Other options:** Copy the log folder by hand, which gives the private paths. An automatic upload, which the design does not permit. All 14 log files, which make a large file with old entries.
+
+## D236. Invites and password resets in the desktop
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Default.
+- **Decision:**
+  - The server dialog has three forms. **I have an invite** shows the server address, the invite token, the name, and the password, and **Join** accepts the invite. **I have a reset token** shows the server address, the reset token, and the new password, and **Set password** sets it. **Back to sign-in** returns to the sign-in form.
+  - After **Join**, the person is signed in at once and the dialog lists the projects, as after a sign-in. The answer of `POST /invites/{token}/accept` now has `user_name` (serde default), because a person with an account keeps the name of that account.
+  - After **Set password**, the dialog shows the sign-in form with a note. The email address is not part of the reset form, because the token identifies the user.
+  - The client accepts a token only with its prefix (`pwi_` or `pwr_`) and only letters, digits, and underscores, because the token goes into the request path. Spaces at the start and the end are removed. A wrong token shows a message at once.
+  - The dialog forgets the token and the password when it closes.
+- **Reason:** Each new member and each forgotten password used a curl command. Most authors and editors do not use a terminal.
+- **Other options:** A `presswork://` link that opens the app, which needs URL handlers on each system. A web page of the server, which needs the web portal.
+
+## D237. Audit log of administration
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Default.
+- **Decision:**
+  - The table `audit_events` keeps one row for each administration event of an organization: the action, the actor and the name of the actor at that time, the subject, a detail, and the time. The actions are `invite_made`, `invite_revoked`, `invite_accepted`, `role_changed`, and `member_removed`. The subject is the email address of an invite or the name of the member. The detail is the role, or the email address of a removed member.
+  - The routes record the event after the change. If the record fails, the change stays and the server writes an error to its log. The server commands `create-organization` and `invite` record their invites with no actor.
+  - `GET /organizations/{id}/audit` gives the last 200 events, newest first, to administrators (`ManageMembers`).
+  - The Members dialog has the tabs **Members** and **Activity**. Activity shows each event as a sentence with the local time.
+  - Sign-ins, document changes, backups, export to syslog or JSON lines, filters, and retention come later.
+- **Reason:** Administrators must know who changed a membership and when, for example when a person lost access.
+- **Other options:** The event in the same transaction as the change, which needs the actor in each admin function. The server log only, which administrators of an organization cannot read.
+
+## D238. Scheduled backups
+
+- **Status:** Accepted, 2026-11-29. **Origin:** Default.
+- **Decision:**
+  - The settings `backup_folder`, `backup_time`, and `backup_keep` (and `PRESSWORK_BACKUP_FOLDER`, `PRESSWORK_BACKUP_TIME`, `PRESSWORK_BACKUP_KEEP`) turn on a backup each day. Without a folder, or with an empty folder variable, there are no scheduled backups. The time is `HH:MM` in UTC, 03:00 by default. The server keeps the last 7 files by default.
+  - At the time, the server writes `presswork-<UTC time>.tar.gz` with the same code as `backup` (D233). Then it reads the file again and checks the manifest, the digests, and the files count. Then it removes the oldest files with this name pattern over the count. Other files in the folder stay. The log gets one entry for each backup, or an error.
+  - `presswork-server check-backup --input <file>` does the same check for one file. It reads the archive as a stream, writes nothing, and needs no database.
+  - The check does not restore into a temporary database, because the database user often cannot make databases. A full restore test stays for later.
+  - The Docker Compose file passes the three variables. Without `PRESSWORK_BACKUP_FOLDER` in `.env`, scheduled backups are off.
+- **Reason:** A backup that a person must remember is often missing when it is necessary.
+- **Other options:** A cron job or a systemd timer with `presswork-server backup`, which each operator must make and which does not remove old files. Backups to object storage, which needs credentials and a new crate.

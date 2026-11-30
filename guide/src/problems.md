@@ -22,6 +22,7 @@ To get more details, start Presswork with the environment variable `PRESSWORK_LO
 | A package does not download. | Make sure that the computer can connect to `packages.typst.org`. |
 | The server document shows **Offline**. | Presswork tries again every 3 seconds. Your changes stay, and go to the server when the connection is live again. |
 | **To send** shows in red in the status bar. | The server refused a change that waited offline. Click **To send** to see the reason, then send it again or discard it. |
+| You forgot your password. | Ask your administrator for a reset token, then select **I have a reset token** in the server dialog. |
 | You must sign in again after each start. | Presswork keeps the session only while it runs in this release. |
 
 ## Support bundle

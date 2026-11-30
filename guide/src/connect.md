@@ -6,15 +6,21 @@ A Presswork server keeps the shared projects of an organization. Your administra
 
 Each account comes from an invite. Your administrator makes an invite for your email address in **Members…** or with a server command, and gives you its token. The token starts with `pwi_` and is valid for 7 days and one use.
 
-The desktop application cannot accept an invite yet. Accept it with a request to the server. Replace the address, the token, your name, and your password:
+1. Select **Connect to a server…** in the Presswork menu or on the Home tab.
+2. Select **I have an invite**.
+3. Type the server address, the invite token, your name, and a password with 12 or more characters. Select **Join**.
 
-```sh
-curl --request POST https://press.example.com/api/v1/invites/pwi_your_token/accept \
-  --header "Content-Type: application/json" \
-  --data '{"name": "Ann Lee", "password": "a long password", "device": "Laptop"}'
-```
+You are then signed in, and the dialog shows the projects of the organization. If you have an account on the server already, type the password of that account. The invite then adds the organization to your account, and your name stays.
 
-A password must have 12 or more characters. If you have an account on the server already, give the password of that account. The invite then adds the organization to your account.
+## Forgotten password
+
+Ask your administrator for a password reset. The administrator makes it with a server command and gives you its token. The token starts with `pwr_` and is valid for 24 hours and one use.
+
+1. In the server dialog, select **I have a reset token**.
+2. Type the server address, the reset token, and a new password with 12 or more characters. Select **Set password**.
+3. Sign in with your email address and the new password.
+
+A new password ends all your sessions on other devices.
 
 ## Sign in
 
@@ -49,6 +55,7 @@ If you are an administrator of an organization, select **Members…** in the Pre
 - An organization keeps one administrator or more. The server refuses to remove the last administrator or to change the role.
 - **Invite a person**: type the email address, select the role, and select **Make invite**. Select **Copy**, and give the token to the person. The token shows only one time.
 - **Invites that wait** lists the invites that are not used. **Revoke** makes an invite not valid.
+- **Activity** lists the last 200 changes: invites, revokes, accepted invites, role changes, and removals, with the person and the time.
 
 If you administer more organizations, select the organization in the list at the top.
 

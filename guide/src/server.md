@@ -100,7 +100,7 @@ The server does not send email. The administrator gives each invite and each res
 | --- | --- |
 | `presswork-server create-organization --name "Example Press" --administrator ann@example.com` | A new organization, and an invite for its first administrator. |
 | `presswork-server invite --organization <ID> --email bob@example.com --role member` | An invite for a member or an administrator. The default role is `member`. |
-| `presswork-server reset-password --email ann@example.com` | A password reset, valid for 24 hours. |
+| `presswork-server reset-password --email ann@example.com` | A password reset, valid for 24 hours. The person types it in the desktop application. |
 
 With Docker Compose, put `docker compose exec server` before each command. An invite is valid for 7 days and for one use. Refer to [Connect to a server](connect.md#get-an-account) for the next step.
 
@@ -138,6 +138,23 @@ sudo -u presswork PRESSWORK_CONFIG=/etc/presswork/server.toml presswork-server b
 
 Keep the backup files on a different computer. The command does not write over a file.
 
+### Scheduled backups
+
+Set `backup_folder` to make a backup each day. The server writes `presswork-<time>.tar.gz` at `backup_time` (UTC), reads the file again to check it, and removes the oldest of these files over `backup_keep`. The server log tells the result of each backup.
+
+With Docker Compose, add this line to `.env`, then start the server again with `docker compose up --detach`:
+
+```sh
+PRESSWORK_BACKUP_FOLDER=/var/lib/presswork/backups
+```
+
+The files are then in the volume `data`. Copy them to a different computer, for example each day with `docker compose cp`.
+
+To check a backup file, use `check-backup`. It needs no database:
+
+```sh
+presswork-server check-backup --input presswork-backup.tar.gz
+```
 ### Restore
 
 The command `restore` reads a backup into a new server with an empty database and an empty data folder. Use the same Presswork release that made the backup. After the restore, install the new release if necessary.

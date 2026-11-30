@@ -62,8 +62,9 @@ The API has these operations for accounts:
 | `GET /api/v1/organizations/{id}/memberships` | List the members with their email addresses, roles, and join times. | Administrator |
 | `PATCH /api/v1/organizations/{id}/memberships/{user}` | Change the role of a member. | Administrator |
 | `DELETE /api/v1/organizations/{id}/memberships/{user}` | Remove a member, and close the live connections of that person. | Administrator |
+| `GET /api/v1/organizations/{id}/audit` | List the last 200 administration events, newest first (D237). | Administrator |
 
-An organization keeps one administrator or more. A role change or a removal that removes the last administrator gets the status 409 (D234). The desktop application shows these operations in **Members…** in the Presswork menu.
+An organization keeps one administrator or more. A role change or a removal that removes the last administrator gets the status 409 (D234). The desktop application shows these operations in **Members…** in the Presswork menu. The server records each invite, revoke, accepted invite, role change, and removal in the audit log (D237). The desktop application also accepts invites and sets new passwords with reset tokens (D236).
 
 A request gives its session token in the `Authorization: Bearer` header. An error answer is JSON with a `code` and a `message`. The codes are `unauthenticated`, `wrong_credentials`, `too_many_attempts`, `invalid_request`, `conflict`, `forbidden`, `not_found`, `link_not_valid`, and `internal`. The desktop application shows a translated text for each code.
 
@@ -327,6 +328,10 @@ docker compose run --rm server restore --input /var/lib/presswork/presswork-2026
 docker compose start server
 ```
 
+The command `check-backup --input <file>` reads a backup file and checks the manifest, the digests, and the files count. It needs no database.
+
+With `backup_folder`, the server makes a backup each day at `backup_time` (UTC), checks it, and keeps the last `backup_keep` files (D238). With Docker Compose, set `PRESSWORK_BACKUP_FOLDER=/var/lib/presswork/backups` in `.env`. The files are then in the volume `data`. Copy them to a different computer.
+
 A restore refuses a database that contains data, a data folder that contains library files, a backup from a different database version, and a file with changed data. With the server archive and systemd, use the same commands with `PRESSWORK_CONFIG`, for example `sudo -u presswork PRESSWORK_CONFIG=/etc/presswork/server.toml presswork-server backup --output /var/backups/presswork.tar.gz`.
 
 ### More OCR languages
@@ -409,8 +414,7 @@ The environment variable `PRESSWORK_CONFIG` gives the path of the settings file.
 | `trust_forwarded` | `PRESSWORK_TRUST_FORWARDED` | `false` | If `true`, the client address for the sign-in limits is the last address in the `X-Forwarded-For` header. Use `true` only behind a reverse proxy that adds this header. |
 | `ocrmypdf` | `PRESSWORK_OCRMYPDF` | `ocrmypdf` | The OCRmyPDF program, as a name on the `PATH` or as a full path. An empty value turns OCR off. |
 | `ocr_languages` | `PRESSWORK_OCR_LANGUAGES` | `eng` | The Tesseract languages for the files whose edition language has no Tesseract data, for example `eng+deu`. |
-
-The server refuses a settings file with an unknown key. Thus a key with a spelling error gives an error and is not ignored.
+ with an unknown key. Thus a key with a spelling error gives an error and is not ignored.
 
 At the start, the server connects to PostgreSQL and applies the migrations that the database does not have. The server writes its logs as JSON lines to the standard output. The `RUST_LOG` variable sets the log level, for example `RUST_LOG=debug`.
 
