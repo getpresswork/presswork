@@ -77,8 +77,24 @@ pub enum Command {
         #[arg(long, help = "The backup file.")]
         input: PathBuf,
     },
+    #[command(about = "Check that a backup file is complete. This command needs no database.")]
+    CheckBackup {
+        #[arg(long, help = "The backup file.")]
+        input: PathBuf,
+    },
 }
 
+pub async fn check_backup(input: &Path) -> Result<String, CommandError> {
+    let file = input.to_owned();
+    let summary = tokio::task::spawn_blocking(move || backup::verify(&file))
+        .await
+        .map_err(|error| BackupError::File(std::io::Error::other(error)))??;
+    Ok(format!(
+        "The backup {} is complete: {}\n",
+        input.display(),
+        describe(&summary)
+    ))
+}
 fn describe(summary: &Summary) -> String {
     format!(
         "{} tables, {} rows, {} library files, database version {}",
@@ -146,6 +162,7 @@ pub async fn execute(pool: &PgPool, data: &Path, command: Command) -> Result<Str
                 describe(&summary)
             ))
         }
+        Command::CheckBackup { input } => check_backup(&input).await,
         Command::Restore { input } => {
             let summary = backup::restore(pool, data, &input).await?;
             Ok(format!(
@@ -237,6 +254,30 @@ mod tests {
             }
         );
         assert!(parse(&["backup"]).is_err());
+    }
+
+    #[test]
+    fn check_backup_reads_a_file() {
+        assert_eq!(
+            parse(&["check-backup", "--input", "presswork.tar.gz"])
+                .unwrap()
+                .command(),
+            Command::CheckBackup {
+                input: PathBuf::from("presswork.tar.gz")
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn check_backup_tells_a_missing_file() {
+        let folder = tempfile::tempdir().unwrap();
+
+        let result = check_backup(&folder.path().join("missing.tar.gz")).await;
+
+        assert!(matches!(
+            result,
+            Err(CommandError::Backup(BackupError::File(_)))
+        ));
     }
 
     #[test]

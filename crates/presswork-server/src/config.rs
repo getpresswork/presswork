@@ -3,12 +3,19 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 
+use crate::backup::Schedule;
+
 const LISTEN_VARIABLE: &str = "PRESSWORK_LISTEN";
 const DATABASE_VARIABLE: &str = "PRESSWORK_DATABASE_URL";
 const DATA_VARIABLE: &str = "PRESSWORK_DATA";
 const TRUST_FORWARDED_VARIABLE: &str = "PRESSWORK_TRUST_FORWARDED";
 const OCRMYPDF_VARIABLE: &str = "PRESSWORK_OCRMYPDF";
 const OCR_LANGUAGES_VARIABLE: &str = "PRESSWORK_OCR_LANGUAGES";
+const BACKUP_FOLDER_VARIABLE: &str = "PRESSWORK_BACKUP_FOLDER";
+const BACKUP_TIME_VARIABLE: &str = "PRESSWORK_BACKUP_TIME";
+const BACKUP_KEEP_VARIABLE: &str = "PRESSWORK_BACKUP_KEEP";
+const DEFAULT_BACKUP_TIME: &str = "03:00";
+const DEFAULT_BACKUP_KEEP: usize = 7;
 const DEFAULT_PORT: u16 = 8080;
 const DEFAULT_DATA: &str = "data";
 const DEFAULT_OCRMYPDF: &str = "ocrmypdf";
@@ -22,6 +29,10 @@ pub enum ConfigError {
     Address { name: &'static str, value: String },
     #[error("the environment variable {name} must be true or false, not {value}")]
     Flag { name: &'static str, value: String },
+    #[error("the backup time must be HH:MM in UTC, for example 03:00, not {0}")]
+    Time(String),
+    #[error("{name} must be a number of 1 or more, not {value}")]
+    Count { name: &'static str, value: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -33,6 +44,9 @@ pub struct Config {
     pub trust_forwarded: bool,
     pub ocrmypdf: String,
     pub ocr_languages: String,
+    pub backup_folder: Option<PathBuf>,
+    pub backup_time: String,
+    pub backup_keep: usize,
 }
 
 impl Default for Config {
@@ -44,6 +58,9 @@ impl Default for Config {
             trust_forwarded: false,
             ocrmypdf: DEFAULT_OCRMYPDF.to_owned(),
             ocr_languages: DEFAULT_OCR_LANGUAGES.to_owned(),
+            backup_folder: None,
+            backup_time: DEFAULT_BACKUP_TIME.to_owned(),
+            backup_keep: DEFAULT_BACKUP_KEEP,
         }
     }
 }
@@ -79,7 +96,40 @@ impl Config {
         if let Some(languages) = variable(OCR_LANGUAGES_VARIABLE) {
             config.ocr_languages = languages;
         }
+        if let Some(folder) = variable(BACKUP_FOLDER_VARIABLE) {
+            config.backup_folder = Some(folder)
+                .filter(|folder| !folder.trim().is_empty())
+                .map(PathBuf::from);
+        }
+        if let Some(time) = variable(BACKUP_TIME_VARIABLE) {
+            config.backup_time = time;
+        }
+        if let Some(value) = variable(BACKUP_KEEP_VARIABLE) {
+            config.backup_keep = value.parse().map_err(|_| ConfigError::Count {
+                name: BACKUP_KEEP_VARIABLE,
+                value,
+            })?;
+        }
+        if parse_time(&config.backup_time).is_none() {
+            return Err(ConfigError::Time(config.backup_time));
+        }
+        if config.backup_keep == 0 {
+            return Err(ConfigError::Count {
+                name: "backup_keep",
+                value: "0".to_owned(),
+            });
+        }
         Ok(config)
+    }
+
+    #[must_use]
+    pub fn backup_schedule(&self) -> Option<Schedule> {
+        let folder = self.backup_folder.clone()?;
+        Some(Schedule {
+            folder,
+            at: parse_time(&self.backup_time)?,
+            keep: self.backup_keep,
+        })
     }
 
     #[must_use]
@@ -96,6 +146,13 @@ impl Config {
             .map(str::to_owned)
             .collect()
     }
+}
+
+fn parse_time(text: &str) -> Option<jiff::civil::Time> {
+    let (hour, minute) = text.trim().split_once(':')?;
+    let hour: i8 = hour.parse().ok()?;
+    let minute: i8 = minute.parse().ok()?;
+    jiff::civil::Time::new(hour, minute, 0, 0).ok()
 }
 
 #[cfg(test)]
@@ -211,6 +268,67 @@ mod tests {
         assert_eq!(config.data, PathBuf::from("/var/lib/presswork"));
         assert!(config.database_url.is_some());
         assert_eq!(config.ocr_program(), Some("ocrmypdf"));
+    }
+
+    #[test]
+    fn scheduled_backups_are_off_without_a_folder() {
+        let config = Config::parse("", none).unwrap();
+        assert_eq!(config.backup_schedule(), None);
+
+        let config = Config::parse("backup_folder = \"/srv/backups\"\n", |name| {
+            (name == "PRESSWORK_BACKUP_FOLDER").then(String::new)
+        })
+        .unwrap();
+        assert_eq!(config.backup_schedule(), None);
+    }
+
+    #[test]
+    fn the_file_and_the_environment_set_the_backup_schedule() {
+        let file = "backup_folder = \"/srv/backups\"\nbackup_time = \"02:15\"\nbackup_keep = 14\n";
+
+        let schedule = Config::parse(file, none)
+            .unwrap()
+            .backup_schedule()
+            .unwrap();
+        assert_eq!(schedule.folder, PathBuf::from("/srv/backups"));
+        assert_eq!(schedule.at, jiff::civil::time(2, 15, 0, 0));
+        assert_eq!(schedule.keep, 14);
+
+        let schedule = Config::parse("", |name| match name {
+            "PRESSWORK_BACKUP_FOLDER" => Some("/var/backups/presswork".to_owned()),
+            "PRESSWORK_BACKUP_TIME" => Some("23:00".to_owned()),
+            "PRESSWORK_BACKUP_KEEP" => Some("3".to_owned()),
+            _ => None,
+        })
+        .unwrap()
+        .backup_schedule()
+        .unwrap();
+        assert_eq!(schedule.folder, PathBuf::from("/var/backups/presswork"));
+        assert_eq!(schedule.at, jiff::civil::time(23, 0, 0, 0));
+        assert_eq!(schedule.keep, 3);
+
+        let defaults = Config::parse("backup_folder = \"b\"\n", none)
+            .unwrap()
+            .backup_schedule()
+            .unwrap();
+        assert_eq!(defaults.at, jiff::civil::time(3, 0, 0, 0));
+        assert_eq!(defaults.keep, 7);
+    }
+
+    #[test]
+    fn a_wrong_backup_time_or_count_is_an_error() {
+        for file in [
+            "backup_time = \"25:00\"\n",
+            "backup_time = \"3 am\"\n",
+            "backup_keep = 0\n",
+        ] {
+            assert!(Config::parse(file, none).is_err(), "{file}");
+        }
+        let error = Config::parse("", |name| {
+            (name == "PRESSWORK_BACKUP_KEEP").then(|| "many".to_owned())
+        })
+        .unwrap_err();
+        assert!(error.to_string().contains("PRESSWORK_BACKUP_KEEP"));
     }
 
     #[test]

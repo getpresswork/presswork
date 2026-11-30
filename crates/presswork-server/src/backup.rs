@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fmt::Write as _;
-use std::io::Read as _;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use flate2::Compression;
@@ -421,16 +421,156 @@ fn unpack(input: &Path, staging: &Path) -> Result<Manifest, BackupError> {
 }
 
 fn digest_of(path: &Path) -> std::io::Result<String> {
-    let mut file = std::fs::File::open(path)?;
+    digest_reader(&mut std::fs::File::open(path)?)
+}
+
+fn digest_reader(reader: &mut impl Read) -> std::io::Result<String> {
     let mut digest = Sha256::new();
     let mut buffer = vec![0; 64 * 1024];
     loop {
-        let read = file.read(&mut buffer)?;
+        let read = reader.read(&mut buffer)?;
         if read == 0 {
             return Ok(hex(&digest.finalize()));
         }
         digest.update(&buffer[..read]);
     }
+}
+
+pub fn verify(input: &Path) -> Result<Summary, BackupError> {
+    let mut archive = tar::Archive::new(GzDecoder::new(std::fs::File::open(input)?));
+    let mut manifest: Option<Manifest> = None;
+    let mut digests = BTreeMap::new();
+    let mut files = 0;
+    for entry in archive.entries()? {
+        let mut entry = entry?;
+        let name = entry.path()?.to_string_lossy().replace('\\', "/");
+        if name == MANIFEST {
+            let mut text = Vec::new();
+            entry.read_to_end(&mut text)?;
+            let parsed = serde_json::from_slice(&text)
+                .map_err(|error| BackupError::Manifest(error.to_string()))?;
+            manifest = Some(parsed);
+        } else if let Some(table) = name
+            .strip_prefix("tables/")
+            .and_then(|rest| rest.strip_suffix(".copy"))
+        {
+            digests.insert(table.to_owned(), digest_reader(&mut entry)?);
+        } else if name.starts_with("blobs/") && entry.header().entry_type().is_file() {
+            files += 1;
+        }
+    }
+    let manifest =
+        manifest.ok_or_else(|| BackupError::Manifest(format!("{MANIFEST} is missing")))?;
+    if manifest.format != FORMAT {
+        return Err(BackupError::Format(manifest.format));
+    }
+    for table in &manifest.tables {
+        if digests.get(&table.name) != Some(&table.sha256) {
+            return Err(BackupError::Damaged(table.name.clone()));
+        }
+    }
+    if files != manifest.files {
+        return Err(BackupError::Files {
+            expected: manifest.files,
+            found: files,
+        });
+    }
+    Ok(manifest.summary())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Schedule {
+    pub folder: PathBuf,
+    pub at: jiff::civil::Time,
+    pub keep: usize,
+}
+
+const SECONDS_PER_DAY: i64 = 86_400;
+const BACKUP_PREFIX: &str = "presswork-";
+const BACKUP_SUFFIX: &str = ".tar.gz";
+
+fn next_run(now: jiff::Timestamp, at: jiff::civil::Time) -> jiff::Timestamp {
+    let seconds = now.as_second();
+    let offset = i64::from(at.hour()) * 3_600 + i64::from(at.minute()) * 60;
+    let mut next = seconds - seconds.rem_euclid(SECONDS_PER_DAY) + offset;
+    if next <= seconds {
+        next += SECONDS_PER_DAY;
+    }
+    jiff::Timestamp::from_second(next).unwrap_or(now)
+}
+
+fn backup_name(at: jiff::Timestamp) -> String {
+    format!(
+        "{BACKUP_PREFIX}{}{BACKUP_SUFFIX}",
+        at.strftime("%Y-%m-%dT%H%M%SZ")
+    )
+}
+
+fn to_remove(mut names: Vec<String>, keep: usize) -> Vec<String> {
+    names.retain(|name| name.starts_with(BACKUP_PREFIX) && name.ends_with(BACKUP_SUFFIX));
+    names.sort();
+    let extra = names.len().saturating_sub(keep.max(1));
+    names.truncate(extra);
+    names
+}
+
+fn prune(folder: &Path, keep: usize) -> std::io::Result<Vec<String>> {
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(folder)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() {
+            names.push(entry.file_name().to_string_lossy().into_owned());
+        }
+    }
+    let removed = to_remove(names, keep);
+    for name in &removed {
+        std::fs::remove_file(folder.join(name))?;
+    }
+    Ok(removed)
+}
+
+pub async fn run_scheduled(
+    pool: &PgPool,
+    data: &Path,
+    schedule: &Schedule,
+) -> Result<Summary, BackupError> {
+    tokio::fs::create_dir_all(&schedule.folder).await?;
+    let path = schedule.folder.join(backup_name(jiff::Timestamp::now()));
+    let made = backup(pool, data, &path).await?;
+    let (file, folder, keep) = (path.clone(), schedule.folder.clone(), schedule.keep);
+    tokio::task::spawn_blocking(move || {
+        verify(&file)?;
+        prune(&folder, keep)?;
+        Ok::<_, BackupError>(())
+    })
+    .await
+    .map_err(std::io::Error::other)??;
+    Ok(made)
+}
+
+pub fn start(pool: PgPool, data: PathBuf, schedule: Schedule) {
+    tracing::info!(
+        folder = %schedule.folder.display(),
+        time = %schedule.at,
+        keep = schedule.keep,
+        "Scheduled backups are on"
+    );
+    tokio::spawn(async move {
+        loop {
+            let now = jiff::Timestamp::now();
+            let wait = next_run(now, schedule.at).as_second() - now.as_second();
+            tokio::time::sleep(std::time::Duration::from_secs(wait.unsigned_abs())).await;
+            match run_scheduled(&pool, &data, &schedule).await {
+                Ok(summary) => tracing::info!(
+                    tables = summary.tables,
+                    rows = summary.rows,
+                    files = summary.files,
+                    "Scheduled backup written and checked"
+                ),
+                Err(error) => tracing::error!(%error, "The scheduled backup failed"),
+            }
+        }
+    });
 }
 
 fn check(manifest: &Manifest, server: i64) -> Result<(), BackupError> {
@@ -669,6 +809,113 @@ mod tests {
         .unwrap_err();
 
         assert!(matches!(error, BackupError::DataNotEmpty(_)));
+    }
+
+    #[test]
+    fn the_next_run_is_today_or_tomorrow_at_the_time_in_utc() {
+        let at = jiff::civil::time(3, 30, 0, 0);
+        let early: jiff::Timestamp = "2026-11-29T01:00:00Z".parse().unwrap();
+        let late: jiff::Timestamp = "2026-11-29T03:30:00Z".parse().unwrap();
+
+        assert_eq!(next_run(early, at).to_string(), "2026-11-29T03:30:00Z");
+        assert_eq!(next_run(late, at).to_string(), "2026-11-30T03:30:00Z");
+    }
+
+    #[test]
+    fn a_backup_name_has_the_time_and_sorts_by_it() {
+        let at: jiff::Timestamp = "2026-11-29T03:30:05Z".parse().unwrap();
+
+        assert_eq!(backup_name(at), "presswork-2026-11-29T033005Z.tar.gz");
+    }
+
+    #[test]
+    fn only_the_oldest_backups_over_the_count_go() {
+        let names = names(&[
+            "presswork-2026-11-29T033000Z.tar.gz",
+            "notes.txt",
+            "presswork-2026-11-27T033000Z.tar.gz",
+            "presswork-2026-11-28T033000Z.tar.gz",
+        ]);
+
+        assert_eq!(
+            to_remove(names.clone(), 2),
+            ["presswork-2026-11-27T033000Z.tar.gz"]
+        );
+        assert_eq!(to_remove(names.clone(), 3), Vec::<String>::new());
+        assert_eq!(to_remove(names, 0).len(), 2);
+    }
+
+    #[test]
+    fn verify_reads_a_backup_without_unpacking_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let rows = b"1\tAnn\n";
+        let table = Table {
+            name: "users".to_owned(),
+            columns: names(&["id", "name"]),
+            rows: 1,
+            sha256: hex(&Sha256::digest(rows)),
+        };
+        let good = folder.path().join("good.tar.gz");
+        archive(
+            &good,
+            &manifest(vec![table.clone()], 1),
+            &[
+                ("tables/users.copy", rows),
+                ("blobs/files/one.pdf", b"%PDF"),
+            ],
+        );
+        let changed = folder.path().join("changed.tar.gz");
+        archive(
+            &changed,
+            &manifest(vec![table], 1),
+            &[
+                ("tables/users.copy", b"2\tBob\n"),
+                ("blobs/files/one.pdf", b"%PDF"),
+            ],
+        );
+
+        assert_eq!(verify(&good).unwrap().rows, 1);
+        assert!(matches!(verify(&changed), Err(BackupError::Damaged(_))));
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_scheduled_backup_is_written_checked_and_keeps_the_last_files() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let folder = tempfile::tempdir().unwrap();
+        let backups = folder.path().join("backups");
+        std::fs::create_dir_all(&backups).unwrap();
+        for day in ["01", "02", "03"] {
+            std::fs::write(
+                backups.join(format!("presswork-2026-01-{day}T033000Z.tar.gz")),
+                b"old",
+            )
+            .unwrap();
+        }
+        links::create_organization(&database.pool, "Field Press")
+            .await
+            .unwrap();
+        let schedule = Schedule {
+            folder: backups.clone(),
+            at: jiff::civil::time(3, 30, 0, 0),
+            keep: 2,
+        };
+
+        let summary = run_scheduled(&database.pool, &folder.path().join("data"), &schedule)
+            .await
+            .unwrap();
+
+        assert!(summary.rows >= 1);
+        let mut left: Vec<String> = std::fs::read_dir(&backups)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left.len(), 2);
+        assert_eq!(left[0], "presswork-2026-01-03T033000Z.tar.gz");
+        assert!(verify(&backups.join(&left[1])).is_ok());
     }
 
     #[tokio::test]

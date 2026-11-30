@@ -6,3 +6,7 @@ data = "/var/lib/presswork"
 trust_forwarded = false
 ocrmypdf = "ocrmypdf"
 ocr_languages = "eng"
+# To make a backup each day, remove the # in front of backup_folder.
+# backup_folder = "/var/backups/presswork"
+# backup_time = "03:00"
+# backup_keep = 7

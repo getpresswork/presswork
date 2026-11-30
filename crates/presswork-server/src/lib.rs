@@ -65,6 +65,9 @@ async fn prepare(config: &Config) -> Result<sqlx::PgPool, ServerError> {
 }
 
 pub async fn administer(config: &Config, command: cli::Command) -> Result<String, ServerError> {
+    if let cli::Command::CheckBackup { input } = &command {
+        return cli::check_backup(input).await.map_err(ServerError::Command);
+    }
     let pool = prepare(config).await?;
     cli::execute(&pool, &config.data, command)
         .await
@@ -122,6 +125,9 @@ pub async fn run(config: Config) -> Result<(), ServerError> {
         .await
         .map_err(ServerError::Listen)?;
     tracing::info!(address = %config.listen, "Presswork server started");
+    if let Some(schedule) = config.backup_schedule() {
+        backup::start(pool.clone(), config.data.clone(), schedule);
+    }
     let state = AppState::new(pool, library).with_trust_forwarded(config.trust_forwarded);
     state.start_workers();
     axum::serve(
