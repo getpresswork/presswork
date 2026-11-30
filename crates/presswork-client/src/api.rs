@@ -8,7 +8,8 @@ use presswork_api::{
 };
 use presswork_api::{
     Channel, CreatedInvite, Member, NewChannel, NewDirectChannel, NewInvite, Notification,
-    OrganizationMember, PendingInvite, ReadNotifications, Reference, Role, RoleChange,
+    OrganizationMember, OrganizationOverview, PendingInvite, ReadNotifications, Reference, Role,
+    RoleChange,
 };
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
@@ -275,6 +276,15 @@ impl Api {
         organization: Uuid,
     ) -> Result<Vec<OrganizationMember>, ClientError> {
         let path = format!("/api/v1/organizations/{organization}/memberships");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn overview(
+        &self,
+        token: &str,
+        organization: Uuid,
+    ) -> Result<OrganizationOverview, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/overview");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
 
@@ -1122,8 +1132,19 @@ mod tests {
         let path = "/api/v1/organizations/{id}/memberships/{user}";
         Router::new()
             .route(
-                "/api/v1/organizations/{id}/audit",
+                "/api/v1/organizations/{id}/overview",
                 get(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
+                    if !signed_in(&headers) || id != PRESS {
+                        return Err(refused());
+                    }
+                    Ok(Json(OrganizationOverview {
+                        members: 3,
+                        ..OrganizationOverview::default()
+                    }))
+                }),
+            )
+            .route(
+                "/api/v1/organizations/{id}/audit",                get(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
                     if !signed_in(&headers) || id != PRESS {
                         return Err(refused());
                     }
@@ -1217,6 +1238,8 @@ mod tests {
 
         let members = api.memberships("pws_ann", PRESS).await.unwrap();
         let events = api.audit("pws_ann", PRESS).await.unwrap();
+        assert_eq!(api.overview("pws_ann", PRESS).await.unwrap().members, 3);
+        assert!(api.overview("pws_bob", PRESS).await.is_err());
         assert_eq!(events[0].subject, "Bob");
         assert!(api.audit("pws_bob", PRESS).await.is_err());
         let changed = api
