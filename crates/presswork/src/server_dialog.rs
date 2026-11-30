@@ -15,7 +15,7 @@ const MAIN_FILE: &str = "main.typ";
 const LIST_HEIGHT: f32 = 360.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 18] = [
+pub(crate) const TEXT_IDS: [&str; 34] = [
     "menu-connect",
     "server-title",
     "server-address",
@@ -34,6 +34,22 @@ pub(crate) const TEXT_IDS: [&str; 18] = [
     "server-no-projects",
     "server-project",
     "server-make-main",
+    "server-invite-title",
+    "server-reset-title",
+    "server-invite-token",
+    "server-reset-token",
+    "server-name",
+    "server-new-password",
+    "server-invite-hint",
+    "server-password-hint",
+    "server-join",
+    "server-set-password",
+    "server-busy",
+    "server-have-invite",
+    "server-have-reset",
+    "server-back",
+    "server-password-changed",
+    "server-problem-token",
 ];
 
 #[derive(Clone)]
@@ -57,6 +73,7 @@ impl fmt::Debug for Connection {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Problem {
     Address,
+    Token,
     Unreachable,
     Refused(String),
     Status(u16),
@@ -75,12 +92,24 @@ pub(crate) struct Listed {
     pub(crate) shelves: Vec<Shelf>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Mode {
+    #[default]
+    SignIn,
+    Invite,
+    Reset,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
     Address(String),
     Email(String),
     Password(String),
     SignIn,
+    Mode(Mode),
+    Token(String),
+    Name(String),
+    ResetDone(Result<(), Problem>),
     SignedIn(Result<Connection, Problem>),
     Loaded(Result<Listed, Problem>),
     Make(Uuid),
@@ -108,6 +137,10 @@ pub(crate) struct ServerDialog {
     address: String,
     email: String,
     password: String,
+    mode: Mode,
+    token: String,
+    name: String,
+    password_changed: bool,
     signing_in: bool,
     problem: Option<Problem>,
     browse: Option<Browse>,
@@ -178,13 +211,33 @@ impl ServerDialog {
             Message::Address(address) => self.address = address,
             Message::Email(email) => self.email = email,
             Message::Password(password) => self.password = password,
-            Message::SignIn => return self.sign_in(),
+            Message::SignIn => {
+                return match self.mode {
+                    Mode::SignIn => self.sign_in(),
+                    Mode::Invite => self.join(),
+                    Mode::Reset => self.reset(),
+                };
+            }
+            Message::Mode(mode) => {
+                self.mode = mode;
+                self.problem = None;
+                self.password_changed = false;
+            }
+            Message::Token(token) => self.token = token,
+            Message::Name(name) => self.name = name,
+            Message::ResetDone(Ok(())) => {
+                self.signing_in = false;
+                self.mode = Mode::SignIn;
+                self.password.clear();
+                self.token.clear();
+                self.password_changed = true;
+            }
             Message::SignedIn(Ok(connection)) => {
                 if self.open {
                     return self.browse(connection);
                 }
             }
-            Message::SignedIn(Err(problem)) => {
+            Message::SignedIn(Err(problem)) | Message::ResetDone(Err(problem)) => {
                 self.signing_in = false;
                 self.problem = Some(problem);
             }
@@ -208,26 +261,78 @@ impl ServerDialog {
         self.open = false;
         self.signing_in = false;
         self.password.clear();
+        self.token.clear();
         self.problem = None;
+        self.password_changed = false;
     }
 
     fn ready(&self) -> bool {
-        !self.signing_in
-            && [&self.address, &self.email, &self.password]
-                .iter()
-                .all(|field| !field.trim().is_empty())
+        let fields = match self.mode {
+            Mode::SignIn => vec![&self.address, &self.email, &self.password],
+            Mode::Invite => vec![&self.address, &self.token, &self.name, &self.password],
+            Mode::Reset => vec![&self.address, &self.token, &self.password],
+        };
+        !self.signing_in && fields.iter().all(|field| !field.trim().is_empty())
     }
 
-    fn sign_in(&mut self) -> Task<Message> {
+    fn start(&mut self) -> Option<Api> {
         if !self.ready() {
-            return Task::none();
+            return None;
         }
         let Ok(api) = Api::new(self.address.trim()) else {
             self.problem = Some(Problem::Address);
-            return Task::none();
+            return None;
         };
         self.signing_in = true;
         self.problem = None;
+        self.password_changed = false;
+        Some(api)
+    }
+
+    fn join(&mut self) -> Task<Message> {
+        let Some(api) = self.start() else {
+            return Task::none();
+        };
+        let token = self.token.clone();
+        let name = self.name.trim().to_owned();
+        let password = self.password.clone();
+        Task::perform(
+            async move {
+                let joined = api
+                    .accept_invite(&token, &name, &password, &device_name())
+                    .await
+                    .map_err(problem)?;
+                let user_name = if joined.user_name.is_empty() {
+                    name
+                } else {
+                    joined.user_name
+                };
+                Ok(Connection {
+                    api,
+                    token: joined.token,
+                    user_name,
+                })
+            },
+            Message::SignedIn,
+        )
+    }
+
+    fn reset(&mut self) -> Task<Message> {
+        let Some(api) = self.start() else {
+            return Task::none();
+        };
+        let token = self.token.clone();
+        let password = self.password.clone();
+        Task::perform(
+            async move { api.reset_password(&token, &password).await.map_err(problem) },
+            Message::ResetDone,
+        )
+    }
+
+    fn sign_in(&mut self) -> Task<Message> {
+        let Some(api) = self.start() else {
+            return Task::none();
+        };
         let email = self.email.trim().to_owned();
         let password = self.password.clone();
         Task::perform(
@@ -316,43 +421,117 @@ impl ServerDialog {
                 .padding([gap::XS + gap::XXS, gap::S])
                 .style(style::field)
         };
+        let (title_id, password_id, submit_id) = match self.mode {
+            Mode::SignIn => ("server-title", "server-password", "server-sign-in"),
+            Mode::Invite => ("server-invite-title", "server-password", "server-join"),
+            Mode::Reset => (
+                "server-reset-title",
+                "server-new-password",
+                "server-set-password",
+            ),
+        };
         let mut form = column![
-            title(localizer.text("server-title")),
+            title(localizer.text(title_id)),
             column![
                 label("server-address"),
                 field(&self.address, &localizer.text("server-address-placeholder"))
                     .on_input(Message::Address)
             ]
             .spacing(gap::XS),
-            column![
-                label("server-email"),
-                field(&self.email, "").on_input(Message::Email)
-            ]
-            .spacing(gap::XS),
-            column![
-                label("server-password"),
-                field(&self.password, "")
-                    .secure(true)
-                    .on_input(Message::Password)
-                    .on_submit(Message::SignIn)
-            ]
-            .spacing(gap::XS),
         ]
         .spacing(gap::M);
-        form = form.push(self.problem_view(localizer));
-        let sign_in = if self.signing_in {
-            "server-signing-in"
-        } else {
-            "server-sign-in"
+        form = match self.mode {
+            Mode::SignIn => form.push(
+                column![
+                    label("server-email"),
+                    field(&self.email, "").on_input(Message::Email)
+                ]
+                .spacing(gap::XS),
+            ),
+            Mode::Invite | Mode::Reset => {
+                let token_id = if self.mode == Mode::Invite {
+                    "server-invite-token"
+                } else {
+                    "server-reset-token"
+                };
+                form.push(
+                    column![
+                        label(token_id),
+                        field(&self.token, "").on_input(Message::Token)
+                    ]
+                    .spacing(gap::XS),
+                )
+            }
         };
-        let buttons = row![
+        if self.mode == Mode::Invite {
+            form = form.push(
+                column![
+                    label("server-name"),
+                    field(&self.name, "").on_input(Message::Name)
+                ]
+                .spacing(gap::XS),
+            );
+        }
+        let mut password = column![
+            label(password_id),
+            field(&self.password, "")
+                .secure(true)
+                .on_input(Message::Password)
+                .on_submit(Message::SignIn)
+        ]
+        .spacing(gap::XS);
+        if self.mode != Mode::SignIn {
+            let hint = if self.mode == Mode::Invite {
+                "server-invite-hint"
+            } else {
+                "server-password-hint"
+            };
+            password = password.push(label(hint));
+        }
+        form = form.push(password);
+        if self.password_changed {
+            form = form.push(
+                text(localizer.text("server-password-changed"))
+                    .size(font_size::SMALL)
+                    .style(style::tone(Tone::Success)),
+            );
+        }
+        form = form.push(self.problem_view(localizer));
+        form.push(self.buttons_view(submit_id, localizer)).into()
+    }
+
+    fn buttons_view<'a>(&self, submit_id: &str, localizer: &Localizer) -> Element<'a, Message> {
+        let modes: Vec<(Mode, &str)> = match self.mode {
+            Mode::SignIn => vec![
+                (Mode::Invite, "server-have-invite"),
+                (Mode::Reset, "server-have-reset"),
+            ],
+            Mode::Invite | Mode::Reset => vec![(Mode::SignIn, "server-back")],
+        };
+        let mut links = row![].spacing(gap::S);
+        for (mode, id) in modes {
+            links = links.push(
+                button(text(localizer.text(id)).size(font_size::SMALL))
+                    .padding([gap::XXS, gap::XS])
+                    .style(style::ghost)
+                    .on_press(Message::Mode(mode)),
+            );
+        }
+        let submit = match (self.signing_in, self.mode) {
+            (true, Mode::SignIn) => "server-signing-in",
+            (true, _) => "server-busy",
+            (false, _) => submit_id,
+        };
+        row![
+            links,
             space::horizontal(),
             action(localizer.text("server-cancel"), style::secondary).on_press(Message::Close),
-            action(localizer.text(sign_in), style::primary)
+            action(localizer.text(submit), style::primary)
                 .on_press_maybe(self.ready().then_some(Message::SignIn)),
         ]
-        .spacing(gap::S);
-        form.push(buttons).into()
+        .spacing(gap::S)
+        .align_y(iced::alignment::Vertical::Center)
+        .into()
     }
 
     fn browse_view<'a>(
@@ -487,6 +666,7 @@ async fn shelves(connection: Connection) -> Result<Listed, Problem> {
 pub(crate) fn problem(error: ClientError) -> Problem {
     match error {
         ClientError::Address => Problem::Address,
+        ClientError::Token => Problem::Token,
         ClientError::Refused { message, .. } => Problem::Refused(message),
         ClientError::Status(status) => Problem::Status(status),
         _ => Problem::Unreachable,
@@ -496,6 +676,7 @@ pub(crate) fn problem(error: ClientError) -> Problem {
 pub(crate) fn problem_text(problem: &Problem, localizer: &Localizer) -> String {
     match problem {
         Problem::Address => localizer.text("server-problem-address"),
+        Problem::Token => localizer.text("server-problem-token"),
         Problem::Unreachable => localizer.text("server-problem-unreachable"),
         Problem::Refused(message) => message.clone(),
         Problem::Status(status) => {
@@ -1013,6 +1194,150 @@ mod tests {
             &dialog,
             "Your organizations have no projects. An administrator makes the projects."
         ));
+    }
+
+    fn invited(base: &str, token: &str) -> ServerDialog {
+        let mut dialog = ServerDialog::default();
+        dialog.open();
+        for message in [
+            Message::Mode(Mode::Invite),
+            Message::Address(base.to_owned()),
+            Message::Token(token.to_owned()),
+            Message::Name("Bob".to_owned()),
+            Message::Password("correct horse battery".to_owned()),
+        ] {
+            let _ = dialog.update(message);
+        }
+        dialog
+    }
+
+    #[test]
+    fn the_sign_in_form_offers_an_invite_and_a_reset() {
+        let mut dialog = ServerDialog::default();
+        dialog.open();
+
+        assert!(matches!(
+            clicks(&dialog, "I have an invite").as_slice(),
+            [Message::Mode(Mode::Invite)]
+        ));
+        assert!(matches!(
+            clicks(&dialog, "I have a reset token").as_slice(),
+            [Message::Mode(Mode::Reset)]
+        ));
+    }
+
+    #[test]
+    fn the_invite_form_asks_for_the_token_the_name_and_the_password() {
+        let mut dialog = ServerDialog::default();
+        dialog.open();
+        let _ = dialog.update(Message::Mode(Mode::Invite));
+
+        for words in [
+            "Join with an invite",
+            "Invite token",
+            "Your name",
+            "Password",
+            "Back to sign-in",
+        ] {
+            assert!(shows(&dialog, words), "{words} is not in the form");
+        }
+        assert!(clicks(&dialog, "Join").is_empty());
+        assert!(matches!(
+            clicks(&invited("https://press.example.com", "pwi_x"), "Join").as_slice(),
+            [Message::SignIn]
+        ));
+    }
+
+    #[test]
+    fn an_invite_signs_in_with_the_name_of_the_account() {
+        let joined = presswork_api::Joined {
+            organization_id: PRESS,
+            role: Role::Member,
+            token: "pws_bob".to_owned(),
+            session: presswork_api::Session {
+                id: Uuid::from_u128(6),
+                device: device_name(),
+                created_at: "2026-11-29T09:00:00Z".parse().unwrap(),
+                last_used_at: "2026-11-29T09:00:00Z".parse().unwrap(),
+                current: true,
+            },
+            user_name: "Bob Lee".to_owned(),
+        };
+        let base = serve(vec![
+            Route::json("POST /api/v1/invites/pwi_good/accept", &json(joined)).status(201),
+        ]);
+        let mut dialog = invited(&base, " pwi_good ");
+
+        let signed = run_task(dialog.update(Message::SignIn));
+
+        assert!(
+            matches!(
+                signed.as_slice(),
+                [Message::SignedIn(Ok(connection))]
+                    if connection.token == "pws_bob" && connection.user_name == "Bob Lee"
+            ),
+            "{signed:?}"
+        );
+        assert!(shows(&dialog, "Wait…"));
+    }
+
+    #[test]
+    fn a_token_that_is_not_valid_is_a_problem() {
+        let mut dialog = invited(&closed_address(), "pwi_ab/cd");
+
+        let signed = run_task(dialog.update(Message::SignIn));
+        let [Message::SignedIn(Err(problem))] = signed.as_slice() else {
+            panic!("{signed:?}");
+        };
+        let _ = dialog.update(Message::SignedIn(Err(problem.clone())));
+
+        assert_eq!(*problem, Problem::Token);
+        assert!(shows(
+            &dialog,
+            "The token is not correct. Copy all of the token that your administrator gave you."
+        ));
+    }
+
+    #[test]
+    fn a_reset_sets_the_password_and_returns_to_the_sign_in() {
+        let base = serve(vec![
+            Route::new("POST /api/v1/password-resets/pwr_good", "").status(204),
+        ]);
+        let mut dialog = ServerDialog::default();
+        dialog.open();
+        for message in [
+            Message::Mode(Mode::Reset),
+            Message::Address(base.clone()),
+            Message::Token("pwr_good".to_owned()),
+            Message::Password("a brand new password".to_owned()),
+        ] {
+            let _ = dialog.update(message);
+        }
+        assert!(shows(&dialog, "Set a new password"));
+
+        let done = run_task(dialog.update(Message::SignIn));
+        assert!(
+            matches!(done.as_slice(), [Message::ResetDone(Ok(()))]),
+            "{done:?}"
+        );
+        let _ = dialog.update(Message::ResetDone(Ok(())));
+
+        assert!(shows(&dialog, "Connect to a server"));
+        assert!(shows(
+            &dialog,
+            "Your password is changed. Sign in with the new password."
+        ));
+        assert!(!shows(&dialog, "a brand new password"));
+    }
+
+    #[test]
+    fn close_forgets_the_token() {
+        let mut dialog = invited("https://press.example.com", "pwi_secret");
+
+        let _ = dialog.update(Message::Close);
+
+        dialog.open();
+        assert!(!shows(&dialog, "pwi_secret"));
     }
 
     #[test]

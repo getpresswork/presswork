@@ -1242,6 +1242,60 @@ fn render_server(app: &mut App) {
     render(app, "server-live");
 }
 
+fn sample_events() -> Vec<presswork_api::AuditEvent> {
+    [
+        (
+            34,
+            presswork_api::AuditAction::MemberRemoved,
+            Some("Ann"),
+            "Gus",
+            "gus@fieldpress.example",
+        ),
+        (
+            33,
+            presswork_api::AuditAction::RoleChanged,
+            Some("Ann"),
+            "Cleo",
+            "member",
+        ),
+        (
+            32,
+            presswork_api::AuditAction::InviteAccepted,
+            Some("Dev"),
+            "Dev",
+            "member",
+        ),
+        (
+            31,
+            presswork_api::AuditAction::InviteMade,
+            Some("Ann"),
+            "dev@fieldpress.example",
+            "member",
+        ),
+        (
+            30,
+            presswork_api::AuditAction::InviteMade,
+            None,
+            "ann@fieldpress.example",
+            "administrator",
+        ),
+    ]
+    .into_iter()
+    .map(
+        |(id, action, actor, subject, detail)| presswork_api::AuditEvent {
+            id: Uuid::from_u128(id),
+            action,
+            actor_id: None,
+            actor_name: actor.map(str::to_owned),
+            subject: subject.to_owned(),
+            detail: detail.to_owned(),
+            created_at: Timestamp::from_second(1_795_340_000 + i64::try_from(id).unwrap() * 3_600)
+                .unwrap(),
+        },
+    )
+    .collect()
+}
+
 fn render_members(app: &mut App) {
     let member = |id: u128, name: &str, role: presswork_api::Role, days: i64| {
         presswork_api::OrganizationMember {
@@ -1266,6 +1320,7 @@ fn render_members(app: &mut App) {
             role: presswork_api::Role::Member,
             expires_at: "2026-12-06T10:00:00Z".parse().unwrap(),
         }],
+        events: sample_events(),
     };
     send(app, Message::MenuItem(menu::Item::Members));
     send(
@@ -1290,6 +1345,11 @@ fn render_members(app: &mut App) {
         Message::Members(MembersMessage::Remove(Uuid::from_u128(12))),
     );
     render(app, "members");
+    send(
+        app,
+        Message::Members(MembersMessage::Show(crate::members_dialog::View::Activity)),
+    );
+    render(app, "members-activity");
     send(app, Message::Members(MembersMessage::Close));
 }
 
