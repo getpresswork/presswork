@@ -7,3 +7,4 @@ pub mod size;
 pub mod space;
 pub mod style;
 pub mod theme;
+pub mod widget;
