@@ -21,6 +21,7 @@ use crate::limits;
 use crate::links::LinkError;
 use crate::revisions::RevisionError;
 use crate::routes::AppState;
+use crate::server_admin::ServerAdminError;
 use crate::sessions::{self, Identity, SessionError};
 use crate::tickets::TicketError;
 use crate::work::WorkError;
@@ -199,6 +200,17 @@ impl From<ChatError> for HttpError {
             ChatError::NameTaken => Self::Conflict(sentence(&error.to_string())),
             ChatError::NotFound => Self::NotFound,
             ChatError::Database(_) => Self::Internal(error.to_string()),
+        }
+    }
+}
+
+impl From<ServerAdminError> for HttpError {
+    fn from(error: ServerAdminError) -> Self {
+        match error {
+            ServerAdminError::NotFound | ServerAdminError::UnknownUser => Self::NotFound,
+            ServerAdminError::LastServerAdmin => Self::Conflict(sentence(&error.to_string())),
+            ServerAdminError::Link(error) => error.into(),
+            ServerAdminError::Database(_) => Self::Internal(error.to_string()),
         }
     }
 }

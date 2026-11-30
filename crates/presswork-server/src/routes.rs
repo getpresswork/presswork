@@ -16,9 +16,11 @@ use presswork_api::{
     Ticket, TicketChange, TicketComment, TicketState, Work,
 };
 use presswork_api::{
-    AuditAction, AuditEvent, Backlink, Channel, Member, NewChannel, NewDirectChannel, Notification,
+    AuditAction, AuditEvent, Backlink, BackupFile, BackupState, Channel, CreatedOrganization,
+    FailedJob, JobCounts, Me, Member, NewChannel, NewDirectChannel, NewOrganization, Notification,
     NotificationKind, OrganizationMember, OrganizationOverview, PendingInvite, ReadNotifications,
-    Reference, ReferenceTarget, RoleChange,
+    Reference, ReferenceTarget, ResetLink, RoleChange, ServerOrganization, ServerOverview,
+    ServerRoleChange, ServerUser,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -37,7 +39,7 @@ use crate::limits::SignInLimits;
 use crate::tickets::TicketError;
 use crate::{
     access_tokens, accounts, admin, audit, chat, database, documents, links, notifications,
-    references, revisions, sessions, tickets, work,
+    references, revisions, server_admin, sessions, tickets, work,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -67,6 +69,14 @@ const MAX_READ: usize = 200;
         change_membership,
         remove_membership,
         list_audit,
+        get_me,
+        server_overview,
+        server_organizations,
+        create_server_organization,
+        server_users,
+        change_server_role,
+        create_reset_link,
+        server_jobs,
         organization_overview,
         list_organizations,
         list_projects,
@@ -123,6 +133,18 @@ const MAX_READ: usize = 200;
         RoleChange,
         AuditEvent,
         AuditAction,
+        Me,
+        ServerOverview,
+        JobCounts,
+        BackupState,
+        BackupFile,
+        ServerOrganization,
+        NewOrganization,
+        CreatedOrganization,
+        ServerUser,
+        ServerRoleChange,
+        ResetLink,
+        FailedJob,
         OrganizationOverview,
         Membership,
         Project,
@@ -191,6 +213,8 @@ pub struct AppState {
     pub(crate) jobs: Jobs,
     pub(crate) limits: Arc<SignInLimits>,
     pub(crate) trust_forwarded: bool,
+    pub(crate) started_at: jiff::Timestamp,
+    pub(crate) backups: Option<crate::backup::Schedule>,
 }
 
 impl AppState {
@@ -203,6 +227,8 @@ impl AppState {
             jobs: Jobs::default(),
             limits: Arc::default(),
             trust_forwarded: false,
+            started_at: jiff::Timestamp::now(),
+            backups: None,
         }
     }
 
@@ -214,9 +240,31 @@ impl AppState {
         }
     }
 
+    #[must_use]
+    pub fn with_backups(self, backups: Option<crate::backup::Schedule>) -> Self {
+        Self { backups, ..self }
+    }
+
     pub fn start_workers(&self) {
         crate::jobs::start(self);
     }
+}
+
+fn server_routes() -> Router<AppState> {
+    Router::new()
+        .route("/api/v1/me", get(get_me))
+        .route("/api/v1/server/overview", get(server_overview))
+        .route(
+            "/api/v1/server/organizations",
+            get(server_organizations).post(create_server_organization),
+        )
+        .route("/api/v1/server/users", get(server_users))
+        .route("/api/v1/server/users/{id}", patch(change_server_role))
+        .route(
+            "/api/v1/server/users/{id}/password-reset",
+            post(create_reset_link),
+        )
+        .route("/api/v1/server/jobs", get(server_jobs))
 }
 
 pub fn router(state: AppState) -> Router {
@@ -231,6 +279,7 @@ pub fn router(state: AppState) -> Router {
             get(list_access_tokens).post(create_access_token),
         )
         .route("/api/v1/access-tokens/{id}", delete(revoke_access_token))
+        .merge(server_routes())
         .route("/api/v1/invites/{token}/accept", post(accept_invite))
         .route("/api/v1/password-resets/{token}", post(reset_password))
         .route(
@@ -1577,10 +1626,186 @@ async fn note(
     }
 }
 
+async fn require_server_admin(state: &AppState, user_id: Uuid) -> Result<(), HttpError> {
+    let allowed = server_admin::is_server_admin(&state.database, user_id)
+        .await
+        .map_err(|error| HttpError::Internal(error.to_string()))?;
+    if allowed {
+        Ok(())
+    } else {
+        Err(HttpError::Forbidden)
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/me",
+    tag = "sessions",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "The user of the session: the ID, the name, the email address, and the server role.", body = Me),
+        (status = 401, description = "The request has no valid session.", body = ApiError)
+    )
+)]
+async fn get_me(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+) -> Result<Json<Me>, HttpError> {
+    Ok(Json(
+        server_admin::me(&state.database, signed.user_id).await?,
+    ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/server/overview",
+    tag = "server",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "The version, the start time, the counts, the jobs, and the backups of the server.", body = ServerOverview),
+        (status = 403, description = "Only server administrators see the server.", body = ApiError)
+    )
+)]
+async fn server_overview(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+) -> Result<Json<ServerOverview>, HttpError> {
+    require_server_admin(&state, signed.user_id).await?;
+    let overview =
+        server_admin::overview(&state.database, state.started_at, state.backups.as_ref()).await?;
+    Ok(Json(overview))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/server/organizations",
+    tag = "server",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "All organizations of the server in name order, with their counts.", body = [ServerOrganization]),
+        (status = 403, description = "Only server administrators see all organizations.", body = ApiError)
+    )
+)]
+async fn server_organizations(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+) -> Result<Json<Vec<ServerOrganization>>, HttpError> {
+    require_server_admin(&state, signed.user_id).await?;
+    Ok(Json(server_admin::organizations(&state.database).await?))
+}
+
 #[utoipa::path(
     post,
-    path = "/api/v1/sessions",
-    tag = "sessions",
+    path = "/api/v1/server/organizations",
+    tag = "server",
+    security(("bearer" = [])),
+    request_body = NewOrganization,
+    responses(
+        (status = 201, description = "The new organization and the invite of its first administrator.", body = CreatedOrganization),
+        (status = 400, description = "The name or the email address is not valid.", body = ApiError),
+        (status = 403, description = "Only server administrators make organizations.", body = ApiError)
+    )
+)]
+async fn create_server_organization(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Json(request): Json<NewOrganization>,
+) -> Result<(StatusCode, Json<CreatedOrganization>), HttpError> {
+    require_server_admin(&state, signed.user_id).await?;
+    let created =
+        server_admin::create_organization(&state.database, signed.user_id, &request).await?;
+    tracing::info!(organization = %created.id, "Organization made");
+    Ok((StatusCode::CREATED, Json(created)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/server/users",
+    tag = "server",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "The users of the server in name order, 1000 or fewer.", body = [ServerUser]),
+        (status = 403, description = "Only server administrators see all users.", body = ApiError)
+    )
+)]
+async fn server_users(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+) -> Result<Json<Vec<ServerUser>>, HttpError> {
+    require_server_admin(&state, signed.user_id).await?;
+    Ok(Json(server_admin::users(&state.database).await?))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/server/users/{id}",
+    tag = "server",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the user.")),
+    request_body = ServerRoleChange,
+    responses(
+        (status = 200, description = "The user with the new server role.", body = ServerUser),
+        (status = 403, description = "Only server administrators change the server role.", body = ApiError),
+        (status = 404, description = "The user does not exist.", body = ApiError),
+        (status = 409, description = "The user is the last server administrator.", body = ApiError)
+    )
+)]
+async fn change_server_role(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+    Json(change): Json<ServerRoleChange>,
+) -> Result<Json<ServerUser>, HttpError> {
+    require_server_admin(&state, signed.user_id).await?;
+    let user = server_admin::set_role(&state.database, id, change.server_admin).await?;
+    tracing::info!(user = %id, server_admin = change.server_admin, "Server role changed");
+    Ok(Json(user))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/server/users/{id}/password-reset",
+    tag = "server",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the user.")),
+    responses(
+        (status = 201, description = "A password reset token for the user, valid for 24 hours and one use.", body = ResetLink),
+        (status = 403, description = "Only server administrators make reset tokens.", body = ApiError),
+        (status = 404, description = "The user does not exist.", body = ApiError)
+    )
+)]
+async fn create_reset_link(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+) -> Result<(StatusCode, Json<ResetLink>), HttpError> {
+    require_server_admin(&state, signed.user_id).await?;
+    let link = server_admin::reset_link(&state.database, id).await?;
+    tracing::info!(user = %id, "Password reset made");
+    Ok((StatusCode::CREATED, Json(link)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/server/jobs",
+    tag = "server",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "The last 200 failed jobs, newest first.", body = [FailedJob]),
+        (status = 403, description = "Only server administrators see the jobs.", body = ApiError)
+    )
+)]
+async fn server_jobs(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+) -> Result<Json<Vec<FailedJob>>, HttpError> {
+    require_server_admin(&state, signed.user_id).await?;
+    Ok(Json(server_admin::failed_jobs(&state.database).await?))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/sessions",    tag = "sessions",
     request_body = SignIn,
     responses(
         (status = 201, description = "The sign-in made a session for this device.", body = SignedIn),
@@ -2363,6 +2588,12 @@ mod tests {
             ("/api/v1/organizations/{id}/memberships/{user}", "delete"),
             ("/api/v1/organizations/{id}/audit", "get"),
             ("/api/v1/organizations/{id}/overview", "get"),
+            ("/api/v1/me", "get"),
+            ("/api/v1/server/overview", "get"),
+            ("/api/v1/server/organizations", "post"),
+            ("/api/v1/server/users/{id}", "patch"),
+            ("/api/v1/server/users/{id}/password-reset", "post"),
+            ("/api/v1/server/jobs", "get"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{path} {method}");
         }
@@ -2500,6 +2731,153 @@ mod tests {
         assert_eq!(overview["projects"], 1);
         assert_eq!(overview["file_bytes"], 0);
         assert_eq!(refused, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn me_tells_the_user_and_the_server_role() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let team = team(&database.pool).await;
+
+        let (status, me) = send(
+            app(&database.pool),
+            "GET",
+            "/api/v1/me",
+            Some(&team.member),
+            None,
+        )
+        .await;
+        let (anonymous, _) = send(app(&database.pool), "GET", "/api/v1/me", None, None).await;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(me["email"], "bob@example.com");
+        assert_eq!(me["server_admin"], false);
+        assert_eq!(anonymous, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn only_server_administrators_use_the_server_routes() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let team = team(&database.pool).await;
+        for path in [
+            "/api/v1/server/overview",
+            "/api/v1/server/organizations",
+            "/api/v1/server/users",
+            "/api/v1/server/jobs",
+        ] {
+            let (status, _) = send(
+                app(&database.pool),
+                "GET",
+                path,
+                Some(&team.administrator),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+        }
+        server_admin::set_by_email(&database.pool, "ann@example.com", true)
+            .await
+            .unwrap();
+
+        let (status, overview) = send(
+            app(&database.pool),
+            "GET",
+            "/api/v1/server/overview",
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(overview["users"], 3);
+        assert_eq!(overview["server_admins"], 1);
+        assert_eq!(overview["version"], env!("CARGO_PKG_VERSION"));
+
+        let (status, created) = send(
+            app(&database.pool),
+            "POST",
+            "/api/v1/server/organizations",
+            Some(&team.administrator),
+            Some(json!({ "name": "Second Press", "administrator": "dee@example.com" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert!(
+            created["invite"]["token"]
+                .as_str()
+                .unwrap()
+                .starts_with("pwi_")
+        );
+        let (_, organizations) = send(
+            app(&database.pool),
+            "GET",
+            "/api/v1/server/organizations",
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        assert_eq!(organizations.as_array().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn server_administrators_manage_the_users_and_see_the_jobs() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let team = team(&database.pool).await;
+        server_admin::set_by_email(&database.pool, "ann@example.com", true)
+            .await
+            .unwrap();
+
+        let (_, users) = send(
+            app(&database.pool),
+            "GET",
+            "/api/v1/server/users",
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        let eve = users
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|user| user["email"] == "eve@example.com")
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let (status, link) = send(
+            app(&database.pool),
+            "POST",
+            &format!("/api/v1/server/users/{eve}/password-reset"),
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert!(link["token"].as_str().unwrap().starts_with("pwr_"));
+        let (status, promoted) = send(
+            app(&database.pool),
+            "PATCH",
+            &format!("/api/v1/server/users/{eve}"),
+            Some(&team.administrator),
+            Some(json!({ "server_admin": true })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(promoted["server_admin"], true);
+        let (status, jobs) = send(
+            app(&database.pool),
+            "GET",
+            "/api/v1/server/jobs",
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(jobs, json!([]));
     }
 
     #[tokio::test]

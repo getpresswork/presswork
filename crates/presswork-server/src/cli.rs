@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::audit;
 use crate::backup::{self, BackupError, Summary};
 use crate::links::{self, LinkError};
+use crate::server_admin::{self, ServerAdminError};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CommandError {
@@ -17,6 +18,8 @@ pub enum CommandError {
     Backup(#[from] BackupError),
     #[error("the database failed: {0}")]
     Database(#[from] sqlx::Error),
+    #[error(transparent)]
+    ServerAdmin(#[from] ServerAdminError),
 }
 
 #[derive(Debug, Parser)]
@@ -66,6 +69,13 @@ pub enum Command {
     ResetPassword {
         #[arg(long, help = "The email address of the user.")]
         email: String,
+    },
+    #[command(about = "Give a user the server administrator role, or remove it.")]
+    ServerAdmin {
+        #[arg(long, help = "The email address of the user.")]
+        email: String,
+        #[arg(long, help = "Remove the role in place of giving it.")]
+        remove: bool,
     },
     #[command(about = "Write a backup of the database and the library files to a file.")]
     Backup {
@@ -163,6 +173,14 @@ pub async fn execute(pool: &PgPool, data: &Path, command: Command) -> Result<Str
             ))
         }
         Command::CheckBackup { input } => check_backup(&input).await,
+        Command::ServerAdmin { email, remove } => {
+            let user = server_admin::set_by_email(pool, &email, !remove).await?;
+            let state = if user.server_admin { "is" } else { "is not" };
+            Ok(format!(
+                "{} ({}) {state} a server administrator now.\n",
+                user.name, user.email
+            ))
+        }
         Command::Restore { input } => {
             let summary = backup::restore(pool, data, &input).await?;
             Ok(format!(
@@ -254,6 +272,25 @@ mod tests {
             }
         );
         assert!(parse(&["backup"]).is_err());
+    }
+
+    #[test]
+    fn server_admin_reads_the_email_and_the_remove_flag() {
+        assert_eq!(
+            parse(&["server-admin", "--email", "ann@example.com"])
+                .unwrap()
+                .command(),
+            Command::ServerAdmin {
+                email: "ann@example.com".to_owned(),
+                remove: false
+            }
+        );
+        assert!(matches!(
+            parse(&["server-admin", "--email", "ann@example.com", "--remove"])
+                .unwrap()
+                .command(),
+            Command::ServerAdmin { remove: true, .. }
+        ));
     }
 
     #[test]

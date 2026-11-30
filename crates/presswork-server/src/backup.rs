@@ -529,6 +529,39 @@ fn prune(folder: &Path, keep: usize) -> std::io::Result<Vec<String>> {
     Ok(removed)
 }
 
+pub(crate) fn backup_state(schedule: &Schedule) -> presswork_api::BackupState {
+    let mut files: Vec<presswork_api::BackupFile> = std::fs::read_dir(&schedule.folder)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !(name.starts_with(BACKUP_PREFIX) && name.ends_with(BACKUP_SUFFIX)) {
+                return None;
+            }
+            let metadata = entry.metadata().ok().filter(std::fs::Metadata::is_file)?;
+            let modified_at = metadata
+                .modified()
+                .ok()
+                .and_then(|time| jiff::Timestamp::try_from(time).ok())
+                .unwrap_or(jiff::Timestamp::UNIX_EPOCH);
+            Some(presswork_api::BackupFile {
+                name,
+                bytes: metadata.len(),
+                modified_at,
+            })
+        })
+        .collect();
+    files.sort_by(|first, second| first.name.cmp(&second.name));
+    presswork_api::BackupState {
+        folder: schedule.folder.display().to_string(),
+        time: schedule.at.strftime("%H:%M").to_string(),
+        keep: u32::try_from(schedule.keep).unwrap_or(u32::MAX),
+        files: u32::try_from(files.len()).unwrap_or(u32::MAX),
+        last: files.pop(),
+    }
+}
+
 pub async fn run_scheduled(
     pool: &PgPool,
     data: &Path,
@@ -809,6 +842,38 @@ mod tests {
         .unwrap_err();
 
         assert!(matches!(error, BackupError::DataNotEmpty(_)));
+    }
+
+    #[test]
+    fn the_backup_state_tells_the_newest_file_and_the_count() {
+        let folder = tempfile::tempdir().unwrap();
+        for (name, bytes) in [
+            ("presswork-2026-11-28T030000Z.tar.gz", 10),
+            ("presswork-2026-11-29T030000Z.tar.gz", 25),
+            ("notes.txt", 3),
+        ] {
+            std::fs::write(folder.path().join(name), vec![0; bytes]).unwrap();
+        }
+        let schedule = Schedule {
+            folder: folder.path().to_owned(),
+            at: jiff::civil::time(3, 0, 0, 0),
+            keep: 7,
+        };
+
+        let state = backup_state(&schedule);
+
+        assert_eq!(state.files, 2);
+        assert_eq!(state.time, "03:00");
+        assert_eq!(state.keep, 7);
+        let last = state.last.unwrap();
+        assert_eq!(last.name, "presswork-2026-11-29T030000Z.tar.gz");
+        assert_eq!(last.bytes, 25);
+
+        let missing = Schedule {
+            folder: folder.path().join("missing"),
+            ..schedule
+        };
+        assert_eq!(backup_state(&missing).files, 0);
     }
 
     #[test]

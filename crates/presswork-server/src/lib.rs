@@ -19,6 +19,7 @@ pub mod notifications;
 pub mod references;
 pub mod revisions;
 mod routes;
+pub mod server_admin;
 pub mod sessions;
 #[cfg(test)]
 mod testing;
@@ -125,10 +126,13 @@ pub async fn run(config: Config) -> Result<(), ServerError> {
         .await
         .map_err(ServerError::Listen)?;
     tracing::info!(address = %config.listen, "Presswork server started");
-    if let Some(schedule) = config.backup_schedule() {
+    let schedule = config.backup_schedule();
+    if let Some(schedule) = schedule.clone() {
         backup::start(pool.clone(), config.data.clone(), schedule);
     }
-    let state = AppState::new(pool, library).with_trust_forwarded(config.trust_forwarded);
+    let state = AppState::new(pool, library)
+        .with_trust_forwarded(config.trust_forwarded)
+        .with_backups(schedule);
     state.start_workers();
     axum::serve(
         listener,
