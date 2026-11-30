@@ -1,5 +1,5 @@
 use jiff_sqlx::Timestamp as SqlTimestamp;
-use presswork_api::{OrganizationMember, PendingInvite, Role};
+use presswork_api::{OrganizationMember, OrganizationOverview, PendingInvite, Role};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -168,6 +168,62 @@ pub async fn revoke_invite(
     }))
 }
 
+pub async fn overview(
+    pool: &PgPool,
+    organization_id: Uuid,
+) -> Result<OrganizationOverview, AdminError> {
+    let row: (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT \
+         (SELECT count(*) FROM memberships WHERE organization_id = $1), \
+         (SELECT count(*) FROM memberships WHERE organization_id = $1 AND role = 'administrator'), \
+         (SELECT count(*) FROM invites WHERE organization_id = $1 AND used_at IS NULL \
+            AND expires_at > now()), \
+         (SELECT count(*) FROM projects WHERE organization_id = $1), \
+         (SELECT count(*) FROM documents JOIN projects ON projects.id = documents.project_id \
+            WHERE projects.organization_id = $1), \
+         (SELECT count(*) FROM tickets JOIN documents ON documents.id = tickets.document_id \
+            JOIN projects ON projects.id = documents.project_id \
+            WHERE projects.organization_id = $1 AND tickets.state = 'open'), \
+         (SELECT count(*) FROM works WHERE organization_id = $1), \
+         count(library_files.id), \
+         coalesce(sum(library_files.size), 0)::BIGINT, \
+         count(library_files.id) FILTER (WHERE library_files.state IN ('reading', 'recognizing')), \
+         count(library_files.id) FILTER (WHERE library_files.state = 'failed') \
+         FROM works JOIN editions ON editions.work_id = works.id \
+         JOIN library_files ON library_files.edition_id = editions.id \
+         WHERE works.organization_id = $1",
+    )
+    .bind(organization_id)
+    .fetch_one(pool)
+    .await?;
+    let (
+        members,
+        administrators,
+        invites,
+        projects,
+        documents,
+        open_tickets,
+        works,
+        files,
+        file_bytes,
+        files_in_progress,
+        files_failed,
+    ) = row;
+    Ok(OrganizationOverview {
+        members,
+        administrators,
+        invites,
+        projects,
+        documents,
+        open_tickets,
+        works,
+        files,
+        file_bytes,
+        files_in_progress,
+        files_failed,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,6 +239,73 @@ mod tests {
             .unwrap()
             .user
             .id
+    }
+
+    #[tokio::test]
+    async fn the_overview_counts_the_organization_only() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let organization = links::create_organization(&database.pool, "Field Press")
+            .await
+            .unwrap()
+            .id;
+        let other = links::create_organization(&database.pool, "Other Press")
+            .await
+            .unwrap()
+            .id;
+        let ann = join(
+            &database.pool,
+            organization,
+            "ann@example.com",
+            "Ann",
+            Role::Administrator,
+        )
+        .await;
+        join(
+            &database.pool,
+            organization,
+            "bob@example.com",
+            "Bob",
+            Role::Member,
+        )
+        .await;
+        join(
+            &database.pool,
+            other,
+            "cy@example.com",
+            "Cy",
+            Role::Administrator,
+        )
+        .await;
+        links::invite(
+            &database.pool,
+            organization,
+            "dee@example.com",
+            Role::Member,
+        )
+        .await
+        .unwrap();
+        let project = crate::work::create_project(&database.pool, organization, "Atlas")
+            .await
+            .unwrap();
+        crate::documents::create_document(&database.pool, project.id, ann, "main.typ")
+            .await
+            .unwrap();
+
+        let found = overview(&database.pool, organization).await.unwrap();
+
+        assert_eq!(
+            found,
+            OrganizationOverview {
+                members: 2,
+                administrators: 1,
+                invites: 1,
+                projects: 1,
+                documents: 1,
+                ..OrganizationOverview::default()
+            }
+        );
     }
 
     #[tokio::test]

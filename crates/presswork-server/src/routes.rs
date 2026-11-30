@@ -17,8 +17,8 @@ use presswork_api::{
 };
 use presswork_api::{
     AuditAction, AuditEvent, Backlink, Channel, Member, NewChannel, NewDirectChannel, Notification,
-    NotificationKind, OrganizationMember, PendingInvite, ReadNotifications, Reference,
-    ReferenceTarget, RoleChange,
+    NotificationKind, OrganizationMember, OrganizationOverview, PendingInvite, ReadNotifications,
+    Reference, ReferenceTarget, RoleChange,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -67,6 +67,7 @@ const MAX_READ: usize = 200;
         change_membership,
         remove_membership,
         list_audit,
+        organization_overview,
         list_organizations,
         list_projects,
         create_project,
@@ -122,6 +123,7 @@ const MAX_READ: usize = 200;
         RoleChange,
         AuditEvent,
         AuditAction,
+        OrganizationOverview,
         Membership,
         Project,
         NewProject,
@@ -244,6 +246,10 @@ pub fn router(state: AppState) -> Router {
             get(list_memberships),
         )
         .route("/api/v1/organizations/{id}/audit", get(list_audit))
+        .route(
+            "/api/v1/organizations/{id}/overview",
+            get(organization_overview),
+        )
         .route(
             "/api/v1/organizations/{id}/memberships/{user}",
             patch(change_membership).delete(remove_membership),
@@ -1509,8 +1515,27 @@ async fn remove_membership(
 
 #[utoipa::path(
     get,
-    path = "/api/v1/organizations/{id}/audit",
+    path = "/api/v1/organizations/{id}/overview",
     tag = "administration",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the organization.")),
+    responses(
+        (status = 200, description = "The counts of the members, the invites, the projects, the documents, the open tickets, and the library of the organization.", body = OrganizationOverview),
+        (status = 403, description = "Only administrators see the overview.", body = ApiError)
+    )
+)]
+async fn organization_overview(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<OrganizationOverview>, HttpError> {
+    authorize(&state, id, signed.user_id, Action::ManageMembers).await?;
+    Ok(Json(admin::overview(&state.database, id).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{id}/audit",    tag = "administration",
     security(("bearer" = [])),
     params(("id" = Uuid, Path, description = "The ID of the organization.")),
     responses(
@@ -2337,6 +2362,7 @@ mod tests {
             ("/api/v1/organizations/{id}/memberships/{user}", "patch"),
             ("/api/v1/organizations/{id}/memberships/{user}", "delete"),
             ("/api/v1/organizations/{id}/audit", "get"),
+            ("/api/v1/organizations/{id}/overview", "get"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{path} {method}");
         }
@@ -2447,6 +2473,33 @@ mod tests {
 
         assert_eq!(status, StatusCode::CONFLICT);
         assert!(body["message"].as_str().unwrap().contains("administrator"));
+    }
+
+    #[tokio::test]
+    async fn administrators_see_the_overview_and_members_cannot() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let team = team(&database.pool).await;
+        project(&database.pool, &team).await;
+        let path = format!("/api/v1/organizations/{}/overview", team.organization);
+
+        let (status, overview) = send(
+            app(&database.pool),
+            "GET",
+            &path,
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        let (refused, _) = send(app(&database.pool), "GET", &path, Some(&team.member), None).await;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(overview["members"], 2);
+        assert_eq!(overview["administrators"], 1);
+        assert_eq!(overview["projects"], 1);
+        assert_eq!(overview["file_bytes"], 0);
+        assert_eq!(refused, StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]
