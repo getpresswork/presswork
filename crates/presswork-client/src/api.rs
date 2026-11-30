@@ -11,6 +11,10 @@ use presswork_api::{
     OrganizationMember, OrganizationOverview, PendingInvite, ReadNotifications, Reference, Role,
     RoleChange,
 };
+use presswork_api::{
+    CreatedOrganization, FailedJob, Me, NewOrganization, ResetLink, ServerOrganization,
+    ServerOverview, ServerRoleChange, ServerUser,
+};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
 use serde::de::DeserializeOwned;
@@ -85,6 +89,88 @@ impl Api {
         };
         let path = format!("/api/v1/password-resets/{token}");
         nothing(self.http.post(self.url(&path)).json(&request)).await
+    }
+
+    pub async fn me(&self, token: &str) -> Result<Me, ClientError> {
+        answer(self.http.get(self.url("/api/v1/me")).bearer_auth(token)).await
+    }
+
+    pub async fn server_overview(&self, token: &str) -> Result<ServerOverview, ClientError> {
+        answer(
+            self.http
+                .get(self.url("/api/v1/server/overview"))
+                .bearer_auth(token),
+        )
+        .await
+    }
+
+    pub async fn server_organizations(
+        &self,
+        token: &str,
+    ) -> Result<Vec<ServerOrganization>, ClientError> {
+        answer(
+            self.http
+                .get(self.url("/api/v1/server/organizations"))
+                .bearer_auth(token),
+        )
+        .await
+    }
+
+    pub async fn create_organization(
+        &self,
+        token: &str,
+        request: &NewOrganization,
+    ) -> Result<CreatedOrganization, ClientError> {
+        answer(
+            self.http
+                .post(self.url("/api/v1/server/organizations"))
+                .bearer_auth(token)
+                .json(request),
+        )
+        .await
+    }
+
+    pub async fn server_users(&self, token: &str) -> Result<Vec<ServerUser>, ClientError> {
+        answer(
+            self.http
+                .get(self.url("/api/v1/server/users"))
+                .bearer_auth(token),
+        )
+        .await
+    }
+
+    pub async fn change_server_role(
+        &self,
+        token: &str,
+        user: Uuid,
+        server_admin: bool,
+    ) -> Result<ServerUser, ClientError> {
+        let path = format!("/api/v1/server/users/{user}");
+        answer(
+            self.http
+                .patch(self.url(&path))
+                .bearer_auth(token)
+                .json(&ServerRoleChange { server_admin }),
+        )
+        .await
+    }
+
+    pub async fn create_reset_link(
+        &self,
+        token: &str,
+        user: Uuid,
+    ) -> Result<ResetLink, ClientError> {
+        let path = format!("/api/v1/server/users/{user}/password-reset");
+        answer(self.http.post(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn failed_jobs(&self, token: &str) -> Result<Vec<FailedJob>, ClientError> {
+        answer(
+            self.http
+                .get(self.url("/api/v1/server/jobs"))
+                .bearer_auth(token),
+        )
+        .await
     }
 
     pub async fn organizations(&self, token: &str) -> Result<Vec<Membership>, ClientError> {
@@ -685,6 +771,181 @@ mod tests {
             api.reset_password("pwi_good", "a brand new password").await,
             Err(ClientError::Token)
         ));
+    }
+
+    fn server_press() -> Router {
+        Router::new()
+            .route(
+                "/api/v1/me",
+                get(|headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(Me {
+                        id: Uuid::from_u128(1),
+                        name: "Ann".to_owned(),
+                        email: "ann@example.com".to_owned(),
+                        server_admin: true,
+                    }))
+                }),
+            )
+            .route(
+                "/api/v1/server/overview",
+                get(|headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(ServerOverview {
+                        version: "0.3.0".to_owned(),
+                        database_version: 21,
+                        started_at: Timestamp::UNIX_EPOCH,
+                        organizations: 2,
+                        users: 3,
+                        server_admins: 1,
+                        active_sessions: 3,
+                        library_files: 0,
+                        library_bytes: 0,
+                        jobs: presswork_api::JobCounts::default(),
+                        backups: None,
+                    }))
+                }),
+            )
+            .route(
+                "/api/v1/server/organizations",
+                get(|headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(Vec::<ServerOrganization>::new()))
+                })
+                .post(
+                    |headers: HeaderMap, Json(request): Json<NewOrganization>| async move {
+                        if !signed_in(&headers) {
+                            return Err(refused());
+                        }
+                        Ok((
+                            StatusCode::CREATED,
+                            Json(CreatedOrganization {
+                                id: PRESS,
+                                name: request.name,
+                                invite: CreatedInvite {
+                                    token: "pwi_first".to_owned(),
+                                    email: request.administrator,
+                                    role: Role::Administrator,
+                                    expires_at: Timestamp::UNIX_EPOCH,
+                                },
+                            }),
+                        ))
+                    },
+                ),
+            )
+            .merge(server_people_press())
+    }
+
+    fn server_user() -> ServerUser {
+        ServerUser {
+            id: Uuid::from_u128(2),
+            name: "Bob".to_owned(),
+            email: "bob@example.com".to_owned(),
+            created_at: Timestamp::UNIX_EPOCH,
+            organizations: 1,
+            server_admin: false,
+            last_seen: None,
+        }
+    }
+
+    fn server_people_press() -> Router {
+        let user = server_user;
+        Router::new()
+            .route(
+                "/api/v1/server/users",
+                get(move |headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![user()]))
+                }),
+            )
+            .route(
+                "/api/v1/server/users/{id}",
+                axum::routing::patch(
+                    move |headers: HeaderMap, Json(change): Json<ServerRoleChange>| async move {
+                        if !signed_in(&headers) {
+                            return Err(refused());
+                        }
+                        Ok(Json(ServerUser {
+                            server_admin: change.server_admin,
+                            ..user()
+                        }))
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/server/users/{id}/password-reset",
+                post(|headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok((
+                        StatusCode::CREATED,
+                        Json(ResetLink {
+                            token: "pwr_new".to_owned(),
+                            email: "bob@example.com".to_owned(),
+                            expires_at: Timestamp::UNIX_EPOCH,
+                        }),
+                    ))
+                }),
+            )
+            .route(
+                "/api/v1/server/jobs",
+                get(|headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(Vec::<FailedJob>::new()))
+                }),
+            )
+    }
+
+    #[tokio::test]
+    async fn server_administrators_read_and_change_the_server() {
+        let api = Api::new(&serve(server_press()).await).unwrap();
+        let bob = Uuid::from_u128(2);
+
+        assert!(api.me("pws_ann").await.unwrap().server_admin);
+        assert_eq!(api.server_overview("pws_ann").await.unwrap().users, 3);
+        assert_eq!(
+            api.server_organizations("pws_ann").await.unwrap(),
+            Vec::<ServerOrganization>::new()
+        );
+        let created = api
+            .create_organization(
+                "pws_ann",
+                &NewOrganization {
+                    name: "Second Press".to_owned(),
+                    administrator: "dee@example.com".to_owned(),
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(created.invite.token, "pwi_first");
+        assert_eq!(api.server_users("pws_ann").await.unwrap()[0].name, "Bob");
+        assert!(
+            api.change_server_role("pws_ann", bob, true)
+                .await
+                .unwrap()
+                .server_admin
+        );
+        assert_eq!(
+            api.create_reset_link("pws_ann", bob).await.unwrap().token,
+            "pwr_new"
+        );
+        assert_eq!(
+            api.failed_jobs("pws_ann").await.unwrap(),
+            Vec::<FailedJob>::new()
+        );
+        assert!(api.me("pws_bob").await.is_err());
+        assert!(api.server_overview("pws_bob").await.is_err());
     }
 
     fn main_document() -> Document {
