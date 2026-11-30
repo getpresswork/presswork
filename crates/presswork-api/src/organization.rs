@@ -141,6 +141,21 @@ pub struct PendingInvite {
     pub expires_at: Timestamp,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+pub struct OrganizationOverview {
+    pub members: i64,
+    pub administrators: i64,
+    pub invites: i64,
+    pub projects: i64,
+    pub documents: i64,
+    pub open_tickets: i64,
+    pub works: i64,
+    pub files: i64,
+    pub file_bytes: i64,
+    pub files_in_progress: i64,
+    pub files_failed: i64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

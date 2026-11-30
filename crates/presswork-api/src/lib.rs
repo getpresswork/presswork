@@ -24,8 +24,8 @@ pub use library::{
 };
 pub use notification::{Notification, NotificationKind, ReadNotifications};
 pub use organization::{
-    AcceptInvite, CreatedInvite, Joined, NewInvite, NewPassword, OrganizationMember, PendingInvite,
-    Role, RoleChange,
+    AcceptInvite, CreatedInvite, Joined, NewInvite, NewPassword, OrganizationMember,
+    OrganizationOverview, PendingInvite, Role, RoleChange,
 };
 pub use reference::{Backlink, Reference, ReferenceTarget, numbers_in};
 pub use revision::{EditStep, EditText, NewRevision, Revision, RevisionText};
