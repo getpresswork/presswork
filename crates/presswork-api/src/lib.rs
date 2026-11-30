@@ -9,6 +9,7 @@ mod notification;
 mod organization;
 mod reference;
 mod revision;
+mod server;
 mod session;
 mod ticket;
 mod work;
@@ -29,6 +30,10 @@ pub use organization::{
 };
 pub use reference::{Backlink, Reference, ReferenceTarget, numbers_in};
 pub use revision::{EditStep, EditText, NewRevision, Revision, RevisionText};
+pub use server::{
+    BackupFile, BackupState, CreatedOrganization, FailedJob, JobCounts, Me, NewOrganization,
+    ResetLink, ServerOrganization, ServerOverview, ServerRoleChange, ServerUser,
+};
 pub use session::{AccessToken, CreatedAccessToken, NewAccessToken, Session, SignIn, SignedIn};
 pub use ticket::{
     Anchor, Member, NewComment, NewTicket, Ticket, TicketChange, TicketComment, TicketState,
