@@ -59,6 +59,8 @@ pub struct Joined {
     pub role: Role,
     pub token: String,
     pub session: Session,
+    #[serde(default)]
+    pub user_name: String,
 }
 
 impl fmt::Debug for Joined {
@@ -69,6 +71,7 @@ impl fmt::Debug for Joined {
             .field("role", &self.role)
             .field("token", &REMOVED)
             .field("session", &self.session)
+            .field("user_name", &self.user_name)
             .finish()
     }
 }

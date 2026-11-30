@@ -1,3 +1,4 @@
+mod audit;
 mod chat;
 mod document;
 mod error;
@@ -12,6 +13,7 @@ mod session;
 mod ticket;
 mod work;
 
+pub use audit::{AuditAction, AuditEvent};
 pub use chat::{Channel, NewChannel, NewDirectChannel};
 pub use document::{Document, NewDocument};
 pub use error::ApiError;
