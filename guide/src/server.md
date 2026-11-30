@@ -104,6 +104,16 @@ The server does not send email. The administrator gives each invite and each res
 
 With Docker Compose, put `docker compose exec server` before each command. An invite is valid for 7 days and for one use. Refer to [Connect to a server](connect.md#get-an-account) for the next step.
 
+### Server administrators
+
+A server administrator sees the whole server in the desktop application: its state, all organizations, and all users. Give the role to your own account after you accepted the first invite:
+
+```sh
+presswork-server server-admin --email ann@example.com
+```
+
+To remove the role, add `--remove`. Sign in again in the desktop application to see the change.
+
 After the first administrator has an account, the administrators can manage the members in the desktop application. Refer to [Administration](connect.md#administration).
 
 ## Settings

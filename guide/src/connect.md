@@ -48,7 +48,7 @@ If you open a local project, it takes the place of the server document. The conn
 
 ## Administration
 
-If you are an administrator of an organization, select **Administration…** in the Presswork menu. The item shows when a server document is open. The panel takes the place of the workspace. Select **Close** or a workspace to go back.
+If you are an administrator of an organization or of the server, select **Administration…** in the Presswork menu. The item shows when a server document is open. The panel takes the place of the workspace. Select **Close** or a workspace to go back.
 
 - **Overview** shows the numbers of members, administrators, waiting invites, projects, documents, open tickets, and library works and files, and the storage of the library files. It also tells if library files wait for OCR or failed.
 - **Members** lists the members with their email addresses. Select a role in the list of a member to change it. **Remove** asks again, then removes the person from the organization. The live connections of that person close. An organization keeps one administrator or more, so the server refuses to remove the last administrator or to change the role.
@@ -56,6 +56,13 @@ If you are an administrator of an organization, select **Administration…** in 
 - **Activity** lists the last 200 changes: invites, revokes, accepted invites, role changes, and removals, with the person and the time.
 
 If you administer more organizations, select the organization in the list at the top of the panel.
+
+If you are a server administrator, the panel also has the group **Server**:
+
+- **Server** shows the version, the start time, the numbers of organizations, users, sessions, and library files, the library storage, the jobs, and the backups. If the backups are off, it tells how to turn them on.
+- **Organizations** lists all organizations. To make one, type its name and the email address of its first administrator, and select **Make organization**. Give the invite token to that person.
+- **Users** lists all users. **Make server administrator** and **Remove server role** change the role. The server keeps one server administrator or more. **Reset token** makes a password reset token for the user.
+- **Jobs** lists the jobs that failed, for example OCR, with their errors.
 ## Work offline
 
 Your text changes stay in the document while you are offline, and go to the server when the connection is live again.

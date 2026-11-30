@@ -13,7 +13,7 @@ The admin console is a part of the web portal for administrators. It shows:
 - The health of the server: the database, the blob store, the search index, and the workers.
 - The AI policy and the AI cost reports.
 
-In milestone 3, the desktop application has **Administration…** for administrators (D239): an overview with the counts and the library storage of the organization, the members and their roles, the invites (D234), and the audit log of these changes (D237). Server-wide pages, the job queues, and the health of the server come later.
+In milestone 3, the desktop application has **Administration…** for administrators (D239): an overview with the counts and the library storage of the organization, the members and their roles, the invites (D234), and the audit log of these changes (D237). Server administrators (D240) also see the group **Server**: the version, the counts, the jobs, and the backups of the server, all organizations (and a new one), all users (the server role and reset tokens), and the failed jobs. Teams, quotas, and the AI pages come later.
 
 ## Backups and restore
 

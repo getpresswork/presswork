@@ -43,6 +43,7 @@ These commands make links. They print the link and write nothing else to the sta
 | `presswork-server create-organization --name "Field Press" --administrator ann@example.com` | A new organization, and an invite link for its first administrator. |
 | `presswork-server invite --organization <ID> --email bob@example.com --role member` | An invite link. The default role is `member`. |
 | `presswork-server reset-password --email ann@example.com` | A password reset link. |
+| `presswork-server server-admin --email ann@example.com` | Give the user the server administrator role (D240). With `--remove`, remove it. |
 
 The API has these operations for accounts:
 
@@ -62,6 +63,14 @@ The API has these operations for accounts:
 | `GET /api/v1/organizations/{id}/memberships` | List the members with their email addresses, roles, and join times. | Administrator |
 | `PATCH /api/v1/organizations/{id}/memberships/{user}` | Change the role of a member. | Administrator |
 | `DELETE /api/v1/organizations/{id}/memberships/{user}` | Remove a member, and close the live connections of that person. | Administrator |
+| `GET /api/v1/me` | The ID, the name, the email address, and the server role of the user. | Session or access token |
+| `GET /api/v1/server/overview` | The version, the start time, the counts, the jobs, and the backup state of the server. | Server administrator |
+| `GET /api/v1/server/organizations` | All organizations with their counts. | Server administrator |
+| `POST /api/v1/server/organizations` | Make an organization and an invite for its first administrator. | Server administrator |
+| `GET /api/v1/server/users` | The users, 1000 or fewer, with their organization count, server role, and last use. | Server administrator |
+| `PATCH /api/v1/server/users/{id}` | Give or remove the server administrator role. The server keeps one or more. | Server administrator |
+| `POST /api/v1/server/users/{id}/password-reset` | Make a password reset token for the user. | Server administrator |
+| `GET /api/v1/server/jobs` | The last 200 failed jobs with their errors. | Server administrator |
 | `GET /api/v1/organizations/{id}/overview` | The counts of the members, the administrators, the waiting invites, the projects, the documents, the open tickets, the library works and files, the library storage in bytes, and the files in OCR or failed. | Administrator |
 | `GET /api/v1/organizations/{id}/audit` | List the last 200 administration events, newest first (D237). | Administrator |
 

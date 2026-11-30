@@ -2023,3 +2023,16 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Server-wide pages (all organizations, all users, the server health, the job queues, and the backups) need a server administrator role, which does not exist yet. They come later.
 - **Reason:** Administrators need one place for the state and the people of an organization. A small dialog did not have space for more sections.
 - **Other options:** A ninth workspace tab, which is not a stage of a publication. A web page of the server, which needs the web portal. Separate dialogs for each part.
+
+## D240. Server administrators
+
+- **Status:** Accepted, 2026-11-30. **Origin:** Requested by the user ("Server-wide admin").
+- **Decision:**
+  - The column `users.server_admin` marks server administrators. The command `presswork-server server-admin --email <address>` gives the role, and `--remove` removes it. The command can remove the last server administrator, because the operator can give the role again. In the API, a change that removes the last server administrator gets `409 Conflict`.
+  - `GET /api/v1/me` gives the ID, the name, the email address, and the server role of the user of the session. The desktop reads it after the sign-in. An older server without the route gives no server role.
+  - Routes for server administrators only: `GET /server/overview` (the version, the database version, the start time, the counts of organizations, users, server administrators, sessions used in 30 days, and library files, the library storage, the jobs that wait, run, or failed, and the state of the backup folder), `GET` and `POST /server/organizations` (all organizations with their counts, and a new organization with an invite for its first administrator, which the audit log of the new organization records), `GET /server/users` (1000 or fewer, with the organization count, the server role, and the last use of a session), `PATCH /server/users/{id}` (the server role), `POST /server/users/{id}/password-reset` (a reset token, as the `reset-password` command), and `GET /server/jobs` (the last 200 failed jobs with their errors). Other users get `403`.
+  - The server reads the backup state from the backup folder at each request: the number of backup files and the name, the size, and the time of the newest one.
+  - In the desktop, the Administration panel (D239) shows the group **Server** with **Server**, **Organizations**, **Users**, and **Jobs** for server administrators. **Administration…** shows also for a server administrator who administers no organization. The pages show the new invite token and the new reset token with **Copy**.
+  - The panel does not start a failed job again, because the job must also reset the state of its library file. A member uploads the file again in Research. Server actions do not go to an audit log of the server yet.
+- **Reason:** The operator of a server must see its state and manage organizations and users without a terminal.
+- **Other options:** An administrator role in each organization only, which cannot make organizations. A first user that is a server administrator automatically, which a person who connects first could take. Server-rendered pages, which need the web portal.
