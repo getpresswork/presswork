@@ -16,8 +16,9 @@ use presswork_api::{
     Ticket, TicketChange, TicketComment, TicketState, Work,
 };
 use presswork_api::{
-    Backlink, Channel, Member, NewChannel, NewDirectChannel, Notification, NotificationKind,
-    OrganizationMember, PendingInvite, ReadNotifications, Reference, ReferenceTarget, RoleChange,
+    AuditAction, AuditEvent, Backlink, Channel, Member, NewChannel, NewDirectChannel, Notification,
+    NotificationKind, OrganizationMember, PendingInvite, ReadNotifications, Reference,
+    ReferenceTarget, RoleChange,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -35,8 +36,8 @@ use crate::library::{self, Library};
 use crate::limits::SignInLimits;
 use crate::tickets::TicketError;
 use crate::{
-    access_tokens, accounts, admin, chat, database, documents, links, notifications, references,
-    revisions, sessions, tickets, work,
+    access_tokens, accounts, admin, audit, chat, database, documents, links, notifications,
+    references, revisions, sessions, tickets, work,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -65,6 +66,7 @@ const MAX_READ: usize = 200;
         list_memberships,
         change_membership,
         remove_membership,
+        list_audit,
         list_organizations,
         list_projects,
         create_project,
@@ -118,6 +120,8 @@ const MAX_READ: usize = 200;
         PendingInvite,
         OrganizationMember,
         RoleChange,
+        AuditEvent,
+        AuditAction,
         Membership,
         Project,
         NewProject,
@@ -239,6 +243,7 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/organizations/{id}/memberships",
             get(list_memberships),
         )
+        .route("/api/v1/organizations/{id}/audit", get(list_audit))
         .route(
             "/api/v1/organizations/{id}/memberships/{user}",
             patch(change_membership).delete(remove_membership),
@@ -1267,11 +1272,21 @@ async fn accept_invite(
         organization = %accepted.organization_id,
         "Invite accepted"
     );
+    note(
+        &state,
+        accepted.organization_id,
+        Some(accepted.user.id),
+        AuditAction::InviteAccepted,
+        &accepted.user.name,
+        accepted.role.as_str(),
+    )
+    .await;
     let joined = Joined {
         organization_id: accepted.organization_id,
         role: accepted.role,
         token: accepted.session_token,
         session: accepted.session,
+        user_name: accepted.user.name,
     };
     Ok((StatusCode::CREATED, Json(joined)))
 }
@@ -1319,6 +1334,16 @@ async fn create_invite(
     authorize(&state, id, signed.user_id, Action::InvitePeople).await?;
     let (token, invite) = links::invite(&state.database, id, &request.email, request.role).await?;
     tracing::info!(organization = %id, invite = %invite.id, "Invite made");
+    let role = invite.role.as_str();
+    note(
+        &state,
+        id,
+        Some(signed.user_id),
+        AuditAction::InviteMade,
+        &invite.email,
+        role,
+    )
+    .await;
     let created = CreatedInvite {
         token,
         email: invite.email,
@@ -1369,10 +1394,20 @@ async fn revoke_invite(
     Path((id, invite)): Path<(Uuid, Uuid)>,
 ) -> Result<StatusCode, HttpError> {
     authorize(&state, id, signed.user_id, Action::ManageMembers).await?;
-    if !admin::revoke_invite(&state.database, id, invite).await? {
+    let Some(revoked) = admin::revoke_invite(&state.database, id, invite).await? else {
         return Err(HttpError::NotFound);
-    }
+    };
     tracing::info!(organization = %id, invite = %invite, "Invite revoked");
+    let role = revoked.role.as_str();
+    note(
+        &state,
+        id,
+        Some(signed.user_id),
+        AuditAction::InviteRevoked,
+        &revoked.email,
+        role,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1422,6 +1457,16 @@ async fn change_membership(
     authorize(&state, id, signed.user_id, Action::ManageMembers).await?;
     let member = admin::change_role(&state.database, id, user, change.role).await?;
     tracing::info!(organization = %id, user = %user, role = change.role.as_str(), "Role changed");
+    let role = change.role.as_str();
+    note(
+        &state,
+        id,
+        Some(signed.user_id),
+        AuditAction::RoleChanged,
+        &member.name,
+        role,
+    )
+    .await;
     Ok(Json(member))
 }
 
@@ -1447,10 +1492,64 @@ async fn remove_membership(
     Path((id, user)): Path<(Uuid, Uuid)>,
 ) -> Result<StatusCode, HttpError> {
     authorize(&state, id, signed.user_id, Action::ManageMembers).await?;
-    admin::remove_member(&state.database, id, user).await?;
+    let removed = admin::remove_member(&state.database, id, user).await?;
     state.hub.close_user(user).await;
     tracing::info!(organization = %id, user = %user, "Member removed");
+    note(
+        &state,
+        id,
+        Some(signed.user_id),
+        AuditAction::MemberRemoved,
+        &removed.name,
+        &removed.email,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{id}/audit",
+    tag = "administration",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the organization.")),
+    responses(
+        (status = 200, description = "The last 200 administration events of the organization, newest first.", body = [AuditEvent]),
+        (status = 403, description = "Only administrators see the audit log.", body = ApiError)
+    )
+)]
+async fn list_audit(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<AuditEvent>>, HttpError> {
+    authorize(&state, id, signed.user_id, Action::ManageMembers).await?;
+    let events = audit::events(&state.database, id)
+        .await
+        .map_err(|error| HttpError::Internal(error.to_string()))?;
+    Ok(Json(events))
+}
+
+async fn note(
+    state: &AppState,
+    organization: Uuid,
+    actor: Option<Uuid>,
+    action: AuditAction,
+    subject: &str,
+    detail: &str,
+) {
+    if let Err(error) = audit::record(
+        &state.database,
+        organization,
+        actor,
+        action,
+        subject,
+        detail,
+    )
+    .await
+    {
+        tracing::error!(%error, action = action.as_str(), "The server cannot store an audit event");
+    }
 }
 
 #[utoipa::path(
@@ -2116,6 +2215,7 @@ mod tests {
         assert_eq!(status, StatusCode::CREATED);
         assert_eq!(body["organization_id"], organization.to_string());
         assert_eq!(body["role"], "member");
+        assert_eq!(body["user_name"], "Bob");
         assert!(body["token"].as_str().unwrap().starts_with("pws_"));
     }
 
@@ -2236,6 +2336,7 @@ mod tests {
             ("/api/v1/organizations/{id}/memberships", "get"),
             ("/api/v1/organizations/{id}/memberships/{user}", "patch"),
             ("/api/v1/organizations/{id}/memberships/{user}", "delete"),
+            ("/api/v1/organizations/{id}/audit", "get"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{path} {method}");
         }
@@ -2346,6 +2447,59 @@ mod tests {
 
         assert_eq!(status, StatusCode::CONFLICT);
         assert!(body["message"].as_str().unwrap().contains("administrator"));
+    }
+
+    #[tokio::test]
+    async fn the_audit_log_lists_the_admin_actions_for_administrators_only() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let team = team(&database.pool).await;
+        let invites = format!("/api/v1/organizations/{}/invites", team.organization);
+        let audit = format!("/api/v1/organizations/{}/audit", team.organization);
+        send(
+            app(&database.pool),
+            "POST",
+            &invites,
+            Some(&team.administrator),
+            Some(json!({ "email": "dee@example.com", "role": "member" })),
+        )
+        .await;
+        let (_, pending) = send(
+            app(&database.pool),
+            "GET",
+            &invites,
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        let invite = pending[0]["id"].as_str().unwrap().to_owned();
+        send(
+            app(&database.pool),
+            "DELETE",
+            &format!("{invites}/{invite}"),
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+
+        let (status, events) = send(
+            app(&database.pool),
+            "GET",
+            &audit,
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(events[0]["action"], "invite_revoked");
+        assert_eq!(events[1]["action"], "invite_made");
+        assert_eq!(events[1]["subject"], "dee@example.com");
+        assert_eq!(events[1]["detail"], "member");
+        assert_eq!(events[1]["actor_name"], "Someone");
+        let (status, _) = send(app(&database.pool), "GET", &audit, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]

@@ -1,10 +1,11 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand};
-use presswork_api::Role;
+use presswork_api::{AuditAction, Role};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::audit;
 use crate::backup::{self, BackupError, Summary};
 use crate::links::{self, LinkError};
 
@@ -14,6 +15,8 @@ pub enum CommandError {
     Link(#[from] LinkError),
     #[error(transparent)]
     Backup(#[from] BackupError),
+    #[error("the database failed: {0}")]
+    Database(#[from] sqlx::Error),
 }
 
 #[derive(Debug, Parser)]
@@ -83,6 +86,18 @@ fn describe(summary: &Summary) -> String {
     )
 }
 
+async fn invited(pool: &PgPool, invite: &links::Invite) -> Result<(), sqlx::Error> {
+    audit::record(
+        pool,
+        invite.organization_id,
+        None,
+        AuditAction::InviteMade,
+        &invite.email,
+        invite.role.as_str(),
+    )
+    .await
+}
+
 fn parse_role(text: &str) -> Result<Role, String> {
     Role::parse(text).ok_or_else(|| format!("{text} is not a role. Use administrator or member."))
 }
@@ -97,6 +112,7 @@ pub async fn execute(pool: &PgPool, data: &Path, command: Command) -> Result<Str
             let organization = links::create_organization(pool, &name).await?;
             let (token, invite) =
                 links::invite(pool, organization.id, &administrator, Role::Administrator).await?;
+            invited(pool, &invite).await?;
             Ok(format!(
                 "Organization: {} ({})\nInvite link for {} (administrator), valid until {}:\n{token}\n",
                 organization.name, organization.id, invite.email, invite.expires_at
@@ -108,6 +124,7 @@ pub async fn execute(pool: &PgPool, data: &Path, command: Command) -> Result<Str
             role,
         } => {
             let (token, invite) = links::invite(pool, organization, &email, role).await?;
+            invited(pool, &invite).await?;
             Ok(format!(
                 "Invite link for {} ({}), valid until {}:\n{token}\n",
                 invite.email,
@@ -284,6 +301,11 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(accepted.role, Role::Administrator);
+        let events = audit::events(&database.pool, accepted.organization_id)
+            .await
+            .unwrap();
+        assert_eq!(events.last().unwrap().action, AuditAction::InviteMade);
+        assert_eq!(events.last().unwrap().actor_name, None);
     }
 
     #[tokio::test]

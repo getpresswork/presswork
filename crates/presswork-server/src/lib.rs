@@ -1,6 +1,7 @@
 pub mod access_tokens;
 pub mod accounts;
 pub mod admin;
+pub mod audit;
 pub mod backup;
 pub mod chat;
 pub mod cli;

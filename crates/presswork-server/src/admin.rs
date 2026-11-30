@@ -105,16 +105,23 @@ pub async fn remove_member(
     pool: &PgPool,
     organization_id: Uuid,
     user_id: Uuid,
-) -> Result<(), AdminError> {
+) -> Result<OrganizationMember, AdminError> {
     let mut transaction = pool.begin().await?;
     keep_an_administrator(&mut transaction, organization_id, user_id).await?;
+    let row: MemberRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{MEMBER_SELECT} AND memberships.user_id = $2"
+    )))
+    .bind(organization_id)
+    .bind(user_id)
+    .fetch_one(&mut *transaction)
+    .await?;
     sqlx::query("DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2")
         .bind(organization_id)
         .bind(user_id)
         .execute(&mut *transaction)
         .await?;
     transaction.commit().await?;
-    Ok(())
+    Ok(member(row))
 }
 
 pub async fn invites(
@@ -144,15 +151,21 @@ pub async fn revoke_invite(
     pool: &PgPool,
     organization_id: Uuid,
     invite_id: Uuid,
-) -> Result<bool, AdminError> {
-    let result = sqlx::query(
-        "DELETE FROM invites WHERE id = $1 AND organization_id = $2 AND used_at IS NULL",
+) -> Result<Option<PendingInvite>, AdminError> {
+    let row: Option<(Uuid, String, String, SqlTimestamp)> = sqlx::query_as(
+        "DELETE FROM invites WHERE id = $1 AND organization_id = $2 AND used_at IS NULL \
+         RETURNING id, email, role, expires_at",
     )
     .bind(invite_id)
     .bind(organization_id)
-    .execute(pool)
+    .fetch_optional(pool)
     .await?;
-    Ok(result.rows_affected() == 1)
+    Ok(row.map(|(id, email, role, expires_at)| PendingInvite {
+        id,
+        email,
+        role: Role::parse(&role).unwrap_or(Role::Member),
+        expires_at: expires_at.to_jiff(),
+    }))
 }
 
 #[cfg(test)]
@@ -253,9 +266,10 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(promoted.role, Role::Administrator);
-        remove_member(&database.pool, organization, ann)
+        let removed = remove_member(&database.pool, organization, ann)
             .await
             .unwrap();
+        assert_eq!(removed.name, "Ann");
         let left: Vec<Uuid> = members(&database.pool, organization)
             .await
             .unwrap()
@@ -307,12 +321,15 @@ mod tests {
         .await
         .unwrap();
 
-        assert!(!revoke_invite(&database.pool, other, bob.id).await.unwrap());
-        assert!(
-            revoke_invite(&database.pool, organization, bob.id)
-                .await
-                .unwrap()
+        assert_eq!(
+            revoke_invite(&database.pool, other, bob.id).await.unwrap(),
+            None
         );
+        let revoked = revoke_invite(&database.pool, organization, bob.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(revoked.email, "bob@example.com");
 
         let pending = invites(&database.pool, organization).await.unwrap();
         assert_eq!(pending.len(), 1);
