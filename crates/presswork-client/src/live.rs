@@ -22,6 +22,8 @@ const WELCOME_TIME: Duration = Duration::from_secs(15);
 pub enum ClientError {
     #[error("the server address must start with http:// or https://")]
     Address,
+    #[error("the token is not valid")]
+    Token,
     #[error("the connection to the server failed")]
     Connection(#[from] tungstenite::Error),
     #[error("TLS cannot start")]

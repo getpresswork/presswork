@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use presswork_api::{AcceptInvite, AuditEvent, Joined, NewPassword};
 use presswork_api::{
     ApiError, Document, EditStep, EditText, Edition, Membership, NewComment, NewDocument,
     NewEdition, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project, Revision,
@@ -16,6 +17,8 @@ use uuid::Uuid;
 
 use crate::live::{ClientError, server_base};
 
+const INVITE_PREFIX: &str = "pwi_";
+const RESET_PREFIX: &str = "pwr_";
 const USER_AGENT: &str = concat!("Presswork/", env!("CARGO_PKG_VERSION"));
 const PDF: &str = "application/pdf";
 const CONNECT_TIME: Duration = Duration::from_secs(15);
@@ -55,6 +58,32 @@ impl Api {
             device: device.to_owned(),
         };
         answer(self.http.post(self.url("/api/v1/sessions")).json(&request)).await
+    }
+
+    pub async fn accept_invite(
+        &self,
+        token: &str,
+        name: &str,
+        password: &str,
+        device: &str,
+    ) -> Result<Joined, ClientError> {
+        let token = link_token(token, INVITE_PREFIX)?;
+        let request = AcceptInvite {
+            name: name.to_owned(),
+            password: password.to_owned(),
+            device: device.to_owned(),
+        };
+        let path = format!("/api/v1/invites/{token}/accept");
+        answer(self.http.post(self.url(&path)).json(&request)).await
+    }
+
+    pub async fn reset_password(&self, token: &str, password: &str) -> Result<(), ClientError> {
+        let token = link_token(token, RESET_PREFIX)?;
+        let request = NewPassword {
+            password: password.to_owned(),
+        };
+        let path = format!("/api/v1/password-resets/{token}");
+        nothing(self.http.post(self.url(&path)).json(&request)).await
     }
 
     pub async fn organizations(&self, token: &str) -> Result<Vec<Membership>, ClientError> {
@@ -246,6 +275,15 @@ impl Api {
         organization: Uuid,
     ) -> Result<Vec<OrganizationMember>, ClientError> {
         let path = format!("/api/v1/organizations/{organization}/memberships");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn audit(
+        &self,
+        token: &str,
+        organization: Uuid,
+    ) -> Result<Vec<AuditEvent>, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/audit");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
 
@@ -469,6 +507,20 @@ impl Api {
     }
 }
 
+fn link_token<'a>(token: &'a str, prefix: &str) -> Result<&'a str, ClientError> {
+    let token = token.trim();
+    let valid = token.len() > prefix.len()
+        && token.starts_with(prefix)
+        && token
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_');
+    if valid {
+        Ok(token)
+    } else {
+        Err(ClientError::Token)
+    }
+}
+
 async fn answer<T: DeserializeOwned>(request: RequestBuilder) -> Result<T, ClientError> {
     let response = request.send().await?;
     if response.status().is_success() {
@@ -545,6 +597,84 @@ mod tests {
                 message: "Sign in to use this function.".to_owned(),
             }),
         )
+    }
+
+    #[test]
+    fn a_link_token_needs_its_prefix_and_only_letters_digits_and_underscores() {
+        assert_eq!(link_token(" pwi_ab12 ", INVITE_PREFIX).unwrap(), "pwi_ab12");
+        for token in ["pwr_ab12", "pwi_", "pwi_ab/../x", "pwi_a b", ""] {
+            assert!(
+                matches!(link_token(token, INVITE_PREFIX), Err(ClientError::Token)),
+                "{token}"
+            );
+        }
+    }
+
+    fn links_press() -> Router {
+        Router::new()
+            .route(
+                "/api/v1/invites/{token}/accept",
+                post(
+                    |Path(token): Path<String>, Json(request): Json<AcceptInvite>| async move {
+                        if token != "pwi_good" {
+                            return Err(refused());
+                        }
+                        Ok((
+                            StatusCode::CREATED,
+                            Json(Joined {
+                                organization_id: PRESS,
+                                role: Role::Member,
+                                token: "pws_bob".to_owned(),
+                                session: Session {
+                                    id: Uuid::nil(),
+                                    device: request.device,
+                                    created_at: Timestamp::UNIX_EPOCH,
+                                    last_used_at: Timestamp::UNIX_EPOCH,
+                                    current: true,
+                                },
+                                user_name: request.name,
+                            }),
+                        ))
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/password-resets/{token}",
+                post(
+                    |Path(token): Path<String>, Json(request): Json<NewPassword>| async move {
+                        if token != "pwr_good" || request.password.len() < 12 {
+                            return Err(refused());
+                        }
+                        Ok(StatusCode::NO_CONTENT)
+                    },
+                ),
+            )
+    }
+
+    #[tokio::test]
+    async fn an_invite_gives_a_session_and_a_reset_sets_a_password() {
+        let api = Api::new(&serve(links_press()).await).unwrap();
+
+        let joined = api
+            .accept_invite("pwi_good", "Bob", "correct horse battery", "Laptop")
+            .await
+            .unwrap();
+        api.reset_password("pwr_good", "a brand new password")
+            .await
+            .unwrap();
+
+        assert_eq!(joined.token, "pws_bob");
+        assert_eq!(joined.user_name, "Bob");
+        assert_eq!(joined.session.device, "Laptop");
+        assert!(
+            api.accept_invite("pwi_used", "Bob", "correct horse battery", "Laptop")
+                .await
+                .is_err()
+        );
+        assert!(matches!(
+            api.reset_password("pwi_good", "a brand new password").await,
+            Err(ClientError::Token)
+        ));
     }
 
     fn main_document() -> Document {
@@ -992,8 +1122,24 @@ mod tests {
         let path = "/api/v1/organizations/{id}/memberships/{user}";
         Router::new()
             .route(
-                "/api/v1/organizations/{id}/memberships",
+                "/api/v1/organizations/{id}/audit",
                 get(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
+                    if !signed_in(&headers) || id != PRESS {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![AuditEvent {
+                        id: Uuid::from_u128(50),
+                        action: presswork_api::AuditAction::RoleChanged,
+                        actor_id: None,
+                        actor_name: Some("Ann".to_owned()),
+                        subject: "Bob".to_owned(),
+                        detail: "administrator".to_owned(),
+                        created_at: Timestamp::UNIX_EPOCH,
+                    }]))
+                }),
+            )
+            .route(
+                "/api/v1/organizations/{id}/memberships",                get(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
                     if !signed_in(&headers) || id != PRESS {
                         return Err(refused());
                     }
@@ -1070,6 +1216,9 @@ mod tests {
         let bob = Uuid::from_u128(2);
 
         let members = api.memberships("pws_ann", PRESS).await.unwrap();
+        let events = api.audit("pws_ann", PRESS).await.unwrap();
+        assert_eq!(events[0].subject, "Bob");
+        assert!(api.audit("pws_bob", PRESS).await.is_err());
         let changed = api
             .change_role("pws_ann", PRESS, bob, Role::Administrator)
             .await
