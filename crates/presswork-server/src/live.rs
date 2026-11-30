@@ -703,12 +703,16 @@ mod tests {
             .await
             .unwrap();
 
-        let ServerMessage::Said { message } = next(&mut ann).await else {
-            panic!("the channel message did not arrive");
-        };
-        assert_eq!(
-            (message.channel, message.text.as_str()),
-            (proofs.id, "Only for the proofs.")
+        let mut heard = Vec::new();
+        for _ in 0..2 {
+            let ServerMessage::Said { message } = next(&mut ann).await else {
+                panic!("a chat message did not arrive");
+            };
+            heard.push((message.channel, message.text.clone()));
+        }
+        assert!(
+            heard.contains(&(proofs.id, "Only for the proofs.".to_owned())),
+            "{heard:?}"
         );
         let ServerMessage::Said { message } = next(&mut bob).await else {
             panic!("the general message did not arrive");
@@ -720,10 +724,11 @@ mod tests {
         })
         .await
         .unwrap();
-        let answers = [next(&mut ann).await, next(&mut ann).await];
-        assert!(answers.iter().any(
-            |answer| matches!(answer, ServerMessage::Error { code, .. } if code == "not_found")
-        ));
+        let answer = next(&mut ann).await;
+        assert!(
+            matches!(&answer, ServerMessage::Error { code, .. } if code == "not_found"),
+            "{answer:?}"
+        );
     }
 
     #[tokio::test]
