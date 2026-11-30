@@ -1162,6 +1162,20 @@ fn render_page_map(app: &mut App) {
 fn render_server(app: &mut App) {
     send(app, Message::MenuItem(menu::Item::Connect));
     for message in [
+        ServerMessage::Mode(crate::server_dialog::Mode::Invite),
+        ServerMessage::Address("https://press.example.com".to_owned()),
+        ServerMessage::Token("pwi_3kq8v2m7x4c9t6b1n5w0".to_owned()),
+        ServerMessage::Name("Cleo Marsh".to_owned()),
+        ServerMessage::Password("correct horse battery".to_owned()),
+    ] {
+        send(app, Message::Server(message));
+    }
+    render(app, "server-invite");
+    send(
+        app,
+        Message::Server(ServerMessage::Mode(crate::server_dialog::Mode::SignIn)),
+    );
+    for message in [
         ServerMessage::Address("https://press.example.com".to_owned()),
         ServerMessage::Email("ann@example.com".to_owned()),
         ServerMessage::Password("correct horse battery".to_owned()),
