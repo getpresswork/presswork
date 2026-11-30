@@ -866,7 +866,7 @@ mod tests {
         assert!(ui.find("In use").is_ok());
         assert!(ui.find("Use for this project").is_ok());
         assert!(
-            ui.find("This project uses Typst 0.14.2 for the preview and the exports. Completion and other editor help need the built-in Typst 0.15.1.")
+            ui.find("This project uses Typst 0.14.2 for the preview. The exports, completion, and other editor help need the built-in Typst 0.15.1.")
                 .is_ok()
         );
     }
