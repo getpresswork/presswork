@@ -1,4 +1,157 @@
 # Changelog
+## 0.3.0 (2026-11-30)
+
+### New functions
+- **app:** show the home tab with the recent projects
+- **app:** keep the scratchpad and open it from the home tab
+- **app:** open a folder or a file from the command line
+- **app:** send a second start to the Presswork that runs
+- **packaging:** offer Presswork for Typst files and project folders
+- **sync:** give stable cursors for positions in the text
+- **server:** relay the presence of each person in a document
+- **ui:** add a color for each person on a document
+- **editor:** show remote cursors and keep the view after remote edits
+- **app:** show the other persons in a document and follow their view
+- **server:** keep tickets with text anchors and comments
+- **client:** list, open, answer, and resolve tickets
+- **editor:** mark the text of a ticket with a tint
+- **sync:** give an end cursor that keeps out text typed after it
+- **app:** add, answer, and resolve tickets on the selected text
+- **text:** compare two texts line by line
+- **sync:** give the text of a document at a saved point
+- **server:** save revisions of a project and give the text at each
+- **client:** list, save, and read revisions
+- **app:** save revisions and compare the document with a revision
+- **server:** give the edit steps of a document and the text after each
+- **client:** read the edit steps and the text after a step
+- **text:** give the line replacements that change one text into another
+- **ui:** add a slider style with an accent rail and handle
+- **app:** step through the edit history and restore a step
+- **server:** add ticket assignees and an inbox of ticket notifications
+- **client:** read members and notifications and assign tickets
+- **ui:** add a choice style for pick lists and their menus
+- **app:** assign tickets and show the inbox with an unread count
+- **app:** suggest members after @ in ticket and reply fields
+- **typst:** compare the pages of two documents and mark the changes
+- **app:** compare the typeset pages of a revision in the History tab
+- **server:** number tickets and tasks and find a number with backlinks
+- **client:** find a ticket or a task by its number
+- **typst:** find the comments of a Typst text
+- **editor:** add a reference mark with a solid line
+- **app:** show number cards, open references, and list backlinks
+- **typst:** find the citation keys of a Typst text
+- **app:** show the related tickets, references, and citations
+- **api:** add chat channels and a channel on chat messages
+- **server:** keep chat messages in channels of an organization
+- **client:** list and make chat channels
+- **app:** show chat channels with unread counts and add a channel
+- **api:** add direct channels and ChannelAdded in live protocol 5
+- **server:** keep direct conversations for their members only
+- **client:** open a direct conversation with members
+- **app:** list direct messages and message a person from the chat
+- **app:** keep ticket and task changes in a queue when offline
+- **app:** send the offline queue after each connection
+- **api:** add the types to manage members and invites
+- **server:** add backups, restore, and member administration
+- **client:** add the requests to manage members and invites
+- **app:** add the members dialog and the support bundle
+- **api:** add audit events and the name of a joined user
+- **server:** record the admin actions in an audit log
+- **client:** accept invites, reset passwords, and read the audit
+- **app:** join with an invite, reset a password, and show activity
+- **server:** make a backup each day and keep the last files
+- **api:** add the overview of an organization
+- **server:** give administrators the overview of the organization
+- **client:** read the overview of an organization
+- **app:** show administration as a panel with sections
+
+
+### Corrections
+- **editor:** show the full name in the label of a remote cursor
+- **app:** show the support bundle time in whole seconds
+- **app:** tell that exports need the built-in Typst
+
+
+### Code structure
+- **language:** remove the unused add of all dictionaries
+- **api:** share the rule for number references with the server
+- **ui:** share the dialog and small buttons
+- **app:** use one Escape handler and the shared buttons
+
+
+### Documentation
+- **design:** describe the first home dashboard
+- **design:** describe the scratchpad
+- **design:** describe the coverage floor
+- **design:** record the coverage floor of 95
+- **design:** keep hayro on the version that typst uses
+- describe the start path argument
+- describe one Presswork for each user
+- describe the file associations of the installers
+- describe presence and follow mode
+- describe tickets with text anchors
+- describe revisions of server projects
+- describe the history slider
+- describe ticket assignees and the inbox
+- describe mention suggestions in the tickets panel
+- describe the page compare of a revision
+- add a home page with screenshots and downloads
+- add a user guide for the desktop app and the server
+- link the guide from the readme, the book, and the server
+- describe ticket and task numbers and backlinks
+- describe the related panel
+- describe chat channels
+- describe direct messages
+- describe the offline queue
+- describe backups, members, and the support bundle
+- describe invites in the app, the audit log, and daily backups
+- describe the administration panel
+
+
+### Tests
+- **app:** render the home tab
+- **api:** check the debug text of each live message
+- **editor:** cover the key map and more mouse events
+- **app:** run tasks against a local test server
+- **app:** cover the dictionary and Typst downloads
+- **app:** sign in to a local test server
+- **app:** send library changes to a local test server
+- **app:** get packages from a local test server
+- **typst:** run a fake Typst program
+- **ui:** cover the disabled, pressed, and surface styles
+- **cli:** check the text of each problem and error
+- **toolchain:** cover the download and unpack errors
+- **server:** check the status and code of each error
+- **app:** accept the lowercase folder name of the Linux socket
+- **app:** render the presence of two persons
+- **app:** render the tickets panel
+- **app:** render the history and a comparison
+- **app:** render the edit history slider
+- **app:** render the inbox and an assigned ticket
+- **app:** render a mention suggestion in the tickets scene
+- **app:** render the page compare of a revision
+- **app:** render a ticket number and its backlink
+- **app:** render the related panel
+- **app:** render the chat channels
+- **app:** render a direct conversation in the chat
+- **app:** render the offline queue
+- **app:** render the invite form
+- **server:** accept chat messages of two channels in any order
+
+
+### Build and CI
+- measure line coverage with a floor
+- raise the coverage floor to 93.5
+- raise the coverage floor to 95
+- skip hayro 0.x jumps until typst uses them
+- bump ubuntu image digest in /packaging/server (#11)
+- bump postgres 17-alpine digest in /packaging/server (#12)
+- bump taiki-e/install-action from 2.90.6 to 2.90.8 (#13)
+- **deps:** bump the cargo group with 8 updates (#14)
+- build the site from the home page, the guide, and the book
+- **deps:** update lzma-rust2 to 0.26.0
+- update taiki-e/install-action to 2.90.10
+
 ## 0.2.0 (2026-11-28)
 
 ### New functions
@@ -70,6 +223,10 @@
 
 ### Build and CI
 - **deps:** update sha2 to 0.11.1
+
+
+### Other changes
+- **release:** 0.2.0
 
 ## 0.1.0 (2026-11-23)
 

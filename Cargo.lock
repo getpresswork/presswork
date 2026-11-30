@@ -5377,7 +5377,7 @@ checksum = "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
 
 [[package]]
 name = "presswork"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "directories",
  "fluent-bundle",
@@ -5415,7 +5415,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-api"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "jiff",
  "rmp-serde",
@@ -5428,7 +5428,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "directories",
@@ -5443,7 +5443,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-client"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "futures",
@@ -5461,14 +5461,14 @@ dependencies = [
 
 [[package]]
 name = "presswork-domain"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "presswork-api",
 ]
 
 [[package]]
 name = "presswork-editor"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "iced",
  "iced_test",
@@ -5482,7 +5482,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-language"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "encoding_rs",
  "regex",
@@ -5495,7 +5495,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-library"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hayagriva",
  "presswork-api",
@@ -5506,7 +5506,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-log"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "futures",
  "jiff",
@@ -5521,7 +5521,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-ocr"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hayro",
  "hayro-interpret",
@@ -5536,7 +5536,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-preview"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "iced",
  "iced_test",
@@ -5548,7 +5548,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-project"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "tempfile",
@@ -5559,7 +5559,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-search"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "tantivy",
  "tempfile",
@@ -5569,7 +5569,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "argon2",
  "axum",
@@ -5607,7 +5607,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-sync"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "loro",
  "presswork-text",
@@ -5617,7 +5617,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-text"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "proptest",
  "regex",
@@ -5627,7 +5627,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-toolchain"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "flate2",
  "lzma-rust2",
@@ -5647,7 +5647,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-typst"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "comemo",
  "directories",
@@ -5672,7 +5672,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-ui"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "iced",
  "iced_test",
