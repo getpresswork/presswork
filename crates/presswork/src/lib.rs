@@ -38,6 +38,7 @@ mod scratchpad;
 #[cfg(test)]
 mod screens;
 mod server_dialog;
+mod server_panel;
 mod sidecar;
 mod source_map;
 mod start;

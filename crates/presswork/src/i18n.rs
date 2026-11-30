@@ -53,6 +53,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn each_english_message_has_its_own_id() {
+        let mut seen = std::collections::HashSet::new();
+
+        for line in ENGLISH.lines() {
+            let Some((id, _)) = line.split_once(" =") else {
+                continue;
+            };
+            if !id.is_empty()
+                && id
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || character == '-')
+            {
+                assert!(seen.insert(id), "{id} is in the English messages two times");
+            }
+        }
+    }
+
+    #[test]
     fn the_english_localizer_tells_its_language() {
         assert_eq!(Localizer::english().language(), "en-US");
     }

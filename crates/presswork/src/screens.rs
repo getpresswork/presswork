@@ -38,6 +38,7 @@ use crate::packages_view::Message as PackagesMessage;
 use crate::proofreading::Message as ProofreadingMessage;
 use crate::publish_view::Message as PublishMessage;
 use crate::server_dialog::{Connection, Listed, Message as ServerMessage, Shelf};
+use crate::server_panel::Message as ServerPanelMessage;
 use crate::support_bundle::Message as SupportMessage;
 use crate::task_list::Message as TaskListMessage;
 use crate::ticket_panel::Message as TicketMessage;
@@ -1221,6 +1222,12 @@ fn render_server(app: &mut App) {
             role: presswork_api::Role::Administrator,
         }],
         shelves,
+        me: Some(presswork_api::Me {
+            id: Uuid::from_u128(10),
+            name: "Ann".to_owned(),
+            email: "ann@fieldpress.example".to_owned(),
+            server_admin: true,
+        }),
     };
     send(app, Message::Server(ServerMessage::Loaded(Ok(listed))));
     render(app, "server-documents");
@@ -1310,6 +1317,57 @@ fn sample_events() -> Vec<presswork_api::AuditEvent> {
     .collect()
 }
 
+fn sample_server() -> crate::server_panel::ServerData {
+    let user = |id: u128, name: &str, organizations: i64, server_admin: bool, seen: Option<i64>| {
+        presswork_api::ServerUser {
+            id: Uuid::from_u128(id),
+            name: name.to_owned(),
+            email: format!("{}@fieldpress.example", name.to_lowercase()),
+            created_at: Timestamp::UNIX_EPOCH,
+            organizations,
+            server_admin,
+            last_seen: seen.map(|second| Timestamp::from_second(second).unwrap()),
+        }
+    };
+    crate::server_panel::ServerData {
+        overview: presswork_api::ServerOverview {
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            database_version: 21,
+            started_at: Timestamp::from_second(1_795_300_000).unwrap(),
+            organizations: 2,
+            users: 4,
+            server_admins: 1,
+            active_sessions: 6,
+            library_files: 14,
+            library_bytes: 498_000_000,
+            jobs: presswork_api::JobCounts {
+                queued: 1,
+                running: 1,
+                failed: 0,
+            },
+            backups: Some(presswork_api::BackupState {
+                folder: "/var/lib/presswork/backups".to_owned(),
+                time: "03:00".to_owned(),
+                keep: 7,
+                files: 7,
+                last: Some(presswork_api::BackupFile {
+                    name: "presswork-2026-11-30T030000Z.tar.gz".to_owned(),
+                    bytes: 512_000_000,
+                    modified_at: Timestamp::from_second(1_795_316_400).unwrap(),
+                }),
+            }),
+        },
+        organizations: Vec::new(),
+        users: vec![
+            user(10, "Ann", 1, true, Some(1_795_340_000)),
+            user(11, "Cleo", 1, false, Some(1_795_330_000)),
+            user(12, "Dev", 2, false, None),
+            user(13, "Gus", 0, false, Some(1_794_900_000)),
+        ],
+        jobs: Vec::new(),
+    }
+}
+
 fn render_members(app: &mut App) {
     let member = |id: u128, name: &str, role: presswork_api::Role, days: i64| {
         presswork_api::OrganizationMember {
@@ -1378,6 +1436,16 @@ fn render_members(app: &mut App) {
     render(app, "admin-invites");
     send(app, Message::Admin(AdminMessage::Show(Section::Activity)));
     render(app, "admin-activity");
+    send(
+        app,
+        Message::Admin(AdminMessage::Server(ServerPanelMessage::Loaded(Ok(
+            sample_server(),
+        )))),
+    );
+    send(app, Message::Admin(AdminMessage::Show(Section::Server)));
+    render(app, "admin-server");
+    send(app, Message::Admin(AdminMessage::Show(Section::Users)));
+    render(app, "admin-users");
     send(app, Message::Admin(AdminMessage::Close));
 }
 fn render_support(app: &mut App) {

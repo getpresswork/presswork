@@ -2,7 +2,7 @@ use std::fmt;
 
 use iced::widget::{button, column, container, opaque, row, scrollable, space, text, text_input};
 use iced::{Element, Fill, Task};
-use presswork_api::{Document, Membership, Project, Role};
+use presswork_api::{Document, Me, Membership, Project, Role};
 use presswork_client::{Api, ClientError};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
@@ -92,6 +92,7 @@ pub(crate) struct Shelf {
 pub(crate) struct Listed {
     pub(crate) memberships: Vec<Membership>,
     pub(crate) shelves: Vec<Shelf>,
+    pub(crate) me: Option<Me>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -206,6 +207,22 @@ impl ServerDialog {
             .filter(|membership| membership.role == Role::Administrator)
             .map(|membership| (membership.organization_id, membership.name.clone()))
             .collect()
+    }
+
+    pub(crate) fn is_server_admin(&self) -> bool {
+        matches!(
+            &self.browse,
+            Some(Browse {
+                listing: Listing::Loaded(Listed {
+                    me: Some(Me {
+                        server_admin: true,
+                        ..
+                    }),
+                    ..
+                }),
+                ..
+            })
+        )
     }
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
@@ -652,9 +669,11 @@ async fn shelves(connection: Connection) -> Result<Listed, Problem> {
             });
         }
     }
+    let me = api.me(&token).await.ok();
     Ok(Listed {
         memberships,
         shelves,
+        me,
     })
 }
 
@@ -885,6 +904,7 @@ mod tests {
         Listed {
             memberships: vec![membership(Role::Member)],
             shelves: shelves(),
+            me: None,
         }
     }
 
@@ -896,6 +916,7 @@ mod tests {
         let _ = dialog.update(Message::Loaded(Ok(Listed {
             memberships: vec![membership(Role::Administrator)],
             shelves: Vec::new(),
+            me: None,
         })));
 
         assert_eq!(dialog.administered(), [(PRESS, "Field Press".to_owned())]);

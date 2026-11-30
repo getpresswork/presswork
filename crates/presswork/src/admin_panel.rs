@@ -19,6 +19,7 @@ use presswork_ui::widget::small_button;
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
+use crate::server_panel::{self, Page, ServerPanel};
 
 const SIDEBAR_WIDTH: f32 = 240.0;
 const CONTENT_WIDTH: f32 = 860.0;
@@ -96,10 +97,25 @@ pub(crate) enum Section {
     Members,
     Invites,
     Activity,
+    Server,
+    Organizations,
+    Users,
+    Jobs,
 }
 
 impl Section {
-    const ALL: [Self; 4] = [Self::Overview, Self::Members, Self::Invites, Self::Activity];
+    const ORGANIZATION: [Self; 4] = [Self::Overview, Self::Members, Self::Invites, Self::Activity];
+    const SERVER: [Self; 4] = [Self::Server, Self::Organizations, Self::Users, Self::Jobs];
+
+    fn page(self) -> Option<Page> {
+        match self {
+            Self::Server => Some(Page::Server),
+            Self::Organizations => Some(Page::Organizations),
+            Self::Users => Some(Page::Users),
+            Self::Jobs => Some(Page::Jobs),
+            Self::Overview | Self::Members | Self::Invites | Self::Activity => None,
+        }
+    }
 
     fn text_id(self) -> &'static str {
         match self {
@@ -107,6 +123,10 @@ impl Section {
             Self::Members => "admin-section-members",
             Self::Invites => "admin-section-invites",
             Self::Activity => "admin-section-activity",
+            Self::Server => "admin-section-server",
+            Self::Organizations => "admin-section-organizations",
+            Self::Users => "admin-section-users",
+            Self::Jobs => "admin-section-jobs",
         }
     }
 
@@ -116,14 +136,18 @@ impl Section {
             Self::Members => Icon::Users,
             Self::Invites => Icon::MailPlus,
             Self::Activity => Icon::History,
+            Self::Server => Icon::Server,
+            Self::Organizations => Icon::Building2,
+            Self::Users => Icon::UserCog,
+            Self::Jobs => Icon::ListChecks,
         }
     }
 }
-
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
     Organization(Choice<Uuid>),
     Show(Section),
+    Server(server_panel::Message),
     Loaded(Uuid, Result<Team, Problem>),
     Role(Uuid, Choice<Role>),
     Changed(Result<OrganizationMember, Problem>),
@@ -143,7 +167,8 @@ pub(crate) enum Message {
 pub(crate) struct AdminPanel {
     connection: Connection,
     organizations: Vec<(Uuid, String)>,
-    organization: Uuid,
+    organization: Option<Uuid>,
+    server: Option<ServerPanel>,
     team: Option<Team>,
     email: String,
     role: Role,
@@ -158,28 +183,42 @@ impl AdminPanel {
     pub(crate) fn open(
         connection: Connection,
         organizations: Vec<(Uuid, String)>,
-        organization: Uuid,
+        organization: Option<Uuid>,
+        server_admin: bool,
     ) -> (Self, Task<Message>) {
+        let (server, server_task) = if server_admin {
+            let (server, task) = ServerPanel::open(connection.clone());
+            (Some(server), task.map(Message::Server))
+        } else {
+            (None, Task::none())
+        };
         let mut panel = Self {
             connection,
             organizations,
             organization,
+            server,
             team: None,
             email: String::new(),
             role: Role::Member,
             removing: None,
             created: None,
             problem: None,
-            section: Section::Overview,
+            section: if organization.is_some() {
+                Section::Overview
+            } else {
+                Section::Server
+            },
             zone: TimeZone::system(),
         };
         let task = panel.load();
-        (panel, task)
+        (panel, Task::batch([task, server_task]))
     }
 
     fn load(&mut self) -> Task<Message> {
+        let Some(organization) = self.organization else {
+            return Task::none();
+        };
         let Connection { api, token, .. } = self.connection.clone();
-        let organization = self.organization;
         Task::perform(
             async move {
                 let overview = api.overview(&token, organization).await;
@@ -200,9 +239,14 @@ impl AdminPanel {
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Show(section) => self.section = section,
+            Message::Server(message) => {
+                if let Some(server) = &mut self.server {
+                    return server.update(message).map(Message::Server);
+                }
+            }
             Message::Organization(choice) => {
-                if choice.value != self.organization {
-                    self.organization = choice.value;
+                if Some(choice.value) != self.organization {
+                    self.organization = Some(choice.value);
                     self.team = None;
                     self.created = None;
                     self.removing = None;
@@ -211,7 +255,7 @@ impl AdminPanel {
                 }
             }
             Message::Loaded(organization, result) => {
-                if organization == self.organization {
+                if Some(organization) == self.organization {
                     match result {
                         Ok(team) => self.team = Some(team),
                         Err(problem) => self.problem = Some(problem),
@@ -274,17 +318,20 @@ impl AdminPanel {
             .find(|member| member.id == user)
     }
 
-    fn context(&mut self) -> (presswork_client::Api, String, Uuid) {
+    fn context(&mut self) -> Option<(presswork_client::Api, String, Uuid)> {
+        let organization = self.organization?;
         self.problem = None;
         let Connection { api, token, .. } = self.connection.clone();
-        (api, token, self.organization)
+        Some((api, token, organization))
     }
 
     fn change_role(&mut self, user: Uuid, role: Role) -> Task<Message> {
         if self.member(user).is_none_or(|member| member.role == role) {
             return Task::none();
         }
-        let (api, token, organization) = self.context();
+        let Some((api, token, organization)) = self.context() else {
+            return Task::none();
+        };
         Task::perform(
             async move {
                 api.change_role(&token, organization, user, role)
@@ -301,7 +348,9 @@ impl AdminPanel {
             return Task::none();
         }
         self.removing = None;
-        let (api, token, organization) = self.context();
+        let Some((api, token, organization)) = self.context() else {
+            return Task::none();
+        };
         Task::perform(
             async move {
                 api.remove_member(&token, organization, user)
@@ -326,7 +375,9 @@ impl AdminPanel {
             email: self.email.trim().to_owned(),
             role: self.role,
         };
-        let (api, token, organization) = self.context();
+        let Some((api, token, organization)) = self.context() else {
+            return Task::none();
+        };
         Task::perform(
             async move {
                 api.create_invite(&token, organization, &invite)
@@ -338,7 +389,9 @@ impl AdminPanel {
     }
 
     fn revoke(&mut self, invite: Uuid) -> Task<Message> {
-        let (api, token, organization) = self.context();
+        let Some((api, token, organization)) = self.context() else {
+            return Task::none();
+        };
         Task::perform(
             async move {
                 api.revoke_invite(&token, organization, invite)
@@ -349,15 +402,16 @@ impl AdminPanel {
         )
     }
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let body = match &self.team {
-            None => text(localizer.text("members-loading"))
+        let body = match (self.section.page(), &self.server, &self.team) {
+            (Some(page), Some(server), _) => server.view(page, localizer).map(Message::Server),
+            (Some(_), None, _) | (None, _, None) => text(localizer.text("members-loading"))
                 .style(style::muted)
                 .into(),
-            Some(team) => match self.section {
-                Section::Overview => overview_view(&team.overview, localizer),
+            (None, _, Some(team)) => match self.section {
                 Section::Members => self.members_view(team, localizer),
                 Section::Invites => self.invites_view(team, localizer),
                 Section::Activity => self.activity_view(team, localizer),
+                _ => overview_view(&team.overview, localizer),
             },
         };
         let mut content = column![
@@ -385,35 +439,14 @@ impl AdminPanel {
         .into()
     }
 
-    fn sidebar<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let mut sidebar = column![
-            text(localizer.text("admin-title"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE)
-        ]
-        .spacing(gap::S);
-        let choices: Vec<Choice<Uuid>> = self
-            .organizations
-            .iter()
-            .map(|(id, name)| Choice {
-                value: *id,
-                name: name.clone(),
-            })
-            .collect();
-        let selected = choices
-            .iter()
-            .find(|choice| choice.value == self.organization)
-            .cloned();
-        sidebar = if choices.len() > 1 {
-            sidebar.push(choose(choices, selected, Message::Organization))
-        } else {
-            sidebar.push(
-                text(selected.map_or_else(String::new, |choice| choice.name)).style(style::muted),
-            )
-        };
-        let mut sections = column![].spacing(gap::XXS);
-        for section in Section::ALL {
-            sections = sections.push(
+    fn section_buttons<'a>(
+        &self,
+        sections: &[Section],
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let mut list = column![].spacing(gap::XXS);
+        for &section in sections {
+            list = list.push(
                 button(
                     row![
                         icon(section.icon()).size(size::ICON_SMALL),
@@ -428,7 +461,52 @@ impl AdminPanel {
                 .on_press(Message::Show(section)),
             );
         }
-        sidebar = sidebar.push(sections).push(space::vertical()).push(
+        list.into()
+    }
+
+    fn sidebar<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        let group = |id: &str| {
+            text(localizer.text(id))
+                .font(font::UI_SEMIBOLD)
+                .size(font_size::SMALL)
+                .style(style::muted)
+        };
+        let mut sidebar = column![
+            text(localizer.text("admin-title"))
+                .font(font::UI_SEMIBOLD)
+                .size(font_size::LARGE)
+        ]
+        .spacing(gap::S);
+        let choices: Vec<Choice<Uuid>> = self
+            .organizations
+            .iter()
+            .map(|(id, name)| Choice {
+                value: *id,
+                name: name.clone(),
+            })
+            .collect();
+        if !choices.is_empty() {
+            let selected = choices
+                .iter()
+                .find(|choice| Some(choice.value) == self.organization)
+                .cloned();
+            sidebar = sidebar.push(group("admin-group-organization"));
+            sidebar = if choices.len() > 1 {
+                sidebar.push(choose(choices, selected, Message::Organization))
+            } else {
+                sidebar.push(
+                    text(selected.map_or_else(String::new, |choice| choice.name))
+                        .style(style::muted),
+                )
+            };
+            sidebar = sidebar.push(self.section_buttons(&Section::ORGANIZATION, localizer));
+        }
+        if self.server.is_some() {
+            sidebar = sidebar
+                .push(group("admin-group-server"))
+                .push(self.section_buttons(&Section::SERVER, localizer));
+        }
+        sidebar = sidebar.push(space::vertical()).push(
             small_button(localizer.text("admin-close"), style::secondary).on_press(Message::Close),
         );
         container(sidebar)
@@ -437,7 +515,6 @@ impl AdminPanel {
             .padding(gap::M)
             .into()
     }
-
     fn activity_view<'a>(&self, team: &'a Team, localizer: &Localizer) -> Element<'a, Message> {
         let mut list = column![].spacing(gap::S);
         if team.events.is_empty() {
@@ -587,6 +664,36 @@ impl AdminPanel {
     }
 }
 
+pub(crate) fn card_grid<'a, M: 'a>(cards: &[(String, String)]) -> iced::widget::Column<'a, M> {
+    let mut grid = column![].spacing(gap::S);
+    for chunk in cards.chunks(CARDS_PER_ROW) {
+        let mut line = row![].spacing(gap::S);
+        for (value, label) in chunk {
+            line = line.push(
+                container(
+                    column![
+                        text(value.clone())
+                            .font(font::UI_SEMIBOLD)
+                            .size(font_size::LARGE),
+                        text(label.clone())
+                            .size(font_size::SMALL)
+                            .style(style::muted),
+                    ]
+                    .spacing(gap::XXS),
+                )
+                .width(Fill)
+                .padding(gap::M)
+                .style(style::popup),
+            );
+        }
+        for _ in chunk.len()..CARDS_PER_ROW {
+            line = line.push(space::horizontal());
+        }
+        grid = grid.push(line);
+    }
+    grid
+}
+
 fn overview_view<'a>(
     overview: &OrganizationOverview,
     localizer: &Localizer,
@@ -605,29 +712,11 @@ fn overview_view<'a>(
         ("admin-stat-files", overview.files.to_string()),
         ("admin-stat-storage", bytes_text(overview.file_bytes)),
     ];
-    let mut grid = column![].spacing(gap::S);
-    for chunk in cards.chunks(CARDS_PER_ROW) {
-        let mut line = row![].spacing(gap::S);
-        for (id, value) in chunk {
-            line = line.push(
-                container(
-                    column![
-                        text(value.clone())
-                            .font(font::UI_SEMIBOLD)
-                            .size(font_size::LARGE),
-                        text(localizer.text(id))
-                            .size(font_size::SMALL)
-                            .style(style::muted),
-                    ]
-                    .spacing(gap::XXS),
-                )
-                .width(Fill)
-                .padding(gap::M)
-                .style(style::popup),
-            );
-        }
-        grid = grid.push(line);
-    }
+    let cards: Vec<(String, String)> = cards
+        .iter()
+        .map(|(id, value)| (value.clone(), localizer.text(id)))
+        .collect();
+    let mut grid = card_grid(&cards);
     for (count, id, tone) in [
         (
             overview.files_in_progress,
@@ -649,7 +738,7 @@ fn overview_view<'a>(
     grid.into()
 }
 
-fn bytes_text(bytes: i64) -> String {
+pub(crate) fn bytes_text(bytes: i64) -> String {
     const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
     if bytes < 1000 {
         return format!("{} B", bytes.max(0));
@@ -825,7 +914,8 @@ mod tests {
     }
 
     fn loaded(server: &str) -> AdminPanel {
-        let (mut dialog, _) = AdminPanel::open(connection(server), organizations(), PRESS);
+        let (mut dialog, _) =
+            AdminPanel::open(connection(server), organizations(), Some(PRESS), false);
         let _ = dialog.update(Message::Loaded(PRESS, Ok(team())));
         dialog
     }
@@ -882,7 +972,8 @@ mod tests {
                 &json(team().events),
             ),
         ]);
-        let (dialog, task) = AdminPanel::open(connection(&base), organizations(), PRESS);
+        let (dialog, task) =
+            AdminPanel::open(connection(&base), organizations(), Some(PRESS), false);
         assert!(shows(&dialog, "Presswork gets the members."));
 
         let messages = run_task(task);
@@ -952,6 +1043,30 @@ mod tests {
         ] {
             assert!(shows(&dialog, words), "{words} is not in the invites");
         }
+    }
+
+    #[test]
+    fn a_server_administrator_without_an_organization_sees_the_server_pages() {
+        let (dialog, _) =
+            AdminPanel::open(connection("http://127.0.0.1:1"), Vec::new(), None, true);
+
+        for words in [
+            "Server",
+            "Organizations",
+            "Users",
+            "Jobs",
+            "Presswork gets the server.",
+        ] {
+            assert!(shows(&dialog, words), "{words} is not in the panel");
+        }
+        assert!(!shows(&dialog, "Members"));
+    }
+
+    #[test]
+    fn an_organization_administrator_sees_no_server_pages() {
+        let dialog = loaded("http://127.0.0.1:1");
+
+        assert!(!shows(&dialog, "Jobs"));
     }
 
     #[test]
@@ -1096,7 +1211,8 @@ mod tests {
                 (PRESS, "Field Press".to_owned()),
                 (OTHER, "Other Press".to_owned()),
             ],
-            PRESS,
+            Some(PRESS),
+            false,
         );
         let _ = dialog.update(Message::Loaded(PRESS, Ok(team())));
 
@@ -1106,7 +1222,7 @@ mod tests {
         }));
         let _ = dialog.update(Message::Loaded(PRESS, Ok(team())));
 
-        assert_eq!(dialog.organization, OTHER);
+        assert_eq!(dialog.organization, Some(OTHER));
         assert!(shows(&dialog, "Presswork gets the members."));
     }
 }

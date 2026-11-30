@@ -3821,26 +3821,32 @@ impl App {
     }
 
     pub(crate) fn can_administer(&self) -> bool {
-        self.live.is_some() && !self.server_dialog.administered().is_empty()
+        self.live.is_some()
+            && (self.server_dialog.is_server_admin()
+                || !self.server_dialog.administered().is_empty())
     }
 
     fn open_admin(&mut self) -> Task<Message> {
-        let organizations = self.server_dialog.administered();
+        if !self.can_administer() {
+            return Task::none();
+        }
         let Some(live) = &self.live else {
             return Task::none();
         };
+        let organizations = self.server_dialog.administered();
         let current = self.numbers.organization();
-        let Some(organization) = organizations
+        let organization = organizations
             .iter()
             .map(|(id, _)| *id)
             .find(|id| Some(*id) == current)
-            .or_else(|| organizations.first().map(|(id, _)| *id))
-        else {
-            return Task::none();
-        };
-        let (dialog, task) =
-            AdminPanel::open(live.connection().clone(), organizations, organization);
-        self.admin = Some(dialog);
+            .or_else(|| organizations.first().map(|(id, _)| *id));
+        let (panel, task) = AdminPanel::open(
+            live.connection().clone(),
+            organizations,
+            organization,
+            self.server_dialog.is_server_admin(),
+        );
+        self.admin = Some(panel);
         task.map(Message::Admin)
     }
 
@@ -9529,6 +9535,7 @@ mod tests {
                 role: presswork_api::Role::Administrator,
             }],
             shelves: vec![shelf],
+            me: None,
         };
         send(
             app,

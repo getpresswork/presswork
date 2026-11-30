@@ -25,6 +25,60 @@ members-make-invite = Make invite
 members-invite-made = Give this invite token to { $email }. It is valid for 7 days and one use.
 members-copy = Copy
 admin-title = Administration
+admin-group-organization = Organization
+admin-group-server = Server
+admin-section-server = Server
+admin-section-organizations = Organizations
+admin-section-users = Users
+admin-section-jobs = Jobs
+server-panel-loading = Presswork gets the server.
+server-stat-version = Presswork server
+server-stat-database = Database version
+server-stat-started = Started
+server-stat-organizations = Organizations
+server-stat-users = Users
+server-stat-admins = Server administrators
+server-stat-sessions = Sessions used in 30 days
+server-stat-files = Library files
+server-stat-storage = Library storage
+server-stat-queued = Jobs that wait
+server-stat-running = Jobs that run
+server-stat-failed = Failed jobs
+server-backups-title = Backups
+server-backups-off = Scheduled backups are off. Set backup_folder in the server settings to make a backup each day.
+server-backups-on = A backup each day at { $time } UTC in { $folder }. The server keeps { $keep } files.
+server-backups-none = No backup file is in the folder yet.
+server-backups-last = { $count ->
+    [one] 1 file. It is { $name } ({ $size }, { $date }).
+   *[other] { $count } files. The last is { $name } ({ $size }, { $date }).
+}
+server-org-new = Make an organization
+server-org-name = Name of the organization
+server-org-admin = Email address of its first administrator
+server-org-make = Make organization
+server-org-made = Give this invite token to { $email }, the first administrator of { $name }. It is valid for 7 days and one use.
+server-org-line = { $members ->
+    [one] 1 member
+   *[other] { $members } members
+} · { $projects ->
+    [one] 1 project
+   *[other] { $projects } projects
+} · { $storage }
+server-user-line = { $organizations ->
+    [one] 1 organization
+   *[other] { $organizations } organizations
+} · last seen { $seen }
+server-user-never = never
+server-user-admin = Server administrator
+server-user-make-admin = Make server administrator
+server-user-remove-admin = Remove server role
+server-user-reset = Reset token
+server-reset-made = Give this reset token to { $email }. It is valid for 24 hours and one use.
+server-jobs-none = No jobs failed.
+server-job-line = { $kind } · { $attempts ->
+    [one] 1 attempt
+   *[other] { $attempts } attempts
+} · { $time }
 admin-close = Close
 admin-section-overview = Overview
 admin-section-members = Members
