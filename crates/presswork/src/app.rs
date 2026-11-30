@@ -32,6 +32,7 @@ use presswork_ui::style::{self, Tone};
 use presswork_ui::theme::{self as ui_theme, Mode};
 use presswork_ui::{font, font_size, size, space as gap};
 
+use crate::admin_panel::{self, AdminPanel};
 use crate::assist;
 use crate::chat_panel::{self, ChatPanel};
 use crate::chrome::{self, Controls, Frame};
@@ -49,7 +50,6 @@ use crate::library_view::{self, LibraryView};
 use crate::links;
 use crate::live_session::{self, Chat, LiveSession};
 use crate::log_panel::{self, LogPanel};
-use crate::members_dialog::{self, MembersDialog};
 use crate::menu;
 use crate::number_links::{self, NumberLinks};
 use crate::offline_queue::{self, OfflineQueue};
@@ -139,7 +139,7 @@ pub(crate) struct App {
     menu_open: bool,
     pending: Option<Pending>,
     server_dialog: ServerDialog,
-    members: Option<MembersDialog>,
+    admin: Option<AdminPanel>,
     support: Option<SupportDialog>,
     log_folder: Option<PathBuf>,
     live: Option<LiveSession>,
@@ -298,7 +298,7 @@ pub(crate) enum Message {
     MenuItem(menu::Item),
     Unsaved(unsaved::Answer),
     Server(server_dialog::Message),
-    Members(members_dialog::Message),
+    Admin(admin_panel::Message),
     Support(support_bundle::Message),
     Live(live_session::Event),
     Chat(chat_panel::Message),
@@ -399,7 +399,7 @@ impl App {
             menu_open: false,
             pending: None,
             server_dialog: ServerDialog::default(),
-            members: None,
+            admin: None,
             support: None,
             log_folder: None,
             live: None,
@@ -2785,7 +2785,7 @@ impl App {
             Message::ChatPeople(people) => self.chat.set_people(people),
             Message::Offline(message) => return self.offline_message(&message),
             Message::QueueSent(id, result) => return self.queue_sent(id, result),
-            Message::Members(message) => return self.members_message(message),
+            Message::Admin(message) => return self.admin_message(message),
             Message::Support(message) => return self.support_message(message),
             _ => {}
         }
@@ -2852,6 +2852,7 @@ impl App {
 
     fn select_workspace(&mut self, workspace: Workspace) -> Task<Message> {
         tracing::debug!(?workspace, "Workspace selected");
+        self.admin = None;
         if workspace != self.workspace {
             self.preview.keep_position(Instant::now());
         }
@@ -3622,7 +3623,7 @@ impl App {
             | Message::ChatPeople(_)
             | Message::Offline(_)
             | Message::QueueSent(..)
-            | Message::Members(_)
+            | Message::Admin(_)
             | Message::Support(_)) => return self.team_message(message),
             Message::Tasks(message) => return self.task_message(message),
             Message::Library(message) => return self.library_message(message),
@@ -3716,8 +3717,8 @@ impl App {
             event::listen_with(unsaved::dialog_key)
         } else if self.server_dialog.is_open() {
             event::listen_with(server_key)
-        } else if self.members.is_some() {
-            event::listen_with(members_key)
+        } else if self.admin.is_some() {
+            event::listen_with(admin_key)
         } else if self.support.is_some() {
             event::listen_with(support_key)
         } else if self.file_panel.is_busy() {
@@ -3732,7 +3733,7 @@ impl App {
             && !self.menu_open
             && self.pending.is_none()
             && !self.server_dialog.is_open()
-            && self.members.is_none()
+            && self.admin.is_none()
             && self.support.is_none()
             && !self.file_panel.is_busy()
         {
@@ -3813,11 +3814,15 @@ impl App {
         self.log_folder = folder;
     }
 
-    pub(crate) fn can_manage_members(&self) -> bool {
+    fn workspace_selected(&self, workspace: Workspace) -> bool {
+        workspace == self.workspace && self.admin.is_none()
+    }
+
+    pub(crate) fn can_administer(&self) -> bool {
         self.live.is_some() && !self.server_dialog.administered().is_empty()
     }
 
-    fn open_members(&mut self) -> Task<Message> {
+    fn open_admin(&mut self) -> Task<Message> {
         let organizations = self.server_dialog.administered();
         let Some(live) = &self.live else {
             return Task::none();
@@ -3832,18 +3837,18 @@ impl App {
             return Task::none();
         };
         let (dialog, task) =
-            MembersDialog::open(live.connection().clone(), organizations, organization);
-        self.members = Some(dialog);
-        task.map(Message::Members)
+            AdminPanel::open(live.connection().clone(), organizations, organization);
+        self.admin = Some(dialog);
+        task.map(Message::Admin)
     }
 
-    fn members_message(&mut self, message: members_dialog::Message) -> Task<Message> {
-        if matches!(message, members_dialog::Message::Close) {
-            self.members = None;
+    fn admin_message(&mut self, message: admin_panel::Message) -> Task<Message> {
+        if matches!(message, admin_panel::Message::Close) {
+            self.admin = None;
             return Task::none();
         }
-        self.members.as_mut().map_or_else(Task::none, |members| {
-            members.update(message).map(Message::Members)
+        self.admin.as_mut().map_or_else(Task::none, |members| {
+            members.update(message).map(Message::Admin)
         })
     }
 
@@ -3919,7 +3924,7 @@ impl App {
                 self.server_dialog.open();
                 Task::none()
             }
-            menu::Item::Members => self.open_members(),
+            menu::Item::Admin => self.open_admin(),
             menu::Item::Typst => self.update(Message::Toolchains(toolchain_panel::Message::Toggle)),
             menu::Item::Documentation => self.open_pane(Pane::Docs),
             menu::Item::Packages => self.open_pane(Pane::Packages),
@@ -3978,7 +3983,7 @@ impl App {
             layers = layers.push(menu::view(
                 &self.localizer,
                 self.project.is_some(),
-                self.can_manage_members(),
+                self.can_administer(),
                 Controls::CURRENT,
             ));
         }
@@ -3988,9 +3993,6 @@ impl App {
                     .view(&self.localizer)
                     .map(Message::Server),
             );
-        }
-        if let Some(members) = &self.members {
-            layers = layers.push(members.view(&self.localizer).map(Message::Members));
         }
         if let Some(support) = &self.support {
             layers = layers.push(support.view(&self.localizer).map(Message::Support));
@@ -4100,7 +4102,7 @@ impl App {
         }
         let tab = button(content)
             .padding([gap::XS, gap::S + gap::XXS])
-            .style(style::tab(workspace == self.workspace))
+            .style(style::tab(self.workspace_selected(workspace)))
             .on_press(Message::SelectWorkspace(workspace));
         if compact {
             chrome::tip(tab, name, tooltip::Position::Bottom)
@@ -4173,6 +4175,9 @@ impl App {
     }
 
     fn workspace_area(&self) -> Element<'_, Message> {
+        if let Some(admin) = &self.admin {
+            return admin.view(&self.localizer).map(Message::Admin);
+        }
         let workspace = self.workspace;
         if workspace == Workspace::Home {
             return crate::home_view::view(&self.localizer, self.recent.projects());
@@ -4753,12 +4758,12 @@ fn support_key(event: iced::Event, _status: event::Status, _window: window::Id) 
         .then_some(Message::Support(support_bundle::Message::Cancel))
 }
 
-fn members_key(event: iced::Event, _status: event::Status, _window: window::Id) -> Option<Message> {
+fn admin_key(event: iced::Event, _status: event::Status, _window: window::Id) -> Option<Message> {
     let iced::Event::Keyboard(keyboard::Event::KeyPressed { key: pressed, .. }) = event else {
         return None;
     };
     (pressed == keyboard::Key::Named(keyboard::key::Named::Escape))
-        .then_some(Message::Members(members_dialog::Message::Close))
+        .then_some(Message::Admin(admin_panel::Message::Close))
 }
 
 fn find_key(event: iced::Event, _status: event::Status, _window: window::Id) -> Option<Message> {
@@ -9252,31 +9257,31 @@ mod tests {
     }
 
     #[test]
-    fn members_is_in_the_menu_only_for_administrators_on_a_server() {
+    fn administration_is_in_the_menu_only_for_administrators_on_a_server() {
         let mut app = app();
-        assert!(!app.can_manage_members());
+        assert!(!app.can_administer());
 
         open_with_chat(&mut app);
 
-        assert!(app.can_manage_members());
+        assert!(app.can_administer());
         send(&mut app, Message::ToggleMenu);
-        assert!(simulator(app.view()).find("Members…").is_ok());
+        assert!(simulator(app.view()).find("Administration…").is_ok());
     }
 
     #[test]
-    fn members_in_the_menu_opens_the_members_of_the_organization() {
+    fn administration_takes_the_main_area_until_it_closes_or_a_workspace_opens() {
         let mut app = app();
         open_with_chat(&mut app);
 
-        send(&mut app, Message::MenuItem(menu::Item::Members));
+        send(&mut app, Message::MenuItem(menu::Item::Admin));
+        assert!(simulator(app.view()).find("Administration").is_ok());
+        assert!(!app.workspace_selected(Workspace::Write));
+        send(&mut app, Message::Admin(admin_panel::Message::Close));
+        assert!(simulator(app.view()).find("Administration").is_err());
 
-        assert!(simulator(app.view()).find("Members of Field Press").is_ok());
-        send(&mut app, Message::Members(members_dialog::Message::Close));
-        assert!(
-            simulator(app.view())
-                .find("Members of Field Press")
-                .is_err()
-        );
+        send(&mut app, Message::MenuItem(menu::Item::Admin));
+        send(&mut app, Message::SelectWorkspace(Workspace::Plan));
+        assert!(simulator(app.view()).find("Administration").is_err());
     }
 
     #[test]

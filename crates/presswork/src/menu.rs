@@ -19,7 +19,7 @@ pub(crate) enum Item {
     OpenFolder,
     Save,
     Connect,
-    Members,
+    Admin,
     Typst,
     Documentation,
     Packages,
@@ -36,7 +36,7 @@ impl Item {
             Self::OpenFolder => "menu-open-folder",
             Self::Save => "menu-save",
             Self::Connect => "menu-connect",
-            Self::Members => "menu-members",
+            Self::Admin => "menu-admin",
             Self::Typst => "menu-typst",
             Self::Documentation => "menu-docs",
             Self::Packages => "menu-packages",
@@ -53,7 +53,7 @@ impl Item {
             Self::OpenFolder => Icon::FolderOpen,
             Self::Save => Icon::Save,
             Self::Connect => Icon::Server,
-            Self::Members => Icon::Users,
+            Self::Admin => Icon::ShieldCheck,
             Self::Typst => Icon::Package,
             Self::Documentation => Icon::BookOpen,
             Self::Packages => Icon::PackageSearch,
@@ -71,7 +71,7 @@ impl Item {
             Self::Quit => Some('Q'),
             Self::NewProject
             | Self::Connect
-            | Self::Members
+            | Self::Admin
             | Self::Typst
             | Self::Documentation
             | Self::Packages
@@ -96,7 +96,7 @@ pub(crate) fn view<'a>(
         entry(localizer, Item::Connect, true),
     ];
     if can_manage {
-        items = items.push(entry(localizer, Item::Members, true));
+        items = items.push(entry(localizer, Item::Admin, true));
     }
     let items = items.extend([
         separator(),
@@ -199,17 +199,17 @@ mod tests {
     }
 
     #[test]
-    fn members_is_in_the_menu_only_when_the_user_can_manage_them() {
+    fn administration_is_in_the_menu_only_for_administrators() {
         let localizer = Localizer::english();
         let mut without = simulator(view(&localizer, true, false, Controls::Custom));
-        assert!(without.find("Members…").is_err());
+        assert!(without.find("Administration…").is_err());
 
         let mut ui = simulator(view(&localizer, true, true, Controls::Custom));
-        ui.click("Members…").unwrap();
+        ui.click("Administration…").unwrap();
 
         let messages: Vec<Message> = ui.into_messages().collect();
         assert!(
-            matches!(messages.as_slice(), [Message::MenuItem(Item::Members)]),
+            matches!(messages.as_slice(), [Message::MenuItem(Item::Admin)]),
             "{messages:?}"
         );
     }

@@ -2,13 +2,15 @@ use std::fmt;
 
 use iced::alignment::Vertical;
 use iced::widget::{
-    button, column, container, opaque, pick_list, row, scrollable, space, text, text_input,
+    button, column, container, pick_list, row, rule, scrollable, space, text, text_input,
 };
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{
-    AuditAction, AuditEvent, CreatedInvite, NewInvite, OrganizationMember, PendingInvite, Role,
+    AuditAction, AuditEvent, CreatedInvite, NewInvite, OrganizationMember, OrganizationOverview,
+    PendingInvite, Role,
 };
+use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
@@ -16,12 +18,30 @@ use uuid::Uuid;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
 
-const LIST_HEIGHT: f32 = 300.0;
+const SIDEBAR_WIDTH: f32 = 240.0;
+const CONTENT_WIDTH: f32 = 860.0;
+const CARDS_PER_ROW: usize = 3;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 28] = [
-    "menu-members",
-    "members-title",
+pub(crate) const TEXT_IDS: [&str; 41] = [
+    "menu-admin",
+    "admin-title",
+    "admin-close",
+    "admin-section-overview",
+    "admin-section-members",
+    "admin-section-invites",
+    "admin-section-activity",
+    "admin-stat-members",
+    "admin-stat-administrators",
+    "admin-stat-invites",
+    "admin-stat-projects",
+    "admin-stat-documents",
+    "admin-stat-open-tickets",
+    "admin-stat-works",
+    "admin-stat-files",
+    "admin-stat-storage",
+    "admin-files-in-progress",
+    "admin-files-failed",
     "members-loading",
     "members-role-administrator",
     "members-role-member",
@@ -36,9 +56,6 @@ pub(crate) const TEXT_IDS: [&str; 28] = [
     "members-make-invite",
     "members-invite-made",
     "members-copy",
-    "members-close",
-    "members-tab-members",
-    "members-tab-activity",
     "members-no-activity",
     "audit-server-command",
     "audit-role-administrator",
@@ -64,22 +81,47 @@ impl<T> fmt::Display for Choice<T> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Team {
+    pub(crate) overview: OrganizationOverview,
     pub(crate) members: Vec<OrganizationMember>,
     pub(crate) invites: Vec<PendingInvite>,
     pub(crate) events: Vec<AuditEvent>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum View {
+pub(crate) enum Section {
     #[default]
+    Overview,
     Members,
+    Invites,
     Activity,
+}
+
+impl Section {
+    const ALL: [Self; 4] = [Self::Overview, Self::Members, Self::Invites, Self::Activity];
+
+    fn text_id(self) -> &'static str {
+        match self {
+            Self::Overview => "admin-section-overview",
+            Self::Members => "admin-section-members",
+            Self::Invites => "admin-section-invites",
+            Self::Activity => "admin-section-activity",
+        }
+    }
+
+    fn icon(self) -> Icon {
+        match self {
+            Self::Overview => Icon::LayoutDashboard,
+            Self::Members => Icon::Users,
+            Self::Invites => Icon::MailPlus,
+            Self::Activity => Icon::History,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
     Organization(Choice<Uuid>),
-    Show(View),
+    Show(Section),
     Loaded(Uuid, Result<Team, Problem>),
     Role(Uuid, Choice<Role>),
     Changed(Result<OrganizationMember, Problem>),
@@ -96,7 +138,7 @@ pub(crate) enum Message {
 }
 
 #[derive(Debug)]
-pub(crate) struct MembersDialog {
+pub(crate) struct AdminPanel {
     connection: Connection,
     organizations: Vec<(Uuid, String)>,
     organization: Uuid,
@@ -106,17 +148,17 @@ pub(crate) struct MembersDialog {
     removing: Option<Uuid>,
     created: Option<CreatedInvite>,
     problem: Option<Problem>,
-    view: View,
+    section: Section,
     zone: TimeZone,
 }
 
-impl MembersDialog {
+impl AdminPanel {
     pub(crate) fn open(
         connection: Connection,
         organizations: Vec<(Uuid, String)>,
         organization: Uuid,
     ) -> (Self, Task<Message>) {
-        let mut dialog = Self {
+        let mut panel = Self {
             connection,
             organizations,
             organization,
@@ -126,11 +168,11 @@ impl MembersDialog {
             removing: None,
             created: None,
             problem: None,
-            view: View::Members,
+            section: Section::Overview,
             zone: TimeZone::system(),
         };
-        let task = dialog.load();
-        (dialog, task)
+        let task = panel.load();
+        (panel, task)
     }
 
     fn load(&mut self) -> Task<Message> {
@@ -138,10 +180,12 @@ impl MembersDialog {
         let organization = self.organization;
         Task::perform(
             async move {
+                let overview = api.overview(&token, organization).await;
                 let members = api.memberships(&token, organization).await;
                 let invites = api.invites(&token, organization).await;
                 let events = api.audit(&token, organization).await;
                 Ok(Team {
+                    overview: overview.map_err(server_dialog::problem)?,
                     members: members.map_err(server_dialog::problem)?,
                     invites: invites.map_err(server_dialog::problem)?,
                     events: events.map_err(server_dialog::problem)?,
@@ -153,7 +197,7 @@ impl MembersDialog {
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Show(view) => self.view = view,
+            Message::Show(section) => self.section = section,
             Message::Organization(choice) => {
                 if choice.value != self.organization {
                     self.organization = choice.value;
@@ -173,17 +217,7 @@ impl MembersDialog {
                 }
             }
             Message::Role(user, choice) => return self.change_role(user, choice.value),
-            Message::Changed(Ok(changed)) => {
-                if let Some(member) = self.member_mut(changed.id) {
-                    *member = changed;
-                }
-            }
             Message::Remove(user) => return self.remove(user),
-            Message::Removed(user, Ok(())) => {
-                if let Some(team) = &mut self.team {
-                    team.members.retain(|member| member.id != user);
-                }
-            }
             Message::Email(email) => self.email = email,
             Message::InviteRole(choice) => self.role = choice.value,
             Message::Invite => return self.invite(),
@@ -198,10 +232,28 @@ impl MembersDialog {
                 }
             }
             Message::Revoke(invite) => return self.revoke(invite),
+            Message::Changed(Ok(changed)) => {
+                if let Some(team) = &mut self.team
+                    && let Some(member) = team
+                        .members
+                        .iter_mut()
+                        .find(|member| member.id == changed.id)
+                {
+                    *member = changed;
+                }
+                return self.load();
+            }
+            Message::Removed(user, Ok(())) => {
+                if let Some(team) = &mut self.team {
+                    team.members.retain(|member| member.id != user);
+                }
+                return self.load();
+            }
             Message::Revoked(invite, Ok(())) => {
                 if let Some(team) = &mut self.team {
                     team.invites.retain(|pending| pending.id != invite);
                 }
+                return self.load();
             }
             Message::Changed(Err(problem))
             | Message::Removed(_, Err(problem))
@@ -212,24 +264,25 @@ impl MembersDialog {
         Task::none()
     }
 
-    fn member_mut(&mut self, user: Uuid) -> Option<&mut OrganizationMember> {
+    fn member(&self, user: Uuid) -> Option<&OrganizationMember> {
         self.team
-            .as_mut()?
+            .as_ref()?
             .members
-            .iter_mut()
+            .iter()
             .find(|member| member.id == user)
     }
 
-    fn change_role(&mut self, user: Uuid, role: Role) -> Task<Message> {
-        if self
-            .member_mut(user)
-            .is_none_or(|member| member.role == role)
-        {
-            return Task::none();
-        }
+    fn context(&mut self) -> (presswork_client::Api, String, Uuid) {
         self.problem = None;
         let Connection { api, token, .. } = self.connection.clone();
-        let organization = self.organization;
+        (api, token, self.organization)
+    }
+
+    fn change_role(&mut self, user: Uuid, role: Role) -> Task<Message> {
+        if self.member(user).is_none_or(|member| member.role == role) {
+            return Task::none();
+        }
+        let (api, token, organization) = self.context();
         Task::perform(
             async move {
                 api.change_role(&token, organization, user, role)
@@ -246,9 +299,7 @@ impl MembersDialog {
             return Task::none();
         }
         self.removing = None;
-        self.problem = None;
-        let Connection { api, token, .. } = self.connection.clone();
-        let organization = self.organization;
+        let (api, token, organization) = self.context();
         Task::perform(
             async move {
                 api.remove_member(&token, organization, user)
@@ -268,14 +319,12 @@ impl MembersDialog {
         if !self.can_invite() {
             return Task::none();
         }
-        self.problem = None;
         self.created = None;
-        let Connection { api, token, .. } = self.connection.clone();
-        let organization = self.organization;
         let invite = NewInvite {
             email: self.email.trim().to_owned(),
             role: self.role,
         };
+        let (api, token, organization) = self.context();
         Task::perform(
             async move {
                 api.create_invite(&token, organization, &invite)
@@ -287,9 +336,7 @@ impl MembersDialog {
     }
 
     fn revoke(&mut self, invite: Uuid) -> Task<Message> {
-        self.problem = None;
-        let Connection { api, token, .. } = self.connection.clone();
-        let organization = self.organization;
+        let (api, token, organization) = self.context();
         Task::perform(
             async move {
                 api.revoke_invite(&token, organization, invite)
@@ -299,57 +346,26 @@ impl MembersDialog {
             move |result| Message::Revoked(invite, result),
         )
     }
-
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let name = self
-            .organizations
-            .iter()
-            .find(|(id, _)| *id == self.organization)
-            .map_or_else(String::new, |(_, name)| name.clone());
-        let mut args = FluentArgs::new();
-        args.set("organization", name);
+        let body = match &self.team {
+            None => text(localizer.text("members-loading"))
+                .style(style::muted)
+                .into(),
+            Some(team) => match self.section {
+                Section::Overview => overview_view(&team.overview, localizer),
+                Section::Members => self.members_view(team, localizer),
+                Section::Invites => self.invites_view(team, localizer),
+                Section::Activity => self.activity_view(team, localizer),
+            },
+        };
         let mut content = column![
-            text(localizer.format("members-title", &args))
+            text(localizer.text(self.section.text_id()))
                 .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE)
+                .size(font_size::LARGE),
+            body,
         ]
-        .spacing(gap::M);
-        if self.organizations.len() > 1 {
-            let choices: Vec<Choice<Uuid>> = self
-                .organizations
-                .iter()
-                .map(|(id, name)| Choice {
-                    value: *id,
-                    name: name.clone(),
-                })
-                .collect();
-            let selected = choices
-                .iter()
-                .find(|choice| choice.value == self.organization)
-                .cloned();
-            content = content.push(choose(choices, selected, Message::Organization));
-        }
-        let tab = |view: View, id: &str| {
-            button(text(localizer.text(id)).size(font_size::SMALL))
-                .padding([gap::XXS, gap::S])
-                .style(style::tab(self.view == view))
-                .on_press(Message::Show(view))
-        };
-        content = content.push(row![
-            tab(View::Members, "members-tab-members"),
-            tab(View::Activity, "members-tab-activity")
-        ]);
-        content = match (&self.team, self.view) {
-            (None, _) => content.push(text(localizer.text("members-loading")).style(style::muted)),
-            (Some(team), View::Members) => content
-                .push(
-                    container(scrollable(self.team_view(team, localizer))).max_height(LIST_HEIGHT),
-                )
-                .push(self.invite_view(localizer)),
-            (Some(team), View::Activity) => content.push(
-                container(scrollable(self.activity_view(team, localizer))).max_height(LIST_HEIGHT),
-            ),
-        };
+        .spacing(gap::M)
+        .max_width(CONTENT_WIDTH);
         if let Some(problem) = &self.problem {
             content = content.push(
                 text(server_dialog::problem_text(problem, localizer))
@@ -357,15 +373,68 @@ impl MembersDialog {
                     .style(style::tone(Tone::Danger)),
             );
         }
-        content = content.push(row![
-            space::horizontal(),
-            action(localizer.text("members-close"), style::secondary).on_press(Message::Close)
-        ]);
-        let card = container(content)
-            .padding(gap::L)
-            .width(size::DIALOG)
-            .style(style::popup);
-        opaque(container(card).center(Fill).style(style::scrim))
+        row![
+            self.sidebar(localizer),
+            rule::vertical(1).style(style::hairline),
+            scrollable(container(content).padding(gap::L))
+                .width(Fill)
+                .height(Fill),
+        ]
+        .into()
+    }
+
+    fn sidebar<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        let mut sidebar = column![
+            text(localizer.text("admin-title"))
+                .font(font::UI_SEMIBOLD)
+                .size(font_size::LARGE)
+        ]
+        .spacing(gap::S);
+        let choices: Vec<Choice<Uuid>> = self
+            .organizations
+            .iter()
+            .map(|(id, name)| Choice {
+                value: *id,
+                name: name.clone(),
+            })
+            .collect();
+        let selected = choices
+            .iter()
+            .find(|choice| choice.value == self.organization)
+            .cloned();
+        sidebar = if choices.len() > 1 {
+            sidebar.push(choose(choices, selected, Message::Organization))
+        } else {
+            sidebar.push(
+                text(selected.map_or_else(String::new, |choice| choice.name)).style(style::muted),
+            )
+        };
+        let mut sections = column![].spacing(gap::XXS);
+        for section in Section::ALL {
+            sections = sections.push(
+                button(
+                    row![
+                        icon(section.icon()).size(size::ICON_SMALL),
+                        text(localizer.text(section.text_id())),
+                    ]
+                    .spacing(gap::S)
+                    .align_y(Vertical::Center),
+                )
+                .width(Fill)
+                .padding([gap::XS + gap::XXS, gap::S])
+                .style(style::tab(self.section == section))
+                .on_press(Message::Show(section)),
+            );
+        }
+        sidebar = sidebar
+            .push(sections)
+            .push(space::vertical())
+            .push(action(localizer.text("admin-close"), style::secondary).on_press(Message::Close));
+        container(sidebar)
+            .width(SIDEBAR_WIDTH)
+            .height(Fill)
+            .padding(gap::M)
+            .into()
     }
 
     fn activity_view<'a>(&self, team: &'a Team, localizer: &Localizer) -> Element<'a, Message> {
@@ -391,9 +460,9 @@ impl MembersDialog {
         list.into()
     }
 
-    fn team_view<'a>(&'a self, team: &'a Team, localizer: &Localizer) -> Element<'a, Message> {
+    fn members_view<'a>(&'a self, team: &'a Team, localizer: &Localizer) -> Element<'a, Message> {
         let roles = roles(localizer);
-        let mut list = column![].spacing(gap::XS);
+        let mut list = column![].spacing(gap::S);
         for member in &team.members {
             let id = member.id;
             let selected = roles
@@ -428,11 +497,17 @@ impl MembersDialog {
                 .align_y(Vertical::Center),
             );
         }
-        list = list.push(
+        list.into()
+    }
+
+    fn invites_view<'a>(&'a self, team: &'a Team, localizer: &Localizer) -> Element<'a, Message> {
+        let mut list = column![
+            self.invite_form(localizer),
             text(localizer.text("members-invites"))
                 .font(font::UI_SEMIBOLD)
                 .size(font_size::SMALL),
-        );
+        ]
+        .spacing(gap::S);
         if team.invites.is_empty() {
             list = list.push(
                 text(localizer.text("members-no-invites"))
@@ -466,7 +541,7 @@ impl MembersDialog {
         list.into()
     }
 
-    fn invite_view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+    fn invite_form<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
         let roles = roles(localizer);
         let selected = roles
             .iter()
@@ -509,6 +584,86 @@ impl MembersDialog {
         }
         section.into()
     }
+}
+
+fn overview_view<'a>(
+    overview: &OrganizationOverview,
+    localizer: &Localizer,
+) -> Element<'a, Message> {
+    let cards = [
+        ("admin-stat-members", overview.members.to_string()),
+        (
+            "admin-stat-administrators",
+            overview.administrators.to_string(),
+        ),
+        ("admin-stat-invites", overview.invites.to_string()),
+        ("admin-stat-projects", overview.projects.to_string()),
+        ("admin-stat-documents", overview.documents.to_string()),
+        ("admin-stat-open-tickets", overview.open_tickets.to_string()),
+        ("admin-stat-works", overview.works.to_string()),
+        ("admin-stat-files", overview.files.to_string()),
+        ("admin-stat-storage", bytes_text(overview.file_bytes)),
+    ];
+    let mut grid = column![].spacing(gap::S);
+    for chunk in cards.chunks(CARDS_PER_ROW) {
+        let mut line = row![].spacing(gap::S);
+        for (id, value) in chunk {
+            line = line.push(
+                container(
+                    column![
+                        text(value.clone())
+                            .font(font::UI_SEMIBOLD)
+                            .size(font_size::LARGE),
+                        text(localizer.text(id))
+                            .size(font_size::SMALL)
+                            .style(style::muted),
+                    ]
+                    .spacing(gap::XXS),
+                )
+                .width(Fill)
+                .padding(gap::M)
+                .style(style::popup),
+            );
+        }
+        grid = grid.push(line);
+    }
+    for (count, id, tone) in [
+        (
+            overview.files_in_progress,
+            "admin-files-in-progress",
+            Tone::Info,
+        ),
+        (overview.files_failed, "admin-files-failed", Tone::Danger),
+    ] {
+        if count > 0 {
+            let mut args = FluentArgs::new();
+            args.set("count", count);
+            grid = grid.push(
+                text(localizer.format(id, &args))
+                    .size(font_size::SMALL)
+                    .style(style::tone(tone)),
+            );
+        }
+    }
+    grid.into()
+}
+
+fn bytes_text(bytes: i64) -> String {
+    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
+    if bytes < 1000 {
+        return format!("{} B", bytes.max(0));
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let mut value = bytes as f64;
+    let mut unit = "B";
+    for next in UNITS {
+        if value < 1000.0 {
+            break;
+        }
+        value /= 1000.0;
+        unit = next;
+    }
+    format!("{value:.1} {unit}")
 }
 
 fn event_text(event: &AuditEvent, localizer: &Localizer) -> String {
@@ -575,7 +730,6 @@ fn action<'a>(
         .padding([gap::XS, gap::S])
         .style(look)
 }
-
 #[cfg(test)]
 mod tests {
     use iced_test::simulator;
@@ -611,6 +765,14 @@ mod tests {
 
     fn team() -> Team {
         Team {
+            overview: OrganizationOverview {
+                members: 2,
+                administrators: 1,
+                invites: 1,
+                file_bytes: 2_500_000,
+                files_failed: 1,
+                ..OrganizationOverview::default()
+            },
             members: vec![
                 member(ANN, "Ann", Role::Administrator),
                 member(BOB, "Bob", Role::Member),
@@ -669,18 +831,18 @@ mod tests {
         vec![(PRESS, "Field Press".to_owned())]
     }
 
-    fn loaded(server: &str) -> MembersDialog {
-        let (mut dialog, _) = MembersDialog::open(connection(server), organizations(), PRESS);
+    fn loaded(server: &str) -> AdminPanel {
+        let (mut dialog, _) = AdminPanel::open(connection(server), organizations(), PRESS);
         let _ = dialog.update(Message::Loaded(PRESS, Ok(team())));
         dialog
     }
 
-    fn shows(dialog: &MembersDialog, words: &str) -> bool {
+    fn shows(dialog: &AdminPanel, words: &str) -> bool {
         let localizer = Localizer::english();
         simulator(dialog.view(&localizer)).find(words).is_ok()
     }
 
-    fn clicks(dialog: &MembersDialog, label: &str) -> Vec<Message> {
+    fn clicks(dialog: &AdminPanel, label: &str) -> Vec<Message> {
         let localizer = Localizer::english();
         let mut ui = simulator(dialog.view(&localizer));
         ui.click(label).unwrap();
@@ -719,11 +881,15 @@ mod tests {
                 &json(team().invites),
             ),
             Route::json(
+                &format!("GET /api/v1/organizations/{PRESS}/overview"),
+                &json(team().overview),
+            ),
+            Route::json(
                 &format!("GET /api/v1/organizations/{PRESS}/audit"),
                 &json(team().events),
             ),
         ]);
-        let (dialog, task) = MembersDialog::open(connection(&base), organizations(), PRESS);
+        let (dialog, task) = AdminPanel::open(connection(&base), organizations(), PRESS);
         assert!(shows(&dialog, "Presswork gets the members."));
 
         let messages = run_task(task);
@@ -739,10 +905,10 @@ mod tests {
         let mut dialog = loaded("http://127.0.0.1:1");
         assert!(matches!(
             clicks(&dialog, "Activity").as_slice(),
-            [Message::Show(View::Activity)]
+            [Message::Show(Section::Activity)]
         ));
 
-        let _ = dialog.update(Message::Show(View::Activity));
+        let _ = dialog.update(Message::Show(Section::Activity));
 
         for words in [
             "Ann changed the role of Bob to administrator.",
@@ -755,19 +921,52 @@ mod tests {
     }
 
     #[test]
-    fn the_dialog_shows_each_member_and_each_invite() {
+    fn the_overview_shows_the_counts_and_the_problems() {
         let dialog = loaded("http://127.0.0.1:1");
 
         for words in [
-            "Members of Field Press",
-            "Ann",
-            "bob@example.com",
+            "Administration",
+            "Field Press",
+            "Library storage",
+            "2.5 MB",
+            "1 library file failed. The Research workspace shows the problem.",
+            "Members",
+            "Invites",
+            "Activity",
+        ] {
+            assert!(shows(&dialog, words), "{words} is not in the overview");
+        }
+        assert!(!shows(&dialog, "bob@example.com"));
+    }
+
+    #[test]
+    fn each_section_shows_its_part() {
+        let mut dialog = loaded("http://127.0.0.1:1");
+        assert!(matches!(
+            clicks(&dialog, "Invites").as_slice(),
+            [Message::Show(Section::Invites)]
+        ));
+
+        let _ = dialog.update(Message::Show(Section::Members));
+        for words in ["Ann", "bob@example.com"] {
+            assert!(shows(&dialog, words), "{words} is not in the members");
+        }
+        let _ = dialog.update(Message::Show(Section::Invites));
+        for words in [
             "dee@example.com",
             "Member · Valid until 2026-12-06",
             "Invite a person",
         ] {
-            assert!(shows(&dialog, words), "{words} is not in the dialog");
+            assert!(shows(&dialog, words), "{words} is not in the invites");
         }
+    }
+
+    #[test]
+    fn storage_has_a_short_unit() {
+        assert_eq!(bytes_text(0), "0 B");
+        assert_eq!(bytes_text(999), "999 B");
+        assert_eq!(bytes_text(2_500_000), "2.5 MB");
+        assert_eq!(bytes_text(3_200_000_000), "3.2 GB");
     }
 
     #[test]
@@ -780,6 +979,7 @@ mod tests {
             .status(204),
         ]);
         let mut dialog = loaded(&base);
+        let _ = dialog.update(Message::Show(Section::Members));
 
         assert!(run_task(dialog.update(Message::Remove(BOB))).is_empty());
         assert!(shows(&dialog, "Remove Bob?"));
@@ -817,6 +1017,7 @@ mod tests {
     #[test]
     fn a_refusal_shows_the_message_of_the_server() {
         let mut dialog = loaded("http://127.0.0.1:1");
+        let _ = dialog.update(Message::Show(Section::Members));
 
         let _ = dialog.update(Message::Removed(
             ANN,
@@ -848,6 +1049,7 @@ mod tests {
             .status(201),
         ]);
         let mut dialog = loaded(&base);
+        let _ = dialog.update(Message::Show(Section::Invites));
         assert!(clicks(&dialog, "Make invite").is_empty());
         let _ = dialog.update(Message::Email("eve@example.com".to_owned()));
         assert!(matches!(
@@ -877,6 +1079,7 @@ mod tests {
             .status(204),
         ]);
         let mut dialog = loaded(&base);
+        let _ = dialog.update(Message::Show(Section::Invites));
         assert!(matches!(
             clicks(&dialog, "Revoke").as_slice(),
             [Message::Revoke(INVITE)]
@@ -894,7 +1097,7 @@ mod tests {
 
     #[test]
     fn a_second_organization_can_be_chosen() {
-        let (mut dialog, _) = MembersDialog::open(
+        let (mut dialog, _) = AdminPanel::open(
             connection("http://127.0.0.1:1"),
             vec![
                 (PRESS, "Field Press".to_owned()),
@@ -910,7 +1113,7 @@ mod tests {
         }));
         let _ = dialog.update(Message::Loaded(PRESS, Ok(team())));
 
-        assert!(shows(&dialog, "Members of Other Press"));
+        assert_eq!(dialog.organization, OTHER);
         assert!(shows(&dialog, "Presswork gets the members."));
     }
 }

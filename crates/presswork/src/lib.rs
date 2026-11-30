@@ -1,3 +1,4 @@
+mod admin_panel;
 mod app;
 mod assist;
 mod chat_panel;
@@ -21,7 +22,6 @@ mod live_session;
 mod log_panel;
 mod logging;
 mod markdown;
-mod members_dialog;
 mod menu;
 mod number_links;
 mod offline_queue;

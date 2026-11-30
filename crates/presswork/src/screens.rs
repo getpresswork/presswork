@@ -25,6 +25,7 @@ use presswork_toolchain::{
 };
 use uuid::Uuid;
 
+use crate::admin_panel::{Message as AdminMessage, Section, Team};
 use crate::app::{App, Message, Pane, send};
 use crate::chat_panel::Message as ChatPanelMessage;
 use crate::docs_view::Message as DocsMessage;
@@ -33,7 +34,6 @@ use crate::history_view::Message as HistoryMessage;
 use crate::inbox_panel::Message as InboxMessage;
 use crate::library_view::{Message as LibraryMessage, PickedFile, Target};
 use crate::live_session::Event as LiveEvent;
-use crate::members_dialog::{Message as MembersMessage, Team};
 use crate::packages_view::Message as PackagesMessage;
 use crate::proofreading::Message as ProofreadingMessage;
 use crate::publish_view::Message as PublishMessage;
@@ -1323,6 +1323,19 @@ fn render_members(app: &mut App) {
         }
     };
     let team = Team {
+        overview: presswork_api::OrganizationOverview {
+            members: 3,
+            administrators: 1,
+            invites: 1,
+            projects: 2,
+            documents: 7,
+            open_tickets: 4,
+            works: 18,
+            files: 12,
+            file_bytes: 412_000_000,
+            files_in_progress: 1,
+            files_failed: 0,
+        },
         members: vec![
             member(10, "Ann", presswork_api::Role::Administrator, 20_400),
             member(11, "Cleo", presswork_api::Role::Member, 20_410),
@@ -1336,37 +1349,37 @@ fn render_members(app: &mut App) {
         }],
         events: sample_events(),
     };
-    send(app, Message::MenuItem(menu::Item::Members));
+    send(app, Message::MenuItem(menu::Item::Admin));
     send(
         app,
-        Message::Members(MembersMessage::Loaded(Uuid::from_u128(1), Ok(team))),
+        Message::Admin(AdminMessage::Loaded(Uuid::from_u128(1), Ok(team))),
+    );
+    render(app, "admin-overview");
+    send(app, Message::Admin(AdminMessage::Show(Section::Members)));
+    send(
+        app,
+        Message::Admin(AdminMessage::Remove(Uuid::from_u128(12))),
+    );
+    render(app, "admin-members");
+    send(app, Message::Admin(AdminMessage::Show(Section::Invites)));
+    send(
+        app,
+        Message::Admin(AdminMessage::Email("fay@fieldpress.example".to_owned())),
     );
     send(
         app,
-        Message::Members(MembersMessage::Email("fay@fieldpress.example".to_owned())),
-    );
-    send(
-        app,
-        Message::Members(MembersMessage::Invited(Ok(presswork_api::CreatedInvite {
+        Message::Admin(AdminMessage::Invited(Ok(presswork_api::CreatedInvite {
             token: "pwi_3kq8v2m7x4c9t6b1n5w0".to_owned(),
             email: "fay@fieldpress.example".to_owned(),
             role: presswork_api::Role::Member,
             expires_at: "2026-12-06T10:00:00Z".parse().unwrap(),
         }))),
     );
-    send(
-        app,
-        Message::Members(MembersMessage::Remove(Uuid::from_u128(12))),
-    );
-    render(app, "members");
-    send(
-        app,
-        Message::Members(MembersMessage::Show(crate::members_dialog::View::Activity)),
-    );
-    render(app, "members-activity");
-    send(app, Message::Members(MembersMessage::Close));
+    render(app, "admin-invites");
+    send(app, Message::Admin(AdminMessage::Show(Section::Activity)));
+    render(app, "admin-activity");
+    send(app, Message::Admin(AdminMessage::Close));
 }
-
 fn render_support(app: &mut App) {
     let logs = tempfile::tempdir().unwrap();
     for (day, size) in [

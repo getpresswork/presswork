@@ -8,9 +8,8 @@ window-close = Close
 menu-new-project = New project…
 menu-open-folder = Open folder…
 menu-connect = Connect to a server…
-menu-members = Members…
+menu-admin = Administration…
 menu-support-bundle = Make a support bundle…
-members-title = Members of { $organization }
 members-loading = Presswork gets the members.
 members-role-administrator = Administrator
 members-role-member = Member
@@ -25,9 +24,29 @@ members-email-placeholder = Email address
 members-make-invite = Make invite
 members-invite-made = Give this invite token to { $email }. It is valid for 7 days and one use.
 members-copy = Copy
-members-close = Close
-members-tab-members = Members
-members-tab-activity = Activity
+admin-title = Administration
+admin-close = Close
+admin-section-overview = Overview
+admin-section-members = Members
+admin-section-invites = Invites
+admin-section-activity = Activity
+admin-stat-members = Members
+admin-stat-administrators = Administrators
+admin-stat-invites = Invites that wait
+admin-stat-projects = Projects
+admin-stat-documents = Documents
+admin-stat-open-tickets = Open tickets
+admin-stat-works = Library works
+admin-stat-files = Library files
+admin-stat-storage = Library storage
+admin-files-in-progress = { $count ->
+    [one] 1 library file waits for OCR.
+   *[other] { $count } library files wait for OCR.
+}
+admin-files-failed = { $count ->
+    [one] 1 library file failed. The Research workspace shows the problem.
+   *[other] { $count } library files failed. The Research workspace shows the problem of each.
+}
 members-no-activity = No administration events.
 audit-server-command = A server command
 audit-role-administrator = administrator
