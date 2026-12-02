@@ -2047,3 +2047,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Presswork sends nothing. Automatic crash reports to a service need a decision about privacy first.
 - **Reason:** Most Typst users come with existing folders, and the note asked them to write a file by hand. A crash without a record cannot be fixed.
 - **Other options:** Make the manifest automatically, which changes a folder (and its Git state) without a question. Keep the projects without a manifest, which the manifest of D91 does not permit. A crash dialog in the same process, which can fail after a panic.
+
+## D242. The first real-server check
+
+- **Status:** Accepted, 2026-12-01. **Origin:** Default (batch 1 of the plan for first users).
+- **Decision:**
+  - On 2026-12-01 the server ran on Windows against PostgreSQL 17 in Docker, with the image digest of the Compose file. All 243 server tests passed against it. The guide steps worked: `create-organization`, accepting the invite, `server-admin`, `backup`, `check-backup`, and `restore` into a new database, and a sign-in on the restored server. A second restore into the same database was refused.
+  - The smoke test (refer to [Delivery](delivery.md)) passed against the running server.
+  - The check found that a team could not make a project in the desktop. Administrators now have **Name of a new project** and **Make project** in the server dialog, with a list of organizations when they administer more than one. The client has `create_project`. Members get a text that tells them to ask an administrator.
+  - Server commands other than `serve` write an error as one plain line, `presswork-server: <error>`, in place of a JSON log line.
+  - The Compose steps with the container image were not run, because the image needs a Linux binary from a release. CI builds the image.
+- **Reason:** The team functions had only tests with an in-process server. A real start finds gaps between the parts and in the guide.
+- **Other options:** A check in CI with a second job that starts the binary, which costs CI time on each push. A check with the desktop app, which needs screen control.

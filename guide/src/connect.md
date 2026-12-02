@@ -30,6 +30,8 @@ A new password ends all your sessions on other devices.
 2. Type the server address, your email address, and your password. Select **Sign in**.
 3. The dialog shows the projects of your organizations and their documents. Select a document. If a project has no documents, select **Make main.typ**.
 
+If you are an administrator, the dialog also has **Name of a new project**. Type a name and select **Make project**. With more organizations, select the organization in the list next to the name. Members ask an administrator for a new project.
+
 The document opens in the Write workspace in place of the local project. The preview compiles it as one file.
 
 Presswork keeps your session only while it runs. After a restart, sign in again. After 5 wrong passwords in 15 minutes, the server refuses sign-ins for your email address for 15 minutes.

@@ -64,6 +64,14 @@ Each push to `main` and each pull request runs these jobs:
 | Scripts | Linux | The tests of the scripts in `.github/scripts` |
 | Documentation | Linux | `.github/scripts/build-site-test.sh`: builds the website and checks its pages and links |
 
+### Smoke test against a real server
+
+`crates/presswork-client/tests/smoke.rs` drives a running server like a team: an invite, a second person, a project and a document, a live edit that reaches the other person, a chat message, a ticket with a mention in the inbox, a revision, the organization overview and audit log, the server pages, and a removal. It does not run in CI. Before a release, start a server with a new database, make an organization and accept its invite, give the server role, then run:
+
+```sh
+PRESSWORK_SMOKE_SERVER=http://127.0.0.1:8080 PRESSWORK_SMOKE_EMAIL=ann@example.com PRESSWORK_SMOKE_PASSWORD=<password> \
+  cargo test --package presswork-client --test smoke -- --ignored
+```
 ## Release train
 
 The release train makes a release every two weeks. A commit does not bump the version.
