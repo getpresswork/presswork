@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use presswork_api::{AcceptInvite, AuditEvent, Joined, NewPassword};
+use presswork_api::{AcceptInvite, AuditEvent, Joined, NewPassword, Session};
 use presswork_api::{
     ApiError, Document, EditStep, EditText, Edition, Membership, NewComment, NewDocument,
     NewEdition, NewProject, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project,
@@ -90,6 +90,20 @@ impl Api {
         };
         let path = format!("/api/v1/password-resets/{token}");
         nothing(self.http.post(self.url(&path)).json(&request)).await
+    }
+
+    pub async fn sign_out(&self, token: &str) -> Result<(), ClientError> {
+        let sessions: Vec<Session> = answer(
+            self.http
+                .get(self.url("/api/v1/sessions"))
+                .bearer_auth(token),
+        )
+        .await?;
+        let Some(current) = sessions.into_iter().find(|session| session.current) else {
+            return Ok(());
+        };
+        let path = format!("/api/v1/sessions/{}", current.id);
+        nothing(self.http.delete(self.url(&path)).bearer_auth(token)).await
     }
 
     pub async fn me(&self, token: &str) -> Result<Me, ClientError> {
@@ -2008,6 +2022,52 @@ mod tests {
         assert_eq!(
             Api::new("https://press.example.com/").unwrap().server(),
             "https://press.example.com"
+        );
+    }
+
+    fn session(id: u128, current: bool) -> Session {
+        Session {
+            id: Uuid::from_u128(id),
+            device: "Laptop".to_owned(),
+            created_at: Timestamp::UNIX_EPOCH,
+            last_used_at: Timestamp::UNIX_EPOCH,
+            current,
+        }
+    }
+
+    #[tokio::test]
+    async fn sign_out_ends_only_the_current_session() {
+        let ended = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let record = ended.clone();
+        let router = Router::new()
+            .route(
+                "/api/v1/sessions",
+                get(|headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![session(1, false), session(2, true)]))
+                }),
+            )
+            .route(
+                "/api/v1/sessions/{id}",
+                axum::routing::delete(move |headers: HeaderMap, Path(id): Path<Uuid>| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    record.lock().unwrap().push(id);
+                    Ok(StatusCode::NO_CONTENT)
+                }),
+            );
+        let api = Api::new(&serve(router).await).unwrap();
+
+        api.sign_out("pws_ann").await.unwrap();
+        let old = api.sign_out("pws_old").await;
+
+        assert_eq!(*ended.lock().unwrap(), [Uuid::from_u128(2)]);
+        assert!(
+            matches!(&old, Err(ClientError::Refused { code, .. }) if code == "unauthenticated"),
+            "{old:?}"
         );
     }
 
