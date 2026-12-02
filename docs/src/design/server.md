@@ -367,7 +367,7 @@ The release workflow and the nightly workflow also publish the server archive `p
 - `compose.yaml`, the Docker Compose file.
 - `LICENSE` and `NOTICE`.
 
-CI builds and tests the program on Ubuntu 24.04. To install the server with systemd on Debian or Ubuntu:
+CI builds the program on Ubuntu 22.04 and tests the service there. The program needs glibc 2.35 or later. To install the server with systemd on Debian or Ubuntu:
 
 1. Install PostgreSQL and the OCR tools:
 

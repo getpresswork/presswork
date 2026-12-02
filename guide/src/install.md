@@ -32,7 +32,7 @@ Presswork needs macOS 13 or later.
 
 ## Linux
 
-The Linux packages need glibc 2.39 or later, for example Ubuntu 24.04, Debian 13, or Fedora 40.
+The Linux packages need glibc 2.35 or later, for example Ubuntu 22.04, Debian 12, or Fedora 36.
 
 | Package | Use |
 | --- | --- |

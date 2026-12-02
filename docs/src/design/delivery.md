@@ -11,7 +11,7 @@ This chapter tells how a commit becomes a release.
 | Desktop | Linux | x86_64, aarch64 | AppImage, DEB, RPM, archive |
 | Server | Linux | x86_64, aarch64 | Container image, archive |
 
-The Linux packages come from Ubuntu 24.04 runners. Thus they need glibc 2.39 or later.
+The Linux packages and the server archive come from Ubuntu 22.04 runners. Thus they need glibc 2.35 or later. A check in the build fails when a program needs a newer glibc (D243).
 
 Each release contains the archives and the installers of the desktop application, and the archives of the server. The release workflow also publishes the container image of the server. Refer to [Deployment](server.md#deployment).
 

@@ -2059,3 +2059,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The Compose steps with the container image were not run, because the image needs a Linux binary from a release. CI builds the image.
 - **Reason:** The team functions had only tests with an in-process server. A real start finds gaps between the parts and in the guide.
 - **Other options:** A check in CI with a second job that starts the binary, which costs CI time on each push. A check with the desktop app, which needs screen control.
+
+## D243. Linux builds on Ubuntu 22.04
+
+- **Status:** Accepted, 2026-12-01. **Origin:** Default (batch 2 of the plan for first users).
+- **Decision:**
+  - The build workflow builds the desktop and the server for Linux on the `ubuntu-22.04` and `ubuntu-22.04-arm` runners, not on Ubuntu 24.04. This replaces the runner part of D166.
+  - `check-glibc.sh` reads the glibc symbol versions of a program. The checks of the Linux packages and of the server archive fail when a program needs a glibc after 2.35.
+  - The service check now uses the OCRmyPDF and PostgreSQL of Ubuntu 22.04. The server image stays on Ubuntu 24.04 (D162), and the program from Ubuntu 22.04 starts there.
+  - The CI test jobs stay on Ubuntu 24.04.
+- **Reason:** With glibc 2.39, the packages did not start on Ubuntu 22.04 and Debian 12, which many users and servers have. A build in a container or with a cross linker needs more tools and more CI time.
+- **Other options:** A Debian 12 container for the build, which cannot run Docker for the image check. `cargo-zigbuild` with a glibc version, which adds Zig to CI. GitHub can remove the Ubuntu 22.04 runners after April 2027; then the container is the next option.

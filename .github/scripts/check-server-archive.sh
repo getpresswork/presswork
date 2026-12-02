@@ -31,6 +31,9 @@ output="$("${folder}/presswork-server" --version)"
 if [[ "${output}" != "presswork-server ${version}" ]]; then
   fail "the program gives the version '${output}', not 'presswork-server ${version}'"
 fi
+if ! bash .github/scripts/check-glibc.sh "${folder}/presswork-server"; then
+  fail "the server needs a glibc that is too new"
+fi
 sudo install -m 755 "${folder}/presswork-server" /usr/local/bin/presswork-server
 if ! systemd-analyze verify "${folder}/presswork-server.service"; then
   fail "systemd does not accept the service file"

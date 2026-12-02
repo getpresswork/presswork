@@ -85,6 +85,9 @@ for file in AppRun "${id}.desktop" "${id}.png" usr/bin/presswork; do
     fail "the AppImage has no ${file}"
   fi
 done
+if ! bash .github/scripts/check-glibc.sh "${extracted}/squashfs-root/usr/bin/presswork"; then
+  fail "the program needs a glibc that is too new"
+fi
 
 if [[ "${failures}" -ne 0 ]]; then
   echo "${failures} Linux package checks failed." >&2
