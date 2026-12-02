@@ -32,6 +32,7 @@ async fn main() -> ExitCode {
     let Some(config) = load_config() else {
         return ExitCode::FAILURE;
     };
+    let serving = command == Command::Serve;
     let result = match command {
         Command::Serve => run(config).await,
         command => administer(&config, command).await.map(|output| {
@@ -40,8 +41,12 @@ async fn main() -> ExitCode {
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
+        Err(error) if serving => {
+            tracing::error!(%error, "The server stopped");
+            ExitCode::FAILURE
+        }
         Err(error) => {
-            tracing::error!(%error, "The command failed");
+            eprintln!("presswork-server: {error}");
             ExitCode::FAILURE
         }
     }
