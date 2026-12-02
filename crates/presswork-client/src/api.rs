@@ -3,8 +3,9 @@ use std::time::Duration;
 use presswork_api::{AcceptInvite, AuditEvent, Joined, NewPassword};
 use presswork_api::{
     ApiError, Document, EditStep, EditText, Edition, Membership, NewComment, NewDocument,
-    NewEdition, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project, Revision,
-    RevisionText, SearchHit, SignIn, SignedIn, Task, TaskChange, Ticket, TicketChange, Work,
+    NewEdition, NewProject, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project,
+    Revision, RevisionText, SearchHit, SignIn, SignedIn, Task, TaskChange, Ticket, TicketChange,
+    Work,
 };
 use presswork_api::{
     Channel, CreatedInvite, Member, NewChannel, NewDirectChannel, NewInvite, Notification,
@@ -189,6 +190,25 @@ impl Api {
     ) -> Result<Vec<Project>, ClientError> {
         let path = format!("/api/v1/organizations/{organization}/projects");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn create_project(
+        &self,
+        token: &str,
+        organization: Uuid,
+        name: &str,
+    ) -> Result<Project, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/projects");
+        let request = NewProject {
+            name: name.to_owned(),
+        };
+        answer(
+            self.http
+                .post(self.url(&path))
+                .bearer_auth(token)
+                .json(&request),
+        )
+        .await
     }
 
     pub async fn documents(
@@ -1011,7 +1031,22 @@ mod tests {
                         organization_id: id,
                         name: "Field Notes".to_owned(),
                     }]))
-                }),
+                })
+                .post(
+                    |headers: HeaderMap, Path(id): Path<Uuid>, Json(new): Json<NewProject>| async move {
+                        if !signed_in(&headers) {
+                            return Err(refused());
+                        }
+                        Ok((
+                            StatusCode::CREATED,
+                            Json(Project {
+                                id: NOTES,
+                                organization_id: id,
+                                name: new.name,
+                            }),
+                        ))
+                    },
+                ),
             )
             .route(
                 "/api/v1/projects/{id}/documents",
@@ -2020,6 +2055,17 @@ mod tests {
         assert_eq!(organizations[0].name, "Field Press");
         assert_eq!(projects[0].organization_id, PRESS);
         assert_eq!(documents, [main_document()]);
+    }
+
+    #[tokio::test]
+    async fn a_new_project_gets_its_name() {
+        let api = Api::new(&serve(press()).await).unwrap();
+
+        let project = api.create_project("pws_ann", PRESS, "Atlas").await.unwrap();
+
+        assert_eq!(project.name, "Atlas");
+        assert_eq!(project.organization_id, PRESS);
+        assert!(api.create_project("pws_bob", PRESS, "Atlas").await.is_err());
     }
 
     #[tokio::test]

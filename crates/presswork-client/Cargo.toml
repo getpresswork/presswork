@@ -27,4 +27,6 @@ uuid.workspace = true
 [dev-dependencies]
 axum.workspace = true
 jiff.workspace = true
+presswork-sync.workspace = true
+presswork-text.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
