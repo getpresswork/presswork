@@ -470,7 +470,7 @@ impl Console<'_> {
     fn project_error(&mut self, error: &ProjectError) -> Failed {
         let mut args = FluentArgs::new();
         let id = match error {
-            ProjectError::NoManifest(folder) => {
+            ProjectError::NoManifest(folder) | ProjectError::NoTypstFile(folder) => {
                 args.set("folder", folder.display().to_string());
                 "project-not-found"
             }

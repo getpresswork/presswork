@@ -1,3 +1,4 @@
+use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
@@ -54,6 +55,75 @@ impl Project {
             }
             write_new(&manifest, &manifest_text(name))?;
         }
+        Self::open(root)
+    }
+
+    #[must_use]
+    pub fn main_candidate(root: &Path) -> Option<PathBuf> {
+        if root.join(MANIFEST).exists() {
+            return None;
+        }
+        let typst: Vec<PathBuf> = project_files(root)
+            .ok()?
+            .into_iter()
+            .filter(|path| path.extension().is_some_and(|extension| extension == "typ"))
+            .collect();
+        let main = PathBuf::from("main.typ");
+        if typst.contains(&main) {
+            return Some(main);
+        }
+        let top: Vec<&PathBuf> = typst
+            .iter()
+            .filter(|path| path.components().count() == 1)
+            .collect();
+        let candidates = if top.is_empty() {
+            typst.iter().collect()
+        } else {
+            top
+        };
+        if let [only] = candidates.as_slice() {
+            return Some((*only).clone());
+        }
+        let texts: Vec<(&PathBuf, String)> = typst
+            .iter()
+            .map(|path| {
+                (
+                    path,
+                    fs::read_to_string(root.join(path)).unwrap_or_default(),
+                )
+            })
+            .collect();
+        candidates
+            .iter()
+            .find(|candidate| {
+                let name = candidate
+                    .file_name()
+                    .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+                !texts
+                    .iter()
+                    .any(|(path, text)| path != *candidate && text.contains(&name))
+            })
+            .or_else(|| candidates.first())
+            .map(|candidate| (*candidate).clone())
+    }
+
+    pub fn adopt(root: &Path) -> Result<Self, ProjectError> {
+        let main = Self::main_candidate(root)
+            .ok_or_else(|| ProjectError::NoTypstFile(root.to_path_buf()))?;
+        let name = root.file_name().map_or_else(
+            || "Project".to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        let mut text = manifest_text(name);
+        if main != Path::new("main.typ") {
+            let path = main
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
+            let _ = writeln!(text, "main = {}", toml::Value::String(path));
+        }
+        write_new(&root.join(MANIFEST), &text)?;
         Self::open(root)
     }
 
@@ -296,6 +366,102 @@ mod tests {
             fs::read_to_string(root.join("main.typ")).unwrap(),
             "= My\\_Book \\#2\n"
         );
+    }
+
+    #[test]
+    fn main_typ_is_the_main_file_of_an_existing_folder() {
+        let folder = folder(&[("main.typ", ""), ("notes.typ", "")]);
+
+        assert_eq!(
+            Project::main_candidate(folder.path()),
+            Some(PathBuf::from("main.typ"))
+        );
+    }
+
+    #[test]
+    fn the_one_typst_file_at_the_top_is_the_main_file() {
+        let folder = folder(&[("book.typ", ""), ("chapters/one.typ", "")]);
+
+        assert_eq!(
+            Project::main_candidate(folder.path()),
+            Some(PathBuf::from("book.typ"))
+        );
+    }
+
+    #[test]
+    fn of_more_files_the_main_file_is_the_one_that_no_file_includes() {
+        let folder = folder(&[
+            ("appendix.typ", "= Appendix"),
+            (
+                "thesis.typ",
+                "#include \"appendix.typ\"\n#import \"style.typ\": *",
+            ),
+            ("style.typ", "#let title = 1"),
+        ]);
+
+        assert_eq!(
+            Project::main_candidate(folder.path()),
+            Some(PathBuf::from("thesis.typ"))
+        );
+    }
+
+    #[test]
+    fn a_folder_with_typst_files_only_below_the_top_finds_them() {
+        let folder = folder(&[("src/report.typ", ""), ("README.md", "")]);
+
+        assert_eq!(
+            Project::main_candidate(folder.path()),
+            Some(PathBuf::from("src").join("report.typ"))
+        );
+    }
+
+    #[test]
+    fn a_folder_without_typst_files_or_with_a_manifest_has_no_candidate() {
+        let empty = folder(&[("README.md", "")]);
+        let project = folder(&[(MANIFEST, "[project]\nname = \"A\"\n"), ("main.typ", "")]);
+
+        assert_eq!(Project::main_candidate(empty.path()), None);
+        assert_eq!(Project::main_candidate(project.path()), None);
+    }
+
+    #[test]
+    fn adopt_writes_a_manifest_with_the_main_file_and_opens_the_project() {
+        let parent = tempfile::tempdir().unwrap();
+        let root = parent.path().join("Thesis");
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::write(root.join("src").join("thesis.typ"), "= Thesis").unwrap();
+
+        let project = Project::adopt(&root).unwrap();
+
+        assert_eq!(project.manifest().name, "Thesis");
+        assert_eq!(project.manifest().main, PathBuf::from("src/thesis.typ"));
+        assert_eq!(
+            fs::read_to_string(root.join(MANIFEST)).unwrap(),
+            "[project]\nname = \"Thesis\"\nmain = \"src/thesis.typ\"\n"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("src").join("thesis.typ")).unwrap(),
+            "= Thesis"
+        );
+    }
+
+    #[test]
+    fn adopt_with_main_typ_writes_no_main_key_and_refuses_a_folder_without_typst() {
+        let with_main = folder(&[("main.typ", "")]);
+        let empty = folder(&[("README.md", "")]);
+
+        Project::adopt(with_main.path()).unwrap();
+
+        assert!(
+            !fs::read_to_string(with_main.path().join(MANIFEST))
+                .unwrap()
+                .contains("main =")
+        );
+        assert!(matches!(
+            Project::adopt(empty.path()),
+            Err(ProjectError::NoTypstFile(_))
+        ));
+        assert!(!empty.path().join(MANIFEST).exists());
     }
 
     #[test]
