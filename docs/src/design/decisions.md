@@ -2036,3 +2036,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The panel does not start a failed job again, because the job must also reset the state of its library file. A member uploads the file again in Research. Server actions do not go to an audit log of the server yet.
 - **Reason:** The operator of a server must see its state and manage organizations and users without a terminal.
 - **Other options:** An administrator role in each organization only, which cannot make organizations. A first user that is a server administrator automatically, which a person who connects first could take. Server-rendered pages, which need the web portal.
+
+## D241. Existing Typst folders and crash reports
+
+- **Status:** Accepted, 2026-12-01. **Origin:** Default (batch 1 of the plan for first users).
+- **Decision:**
+  - When a folder without `presswork.toml` has Typst files, the note offers **Make it a project**. Presswork writes nothing before the click. `Project::adopt` writes `presswork.toml` with the name of the folder and the main file. `Project::main_candidate` picks `main.typ`; else the one Typst file at the top of the folder (or, without one there, in the whole folder); else the first of these files whose file name no other Typst file contains; else the first by name. The manifest has `main` only when the main file is not `main.typ`.
+  - A panic hook writes `crash-<UTC time>.log` in the log folder at once, with the version, the system, the thread, the place, the message, and the backtrace, and writes the error to the log. It also writes the marker file `last-crash`. At the next start, the app removes the marker and shows a note with **Make a support bundle**.
+  - The support bundle contains the last 3 daily logs and the last 3 crash reports, with the same removal of paths and email addresses (D235).
+  - Presswork sends nothing. Automatic crash reports to a service need a decision about privacy first.
+- **Reason:** Most Typst users come with existing folders, and the note asked them to write a file by hand. A crash without a record cannot be fixed.
+- **Other options:** Make the manifest automatically, which changes a folder (and its Git state) without a question. Keep the projects without a manifest, which the manifest of D91 does not permit. A crash dialog in the same process, which can fail after a panic.

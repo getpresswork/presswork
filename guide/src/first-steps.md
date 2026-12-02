@@ -38,7 +38,13 @@ The Write workspace shows `main.typ` in the editor and its pages in the preview.
 
 A project is a folder with a `presswork.toml` file. To open a project, click **Open folder** or push Ctrl+O (Cmd+O on macOS), and select the folder.
 
-To use an existing Typst project, add a `presswork.toml` file to its folder:
+To use an existing Typst project, open its folder. Presswork tells that the folder has no `presswork.toml`. Select **Make it a project**. Presswork adds the file with the name of the folder and picks the main file:
+
+1. `main.typ`, if the folder has it.
+2. Else the one Typst file in the folder, not in a subfolder.
+3. Else the Typst file that no other Typst file includes.
+
+Presswork changes no other file. To use a different main file, change `main` in `presswork.toml`:
 
 ```toml
 [project]
