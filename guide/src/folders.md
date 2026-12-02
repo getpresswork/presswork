@@ -30,6 +30,7 @@ The desktop application connects to the network only for these actions:
 
 | Server | When |
 | --- | --- |
+| `api.github.com` | Presswork starts and looks for a new release. Refer to [Updates](install.md#updates). |
 | `api.github.com` and `github.com` | You open the Toolchains panel, install a Typst version, or download a dictionary. |
 | `packages.typst.org` | A document imports a package that is not on your computer, or you use the Packages tab. |
 | Your Presswork server | You sign in to a server. |

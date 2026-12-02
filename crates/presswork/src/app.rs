@@ -73,6 +73,7 @@ use crate::ticket_panel::{self, TicketPanel};
 use crate::toolchain_panel::{self, Choice, ToolchainPanel, sentence, toolchain_directory};
 use crate::typeset_view;
 use crate::unsaved;
+use crate::update_check;
 use crate::workspace::Workspace;
 
 const MARK_SIZE: f32 = 10.0;
@@ -112,6 +113,7 @@ pub(crate) struct App {
     others: BTreeMap<PathBuf, OpenFile>,
     removed_files: Vec<PathBuf>,
     discard: files::Discard,
+    open_link: fn(&str) -> bool,
     recent: RecentProjects,
     scratchpad: Scratchpad,
     find: FindBar,
@@ -223,6 +225,7 @@ enum ListCommand {
 enum NoticeAction {
     Adopt(PathBuf),
     SupportBundle,
+    OpenPage(String),
 }
 
 #[derive(Debug, Clone)]
@@ -301,6 +304,7 @@ pub(crate) enum Message {
     Key(keyboard::Event),
     DismissNotice,
     NoticeAction,
+    UpdateFound(Option<update_check::Update>),
     ToggleMenu,
     CloseMenu,
     MenuItem(menu::Item),
@@ -334,6 +338,7 @@ impl App {
     pub(crate) fn new(store: LogStore) -> Self {
         let mut app = Self::with_toolchains(store, toolchain_directory());
         app.discard = files::to_trash;
+        app.open_link = links::open;
         app.recent = RecentProjects::load(crate::recent::recent_projects_file());
         app.offline = OfflineQueue::load(offline_queue::offline_queue_file());
         app.log_folder = crate::logging::log_directory();
@@ -383,6 +388,7 @@ impl App {
             others: BTreeMap::new(),
             removed_files: Vec::new(),
             discard: files::remove,
+            open_link: |_| false,
             recent: RecentProjects::default(),
             scratchpad: Scratchpad::default(),
             find: FindBar::default(),
@@ -941,12 +947,45 @@ impl App {
         }
     }
 
+    pub(crate) fn check_for_update() -> Task<Message> {
+        if !update_check::is_on(std::env::var(update_check::SETTING).ok().as_deref()) {
+            return Task::none();
+        }
+        let current =
+            Version::parse(env!("CARGO_PKG_VERSION")).unwrap_or_else(|_| Version::new(0, 0, 0));
+        Task::perform(
+            update_check::check(
+                update_check::RELEASES.to_owned(),
+                toolchain_panel::user_agent(),
+                current,
+            ),
+            Message::UpdateFound,
+        )
+    }
+
+    fn update_found(&mut self, update: Option<update_check::Update>) {
+        let Some(update) = update else { return };
+        tracing::info!(version = %update.version, "A new release of Presswork is available");
+        if self.notice.is_some() {
+            return;
+        }
+        let mut args = FluentArgs::new();
+        args.set("version", update.version.to_string());
+        self.notice = Some(self.localizer.format("update-available", &args));
+        self.notice_action = Some(NoticeAction::OpenPage(update.page));
+    }
+
     fn notice_action(&mut self) -> Task<Message> {
         match self.notice_action.take() {
             Some(NoticeAction::Adopt(root)) => self.adopt_project(&root),
             Some(NoticeAction::SupportBundle) => {
                 self.notice = None;
                 self.open_support();
+                Task::none()
+            }
+            Some(NoticeAction::OpenPage(page)) => {
+                self.notice = None;
+                (self.open_link)(&page);
                 Task::none()
             }
             None => Task::none(),
@@ -3743,6 +3782,7 @@ impl App {
             Message::OpenScratchpad => return self.after_question(Pending::Scratchpad),
             Message::DismissNotice => self.dismiss_notice(),
             Message::NoticeAction => return self.notice_action(),
+            Message::UpdateFound(update) => self.update_found(update),
             Message::Instance(request) => return self.instance_request(request),
         }
         Task::none()
@@ -4185,6 +4225,7 @@ impl App {
                     self.localizer.text(match action {
                         NoticeAction::Adopt(_) => "project-adopt-button",
                         NoticeAction::SupportBundle => "crash-support-bundle",
+                        NoticeAction::OpenPage(_) => "update-open-page",
                     })
                 });
                 column![notice_bar(notice, action), self.workspace_area()].into()
@@ -7514,6 +7555,49 @@ mod tests {
         assert!(folder.path().join("presswork.toml").exists());
         assert_eq!(app.editor.document().buffer().to_string(), "= Thesis");
         assert!(simulator(app.view()).find("Make it a project").is_err());
+    }
+
+    fn update() -> update_check::Update {
+        update_check::Update {
+            version: Version::new(0, 5, 0),
+            page: "https://github.com/getpresswork/presswork/releases/tag/v0.5.0".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_new_release_shows_a_notice_that_opens_its_page() {
+        static OPENED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+        let mut app = app();
+        app.open_link = |url| {
+            OPENED.lock().unwrap().push(url.to_owned());
+            true
+        };
+
+        send(&mut app, Message::UpdateFound(Some(update())));
+
+        assert!(
+            simulator(app.view())
+                .find("Presswork 0.5.0 is available.")
+                .is_ok()
+        );
+        simulator(app.view())
+            .click("Open the release page")
+            .unwrap();
+        send(&mut app, Message::NoticeAction);
+        assert_eq!(*OPENED.lock().unwrap(), [update().page]);
+        assert_eq!(app.notice, None);
+    }
+
+    #[test]
+    fn an_update_does_not_replace_another_notice() {
+        let mut app = app();
+        app.notice = Some("The folder did not open.".to_owned());
+
+        send(&mut app, Message::UpdateFound(Some(update())));
+        send(&mut app, Message::UpdateFound(None));
+
+        assert_eq!(app.notice.as_deref(), Some("The folder did not open."));
+        assert_eq!(app.notice_action, None);
     }
 
     #[test]

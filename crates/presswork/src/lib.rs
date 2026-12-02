@@ -51,6 +51,7 @@ mod ticket_panel;
 mod toolchain_panel;
 mod typeset_view;
 mod unsaved;
+mod update_check;
 mod workspace;
 
 use std::path::Path;
@@ -94,6 +95,7 @@ pub fn run() -> iced::Result {
             None => app.request_compile(),
         };
         let dictionaries = app.load_dictionaries();
+        let update = App::check_for_update();
         let theme = iced::system::theme().map(app::Message::SystemTheme);
         let others = requests
             .lock()
@@ -104,7 +106,7 @@ pub fn run() -> iced::Result {
             });
         (
             app,
-            iced::Task::batch([window, theme, compile, dictionaries, others]),
+            iced::Task::batch([window, theme, compile, dictionaries, update, others]),
         )
     };
     iced::daemon(boot, App::update, App::view_window)

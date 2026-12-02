@@ -2070,3 +2070,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The CI test jobs stay on Ubuntu 24.04.
 - **Reason:** With glibc 2.39, the packages did not start on Ubuntu 22.04 and Debian 12, which many users and servers have. A build in a container or with a cross linker needs more tools and more CI time.
 - **Other options:** A Debian 12 container for the build, which cannot run Docker for the image check. `cargo-zigbuild` with a glibc version, which adds Zig to CI. GitHub can remove the Ubuntu 22.04 runners after April 2027; then the container is the next option.
+
+## D244. Update check at start
+
+- **Status:** Accepted, 2026-12-01. **Origin:** Default (batch 2 of the plan for first users).
+- **Decision:**
+  - At each start, the desktop reads the releases of `getpresswork/presswork` from the GitHub API with the client of the Toolchains panel. The newest release after the running version becomes a note with **Open the release page**. A release with a pre-release part, for example `0.4.0-rc.1`, counts only when the running version also has one. Tags that are not versions, for example `nightly`, do not count.
+  - The note does not replace a different note, for example the crash note. The log always gets an entry.
+  - A failed check writes a debug log entry and shows nothing.
+  - `PRESSWORK_UPDATE_CHECK=off` (or `0`, `false`) stops the check.
+  - The request contains only the user agent with the version, as the other GitHub requests (D24 stays true).
+- **Reason:** Without a check, the first users stay on old releases with known bugs, because the packages do not update themselves.
+- **Other options:** A self-update, which needs signed packages first. A check once a day with a state file. A setting in the app, which needs a settings file that Presswork does not have yet.

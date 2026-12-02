@@ -65,4 +65,8 @@ Refer to [Export and preflight](export.md#the-command-line-tool).
 
 ## Updates
 
+At each start, Presswork asks GitHub for the newest release. If a newer release is available, a note shows its version. Select **Open the release page** to open the release in your browser.
+
 Presswork does not update itself yet. To install a new release, download and install its package. Your projects, settings, and dictionaries stay.
+
+To stop the check, set the environment variable `PRESSWORK_UPDATE_CHECK=off`.
