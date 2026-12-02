@@ -2082,3 +2082,17 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The request contains only the user agent with the version, as the other GitHub requests (D24 stays true).
 - **Reason:** Without a check, the first users stay on old releases with known bugs, because the packages do not update themselves.
 - **Other options:** A self-update, which needs signed packages first. A check once a day with a state file. A setting in the app, which needs a settings file that Presswork does not have yet.
+
+## D245. The session stays after a restart
+
+- **Status:** Accepted, 2026-12-02. **Origin:** The user selected the crates; the rest is Default (batch 2 of the plan for first users).
+- **Decision:**
+  - The desktop keeps the server address, the session token, and the user name as one JSON entry in the credential store of the system. The service is `io.github.getpresswork.Presswork` and the account is `server-session`. The crates are `keyring-core` with `windows-native-keyring-store` (Windows Credential Manager), `apple-native-keyring-store` with the `keychain` feature (macOS Keychain), and `zbus-secret-service-keyring-store` with `rt-async-io-crypto-rust` (Secret Service on Linux and other Unix systems). Each platform compiles only its store.
+  - A sign-in, an accepted invite, and a resumed session save the entry. At start, Presswork reads the entry and connects without a sign-in. The server dialog then shows the projects.
+  - The server dialog has **Sign out**. It removes the entry, ends the current session on the server (`GET /api/v1/sessions`, then `DELETE` of the current one), and closes an open server document.
+  - An `unauthenticated` answer is the problem "The session ended. Sign in again." When the project list gets it, Presswork removes the entry and the connection.
+  - The calls to the credential store run on a blocking thread, because the Secret Service can show an unlock dialog.
+  - When the store is not available, Presswork logs a warning and keeps the session only while it runs, as before.
+  - Tests use a store in memory. One ignored test writes and removes a test entry in the real store; it passed on Windows on 2026-12-02.
+- **Reason:** The first users must not sign in after each start. The design always put the token in the credential store (refer to [Server](server.md)).
+- **Other options:** `keyring` 4.2, which adds a wrapper layer. A token file in the data folder, which other programs of the user can read.

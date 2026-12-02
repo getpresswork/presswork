@@ -29,6 +29,7 @@ presswork-toolchain = { path = "crates/presswork-toolchain" }
 presswork-typst = { path = "crates/presswork-typst" }
 presswork-ui = { path = "crates/presswork-ui" }
 
+apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 argon2 = "0.6.0"
 axum = "0.8.9"
 clap = { version = "4.6.7", features = ["derive"] }
@@ -48,6 +49,7 @@ iced_runtime = "0.14.0"
 iced_test = "0.14.0"
 jiff = "1.0.0"
 jiff-sqlx = { version = "1.0.0", features = ["postgres"] }
+keyring-core = "1.1.0"
 kurbo = "0.13.1"
 loro = { version = "1.18.0", default-features = false }
 lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "xz"] }
@@ -98,6 +100,8 @@ unic-langid = "0.9.6"
 unicode-segmentation = "1.13.3"
 utoipa = "6.0.0"
 uuid = { version = "1.29.2", features = ["v7"] }
+windows-native-keyring-store = "1.1.0"
+zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-async-io-crypto-rust"] }
 zip = { version = "9.6.0", default-features = false, features = ["deflate-flate2"] }
 
 [workspace.lints.rust]

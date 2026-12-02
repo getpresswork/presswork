@@ -34,7 +34,11 @@ If you are an administrator, the dialog also has **Name of a new project**. Type
 
 The document opens in the Write workspace in place of the local project. The preview compiles it as one file.
 
-Presswork keeps your session only while it runs. After a restart, sign in again. After 5 wrong passwords in 15 minutes, the server refuses sign-ins for your email address for 15 minutes.
+Presswork keeps your session in the credential store of the system: Windows Credential Manager, the macOS Keychain, or the Secret Service on Linux (for example GNOME Keyring or KWallet). At the next start, Presswork connects again without a sign-in. A session ends 30 days after its last use. Then the server dialog asks you to sign in again.
+
+To end the session, open **Connect to a server…** and select **Sign out**. Presswork removes the session from the credential store and from the server. An open server document closes, and the scratchpad opens. On a computer that other persons use, sign out before you leave it.
+
+After 5 wrong passwords in 15 minutes, the server refuses sign-ins for your email address for 15 minutes.
 
 ## The connection
 

@@ -35,6 +35,7 @@ mod proofreading;
 mod publish_view;
 mod recent;
 mod related_panel;
+mod saved_session;
 mod scratchpad;
 #[cfg(test)]
 mod screens;
@@ -96,6 +97,7 @@ pub fn run() -> iced::Result {
         };
         let dictionaries = app.load_dictionaries();
         let update = App::check_for_update();
+        let session = app.resume_session();
         let theme = iced::system::theme().map(app::Message::SystemTheme);
         let others = requests
             .lock()
@@ -106,7 +108,15 @@ pub fn run() -> iced::Result {
             });
         (
             app,
-            iced::Task::batch([window, theme, compile, dictionaries, update, others]),
+            iced::Task::batch([
+                window,
+                theme,
+                compile,
+                dictionaries,
+                update,
+                session,
+                others,
+            ]),
         )
     };
     iced::daemon(boot, App::update, App::view_window)

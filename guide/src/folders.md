@@ -20,6 +20,8 @@ Presswork keeps its data in these folders:
 | The downloaded dictionaries | `dictionaries` |
 | The log files | `logs` |
 
+Your server session is not in these folders. Presswork keeps it in the credential store of the system, with the name `io.github.getpresswork.Presswork`. Refer to [Connect to a server](connect.md#sign-in).
+
 On Windows, the personal dictionary and the scratchpad are in the `%APPDATA%` folder. The other data is in the `%LOCALAPPDATA%` folder.
 
 Typst packages go into the standard Typst package folders. Thus the Typst command-line tool uses the same packages.

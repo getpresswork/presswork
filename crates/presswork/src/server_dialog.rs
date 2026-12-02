@@ -19,7 +19,7 @@ const MAIN_FILE: &str = "main.typ";
 const LIST_HEIGHT: f32 = 360.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 37] = [
+pub(crate) const TEXT_IDS: [&str; 39] = [
     "menu-connect",
     "server-title",
     "server-address",
@@ -57,6 +57,8 @@ pub(crate) const TEXT_IDS: [&str; 37] = [
     "server-no-projects-admin",
     "server-new-project",
     "server-make-project",
+    "server-sign-out",
+    "server-problem-expired",
 ];
 
 #[derive(Clone)]
@@ -81,6 +83,7 @@ impl fmt::Debug for Connection {
 pub(crate) enum Problem {
     Address,
     Token,
+    Expired,
     Unreachable,
     Refused(String),
     Status(u16),
@@ -139,6 +142,7 @@ pub(crate) enum Message {
     ProjectMade(Result<Shelf, Problem>),
     Made(Result<Document, Problem>),
     Open(Document),
+    SignOut,
     Close,
 }
 
@@ -283,6 +287,7 @@ impl ServerDialog {
                 self.signing_in = false;
                 self.problem = Some(problem);
             }
+            Message::Loaded(Err(Problem::Expired)) => self.end(Some(Problem::Expired)),
             Message::Loaded(result) => {
                 if let Some(browse) = &mut self.browse {
                     browse.listing = match result {
@@ -300,9 +305,39 @@ impl ServerDialog {
             Message::Made(Err(problem)) | Message::ProjectMade(Err(problem)) => {
                 self.problem = Some(problem);
             }
+            Message::SignOut => return self.sign_out(),
             Message::Open(_) | Message::Close => self.close(),
         }
         Task::none()
+    }
+
+    pub(crate) fn resume(&mut self, connection: Connection) -> Task<Message> {
+        connection.api.server().clone_into(&mut self.address);
+        self.browse(connection)
+    }
+
+    fn end(&mut self, problem: Option<Problem>) {
+        self.browse = None;
+        self.mode = Mode::SignIn;
+        self.signing_in = false;
+        self.problem = problem;
+    }
+
+    fn sign_out(&mut self) -> Task<Message> {
+        let Some(Browse { connection, .. }) = self.browse.take() else {
+            return Task::none();
+        };
+        self.end(None);
+        let Connection { api, token, .. } = connection;
+        Task::perform(
+            async move {
+                if let Err(error) = api.sign_out(&token).await {
+                    tracing::warn!(%error, "The server did not end the session");
+                }
+            },
+            |()| (),
+        )
+        .discard()
     }
 
     fn close(&mut self) {
@@ -612,6 +647,8 @@ impl ServerDialog {
             }
         }
         let buttons = row![
+            dialog_button(localizer.text("server-sign-out"), style::secondary)
+                .on_press(Message::SignOut),
             space::horizontal(),
             dialog_button(localizer.text("server-close"), style::secondary)
                 .on_press(Message::Close),
@@ -799,6 +836,7 @@ pub(crate) fn problem(error: ClientError) -> Problem {
     match error {
         ClientError::Address => Problem::Address,
         ClientError::Token => Problem::Token,
+        ClientError::Refused { code, .. } if code == "unauthenticated" => Problem::Expired,
         ClientError::Refused { message, .. } => Problem::Refused(message),
         ClientError::Status(status) => Problem::Status(status),
         _ => Problem::Unreachable,
@@ -809,6 +847,7 @@ pub(crate) fn problem_text(problem: &Problem, localizer: &Localizer) -> String {
     match problem {
         Problem::Address => localizer.text("server-problem-address"),
         Problem::Token => localizer.text("server-problem-token"),
+        Problem::Expired => localizer.text("server-problem-expired"),
         Problem::Unreachable => localizer.text("server-problem-unreachable"),
         Problem::Refused(message) => message.clone(),
         Problem::Status(status) => {
@@ -938,6 +977,70 @@ mod tests {
             &dialog,
             "The email address or the password is not correct."
         ));
+    }
+
+    fn ann() -> Connection {
+        Connection {
+            api: Api::new("https://press.example.com").unwrap(),
+            token: "pws_ann".to_owned(),
+            user_name: "Ann".to_owned(),
+        }
+    }
+
+    #[test]
+    fn an_unauthenticated_refusal_is_an_ended_session() {
+        let refusal = |code: &str| ClientError::Refused {
+            code: code.to_owned(),
+            message: "Sign in to use this function.".to_owned(),
+        };
+
+        assert_eq!(problem(refusal("unauthenticated")), Problem::Expired);
+        assert_eq!(
+            problem(refusal("forbidden")),
+            Problem::Refused("Sign in to use this function.".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_resumed_session_lists_the_projects_without_a_sign_in() {
+        let mut dialog = ServerDialog::default();
+
+        let _ = dialog.resume(ann());
+        dialog.open();
+
+        assert!(shows(&dialog, "Open a server document"));
+        let _ = dialog.update(Message::Close);
+        dialog.open();
+        assert!(shows(&dialog, "Open a server document"));
+    }
+
+    #[test]
+    fn an_ended_session_returns_to_the_sign_in_form() {
+        let mut dialog = ServerDialog::default();
+        let _ = dialog.resume(ann());
+        dialog.open();
+
+        let _ = dialog.update(Message::Loaded(Err(Problem::Expired)));
+
+        assert!(shows(&dialog, "The session ended. Sign in again."));
+        assert!(shows(&dialog, "Sign in"));
+        assert!(shows(&dialog, "https://press.example.com"));
+    }
+
+    #[test]
+    fn sign_out_returns_to_the_sign_in_form() {
+        let mut dialog = ServerDialog::default();
+        let _ = dialog.resume(ann());
+        dialog.open();
+
+        assert!(matches!(
+            clicks(&dialog, "Sign out").as_slice(),
+            [Message::SignOut]
+        ));
+        let _ = dialog.update(Message::SignOut);
+
+        assert!(shows(&dialog, "Sign in"));
+        assert!(!shows(&dialog, "Sign out"));
     }
 
     #[test]

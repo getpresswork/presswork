@@ -62,6 +62,7 @@ use crate::proofreading::{self, Correction, Proofreader};
 use crate::publish_view::{self, PublishView};
 use crate::recent::RecentProjects;
 use crate::related_panel::{self, RelatedPanel};
+use crate::saved_session::{self, SavedSession, SessionStore};
 use crate::scratchpad::{self, Scratchpad};
 use crate::server_dialog::{self, ServerDialog};
 use crate::sidecar;
@@ -114,6 +115,7 @@ pub(crate) struct App {
     removed_files: Vec<PathBuf>,
     discard: files::Discard,
     open_link: fn(&str) -> bool,
+    sessions: saved_session::Sessions,
     recent: RecentProjects,
     scratchpad: Scratchpad,
     find: FindBar,
@@ -305,6 +307,7 @@ pub(crate) enum Message {
     DismissNotice,
     NoticeAction,
     UpdateFound(Option<update_check::Update>),
+    SessionLoaded(Option<saved_session::SavedSession>),
     ToggleMenu,
     CloseMenu,
     MenuItem(menu::Item),
@@ -339,6 +342,7 @@ impl App {
         let mut app = Self::with_toolchains(store, toolchain_directory());
         app.discard = files::to_trash;
         app.open_link = links::open;
+        app.sessions = saved_session::system();
         app.recent = RecentProjects::load(crate::recent::recent_projects_file());
         app.offline = OfflineQueue::load(offline_queue::offline_queue_file());
         app.log_folder = crate::logging::log_directory();
@@ -389,6 +393,7 @@ impl App {
             removed_files: Vec::new(),
             discard: files::remove,
             open_link: |_| false,
+            sessions: saved_session::nowhere(),
             recent: RecentProjects::default(),
             scratchpad: Scratchpad::default(),
             find: FindBar::default(),
@@ -2655,12 +2660,86 @@ impl App {
         }
     }
 
+    pub(crate) fn resume_session(&self) -> Task<Message> {
+        let sessions = self.sessions.clone();
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || sessions.load())
+                    .await
+                    .ok()
+                    .flatten()
+            },
+            Message::SessionLoaded,
+        )
+    }
+
+    fn keep_session(
+        &self,
+        change: impl FnOnce(&dyn SessionStore) + Send + 'static,
+    ) -> Task<Message> {
+        let sessions = self.sessions.clone();
+        Task::perform(
+            async move {
+                let _ = tokio::task::spawn_blocking(move || change(sessions.as_ref())).await;
+            },
+            |()| (),
+        )
+        .discard()
+    }
+
+    fn session_loaded(&mut self, saved: Option<SavedSession>) -> Task<Message> {
+        let Some(saved) = saved else {
+            return Task::none();
+        };
+        if self.live.is_some() {
+            return Task::none();
+        }
+        let Ok(api) = presswork_client::Api::new(&saved.server) else {
+            return self.keep_session(|store| store.forget());
+        };
+        tracing::info!("The kept server session is used");
+        let connection = server_dialog::Connection {
+            api,
+            token: saved.token,
+            user_name: saved.user_name,
+        };
+        self.live = Some(LiveSession::new(connection.clone()));
+        self.apply_suggesting();
+        self.server_dialog.resume(connection).map(Message::Server)
+    }
+
+    fn end_session(&mut self) -> Task<Message> {
+        let forget = self.keep_session(|store| store.forget());
+        let closed = if self.live.as_ref().and_then(LiveSession::document).is_some() {
+            self.open_scratchpad()
+        } else {
+            Task::none()
+        };
+        self.live = None;
+        self.admin = None;
+        Task::batch([forget, closed])
+    }
+
     fn server(&mut self, message: server_dialog::Message) -> Task<Message> {
+        let mut kept = Task::none();
         if let server_dialog::Message::SignedIn(Ok(connection)) = &message
             && self.server_dialog.is_open()
         {
             self.live = Some(LiveSession::new(connection.clone()));
             self.apply_suggesting();
+            let saved = SavedSession {
+                server: connection.api.server().to_owned(),
+                token: connection.token.clone(),
+                user_name: connection.user_name.clone(),
+            };
+            kept = self.keep_session(move |store| store.save(&saved));
+        }
+        if matches!(
+            message,
+            server_dialog::Message::SignOut
+                | server_dialog::Message::Loaded(Err(server_dialog::Problem::Expired))
+        ) {
+            kept = self.end_session();
         }
         let opened = match &message {
             server_dialog::Message::Open(document) => Some(document.clone()),
@@ -2668,8 +2747,10 @@ impl App {
         };
         let dialog = self.server_dialog.update(message).map(Message::Server);
         match opened {
-            Some(document) => Task::batch([dialog, self.after_question(Pending::Server(document))]),
-            None => dialog,
+            Some(document) => {
+                Task::batch([kept, dialog, self.after_question(Pending::Server(document))])
+            }
+            None => Task::batch([kept, dialog]),
         }
     }
 
@@ -3783,6 +3864,7 @@ impl App {
             Message::DismissNotice => self.dismiss_notice(),
             Message::NoticeAction => return self.notice_action(),
             Message::UpdateFound(update) => self.update_found(update),
+            Message::SessionLoaded(saved) => return self.session_loaded(saved),
             Message::Instance(request) => return self.instance_request(request),
         }
         Task::none()
@@ -8777,6 +8859,116 @@ mod tests {
         }
 
         assert_eq!(app.workspace, Workspace::Plan);
+    }
+
+    fn remembering(app: &mut App) -> Arc<saved_session::tests::Memory> {
+        let memory = Arc::new(saved_session::tests::Memory::default());
+        app.sessions = memory.clone();
+        memory
+    }
+
+    fn saved_at(server: &str) -> saved_session::SavedSession {
+        saved_session::SavedSession {
+            server: server.to_owned(),
+            ..saved_session::tests::ann()
+        }
+    }
+
+    #[test]
+    fn a_sign_in_is_kept_for_the_next_start() {
+        let mut app = app();
+        let memory = remembering(&mut app);
+        send(&mut app, Message::MenuItem(menu::Item::Connect));
+        let connection = server_dialog::Connection {
+            api: presswork_client::Api::new("https://press.example.com").unwrap(),
+            token: "pws_ann".to_owned(),
+            user_name: "Ann".to_owned(),
+        };
+
+        let _ = crate::testing::run_task(app.update(Message::Server(
+            server_dialog::Message::SignedIn(Ok(connection)),
+        )));
+
+        assert_eq!(memory.load(), Some(saved_session::tests::ann()));
+    }
+
+    #[test]
+    fn a_kept_session_connects_at_start() {
+        let mut app = app();
+        let memory = remembering(&mut app);
+        memory.save(&saved_session::tests::ann());
+
+        let loaded = crate::testing::run_task(app.resume_session());
+        for message in loaded {
+            send(&mut app, message);
+        }
+
+        assert!(app.live.is_some());
+        send(&mut app, Message::MenuItem(menu::Item::Connect));
+        assert!(simulator(app.view()).find("Open a server document").is_ok());
+    }
+
+    #[test]
+    fn without_a_kept_session_the_start_connects_to_nothing() {
+        let mut app = app();
+        let _memory = remembering(&mut app);
+
+        let loaded = crate::testing::run_task(app.resume_session());
+        for message in loaded {
+            send(&mut app, message);
+        }
+
+        assert!(app.live.is_none());
+    }
+
+    #[test]
+    fn sign_out_forgets_the_kept_session_and_the_connection() {
+        let server = crate::testing::serve(vec![crate::testing::Route::new(
+            "GET /api/v1/sessions",
+            "[]",
+        )]);
+        let mut app = app();
+        let memory = remembering(&mut app);
+        memory.save(&saved_at(&server));
+        send(&mut app, Message::SessionLoaded(memory.load()));
+        send(&mut app, Message::MenuItem(menu::Item::Connect));
+
+        let _ =
+            crate::testing::run_task(app.update(Message::Server(server_dialog::Message::SignOut)));
+
+        assert!(app.live.is_none());
+        assert_eq!(memory.load(), None);
+        assert!(simulator(app.view()).find("Sign in").is_ok());
+    }
+
+    #[test]
+    fn an_ended_session_is_forgotten() {
+        let mut app = app();
+        let memory = remembering(&mut app);
+        memory.save(&saved_session::tests::ann());
+        send(&mut app, Message::SessionLoaded(memory.load()));
+
+        let _ = crate::testing::run_task(app.update(Message::Server(
+            server_dialog::Message::Loaded(Err(server_dialog::Problem::Expired)),
+        )));
+
+        assert!(app.live.is_none());
+        assert_eq!(memory.load(), None);
+    }
+
+    #[test]
+    fn sign_out_closes_an_open_server_document() {
+        let mut app = app();
+        let _receiver = open_server_document(&mut app);
+        assert!(app.live.as_ref().and_then(LiveSession::document).is_some());
+
+        send(&mut app, Message::Server(server_dialog::Message::SignOut));
+
+        assert!(app.live.is_none());
+        assert_eq!(
+            app.editor.document().buffer().to_string(),
+            app.scratchpad.text()
+        );
     }
 
     const SERVER_DOCUMENT: uuid::Uuid = uuid::Uuid::from_u128(4);

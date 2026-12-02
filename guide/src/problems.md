@@ -24,7 +24,8 @@ To get more details, start Presswork with the environment variable `PRESSWORK_LO
 | The server document shows **Offline**. | Presswork tries again every 3 seconds. Your changes stay, and go to the server when the connection is live again. |
 | **To send** shows in red in the status bar. | The server refused a change that waited offline. Click **To send** to see the reason, then send it again or discard it. |
 | You forgot your password. | Ask your administrator for a reset token, then select **I have a reset token** in the server dialog. |
-| You must sign in again after each start. | Presswork keeps the session only while it runs in this release. |
+| You must sign in again after each start. | Presswork cannot use the credential store of the system. On Linux, install and start a Secret Service, for example GNOME Keyring or KWallet. The log tells the cause. |
+| The server dialog shows **The session ended. Sign in again.** | The session was not used for 30 days, your password changed, or an administrator ended it. Sign in again. |
 
 ## Support bundle
 
