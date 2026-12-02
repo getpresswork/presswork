@@ -169,6 +169,7 @@ pub(crate) fn error_text(localizer: &Localizer, error: &ProjectError) -> String 
     let mut args = FluentArgs::new();
     let id = match error {
         ProjectError::NoManifest(_) => "project-error-no-manifest",
+        ProjectError::NoTypstFile(_) => "project-error-no-typst",
         ProjectError::InvalidManifest(problem) => {
             args.set("problem", problem.clone());
             "project-error-invalid-manifest"
@@ -195,6 +196,7 @@ mod tests {
         let localizer = Localizer::english();
         let errors = [
             ProjectError::NoManifest(PathBuf::from("a")),
+            ProjectError::NoTypstFile(PathBuf::from("a")),
             ProjectError::InvalidManifest("missing field `name`".to_owned()),
             ProjectError::MainOutside(PathBuf::from("../a.typ")),
             ProjectError::MainMissing(PathBuf::from("main.typ")),

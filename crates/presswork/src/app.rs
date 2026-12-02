@@ -20,7 +20,7 @@ use presswork_editor::{
 };
 use presswork_log::{Level, LogStore};
 use presswork_preview::{Preview, ProblemMark};
-use presswork_project::{ExportFormat, ExportProfile, Project, TypesetSettings};
+use presswork_project::{ExportFormat, ExportProfile, Project, ProjectError, TypesetSettings};
 use presswork_text::{ChangeSet, Position, Unit, line_replacements};
 use presswork_toolchain::{Engine, Packages, Version, choose, parse_pin};
 use presswork_typst::{
@@ -133,6 +133,7 @@ pub(crate) struct App {
     project: Option<Project>,
     saved: u64,
     notice: Option<String>,
+    notice_action: Option<NoticeAction>,
     main_window: window::Id,
     preview_window: Option<window::Id>,
     maximized: HashSet<window::Id>,
@@ -218,6 +219,12 @@ enum ListCommand {
     Reject(std::ops::Range<Position>),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum NoticeAction {
+    Adopt(PathBuf),
+    SupportBundle,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
     SelectWorkspace(Workspace),
@@ -293,6 +300,7 @@ pub(crate) enum Message {
     ToggleSuggesting,
     Key(keyboard::Event),
     DismissNotice,
+    NoticeAction,
     ToggleMenu,
     CloseMenu,
     MenuItem(menu::Item),
@@ -329,6 +337,7 @@ impl App {
         app.recent = RecentProjects::load(crate::recent::recent_projects_file());
         app.offline = OfflineQueue::load(offline_queue::offline_queue_file());
         app.log_folder = crate::logging::log_directory();
+        app.check_crash();
         app.scratchpad = Scratchpad::new(scratchpad::scratchpad_file());
         app.editor = Editor::new(&app.scratchpad.text());
         app.saved = app.editor.revision();
@@ -394,6 +403,7 @@ impl App {
             edit_mode: EditMode::Change,
             project: None,
             notice: None,
+            notice_action: None,
             main_window: window::Id::unique(),
             preview_window: None,
             maximized: HashSet::new(),
@@ -917,7 +927,44 @@ impl App {
         Task::perform(files::pick_folder(title), Message::FolderPicked)
     }
 
+    fn dismiss_notice(&mut self) {
+        self.notice = None;
+        self.notice_action = None;
+    }
+
+    pub(crate) fn check_crash(&mut self) {
+        if let Some(folder) = &self.log_folder
+            && crate::crash::take_marker(folder)
+        {
+            self.notice = Some(self.localizer.text("crash-notice"));
+            self.notice_action = Some(NoticeAction::SupportBundle);
+        }
+    }
+
+    fn notice_action(&mut self) -> Task<Message> {
+        match self.notice_action.take() {
+            Some(NoticeAction::Adopt(root)) => self.adopt_project(&root),
+            Some(NoticeAction::SupportBundle) => {
+                self.notice = None;
+                self.open_support();
+                Task::none()
+            }
+            None => Task::none(),
+        }
+    }
+
+    fn adopt_project(&mut self, root: &Path) -> Task<Message> {
+        if let Err(error) = Project::adopt(root) {
+            tracing::warn!(%error, "The folder did not become a project");
+            self.notice = Some(files::error_text(&self.localizer, &error));
+            return Task::none();
+        }
+        tracing::info!(root = %root.display(), "Folder made a project");
+        self.open_project(root)
+    }
+
     fn open_project(&mut self, root: &Path) -> Task<Message> {
+        self.notice_action = None;
         match files::open(root) {
             Ok(opened) => {
                 tracing::info!(root = %root.display(), "Project opened");
@@ -956,7 +1003,18 @@ impl App {
             }
             Err(error) => {
                 tracing::warn!(%error, "The folder did not open as a project");
-                self.notice = Some(files::error_text(&self.localizer, &error));
+                let candidate = matches!(error, ProjectError::NoManifest(_))
+                    .then(|| Project::main_candidate(root))
+                    .flatten();
+                self.notice = Some(match candidate {
+                    Some(main) => {
+                        let mut args = FluentArgs::new();
+                        args.set("main", files::display_path(&main));
+                        self.notice_action = Some(NoticeAction::Adopt(root.to_path_buf()));
+                        self.localizer.format("project-adopt", &args)
+                    }
+                    None => files::error_text(&self.localizer, &error),
+                });
                 Task::none()
             }
         }
@@ -3683,7 +3741,8 @@ impl App {
             Message::OpenRecent(folder) => return self.open_recent(folder),
             Message::ForgetRecent(folder) => self.recent.remove(&folder),
             Message::OpenScratchpad => return self.after_question(Pending::Scratchpad),
-            Message::DismissNotice => self.notice = None,
+            Message::DismissNotice => self.dismiss_notice(),
+            Message::NoticeAction => return self.notice_action(),
             Message::Instance(request) => return self.instance_request(request),
         }
         Task::none()
@@ -4121,7 +4180,15 @@ impl App {
 
     fn main_area(&self) -> Element<'_, Message> {
         match &self.notice {
-            Some(notice) => column![notice_bar(notice), self.workspace_area()].into(),
+            Some(notice) => {
+                let action = self.notice_action.as_ref().map(|action| {
+                    self.localizer.text(match action {
+                        NoticeAction::Adopt(_) => "project-adopt-button",
+                        NoticeAction::SupportBundle => "crash-support-bundle",
+                    })
+                });
+                column![notice_bar(notice, action), self.workspace_area()].into()
+            }
             None => self.workspace_area(),
         }
     }
@@ -4810,7 +4877,7 @@ fn problem_mark(problem: &Problem, text: String, severity: Severity) -> Option<P
     })
 }
 
-fn notice_bar(notice: &str) -> Element<'_, Message> {
+fn notice_bar(notice: &str, action: Option<String>) -> Element<'_, Message> {
     container(
         row![
             icon(Icon::CircleAlert)
@@ -4820,11 +4887,17 @@ fn notice_bar(notice: &str) -> Element<'_, Message> {
                 .size(font_size::SMALL)
                 .style(style::tone(Tone::Danger)),
             space().width(Fill),
+        ]
+        .push(action.map(|words| {
+            presswork_ui::widget::small_button(words, style::primary)
+                .on_press(Message::NoticeAction)
+        }))
+        .push(
             button(icon(Icon::X).size(size::ICON_SMALL))
                 .padding(gap::XXS)
                 .style(style::ghost)
                 .on_press(Message::DismissNotice),
-        ]
+        )
         .spacing(gap::XS)
         .align_y(Vertical::Center),
     )
@@ -7413,6 +7486,71 @@ mod tests {
         let notice = "This folder is not a Presswork project. A project folder contains a presswork.toml file.";
         assert!(ui.find(notice).is_ok());
         assert!(ui.find("No project open").is_ok());
+    }
+
+    #[test]
+    fn a_folder_with_typst_files_offers_to_become_a_project() {
+        let folder = project_folder(&[("thesis.typ", "= Thesis"), ("notes.txt", "")]);
+        let mut app = app();
+
+        open(&mut app, &folder);
+
+        let notice = "This folder has Typst files but no presswork.toml. Presswork can add the file with thesis.typ as the main file.";
+        assert!(simulator(app.view()).find(notice).is_ok());
+        assert!(!folder.path().join("presswork.toml").exists());
+        let mut ui = simulator(app.view());
+        ui.click("Make it a project").unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert!(
+            messages
+                .iter()
+                .any(|message| matches!(message, Message::NoticeAction)),
+            "{messages:?}"
+        );
+
+        send(&mut app, Message::NoticeAction);
+
+        assert_eq!(app.notice, None);
+        assert!(folder.path().join("presswork.toml").exists());
+        assert_eq!(app.editor.document().buffer().to_string(), "= Thesis");
+        assert!(simulator(app.view()).find("Make it a project").is_err());
+    }
+
+    #[test]
+    fn after_a_crash_the_next_start_offers_a_support_bundle_one_time() {
+        let folder = tempfile::tempdir().unwrap();
+        let crash = crate::crash::Crash {
+            message: "index out of bounds",
+            location: None,
+            thread: "main",
+            backtrace: "",
+            at: "2026-12-01T10:15:00Z".parse().unwrap(),
+        };
+        crate::crash::write(folder.path(), &crash).unwrap();
+        let mut app = app();
+        app.set_log_folder(Some(folder.path().to_path_buf()));
+
+        app.check_crash();
+
+        let notice = "Presswork stopped because of an error the last time. A support bundle helps to find the cause.";
+        assert!(simulator(app.view()).find(notice).is_ok());
+        send(&mut app, Message::NoticeAction);
+        assert!(simulator(app.view()).find("Make a support bundle").is_ok());
+        assert!(simulator(app.view()).find(notice).is_err());
+        let mut again = self::app();
+        again.set_log_folder(Some(folder.path().to_path_buf()));
+        again.check_crash();
+        assert_eq!(again.notice, None);
+    }
+
+    #[test]
+    fn a_folder_without_typst_files_offers_no_project() {
+        let folder = project_folder(&[("notes.txt", "")]);
+        let mut app = app();
+
+        open(&mut app, &folder);
+
+        assert!(simulator(app.view()).find("Make it a project").is_err());
     }
 
     #[test]

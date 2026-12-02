@@ -363,6 +363,11 @@ open-folder-title = Open a project folder
 new-project-title = Select or make a folder for the new project
 
 project-error-no-manifest = This folder is not a Presswork project. A project folder contains a presswork.toml file.
+project-error-no-typst = This folder has no Typst files. Use New project to start a project in it.
+project-adopt = This folder has Typst files but no presswork.toml. Presswork can add the file with { $main } as the main file.
+project-adopt-button = Make it a project
+crash-notice = Presswork stopped because of an error the last time. A support bundle helps to find the cause.
+crash-support-bundle = Make a support bundle
 project-error-invalid-manifest = The presswork.toml file is not correct: { $problem }
 project-error-main-outside = The main file must be in the project folder.
 project-error-main-missing = The main file { $file } does not exist.
