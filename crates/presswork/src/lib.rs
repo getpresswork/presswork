@@ -4,6 +4,7 @@ mod assist;
 mod chat_panel;
 mod chrome;
 mod compiler;
+mod crash;
 mod dictionary_list;
 mod docs_view;
 mod examples;
@@ -73,6 +74,7 @@ pub fn run() -> iced::Result {
         }
     }
     let logging = logging::start();
+    crash::install(logging::log_directory());
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "Presswork started");
     let store = logging.as_ref().map_or_else(
         || LogStore::with_capacity(1),

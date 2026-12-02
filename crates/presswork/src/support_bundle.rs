@@ -148,7 +148,7 @@ pub(crate) struct Bundle {
 }
 
 pub(crate) fn collect(facts: &Facts, logs: Option<&Path>, scrubber: &Scrubber) -> Bundle {
-    let mut files: Vec<PathBuf> = logs
+    let files: Vec<PathBuf> = logs
         .and_then(|folder| std::fs::read_dir(folder).ok())
         .into_iter()
         .flatten()
@@ -159,16 +159,22 @@ pub(crate) fn collect(facts: &Facts, logs: Option<&Path>, scrubber: &Scrubber) -
                 && path
                     .extension()
                     .is_some_and(|extension| extension.eq_ignore_ascii_case("log"))
-                && path
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .is_some_and(|name| name.starts_with("presswork"))
         })
         .collect();
-    files.sort();
-    let start = files.len().saturating_sub(LOGS_KEPT);
-    let logs = files[start..]
-        .iter()
+    let name_of = |path: &PathBuf| {
+        path.file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+    };
+    let last = |keep: fn(&str) -> bool| {
+        let mut chosen: Vec<&PathBuf> = files.iter().filter(|path| keep(&name_of(path))).collect();
+        chosen.sort();
+        let start = chosen.len().saturating_sub(LOGS_KEPT);
+        chosen.split_off(start)
+    };
+    let mut chosen = last(|name| name.starts_with("presswork"));
+    chosen.extend(last(crate::crash::is_crash_file));
+    let logs = chosen
+        .into_iter()
         .filter_map(|path| {
             let bytes = std::fs::read(path).ok()?;
             let name = path.file_name()?.to_string_lossy().into_owned();
@@ -432,6 +438,32 @@ mod tests {
         );
         assert_eq!(bundle.logs[2].1, "2026-11-28 [email]\n");
         assert!(bundle.summary.starts_with("Presswork 0.2.0"));
+    }
+
+    #[test]
+    fn the_bundle_has_the_last_three_crash_reports_too() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("presswork.2026-11-30.log"), "log\n").unwrap();
+        for day in ["2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30"] {
+            std::fs::write(
+                folder.path().join(format!("crash-{day}T101500Z.log")),
+                "crash\n",
+            )
+            .unwrap();
+        }
+
+        let bundle = collect(&facts(), Some(folder.path()), &Scrubber::new(None, None));
+
+        let names: Vec<&str> = bundle.logs.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "presswork.2026-11-30.log",
+                "crash-2026-11-28T101500Z.log",
+                "crash-2026-11-29T101500Z.log",
+                "crash-2026-11-30T101500Z.log"
+            ]
+        );
     }
 
     #[test]
