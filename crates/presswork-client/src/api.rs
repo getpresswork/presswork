@@ -612,6 +612,16 @@ impl Api {
         .await
     }
 
+    pub async fn remove_channel_member(
+        &self,
+        token: &str,
+        channel: Uuid,
+        member: Uuid,
+    ) -> Result<(), ClientError> {
+        let path = format!("/api/v1/channels/{channel}/members/{member}");
+        nothing(self.http.delete(self.url(&path)).bearer_auth(token)).await
+    }
+
     pub async fn direct_channel(
         &self,
         token: &str,
@@ -1475,10 +1485,28 @@ mod tests {
                 .await
                 .is_err()
         );
+        api.remove_channel_member("pws_ann", made.id, Uuid::from_u128(3))
+            .await
+            .unwrap();
+        assert!(
+            api.remove_channel_member("pws_bob", made.id, Uuid::from_u128(3))
+                .await
+                .is_err()
+        );
     }
 
     fn chat_routes() -> Router {
         Router::new()
+            .route(
+                "/api/v1/channels/{id}/members/{user}",
+                axum::routing::delete(|headers: HeaderMap| async move {
+                    if signed_in(&headers) {
+                        Ok(StatusCode::NO_CONTENT)
+                    } else {
+                        Err(refused())
+                    }
+                }),
+            )
             .route(
                 "/api/v1/organizations/{id}/channels",
                 get(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
