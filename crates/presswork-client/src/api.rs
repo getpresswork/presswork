@@ -10,9 +10,9 @@ use presswork_api::{
     Work,
 };
 use presswork_api::{
-    Channel, CreatedInvite, Member, NewChannel, NewDirectChannel, NewInvite, Notification,
-    OrganizationMember, OrganizationOverview, PendingInvite, ReadNotifications, Reference, Role,
-    RoleChange,
+    Channel, CreatedInvite, Member, NewChannel, NewChannelMembers, NewDirectChannel, NewInvite,
+    Notification, OrganizationMember, OrganizationOverview, PendingInvite, ReadNotifications,
+    Reference, Role, RoleChange,
 };
 use presswork_api::{
     CreatedOrganization, FailedJob, Me, MeChange, NewOrganization, ResetLink, ServerOrganization,
@@ -577,10 +577,31 @@ impl Api {
         token: &str,
         organization: Uuid,
         name: &str,
+        private: bool,
     ) -> Result<Channel, ClientError> {
         let path = format!("/api/v1/organizations/{organization}/channels");
         let request = NewChannel {
             name: name.to_owned(),
+            private,
+        };
+        answer(
+            self.http
+                .post(self.url(&path))
+                .bearer_auth(token)
+                .json(&request),
+        )
+        .await
+    }
+
+    pub async fn add_channel_members(
+        &self,
+        token: &str,
+        channel: Uuid,
+        members: &[Uuid],
+    ) -> Result<Channel, ClientError> {
+        let path = format!("/api/v1/channels/{channel}/members");
+        let request = NewChannelMembers {
+            members: members.to_vec(),
         };
         answer(
             self.http
@@ -1414,6 +1435,7 @@ mod tests {
             general,
             created_at: Timestamp::UNIX_EPOCH,
             direct: false,
+            private: false,
             members: Vec::new(),
         }
     }
@@ -1424,20 +1446,83 @@ mod tests {
 
         let listed = api.channels("pws_ann", PRESS).await.unwrap();
         let made = api
-            .create_channel("pws_ann", PRESS, "proofs")
+            .create_channel("pws_ann", PRESS, "proofs", true)
             .await
             .unwrap();
 
         assert_eq!(listed, [channel("general", true)]);
         assert_eq!(made.name, "proofs");
+        assert!(made.private);
         assert!(api.channels("pws_bob", PRESS).await.is_err());
-        assert!(api.create_channel("pws_ann", NOTES, "x").await.is_err());
+        assert!(
+            api.create_channel("pws_ann", NOTES, "x", false)
+                .await
+                .is_err()
+        );
         let direct = api
             .direct_channel("pws_ann", PRESS, &[Uuid::from_u128(2)])
             .await
             .unwrap();
         assert!(direct.direct);
         assert_eq!(direct.members[0].id, Uuid::from_u128(2));
+        let grown = api
+            .add_channel_members("pws_ann", made.id, &[Uuid::from_u128(3)])
+            .await
+            .unwrap();
+        assert_eq!(grown.members[0].id, Uuid::from_u128(3));
+        assert!(
+            api.add_channel_members("pws_bob", made.id, &[])
+                .await
+                .is_err()
+        );
+    }
+
+    fn chat_routes() -> Router {
+        Router::new()
+            .route(
+                "/api/v1/organizations/{id}/channels",
+                get(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
+                    if !signed_in(&headers) || id != PRESS {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![channel("general", true)]))
+                })
+                .post(
+                    |headers: HeaderMap, Path(id): Path<Uuid>, Json(new): Json<NewChannel>| async move {
+                        if !signed_in(&headers) || id != PRESS {
+                            return Err(refused());
+                        }
+                        Ok((StatusCode::CREATED, Json(Channel { private: new.private, ..channel(&new.name, false) })))
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/channels/{id}/members",
+                post(|headers: HeaderMap, Path(id): Path<Uuid>, Json(new): Json<NewChannelMembers>| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(Channel {
+                        id,
+                        private: true,
+                        members: new.members.iter().map(|id| Member { id: *id, name: "Cy".to_owned() }).collect(),
+                        ..channel("proofs", false)
+                    }))
+                }),
+            )
+            .route(
+                "/api/v1/organizations/{id}/direct-channels",
+                post(|headers: HeaderMap, Path(id): Path<Uuid>, Json(new): Json<NewDirectChannel>| async move {
+                    if !signed_in(&headers) || id != PRESS {
+                        return Err(refused());
+                    }
+                    Ok((StatusCode::CREATED, Json(Channel {
+                        direct: true,
+                        members: new.members.iter().map(|id| Member { id: *id, name: "Bob".to_owned() }).collect(),
+                        ..channel("Bob", false)
+                    })))
+                }),
+            )
     }
 
     fn inbox_press() -> Router {
@@ -1456,36 +1541,7 @@ mod tests {
                     }]))
                 }),
             )
-            .route(
-                "/api/v1/organizations/{id}/channels",
-                get(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
-                    if !signed_in(&headers) || id != PRESS {
-                        return Err(refused());
-                    }
-                    Ok(Json(vec![channel("general", true)]))
-                })
-                .post(
-                    |headers: HeaderMap, Path(id): Path<Uuid>, Json(new): Json<NewChannel>| async move {
-                        if !signed_in(&headers) || id != PRESS {
-                            return Err(refused());
-                        }
-                        Ok((StatusCode::CREATED, Json(channel(&new.name, false))))
-                    },
-                ),
-            )
-            .route(
-                "/api/v1/organizations/{id}/direct-channels",
-                post(|headers: HeaderMap, Path(id): Path<Uuid>, Json(new): Json<NewDirectChannel>| async move {
-                    if !signed_in(&headers) || id != PRESS {
-                        return Err(refused());
-                    }
-                    Ok((StatusCode::CREATED, Json(Channel {
-                        direct: true,
-                        members: new.members.iter().map(|id| Member { id: *id, name: "Bob".to_owned() }).collect(),
-                        ..channel("Bob", false)
-                    })))
-                }),
-            )
+            .merge(chat_routes())
             .route(
                 "/api/v1/organizations/{id}/numbers/{number}",
                 get(
