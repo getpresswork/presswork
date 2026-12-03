@@ -33,7 +33,8 @@ An organization can have many channels (D230):
 
 - Each organization has the channel **general**. The migration moves all earlier messages into it.
 - Each member can make a channel with a name of 1 to 80 characters on one line. A `#` at the start of the name is removed. Two channels of one organization cannot have the same name, without a difference between capital and small letters.
-- All members of the organization can read and write each channel. Private channels come later.
+- All members of the organization can read and write each channel, except private channels.
+- A private channel is only for its members (D254). `NewChannel` with `private` makes one, and the user is its first member. Each member can add members of the organization with `POST /api/v1/channels/{id}/members`. The server sends `ChannelAdded` to each new member. The server gives a private channel only to its members, in the channel list and on `Join`, `Say`, and `Thread`.
 - `GET /api/v1/organizations/{id}/channels` lists the channels, general first and then the others by name. `POST` makes a channel.
 - `Join` and `Say` have an optional `channel`. Without it, the server uses general, so the clients of 0.2 and earlier still use the chat. `Joined` and each message have the channel.
 - A direct conversation is a channel for 2 to 9 members of the organization (D231). Only its members can see it, join it, and write in it. The same members always get the same conversation: `POST /api/v1/organizations/{id}/direct-channels` with the other members gives the conversation that exists (200) or a new one (201). The name of a direct conversation is, for each member, the names of the other members.

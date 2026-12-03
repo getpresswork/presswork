@@ -2200,3 +2200,16 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The desktop sends `Read` when the chat panel is open and the channel is selected: when the panel opens, when the person selects a channel, and when a message arrives in the shown channel. The **Chat** button in the status bar shows the sum of the unread counts.
 - **Reason:** Before this decision the desktop counted unread messages only while it was open, so a person who restarted Presswork did not see the messages that came while it was closed. A person who uses two computers also read the same messages two times.
 - **Other options:** A read position as the ID of the last read message, which needs an order of the IDs. A count in the client only. A `Read` for each message.
+
+## D254. Private channels
+
+- **Status:** Accepted, 2026-12-03. **Origin:** Default.
+- **Decision:**
+  - Migration 25 adds `private` to `chat_channels`. A direct conversation or general cannot be private. A private channel keeps its members in `chat_channel_members`, as a direct conversation does (D231).
+  - `Channel` and `NewChannel` get `private`, with the default `false`. The user who makes a private channel is its first member.
+  - `POST /api/v1/channels/{id}/members` with `NewChannelMembers` adds members. Only a member of the channel can add members, and each new member must be a member of the organization. The server sends `ChannelAdded` to each new member.
+  - The name of a private channel is in the same name index as the other channels of the organization. Thus a person who makes a channel can learn that a private channel with that name exists.
+  - In the desktop, **Private** below the channel name makes a private channel. The list and the title show a lock. The members show below the title, and **Add a person** adds a member. A member cannot leave or remove members yet.
+  - The server gives `ChannelAdded` to connections of protocol 5 or later. Before this decision, the server sent it only to connections of the newest protocol, so clients of release 0.3.0 did not get new direct conversations at once.
+- **Reason:** An organization has staff and authors. The staff of a publisher must discuss contracts, costs, and reviews without the authors. Direct conversations have a maximum of 9 members and no name, so they do not fit a team.
+- **Other options:** Channels for each role, which needs roles in the chat. A separate name index for private channels. Removal of members in the same change.

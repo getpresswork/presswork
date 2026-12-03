@@ -19,6 +19,7 @@ When a server document is open, the **Chat** button in the status bar opens the 
 - The list at the left shows the channels of the organization. Each organization has **general**. A channel with new messages shows the number of unread messages. The **Chat** button in the status bar shows the number for all channels. The server keeps these numbers, so they stay when you close Presswork and are the same on each of your computers.
 - Click a channel to read and write its messages. A message has 4000 characters or fewer.
 - To make a channel, type its name below the list and click **Add channel**. All members of the organization can read and write each channel.
+- To make a channel for some persons only, select **Private** before you click **Add channel**. A private channel has a lock. At first, you are its only member. The members show below the name of the channel. To add a member, select a person in **Add a person**. The channel then shows in the list of that person at once. Other persons do not see the channel.
 - **Direct messages** lists your conversations with one or more persons. Only the persons in a conversation can read it. To start one, select a person in **Message a person**. If you have a conversation with that person, it opens again.
 - When a person starts a conversation with you, it shows in the list at once.
 - Channels that other persons make show the next time that you open the chat.
