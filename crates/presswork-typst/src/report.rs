@@ -16,12 +16,21 @@ use crate::outline::SourceRange;
 use crate::preflight::{Problem, ProblemKind};
 
 const BUILT_IN: &str = "built-in";
+const PROGRAM: &str = "program";
+
+pub(crate) enum Engine<'a> {
+    BuiltIn(Option<&'a PagedDocument>),
+    Program {
+        version: String,
+        pages: Option<usize>,
+    },
+}
 
 pub(crate) struct Inputs<'a> {
     pub(crate) profile: &'a ExportProfile,
     pub(crate) main: &'a Path,
     pub(crate) created: Timestamp,
-    pub(crate) document: Option<&'a PagedDocument>,
+    pub(crate) engine: Engine<'a>,
     pub(crate) compile: Duration,
     pub(crate) export: Duration,
     pub(crate) diagnostics: &'a [Diagnostic],
@@ -32,11 +41,11 @@ pub(crate) struct Inputs<'a> {
 #[derive(Serialize)]
 struct Report<'a> {
     presswork: &'static str,
-    typst: &'static str,
+    typst: String,
     engine: &'static str,
     profile: &'a ExportProfile,
     created: String,
-    pages: usize,
+    pages: Option<usize>,
     times: Times,
     fonts: Vec<Font>,
     warnings: Vec<Warning<'a>>,
@@ -105,18 +114,27 @@ fn place<'a>(main: &'a Path, source: Option<&'a SourceRange>) -> Option<Place<'a
 }
 
 pub(crate) fn report(inputs: &Inputs<'_>) -> serde_json::Result<Vec<u8>> {
+    let (typst, engine, pages, fonts) = match &inputs.engine {
+        Engine::BuiltIn(document) => (
+            crate::version().to_owned(),
+            BUILT_IN,
+            Some(document.map_or(0, |document| document.pages().len())),
+            document.map_or_else(Vec::new, fonts),
+        ),
+        Engine::Program { version, pages } => (version.clone(), PROGRAM, *pages, Vec::new()),
+    };
     let report = Report {
         presswork: env!("CARGO_PKG_VERSION"),
-        typst: crate::version(),
-        engine: BUILT_IN,
+        typst,
+        engine,
         profile: inputs.profile,
         created: inputs.created.strftime("%Y-%m-%dT%H:%M:%SZ").to_string(),
-        pages: inputs.document.map_or(0, |document| document.pages().len()),
+        pages,
         times: Times {
             compile_ms: milliseconds(inputs.compile),
             export_ms: milliseconds(inputs.export),
         },
-        fonts: inputs.document.map_or_else(Vec::new, fonts),
+        fonts,
         warnings: inputs
             .diagnostics
             .iter()

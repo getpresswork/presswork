@@ -463,6 +463,10 @@ impl Console<'_> {
                 args.set("error", error.to_string());
                 "export-failed"
             }
+            ProfileError::Program(message) => {
+                args.set("error", message.clone());
+                "export-failed"
+            }
         };
         self.fail(id, &args)
     }

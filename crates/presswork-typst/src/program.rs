@@ -7,15 +7,20 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use jiff::Timestamp;
+use presswork_project::{ExportFormat, ExportProfile};
 use semver::Version;
 use typst::syntax::Lines;
 
 use crate::compile::{Diagnostic, Severity};
 use crate::job::Output;
 use crate::outline::SourceRange;
+use crate::profile::{Export, ProfileError, named, save};
 use crate::render::PageImage;
+use crate::report::{Engine, Inputs};
 
 const PIXELS_PER_INCH: &str = "144";
+const EXPORT_FILE: &str = "export.pdf";
 const MAIN_FILE: &str = "<stdin>";
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 
@@ -143,31 +148,134 @@ impl Program {
         })
     }
 
-    fn arguments(&self, root: &Path, pages: &Path) -> Vec<OsString> {
-        let modern = self.version >= Version::new(0, 12, 0);
-        let template = if modern {
-            "page-{0p}.png"
-        } else {
-            "page-{n}.png"
+    pub fn export_profile(
+        &self,
+        profile: &ExportProfile,
+        root: &Path,
+        main: &Path,
+        text: &str,
+        stop: &Stop,
+    ) -> Result<Export, ProfileError> {
+        if let Some(path) = profile.outside(main) {
+            return Err(ProfileError::Outside(path));
+        }
+        let failed = |error: &dyn std::fmt::Display| ProfileError::Program(error.to_string());
+        let created = Timestamp::now();
+        let start = Instant::now();
+        let folder = tempfile::tempdir().map_err(|error| failed(&error))?;
+        let mut command = Command::new(&self.path);
+        command.args(self.export_arguments(profile, root, folder.path()));
+        let (success, messages) =
+            wait_for(&mut command, text, stop).map_err(|error| failed(&error))?;
+        let diagnostics = parse_diagnostics(&messages, text);
+        if !success {
+            return Err(ProfileError::Program(first_error(&diagnostics, &messages)));
+        }
+        let made = match profile.format {
+            ExportFormat::Pdf => vec![folder.path().join(EXPORT_FILE)],
+            ExportFormat::Png => numbered(folder.path(), "png").map_err(|error| failed(&error))?,
+            ExportFormat::Svg => numbered(folder.path(), "svg").map_err(|error| failed(&error))?,
         };
+        let contents = made
+            .iter()
+            .map(fs::read)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| failed(&error))?;
+        let pages = (profile.format != ExportFormat::Pdf).then_some(contents.len());
+        let files = named(profile, main, contents);
+        save(
+            root,
+            &Inputs {
+                profile,
+                main,
+                created,
+                engine: Engine::Program {
+                    version: self.version.to_string(),
+                    pages,
+                },
+                compile: Duration::ZERO,
+                export: start.elapsed(),
+                diagnostics: &diagnostics,
+                problems: &[],
+                files: &files,
+            },
+        )
+    }
+
+    fn is_modern(&self) -> bool {
+        self.version >= Version::new(0, 12, 0)
+    }
+
+    fn arguments(&self, root: &Path, pages: &Path) -> Vec<OsString> {
         let mut arguments: Vec<OsString> = vec![
             "compile".into(),
             "-".into(),
-            pages.join(template).into(),
+            pages.join(page_template(self.is_modern(), "png")).into(),
             "--root".into(),
             root.into(),
             "--format".into(),
             "png".into(),
             "--ppi".into(),
             PIXELS_PER_INCH.into(),
-            "--diagnostic-format".into(),
-            "short".into(),
         ];
-        if modern {
-            arguments.push("--ignore-system-fonts".into());
-        }
+        self.finish_arguments(&mut arguments);
         arguments
     }
+
+    fn export_arguments(
+        &self,
+        profile: &ExportProfile,
+        root: &Path,
+        folder: &Path,
+    ) -> Vec<OsString> {
+        let (name, format) = match profile.format {
+            ExportFormat::Pdf => (EXPORT_FILE.to_owned(), "pdf"),
+            ExportFormat::Png => (page_template(self.is_modern(), "png"), "png"),
+            ExportFormat::Svg => (page_template(self.is_modern(), "svg"), "svg"),
+        };
+        let mut arguments: Vec<OsString> = vec![
+            "compile".into(),
+            "-".into(),
+            folder.join(name).into(),
+            "--root".into(),
+            root.into(),
+            "--format".into(),
+            format.into(),
+        ];
+        if profile.format == ExportFormat::Png {
+            arguments.extend(["--ppi".into(), profile.resolution().to_string().into()]);
+        }
+        if profile.format == ExportFormat::Pdf && !profile.standards.is_empty() {
+            arguments.extend(["--pdf-standard".into(), profile.standards.join(",").into()]);
+        }
+        self.finish_arguments(&mut arguments);
+        arguments
+    }
+
+    fn finish_arguments(&self, arguments: &mut Vec<OsString>) {
+        arguments.extend(["--diagnostic-format".into(), "short".into()]);
+        if self.is_modern() {
+            arguments.push("--ignore-system-fonts".into());
+        }
+    }
+}
+
+fn page_template(modern: bool, extension: &str) -> String {
+    if modern {
+        format!("page-{{0p}}.{extension}")
+    } else {
+        format!("page-{{n}}.{extension}")
+    }
+}
+
+fn first_error(diagnostics: &[Diagnostic], messages: &str) -> String {
+    diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.severity == Severity::Error)
+        .map_or_else(
+            || messages.trim().to_owned(),
+            |diagnostic| diagnostic.message.clone(),
+        )
 }
 
 #[cfg(windows)]
@@ -255,21 +363,29 @@ fn token_length(rest: &str) -> usize {
 }
 
 fn read_pages(folder: &Path) -> Result<Vec<PageImage>, ProgramError> {
-    let mut files: Vec<(u32, PathBuf)> = fs::read_dir(folder)
+    numbered(folder, "png")
         .map_err(ProgramError::Run)?
+        .iter()
+        .map(|path| decode(path))
+        .collect()
+}
+
+fn numbered(folder: &Path, extension: &str) -> io::Result<Vec<PathBuf>> {
+    let suffix = format!(".{extension}");
+    let mut files: Vec<(u32, PathBuf)> = fs::read_dir(folder)?
         .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
             let number = name
                 .strip_prefix("page-")?
-                .strip_suffix(".png")?
+                .strip_suffix(&suffix)?
                 .parse()
                 .ok()?;
             Some((number, entry.path()))
         })
         .collect();
     files.sort_unstable_by_key(|(number, _)| *number);
-    files.into_iter().map(|(_, path)| decode(&path)).collect()
+    Ok(files.into_iter().map(|(_, path)| path).collect())
 }
 
 fn decode(path: &Path) -> Result<PageImage, ProgramError> {
@@ -514,18 +630,29 @@ mod tests {
     }
 
     fn fake_typst(folder: &Path, message: &str, exit: u8) -> Program {
+        fake_program(
+            folder,
+            &format!("1>&2 echo {message}\r\nexit /b {exit}"),
+            &format!("echo '{message}' >&2\nexit {exit}"),
+        )
+    }
+
+    fn pdf_writer(folder: &Path) -> Program {
+        fake_program(
+            folder,
+            "echo %%PDF-fake>\"%~3\"\r\nexit /b 0",
+            "printf '%%PDF-fake' > \"$3\"\nexit 0",
+        )
+    }
+
+    fn fake_program(folder: &Path, windows: &str, unix: &str) -> Program {
         let path = if cfg!(windows) {
             let path = folder.join("typst.cmd");
-            let script = format!("@echo off\r\n1>&2 echo {message}\r\nexit /b {exit}\r\n");
-            std::fs::write(&path, script).unwrap();
+            std::fs::write(&path, format!("@echo off\r\n{windows}\r\n")).unwrap();
             path
         } else {
             let path = folder.join("typst");
-            std::fs::write(
-                &path,
-                format!("#!/bin/sh\necho '{message}' >&2\nexit {exit}\n"),
-            )
-            .unwrap();
+            std::fs::write(&path, format!("#!/bin/sh\n{unix}\n")).unwrap();
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
@@ -581,6 +708,170 @@ mod tests {
         let result = program.run(folder.path(), "Text.", &Stop::new(Duration::from_secs(5)));
 
         assert!(matches!(result, Err(ProgramError::Start(_))));
+    }
+
+    fn print() -> ExportProfile {
+        ExportProfile {
+            standards: vec!["a-2b".to_owned(), "ua-1".to_owned()],
+            output: Some(PathBuf::from("out/book.pdf")),
+            ..ExportProfile::named("print", ExportFormat::Pdf)
+        }
+    }
+
+    fn has_pair(arguments: &[String], name: &str, value: &str) -> bool {
+        arguments.windows(2).any(|pair| pair == [name, value])
+    }
+
+    #[test]
+    fn a_pdf_export_names_the_format_and_the_standards() {
+        let arguments = texts(&program("0.14.2").export_arguments(
+            &print(),
+            Path::new("book"),
+            Path::new("made"),
+        ));
+
+        assert_eq!(arguments[..2], ["compile", "-"]);
+        assert!(arguments[2].ends_with("export.pdf"));
+        assert!(has_pair(&arguments, "--root", "book"));
+        assert!(has_pair(&arguments, "--format", "pdf"));
+        assert!(has_pair(&arguments, "--pdf-standard", "a-2b,ua-1"));
+        assert!(!arguments.contains(&"--ppi".to_owned()));
+    }
+
+    #[test]
+    fn page_images_get_the_resolution_and_a_page_template() {
+        let pages = ExportProfile {
+            ppi: Some(300),
+            ..ExportProfile::named("pages", ExportFormat::Png)
+        };
+
+        let modern = texts(&program("0.14.2").export_arguments(
+            &pages,
+            Path::new("book"),
+            Path::new("made"),
+        ));
+        let old = texts(&program("0.11.1").export_arguments(
+            &ExportProfile::named("pages", ExportFormat::Svg),
+            Path::new("book"),
+            Path::new("made"),
+        ));
+
+        assert!(modern[2].ends_with("page-{0p}.png"));
+        assert!(has_pair(&modern, "--format", "png"));
+        assert!(has_pair(&modern, "--ppi", "300"));
+        assert!(old[2].ends_with("page-{n}.svg"));
+        assert!(has_pair(&old, "--format", "svg"));
+        assert!(!old.contains(&"--ignore-system-fonts".to_owned()));
+    }
+
+    fn export_fake(program: &Program, root: &Path) -> Result<Export, ProfileError> {
+        let stop = Stop::new(Duration::from_secs(60));
+        for _ in 0..20 {
+            match program.export_profile(&print(), root, Path::new("main.typ"), "Text.", &stop) {
+                Err(ProfileError::Program(message)) if message.contains("os error 26") => {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                result => return result,
+            }
+        }
+        panic!("the fake program did not start");
+    }
+
+    #[test]
+    fn the_program_export_writes_the_files_and_a_build_report() {
+        let tools = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().unwrap();
+
+        let export = export_fake(&pdf_writer(tools.path()), root.path()).unwrap();
+
+        assert_eq!(export.files, [PathBuf::from("out/book.pdf")]);
+        assert_eq!(export.problems, []);
+        let bytes = std::fs::read(root.path().join("out/book.pdf")).unwrap();
+        assert!(bytes.starts_with(b"%PDF-fake"));
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(root.path().join(&export.report)).unwrap())
+                .unwrap();
+        assert_eq!(report["typst"], "0.14.2");
+        assert_eq!(report["engine"], "program");
+        assert_eq!(report["pages"], serde_json::Value::Null);
+        assert_eq!(report["files"][0]["path"], "out/book.pdf");
+    }
+
+    #[test]
+    fn a_failed_program_export_gives_the_first_error() {
+        let tools = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let program = fake_typst(tools.path(), "error: the file is broken", 1);
+
+        let result = export_fake(&program, root.path());
+
+        assert!(
+            matches!(&result, Err(ProfileError::Program(message)) if message == "the file is broken"),
+            "{result:?}"
+        );
+        assert!(!root.path().join("out").exists());
+    }
+
+    #[test]
+    fn a_program_export_outside_the_project_folder_does_not_start() {
+        let root = tempfile::tempdir().unwrap();
+        let program = Program::new(root.path().join("no-typst"), Version::new(0, 14, 2));
+        let profile = ExportProfile {
+            output: Some(PathBuf::from("../book.pdf")),
+            ..print()
+        };
+
+        let result = program.export_profile(
+            &profile,
+            root.path(),
+            Path::new("main.typ"),
+            "Text.",
+            &Stop::new(Duration::from_secs(5)),
+        );
+
+        assert!(
+            matches!(result, Err(ProfileError::Outside(_))),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "runs the Typst program that PRESSWORK_TYPST names"]
+    fn a_real_program_exports_a_pdf_file_and_page_images() {
+        let path = PathBuf::from(std::env::var_os("PRESSWORK_TYPST").unwrap());
+        let version =
+            std::env::var("PRESSWORK_TYPST_VERSION").unwrap_or_else(|_| "0.14.2".to_owned());
+        let program = Program::new(path, Version::parse(&version).unwrap());
+        let root = tempfile::tempdir().unwrap();
+        let stop = Stop::new(Duration::from_secs(60));
+        let text = "One.\n#pagebreak()\nTwo.";
+        let pages = ExportProfile {
+            output: Some(PathBuf::from("pages/page-{p}.png")),
+            ..ExportProfile::named("pages", ExportFormat::Png)
+        };
+        let plain = ExportProfile::named("plain", ExportFormat::Pdf);
+
+        let pdf = program
+            .export_profile(&plain, root.path(), Path::new("main.typ"), text, &stop)
+            .unwrap();
+        let images = program
+            .export_profile(&pages, root.path(), Path::new("main.typ"), text, &stop)
+            .unwrap();
+
+        assert_eq!(pdf.files, [PathBuf::from("main.pdf")]);
+        assert!(
+            std::fs::read(root.path().join("main.pdf"))
+                .unwrap()
+                .starts_with(b"%PDF-")
+        );
+        assert_eq!(
+            images.files,
+            [
+                PathBuf::from("pages/page-1.png"),
+                PathBuf::from("pages/page-2.png")
+            ]
+        );
+        assert!(root.path().join("pages/page-2.png").is_file());
     }
 
     #[test]

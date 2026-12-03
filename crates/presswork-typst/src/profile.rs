@@ -11,7 +11,7 @@ use crate::clock::datetime;
 use crate::export::{ExportError, ExportSettings, Format};
 use crate::job::Output;
 use crate::preflight::{Problem, Rules};
-use crate::report::{Inputs, report, report_path};
+use crate::report::{Engine, Inputs, report, report_path};
 
 const POINTS_PER_INCH: f32 = 72.0;
 
@@ -30,6 +30,8 @@ pub enum ProfileError {
     Export(#[from] ExportError),
     #[error("cannot write {}: {source}", .path.display())]
     Write { path: PathBuf, source: io::Error },
+    #[error("{0}")]
+    Program(String),
 }
 
 impl Output {
@@ -50,37 +52,51 @@ impl Output {
         let created = Timestamp::now();
         let start = Instant::now();
         let contents = analysis.export(&settings(profile, datetime(created)))?;
-        let files: Vec<(PathBuf, Vec<u8>)> = profile
-            .files(main, contents.len())
-            .into_iter()
-            .zip(contents)
-            .collect();
-        for (path, bytes) in &files {
-            write(root, path, bytes)?;
-        }
-        let path = report_path(profile, main);
-        let json = report(&Inputs {
-            profile,
-            main,
-            created,
-            document: analysis.document(),
-            compile: self.duration,
-            export: start.elapsed(),
-            diagnostics: &self.diagnostics,
-            problems: &problems,
-            files: &files,
-        })
-        .map_err(|error| ProfileError::Write {
-            path: path.clone(),
-            source: io::Error::other(error),
-        })?;
-        write(root, &path, &json)?;
-        Ok(Export {
-            files: files.into_iter().map(|(path, _)| path).collect(),
-            problems,
-            report: path,
-        })
+        let files = named(profile, main, contents);
+        save(
+            root,
+            &Inputs {
+                profile,
+                main,
+                created,
+                engine: Engine::BuiltIn(analysis.document()),
+                compile: self.duration,
+                export: start.elapsed(),
+                diagnostics: &self.diagnostics,
+                problems: &problems,
+                files: &files,
+            },
+        )
     }
+}
+
+pub(crate) fn named(
+    profile: &ExportProfile,
+    main: &Path,
+    contents: Vec<Vec<u8>>,
+) -> Vec<(PathBuf, Vec<u8>)> {
+    profile
+        .files(main, contents.len())
+        .into_iter()
+        .zip(contents)
+        .collect()
+}
+
+pub(crate) fn save(root: &Path, inputs: &Inputs<'_>) -> Result<Export, ProfileError> {
+    for (path, bytes) in inputs.files {
+        write(root, path, bytes)?;
+    }
+    let path = report_path(inputs.profile, inputs.main);
+    let json = report(inputs).map_err(|error| ProfileError::Write {
+        path: path.clone(),
+        source: io::Error::other(error),
+    })?;
+    write(root, &path, &json)?;
+    Ok(Export {
+        files: inputs.files.iter().map(|(path, _)| path.clone()).collect(),
+        problems: inputs.problems.to_vec(),
+        report: path,
+    })
 }
 
 fn write(root: &Path, path: &Path, bytes: &[u8]) -> Result<(), ProfileError> {
