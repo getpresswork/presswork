@@ -959,6 +959,63 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_message_over_http_reaches_the_live_members_of_its_channel() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let press = press(&database.pool).await;
+        let mut ann = Person::connect(&press, &press.ann).await;
+        let mut bob = Person::connect(&press, &press.bob).await;
+        let bob_id = bob.user();
+        join(&mut ann, press.organization).await;
+        let api = presswork_client::Api::new(&press.server).unwrap();
+        let general = api
+            .channels(&press.ann, press.organization)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|channel| channel.general)
+            .unwrap();
+
+        let posted = api
+            .post_chat_message(&press.bob, general.id, "Sent later.", None)
+            .await
+            .unwrap();
+
+        let ServerMessage::Said { message } = next(&mut ann).await else {
+            panic!("the message did not arrive");
+        };
+        assert_eq!(*message, posted);
+        let contracts = api
+            .create_channel(&press.ann, press.organization, "contracts", true)
+            .await
+            .unwrap();
+        assert!(matches!(
+            next(&mut ann).await,
+            ServerMessage::ChannelAdded { channel } if channel.id == contracts.id
+        ));
+        assert!(
+            api.post_chat_message(&press.bob, contracts.id, "Hello?", None)
+                .await
+                .is_err()
+        );
+        api.add_channel_members(&press.ann, contracts.id, &[bob_id])
+            .await
+            .unwrap();
+        assert!(matches!(
+            next(&mut bob).await,
+            ServerMessage::ChannelAdded { channel } if channel.id == contracts.id
+        ));
+        api.remove_channel_member(&press.ann, contracts.id, bob_id)
+            .await
+            .unwrap();
+        assert!(matches!(
+            next(&mut bob).await,
+            ServerMessage::ChannelRemoved { channel, .. } if channel == contracts.id
+        ));
+    }
+
+    #[tokio::test]
     async fn two_persons_chat_live() {
         let Some(database) = test_database().await else {
             return;

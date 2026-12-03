@@ -6,7 +6,7 @@ use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
-use presswork_api::live::ServerMessage;
+use presswork_api::live::{ChatMessage, ServerMessage};
 use presswork_api::{
     AcceptInvite, AccessToken, Anchor, ApiError, CreatedAccessToken, CreatedInvite, Document,
     EditStep, EditText, Edition, FileState, Health, Joined, LabelStyle, LibraryFile, Membership,
@@ -18,10 +18,10 @@ use presswork_api::{
 };
 use presswork_api::{
     AuditAction, AuditEvent, Backlink, BackupFile, BackupState, Channel, CreatedOrganization,
-    FailedJob, JobCounts, Me, MeChange, Member, NewChannel, NewChannelMembers, NewDirectChannel,
-    NewOrganization, Notification, NotificationKind, OrganizationMember, OrganizationOverview,
-    PendingInvite, ReadNotifications, Reference, ReferenceTarget, ResetLink, RoleChange,
-    ServerOrganization, ServerOverview, ServerRoleChange, ServerUser, SummaryEmail,
+    FailedJob, JobCounts, Me, MeChange, Member, NewChannel, NewChannelMembers, NewChatMessage,
+    NewDirectChannel, NewOrganization, Notification, NotificationKind, OrganizationMember,
+    OrganizationOverview, PendingInvite, ReadNotifications, Reference, ReferenceTarget, ResetLink,
+    RoleChange, ServerOrganization, ServerOverview, ServerRoleChange, ServerUser, SummaryEmail,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -105,6 +105,7 @@ const MAX_READ: usize = 200;
         create_channel,
         create_direct_channel,
         add_channel_members,
+        post_chat_message,
         remove_channel_member,
         find_number,
         list_notifications,
@@ -185,6 +186,8 @@ const MAX_READ: usize = 200;
         NewChannel,
         NewDirectChannel,
         NewChannelMembers,
+        NewChatMessage,
+        ChatMessage,
         Reference,
         ReferenceTarget,
         Backlink,
@@ -320,6 +323,7 @@ fn chat_routes() -> Router<AppState> {
             post(create_direct_channel),
         )
         .route("/api/v1/channels/{id}/members", post(add_channel_members))
+        .route("/api/v1/channels/{id}/messages", post(post_chat_message))
         .route(
             "/api/v1/channels/{id}/members/{user}",
             delete(remove_channel_member),
@@ -1306,6 +1310,44 @@ async fn remove_channel_member(
     let organization = chat::remove_member(&state.database, id, signed.user_id, user).await?;
     state.hub.remove_from_channel(user, organization, id).await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/channels/{id}/messages",
+    tag = "chat",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the channel.")),
+    request_body = NewChatMessage,
+    responses(
+        (status = 201, description = "The new message. The server sends it with Said to the live connections that joined the channel.", body = ChatMessage),
+        (status = 400, description = "The text is not valid, or the reply does not answer a message of the channel that is not a reply.", body = ApiError),
+        (status = 404, description = "The channel does not exist for this user.", body = ApiError)
+    )
+)]
+async fn post_chat_message(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+    Json(request): Json<NewChatMessage>,
+) -> Result<(StatusCode, Json<ChatMessage>), HttpError> {
+    let organization = chat::channel_organization(&state.database, id)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    authorize(&state, organization, signed.user_id, Action::UseChat).await?;
+    if !chat::may_use(&state.database, id, signed.user_id).await? {
+        return Err(HttpError::NotFound);
+    }
+    let message = chat::post(
+        &state.database,
+        id,
+        signed.user_id,
+        &request.text,
+        request.reply_to,
+    )
+    .await?;
+    state.hub.announce(message.clone()).await;
+    Ok((StatusCode::CREATED, Json(message)))
 }
 
 #[utoipa::path(
@@ -4173,6 +4215,7 @@ mod tests {
             ("/api/v1/organizations/{id}/channels", "post"),
             ("/api/v1/organizations/{id}/direct-channels", "post"),
             ("/api/v1/channels/{id}/members", "post"),
+            ("/api/v1/channels/{id}/messages", "post"),
             ("/api/v1/channels/{id}/members/{user}", "delete"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{method} {path}");
