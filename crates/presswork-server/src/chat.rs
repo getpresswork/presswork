@@ -29,6 +29,8 @@ pub enum ChatError {
     NotMembers,
     #[error("only a private channel can get members")]
     NotPrivate,
+    #[error("the last member cannot leave a private channel")]
+    LastMember,
     #[error("the item does not exist")]
     NotFound,
     #[error("the database failed: {0}")]
@@ -365,6 +367,32 @@ pub async fn add_members(
         .await?
         .ok_or(ChatError::NotFound)?;
     Ok(Grown { channel, added })
+}
+
+pub async fn remove_member(
+    pool: &PgPool,
+    channel_id: Uuid,
+    user_id: Uuid,
+    member: Uuid,
+) -> Result<Uuid, ChatError> {
+    let Some(shown) = channel_for(pool, channel_id, user_id).await? else {
+        return Err(ChatError::NotFound);
+    };
+    if !shown.private {
+        return Err(ChatError::NotPrivate);
+    }
+    if !shown.members.iter().any(|known| known.id == member) {
+        return Err(ChatError::NotFound);
+    }
+    if shown.members.len() == 1 {
+        return Err(ChatError::LastMember);
+    }
+    sqlx::query("DELETE FROM chat_channel_members WHERE channel_id = $1 AND user_id = $2")
+        .bind(channel_id)
+        .bind(member)
+        .execute(pool)
+        .await?;
+    Ok(shown.organization_id)
 }
 
 pub async fn channel_organization(
@@ -735,8 +763,24 @@ mod tests {
             add_members(pool, open.id, ann, &[eve]).await,
             Err(ChatError::NotPrivate)
         ));
+        assert!(matches!(
+            remove_member(pool, contracts.id, eve, bob).await,
+            Err(ChatError::NotFound)
+        ));
+        assert!(matches!(
+            remove_member(pool, contracts.id, ann, eve).await,
+            Err(ChatError::NotFound)
+        ));
+        assert_eq!(
+            remove_member(pool, contracts.id, bob, ann).await.unwrap(),
+            press.id
+        );
+        assert!(!may_use(pool, contracts.id, ann).await.unwrap());
+        assert!(matches!(
+            remove_member(pool, contracts.id, bob, bob).await,
+            Err(ChatError::LastMember)
+        ));
     }
-
     #[tokio::test]
     async fn the_recent_messages_are_the_last_ones_of_their_channel() {
         let Some(database) = test_database().await else {

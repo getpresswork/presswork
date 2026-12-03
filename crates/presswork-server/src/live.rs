@@ -409,6 +409,10 @@ fn chat_error(problem: ChatError) -> ServerMessage {
         }
         ChatError::NotMembers => invalid("Each person must be a member of the organization."),
         ChatError::NotPrivate => invalid("Only a private channel can get members."),
+        ChatError::LastMember => error(
+            "conflict",
+            "The last member cannot leave a private channel.",
+        ),
         ChatError::NotFound => not_found(),
         ChatError::Database(problem) => failed(&problem),
     }

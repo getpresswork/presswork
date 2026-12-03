@@ -105,6 +105,7 @@ const MAX_READ: usize = 200;
         create_channel,
         create_direct_channel,
         add_channel_members,
+        remove_channel_member,
         find_number,
         list_notifications,
         read_notifications,
@@ -319,6 +320,10 @@ fn chat_routes() -> Router<AppState> {
             post(create_direct_channel),
         )
         .route("/api/v1/channels/{id}/members", post(add_channel_members))
+        .route(
+            "/api/v1/channels/{id}/members/{user}",
+            delete(remove_channel_member),
+        )
 }
 
 pub fn router(state: AppState) -> Router {
@@ -1271,6 +1276,36 @@ async fn add_channel_members(
         }
     }
     Ok(Json(grown.channel))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/channels/{id}/members/{user}",
+    tag = "chat",
+    security(("bearer" = [])),
+    params(
+        ("id" = Uuid, Path, description = "The ID of a private channel."),
+        ("user" = Uuid, Path, description = "The ID of the member to remove. Use the ID of the user to leave the channel.")
+    ),
+    responses(
+        (status = 204, description = "The person is not a member of the channel now. The server sends ChannelRemoved to the live connections of that person."),
+        (status = 400, description = "The channel is not private.", body = ApiError),
+        (status = 404, description = "The channel or the member does not exist for this user.", body = ApiError),
+        (status = 409, description = "The person is the last member of the channel.", body = ApiError)
+    )
+)]
+async fn remove_channel_member(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path((id, user)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, HttpError> {
+    let organization = chat::channel_organization(&state.database, id)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    authorize(&state, organization, signed.user_id, Action::UseChat).await?;
+    let organization = chat::remove_member(&state.database, id, signed.user_id, user).await?;
+    state.hub.remove_from_channel(user, organization, id).await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(
@@ -4138,6 +4173,7 @@ mod tests {
             ("/api/v1/organizations/{id}/channels", "post"),
             ("/api/v1/organizations/{id}/direct-channels", "post"),
             ("/api/v1/channels/{id}/members", "post"),
+            ("/api/v1/channels/{id}/members/{user}", "delete"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{method} {path}");
         }

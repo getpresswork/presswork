@@ -166,6 +166,38 @@ impl Hub {
         }
     }
 
+    pub(crate) async fn remove_from_channel(&self, user: Uuid, organization: Uuid, channel: Uuid) {
+        let connections: Vec<(u64, u32, Outbox)> = self
+            .users
+            .lock()
+            .await
+            .get(&user)
+            .map_or_default(|connections| {
+                connections
+                    .iter()
+                    .map(|(id, (protocol, outbox))| (*id, *protocol, outbox.clone()))
+                    .collect()
+            });
+        let mut chats = self.chats.lock().await;
+        if let Some(room) = chats.get_mut(&channel) {
+            for (connection, _, _) in &connections {
+                room.members.remove(connection);
+            }
+            if room.members.is_empty() {
+                chats.remove(&channel);
+            }
+        }
+        let removed = ServerMessage::ChannelRemoved {
+            organization,
+            channel,
+        };
+        for (_, protocol, outbox) in connections {
+            if live::reply_protocol(protocol) {
+                let _ = outbox.send(Outgoing::Message(removed.clone()));
+            }
+        }
+    }
+
     pub(crate) async fn leave_chat(&self, channel: Uuid, connection: u64) {
         let mut chats = self.chats.lock().await;
         if let Some(room) = chats.get_mut(&channel) {
@@ -772,6 +804,43 @@ mod tests {
             Outgoing::Message(ServerMessage::Said { message }) if message.text == "Ready."
         ));
         assert!(old_inbox.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_removed_member_gets_no_more_messages_of_the_channel() {
+        let hub = Hub::default();
+        let ann = Uuid::from_u128(1);
+        let (laptop, mut laptop_inbox) = outbox();
+        let (old, mut old_inbox) = outbox();
+        let (bob, mut bob_inbox) = outbox();
+        hub.greet(ann, 1, 6, laptop.clone()).await;
+        hub.greet(ann, 2, 5, old.clone()).await;
+        hub.greet(Uuid::from_u128(2), 3, 6, bob.clone()).await;
+        for (connection, sender) in [(1, laptop), (2, old), (3, bob)] {
+            hub.join(PRESS, GENERAL, connection, sender, || async {
+                Ok((Vec::new(), 0))
+            })
+            .await
+            .unwrap();
+        }
+        next(&mut laptop_inbox);
+        next(&mut old_inbox);
+        next(&mut bob_inbox);
+
+        hub.remove_from_channel(ann, PRESS, GENERAL).await;
+        hub.announce(chat_message("Only for Bob.")).await;
+
+        assert!(matches!(
+            next(&mut laptop_inbox),
+            Outgoing::Message(ServerMessage::ChannelRemoved { organization, channel })
+                if organization == PRESS && channel == GENERAL
+        ));
+        assert!(laptop_inbox.try_recv().is_err());
+        assert!(old_inbox.try_recv().is_err());
+        assert!(matches!(
+            next(&mut bob_inbox),
+            Outgoing::Message(ServerMessage::Said { message }) if message.text == "Only for Bob."
+        ));
     }
 
     #[tokio::test]

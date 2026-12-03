@@ -210,7 +210,9 @@ impl From<ChatError> for HttpError {
             | ChatError::InvalidReply
             | ChatError::NotMembers
             | ChatError::NotPrivate => Self::Invalid(sentence(&error.to_string())),
-            ChatError::NameTaken => Self::Conflict(sentence(&error.to_string())),
+            ChatError::NameTaken | ChatError::LastMember => {
+                Self::Conflict(sentence(&error.to_string()))
+            }
             ChatError::NotFound => Self::NotFound,
             ChatError::Database(_) => Self::Internal(error.to_string()),
         }
