@@ -105,10 +105,11 @@ pub(crate) enum Section {
     Jobs,
     Sessions,
     Tokens,
+    Password,
 }
 
 impl Section {
-    const ACCOUNT: [Self; 2] = [Self::Sessions, Self::Tokens];
+    const ACCOUNT: [Self; 3] = [Self::Sessions, Self::Tokens, Self::Password];
     const ORGANIZATION: [Self; 4] = [Self::Overview, Self::Members, Self::Invites, Self::Activity];
     const SERVER: [Self; 4] = [Self::Server, Self::Organizations, Self::Users, Self::Jobs];
 
@@ -123,7 +124,8 @@ impl Section {
             | Self::Invites
             | Self::Activity
             | Self::Sessions
-            | Self::Tokens => None,
+            | Self::Tokens
+            | Self::Password => None,
         }
     }
 
@@ -131,6 +133,7 @@ impl Section {
         match self {
             Self::Sessions => Some(account_panel::Page::Sessions),
             Self::Tokens => Some(account_panel::Page::Tokens),
+            Self::Password => Some(account_panel::Page::Password),
             _ => None,
         }
     }
@@ -147,6 +150,7 @@ impl Section {
             Self::Jobs => "admin-section-jobs",
             Self::Sessions => "admin-section-sessions",
             Self::Tokens => "admin-section-tokens",
+            Self::Password => "admin-section-password",
         }
     }
 
@@ -162,6 +166,7 @@ impl Section {
             Self::Jobs => Icon::ListChecks,
             Self::Sessions => Icon::MonitorSmartphone,
             Self::Tokens => Icon::KeyRound,
+            Self::Password => Icon::LockKeyhole,
         }
     }
 }

@@ -4,6 +4,7 @@ use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use presswork_api::{AccessToken, CreatedAccessToken, Session};
+use presswork_client::ClientError;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
 use presswork_ui::{font, font_size, space as gap};
@@ -13,8 +14,10 @@ use crate::admin_panel::Choice;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
 
+const MIN_PASSWORD_CHARACTERS: usize = 12;
+
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 24] = [
+pub(crate) const TEXT_IDS: [&str; 33] = [
     "menu-account",
     "account-title",
     "admin-group-account",
@@ -39,12 +42,22 @@ pub(crate) const TEXT_IDS: [&str; 24] = [
     "account-expiry-quarter",
     "account-expiry-year",
     "account-expiry-never",
+    "admin-section-password",
+    "account-password-note",
+    "account-password-current",
+    "account-password-new",
+    "account-password-repeat",
+    "account-password-different",
+    "account-password-change",
+    "account-password-changed",
+    "account-password-wrong",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Page {
     Sessions,
     Tokens,
+    Password,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -104,6 +117,12 @@ pub(crate) enum Message {
     Copy,
     Revoke(Uuid),
     Revoked(Result<(), Problem>),
+    Current(String),
+    Password(String),
+    Repeat(String),
+    Change,
+    Changed(Result<(), Problem>),
+    WrongPassword,
 }
 
 #[derive(Debug)]
@@ -113,8 +132,19 @@ pub(crate) struct AccountPanel {
     name: String,
     expiry: Expiry,
     made: Option<CreatedAccessToken>,
+    current: String,
+    password: String,
+    repeat: String,
+    password_state: Option<PasswordState>,
     problem: Option<Problem>,
     zone: TimeZone,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PasswordState {
+    Changing,
+    Changed,
+    Wrong,
 }
 
 impl AccountPanel {
@@ -125,6 +155,10 @@ impl AccountPanel {
             name: String::new(),
             expiry: Expiry::default(),
             made: None,
+            current: String::new(),
+            password: String::new(),
+            repeat: String::new(),
+            password_state: None,
             problem: None,
             zone: TimeZone::system(),
         };
@@ -175,7 +209,23 @@ impl AccountPanel {
                     Message::Revoked,
                 );
             }
+            Message::Current(current) => self.current = current,
+            Message::Password(password) => self.password = password,
+            Message::Repeat(repeat) => self.repeat = repeat,
+            Message::Change => return self.change(),
+            Message::Changed(Ok(())) => {
+                self.current.clear();
+                self.password.clear();
+                self.repeat.clear();
+                self.password_state = Some(PasswordState::Changed);
+                return self.load();
+            }
+            Message::WrongPassword => self.password_state = Some(PasswordState::Wrong),
             Message::Ended(Ok(())) | Message::Revoked(Ok(())) => return self.load(),
+            Message::Changed(Err(problem)) => {
+                self.password_state = None;
+                self.problem = Some(problem);
+            }
             Message::Loaded(Err(problem))
             | Message::Ended(Err(problem))
             | Message::Made(Err(problem))
@@ -228,6 +278,34 @@ impl AccountPanel {
         )
     }
 
+    fn password_ready(&self) -> bool {
+        !self.current.is_empty()
+            && self.password.chars().count() >= MIN_PASSWORD_CHARACTERS
+            && self.password == self.repeat
+            && self.password_state != Some(PasswordState::Changing)
+    }
+
+    fn change(&mut self) -> Task<Message> {
+        if !self.password_ready() {
+            return Task::none();
+        }
+        self.password_state = Some(PasswordState::Changing);
+        let (current, password) = (self.current.clone(), self.password.clone());
+        let (api, token) = self.context();
+        Task::perform(
+            async move {
+                match api.change_password(&token, &current, &password).await {
+                    Ok(()) => Message::Changed(Ok(())),
+                    Err(ClientError::Refused { code, .. }) if code == "wrong_credentials" => {
+                        Message::WrongPassword
+                    }
+                    Err(error) => Message::Changed(Err(server_dialog::problem(error))),
+                }
+            },
+            std::convert::identity,
+        )
+    }
+
     fn time(&self, at: Timestamp) -> String {
         at.to_zoned_datetime(self.zone.clone())
             .strftime("%Y-%m-%d %H:%M")
@@ -245,6 +323,7 @@ impl AccountPanel {
         let mut content = match page {
             Page::Sessions => self.sessions_view(&data.sessions, localizer),
             Page::Tokens => self.tokens_view(&data.tokens, localizer),
+            Page::Password => self.password_view(localizer),
         };
         if let Some(problem) = &self.problem {
             content = content.push(problem_text(problem, localizer));
@@ -295,6 +374,58 @@ impl AccountPanel {
             list = list.push(line);
         }
         list
+    }
+
+    fn password_view<'a>(&self, localizer: &Localizer) -> iced::widget::Column<'a, Message> {
+        let change = small_button(localizer.text("account-password-change"), style::primary)
+            .on_press_maybe(self.password_ready().then_some(Message::Change));
+        let mut form = column![
+            text(localizer.text("account-password-note"))
+                .size(font_size::SMALL)
+                .style(style::muted),
+            password_field(
+                &localizer.text("account-password-current"),
+                &self.current,
+                Message::Current
+            ),
+            password_field(
+                &localizer.text("account-password-new"),
+                &self.password,
+                Message::Password
+            ),
+            password_field(
+                &localizer.text("account-password-repeat"),
+                &self.repeat,
+                Message::Repeat
+            ),
+        ]
+        .spacing(gap::S);
+        if !self.repeat.is_empty() && self.password != self.repeat {
+            form = form.push(
+                text(localizer.text("account-password-different"))
+                    .size(font_size::SMALL)
+                    .style(style::tone(Tone::Danger)),
+            );
+        }
+        form = form.push(change);
+        match self.password_state {
+            Some(PasswordState::Changed) => {
+                form = form.push(
+                    text(localizer.text("account-password-changed"))
+                        .size(font_size::SMALL)
+                        .style(style::tone(Tone::Accent)),
+                );
+            }
+            Some(PasswordState::Wrong) => {
+                form = form.push(
+                    text(localizer.text("account-password-wrong"))
+                        .size(font_size::SMALL)
+                        .style(style::tone(Tone::Danger)),
+                );
+            }
+            Some(PasswordState::Changing) | None => {}
+        }
+        form
     }
 
     fn tokens_view<'a>(
@@ -389,6 +520,20 @@ impl AccountPanel {
         }
         list
     }
+}
+
+fn password_field<'a>(
+    placeholder: &str,
+    value: &str,
+    on_input: fn(String) -> Message,
+) -> Element<'a, Message> {
+    text_input(placeholder, value)
+        .secure(true)
+        .on_input(on_input)
+        .on_submit(Message::Change)
+        .padding([gap::XS + gap::XXS, gap::S])
+        .style(style::field)
+        .into()
 }
 
 fn problem_text<'a>(problem: &Problem, localizer: &Localizer) -> Element<'a, Message> {
@@ -575,6 +720,99 @@ mod tests {
             tokens: Vec::new(),
         })));
         assert!(shows(&panel, Page::Tokens, "You have no access tokens."));
+    }
+
+    fn typed(panel: &mut AccountPanel, current: &str, password: &str, repeat: &str) {
+        let _ = panel.update(Message::Current(current.to_owned()));
+        let _ = panel.update(Message::Password(password.to_owned()));
+        let _ = panel.update(Message::Repeat(repeat.to_owned()));
+    }
+
+    #[test]
+    fn a_new_password_needs_twelve_characters_typed_two_times() {
+        let mut panel = loaded("http://127.0.0.1:9");
+
+        typed(&mut panel, "old password", "short", "short");
+        assert!(run_task(panel.update(Message::Change)).is_empty());
+        typed(
+            &mut panel,
+            "old password",
+            "a new staple horse",
+            "a new stapel horse",
+        );
+        assert!(shows(
+            &panel,
+            Page::Password,
+            "The two new passwords are not the same."
+        ));
+        assert!(run_task(panel.update(Message::Change)).is_empty());
+        typed(&mut panel, "", "a new staple horse", "a new staple horse");
+        assert!(run_task(panel.update(Message::Change)).is_empty());
+    }
+
+    #[test]
+    fn a_password_change_clears_the_fields_and_tells_what_happened() {
+        let base = serve(vec![Route::new("POST /api/v1/me/password", "").status(204)]);
+        let mut panel = loaded(&base);
+        typed(
+            &mut panel,
+            "correct horse battery",
+            "a new staple horse",
+            "a new staple horse",
+        );
+
+        let changed = run_task(panel.update(Message::Change));
+        assert!(
+            matches!(changed.as_slice(), [Message::Changed(Ok(()))]),
+            "{changed:?}"
+        );
+        let _ = panel.update(Message::Changed(Ok(())));
+
+        assert_eq!(
+            (
+                panel.current.as_str(),
+                panel.password.as_str(),
+                panel.repeat.as_str()
+            ),
+            ("", "", "")
+        );
+        assert!(shows(
+            &panel,
+            Page::Password,
+            "Your password changed. Your other devices are signed out and your access tokens are revoked."
+        ));
+    }
+
+    #[test]
+    fn a_wrong_current_password_shows_a_clear_problem() {
+        let refusal = presswork_api::ApiError {
+            code: "wrong_credentials".to_owned(),
+            message: "The email address or the password is not correct.".to_owned(),
+        };
+        let base = serve(vec![
+            Route::json("POST /api/v1/me/password", &json(&refusal)).status(401),
+        ]);
+        let mut panel = loaded(&base);
+        typed(
+            &mut panel,
+            "a wrong password",
+            "a new staple horse",
+            "a new staple horse",
+        );
+
+        let result = run_task(panel.update(Message::Change));
+        assert!(
+            matches!(result.as_slice(), [Message::WrongPassword]),
+            "{result:?}"
+        );
+        let _ = panel.update(Message::WrongPassword);
+
+        assert_eq!(panel.password, "a new staple horse");
+        assert!(shows(
+            &panel,
+            Page::Password,
+            "The current password is not correct."
+        ));
     }
 
     #[test]
