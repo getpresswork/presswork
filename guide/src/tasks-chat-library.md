@@ -16,7 +16,7 @@ When a server document is open, the **Plan** workspace shows the tasks of its pr
 
 When a server document is open, the **Chat** button in the status bar opens the chat of its organization at the bottom of the window.
 
-- The list at the left shows the channels of the organization. Each organization has **general**. A channel with new messages shows the number of unread messages.
+- The list at the left shows the channels of the organization. Each organization has **general**. A channel with new messages shows the number of unread messages. The **Chat** button in the status bar shows the number for all channels. The server keeps these numbers, so they stay when you close Presswork and are the same on each of your computers.
 - Click a channel to read and write its messages. A message has 4000 characters or fewer.
 - To make a channel, type its name below the list and click **Add channel**. All members of the organization can read and write each channel.
 - **Direct messages** lists your conversations with one or more persons. Only the persons in a conversation can read it. To start one, select a person in **Message a person**. If you have a conversation with that person, it opens again.

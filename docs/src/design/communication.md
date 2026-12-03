@@ -40,6 +40,7 @@ An organization can have many channels (D230):
 - When a direct conversation is new, the server sends `ChannelAdded` with the conversation to each live connection of each member. This message is in version 5 of the live protocol. The desktop application joins the conversation at once, so its messages arrive live and count as unread.
 - In the chat panel, **Channels** and **Direct messages** are two groups. **Message a person** lists the members of the organization. Select a person to open the conversation with them.
 - The desktop application joins all channels of the organization. Thus it gets the messages of all channels live. The chat panel lists the channels at the left with the number of unread messages, and shows the messages of the selected channel. Type a name below the list and click **Add channel** to make a channel. The list loads again each time that the chat panel opens.
+- The server keeps the time when each person last read each channel (D253). `Joined` gives the number of messages and replies of other persons after that time. The client sends `Read` when the person sees the channel. Thus the unread counts stay after a restart and are the same on all computers of the person. The **Chat** button in the status bar shows the sum.
 
 ### Replies in milestone 3
 

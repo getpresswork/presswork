@@ -2190,3 +2190,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - In the desktop, a click on **Reply** or on the number of replies opens the thread in the chat panel, in place of the channel. The input then sends replies. A new reply increases the number of its message and counts as unread in a channel that is not selected. A new connection asks for the open thread again.
 - **Reason:** Teams talk about many subjects in one channel. A reply keeps the discussion of one message together, and the channel stays short. One level of replies is sufficient for chat and keeps the view simple.
 - **Other options:** Replies as quotes in the channel. Nested replies. Threads in a separate column, which does not fit the height of the panel. Notifications for replies, which can come later with the inbox for chat.
+
+## D253. Unread chat counts on the server
+
+- **Status:** Accepted, 2026-12-03. **Origin:** Default.
+- **Decision:**
+  - Migration 24 adds `chat_reads` with the channel, the user, and the read time. The first `Join` of a channel adds a row with the current time, so the old messages of a channel are not unread for a new member.
+  - Live protocol 6 adds `unread` to `Joined`: the number of messages and replies of other persons after the read time. The client message `Read` with the organization and the channel sets the read time to now. The client must join the channel first.
+  - The desktop sends `Read` when the chat panel is open and the channel is selected: when the panel opens, when the person selects a channel, and when a message arrives in the shown channel. The **Chat** button in the status bar shows the sum of the unread counts.
+- **Reason:** Before this decision the desktop counted unread messages only while it was open, so a person who restarted Presswork did not see the messages that came while it was closed. A person who uses two computers also read the same messages two times.
+- **Other options:** A read position as the ID of the last read message, which needs an order of the IDs. A count in the client only. A `Read` for each message.
