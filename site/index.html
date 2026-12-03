@@ -34,7 +34,7 @@
         <div class="wrap">
             <span class="badge">Early development · Not ready for production use</span>
             <h1>Write, typeset, and publish with Typst</h1>
-            <p class="lead">Presswork is a desktop application and a team server for books, journals, and documentation. Write the text, examine each page as you type, and make print-ready files.</p>
+            <p class="lead">Presswork is a desktop application and a team server for books, journals, and documentation. The preview shows each page while you write. When the text is ready, export print-ready files.</p>
             <div class="actions">
                 <a class="button primary" href="#download">Download Presswork</a>
                 <a class="button secondary" href="guide/">Read the guide</a>
@@ -50,14 +50,14 @@
     <section id="features">
         <div class="wrap">
             <div class="section-title">
-                <h2>One workbench, from manuscript to print</h2>
-                <p>Each function below is in Presswork now. Each project stays a normal Typst project, so you can always use other tools on the same files.</p>
+                <h2>What Presswork does</h2>
+                <p>Each function below is in Presswork now. A Presswork project is a normal Typst project. Other tools can use the same files.</p>
             </div>
 
             <div class="feature">
                 <div class="text">
                     <p class="kicker">Write</p>
-                    <h3>Typst with an instant preview</h3>
+                    <h3>A Typst editor with a preview of the pages</h3>
                     <p>The editor compiles your text after each change. Click a point on a page to go to its source, or move the cursor to see its place on the pages.</p>
                     <ul>
                         <li>Completion, tooltips, and go to definition from the Typst engine</li>
@@ -72,7 +72,7 @@
             <div class="feature flip">
                 <div class="text">
                     <p class="kicker">Typeset</p>
-                    <h3>Find bad breaks before your readers do</h3>
+                    <h3>Find bad line and page breaks</h3>
                     <p>The typesetting QA report examines the layout after each compilation. It finds widows, orphans, stacked hyphens, loose lines, short last lines, and lines off the baseline grid. The preview marks each problem on its page.</p>
                 </div>
                 <figure><img src="images/typeset.png" width="1600" height="1000" loading="lazy" alt="The Typeset workspace: a list of layout problems and a page with a marked loose line."></figure>
@@ -108,7 +108,7 @@
             <div class="feature flip">
                 <div class="text">
                     <p class="kicker">History</p>
-                    <h3>Compare a revision, line by line and page by page</h3>
+                    <h3>Compare a revision by its text or by its pages</h3>
                     <p>Save named revisions of a project. Compare the text of a revision with the current text, or compare its typeset pages: Presswork marks each changed area. A history slider moves through each edit step and can restore a step as suggestions.</p>
                 </div>
                 <figure><img src="images/page-compare.png" width="1600" height="1000" loading="lazy" alt="The page compare of a revision: the old page with red marks and the current page with green marks."></figure>
@@ -161,7 +161,7 @@
                     <p>Run the server with Docker Compose or systemd. Your files and your team data stay on your computers.</p>
                 </div>
                 <div class="card">
-                    <h3>No lock-in</h3>
+                    <h3>Normal Typst files</h3>
                     <p>A Presswork project is a folder of Typst files with a small <code>presswork.toml</code> manifest.</p>
                 </div>
             </div>
