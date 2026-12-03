@@ -2144,3 +2144,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - [Delivery](delivery.md) tells which accounts to get and which secrets and variables to add.
 - **Reason:** SmartScreen and Gatekeeper warnings stop many new users. Artifact Signing costs less than an OV or EV certificate, and Microsoft keeps the private key, so the project needs no hardware key. Artifact Signing is available only to organizations and persons in some countries. If the user cannot get it, an OV certificate in a cloud key store is the next option. Apple requires a Developer ID signature and notarization for apps from outside the App Store. An API key does not use the password of a person.
 - **Other options:** An OV or EV certificate from a certificate authority, with a hardware key or a cloud key store. SignPath Foundation for open source projects, which needs an application and a review. Notarization with an Apple ID and an app-specific password. Signatures also for the nightly build.
+
+## D249. Sessions and access tokens in the desktop
+
+- **Status:** Accepted, 2026-12-03. **Origin:** Default.
+- **Decision:**
+  - **Account…** in the Presswork menu shows while a server connection is open, also for members who administer nothing. It opens the panel of D239 at the new group **Account**, with the sections **Sessions** and **Access tokens**. The group is the first group of the panel for each person. Without other groups, the title of the panel is "Account".
+  - **Sessions** lists the sessions of the user (`GET /api/v1/sessions`): the device, the sign-in time, and the time of the last use. **This device** marks the current session. Each other session has **Sign out** (`DELETE /api/v1/sessions/{id}`). The current session has no button, because **Sign out** in the server dialog also removes the saved session (D245).
+  - **Access tokens** lists the personal access tokens (D149, D151) with the time they were made, the end of their validity, and the last use. **Make token** needs a name. The validity is 30 days, 90 days (the default), 1 year, or no end date. The new token shows one time with **Copy**. **Revoke** removes a token at once, as **Revoke** of an invite does.
+  - The client gets `sessions`, `end_session`, `access_tokens`, `create_access_token`, and `revoke_access_token`. `sign_out` now uses the first two. The server does not change.
+- **Reason:** The roadmap puts sessions and devices into milestone 3, and D149 left the token screen for later. A person with a lost laptop must end its session without an administrator. Scripts need tokens, and the person must not use curl to make one.
+- **Other options:** A separate dialog for the account. Sessions and tokens in the server dialog, which already has three forms. A token without an end date as the default.

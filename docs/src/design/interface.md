@@ -68,6 +68,7 @@ The window of the detached preview has its own top bar. It shows the title of th
 | Open folder… | Ctrl+O | Opens a project folder. |
 | Save | Ctrl+S | Saves the file in the editor. This item is not available when no project is open. |
 | Connect to a server… | | Opens the server dialog. Refer to [Server documents](#server-documents). |
+| Account… | | Shows the sessions and the personal access tokens of your account in the main area (D249). This item shows while a server connection is open. |
 | Administration… | | Shows the administration panel of an organization in the main area: an overview, the members, the invites, and the activity (D239). Server administrators also see the server, all organizations, all users, and the failed jobs (D240). This item shows only for administrators while a server connection is open. |
 | Typst versions | | Opens or closes the Toolchains panel. |
 | Typst documentation | F1 | Shows the Typst documentation next to the editor (D208). |

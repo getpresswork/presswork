@@ -50,6 +50,12 @@ To end the session, open **Connect to a server…** and select **Sign out**. Pre
 
 After 5 wrong passwords in 15 minutes, the server refuses sign-ins for your email address for 15 minutes.
 
+## Your account
+
+Select **Account…** in the Presswork menu. The item shows while a server connection is open. The panel takes the place of the workspace. Select **Close** or a workspace to go back.
+
+- **Sessions** lists each device that signed in to your account, with the time of the sign-in and of the last use. **This device** marks the computer that you use now. Select **Sign out** to end the session of a different device, for example a lost laptop or a device that you do not know. To end the session of this device, use **Sign out** in the server dialog.
+- **Access tokens** are for scripts and CI systems that use the server API. Type a name, select how long the token is valid, and select **Make token**. Select **Copy** and keep the token in a safe place. The token shows only one time. A token has all your rights, so select **Revoke** for each token that you do not use.
 ## The connection
 
 The status bar shows the path of the document and the state of the connection:
@@ -79,6 +85,9 @@ If you are a server administrator, the panel also has the group **Server**:
 - **Organizations** lists all organizations. To make one, type its name and the email address of its first administrator, and select **Make organization**. Give the invite token to that person.
 - **Users** lists all users. **Make server administrator** and **Remove server role** change the role. The server keeps one server administrator or more. **Reset token** makes a password reset token for the user.
 - **Jobs** lists the jobs that failed, for example OCR, with their errors.
+
+The panel of an administrator also has the group **Account**. Refer to [Your account](#your-account).
+
 ## Work offline
 
 Your text changes stay in the document while you are offline, and go to the server when the connection is live again.
