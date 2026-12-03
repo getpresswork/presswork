@@ -64,6 +64,7 @@ The API has these operations for accounts:
 | `PATCH /api/v1/organizations/{id}/memberships/{user}` | Change the role of a member. | Administrator |
 | `DELETE /api/v1/organizations/{id}/memberships/{user}` | Remove a member, and close the live connections of that person. | Administrator |
 | `GET /api/v1/me` | The ID, the name, the email address, and the server role of the user. | Session or access token |
+| `POST /api/v1/me/password` | Change the password with the current password. Ends the other sessions and revokes the access tokens of the user (D250). | Session |
 | `GET /api/v1/server/overview` | The version, the start time, the counts, the jobs, and the backup state of the server. | Server administrator |
 | `GET /api/v1/server/organizations` | All organizations with their counts. | Server administrator |
 | `POST /api/v1/server/organizations` | Make an organization and an invite for its first administrator. | Server administrator |
@@ -83,6 +84,7 @@ The server limits the sign-in attempts (D148, D150):
 - After 5 failed sign-ins for one email address in 15 minutes, the server refuses sign-ins for that email address for 15 minutes, also with the correct password. A correct sign-in before the limit removes the count of the failed sign-ins.
 - After 20 failed sign-ins from one client address in 15 minutes, the server refuses sign-ins from that address for 15 minutes. All IPv6 addresses of one /64 network count as one address.
 - A sign-in that is in progress also counts. Thus many sign-ins at the same time cannot go past the limit.
+- A password change with `POST /api/v1/me/password` counts as a sign-in for these limits (D250).
 - A refused sign-in gets the status 429, the code `too_many_attempts`, and the `Retry-After` header with the number of seconds to wait.
 - The server keeps the counts in memory. A restart removes them. The server keeps the count of an email address as a SHA-256 hash, and it keeps 100,000 counts or fewer of each type.
 - The client address is the address of the connection. Behind a reverse proxy, set `trust_forwarded`. Then the server uses the last address in the `X-Forwarded-For` header. Set it only if the reverse proxy adds this header to each request, because a client can send a false header.

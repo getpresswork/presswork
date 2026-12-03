@@ -2155,3 +2155,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The client gets `sessions`, `end_session`, `access_tokens`, `create_access_token`, and `revoke_access_token`. `sign_out` now uses the first two. The server does not change.
 - **Reason:** The roadmap puts sessions and devices into milestone 3, and D149 left the token screen for later. A person with a lost laptop must end its session without an administrator. Scripts need tokens, and the person must not use curl to make one.
 - **Other options:** A separate dialog for the account. Sessions and tokens in the server dialog, which already has three forms. A token without an end date as the default.
+
+## D250. Password change in the account
+
+- **Status:** Accepted, 2026-12-03. **Origin:** Default.
+- **Decision:**
+  - `POST /api/v1/me/password` with `current_password` and `password` changes the password of the user. Only a session can do it, not an access token (status 403). A wrong current password gets 401 with the code `wrong_credentials`. A new password needs 12 characters or more, as at sign-up.
+  - A password change counts against the sign-in limits of D148 for the email address of the user and for the client address.
+  - In one transaction, the server stores the new hash, ends all the other sessions of the user, and deletes all the access tokens of the user. The session that made the change stays. A reset token (D236) also ends all sessions.
+  - The panel of D249 gets the section **Password** with the current password, the new password, and the new password again. **Change password** is available only when the two new passwords are the same and have 12 characters or more. After the change, the panel tells that the other devices are signed out and the tokens are revoked.
+- **Reason:** A person who thinks that someone knows the password must change it without an administrator and without a reset token. A changed password must lock out each device and script that used the old one, because one of them can be the cause. An access token must not change the password, because a script must not take over the account.
+- **Other options:** Keep the access tokens after a change. Ask for a choice of the sessions to end. A change without the current password from a session, which a stolen session could use.

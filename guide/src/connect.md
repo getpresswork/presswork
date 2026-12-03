@@ -56,6 +56,8 @@ Select **Account…** in the Presswork menu. The item shows while a server conne
 
 - **Sessions** lists each device that signed in to your account, with the time of the sign-in and of the last use. **This device** marks the computer that you use now. Select **Sign out** to end the session of a different device, for example a lost laptop or a device that you do not know. To end the session of this device, use **Sign out** in the server dialog.
 - **Access tokens** are for scripts and CI systems that use the server API. Type a name, select how long the token is valid, and select **Make token**. Select **Copy** and keep the token in a safe place. The token shows only one time. A token has all your rights, so select **Revoke** for each token that you do not use.
+- **Password** changes your password. Type the current password, then the new password two times. A password must have 12 or more characters. Select **Change password**. The other devices are signed out and all your access tokens are revoked. This device stays signed in. If you do not know the current password, use a reset token (see [Forgotten password](#forgotten-password)).
+
 ## The connection
 
 The status bar shows the path of the document and the state of the connection:
