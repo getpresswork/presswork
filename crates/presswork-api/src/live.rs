@@ -7,11 +7,12 @@ use uuid::Uuid;
 
 use crate::{Channel, Notification, Ticket, Work};
 
-pub const PROTOCOL: u32 = 5;
+pub const PROTOCOL: u32 = 6;
 const OLDEST_PROTOCOL: u32 = 2;
 const PRESENCE_PROTOCOL: u32 = 3;
 pub const INBOX_PROTOCOL: u32 = 4;
 const CHANNEL_PROTOCOL: u32 = 5;
+const REPLY_PROTOCOL: u32 = 6;
 
 #[must_use]
 pub fn supported(protocol: u32) -> bool {
@@ -31,6 +32,11 @@ pub fn inbox_protocol(protocol: u32) -> bool {
 #[must_use]
 pub fn channel_protocol(protocol: u32) -> bool {
     protocol >= CHANNEL_PROTOCOL
+}
+
+#[must_use]
+pub fn reply_protocol(protocol: u32) -> bool {
+    protocol >= REPLY_PROTOCOL
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,6 +73,10 @@ pub struct ChatMessage {
     pub sent_at: Timestamp,
     #[serde(default)]
     pub channel: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<Uuid>,
+    #[serde(default)]
+    pub replies: u32,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,10 +107,16 @@ pub enum ClientMessage {
         #[serde(default)]
         channel: Option<Uuid>,
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reply_to: Option<Uuid>,
     },
     Presence {
         document: Uuid,
         presence: Presence,
+    },
+    Thread {
+        organization: Uuid,
+        message: Uuid,
     },
 }
 
@@ -140,6 +156,10 @@ pub enum ServerMessage {
     },
     Said {
         message: Box<ChatMessage>,
+    },
+    Thread {
+        message: Uuid,
+        replies: Vec<ChatMessage>,
     },
     WorkChanged {
         work: Box<Work>,
@@ -207,11 +227,26 @@ impl fmt::Debug for ClientMessage {
                 .field("organization", organization)
                 .finish(),
             Self::Say {
-                organization, text, ..
+                organization,
+                text,
+                reply_to,
+                ..
+            } => {
+                let mut say = formatter.debug_struct("Say");
+                say.field("organization", organization)
+                    .field("text", &Characters(text.chars().count()));
+                if let Some(reply_to) = reply_to {
+                    say.field("reply_to", reply_to);
+                }
+                say.finish()
+            }
+            Self::Thread {
+                organization,
+                message,
             } => formatter
-                .debug_struct("Say")
+                .debug_struct("Thread")
                 .field("organization", organization)
-                .field("text", &Characters(text.chars().count()))
+                .field("message", message)
                 .finish(),
             Self::Presence { document, presence } => formatter
                 .debug_struct("Presence")
@@ -276,6 +311,11 @@ impl fmt::Debug for ServerMessage {
                 .debug_struct("Said")
                 .field("message", &message.id)
                 .finish(),
+            Self::Thread { message, replies } => formatter
+                .debug_struct("Thread")
+                .field("message", message)
+                .field("replies", &replies.len())
+                .finish(),
             Self::WorkChanged { work } => formatter
                 .debug_struct("WorkChanged")
                 .field("work", &work.id)
@@ -334,7 +374,49 @@ mod tests {
             text: "The proofs are ready.".to_owned(),
             sent_at: "2026-11-16T09:30:00Z".parse().unwrap(),
             channel: Uuid::from_u128(12),
+            reply_to: None,
+            replies: 1,
         }
+    }
+
+    fn reply() -> ChatMessage {
+        ChatMessage {
+            id: Uuid::from_u128(10),
+            text: "Page 4 has a widow.".to_owned(),
+            reply_to: Some(Uuid::from_u128(9)),
+            replies: 0,
+            ..chat_message()
+        }
+    }
+
+    #[test]
+    fn a_chat_message_of_an_older_server_has_no_replies() {
+        #[derive(Serialize)]
+        struct Older {
+            id: Uuid,
+            organization: Uuid,
+            author: Uuid,
+            author_name: String,
+            text: String,
+            sent_at: jiff::Timestamp,
+            channel: Uuid,
+        }
+        let message = chat_message();
+        let bytes = rmp_serde::to_vec_named(&Older {
+            id: message.id,
+            organization: message.organization,
+            author: message.author,
+            author_name: message.author_name.clone(),
+            text: message.text.clone(),
+            sent_at: message.sent_at,
+            channel: message.channel,
+        })
+        .unwrap();
+
+        let decoded: ChatMessage = decode(&bytes).unwrap();
+
+        assert_eq!(decoded.reply_to, None);
+        assert_eq!(decoded.replies, 0);
     }
 
     fn presence() -> Presence {
@@ -469,13 +551,16 @@ mod tests {
 
     #[test]
     fn the_server_accepts_the_protocols_from_2() {
-        assert_eq!(PROTOCOL, 5);
+        assert_eq!(PROTOCOL, 6);
         assert!(supported(2));
         assert!(supported(3));
         assert!(supported(4));
         assert!(supported(5));
+        assert!(supported(6));
         assert!(!supported(1));
-        assert!(!supported(6));
+        assert!(!supported(7));
+        assert!(!reply_protocol(5));
+        assert!(reply_protocol(6));
         assert!(!presence_protocol(2));
         assert!(presence_protocol(3));
         assert!(!inbox_protocol(3));
@@ -484,7 +569,7 @@ mod tests {
         assert!(channel_protocol(5));
     }
 
-    fn client_messages() -> [ClientMessage; 5] {
+    fn client_messages() -> [ClientMessage; 7] {
         [
             ClientMessage::Hello {
                 protocol: PROTOCOL,
@@ -507,11 +592,22 @@ mod tests {
                 organization: document(),
                 channel: Some(Uuid::from_u128(12)),
                 text: "The proofs are ready.".to_owned(),
+                reply_to: None,
+            },
+            ClientMessage::Say {
+                organization: document(),
+                channel: Some(Uuid::from_u128(12)),
+                text: "Page 4 has a widow.".to_owned(),
+                reply_to: Some(Uuid::from_u128(9)),
+            },
+            ClientMessage::Thread {
+                organization: document(),
+                message: Uuid::from_u128(9),
             },
         ]
     }
 
-    fn server_messages() -> [ServerMessage; 8] {
+    fn server_messages() -> [ServerMessage; 9] {
         [
             ServerMessage::Welcome {
                 user: document(),
@@ -541,6 +637,10 @@ mod tests {
             },
             ServerMessage::Said {
                 message: Box::new(chat_message()),
+            },
+            ServerMessage::Thread {
+                message: Uuid::from_u128(9),
+                replies: vec![reply()],
             },
             ServerMessage::WorkChanged {
                 work: Box::new(crate::Work {
@@ -607,6 +707,16 @@ mod tests {
                 format!("Updates {{ document: {}, id: 7, data: 40 bytes }}", document()),
                 format!("Join {{ organization: {} }}", document()),
                 format!("Say {{ organization: {}, text: 21 characters }}", document()),
+                format!(
+                    "Say {{ organization: {}, text: 19 characters, reply_to: {} }}",
+                    document(),
+                    Uuid::from_u128(9)
+                ),
+                format!(
+                    "Thread {{ organization: {}, message: {} }}",
+                    document(),
+                    Uuid::from_u128(9)
+                ),
                 format!("Welcome {{ user: {}, connection: 4 }}", document()),
                 format!(
                     "Subscribed {{ document: {}, version: 1 bytes, data: 2 bytes }}",
@@ -617,6 +727,10 @@ mod tests {
                 "Error { code: \"forbidden\", message: \"You do not have the permission for this function.\" }".to_owned(),
                 format!("Joined {{ organization: {}, messages: 1 }}", document()),
                 format!("Said {{ message: {} }}", Uuid::from_u128(9)),
+                format!(
+                    "Thread {{ message: {}, replies: 1 }}",
+                    Uuid::from_u128(9)
+                ),
                 format!("WorkChanged {{ work: {} }}", Uuid::from_u128(10)),
             ]
         );
