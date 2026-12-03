@@ -11,9 +11,10 @@ use presswork_api::{
     AcceptInvite, AccessToken, Anchor, ApiError, CreatedAccessToken, CreatedInvite, Document,
     EditStep, EditText, Edition, FileState, Health, Joined, LabelStyle, LibraryFile, Membership,
     NewAccessToken, NewComment, NewDocument, NewEdition, NewInvite, NewPassword, NewProject,
-    NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project, ProjectChange,
-    ResetRequest, Revision, RevisionText, Role, SearchHit, Session, SignIn, SignedIn, Status, Task,
-    TaskChange, TaskState, Ticket, TicketChange, TicketComment, TicketState, Work,
+    NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, PasswordChange, Project,
+    ProjectChange, ResetRequest, Revision, RevisionText, Role, SearchHit, Session, SignIn,
+    SignedIn, Status, Task, TaskChange, TaskState, Ticket, TicketChange, TicketComment,
+    TicketState, Work,
 };
 use presswork_api::{
     AuditAction, AuditEvent, Backlink, BackupFile, BackupState, Channel, CreatedOrganization,
@@ -58,6 +59,7 @@ const MAX_READ: usize = 200;
         sign_in,
         list_sessions,
         end_session,
+        change_password,
         create_access_token,
         list_access_tokens,
         revoke_access_token,
@@ -121,6 +123,7 @@ const MAX_READ: usize = 200;
         SignIn,
         SignedIn,
         Session,
+        PasswordChange,
         AccessToken,
         NewAccessToken,
         CreatedAccessToken,
@@ -300,6 +303,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/openapi.json", get(openapi))
         .route("/api/v1/sessions", post(sign_in).get(list_sessions))
         .route("/api/v1/sessions/{id}", delete(end_session))
+        .route("/api/v1/me/password", post(change_password))
         .route(
             "/api/v1/access-tokens",
             get(list_access_tokens).post(create_access_token),
@@ -2068,6 +2072,56 @@ async fn end_session(
     }
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/me/password",
+    tag = "sessions",
+    security(("bearer" = [])),
+    request_body = PasswordChange,
+    responses(
+        (status = 204, description = "The password changed. The other sessions of the user ended, and the access tokens are revoked."),
+        (status = 400, description = "The new password is not valid.", body = ApiError),
+        (status = 401, description = "The current password is not correct, or the request has no valid session.", body = ApiError),
+        (status = 403, description = "Only a session can change the password.", body = ApiError),
+        (status = 429, description = "Too many attempts failed. The Retry-After header gives the seconds to wait.", body = ApiError)
+    )
+)]
+async fn change_password(
+    State(state): State<AppState>,
+    ClientAddress(address): ClientAddress,
+    Caller(signed): Caller,
+    Json(request): Json<PasswordChange>,
+) -> Result<StatusCode, HttpError> {
+    let Some(session) = signed.session_id else {
+        return Err(HttpError::Forbidden);
+    };
+    let email = accounts::user_email(&state.database, signed.user_id)
+        .await?
+        .ok_or(HttpError::Unauthenticated)?;
+    let attempt = state
+        .limits
+        .start(&email, address, Instant::now())
+        .map_err(HttpError::TooManyAttempts)?;
+    match accounts::change_password(
+        &state.database,
+        signed.user_id,
+        session,
+        &request.current_password,
+        &request.password,
+    )
+    .await
+    {
+        Ok(()) => attempt.succeeded(),
+        Err(AccountError::WrongCredentials) => {
+            attempt.failed(Instant::now());
+            return Err(HttpError::WrongCredentials);
+        }
+        Err(error) => return Err(error.into()),
+    }
+    tracing::info!(user = %signed.user_id, "Password changed");
+    Ok(StatusCode::NO_CONTENT)
+}
+
 fn health(status: Status) -> Json<Health> {
     Json(Health {
         status,
@@ -2655,6 +2709,99 @@ mod tests {
             None,
             Some(
                 json!({ "email": "ann@example.com", "password": new_password, "device": "Laptop" }),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    #[tokio::test]
+    async fn a_new_password_keeps_only_the_session_that_changed_it() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let laptop = sign_in_ann(pool).await["token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let (_, phone) = send(
+            app(pool),
+            "POST",
+            "/api/v1/sessions",
+            None,
+            Some(json!({ "email": "ann@example.com", "password": PASSWORD, "device": "Phone" })),
+        )
+        .await;
+        let phone = phone["token"].as_str().unwrap().to_owned();
+        let (_, created) = send(
+            app(pool),
+            "POST",
+            "/api/v1/access-tokens",
+            Some(&laptop),
+            Some(json!({ "name": "CI" })),
+        )
+        .await;
+        let ci = created["token"].as_str().unwrap().to_owned();
+        let new_password = "a brand new password";
+        let change = |current: &str, password: &str| {
+            Some(json!({ "current_password": current, "password": password }))
+        };
+
+        let (wrong, body) = send(
+            app(pool),
+            "POST",
+            "/api/v1/me/password",
+            Some(&laptop),
+            change("not the password", new_password),
+        )
+        .await;
+        assert_eq!(wrong, StatusCode::UNAUTHORIZED);
+        assert_eq!(body["code"], "wrong_credentials");
+        let (short, _) = send(
+            app(pool),
+            "POST",
+            "/api/v1/me/password",
+            Some(&laptop),
+            change(PASSWORD, "short"),
+        )
+        .await;
+        assert_eq!(short, StatusCode::BAD_REQUEST);
+        let (with_token, _) = send(
+            app(pool),
+            "POST",
+            "/api/v1/me/password",
+            Some(&ci),
+            change(PASSWORD, new_password),
+        )
+        .await;
+        assert_eq!(with_token, StatusCode::FORBIDDEN);
+
+        let (changed, _) = send(
+            app(pool),
+            "POST",
+            "/api/v1/me/password",
+            Some(&laptop),
+            change(PASSWORD, new_password),
+        )
+        .await;
+        assert_eq!(changed, StatusCode::NO_CONTENT);
+
+        let (status, sessions) =
+            send(app(pool), "GET", "/api/v1/sessions", Some(&laptop), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(sessions.as_array().unwrap().len(), 1);
+        for token in [&phone, &ci] {
+            let (status, _) = send(app(pool), "GET", "/api/v1/sessions", Some(token), None).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+        let (status, _) = send(
+            app(pool),
+            "POST",
+            "/api/v1/sessions",
+            None,
+            Some(
+                json!({ "email": "ann@example.com", "password": new_password, "device": "Phone" }),
             ),
         )
         .await;

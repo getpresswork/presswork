@@ -23,6 +23,21 @@ impl fmt::Debug for SignIn {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct PasswordChange {
+    pub current_password: String,
+    pub password: String,
+}
+
+impl fmt::Debug for PasswordChange {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("PasswordChange")
+            .field("current_password", &"[removed]")
+            .field("password", &"[removed]")
+            .finish()
+    }
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Session {
     pub id: Uuid,
@@ -107,6 +122,18 @@ mod tests {
         assert!(!text.contains("correct horse battery"));
     }
 
+    #[test]
+    fn the_debug_text_of_a_password_change_hides_the_passwords() {
+        let change = PasswordChange {
+            current_password: "correct horse battery".to_owned(),
+            password: "a brand new password".to_owned(),
+        };
+
+        let text = format!("{change:?}");
+
+        assert!(!text.contains("correct horse battery"));
+        assert!(!text.contains("a brand new password"));
+    }
     #[test]
     fn the_debug_text_of_a_new_session_hides_the_token() {
         let signed_in = SignedIn {

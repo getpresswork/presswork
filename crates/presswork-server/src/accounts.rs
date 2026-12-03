@@ -154,6 +154,51 @@ pub(crate) async fn user_name(pool: &PgPool, id: Uuid) -> Result<Option<String>,
         .await?)
 }
 
+pub(crate) async fn user_email(pool: &PgPool, id: Uuid) -> Result<Option<String>, AccountError> {
+    Ok(sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_optional(pool)
+        .await?)
+}
+
+pub async fn change_password(
+    pool: &PgPool,
+    user: Uuid,
+    keep_session: Uuid,
+    current: &str,
+    password: &str,
+) -> Result<(), AccountError> {
+    check_password(password)?;
+    let hash: Option<String> = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+        .bind(user)
+        .fetch_optional(pool)
+        .await?;
+    let Some(hash) = hash else {
+        return Err(AccountError::WrongCredentials);
+    };
+    if !verify_in_background(current, hash).await {
+        return Err(AccountError::WrongCredentials);
+    }
+    let hash = hash_in_background(password).await?;
+    let mut transaction = pool.begin().await?;
+    sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")
+        .bind(&hash)
+        .bind(user)
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query("DELETE FROM sessions WHERE user_id = $1 AND id <> $2")
+        .bind(user)
+        .bind(keep_session)
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query("DELETE FROM access_tokens WHERE user_id = $1")
+        .bind(user)
+        .execute(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
 pub async fn authenticate(
     pool: &PgPool,
     email: &str,

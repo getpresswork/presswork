@@ -34,7 +34,9 @@ pub use server::{
     BackupFile, BackupState, CreatedOrganization, FailedJob, JobCounts, Me, NewOrganization,
     ResetLink, ServerOrganization, ServerOverview, ServerRoleChange, ServerUser,
 };
-pub use session::{AccessToken, CreatedAccessToken, NewAccessToken, Session, SignIn, SignedIn};
+pub use session::{
+    AccessToken, CreatedAccessToken, NewAccessToken, PasswordChange, Session, SignIn, SignedIn,
+};
 pub use ticket::{
     Anchor, Member, NewComment, NewTicket, Ticket, TicketChange, TicketComment, TicketState,
 };
