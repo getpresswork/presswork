@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use presswork_api::{AcceptInvite, AuditEvent, Joined, NewPassword, ResetRequest, Session};
-use presswork_api::{AccessToken, CreatedAccessToken, NewAccessToken};
+use presswork_api::{AccessToken, CreatedAccessToken, NewAccessToken, PasswordChange};
 use presswork_api::{
     ApiError, Document, EditStep, EditText, Edition, Membership, NewComment, NewDocument,
     NewEdition, NewProject, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project,
@@ -159,6 +159,25 @@ impl Api {
     pub async fn revoke_access_token(&self, token: &str, id: Uuid) -> Result<(), ClientError> {
         let path = format!("/api/v1/access-tokens/{id}");
         nothing(self.http.delete(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn change_password(
+        &self,
+        token: &str,
+        current: &str,
+        password: &str,
+    ) -> Result<(), ClientError> {
+        let request = PasswordChange {
+            current_password: current.to_owned(),
+            password: password.to_owned(),
+        };
+        nothing(
+            self.http
+                .post(self.url("/api/v1/me/password"))
+                .bearer_auth(token)
+                .json(&request),
+        )
+        .await
     }
 
     pub async fn me(&self, token: &str) -> Result<Me, ClientError> {
@@ -2243,6 +2262,45 @@ mod tests {
         assert!(
             matches!(&old, Err(ClientError::Refused { code, .. }) if code == "unauthenticated"),
             "{old:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_password_change_sends_the_current_and_the_new_password() {
+        let router = Router::new().route(
+            "/api/v1/me/password",
+            post(
+                |headers: HeaderMap, Json(change): Json<PasswordChange>| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    if change.current_password != "correct horse battery" {
+                        return Err((
+                            StatusCode::UNAUTHORIZED,
+                            Json(ApiError {
+                                code: "wrong_credentials".to_owned(),
+                                message: "The password is not correct.".to_owned(),
+                            }),
+                        ));
+                    }
+                    assert_eq!(change.password, "a new staple horse");
+                    Ok(StatusCode::NO_CONTENT)
+                },
+            ),
+        );
+        let api = Api::new(&serve(router).await).unwrap();
+
+        let changed = api
+            .change_password("pws_ann", "correct horse battery", "a new staple horse")
+            .await;
+        let wrong = api
+            .change_password("pws_ann", "a wrong password", "a new staple horse")
+            .await;
+
+        assert!(changed.is_ok(), "{changed:?}");
+        assert!(
+            matches!(&wrong, Err(ClientError::Refused { code, .. }) if code == "wrong_credentials"),
+            "{wrong:?}"
         );
     }
 
