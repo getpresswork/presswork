@@ -2223,3 +2223,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The desktop keeps the user ID from `Welcome`. In a private channel, **Remove a person** lists the other members, and **Leave** removes the user. On `ChannelRemoved`, the desktop removes the channel, its messages, and its unread count, and shows general.
 - **Reason:** The members of a team change. A freelance editor whose contract ends must not read the next discussions of the staff. D254 did not let a member go.
 - **Other options:** Only the person who made the channel can remove members, which stops when that person leaves. Delete a private channel when its last member leaves. Close all live connections of the removed person, as for a removed member of the organization.
+
+## D256. Chat messages over HTTP and in the offline queue
+
+- **Status:** Accepted, 2026-12-03. **Origin:** Default.
+- **Decision:**
+  - `POST /api/v1/channels/{id}/messages` with `NewChatMessage` (the text and an optional `reply_to`) writes a message to a channel that the user can use. The server sends it with `Said` to the live members of the channel and gives `201` with the `ChatMessage`. `ChatMessage` is now in the OpenAPI document.
+  - When the live connection is not there, **Send** in the chat panel puts the message into the offline queue (D232) as `chat_message`, with the channel and the open thread, and empties the field. The queue sends it with the new route when the connection comes back.
+  - A message that waits does not show in the channel. It shows in the panel of the offline queue as **Chat message:** and its start.
+- **Reason:** A writer on a train writes an answer and clicks **Send**. Before this decision the text stayed in the field and went away when the writer closed Presswork. The route also lets scripts, for example a build, write to a channel.
+- **Other options:** Send the queue over the live connection, which needs the queue in the live session. Show the waiting messages in the channel with a mark, which needs local IDs for messages.

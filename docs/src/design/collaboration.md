@@ -130,7 +130,8 @@ The first part of the queue is for tickets and tasks of server projects (D232):
 - Each time that the live connection starts, Presswork sends the waiting changes one at a time, in sequence. A change that the server accepts leaves the queue, and the panels show its result.
 - If the server refuses a change, the change stays in the queue with the reason, and Presswork continues with the next change. If the server cannot be reached again, Presswork stops and tries again at the next connection.
 - The status bar shows **To send** with the number of changes. Click it to see the changes. **Send now** sends again, also the refused changes. **Discard** removes a change.
-- Chat messages, checklists, and a local copy of the tickets and the tasks come later. A ticket that waits in the queue does not show in the tickets panel until the server accepts it.
+- Chat messages and replies also wait in the queue (D256). They go with `POST /api/v1/channels/{id}/messages`, because the live connection is not there when the queue sends.
+- Checklists, and a local copy of the tickets and the tasks come later. A ticket that waits in the queue does not show in the tickets panel until the server accepts it.
 
 ## Co-publishing
 
