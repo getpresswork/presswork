@@ -67,6 +67,7 @@ jobs:
   ocr:
     name: OCR tests
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     env:
       PRESSWORK_TEST_OCRMYPDF: ocrmypdf
       PRESSWORK_TEST_OCRS_MODELS: ${{ github.workspace }}/ocrs-models
