@@ -18,10 +18,10 @@ use presswork_api::{
 };
 use presswork_api::{
     AuditAction, AuditEvent, Backlink, BackupFile, BackupState, Channel, CreatedOrganization,
-    FailedJob, JobCounts, Me, MeChange, Member, NewChannel, NewDirectChannel, NewOrganization,
-    Notification, NotificationKind, OrganizationMember, OrganizationOverview, PendingInvite,
-    ReadNotifications, Reference, ReferenceTarget, ResetLink, RoleChange, ServerOrganization,
-    ServerOverview, ServerRoleChange, ServerUser, SummaryEmail,
+    FailedJob, JobCounts, Me, MeChange, Member, NewChannel, NewChannelMembers, NewDirectChannel,
+    NewOrganization, Notification, NotificationKind, OrganizationMember, OrganizationOverview,
+    PendingInvite, ReadNotifications, Reference, ReferenceTarget, ResetLink, RoleChange,
+    ServerOrganization, ServerOverview, ServerRoleChange, ServerUser, SummaryEmail,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -104,6 +104,7 @@ const MAX_READ: usize = 200;
         list_channels,
         create_channel,
         create_direct_channel,
+        add_channel_members,
         find_number,
         list_notifications,
         read_notifications,
@@ -182,6 +183,7 @@ const MAX_READ: usize = 200;
         Channel,
         NewChannel,
         NewDirectChannel,
+        NewChannelMembers,
         Reference,
         ReferenceTarget,
         Backlink,
@@ -306,6 +308,19 @@ fn server_routes() -> Router<AppState> {
         .route("/api/v1/server/jobs", get(server_jobs))
 }
 
+fn chat_routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/v1/organizations/{id}/channels",
+            get(list_channels).post(create_channel),
+        )
+        .route(
+            "/api/v1/organizations/{id}/direct-channels",
+            post(create_direct_channel),
+        )
+        .route("/api/v1/channels/{id}/members", post(add_channel_members))
+}
+
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/health/live", get(live))
@@ -372,14 +387,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/tickets/{id}", patch(change_ticket))
         .route("/api/v1/tickets/{id}/comments", post(add_ticket_comment))
         .route("/api/v1/organizations/{id}/members", get(list_members))
-        .route(
-            "/api/v1/organizations/{id}/channels",
-            get(list_channels).post(create_channel),
-        )
-        .route(
-            "/api/v1/organizations/{id}/direct-channels",
-            post(create_direct_channel),
-        )
+        .merge(chat_routes())
         .route(
             "/api/v1/organizations/{id}/numbers/{number}",
             get(find_number),
@@ -1202,7 +1210,7 @@ async fn list_channels(
     params(("id" = Uuid, Path, description = "The ID of the organization.")),
     request_body = NewChannel,
     responses(
-        (status = 201, description = "The new channel. All members of the organization can read and write it.", body = Channel),
+        (status = 201, description = "The new channel. All members of the organization can read and write it. Only the members of a private channel can see it, and its first member is the user.", body = Channel),
         (status = 400, description = "The name is not valid.", body = ApiError),
         (status = 404, description = "The organization does not exist for this user.", body = ApiError),
         (status = 409, description = "The organization has a channel with this name.", body = ApiError)
@@ -1215,8 +1223,54 @@ async fn create_channel(
     Json(request): Json<NewChannel>,
 ) -> Result<(StatusCode, Json<Channel>), HttpError> {
     authorize(&state, id, signed.user_id, Action::UseChat).await?;
-    let channel = chat::create_channel(&state.database, id, signed.user_id, &request.name).await?;
+    let channel = chat::create_channel(
+        &state.database,
+        id,
+        signed.user_id,
+        &request.name,
+        request.private,
+    )
+    .await?;
+    if channel.private {
+        state.hub.add_channel(signed.user_id, channel.clone()).await;
+    }
     Ok((StatusCode::CREATED, Json(channel)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/channels/{id}/members",
+    tag = "chat",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of a private channel.")),
+    request_body = NewChannelMembers,
+    responses(
+        (status = 200, description = "The channel with its members. The server sends ChannelAdded to the live connections of each new member.", body = Channel),
+        (status = 400, description = "The channel is not private, or a person is not a member of the organization.", body = ApiError),
+        (status = 404, description = "The channel does not exist for this user.", body = ApiError)
+    )
+)]
+async fn add_channel_members(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+    Json(request): Json<NewChannelMembers>,
+) -> Result<Json<Channel>, HttpError> {
+    let organization = chat::channel_organization(&state.database, id)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    authorize(&state, organization, signed.user_id, Action::UseChat).await?;
+    let grown = chat::add_members(&state.database, id, signed.user_id, &request.members).await?;
+    for member in &grown.added {
+        match chat::channel_for(&state.database, id, *member).await {
+            Ok(Some(channel)) => state.hub.add_channel(*member, channel).await,
+            Ok(None) => {}
+            Err(error) => {
+                tracing::error!(%error, "The server cannot tell a member about a channel");
+            }
+        }
+    }
+    Ok(Json(grown.channel))
 }
 
 #[utoipa::path(
@@ -4083,6 +4137,7 @@ mod tests {
             ("/api/v1/organizations/{id}/channels", "get"),
             ("/api/v1/organizations/{id}/channels", "post"),
             ("/api/v1/organizations/{id}/direct-channels", "post"),
+            ("/api/v1/channels/{id}/members", "post"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{method} {path}");
         }

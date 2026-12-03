@@ -407,6 +407,8 @@ fn chat_error(problem: ChatError) -> ServerMessage {
         ChatError::InvalidReply => {
             invalid("A reply must answer a message of its channel that is not a reply.")
         }
+        ChatError::NotMembers => invalid("Each person must be a member of the organization."),
+        ChatError::NotPrivate => invalid("Only a private channel can get members."),
         ChatError::NotFound => not_found(),
         ChatError::Database(problem) => failed(&problem),
     }
@@ -842,9 +844,10 @@ mod tests {
             .unwrap()
             .unwrap()
             .id;
-        let proofs = chat::create_channel(&database.pool, press.organization, ann_id, "proofs")
-            .await
-            .unwrap();
+        let proofs =
+            chat::create_channel(&database.pool, press.organization, ann_id, "proofs", false)
+                .await
+                .unwrap();
         let other = create_organization(&database.pool, "Other Press")
             .await
             .unwrap();

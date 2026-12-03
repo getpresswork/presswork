@@ -457,6 +457,7 @@ mod tests {
             general: false,
             created_at: jiff::Timestamp::UNIX_EPOCH,
             direct: true,
+            private: false,
             members: Vec::new(),
         };
 
