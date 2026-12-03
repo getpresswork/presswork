@@ -2213,3 +2213,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The server gives `ChannelAdded` to connections of protocol 5 or later. Before this decision, the server sent it only to connections of the newest protocol, so clients of release 0.3.0 did not get new direct conversations at once.
 - **Reason:** An organization has staff and authors. The staff of a publisher must discuss contracts, costs, and reviews without the authors. Direct conversations have a maximum of 9 members and no name, so they do not fit a team.
 - **Other options:** Channels for each role, which needs roles in the chat. A separate name index for private channels. Removal of members in the same change.
+
+## D255. Leave a private channel and remove members
+
+- **Status:** Accepted, 2026-12-03. **Origin:** Default.
+- **Decision:**
+  - `DELETE /api/v1/channels/{id}/members/{user}` removes a member from a private channel. Each member can remove each member, also the user. The last member cannot leave, so that a private channel always has a member. The answer is then `409`.
+  - Live protocol 6 adds `ChannelRemoved` with the organization and the channel. The hub removes the live connections of the person from the channel and sends `ChannelRemoved` to its connections of protocol 6. A connection of protocol 5 only gets no more messages of the channel.
+  - The desktop keeps the user ID from `Welcome`. In a private channel, **Remove a person** lists the other members, and **Leave** removes the user. On `ChannelRemoved`, the desktop removes the channel, its messages, and its unread count, and shows general.
+- **Reason:** The members of a team change. A freelance editor whose contract ends must not read the next discussions of the staff. D254 did not let a member go.
+- **Other options:** Only the person who made the channel can remove members, which stops when that person leaves. Delete a private channel when its last member leaves. Close all live connections of the removed person, as for a removed member of the organization.
