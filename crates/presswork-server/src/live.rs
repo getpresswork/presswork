@@ -185,6 +185,10 @@ impl Connection {
                 organization,
                 message,
             }) => self.thread(state, organization, message).await,
+            Ok(ClientMessage::Read {
+                organization,
+                channel,
+            }) => self.read(state, organization, channel).await,
             Ok(ClientMessage::Presence { document, presence }) => {
                 self.presence(state, document, presence).await
             }
@@ -289,6 +293,7 @@ impl Connection {
         }
         let channel = channel_of(state, organization, channel, self.user).await?;
         let pool = state.database.clone();
+        let user = self.user;
         state
             .hub
             .join(
@@ -296,7 +301,10 @@ impl Connection {
                 channel,
                 self.id,
                 self.outbox.clone(),
-                || async move { chat::recent(&pool, channel, chat::RECENT).await },
+                || async move {
+                    let messages = chat::recent(&pool, channel, chat::RECENT).await?;
+                    Ok((messages, chat::unread(&pool, channel, user).await?))
+                },
             )
             .await
             .map_err(chat_error)?;
@@ -321,6 +329,21 @@ impl Connection {
             .map_err(chat_error)?;
         state.hub.announce(message).await;
         Ok(())
+    }
+
+    async fn read(
+        &self,
+        state: &AppState,
+        organization: Uuid,
+        channel: Uuid,
+    ) -> Result<(), ServerMessage> {
+        let channel = channel_of(state, organization, Some(channel), self.user).await?;
+        if !self.chats.contains(&channel) {
+            return Err(invalid("Join the chat before you mark it as read."));
+        }
+        chat::mark_read(&state.database, channel, self.user)
+            .await
+            .map_err(chat_error)
     }
 
     async fn thread(
@@ -648,6 +671,60 @@ mod tests {
             text: text.to_owned(),
             reply_to: None,
         }
+    }
+
+    async fn joined_unread(live: &mut Live, organization: Uuid) -> u32 {
+        live.send(&ClientMessage::Join {
+            organization,
+            channel: None,
+        })
+        .await
+        .unwrap();
+        let ServerMessage::Joined { unread, .. } = next(live).await else {
+            panic!("the server did not answer the join");
+        };
+        unread
+    }
+
+    #[tokio::test]
+    async fn the_unread_count_stays_until_the_person_reads_the_channel() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let press = press(&database.pool).await;
+        let mut ann = Person::connect(&press, &press.ann).await;
+        join(&mut ann, press.organization).await;
+        let mut bob = Person::connect(&press, &press.bob).await;
+        let first = joined_unread(&mut bob, press.organization).await;
+        drop(bob);
+
+        for text in ["The proofs are ready.", "Page 4 has a widow."] {
+            ann.send(&say(press.organization, text)).await.unwrap();
+            next(&mut ann).await;
+        }
+        let mut bob = Person::connect(&press, &press.bob).await;
+        let waiting = joined_unread(&mut bob, press.organization).await;
+        let general = chat::general_channel(&database.pool, press.organization)
+            .await
+            .unwrap();
+        bob.send(&ClientMessage::Read {
+            organization: press.organization,
+            channel: general,
+        })
+        .await
+        .unwrap();
+        bob.send(&ClientMessage::Thread {
+            organization: press.organization,
+            message: Uuid::nil(),
+        })
+        .await
+        .unwrap();
+        assert_eq!(code(&next(&mut bob).await), "not_found");
+        drop(bob);
+        let mut bob = Person::connect(&press, &press.bob).await;
+        let read = joined_unread(&mut bob, press.organization).await;
+
+        assert_eq!((first, waiting, read), (0, 2, 0));
     }
 
     #[tokio::test]

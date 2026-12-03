@@ -87,14 +87,15 @@ impl Hub {
     ) -> Result<(), ChatError>
     where
         F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<Vec<ChatMessage>, ChatError>>,
+        Fut: Future<Output = Result<(Vec<ChatMessage>, u32), ChatError>>,
     {
         let mut chats = self.chats.lock().await;
-        let messages = recent().await?;
+        let (messages, unread) = recent().await?;
         let joined = ServerMessage::Joined {
             organization,
             channel,
             messages,
+            unread,
         };
         if outbox.send(Outgoing::Message(joined)).is_ok() {
             chats
@@ -703,10 +704,10 @@ mod tests {
         let (old, mut old_inbox) = outbox();
         hub.greet(Uuid::from_u128(1), 1, 6, ann.clone()).await;
         hub.greet(Uuid::from_u128(2), 2, 5, old.clone()).await;
-        hub.join(PRESS, GENERAL, 1, ann, || async { Ok(Vec::new()) })
+        hub.join(PRESS, GENERAL, 1, ann, || async { Ok((Vec::new(), 0)) })
             .await
             .unwrap();
-        hub.join(PRESS, GENERAL, 2, old, || async { Ok(Vec::new()) })
+        hub.join(PRESS, GENERAL, 2, old, || async { Ok((Vec::new(), 0)) })
             .await
             .unwrap();
         next(&mut ann_inbox);
@@ -737,13 +738,13 @@ mod tests {
         let recent = vec![chat_message("Ready.")];
         let copy = recent.clone();
 
-        hub.join(PRESS, GENERAL, 1, sender, || async move { Ok(copy) })
+        hub.join(PRESS, GENERAL, 1, sender, || async move { Ok((copy, 2)) })
             .await
             .unwrap();
 
         assert!(matches!(
             next(&mut inbox),
-            Outgoing::Message(ServerMessage::Joined { organization: PRESS, channel: GENERAL, messages }) if messages == recent
+            Outgoing::Message(ServerMessage::Joined { organization: PRESS, channel: GENERAL, messages, unread: 2 }) if messages == recent
         ));
     }
 
@@ -752,10 +753,10 @@ mod tests {
         let hub = Hub::default();
         let (ann, mut ann_inbox) = outbox();
         let (bob, mut bob_inbox) = outbox();
-        hub.join(PRESS, GENERAL, 1, ann, || async { Ok(Vec::new()) })
+        hub.join(PRESS, GENERAL, 1, ann, || async { Ok((Vec::new(), 0)) })
             .await
             .unwrap();
-        hub.join(PRESS, GENERAL, 2, bob, || async { Ok(Vec::new()) })
+        hub.join(PRESS, GENERAL, 2, bob, || async { Ok((Vec::new(), 0)) })
             .await
             .unwrap();
         next(&mut ann_inbox);
@@ -778,11 +779,11 @@ mod tests {
         let (ann, mut ann_inbox) = outbox();
         let (eve, mut eve_inbox) = outbox();
         let other = Uuid::from_u128(99);
-        hub.join(PRESS, GENERAL, 1, ann, || async { Ok(Vec::new()) })
+        hub.join(PRESS, GENERAL, 1, ann, || async { Ok((Vec::new(), 0)) })
             .await
             .unwrap();
         hub.join(other, Uuid::from_u128(98), 2, eve, || async {
-            Ok(Vec::new())
+            Ok((Vec::new(), 0))
         })
         .await
         .unwrap();
@@ -804,13 +805,15 @@ mod tests {
         let hub = Hub::default();
         let (ann, mut ann_inbox) = outbox();
         let (bob, mut bob_inbox) = outbox();
-        hub.join(PRESS, GENERAL, 1, ann.clone(), || async { Ok(Vec::new()) })
+        hub.join(PRESS, GENERAL, 1, ann.clone(), || async {
+            Ok((Vec::new(), 0))
+        })
+        .await
+        .unwrap();
+        hub.join(PRESS, PROOFS, 1, ann, || async { Ok((Vec::new(), 0)) })
             .await
             .unwrap();
-        hub.join(PRESS, PROOFS, 1, ann, || async { Ok(Vec::new()) })
-            .await
-            .unwrap();
-        hub.join(PRESS, PROOFS, 2, bob, || async { Ok(Vec::new()) })
+        hub.join(PRESS, PROOFS, 2, bob, || async { Ok((Vec::new(), 0)) })
             .await
             .unwrap();
         next(&mut ann_inbox);
@@ -838,7 +841,7 @@ mod tests {
     async fn a_member_who_left_the_chat_gets_no_messages() {
         let hub = Hub::default();
         let (ann, mut inbox) = outbox();
-        hub.join(PRESS, GENERAL, 1, ann, || async { Ok(Vec::new()) })
+        hub.join(PRESS, GENERAL, 1, ann, || async { Ok((Vec::new(), 0)) })
             .await
             .unwrap();
         next(&mut inbox);

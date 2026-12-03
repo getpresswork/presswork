@@ -370,6 +370,40 @@ pub async fn recent(
     Ok(rows.into_iter().map(message).collect())
 }
 
+pub async fn unread(pool: &PgPool, channel_id: Uuid, user_id: Uuid) -> Result<u32, ChatError> {
+    sqlx::query(
+        "INSERT INTO chat_reads (channel_id, user_id, read_at) VALUES ($1, $2, now()) \
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(channel_id)
+    .bind(user_id)
+    .execute(pool)
+    .await?;
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM chat_messages JOIN chat_reads \
+         ON chat_reads.channel_id = chat_messages.channel_id AND chat_reads.user_id = $2 \
+         WHERE chat_messages.channel_id = $1 AND chat_messages.sent_at > chat_reads.read_at \
+         AND chat_messages.author_id IS DISTINCT FROM $2",
+    )
+    .bind(channel_id)
+    .bind(user_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(u32::try_from(count).unwrap_or(u32::MAX))
+}
+
+pub async fn mark_read(pool: &PgPool, channel_id: Uuid, user_id: Uuid) -> Result<(), ChatError> {
+    sqlx::query(
+        "INSERT INTO chat_reads (channel_id, user_id, read_at) VALUES ($1, $2, now()) \
+         ON CONFLICT (channel_id, user_id) DO UPDATE SET read_at = EXCLUDED.read_at",
+    )
+    .bind(channel_id)
+    .bind(user_id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 pub async fn replies(
     pool: &PgPool,
     message_id: Uuid,
@@ -656,5 +690,36 @@ mod tests {
             assert!(matches!(wrong, Err(ChatError::InvalidReply)), "{wrong:?}");
         }
         assert!(replies(pool, Uuid::now_v7()).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn the_unread_messages_are_the_ones_of_others_after_the_last_read() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let press = create_organization(pool, "Field Press").await.unwrap();
+        let ann = create_user(pool, "ann@example.com", "Ann", "correct horse battery")
+            .await
+            .unwrap();
+        let bob = create_user(pool, "bob@example.com", "Bob", "correct horse battery")
+            .await
+            .unwrap();
+        let general = general_channel(pool, press.id).await.unwrap();
+        post(pool, general, ann.id, "Before Bob came.", None)
+            .await
+            .unwrap();
+
+        let first = unread(pool, general, bob.id).await.unwrap();
+        let question = post(pool, general, ann.id, "Ready?", None).await.unwrap();
+        post(pool, general, ann.id, "Page 4.", Some(question.id))
+            .await
+            .unwrap();
+        post(pool, general, bob.id, "Soon.", None).await.unwrap();
+        let later = unread(pool, general, bob.id).await.unwrap();
+        mark_read(pool, general, bob.id).await.unwrap();
+        let after = unread(pool, general, bob.id).await.unwrap();
+
+        assert_eq!((first, later, after), (0, 2, 0));
     }
 }

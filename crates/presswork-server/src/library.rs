@@ -1648,7 +1648,7 @@ mod tests {
             .state
             .hub
             .join(press.owner.0, Uuid::nil(), 1, outbox, || async {
-                Ok(Vec::new())
+                Ok((Vec::new(), 0))
             })
             .await
             .unwrap();

@@ -48,7 +48,7 @@ mod tests {
 
     #[test]
     fn the_latest_migration_is_the_last_file() {
-        assert_eq!(latest_migration(), 23);
+        assert_eq!(latest_migration(), 24);
     }
 
     #[tokio::test]
