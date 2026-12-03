@@ -914,6 +914,7 @@ mod tests {
                         name: "Ann".to_owned(),
                         email: "ann@example.com".to_owned(),
                         server_admin: true,
+                        summary_email: None,
                     }))
                 }),
             )

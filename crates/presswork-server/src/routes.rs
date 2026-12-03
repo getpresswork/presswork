@@ -18,10 +18,10 @@ use presswork_api::{
 };
 use presswork_api::{
     AuditAction, AuditEvent, Backlink, BackupFile, BackupState, Channel, CreatedOrganization,
-    FailedJob, JobCounts, Me, Member, NewChannel, NewDirectChannel, NewOrganization, Notification,
-    NotificationKind, OrganizationMember, OrganizationOverview, PendingInvite, ReadNotifications,
-    Reference, ReferenceTarget, ResetLink, RoleChange, ServerOrganization, ServerOverview,
-    ServerRoleChange, ServerUser,
+    FailedJob, JobCounts, Me, MeChange, Member, NewChannel, NewDirectChannel, NewOrganization,
+    Notification, NotificationKind, OrganizationMember, OrganizationOverview, PendingInvite,
+    ReadNotifications, Reference, ReferenceTarget, ResetLink, RoleChange, ServerOrganization,
+    ServerOverview, ServerRoleChange, ServerUser, SummaryEmail,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -74,6 +74,7 @@ const MAX_READ: usize = 200;
         remove_membership,
         list_audit,
         get_me,
+        change_me,
         server_overview,
         server_organizations,
         create_server_organization,
@@ -140,6 +141,8 @@ const MAX_READ: usize = 200;
         AuditEvent,
         AuditAction,
         Me,
+        MeChange,
+        SummaryEmail,
         ServerOverview,
         JobCounts,
         BackupState,
@@ -276,12 +279,19 @@ impl AppState {
 
     pub fn start_workers(&self) {
         crate::jobs::start(self);
+        if let Some(mailer) = &self.mailer {
+            crate::summaries::start(
+                self.database.clone(),
+                mailer.clone(),
+                self.public_url.clone(),
+            );
+        }
     }
 }
 
 fn server_routes() -> Router<AppState> {
     Router::new()
-        .route("/api/v1/me", get(get_me))
+        .route("/api/v1/me", get(get_me).patch(change_me))
         .route("/api/v1/server/overview", get(server_overview))
         .route(
             "/api/v1/server/organizations",
@@ -1743,6 +1753,27 @@ async fn get_me(
 }
 
 #[utoipa::path(
+    patch,
+    path = "/api/v1/me",
+    tag = "sessions",
+    security(("bearer" = [])),
+    request_body = MeChange,
+    responses(
+        (status = 200, description = "The settings changed. The answer is the user with the new settings.", body = Me),
+        (status = 401, description = "The request has no valid session.", body = ApiError)
+    )
+)]
+async fn change_me(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Json(change): Json<MeChange>,
+) -> Result<Json<Me>, HttpError> {
+    Ok(Json(
+        server_admin::change_me(&state.database, signed.user_id, &change).await?,
+    ))
+}
+
+#[utoipa::path(
     get,
     path = "/api/v1/server/overview",
     tag = "server",
@@ -2980,6 +3011,7 @@ mod tests {
             ("/api/v1/organizations/{id}/audit", "get"),
             ("/api/v1/organizations/{id}/overview", "get"),
             ("/api/v1/me", "get"),
+            ("/api/v1/me", "patch"),
             ("/api/v1/server/overview", "get"),
             ("/api/v1/server/organizations", "post"),
             ("/api/v1/server/users/{id}", "patch"),
@@ -3144,7 +3176,46 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(me["email"], "bob@example.com");
         assert_eq!(me["server_admin"], false);
+        assert_eq!(me["summary_email"], "daily");
         assert_eq!(anonymous, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn a_user_changes_the_summary_email() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let team = team(&database.pool).await;
+
+        let (status, changed) = send(
+            app(&database.pool),
+            "PATCH",
+            "/api/v1/me",
+            Some(&team.member),
+            Some(json!({ "summary_email": "weekly" })),
+        )
+        .await;
+        let (wrong, _) = send(
+            app(&database.pool),
+            "PATCH",
+            "/api/v1/me",
+            Some(&team.member),
+            Some(json!({ "summary_email": "hourly" })),
+        )
+        .await;
+        let (_, me) = send(
+            app(&database.pool),
+            "GET",
+            "/api/v1/me",
+            Some(&team.member),
+            None,
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(changed["summary_email"], "weekly");
+        assert_eq!(wrong, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(me["summary_email"], "weekly");
     }
 
     #[tokio::test]

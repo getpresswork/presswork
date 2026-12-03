@@ -15,6 +15,44 @@ pub struct Me {
     pub name: String,
     pub email: String,
     pub server_admin: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary_email: Option<SummaryEmail>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SummaryEmail {
+    Off,
+    #[default]
+    Daily,
+    Weekly,
+}
+
+impl SummaryEmail {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Daily => "daily",
+            Self::Weekly => "weekly",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "off" => Some(Self::Off),
+            "daily" => Some(Self::Daily),
+            "weekly" => Some(Self::Weekly),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct MeChange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary_email: Option<SummaryEmail>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
@@ -148,6 +186,32 @@ mod tests {
 
         assert!(!text.contains("pwr_secret"), "{text}");
         assert!(text.contains("ann@example.com"), "{text}");
+    }
+
+    #[test]
+    fn the_summary_email_setting_is_optional_for_older_servers() {
+        let old: Me = serde_json::from_value(serde_json::json!({
+            "id": Uuid::nil(),
+            "name": "Ann",
+            "email": "ann@example.com",
+            "server_admin": false,
+        }))
+        .unwrap();
+        let change: MeChange =
+            serde_json::from_value(serde_json::json!({ "summary_email": "weekly" })).unwrap();
+
+        assert_eq!(old.summary_email, None);
+        assert_eq!(change.summary_email, Some(SummaryEmail::Weekly));
+        assert_eq!(MeChange::default().summary_email, None);
+        for setting in [SummaryEmail::Off, SummaryEmail::Daily, SummaryEmail::Weekly] {
+            assert_eq!(SummaryEmail::parse(setting.as_str()), Some(setting));
+            assert_eq!(
+                serde_json::to_value(setting).unwrap(),
+                serde_json::json!(setting.as_str())
+            );
+        }
+        assert_eq!(SummaryEmail::default(), SummaryEmail::Daily);
+        assert_eq!(SummaryEmail::parse("hourly"), None);
     }
 
     #[test]

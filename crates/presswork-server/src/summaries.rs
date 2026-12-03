@@ -1,0 +1,443 @@
+use std::fmt::Write as _;
+use std::sync::Arc;
+use std::time::Duration;
+
+use jiff::{SignedDuration, Timestamp};
+use jiff_sqlx::Timestamp as SqlTimestamp;
+use presswork_api::{NotificationKind, SummaryEmail};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::mail::{Mail, Mailer};
+use crate::notifications::excerpt;
+
+const CHECK_EVERY: Duration = Duration::from_mins(15);
+const GRACE: SignedDuration = SignedDuration::from_hours(1);
+const MAX_ITEMS: i64 = 50;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Item {
+    pub(crate) kind: NotificationKind,
+    pub(crate) actor: String,
+    pub(crate) number: i64,
+    pub(crate) project: String,
+    pub(crate) path: String,
+    pub(crate) quote: String,
+    pub(crate) excerpt: String,
+}
+
+pub(crate) fn due(setting: SummaryEmail, last: Option<Timestamp>, now: Timestamp) -> bool {
+    let hours = match setting {
+        SummaryEmail::Off => return false,
+        SummaryEmail::Daily => 24,
+        SummaryEmail::Weekly => 7 * 24,
+    };
+    last.is_none_or(|last| now.duration_since(last) >= SignedDuration::from_hours(hours) - GRACE)
+}
+
+fn plural(count: usize) -> &'static str {
+    if count == 1 { "" } else { "s" }
+}
+
+pub(crate) fn summary_mail(
+    to: &str,
+    items: &[Item],
+    total: usize,
+    setting: SummaryEmail,
+    public_url: Option<&str>,
+) -> Mail {
+    let unread = format!("{total} unread notification{}", plural(total));
+    let mut body = format!("You have {unread}.\n\n");
+    for item in items {
+        let event = match item.kind {
+            NotificationKind::Assigned => format!("gave ticket #{} to you", item.number),
+            NotificationKind::Mentioned => {
+                format!("wrote your name in ticket #{}", item.number)
+            }
+            NotificationKind::Replied => format!("wrote a reply in ticket #{}", item.number),
+        };
+        let _ = writeln!(
+            body,
+            "- {} {event}. {}, {}: \"{}\"",
+            item.actor, item.project, item.path, item.quote
+        );
+        if !item.excerpt.is_empty() {
+            let _ = writeln!(body, "  {}", item.excerpt);
+        }
+    }
+    if total > items.len() {
+        let _ = writeln!(body, "... and {} more.", total - items.len());
+    }
+    let period = match setting {
+        SummaryEmail::Weekly => "week",
+        SummaryEmail::Off | SummaryEmail::Daily => "day",
+    };
+    body.push('\n');
+    if let Some(url) = public_url {
+        let _ = writeln!(body, "Server address: {url}");
+    }
+    let _ = write!(
+        body,
+        "Open Presswork to read them. The inbox shows them in full.\n\n\
+         You get this summary each {period}. To change this, select Account... in the Presswork menu, and then Email.\n"
+    );
+    Mail {
+        to: to.to_owned(),
+        subject: format!("{unread} on Presswork"),
+        body,
+    }
+}
+
+const VISIBLE: &str = "FROM notifications \
+     JOIN tickets ON tickets.id = notifications.ticket_id \
+     JOIN documents ON documents.id = tickets.document_id \
+     JOIN projects ON projects.id = documents.project_id \
+     JOIN memberships ON memberships.organization_id = projects.organization_id \
+     AND memberships.user_id = notifications.user_id";
+
+const WAITING: &str = "WHERE notifications.user_id = $1 AND notifications.read_at IS NULL \
+     AND notifications.emailed_at IS NULL AND notifications.created_at <= $2";
+
+type ItemRow = (String, String, i64, String, String, String, String);
+
+async fn waiting(
+    pool: &PgPool,
+    user: Uuid,
+    before: Timestamp,
+) -> Result<(Vec<Uuid>, Vec<Item>), sqlx::Error> {
+    let ids: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT notifications.id {VISIBLE} {WAITING}"
+    )))
+    .bind(user)
+    .bind(SqlTimestamp::from(before))
+    .fetch_all(pool)
+    .await?;
+    let rows: Vec<ItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT notifications.kind, COALESCE(actor.name, ''), tickets.number, projects.name, \
+         documents.path, tickets.quote, COALESCE(ticket_comments.text, '') {VISIBLE} \
+         LEFT JOIN users actor ON actor.id = notifications.actor_id \
+         LEFT JOIN ticket_comments ON ticket_comments.id = notifications.comment_id \
+         {WAITING} ORDER BY notifications.created_at, notifications.id LIMIT $3"
+    )))
+    .bind(user)
+    .bind(SqlTimestamp::from(before))
+    .bind(MAX_ITEMS)
+    .fetch_all(pool)
+    .await?;
+    let items = rows
+        .into_iter()
+        .filter_map(|(kind, actor, number, project, path, quote, text)| {
+            Some(Item {
+                kind: NotificationKind::parse(&kind)?,
+                actor,
+                number,
+                project,
+                path,
+                quote,
+                excerpt: excerpt(&text),
+            })
+        })
+        .collect();
+    Ok((ids, items))
+}
+
+pub(crate) async fn send_due(
+    pool: &PgPool,
+    mailer: &dyn Mailer,
+    public_url: Option<&str>,
+    now: Timestamp,
+) -> Result<usize, sqlx::Error> {
+    let before = now - GRACE;
+    let users: Vec<(Uuid, String, String, Option<SqlTimestamp>)> = sqlx::query_as(
+        "SELECT users.id, users.email, users.summary_email, users.summary_sent_at FROM users \
+         WHERE users.summary_email <> 'off' AND EXISTS (SELECT 1 FROM notifications \
+         WHERE notifications.user_id = users.id AND notifications.read_at IS NULL \
+         AND notifications.emailed_at IS NULL AND notifications.created_at <= $1)",
+    )
+    .bind(SqlTimestamp::from(before))
+    .fetch_all(pool)
+    .await?;
+    let mut sent = 0;
+    for (user, email, setting, last) in users {
+        let Some(setting) = SummaryEmail::parse(&setting) else {
+            continue;
+        };
+        if !due(setting, last.map(SqlTimestamp::to_jiff), now) {
+            continue;
+        }
+        let (ids, items) = waiting(pool, user, before).await?;
+        if items.is_empty() {
+            continue;
+        }
+        let mail = summary_mail(&email, &items, ids.len(), setting, public_url);
+        if let Err(error) = mailer.send(mail).await {
+            tracing::warn!(%error, %user, "The summary email was not sent");
+            continue;
+        }
+        let mut transaction = pool.begin().await?;
+        sqlx::query("UPDATE notifications SET emailed_at = $2 WHERE id = ANY($1)")
+            .bind(&ids)
+            .bind(SqlTimestamp::from(now))
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query("UPDATE users SET summary_sent_at = $2 WHERE id = $1")
+            .bind(user)
+            .bind(SqlTimestamp::from(now))
+            .execute(&mut *transaction)
+            .await?;
+        transaction.commit().await?;
+        sent += 1;
+    }
+    Ok(sent)
+}
+
+pub(crate) fn start(pool: PgPool, mailer: Arc<dyn Mailer>, public_url: Option<String>) {
+    tokio::spawn(async move {
+        let mut ticks = tokio::time::interval(CHECK_EVERY);
+        ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            ticks.tick().await;
+            match send_due(
+                &pool,
+                mailer.as_ref(),
+                public_url.as_deref(),
+                Timestamp::now(),
+            )
+            .await
+            {
+                Ok(0) => {}
+                Ok(sent) => tracing::info!(sent, "Summary emails sent"),
+                Err(error) => tracing::warn!(%error, "The summary emails were not sent"),
+            }
+        }
+    });
+}
+#[cfg(test)]
+mod tests {
+    use presswork_api::{Anchor, NewTicket, Role};
+
+    use super::*;
+    use crate::accounts::{User, create_user};
+    use crate::documents::create_document;
+    use crate::links::create_organization;
+    use crate::mail::tests::Outbox;
+    use crate::notifications::{mark_read, notify};
+    use crate::testing::test_database;
+    use crate::tickets::create_ticket;
+    use crate::work::create_project;
+
+    fn at(text: &str) -> Timestamp {
+        text.parse().unwrap()
+    }
+
+    fn item(kind: NotificationKind, actor: &str, excerpt: &str) -> Item {
+        Item {
+            kind,
+            actor: actor.to_owned(),
+            number: 12,
+            project: "Field Notes".to_owned(),
+            path: "chapters/one.typ".to_owned(),
+            quote: "fourtwelve".to_owned(),
+            excerpt: excerpt.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_summary_is_due_after_its_period_less_one_hour() {
+        let now = at("2026-12-03T08:00:00Z");
+
+        assert!(due(SummaryEmail::Daily, None, now));
+        assert!(due(
+            SummaryEmail::Daily,
+            Some(at("2026-12-02T09:00:00Z")),
+            now
+        ));
+        assert!(!due(
+            SummaryEmail::Daily,
+            Some(at("2026-12-02T09:15:00Z")),
+            now
+        ));
+        assert!(due(
+            SummaryEmail::Weekly,
+            Some(at("2026-11-26T09:00:00Z")),
+            now
+        ));
+        assert!(!due(
+            SummaryEmail::Weekly,
+            Some(at("2026-11-27T08:00:00Z")),
+            now
+        ));
+        assert!(!due(SummaryEmail::Off, None, now));
+    }
+
+    #[test]
+    fn a_summary_lists_each_notification_with_its_ticket_and_file() {
+        let items = [
+            item(NotificationKind::Assigned, "Ann", ""),
+            item(NotificationKind::Mentioned, "Bob", "@Cleo which number?"),
+            item(NotificationKind::Replied, "Dev", "Twelve."),
+        ];
+
+        let mail = summary_mail(
+            "cleo@example.com",
+            &items,
+            3,
+            SummaryEmail::Daily,
+            Some("https://press.example.com"),
+        );
+
+        assert_eq!(mail.to, "cleo@example.com");
+        assert_eq!(mail.subject, "3 unread notifications on Presswork");
+        assert!(
+            mail.body
+                .starts_with("You have 3 unread notifications.\n\n"),
+            "{}",
+            mail.body
+        );
+        assert!(
+            mail.body.contains(
+                "- Ann gave ticket #12 to you. Field Notes, chapters/one.typ: \"fourtwelve\"\n"
+            ),
+            "{}",
+            mail.body
+        );
+        assert!(
+            mail.body.contains(
+                "- Bob wrote your name in ticket #12. Field Notes, chapters/one.typ: \"fourtwelve\"\n  @Cleo which number?\n"
+            ),
+            "{}",
+            mail.body
+        );
+        assert!(
+            mail.body
+                .contains("- Dev wrote a reply in ticket #12. Field Notes, chapters/one.typ: \"fourtwelve\"\n  Twelve.\n"),
+            "{}",
+            mail.body
+        );
+        assert!(
+            mail.body
+                .contains("Server address: https://press.example.com\n")
+        );
+        assert!(mail.body.contains("You get this summary each day."));
+        assert!(
+            mail.body
+                .contains("select Account... in the Presswork menu")
+        );
+    }
+
+    #[test]
+    fn a_long_summary_tells_how_many_more_there_are() {
+        let items = [item(NotificationKind::Assigned, "Ann", "")];
+
+        let one = summary_mail("cleo@example.com", &items, 1, SummaryEmail::Weekly, None);
+        let more = summary_mail("cleo@example.com", &items, 61, SummaryEmail::Weekly, None);
+
+        assert_eq!(one.subject, "1 unread notification on Presswork");
+        assert!(one.body.starts_with("You have 1 unread notification.\n\n"));
+        assert!(one.body.contains("You get this summary each week."));
+        assert!(!one.body.contains("Server address"));
+        assert!(more.body.contains("\n... and 60 more.\n"), "{}", more.body);
+    }
+
+    async fn member(pool: &PgPool, organization: Uuid, email: &str, name: &str) -> User {
+        let user = create_user(pool, email, name, "correct horse battery")
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, $3)")
+            .bind(organization)
+            .bind(user.id)
+            .bind(Role::Member.as_str())
+            .execute(pool)
+            .await
+            .unwrap();
+        user
+    }
+
+    #[tokio::test]
+    async fn the_worker_sends_one_summary_of_the_old_unread_notifications() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let press = create_organization(pool, "Field Press").await.unwrap();
+        let ann = member(pool, press.id, "ann@example.com", "Ann").await;
+        let bob = member(pool, press.id, "bob@example.com", "Bob").await;
+        let notes = create_project(pool, press.id, "Field Notes").await.unwrap();
+        let main = create_document(pool, notes.id, ann.id, "main.typ")
+            .await
+            .unwrap();
+        let ticket = create_ticket(
+            pool,
+            main.id,
+            ann.id,
+            &NewTicket {
+                anchor: Anchor {
+                    start: vec![1],
+                    end: vec![2],
+                    quote: "four".to_owned(),
+                },
+                text: "@Bob which number?".to_owned(),
+            },
+        )
+        .await
+        .unwrap();
+        let comment = Some(ticket.comments[0].id);
+        let mut made = Vec::new();
+        for (user, kind) in [
+            (bob.id, NotificationKind::Mentioned),
+            (bob.id, NotificationKind::Assigned),
+            (bob.id, NotificationKind::Replied),
+            (ann.id, NotificationKind::Replied),
+        ] {
+            let sent = notify(pool, ticket.id, comment, ann.id, &[(user, kind)])
+                .await
+                .unwrap();
+            made.push(sent[0].1.id);
+        }
+        sqlx::query(
+            "UPDATE notifications SET created_at = now() - interval '2 hours' WHERE id <> $1",
+        )
+        .bind(made[1])
+        .execute(pool)
+        .await
+        .unwrap();
+        mark_read(pool, bob.id, &[made[2]]).await.unwrap();
+        sqlx::query("UPDATE users SET summary_email = 'off' WHERE id = $1")
+            .bind(ann.id)
+            .execute(pool)
+            .await
+            .unwrap();
+        let outbox = Outbox::default();
+        let now = Timestamp::now();
+
+        let first = send_due(pool, &outbox, None, now).await.unwrap();
+        let again = send_due(pool, &outbox, None, now + SignedDuration::from_hours(2))
+            .await
+            .unwrap();
+        let next_day = send_due(pool, &outbox, None, now + SignedDuration::from_hours(25))
+            .await
+            .unwrap();
+
+        assert_eq!((first, again, next_day), (1, 0, 1));
+        let mails = outbox.mails();
+        assert_eq!(mails[0].to, "bob@example.com");
+        assert_eq!(mails[0].subject, "1 unread notification on Presswork");
+        assert!(
+            mails[0]
+                .body
+                .contains("- Ann wrote your name in ticket #1. Field Notes, main.typ: \"four\"\n  @Bob which number?\n"),
+            "{}",
+            mails[0].body
+        );
+        assert!(
+            mails[1].body.contains("gave ticket #1 to you"),
+            "{}",
+            mails[1].body
+        );
+        assert!(
+            !mails[1].body.contains("wrote your name"),
+            "{}",
+            mails[1].body
+        );
+    }
+}

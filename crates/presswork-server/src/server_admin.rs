@@ -1,7 +1,7 @@
 use jiff_sqlx::Timestamp as SqlTimestamp;
 use presswork_api::{
-    AuditAction, CreatedInvite, CreatedOrganization, FailedJob, JobCounts, Me, NewOrganization,
-    ResetLink, Role, ServerOrganization, ServerOverview, ServerUser,
+    AuditAction, CreatedInvite, CreatedOrganization, FailedJob, JobCounts, Me, MeChange,
+    NewOrganization, ResetLink, Role, ServerOrganization, ServerOverview, ServerUser, SummaryEmail,
 };
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -70,18 +70,35 @@ pub async fn is_server_admin(pool: &PgPool, user_id: Uuid) -> Result<bool, sqlx:
 }
 
 pub async fn me(pool: &PgPool, user_id: Uuid) -> Result<Me, ServerAdminError> {
-    let row: Option<(Uuid, String, String, bool)> =
-        sqlx::query_as("SELECT id, name, email, server_admin FROM users WHERE id = $1")
-            .bind(user_id)
-            .fetch_optional(pool)
-            .await?;
-    let (id, name, email, server_admin) = row.ok_or(ServerAdminError::NotFound)?;
+    let row: Option<(Uuid, String, String, bool, String)> = sqlx::query_as(
+        "SELECT id, name, email, server_admin, summary_email FROM users WHERE id = $1",
+    )
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await?;
+    let (id, name, email, server_admin, summary_email) = row.ok_or(ServerAdminError::NotFound)?;
     Ok(Me {
         id,
         name,
         email,
         server_admin,
+        summary_email: SummaryEmail::parse(&summary_email),
     })
+}
+
+pub async fn change_me(
+    pool: &PgPool,
+    user_id: Uuid,
+    change: &MeChange,
+) -> Result<Me, ServerAdminError> {
+    if let Some(summary_email) = change.summary_email {
+        sqlx::query("UPDATE users SET summary_email = $2 WHERE id = $1")
+            .bind(user_id)
+            .bind(summary_email.as_str())
+            .execute(pool)
+            .await?;
+    }
+    me(pool, user_id).await
 }
 
 pub async fn set_by_email(
