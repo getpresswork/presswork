@@ -287,6 +287,14 @@ chat-channels = Channels
 chat-direct = Direct messages
 chat-message-person = Message a person
 chat-title-direct = Chat · { $organization } · { $channel }
+chat-reply = Reply
+chat-replies = { $count ->
+    [one] 1 reply
+   *[other] { $count } replies
+}
+chat-thread-title = Thread in #{ $channel }
+chat-thread-back = Back to the channel
+chat-thread-placeholder = Write a reply
 
 unsaved-title = Save the changes to { $file }?
 unsaved-body = If you do not save, the changes are lost.

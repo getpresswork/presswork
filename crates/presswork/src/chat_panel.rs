@@ -16,7 +16,7 @@ use crate::live_session::Chat;
 const CHANNELS_WIDTH: f32 = 200.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 11] = [
+pub(crate) const TEXT_IDS: [&str; 16] = [
     "chat-title-direct",
     "chat-channels",
     "chat-direct",
@@ -28,6 +28,11 @@ pub(crate) const TEXT_IDS: [&str; 11] = [
     "chat-send",
     "chat-new-channel",
     "chat-add-channel",
+    "chat-reply",
+    "chat-replies",
+    "chat-thread-title",
+    "chat-thread-back",
+    "chat-thread-placeholder",
 ];
 
 #[derive(Debug, Clone)]
@@ -40,6 +45,8 @@ pub(crate) enum Message {
     ChannelDraft(String),
     AddChannel,
     Direct(Person),
+    Thread(Uuid),
+    CloseThread,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +67,8 @@ pub(crate) enum Action {
     Select(Uuid),
     Create(String),
     Direct(Uuid),
+    Thread(Uuid),
+    CloseThread,
 }
 
 #[derive(Debug, Default)]
@@ -113,6 +122,8 @@ impl ChatPanel {
                 return (!name.is_empty()).then(|| Action::Create(name.to_owned()));
             }
             Message::Direct(person) => return Some(Action::Direct(person.id)),
+            Message::Thread(message) => return Some(Action::Thread(message)),
+            Message::CloseThread => return Some(Action::CloseThread),
         }
         None
     }
@@ -132,36 +143,63 @@ impl ChatPanel {
         } else {
             "chat-title"
         };
+        let thread = chat.thread();
+        let title = if thread.is_some() {
+            "chat-thread-title"
+        } else {
+            title
+        };
         let mut args = FluentArgs::new();
         args.set("organization", chat.name().to_owned());
         args.set("channel", channel_name.to_owned());
-        let header = row![
+        let mut header = row![
             text(localizer.format(title, &args)).font(font::UI_SEMIBOLD),
             space::horizontal(),
+        ]
+        .spacing(gap::S)
+        .align_y(Vertical::Center);
+        if thread.is_some() {
+            header = header.push(
+                button(text(localizer.text("chat-thread-back")).size(font_size::SMALL))
+                    .padding([gap::XXS, gap::S])
+                    .style(style::secondary)
+                    .on_press(Message::CloseThread),
+            );
+        }
+        header = header.push(
             button(icon(Icon::X).size(size::ICON_SMALL))
                 .padding(gap::XXS)
                 .style(style::ghost)
                 .on_press(Message::Close),
-        ]
-        .align_y(Vertical::Center);
-        let messages = chat.messages();
-        let list: Element<'a, Message> = if messages.is_empty() {
+        );
+        let entries: Vec<Element<'a, Message>> = match thread {
+            Some((parent, replies)) => std::iter::once(entry(parent, None))
+                .chain(replies.iter().map(|reply| entry(reply, None)))
+                .collect(),
+            None => chat
+                .messages()
+                .iter()
+                .map(|message| entry(message, Some(localizer)))
+                .collect(),
+        };
+        let list: Element<'a, Message> = if entries.is_empty() {
             container(text(localizer.text("chat-empty")).style(style::muted))
                 .center(Fill)
                 .into()
         } else {
-            scrollable(
-                column(messages.iter().map(entry))
-                    .spacing(gap::S)
-                    .padding([0.0, gap::S]),
-            )
-            .anchor_bottom()
-            .height(Fill)
-            .into()
+            scrollable(column(entries).spacing(gap::S).padding([0.0, gap::S]))
+                .anchor_bottom()
+                .height(Fill)
+                .into()
+        };
+        let placeholder = if thread.is_some() {
+            "chat-thread-placeholder"
+        } else {
+            "chat-placeholder"
         };
         let ready = !self.draft.trim().is_empty();
         let input = row![
-            text_input(&localizer.text("chat-placeholder"), &self.draft)
+            text_input(&localizer.text(placeholder), &self.draft)
                 .on_input(Message::Draft)
                 .on_submit(Message::Send)
                 .padding([gap::XS + gap::XXS, gap::S])
@@ -273,13 +311,13 @@ fn channel_line<'a>(chat: &Chat, channel: &'a presswork_api::Channel) -> Element
         .into()
 }
 
-fn entry(message: &ChatMessage) -> Element<'_, Message> {
+fn entry<'a>(message: &'a ChatMessage, replies: Option<&Localizer>) -> Element<'a, Message> {
     let time = message
         .sent_at
         .to_zoned_datetime(TimeZone::system())
         .strftime("%H:%M")
         .to_string();
-    column![
+    let mut lines = column![
         row![
             text(&message.author_name)
                 .font(font::UI_SEMIBOLD)
@@ -290,8 +328,27 @@ fn entry(message: &ChatMessage) -> Element<'_, Message> {
         .align_y(Vertical::Center),
         text(&message.text),
     ]
-    .spacing(gap::XXS)
-    .into()
+    .spacing(gap::XXS);
+    if let Some(localizer) = replies {
+        let label = if message.replies == 0 {
+            localizer.text("chat-reply")
+        } else {
+            let mut args = FluentArgs::new();
+            args.set("count", message.replies);
+            localizer.format("chat-replies", &args)
+        };
+        lines = lines.push(
+            button(
+                text(label)
+                    .size(font_size::CAPTION)
+                    .style(style::tone(Tone::Accent)),
+            )
+            .padding(0)
+            .style(style::ghost)
+            .on_press(Message::Thread(message.id)),
+        );
+    }
+    lines.into()
 }
 
 #[cfg(test)]
@@ -410,5 +467,68 @@ mod tests {
         panel.update(Message::ChannelDraft("cover".to_owned()));
 
         assert_eq!(clicks(&panel), 1);
+    }
+
+    #[test]
+    fn a_message_opens_its_thread_with_reply() {
+        let localizer = Localizer::english();
+        let chat = crate::live_session::tests::chat_with_channels();
+        let mut panel = ChatPanel::default();
+
+        let clicked: Vec<Message> = {
+            let mut ui = simulator(panel.view(&chat, &localizer));
+            ui.click("Reply").unwrap();
+            ui.into_messages().collect()
+        };
+
+        assert!(
+            matches!(clicked.as_slice(), [Message::Thread(id)] if *id == Uuid::from_u128(1)),
+            "{clicked:?}"
+        );
+        assert_eq!(
+            panel.update(Message::Thread(Uuid::from_u128(1))),
+            Some(Action::Thread(Uuid::from_u128(1)))
+        );
+        assert_eq!(
+            panel.update(Message::CloseThread),
+            Some(Action::CloseThread)
+        );
+    }
+
+    #[test]
+    fn an_open_thread_shows_its_message_its_replies_and_back() {
+        let localizer = Localizer::english();
+        let chat = crate::live_session::tests::chat_with_thread();
+        let panel = ChatPanel::default();
+        let mut ui = simulator(panel.view(&chat, &localizer));
+
+        for words in [
+            "Thread in #general",
+            "Ready?",
+            "Page 4 has a widow.",
+            "Back to the channel",
+        ] {
+            assert!(ui.find(words).is_ok(), "{words} is not shown");
+        }
+        assert!(ui.find("1 reply").is_err());
+        ui.click("Back to the channel").unwrap();
+        let clicked: Vec<Message> = ui.into_messages().collect();
+        assert!(
+            matches!(clicked.as_slice(), [Message::CloseThread]),
+            "{clicked:?}"
+        );
+    }
+
+    #[test]
+    fn a_message_with_replies_tells_how_many() {
+        let localizer = Localizer::english();
+        let chat = crate::live_session::tests::chat_with_thread();
+
+        let mut args = FluentArgs::new();
+        args.set("count", 1);
+        assert_eq!(localizer.format("chat-replies", &args), "1 reply");
+        args.set("count", 3);
+        assert_eq!(localizer.format("chat-replies", &args), "3 replies");
+        assert_eq!(chat.messages()[0].replies, 1);
     }
 }

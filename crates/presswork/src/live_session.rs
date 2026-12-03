@@ -62,6 +62,15 @@ pub(crate) struct Chat {
     joined: HashSet<Uuid>,
     messages: HashMap<Uuid, Vec<ChatMessage>>,
     unread: HashMap<Uuid, usize>,
+    thread: Option<Thread>,
+    counted: HashSet<Uuid>,
+}
+
+#[derive(Debug)]
+struct Thread {
+    parent: Uuid,
+    channel: Uuid,
+    replies: Vec<ChatMessage>,
 }
 
 impl Chat {
@@ -75,6 +84,54 @@ impl Chat {
             joined: HashSet::new(),
             messages: HashMap::new(),
             unread: HashMap::new(),
+            thread: None,
+            counted: HashSet::new(),
+        }
+    }
+
+    pub(crate) fn thread(&self) -> Option<(&ChatMessage, &[ChatMessage])> {
+        let thread = self.thread.as_ref()?;
+        let parent = self
+            .messages
+            .get(&thread.channel)?
+            .iter()
+            .find(|message| message.id == thread.parent)?;
+        Some((parent, &thread.replies))
+    }
+
+    fn add_reply(&mut self, channel: Uuid, parent: Uuid, message: ChatMessage, count: bool) {
+        if self.counted.insert(message.id) {
+            if let Some(found) = self
+                .messages
+                .get_mut(&channel)
+                .and_then(|messages| messages.iter_mut().find(|known| known.id == parent))
+            {
+                found.replies = found.replies.saturating_add(1);
+            }
+            if count && self.selected != Some(channel) {
+                *self.unread.entry(channel).or_default() += 1;
+            }
+        }
+        if let Some(thread) = &mut self.thread
+            && thread.parent == parent
+            && !thread.replies.iter().any(|known| known.id == message.id)
+        {
+            thread.replies.push(message);
+        }
+    }
+
+    fn thread_loaded(&mut self, parent: Uuid, replies: Vec<ChatMessage>) {
+        self.counted
+            .extend(replies.iter().map(|message| message.id));
+        if let Some(thread) = &mut self.thread
+            && thread.parent == parent
+        {
+            let earlier = std::mem::replace(&mut thread.replies, replies);
+            for message in earlier {
+                if !thread.replies.iter().any(|known| known.id == message.id) {
+                    thread.replies.push(message);
+                }
+            }
         }
     }
 
@@ -125,6 +182,10 @@ impl Chat {
     }
 
     fn add(&mut self, channel: Uuid, message: ChatMessage, count: bool) {
+        if let Some(parent) = message.reply_to {
+            self.add_reply(channel, parent, message, count);
+            return;
+        }
         let messages = self.messages.entry(channel).or_default();
         if messages.iter().any(|known| known.id == message.id) {
             return;
@@ -333,8 +394,34 @@ impl LiveSession {
         self.join_channels();
     }
 
+    pub(crate) fn open_thread(&mut self, message: Uuid) {
+        let Some(chat) = &mut self.chat else {
+            return;
+        };
+        let Some(channel) = chat.selected else {
+            return;
+        };
+        chat.thread = Some(Thread {
+            parent: message,
+            channel,
+            replies: Vec::new(),
+        });
+        let organization = chat.organization;
+        self.send(ClientMessage::Thread {
+            organization,
+            message,
+        });
+    }
+
+    pub(crate) fn close_thread(&mut self) {
+        if let Some(chat) = &mut self.chat {
+            chat.thread = None;
+        }
+    }
+
     pub(crate) fn select_channel(&mut self, channel: Uuid) {
         if let Some(chat) = &mut self.chat {
+            chat.thread = None;
             chat.selected = Some(channel);
             chat.unread.remove(&channel);
         }
@@ -370,10 +457,15 @@ impl LiveSession {
         if !self.connected {
             return false;
         }
+        let (channel, reply_to) = match &chat.thread {
+            Some(thread) => (Some(thread.channel), Some(thread.parent)),
+            None => (chat.selected, None),
+        };
         let message = ClientMessage::Say {
             organization: chat.organization,
-            channel: chat.selected.filter(|channel| !channel.is_nil()),
+            channel: channel.filter(|channel| !channel.is_nil()),
             text: text.to_owned(),
+            reply_to,
         };
         self.send(message);
         true
@@ -413,6 +505,15 @@ impl LiveSession {
                     }
                 }
                 self.join_channels();
+                if let Some(chat) = &self.chat
+                    && let Some(thread) = &chat.thread
+                {
+                    let (organization, message) = (chat.organization, thread.parent);
+                    self.send(ClientMessage::Thread {
+                        organization,
+                        message,
+                    });
+                }
             }
             Event::Received(message) => return self.receive(message),
             Event::Disconnected => {
@@ -473,6 +574,12 @@ impl LiveSession {
                 if let Some(chat) = self.chat_of(message.organization) {
                     let channel = chat.channel_of(message.channel);
                     chat.add(channel, *message, true);
+                }
+                Ok(None)
+            }
+            ServerMessage::Thread { message, replies } => {
+                if let Some(chat) = &mut self.chat {
+                    chat.thread_loaded(message, replies);
                 }
                 Ok(None)
             }
@@ -665,6 +772,17 @@ pub(crate) mod tests {
         chat
     }
 
+    pub(crate) fn chat_with_thread() -> Chat {
+        let mut chat = chat_with_channels();
+        chat.thread = Some(Thread {
+            parent: Uuid::from_u128(1),
+            channel: GENERAL,
+            replies: Vec::new(),
+        });
+        chat.add(GENERAL, reply(2, 1, "Page 4 has a widow."), false);
+        chat
+    }
+
     fn connection() -> Connection {
         Connection {
             api: Api::new("https://press.example.com").unwrap(),
@@ -749,7 +867,109 @@ pub(crate) mod tests {
             text: text.to_owned(),
             sent_at: jiff::Timestamp::UNIX_EPOCH,
             channel: GENERAL,
+            reply_to: None,
+            replies: 0,
         }
+    }
+
+    fn reply(id: u128, parent: u128, text: &str) -> ChatMessage {
+        ChatMessage {
+            reply_to: Some(Uuid::from_u128(parent)),
+            ..chat_message(id, text)
+        }
+    }
+
+    fn said(session: &mut LiveSession, message: ChatMessage) {
+        session
+            .event(Event::Received(ServerMessage::Said {
+                message: Box::new(message),
+            }))
+            .unwrap();
+    }
+
+    #[test]
+    fn a_thread_loads_its_replies_and_a_reply_goes_into_it() {
+        let (mut session, mut receiver) = session();
+        session.join_chat(PRESS, "Field Press".to_owned());
+        session.event(Event::Connected(7)).unwrap();
+        session
+            .event(Event::Received(ServerMessage::Joined {
+                organization: PRESS,
+                channel: GENERAL,
+                messages: vec![ChatMessage {
+                    replies: 1,
+                    ..chat_message(1, "Ready?")
+                }],
+            }))
+            .unwrap();
+        sent(&mut receiver);
+
+        session.open_thread(Uuid::from_u128(1));
+        assert_eq!(
+            sent(&mut receiver),
+            [ClientMessage::Thread {
+                organization: PRESS,
+                message: Uuid::from_u128(1),
+            }]
+        );
+        session
+            .event(Event::Received(ServerMessage::Thread {
+                message: Uuid::from_u128(1),
+                replies: vec![reply(2, 1, "Yes.")],
+            }))
+            .unwrap();
+        said(&mut session, reply(3, 1, "Page 4 has a widow."));
+        assert!(session.say("Fixed."));
+
+        let chat = session.chat().unwrap();
+        let (parent, replies) = chat.thread().unwrap();
+        assert_eq!(parent.text, "Ready?");
+        assert_eq!(parent.replies, 2);
+        let texts: Vec<&str> = replies
+            .iter()
+            .map(|message| message.text.as_str())
+            .collect();
+        assert_eq!(texts, ["Yes.", "Page 4 has a widow."]);
+        assert_eq!(chat.messages().len(), 1);
+        assert_eq!(
+            sent(&mut receiver),
+            [ClientMessage::Say {
+                organization: PRESS,
+                channel: Some(GENERAL),
+                text: "Fixed.".to_owned(),
+                reply_to: Some(Uuid::from_u128(1)),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_reply_outside_the_open_thread_only_counts() {
+        let (mut session, mut receiver) = session();
+        session.join_chat(PRESS, "Field Press".to_owned());
+        session.event(Event::Connected(7)).unwrap();
+        session
+            .event(Event::Received(ServerMessage::Joined {
+                organization: PRESS,
+                channel: GENERAL,
+                messages: vec![chat_message(1, "Ready?")],
+            }))
+            .unwrap();
+
+        said(&mut session, reply(2, 1, "Yes."));
+        said(&mut session, reply(2, 1, "Yes."));
+        session.open_thread(Uuid::from_u128(1));
+        session.close_thread();
+        sent(&mut receiver);
+        assert!(session.say("Back in the channel."));
+
+        let chat = session.chat().unwrap();
+        assert_eq!(chat.messages().len(), 1);
+        assert_eq!(chat.messages()[0].replies, 1);
+        assert!(chat.thread().is_none());
+        assert!(matches!(
+            sent(&mut receiver).as_slice(),
+            [ClientMessage::Say { reply_to: None, .. }]
+        ));
     }
 
     #[test]
@@ -1154,6 +1374,7 @@ pub(crate) mod tests {
                 organization: PRESS,
                 channel: None,
                 text: "The proofs are ready.".to_owned(),
+                reply_to: None,
             }]
         );
     }
@@ -1210,6 +1431,7 @@ pub(crate) mod tests {
                 organization: PRESS,
                 channel: Some(PROOFS),
                 text: "Thanks.".to_owned(),
+                reply_to: None,
             }]
         );
     }

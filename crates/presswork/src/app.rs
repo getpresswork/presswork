@@ -2767,6 +2767,8 @@ impl App {
                     }
                 }
                 Some(chat_panel::Action::Select(channel)) => live.select_channel(channel),
+                Some(chat_panel::Action::Thread(message)) => live.open_thread(message),
+                Some(chat_panel::Action::CloseThread) => live.close_thread(),
                 Some(chat_panel::Action::Direct(person)) => {
                     if let Some(organization) = live.chat().map(Chat::organization) {
                         let server_dialog::Connection { api, token, .. } =
@@ -10022,6 +10024,8 @@ mod tests {
             text: "Are the proofs ready?".to_owned(),
             sent_at: jiff::Timestamp::UNIX_EPOCH,
             channel: GENERAL_CHANNEL,
+            reply_to: None,
+            replies: 0,
         };
         send(
             &mut app,
@@ -10061,9 +10065,44 @@ mod tests {
                 organization: PRESS_ORGANIZATION,
                 channel: None,
                 text: "Ready.".to_owned(),
+                reply_to: None,
             }]
         );
         assert!(simulator(app.view()).find("Ready.").is_err());
+    }
+
+    #[test]
+    fn reply_in_the_chat_opens_the_thread_and_back_closes_it() {
+        let mut app = app();
+        let mut receiver = open_with_chat(&mut app);
+        drained(&mut receiver);
+        let parent = uuid::Uuid::from_u128(7);
+        send(
+            &mut app,
+            Message::Live(live_session::Event::Received(ServerMessage::Joined {
+                organization: PRESS_ORGANIZATION,
+                channel: GENERAL_CHANNEL,
+                messages: Vec::new(),
+            })),
+        );
+
+        send(&mut app, Message::Chat(chat_panel::Message::Thread(parent)));
+        let opened = drained(&mut receiver);
+        send(&mut app, Message::Chat(chat_panel::Message::CloseThread));
+
+        assert_eq!(
+            opened,
+            [ClientMessage::Thread {
+                organization: PRESS_ORGANIZATION,
+                message: parent,
+            }]
+        );
+        assert!(
+            app.live
+                .as_ref()
+                .and_then(LiveSession::chat)
+                .is_some_and(|chat| chat.thread().is_none())
+        );
     }
 
     fn field_notes_hit() -> presswork_api::SearchHit {

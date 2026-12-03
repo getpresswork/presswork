@@ -1479,6 +1479,8 @@ fn render_chat(app: &mut App) {
         text: text.to_owned(),
         sent_at: Timestamp::from_second(1_795_340_000 + minutes * 60).unwrap(),
         channel: Uuid::from_u128(90),
+        reply_to: None,
+        replies: 0,
     };
     send(
         app,
