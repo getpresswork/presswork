@@ -34,6 +34,13 @@ pub struct NewChannelMembers {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct NewChatMessage {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct NewDirectChannel {
     pub members: Vec<Uuid>,
 }
@@ -78,6 +85,18 @@ mod tests {
         assert!(!channel.direct);
         assert!(!channel.private);
         assert_eq!(channel.members, []);
+    }
+
+    #[test]
+    fn a_new_chat_message_answers_no_message_by_default() {
+        let request: NewChatMessage =
+            serde_json::from_value(serde_json::json!({ "text": "Ready." })).unwrap();
+
+        assert_eq!(request.reply_to, None);
+        assert_eq!(
+            serde_json::to_value(&request).unwrap(),
+            serde_json::json!({ "text": "Ready." })
+        );
     }
 
     #[test]

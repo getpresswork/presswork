@@ -63,13 +63,14 @@ pub struct Peer {
     pub name: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ChatMessage {
     pub id: Uuid,
     pub organization: Uuid,
     pub author: Uuid,
     pub author_name: String,
     pub text: String,
+    #[schema(value_type = String, format = DateTime)]
     pub sent_at: Timestamp,
     #[serde(default)]
     pub channel: Uuid,
