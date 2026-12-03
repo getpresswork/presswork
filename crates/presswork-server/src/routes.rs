@@ -1247,15 +1247,7 @@ async fn create_direct_channel(
     }
     for member in &direct.members {
         match chat::channel_for(&state.database, direct.channel.id, *member).await {
-            Ok(Some(channel)) => {
-                let message = ServerMessage::ChannelAdded {
-                    channel: Box::new(channel),
-                };
-                state
-                    .hub
-                    .tell_user_since(*member, presswork_api::live::PROTOCOL, &message)
-                    .await;
-            }
+            Ok(Some(channel)) => state.hub.add_channel(*member, channel).await,
             Ok(None) => {}
             Err(error) => {
                 tracing::error!(%error, "The server cannot tell a member about a channel");

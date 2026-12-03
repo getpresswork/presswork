@@ -77,6 +77,21 @@ impl Hub {
         }
     }
 
+    pub(crate) async fn add_channel(&self, user: Uuid, channel: presswork_api::Channel) {
+        let message = ServerMessage::ChannelAdded {
+            channel: Box::new(channel),
+        };
+        let users = self.users.lock().await;
+        if let Some(connections) = users.get(&user) {
+            for (_, outbox) in connections
+                .values()
+                .filter(|(known, _)| live::channel_protocol(*known))
+            {
+                let _ = outbox.send(Outgoing::Message(message.clone()));
+            }
+        }
+    }
+
     pub(crate) async fn join<F, Fut>(
         &self,
         organization: Uuid,
@@ -423,6 +438,33 @@ mod tests {
 
         assert!(old_inbox.try_recv().is_err());
         assert!(matches!(next(&mut new_inbox), Outgoing::Message(_)));
+    }
+
+    #[tokio::test]
+    async fn a_new_channel_goes_to_the_connections_of_protocol_5_and_later() {
+        let hub = Hub::default();
+        let ann = Uuid::now_v7();
+        let (old, mut old_inbox) = outbox();
+        let (five, mut five_inbox) = outbox();
+        let (six, mut six_inbox) = outbox();
+        hub.greet(ann, 1, 4, old).await;
+        hub.greet(ann, 2, 5, five).await;
+        hub.greet(ann, 3, 6, six).await;
+        let channel = presswork_api::Channel {
+            id: Uuid::now_v7(),
+            organization_id: Uuid::now_v7(),
+            name: "Bob".to_owned(),
+            general: false,
+            created_at: jiff::Timestamp::UNIX_EPOCH,
+            direct: true,
+            members: Vec::new(),
+        };
+
+        hub.add_channel(ann, channel).await;
+
+        assert!(old_inbox.try_recv().is_err());
+        assert!(matches!(next(&mut five_inbox), Outgoing::Message(_)));
+        assert!(matches!(next(&mut six_inbox), Outgoing::Message(_)));
     }
 
     async fn room(hub: &Hub, text: &str) -> Arc<Room> {
