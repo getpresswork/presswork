@@ -1,3 +1,4 @@
+mod account_panel;
 mod admin_panel;
 mod app;
 mod assist;

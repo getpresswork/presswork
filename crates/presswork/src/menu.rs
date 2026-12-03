@@ -19,6 +19,7 @@ pub(crate) enum Item {
     OpenFolder,
     Save,
     Connect,
+    Account,
     Admin,
     Typst,
     Documentation,
@@ -36,6 +37,7 @@ impl Item {
             Self::OpenFolder => "menu-open-folder",
             Self::Save => "menu-save",
             Self::Connect => "menu-connect",
+            Self::Account => "menu-account",
             Self::Admin => "menu-admin",
             Self::Typst => "menu-typst",
             Self::Documentation => "menu-docs",
@@ -53,6 +55,7 @@ impl Item {
             Self::OpenFolder => Icon::FolderOpen,
             Self::Save => Icon::Save,
             Self::Connect => Icon::Server,
+            Self::Account => Icon::CircleUserRound,
             Self::Admin => Icon::ShieldCheck,
             Self::Typst => Icon::Package,
             Self::Documentation => Icon::BookOpen,
@@ -71,6 +74,7 @@ impl Item {
             Self::Quit => Some('Q'),
             Self::NewProject
             | Self::Connect
+            | Self::Account
             | Self::Admin
             | Self::Typst
             | Self::Documentation
@@ -85,6 +89,7 @@ impl Item {
 pub(crate) fn view<'a>(
     localizer: &Localizer,
     can_save: bool,
+    connected: bool,
     can_manage: bool,
     controls: Controls,
 ) -> Element<'a, Message> {
@@ -95,6 +100,9 @@ pub(crate) fn view<'a>(
         separator(),
         entry(localizer, Item::Connect, true),
     ];
+    if connected {
+        items = items.push(entry(localizer, Item::Account, true));
+    }
     if can_manage {
         items = items.push(entry(localizer, Item::Admin, true));
     }
@@ -195,21 +203,37 @@ mod tests {
     ];
 
     fn menu(can_save: bool, controls: Controls) -> Element<'static, Message> {
-        view(&Localizer::english(), can_save, false, controls)
+        view(&Localizer::english(), can_save, false, false, controls)
     }
 
     #[test]
     fn administration_is_in_the_menu_only_for_administrators() {
         let localizer = Localizer::english();
-        let mut without = simulator(view(&localizer, true, false, Controls::Custom));
+        let mut without = simulator(view(&localizer, true, true, false, Controls::Custom));
         assert!(without.find("Administration…").is_err());
 
-        let mut ui = simulator(view(&localizer, true, true, Controls::Custom));
+        let mut ui = simulator(view(&localizer, true, true, true, Controls::Custom));
         ui.click("Administration…").unwrap();
 
         let messages: Vec<Message> = ui.into_messages().collect();
         assert!(
             matches!(messages.as_slice(), [Message::MenuItem(Item::Admin)]),
+            "{messages:?}"
+        );
+    }
+
+    #[test]
+    fn account_is_in_the_menu_only_with_a_server_connection() {
+        let localizer = Localizer::english();
+        let mut without = simulator(view(&localizer, true, false, false, Controls::Custom));
+        assert!(without.find("Account…").is_err());
+
+        let mut ui = simulator(view(&localizer, true, true, false, Controls::Custom));
+        ui.click("Account…").unwrap();
+
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert!(
+            matches!(messages.as_slice(), [Message::MenuItem(Item::Account)]),
             "{messages:?}"
         );
     }

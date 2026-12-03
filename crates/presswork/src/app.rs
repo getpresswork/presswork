@@ -4012,6 +4012,19 @@ impl App {
         if !self.can_administer() {
             return Task::none();
         }
+        self.open_panel()
+    }
+
+    fn open_account(&mut self) -> Task<Message> {
+        let task = self.open_panel();
+        let Some(panel) = &mut self.admin else {
+            return task;
+        };
+        let shown = panel.update(admin_panel::Message::Show(admin_panel::Section::Sessions));
+        Task::batch([task, shown.map(Message::Admin)])
+    }
+
+    fn open_panel(&mut self) -> Task<Message> {
         let Some(live) = &self.live else {
             return Task::none();
         };
@@ -4115,6 +4128,7 @@ impl App {
                 Task::none()
             }
             menu::Item::Admin => self.open_admin(),
+            menu::Item::Account => self.open_account(),
             menu::Item::Typst => self.update(Message::Toolchains(toolchain_panel::Message::Toggle)),
             menu::Item::Documentation => self.open_pane(Pane::Docs),
             menu::Item::Packages => self.open_pane(Pane::Packages),
@@ -4173,6 +4187,7 @@ impl App {
             layers = layers.push(menu::view(
                 &self.localizer,
                 self.project.is_some(),
+                self.live.is_some(),
                 self.can_administer(),
                 Controls::CURRENT,
             ));
@@ -9687,6 +9702,22 @@ mod tests {
         assert!(app.can_administer());
         send(&mut app, Message::ToggleMenu);
         assert!(simulator(app.view()).find("Administration…").is_ok());
+    }
+
+    #[test]
+    fn account_opens_the_panel_at_the_sessions() {
+        let mut app = app();
+        send(&mut app, Message::MenuItem(menu::Item::Account));
+        assert!(app.admin.is_none());
+
+        open_with_chat(&mut app);
+        send(&mut app, Message::ToggleMenu);
+        assert!(simulator(app.view()).find("Account…").is_ok());
+        send(&mut app, Message::MenuItem(menu::Item::Account));
+
+        let mut ui = simulator(app.view());
+        assert!(ui.find("Presswork gets your account.").is_ok());
+        assert!(ui.find("Access tokens").is_ok());
     }
 
     #[test]

@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use presswork_ui::widget::small_button;
 
+use crate::account_panel::{self, AccountPanel};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
 use crate::server_panel::{self, Page, ServerPanel};
@@ -74,7 +75,7 @@ pub(crate) const TEXT_IDS: [&str; 42] = [
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Choice<T> {
     pub(crate) value: T,
-    name: String,
+    pub(crate) name: String,
 }
 
 impl<T> fmt::Display for Choice<T> {
@@ -102,9 +103,12 @@ pub(crate) enum Section {
     Organizations,
     Users,
     Jobs,
+    Sessions,
+    Tokens,
 }
 
 impl Section {
+    const ACCOUNT: [Self; 2] = [Self::Sessions, Self::Tokens];
     const ORGANIZATION: [Self; 4] = [Self::Overview, Self::Members, Self::Invites, Self::Activity];
     const SERVER: [Self; 4] = [Self::Server, Self::Organizations, Self::Users, Self::Jobs];
 
@@ -114,7 +118,20 @@ impl Section {
             Self::Organizations => Some(Page::Organizations),
             Self::Users => Some(Page::Users),
             Self::Jobs => Some(Page::Jobs),
-            Self::Overview | Self::Members | Self::Invites | Self::Activity => None,
+            Self::Overview
+            | Self::Members
+            | Self::Invites
+            | Self::Activity
+            | Self::Sessions
+            | Self::Tokens => None,
+        }
+    }
+
+    fn account_page(self) -> Option<account_panel::Page> {
+        match self {
+            Self::Sessions => Some(account_panel::Page::Sessions),
+            Self::Tokens => Some(account_panel::Page::Tokens),
+            _ => None,
         }
     }
 
@@ -128,6 +145,8 @@ impl Section {
             Self::Organizations => "admin-section-organizations",
             Self::Users => "admin-section-users",
             Self::Jobs => "admin-section-jobs",
+            Self::Sessions => "admin-section-sessions",
+            Self::Tokens => "admin-section-tokens",
         }
     }
 
@@ -141,6 +160,8 @@ impl Section {
             Self::Organizations => Icon::Building2,
             Self::Users => Icon::UserCog,
             Self::Jobs => Icon::ListChecks,
+            Self::Sessions => Icon::MonitorSmartphone,
+            Self::Tokens => Icon::KeyRound,
         }
     }
 }
@@ -149,6 +170,7 @@ pub(crate) enum Message {
     Organization(Choice<Uuid>),
     Show(Section),
     Server(server_panel::Message),
+    Account(account_panel::Message),
     Loaded(Uuid, Result<Team, Problem>),
     Role(Uuid, Choice<Role>),
     Changed(Result<OrganizationMember, Problem>),
@@ -170,6 +192,7 @@ pub(crate) struct AdminPanel {
     organizations: Vec<(Uuid, String)>,
     organization: Option<Uuid>,
     server: Option<ServerPanel>,
+    account: AccountPanel,
     team: Option<Team>,
     email: String,
     role: Role,
@@ -193,26 +216,33 @@ impl AdminPanel {
         } else {
             (None, Task::none())
         };
+        let (account, account_task) = AccountPanel::open(connection.clone());
         let mut panel = Self {
+            section: if organization.is_some() {
+                Section::Overview
+            } else if server.is_some() {
+                Section::Server
+            } else {
+                Section::Sessions
+            },
             connection,
             organizations,
             organization,
             server,
+            account,
             team: None,
             email: String::new(),
             role: Role::Member,
             removing: None,
             created: None,
             problem: None,
-            section: if organization.is_some() {
-                Section::Overview
-            } else {
-                Section::Server
-            },
             zone: TimeZone::system(),
         };
         let task = panel.load();
-        (panel, Task::batch([task, server_task]))
+        (
+            panel,
+            Task::batch([task, server_task, account_task.map(Message::Account)]),
+        )
     }
 
     fn load(&mut self) -> Task<Message> {
@@ -244,6 +274,9 @@ impl AdminPanel {
                 if let Some(server) = &mut self.server {
                     return server.update(message).map(Message::Server);
                 }
+            }
+            Message::Account(message) => {
+                return self.account.update(message).map(Message::Account);
             }
             Message::Organization(choice) => {
                 if Some(choice.value) != self.organization {
@@ -403,17 +436,21 @@ impl AdminPanel {
         )
     }
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
-        let body = match (self.section.page(), &self.server, &self.team) {
-            (Some(page), Some(server), _) => server.view(page, localizer).map(Message::Server),
-            (Some(_), None, _) | (None, _, None) => text(localizer.text("members-loading"))
-                .style(style::muted)
-                .into(),
-            (None, _, Some(team)) => match self.section {
-                Section::Members => self.members_view(team, localizer),
-                Section::Invites => self.invites_view(team, localizer),
-                Section::Activity => self.activity_view(team, localizer),
-                _ => overview_view(&team.overview, localizer),
-            },
+        let body = if let Some(page) = self.section.account_page() {
+            self.account.view(page, localizer).map(Message::Account)
+        } else {
+            match (self.section.page(), &self.server, &self.team) {
+                (Some(page), Some(server), _) => server.view(page, localizer).map(Message::Server),
+                (Some(_), None, _) | (None, _, None) => text(localizer.text("members-loading"))
+                    .style(style::muted)
+                    .into(),
+                (None, _, Some(team)) => match self.section {
+                    Section::Members => self.members_view(team, localizer),
+                    Section::Invites => self.invites_view(team, localizer),
+                    Section::Activity => self.activity_view(team, localizer),
+                    _ => overview_view(&team.overview, localizer),
+                },
+            }
         };
         let mut content = column![
             text(localizer.text(self.section.text_id()))
@@ -472,10 +509,17 @@ impl AdminPanel {
                 .size(font_size::SMALL)
                 .style(style::muted)
         };
+        let title = if self.organizations.is_empty() && self.server.is_none() {
+            "account-title"
+        } else {
+            "admin-title"
+        };
         let mut sidebar = column![
-            text(localizer.text("admin-title"))
+            text(localizer.text(title))
                 .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE)
+                .size(font_size::LARGE),
+            group("admin-group-account"),
+            self.section_buttons(&Section::ACCOUNT, localizer),
         ]
         .spacing(gap::S);
         let choices: Vec<Choice<Uuid>> = self
@@ -988,9 +1032,30 @@ mod tests {
         let messages = run_task(task);
 
         assert!(
-            matches!(messages.as_slice(), [Message::Loaded(PRESS, Ok(found))] if *found == team()),
+            messages.iter().any(
+                |message| matches!(message, Message::Loaded(PRESS, Ok(found)) if *found == team())
+            ),
             "{messages:?}"
         );
+        assert!(
+            messages
+                .iter()
+                .any(|message| matches!(message, Message::Account(_))),
+            "{messages:?}"
+        );
+    }
+
+    #[test]
+    fn each_person_sees_the_account_sections() {
+        let (mut dialog, _) =
+            AdminPanel::open(connection("http://127.0.0.1:1"), Vec::new(), None, false);
+
+        assert!(shows(&dialog, "Account"));
+        assert!(shows(&dialog, "Presswork gets your account."));
+        assert!(!shows(&dialog, "Administration"));
+
+        let _ = dialog.update(Message::Show(Section::Tokens));
+        assert!(shows(&dialog, "Access tokens"));
     }
 
     #[test]
