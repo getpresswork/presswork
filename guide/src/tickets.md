@@ -72,3 +72,5 @@ You do not get notifications for your own changes.
 - Click **Mark all as read** to make all notifications read.
 
 Presswork gets the inbox each time that it connects to the server. Thus you also get the notifications that came while you were offline.
+
+If the server can send email, it also sends you a summary of the notifications that you did not read in one hour. The summary comes each day by default. To get it each week or never, select **Account…** in the Presswork menu, and then **Email**.

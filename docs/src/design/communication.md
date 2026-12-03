@@ -71,7 +71,14 @@ In the desktop application, the **Inbox** button in the status bar shows the num
 - Click **Mark all as read** to make all notifications read.
 - Only one of the log panel, the Toolchains panel, the chat panel, and the inbox panel is open at a time.
 
-Notifications for approvals and watched objects, notifications through the operating system, emails, and web push come later.
+The server sends a summary email of the unread notifications (D251):
+
+- Each user has the setting `daily` (the default), `weekly`, or `off`. **Account…** in the desktop application changes it.
+- Every 15 minutes, the server looks for users with notifications that are unread for one hour or more and that were not in an email. If the last summary of the user is 23 hours old or more (6 days and 23 hours for `weekly`), the server sends one email with these notifications, 50 or fewer, and the number of the others. Then it marks them as sent.
+- A notification goes into one summary only. A notification that the person reads in the first hour goes into no summary.
+- The server sends summaries only with email on (D247). A failure writes a warning, and the next check tries again.
+
+Notifications for approvals and watched objects, notifications through the operating system, single emails, and web push come later.
 
 ## Email bridge
 

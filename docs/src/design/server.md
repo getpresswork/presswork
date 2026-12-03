@@ -63,7 +63,8 @@ The API has these operations for accounts:
 | `GET /api/v1/organizations/{id}/memberships` | List the members with their email addresses, roles, and join times. | Administrator |
 | `PATCH /api/v1/organizations/{id}/memberships/{user}` | Change the role of a member. | Administrator |
 | `DELETE /api/v1/organizations/{id}/memberships/{user}` | Remove a member, and close the live connections of that person. | Administrator |
-| `GET /api/v1/me` | The ID, the name, the email address, and the server role of the user. | Session or access token |
+| `GET /api/v1/me` | The ID, the name, the email address, the server role, and the summary email setting of the user. | Session or access token |
+| `PATCH /api/v1/me` | Change the summary email setting: `off`, `daily`, or `weekly` (D251). | Session or access token |
 | `POST /api/v1/me/password` | Change the password with the current password. Ends the other sessions and revokes the access tokens of the user (D250). | Session |
 | `GET /api/v1/server/overview` | The version, the start time, the counts, the jobs, and the backup state of the server. | Server administrator |
 | `GET /api/v1/server/organizations` | All organizations with their counts. | Server administrator |

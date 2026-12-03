@@ -2166,3 +2166,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The panel of D249 gets the section **Password** with the current password, the new password, and the new password again. **Change password** is available only when the two new passwords are the same and have 12 characters or more. After the change, the panel tells that the other devices are signed out and the tokens are revoked.
 - **Reason:** A person who thinks that someone knows the password must change it without an administrator and without a reset token. A changed password must lock out each device and script that used the old one, because one of them can be the cause. An access token must not change the password, because a script must not take over the account.
 - **Other options:** Keep the access tokens after a change. Ask for a choice of the sessions to end. A change without the current password from a session, which a stolen session could use.
+
+## D251. Summary emails of unread notifications
+
+- **Status:** Accepted, 2026-12-03. **Origin:** Default.
+- **Decision:**
+  - Migration 22 adds `summary_email` (`off`, `daily`, or `weekly`, default `daily`) and `summary_sent_at` to `users`, and `emailed_at` to `notifications`.
+  - `Me` gets the optional `summary_email`. An older server does not send it, and the desktop then tells that the server cannot send summaries. `PATCH /api/v1/me` with `MeChange` changes it.
+  - When email is on (D247), a task checks every 15 minutes. A user gets an email when the user has notifications that are unread for one hour or more and not sent yet, and the last summary is 23 hours old or more (6 days and 23 hours for `weekly`). The email lists 50 notifications or fewer, oldest first, with the person, the event, the ticket number, the project, the file, the quoted text, and the start of the comment. Then the server marks all these notifications as sent, also the ones that the email does not list.
+  - The email is plain text in English, as in D247. It tells how to change the setting.
+  - The Account panel (D249) gets the section **Email** with **Each day**, **Each week**, and **No email**.
+- **Reason:** Authors and editors who get a ticket do not always keep Presswork open, so an assignment can wait for days. One email each day tells them without one email for each event. The hour of delay keeps the email away from persons who read the notification in the application. The default is on, because a person who does not open the application also does not find the setting.
+- **Other options:** One email for each notification. A summary at a fixed time of day, which needs the time zone of each person. The setting off by default. A link in the email that turns off the summaries, which needs a signed token and a web page.

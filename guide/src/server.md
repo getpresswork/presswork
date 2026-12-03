@@ -141,6 +141,7 @@ With `smtp_url` and `mail_from`, the server sends email:
 - An invite goes to its email address. This includes the invite for the first administrator of a new organization that a server administrator makes in the desktop application.
 - A reset token that a server administrator makes goes to the user.
 - A user who forgot the password can ask for a reset token in the desktop application. The server sends it only to the email address of an account. The answer is the same for each address, so nobody can find out which addresses have accounts. Each email address can ask 5 times in 15 minutes, and each network 20 times.
+- Each user gets a summary of the unread notifications each day, or each week, or never, as the user selects in the desktop application. A notification goes into a summary only one time, and only when it is unread for one hour or more. The server checks every 15 minutes.
 
 The desktop application still shows each token to the administrator, and the server commands still print them. The commands send no email.
 
