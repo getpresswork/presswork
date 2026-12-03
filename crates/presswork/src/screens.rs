@@ -1431,6 +1431,7 @@ fn render_members(app: &mut App) {
             email: "fay@fieldpress.example".to_owned(),
             role: presswork_api::Role::Member,
             expires_at: "2026-12-06T10:00:00Z".parse().unwrap(),
+            emailed: false,
         }))),
     );
     render(app, "admin-invites");

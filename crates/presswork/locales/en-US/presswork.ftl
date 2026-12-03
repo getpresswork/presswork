@@ -23,6 +23,7 @@ members-invite-title = Invite a person
 members-email-placeholder = Email address
 members-make-invite = Make invite
 members-invite-made = Give this invite token to { $email }. It is valid for 7 days and one use.
+members-invite-emailed = The server sent this invite token to { $email }. It is valid for 7 days and one use.
 members-copy = Copy
 admin-title = Administration
 admin-group-organization = Organization
@@ -57,6 +58,7 @@ server-org-name = Name of the organization
 server-org-admin = Email address of its first administrator
 server-org-make = Make organization
 server-org-made = Give this invite token to { $email }, the first administrator of { $name }. It is valid for 7 days and one use.
+server-org-emailed = The server sent this invite token to { $email }, the first administrator of { $name }. It is valid for 7 days and one use.
 server-org-line = { $members ->
     [one] 1 member
    *[other] { $members } members
@@ -74,6 +76,7 @@ server-user-make-admin = Make server administrator
 server-user-remove-admin = Remove server role
 server-user-reset = Reset token
 server-reset-made = Give this reset token to { $email }. It is valid for 24 hours and one use.
+server-reset-emailed = The server sent this reset token to { $email }. It is valid for 24 hours and one use.
 server-jobs-none = No jobs failed.
 server-job-line = { $kind } · { $attempts ->
     [one] 1 attempt
@@ -162,6 +165,10 @@ server-set-password = Set password
 server-busy = Wait…
 server-have-invite = I have an invite
 server-have-reset = I have a reset token
+server-forgot = I forgot my password
+server-forgot-title = Get a reset token
+server-send-reset = Send a reset token
+server-reset-sent = If the email address has an account, the server sent a reset token to it. Type the token and a new password.
 server-back = Back to sign-in
 server-password-changed = Your password is changed. Sign in with the new password.
 server-problem-token = The token is not correct. Copy all of the token that your administrator gave you.

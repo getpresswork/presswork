@@ -26,7 +26,7 @@ const CONTENT_WIDTH: f32 = 860.0;
 const CARDS_PER_ROW: usize = 3;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 41] = [
+pub(crate) const TEXT_IDS: [&str; 42] = [
     "menu-admin",
     "admin-title",
     "admin-close",
@@ -58,6 +58,7 @@ pub(crate) const TEXT_IDS: [&str; 41] = [
     "members-email-placeholder",
     "members-make-invite",
     "members-invite-made",
+    "members-invite-emailed",
     "members-copy",
     "members-no-activity",
     "audit-server-command",
@@ -648,7 +649,15 @@ impl AdminPanel {
             args.set("email", created.email.clone());
             section = section.push(
                 column![
-                    text(localizer.format("members-invite-made", &args)).size(font_size::SMALL),
+                    text(localizer.format(
+                        if created.emailed {
+                            "members-invite-emailed"
+                        } else {
+                            "members-invite-made"
+                        },
+                        &args
+                    ))
+                    .size(font_size::SMALL),
                     row![
                         text(&created.token).font(font::MONO).width(Fill),
                         small_button(localizer.text("members-copy"), style::secondary)
@@ -1148,6 +1157,7 @@ mod tests {
             email: "eve@example.com".to_owned(),
             role: Role::Member,
             expires_at: Timestamp::UNIX_EPOCH,
+            emailed: false,
         };
         let base = serve(vec![
             Route::json(
@@ -1175,6 +1185,26 @@ mod tests {
         assert!(shows(&dialog, "pwi_new_token"));
         assert!(shows(&dialog, "Copy"));
         assert_eq!(dialog.email, "");
+    }
+
+    #[test]
+    fn an_emailed_invite_tells_that_the_server_sent_it() {
+        let mut dialog = loaded(&serve(Vec::new()));
+        let _ = dialog.update(Message::Show(Section::Invites));
+
+        let _ = dialog.update(Message::Invited(Ok(CreatedInvite {
+            token: "pwi_sent".to_owned(),
+            email: "eve@example.com".to_owned(),
+            role: Role::Member,
+            expires_at: Timestamp::UNIX_EPOCH,
+            emailed: true,
+        })));
+
+        assert!(shows(
+            &dialog,
+            "The server sent this invite token to eve@example.com. It is valid for 7 days and one use."
+        ));
+        assert!(shows(&dialog, "pwi_sent"));
     }
 
     #[test]

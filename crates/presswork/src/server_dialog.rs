@@ -19,7 +19,7 @@ const MAIN_FILE: &str = "main.typ";
 const LIST_HEIGHT: f32 = 360.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 39] = [
+pub(crate) const TEXT_IDS: [&str; 43] = [
     "menu-connect",
     "server-title",
     "server-address",
@@ -59,6 +59,10 @@ pub(crate) const TEXT_IDS: [&str; 39] = [
     "server-make-project",
     "server-sign-out",
     "server-problem-expired",
+    "server-forgot",
+    "server-forgot-title",
+    "server-send-reset",
+    "server-reset-sent",
 ];
 
 #[derive(Clone)]
@@ -121,6 +125,13 @@ pub(crate) enum Mode {
     SignIn,
     Invite,
     Reset,
+    Forgot,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Note {
+    PasswordChanged,
+    ResetSent,
 }
 
 #[derive(Debug, Clone)]
@@ -133,6 +144,7 @@ pub(crate) enum Message {
     Token(String),
     Name(String),
     ResetDone(Result<(), Problem>),
+    ResetAsked(Result<(), Problem>),
     SignedIn(Result<Connection, Problem>),
     Loaded(Result<Listed, Problem>),
     Make(Uuid),
@@ -168,7 +180,7 @@ pub(crate) struct ServerDialog {
     mode: Mode,
     token: String,
     name: String,
-    password_changed: bool,
+    note: Option<Note>,
     project_name: String,
     project_organization: Option<Uuid>,
     signing_in: bool,
@@ -262,12 +274,13 @@ impl ServerDialog {
                     Mode::SignIn => self.sign_in(),
                     Mode::Invite => self.join(),
                     Mode::Reset => self.reset(),
+                    Mode::Forgot => self.ask_reset(),
                 };
             }
             Message::Mode(mode) => {
                 self.mode = mode;
                 self.problem = None;
-                self.password_changed = false;
+                self.note = None;
             }
             Message::Token(token) => self.token = token,
             Message::Name(name) => self.name = name,
@@ -276,14 +289,21 @@ impl ServerDialog {
                 self.mode = Mode::SignIn;
                 self.password.clear();
                 self.token.clear();
-                self.password_changed = true;
+                self.note = Some(Note::PasswordChanged);
             }
             Message::SignedIn(Ok(connection)) => {
                 if self.open {
                     return self.browse(connection);
                 }
             }
-            Message::SignedIn(Err(problem)) | Message::ResetDone(Err(problem)) => {
+            Message::ResetAsked(Ok(())) => {
+                self.signing_in = false;
+                self.mode = Mode::Reset;
+                self.note = Some(Note::ResetSent);
+            }
+            Message::SignedIn(Err(problem))
+            | Message::ResetDone(Err(problem))
+            | Message::ResetAsked(Err(problem)) => {
                 self.signing_in = false;
                 self.problem = Some(problem);
             }
@@ -346,7 +366,7 @@ impl ServerDialog {
         self.password.clear();
         self.token.clear();
         self.problem = None;
-        self.password_changed = false;
+        self.note = None;
     }
 
     fn ready(&self) -> bool {
@@ -354,6 +374,7 @@ impl ServerDialog {
             Mode::SignIn => vec![&self.address, &self.email, &self.password],
             Mode::Invite => vec![&self.address, &self.token, &self.name, &self.password],
             Mode::Reset => vec![&self.address, &self.token, &self.password],
+            Mode::Forgot => vec![&self.address, &self.email],
         };
         !self.signing_in && fields.iter().all(|field| !field.trim().is_empty())
     }
@@ -368,7 +389,7 @@ impl ServerDialog {
         };
         self.signing_in = true;
         self.problem = None;
-        self.password_changed = false;
+        self.note = None;
         Some(api)
     }
 
@@ -409,6 +430,17 @@ impl ServerDialog {
         Task::perform(
             async move { api.reset_password(&token, &password).await.map_err(problem) },
             Message::ResetDone,
+        )
+    }
+
+    fn ask_reset(&mut self) -> Task<Message> {
+        let Some(api) = self.start() else {
+            return Task::none();
+        };
+        let email = self.email.trim().to_owned();
+        Task::perform(
+            async move { api.request_password_reset(&email).await.map_err(problem) },
+            Message::ResetAsked,
         )
     }
 
@@ -512,6 +544,11 @@ impl ServerDialog {
                 "server-new-password",
                 "server-set-password",
             ),
+            Mode::Forgot => (
+                "server-forgot-title",
+                "server-password",
+                "server-send-reset",
+            ),
         };
         let mut form = column![
             title(localizer.text(title_id)),
@@ -524,10 +561,12 @@ impl ServerDialog {
         ]
         .spacing(gap::M);
         form = match self.mode {
-            Mode::SignIn => form.push(
+            Mode::SignIn | Mode::Forgot => form.push(
                 column![
                     label("server-email"),
-                    field(&self.email, "").on_input(Message::Email)
+                    field(&self.email, "")
+                        .on_input(Message::Email)
+                        .on_submit(Message::SignIn)
                 ]
                 .spacing(gap::XS),
             ),
@@ -571,10 +610,16 @@ impl ServerDialog {
             };
             password = password.push(label(hint));
         }
-        form = form.push(password);
-        if self.password_changed {
+        if self.mode != Mode::Forgot {
+            form = form.push(password);
+        }
+        if let Some(note) = self.note {
+            let id = match note {
+                Note::PasswordChanged => "server-password-changed",
+                Note::ResetSent => "server-reset-sent",
+            };
             form = form.push(
-                text(localizer.text("server-password-changed"))
+                text(localizer.text(id))
                     .size(font_size::SMALL)
                     .style(style::tone(Tone::Success)),
             );
@@ -588,8 +633,9 @@ impl ServerDialog {
             Mode::SignIn => vec![
                 (Mode::Invite, "server-have-invite"),
                 (Mode::Reset, "server-have-reset"),
+                (Mode::Forgot, "server-forgot"),
             ],
-            Mode::Invite | Mode::Reset => vec![(Mode::SignIn, "server-back")],
+            Mode::Invite | Mode::Reset | Mode::Forgot => vec![(Mode::SignIn, "server-back")],
         };
         let mut links = row![].spacing(gap::S);
         for (mode, id) in modes {
@@ -605,16 +651,19 @@ impl ServerDialog {
             (true, _) => "server-busy",
             (false, _) => submit_id,
         };
-        row![
+        column![
             links,
-            space::horizontal(),
-            dialog_button(localizer.text("server-cancel"), style::secondary)
-                .on_press(Message::Close),
-            dialog_button(localizer.text(submit), style::primary)
-                .on_press_maybe(self.ready().then_some(Message::SignIn)),
+            row![
+                space::horizontal(),
+                dialog_button(localizer.text("server-cancel"), style::secondary)
+                    .on_press(Message::Close),
+                dialog_button(localizer.text(submit), style::primary)
+                    .on_press_maybe(self.ready().then_some(Message::SignIn)),
+            ]
+            .spacing(gap::S)
+            .align_y(iced::alignment::Vertical::Center),
         ]
         .spacing(gap::S)
-        .align_y(iced::alignment::Vertical::Center)
         .into()
     }
 
@@ -1619,6 +1668,54 @@ mod tests {
             "Your password is changed. Sign in with the new password."
         ));
         assert!(!shows(&dialog, "a brand new password"));
+    }
+
+    #[test]
+    fn a_forgotten_password_asks_the_server_for_a_reset_token() {
+        let base = serve(vec![
+            Route::new("POST /api/v1/password-resets", "").status(202),
+        ]);
+        let mut dialog = ServerDialog::default();
+        dialog.open();
+        assert!(matches!(
+            clicks(&dialog, "I forgot my password").as_slice(),
+            [Message::Mode(Mode::Forgot)]
+        ));
+        let _ = dialog.update(Message::Mode(Mode::Forgot));
+        assert!(shows(&dialog, "Get a reset token"));
+        assert!(clicks(&dialog, "Send a reset token").is_empty());
+        let _ = dialog.update(Message::Address(base));
+        let _ = dialog.update(Message::Email("ann@example.com".to_owned()));
+
+        let asked = run_task(dialog.update(Message::SignIn));
+        assert!(
+            matches!(asked.as_slice(), [Message::ResetAsked(Ok(()))]),
+            "{asked:?}"
+        );
+        let _ = dialog.update(Message::ResetAsked(Ok(())));
+
+        assert!(shows(&dialog, "Set a new password"));
+        assert!(shows(
+            &dialog,
+            "If the email address has an account, the server sent a reset token to it. Type the token and a new password."
+        ));
+    }
+
+    #[test]
+    fn a_server_without_email_tells_why_it_sends_no_token() {
+        let mut dialog = ServerDialog::default();
+        dialog.open();
+        let _ = dialog.update(Message::Mode(Mode::Forgot));
+
+        let _ = dialog.update(Message::ResetAsked(Err(Problem::Refused(
+            "This server cannot send email. Ask an administrator for a reset token.".to_owned(),
+        ))));
+
+        assert!(shows(&dialog, "Get a reset token"));
+        assert!(shows(
+            &dialog,
+            "This server cannot send email. Ask an administrator for a reset token."
+        ));
     }
 
     #[test]

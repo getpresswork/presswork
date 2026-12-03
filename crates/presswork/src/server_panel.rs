@@ -16,7 +16,7 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 39] = [
+pub(crate) const TEXT_IDS: [&str; 41] = [
     "admin-group-organization",
     "admin-group-server",
     "admin-section-server",
@@ -46,6 +46,7 @@ pub(crate) const TEXT_IDS: [&str; 39] = [
     "server-org-admin",
     "server-org-make",
     "server-org-made",
+    "server-org-emailed",
     "server-org-line",
     "server-user-line",
     "server-user-never",
@@ -55,6 +56,7 @@ pub(crate) const TEXT_IDS: [&str; 39] = [
     "server-user-reset",
     "server-job-line",
     "server-reset-made",
+    "server-reset-emailed",
     "server-jobs-none",
 ];
 
@@ -333,7 +335,14 @@ impl ServerPanel {
             args.set("email", made.invite.email.clone());
             args.set("name", made.name.clone());
             list = list.push(token_view(
-                localizer.format("server-org-made", &args),
+                localizer.format(
+                    if made.invite.emailed {
+                        "server-org-emailed"
+                    } else {
+                        "server-org-made"
+                    },
+                    &args,
+                ),
                 &made.invite.token,
                 localizer,
             ));
@@ -363,7 +372,14 @@ impl ServerPanel {
             let mut args = FluentArgs::new();
             args.set("email", link.email.clone());
             list = list.push(token_view(
-                localizer.format("server-reset-made", &args),
+                localizer.format(
+                    if link.emailed {
+                        "server-reset-emailed"
+                    } else {
+                        "server-reset-made"
+                    },
+                    &args,
+                ),
                 &link.token,
                 localizer,
             ));
@@ -633,6 +649,7 @@ mod tests {
                 email: "dee@example.com".to_owned(),
                 role: Role::Administrator,
                 expires_at: Timestamp::UNIX_EPOCH,
+                emailed: true,
             },
         };
         let base = serve(vec![
@@ -651,6 +668,11 @@ mod tests {
             [Message::OrganizationMade(Ok(_))]
         ));
         assert!(shows(&panel, Page::Organizations, "pwi_first"));
+        assert!(shows(
+            &panel,
+            Page::Organizations,
+            "The server sent this invite token to dee@example.com, the first administrator of Second Press. It is valid for 7 days and one use."
+        ));
         assert!(shows(&panel, Page::Organizations, "Field Press"));
         assert!(shows(
             &panel,
@@ -665,6 +687,7 @@ mod tests {
             token: "pwr_new".to_owned(),
             email: "bob@example.com".to_owned(),
             expires_at: Timestamp::UNIX_EPOCH,
+            emailed: false,
         };
         let base = serve(vec![
             Route::json(
@@ -681,6 +704,7 @@ mod tests {
         ));
 
         let made = run_task(panel.update(Message::Reset(BOB)));
+        let link_copy = link.clone();
         let _ = panel.update(Message::ResetMade(Ok(link)));
 
         assert!(matches!(made.as_slice(), [Message::ResetMade(Ok(_))]));
@@ -689,6 +713,16 @@ mod tests {
             &panel,
             Page::Users,
             "Give this reset token to bob@example.com. It is valid for 24 hours and one use."
+        ));
+
+        let _ = panel.update(Message::ResetMade(Ok(ResetLink {
+            emailed: true,
+            ..link_copy
+        })));
+        assert!(shows(
+            &panel,
+            Page::Users,
+            "The server sent this reset token to bob@example.com. It is valid for 24 hours and one use."
         ));
     }
 
