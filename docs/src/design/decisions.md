@@ -4,7 +4,9 @@ This chapter records the main design decisions. Each decision has a number, a st
 
 - The origin "project owner" means that the project owner made the decision.
 - The origin "default" means that the design team selected the option. The project owner can review it.
+- The origin "default, from a requirement of the project owner" means that the project owner asked for the function, and the design team selected the details.
 - The origin "default, reviewed by the project owner" means that the project owner examined a default decision and kept it.
+- An origin with parts, for example "project owner (the crates). Default (the details).", tells the origin of each part.
 
 Do not change what an accepted decision says. You can correct its language. To change a decision, add a new decision that replaces it. Then set the status of the old decision to "replaced by D*n*".
 
@@ -384,11 +386,11 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** Add the style panel, the table, math, and chart builders, and brand kits. Each tool writes normal Typst code that stays visible.
 - **Reason:** Designers who do not write code can make page designs. The project stays a normal Typst project.
-- **Other options:** Author mode, a rich-text view that hides the markup. The project owner did not select it, so Typst stays visible to all users.
+- **Other options:** Author mode, a rich-text view that hides the markup.
 
 ## D55. Lift from PDF
 
-- **Status:** Accepted, 2026-11-15. **Origin:** Project owner, from an idea of the project owner.
+- **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** Rebuild charts as data, tables, and equations from PDF pages as Typst code. Charts in images use AI assistance.
 - **Reason:** Publications often reuse charts and tables from other documents. A rebuilt chart is sharp and editable, and it uses the house style.
 - **Other options:** Images of the original only.
@@ -405,14 +407,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** Add proof collation, the accessibility audit, controlled language checks, and find and replace in the organization.
 - **Reason:** These checks make the proof rounds faster and the publications accessible.
-- **Other options:** A round trip through Word files with tracked changes. The project owner did not select it.
+- **Other options:** A round trip through Word files with tracked changes.
 
 ## D58. Contacts, contracts, and print plans
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** Add the contacts directory, contracts with deliverables, and print plans with cost estimates.
 - **Reason:** Deliverables and print costs control the schedule and the budget of a publication.
-- **Other options:** Royalty statements. The project owner did not select them.
+- **Other options:** Royalty statements.
 
 ## D59. Sales and promotion outputs out of scope
 
@@ -433,7 +435,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** Add the admin console, backups and restore, and enterprise deployment.
 - **Reason:** A self-hosted server must be safe and easy to operate.
-- **Other options:** Importers from other tools. The project owner did not select them.
+- **Other options:** Importers from other tools.
 
 ## D62. Desktop experience
 
@@ -447,7 +449,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** Add Vim mode, and full support for right-to-left and CJK text.
 - **Reason:** Technical users want Vim keys. Translators and international publishers use all scripts.
-- **Other options:** Emacs mode, and support for external editors. The project owner did not select them.
+- **Other options:** Emacs mode, and support for external editors.
 
 ## D64. Research additions
 
@@ -461,7 +463,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** Members can use the web portal on phones, with web push notifications. The calendar syncs in two directions with CalDAV, Google Calendar, and Microsoft 365.
 - **Reason:** Approvals and messages must not wait for a desktop.
-- **Other options:** Native mobile applications. The project owner did not select them.
+- **Other options:** Native mobile applications.
 
 ## D66. Account and data controls
 
@@ -489,14 +491,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** Presswork has a desktop MCP server and a team MCP endpoint. Changes from MCP clients become suggestions and proposals.
 - **Reason:** Persons can use their own AI clients with Presswork projects.
-- **Other options:** An assistant that uses other MCP servers. The project owner did not select it.
+- **Other options:** An assistant that uses other MCP servers.
 
 ## D70. AI functions
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** The AI functions are in [AI assistance](ai.md): editorial, Typst, library, translation, and management functions.
 - **Reason:** Each function gives its result to a person through an object that Presswork already has.
-- **Other options:** Developmental feedback and summaries of library chapters. The project owner did not select them.
+- **Other options:** Developmental feedback and summaries of library chapters.
 
 ## D71. AI consent and controls
 
@@ -517,7 +519,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** Use Message Batches for overnight jobs, whole-book context with prompt caching, and the inference region where the provider supports it.
 - **Reason:** Book-length jobs cost less in batches, and repeated requests on a book cost less with a prompt cache.
-- **Other options:** A fallback to a local model. The project owner did not select it.
+- **Other options:** A fallback to a local model.
 
 ## D74. A local embedding model
 
@@ -559,7 +561,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** The accent color is oxblood: #8C2F39 in the light theme and #E07A84 in the dark theme.
 - **Reason:** Oxblood is a red from the tradition of printing. Its contrast is 4.5:1 or more on all surfaces of the two themes.
-- **Other options:** Deep indigo, which was the recommended option. Ink blue. Forest green.
+- **Other options:** Deep indigo. Ink blue. Forest green.
 
 ## D80. Lucide icons
 
@@ -1596,7 +1598,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-24. Extended by D206. **Origin:** Default.
 - **Decision:** The world reads a package `@namespace/name:version` from `namespace/name/version` in the data folder of Typst, then in its cache folder: on Windows `%APPDATA%\typst\packages` and `%LOCALAPPDATA%\typst\packages`, on macOS `~/Library/Application Support/typst/packages` and `~/Library/Caches/typst/packages`, on Linux `~/.local/share/typst/packages` and `~/.cache/typst/packages`. A package that is in neither folder gives the error "package not found". Presswork does not download packages yet.
-- **Reason:** These are the folders of the Typst command-line tool, so local packages and downloaded packages work in Presswork without changes. Real books use packages, for example the house packages of a publisher.
+- **Reason:** These are the folders of the Typst command-line tool, so local packages and downloaded packages work in Presswork without changes. Many books use packages, for example the house packages of a publisher.
 - **Other options:** Downloads from Typst Universe now. A package folder for each project. A package folder in the settings.
 
 ## D204. Files of a project in the editor
@@ -1714,7 +1716,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D213. Delete to the trash of the system
 
-- **Status:** Accepted, 2026-11-27. **Origin:** Project owner (the trash of the system and the `trash` crate); Default (the details).
+- **Status:** Accepted, 2026-11-27. **Origin:** Project owner (the trash of the system and the `trash` crate). Default (the details).
 - **Decision:**
   - **Delete** in the files panel moves the file to the trash of the system: the Recycle Bin on Windows, the Trash on macOS, and the freedesktop.org trash on Linux. The suggestions file of the file also goes to the trash, so that you can restore both.
   - Presswork uses the `trash` crate 5.4.0 (MIT). It adds two crates, `trash` and `urlencoding`. `cargo deny` accepts them.
@@ -1751,14 +1753,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The CI job "Coverage" measures the line coverage of the workspace with `cargo llvm-cov`. It has the PostgreSQL service and the OCR tools, thus the database tests and the OCR tests also count.
   - The script `.github/scripts/coverage.sh` sets a floor of 95 %. The job fails when the coverage is less than the floor. The first measurement gave 93.9 %. New tests gave 95.1 %, then the floor went to 95 %.
   - The test modules in the source files also count, because Rust 1.100 has no stable attribute that removes code from the measurement. Thus tests that the CI does not run, for example tests that need the network, lower the value.
-  - These files do not count: `main.rs` files, which only start a program; `screens.rs`, which draws the screenshots of the documentation; and `testing.rs` files, which help the tests.
+  - These files do not count: `main.rs` files, which only start a program, `screens.rs`, which draws the screenshots of the documentation, and `testing.rs` files, which help the tests.
   - The job writes the table of the coverage for each file into the summary of the run.
-- **Reason:** The owner wants 95 % line coverage. A floor in CI stops a decrease. A table in the run shows the files with the most lines without tests.
+- **Reason:** The project owner asked for 95 % line coverage. A floor in CI stops a decrease. A table in the run shows the files with the most lines without tests.
 - **Other options:** A coverage service such as Codecov. Coverage only on a developer computer, without the PostgreSQL service.
 
 ## D217. hayro follows Typst
 
-- **Status:** Accepted, 2026-11-28. **Origin:** Decision of the project owner.
+- **Status:** Accepted, 2026-11-28. **Origin:** Project owner.
 - **Decision:**
   - `presswork-ocr` uses the same hayro version as Typst. Typst 0.15.1 uses hayro 0.7, thus `hayro` and `hayro-interpret` stay on 0.7.
   - Dependabot does not open pull requests for a new 0.x version of the two crates. Patch versions still come in the weekly group.
@@ -1849,19 +1851,21 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The slider does not show steps that arrive after it opens. Open it again to see them.
 - **Reason:** The stored updates already keep the author and the time of each change. Loro peer IDs do not identify a person, so the server must give the authors. Steps of 5 minutes give a useful number of positions for a long history.
 - **Other options:** One slider position for each update, which gives too many positions. Loro history on the client, which has no author names. Restore as a normal edit, which other members cannot review.
+
 ## D225. Ticket assignees and the inbox
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
 - **Decision:**
   - A ticket has an optional assignee, a member of the organization of the ticket. `PATCH /api/v1/tickets/{id}` changes the state, the assignee, or both. An absent field does not change, and `"assignee_id": null` removes the assignee. The `Ticket` type has `assignee` with the ID and the name, and an older peer without the field reads `None`.
   - `GET /api/v1/organizations/{id}/members` gives the members of an organization, so the desktop can show them in **Assign to**.
-  - A mention is `@` and the full name of a member, without case. The longest name that agrees is the mention. The `@` must be at the start or after a character that is not a letter or a digit, so email addresses are not mentions. The server finds mentions; the client does not mark them.
+  - A mention is `@` and the full name of a member, without case. The longest name that agrees is the mention. The `@` must be at the start or after a character that is not a letter or a digit, so email addresses are not mentions. The server finds mentions. The client does not mark them.
   - The server makes notifications for three events: a new assignee (not the person that assigns, and not the same assignee again), a mention, and a comment (to the ticket author, the assignee, and the other commenters). A person gets one notification for one change, and none for their own change. A mention wins over a reply.
-  - The server stores notifications in `notifications`, with the kind, the ticket, the comment, the actor, and the read time. The inbox gives the newest 200 and shows only the notifications of organizations where the person is still a member. A failed notification does not fail the ticket change; the server records the error.
+  - The server stores notifications in `notifications`, with the kind, the ticket, the comment, the actor, and the read time. The inbox gives the newest 200 and shows only the notifications of organizations where the person is still a member. A failed notification does not fail the ticket change. The server records the error.
   - Live protocol 4 adds `Notified`. The hub keeps the connections of each user of protocol 4 and sends the notification to all of them. The server still accepts protocols 2 and 3.
   - The desktop loads the inbox each time that the live connection starts, and adds each `Notified` at the top, one time for each ID. The **Inbox** button shows the unread count. A click on a notification marks it read, opens its document in the Write workspace, and selects the ticket when the tickets load.
 - **Reason:** Without assignees and notifications, a person must open each document to find the tickets for them. Tickets are useful to a team only when they get to the person that must act.
 - **Other options:** Mentions with a member picker that stores user IDs in the text, which needs a rich text field. A separate `PUT` route for the assignee. Notifications in memory only, which lose the events while a person is offline. Polling the inbox, in place of a live message.
+
 ## D226. Mention suggestions in the tickets panel
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
@@ -1871,6 +1875,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A click on a member replaces the query with `@`, the full name, and a space. The server finds the mention as before (D225).
 - **Reason:** A mention works only with the full name, so persons must not have to remember how a name is written.
 - **Other options:** Suggestions at the cursor, which needs the cursor position of the text field (iced gives none to the application). A keyboard selection with Tab and arrows, which can come later. A user ID in the text, which needs a rich text field.
+
 ## D227. Page compare of a revision
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
@@ -1882,6 +1887,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - After each new typeset result, the app compares the pages again with the stored revision pages. It does not typeset the revision again.
 - **Reason:** Typesetters and proofreaders must see how a text change moved the lines and pages, not only the text. Pixel keys find the pages that only moved.
 - **Other options:** Pairs by page number, which marks all pages after a new page. A frame hash without spans and page numbers, which needs a walk through all frame items. One image with both pages on top of each other, which is hard to read.
+
 ## D228. Numbers, references, and backlinks for tickets and tasks
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
@@ -1894,6 +1900,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - References in chat, `@` and `[[` links to other objects, buttons in hover cards, and the Related panel come later.
 - **Reason:** Editors and authors already write "see #12" in their notes. One sequence for tickets and tasks makes each number unique, so a reference needs no type.
 - **Other options:** A sequence for each project, which gives the same number to many objects of an organization. References in all Typst text, which clash with Typst code. Backlinks that the client finds from the text of all tickets, which needs all tickets of the organization.
+
 ## D229. Related panel for the section at the cursor
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
@@ -1905,6 +1912,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The panel reads the text again only when the editor revision changes and the panel is open. It finds the section again at each cursor move from the stored headings.
 - **Reason:** Editors and authors need the open questions, the linked tasks, and the sources of the part that they edit, in one place.
 - **Other options:** The outline headings from the compilation, which need a compiled document and give the main file only. The selection or the paragraph as the scope, which gives too few results. A panel at the right of the editor, which competes with the preview.
+
 ## D230. Chat channels
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
@@ -1917,6 +1925,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Private channels, direct messages, replies, files, Markdown, and a live message for a new channel come later.
 - **Reason:** A team talks about different publications and subjects. One channel for all of them mixes the conversations.
 - **Other options:** A new protocol version with new messages. Join only the selected channel, which gives no unread counts. Channels for each project, which do not fit subjects across projects.
+
 ## D231. Direct messages
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
@@ -1928,6 +1937,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The desktop lists the members of the organization in **Message a person**. It hides the user by the name of the session, because the session has no user ID. If the user selects a person with the same name, the server answers with the conversation with that person.
 - **Reason:** Many questions are for one person. Without direct messages, the team uses a different tool for them.
 - **Other options:** A separate table for direct messages, which repeats the channel code. A name for each conversation, which the members must type. A new conversation each time, which spreads one exchange over many lists.
+
 ## D232. Offline queue for tickets and tasks
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
@@ -2014,7 +2024,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D239. Administration panel
 
-- **Status:** Accepted, 2026-11-29. **Origin:** Requested by the user ("a centralized admin panel in the app").
+- **Status:** Accepted, 2026-11-29. **Origin:** Default, from a requirement of the project owner.
 - **Decision:**
   - **Administration…** in the Presswork menu replaces **Members…**. It shows a panel in the main area in place of the workspace, with a side bar: the organization (a list when the user administers more than one), the sections **Overview**, **Members**, **Invites**, and **Activity**, and **Close**. A workspace tab or Escape also closes it. While it is open, no workspace tab shows as selected.
   - **Overview** shows cards with the counts of the organization from `GET /organizations/{id}/overview` (`ManageMembers`): members, administrators, waiting invites, projects, documents, open tickets, library works, library files, and library storage. A note tells the number of files that wait for OCR or that failed. One SQL query with subqueries makes the counts.
@@ -2026,7 +2036,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D240. Server administrators
 
-- **Status:** Accepted, 2026-11-30. **Origin:** Requested by the user ("Server-wide admin").
+- **Status:** Accepted, 2026-11-30. **Origin:** Default, from a requirement of the project owner.
 - **Decision:**
   - The column `users.server_admin` marks server administrators. The command `presswork-server server-admin --email <address>` gives the role, and `--remove` removes it. The command can remove the last server administrator, because the operator can give the role again. In the API, a change that removes the last server administrator gets `409 Conflict`.
   - `GET /api/v1/me` gives the ID, the name, the email address, and the server role of the user of the session. The desktop reads it after the sign-in. An older server without the route gives no server role.
@@ -2039,9 +2049,9 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D241. Existing Typst folders and crash reports
 
-- **Status:** Accepted, 2026-12-01. **Origin:** Default (batch 1 of the plan for first users).
+- **Status:** Accepted, 2026-12-01. **Origin:** Default.
 - **Decision:**
-  - When a folder without `presswork.toml` has Typst files, the note offers **Make it a project**. Presswork writes nothing before the click. `Project::adopt` writes `presswork.toml` with the name of the folder and the main file. `Project::main_candidate` picks `main.typ`; else the one Typst file at the top of the folder (or, without one there, in the whole folder); else the first of these files whose file name no other Typst file contains; else the first by name. The manifest has `main` only when the main file is not `main.typ`.
+  - When a folder without `presswork.toml` has Typst files, the note offers **Make it a project**. Presswork writes nothing before the click. `Project::adopt` writes `presswork.toml` with the name of the folder and the main file. `Project::main_candidate` picks `main.typ`. If there is no `main.typ`, it picks the one Typst file at the top of the folder, or the one Typst file in the whole folder. If there are more, it picks the first file whose name no other Typst file contains. Else it picks the first file by name. The manifest has `main` only when the main file is not `main.typ`.
   - A panic hook writes `crash-<UTC time>.log` in the log folder at once, with the version, the system, the thread, the place, the message, and the backtrace, and writes the error to the log. It also writes the marker file `last-crash`. At the next start, the app removes the marker and shows a note with **Make a support bundle**.
   - The support bundle contains the last 3 daily logs and the last 3 crash reports, with the same removal of paths and email addresses (D235).
   - Presswork sends nothing. Automatic crash reports to a service need a decision about privacy first.
@@ -2050,7 +2060,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D242. The first real-server check
 
-- **Status:** Accepted, 2026-12-01. **Origin:** Default (batch 1 of the plan for first users).
+- **Status:** Accepted, 2026-12-01. **Origin:** Default.
 - **Decision:**
   - On 2026-12-01 the server ran on Windows against PostgreSQL 17 in Docker, with the image digest of the Compose file. All 243 server tests passed against it. The guide steps worked: `create-organization`, accepting the invite, `server-admin`, `backup`, `check-backup`, and `restore` into a new database, and a sign-in on the restored server. A second restore into the same database was refused.
   - The smoke test (refer to [Delivery](delivery.md)) passed against the running server.
@@ -2062,30 +2072,30 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D243. Linux builds on Ubuntu 22.04
 
-- **Status:** Accepted, 2026-12-01. **Origin:** Default (batch 2 of the plan for first users).
+- **Status:** Accepted, 2026-12-01. **Origin:** Default.
 - **Decision:**
   - The build workflow builds the desktop and the server for Linux on the `ubuntu-22.04` and `ubuntu-22.04-arm` runners, not on Ubuntu 24.04. This replaces the runner part of D166.
   - `check-glibc.sh` reads the glibc symbol versions of a program. The checks of the Linux packages and of the server archive fail when a program needs a glibc after 2.35.
   - The service check now uses the OCRmyPDF and PostgreSQL of Ubuntu 22.04. The server image stays on Ubuntu 24.04 (D162), and the program from Ubuntu 22.04 starts there.
   - The CI test jobs stay on Ubuntu 24.04.
 - **Reason:** With glibc 2.39, the packages did not start on Ubuntu 22.04 and Debian 12, which many users and servers have. A build in a container or with a cross linker needs more tools and more CI time.
-- **Other options:** A Debian 12 container for the build, which cannot run Docker for the image check. `cargo-zigbuild` with a glibc version, which adds Zig to CI. GitHub can remove the Ubuntu 22.04 runners after April 2027; then the container is the next option.
+- **Other options:** A Debian 12 container for the build, which cannot run Docker for the image check. `cargo-zigbuild` with a glibc version, which adds Zig to CI. GitHub can remove the Ubuntu 22.04 runners after April 2027. Then the container is the next option.
 
 ## D244. Update check at start
 
-- **Status:** Accepted, 2026-12-01. **Origin:** Default (batch 2 of the plan for first users).
+- **Status:** Accepted, 2026-12-01. **Origin:** Default.
 - **Decision:**
   - At each start, the desktop reads the releases of `getpresswork/presswork` from the GitHub API with the client of the Toolchains panel. The newest release after the running version becomes a note with **Open the release page**. A release with a pre-release part, for example `0.4.0-rc.1`, counts only when the running version also has one. Tags that are not versions, for example `nightly`, do not count.
   - The note does not replace a different note, for example the crash note. The log always gets an entry.
   - A failed check writes a debug log entry and shows nothing.
   - `PRESSWORK_UPDATE_CHECK=off` (or `0`, `false`) stops the check.
   - The request contains only the user agent with the version, as the other GitHub requests (D24 stays true).
-- **Reason:** Without a check, the first users stay on old releases with known bugs, because the packages do not update themselves.
+- **Reason:** Without a check, users stay on old releases with known bugs, because the packages do not update themselves.
 - **Other options:** A self-update, which needs signed packages first. A check once a day with a state file. A setting in the app, which needs a settings file that Presswork does not have yet.
 
 ## D245. The session stays after a restart
 
-- **Status:** Accepted, 2026-12-02. **Origin:** The user selected the crates; the rest is Default (batch 2 of the plan for first users).
+- **Status:** Accepted, 2026-12-02. **Origin:** Project owner (the crates). Default (the details).
 - **Decision:**
   - The desktop keeps the server address, the session token, and the user name as one JSON entry in the credential store of the system. The service is `io.github.getpresswork.Presswork` and the account is `server-session`. The crates are `keyring-core` with `windows-native-keyring-store` (Windows Credential Manager), `apple-native-keyring-store` with the `keychain` feature (macOS Keychain), and `zbus-secret-service-keyring-store` with `rt-async-io-crypto-rust` (Secret Service on Linux and other Unix systems). Each platform compiles only its store.
   - A sign-in, an accepted invite, and a resumed session save the entry. At start, Presswork reads the entry and connects without a sign-in. The server dialog then shows the projects.
@@ -2093,13 +2103,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - An `unauthenticated` answer is the problem "The session ended. Sign in again." When the project list gets it, Presswork removes the entry and the connection.
   - The calls to the credential store run on a blocking thread, because the Secret Service can show an unlock dialog.
   - When the store is not available, Presswork logs a warning and keeps the session only while it runs, as before.
-  - Tests use a store in memory. One ignored test writes and removes a test entry in the real store; it passed on Windows on 2026-12-02.
-- **Reason:** The first users must not sign in after each start. The design always put the token in the credential store (refer to [Server](server.md)).
+  - Tests use a store in memory. One ignored test writes and removes a test entry in the real store. It passed on Windows on 2026-12-02.
+- **Reason:** Users must not sign in after each start. The design always put the token in the credential store (refer to [Server](server.md)).
 - **Other options:** `keyring` 4.2, which adds a wrapper layer. A token file in the data folder, which other programs of the user can read.
 
 ## D246. Export and completion with a pinned Typst version
 
-- **Status:** Accepted, 2026-12-02. **Origin:** Default (batch 3 of the plan for first users). It replaces the export rule of D182.
+- **Status:** Accepted, 2026-12-02. **Origin:** Default. It replaces the export rule of D182.
 - **Decision:**
   - When the pin of the project selects an installed Typst program (D98), that program does the export: `typst compile -` with the text of the main file on standard input, `--root`, `--format`, `--ppi` for PNG files, and `--pdf-standard` with the standards separated by commas. Like the preview, it uses the unsaved text of the main file only.
   - The program writes into a temporary folder. Presswork then names the files with the profile, writes them into the project folder, and writes the build report. In the report, `engine` is `program`, `typst` is the version of the program, `fonts` is empty, and `pages` is `null` for a PDF file.
@@ -2107,12 +2117,12 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Presswork does no preflight with a program, because preflight needs the document model of the built-in engine. The Publish workspace tells this.
   - Completion, tooltips, and go to definition use the built-in engine on the source text, without a document. Jumps, the outline, the QA report, the guides, and page compare stay available only with the built-in engine.
   - `presswork-cli` still uses only the built-in engine.
-- **Reason:** The first users with an older document could see the pages but could not export them. Completion needs only the syntax and the standard library, so the built-in engine gives good results for most text.
+- **Reason:** Users with an older document could see the pages but could not export them. Completion needs only the syntax and the standard library, so the built-in engine gives good results for most text.
 - **Other options:** Export of the main file on disk, which ignores the text in the editor. Preflight from the PDF file of the program, which needs a PDF parser. No completion with a program, as before.
 
 ## D247. Email for invites and reset tokens
 
-- **Status:** Accepted, 2026-12-02. **Origin:** The user selected the `lettre` crate; the rest is Default (batch 3 of the plan for first users).
+- **Status:** Accepted, 2026-12-02. **Origin:** Project owner (the `lettre` crate). Default (the details).
 - **Decision:**
   - The server sends email through SMTP with `lettre` 0.11, with rustls, the ring provider, and the certificate roots of the system, the same as the database connection. The settings are `smtp_url`, `mail_from`, and `public_url`, each with a `PRESSWORK_` environment variable. Without `smtp_url`, email is off. With it, `mail_from` must be a valid address, or the server does not start. The debug text of the settings hides the SMTP URL, because it contains the password.
   - The server sends plain text email in English: an invite made through the API (also the first invite of a new organization), and a reset token that a server administrator makes. The answers `CreatedInvite` and `ResetLink` get `emailed`, which is `false` when an older server does not send it. The desktop then tells "The server sent this token to …". It still shows the token with **Copy**.
@@ -2120,17 +2130,17 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The server sends each email on a separate task after the answer. A failure writes a warning without the token. The server commands still print the tokens and send no email.
   - Tests use an outbox in memory. One test sends through a fake SMTP server on a local port.
   - `deny.toml` permits the license `0BSD`, because `quoted_printable`, a dependency of `lettre`, uses it. 0BSD is OSI approved and gives more permissions than MIT.
-- **Reason:** The first users must get invites and new passwords without an administrator who copies tokens. A request for a reset must not tell which addresses have accounts.
+- **Reason:** New members must get invites, and users must get new passwords, without an administrator who copies tokens. A request for a reset must not tell which addresses have accounts.
 - **Other options:** `mail-send`. Email from the commands too. A link in the email that opens the desktop application, which needs a URL scheme. HTML email.
 
 ## D248. Signatures for the Windows and macOS packages
 
-- **Status:** Accepted, 2026-12-03. **Origin:** Default (batch 3 of the plan for first users). The user has not bought the accounts yet.
+- **Status:** Accepted, 2026-12-03. **Origin:** Default.
 - **Decision:**
   - The release workflow signs the Windows program and the MSI file with Azure Artifact Signing, through `Azure/artifact-signing-action` v2.0.0, pinned by its commit. The action does not support Windows Arm runners, so a separate job signs the Arm packages on an x64 runner, and another job checks them on an Arm runner.
   - The release workflow signs the macOS app and the DMG file with a Developer ID Application certificate, with the hardened runtime and a time stamp. Then it notarizes the DMG file with an App Store Connect API key and staples the ticket. It uses only the tools of the macOS runner.
-  - Each signing step runs only when its secrets exist. Without them, the build makes the same packages as before. The nightly build does not get the secrets.
+  - Each signing step runs only when its secrets exist. Without them, the build makes the same packages as before. The nightly build does not get the secrets. The project does not have the accounts yet, so the releases have no signatures until then.
   - When the signing runs, the package checks also make sure that the signatures are valid, have a time stamp, and that Gatekeeper accepts the DMG file.
   - [Delivery](delivery.md) tells which accounts to get and which secrets and variables to add.
-- **Reason:** SmartScreen and Gatekeeper warnings stop many first users. Artifact Signing costs less than an OV or EV certificate, and Microsoft keeps the private key, so the project needs no hardware key. Artifact Signing is available only to organizations and persons in some countries. If the user cannot get it, an OV certificate in a cloud key store is the next option. Apple requires a Developer ID signature and notarization for apps from outside the App Store. An API key does not use the password of a person.
+- **Reason:** SmartScreen and Gatekeeper warnings stop many new users. Artifact Signing costs less than an OV or EV certificate, and Microsoft keeps the private key, so the project needs no hardware key. Artifact Signing is available only to organizations and persons in some countries. If the user cannot get it, an OV certificate in a cloud key store is the next option. Apple requires a Developer ID signature and notarization for apps from outside the App Store. An API key does not use the password of a person.
 - **Other options:** An OV or EV certificate from a certificate authority, with a hardware key or a cloud key store. SignPath Foundation for open source projects, which needs an application and a review. Notarization with an Apple ID and an app-specific password. Signatures also for the nightly build.
