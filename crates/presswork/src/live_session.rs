@@ -400,7 +400,9 @@ impl LiveSession {
             return;
         };
         let id = channel.id;
-        if !chat.channels.iter().any(|known| known.id == id) {
+        if let Some(known) = chat.channels.iter_mut().find(|known| known.id == id) {
+            *known = channel;
+        } else {
             chat.channels.push(channel);
         }
         if select {
@@ -810,6 +812,7 @@ pub(crate) mod tests {
     const PRESS: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0001);
     const GENERAL: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_00a2);
     const PROOFS: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_00a3);
+    const CONTRACTS: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_00a4);
 
     fn channel(id: Uuid, name: &str) -> Channel {
         Channel {
@@ -819,6 +822,7 @@ pub(crate) mod tests {
             general: id == GENERAL,
             created_at: jiff::Timestamp::UNIX_EPOCH,
             direct: false,
+            private: false,
             members: Vec::new(),
         }
     }
@@ -828,6 +832,20 @@ pub(crate) mod tests {
         chat.channels = vec![channel(GENERAL, "general"), channel(PROOFS, "proofs")];
         chat.general = Some(GENERAL);
         chat.joined(GENERAL, vec![chat_message(1, "Ready?")], 0);
+        chat
+    }
+
+    pub(crate) fn chat_with_private() -> Chat {
+        let mut chat = chat_with_channels();
+        chat.channels.push(Channel {
+            private: true,
+            members: vec![presswork_api::Member {
+                id: Uuid::from_u128(1),
+                name: "Ann".to_owned(),
+            }],
+            ..channel(CONTRACTS, "contracts")
+        });
+        chat.selected = Some(CONTRACTS);
         chat
     }
 
@@ -1645,5 +1663,24 @@ pub(crate) mod tests {
                 channel: Some(PROOFS),
             }]
         );
+    }
+
+    #[test]
+    fn a_known_channel_that_comes_again_takes_its_new_members() {
+        let (mut session, _receiver) = session();
+        session.join_chat(PRESS, "Field Press".to_owned());
+        session.set_channels(PRESS, vec![channel(CONTRACTS, "contracts")]);
+        let grown = Channel {
+            private: true,
+            members: vec![presswork_api::Member {
+                id: Uuid::from_u128(2),
+                name: "Bob".to_owned(),
+            }],
+            ..channel(CONTRACTS, "contracts")
+        };
+
+        session.add_channel(grown.clone(), false);
+
+        assert_eq!(session.chat().unwrap().channels(), [grown]);
     }
 }

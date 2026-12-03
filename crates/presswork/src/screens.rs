@@ -1512,6 +1512,7 @@ fn render_chat(app: &mut App) {
         general: id == 90,
         created_at: Timestamp::UNIX_EPOCH,
         direct: false,
+        private: false,
         members: Vec::new(),
     };
     send(

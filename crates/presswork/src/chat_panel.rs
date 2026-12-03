@@ -1,6 +1,6 @@
 use iced::alignment::Vertical;
 use iced::widget::{
-    button, column, container, pick_list, row, scrollable, space, text, text_input,
+    button, checkbox, column, container, pick_list, row, scrollable, space, text, text_input,
 };
 use iced::{Element, Fill};
 use jiff::tz::TimeZone;
@@ -16,7 +16,10 @@ use crate::live_session::Chat;
 const CHANNELS_WIDTH: f32 = 200.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 16] = [
+pub(crate) const TEXT_IDS: [&str; 19] = [
+    "chat-private",
+    "chat-members",
+    "chat-add-member",
     "chat-title-direct",
     "chat-channels",
     "chat-direct",
@@ -44,6 +47,8 @@ pub(crate) enum Message {
     Select(Uuid),
     ChannelDraft(String),
     AddChannel,
+    Private(bool),
+    AddMember(Person),
     Direct(Person),
     Thread(Uuid),
     CloseThread,
@@ -65,7 +70,8 @@ impl std::fmt::Display for Person {
 pub(crate) enum Action {
     Send(String),
     Select(Uuid),
-    Create(String),
+    Create { name: String, private: bool },
+    AddMember(Uuid),
     Direct(Uuid),
     Thread(Uuid),
     CloseThread,
@@ -76,6 +82,7 @@ pub(crate) struct ChatPanel {
     open: bool,
     draft: String,
     channel_draft: String,
+    private: bool,
     problem: Option<String>,
     people: Vec<Person>,
 }
@@ -95,6 +102,7 @@ impl ChatPanel {
 
     pub(crate) fn channel_made(&mut self) {
         self.channel_draft.clear();
+        self.private = false;
         self.problem = None;
     }
 
@@ -119,8 +127,13 @@ impl ChatPanel {
             Message::ChannelDraft(draft) => self.channel_draft = draft,
             Message::AddChannel => {
                 let name = self.channel_draft.trim();
-                return (!name.is_empty()).then(|| Action::Create(name.to_owned()));
+                return (!name.is_empty()).then(|| Action::Create {
+                    name: name.to_owned(),
+                    private: self.private,
+                });
             }
+            Message::Private(private) => self.private = private,
+            Message::AddMember(person) => return Some(Action::AddMember(person.id)),
             Message::Direct(person) => return Some(Action::Direct(person.id)),
             Message::Thread(message) => return Some(Action::Thread(message)),
             Message::CloseThread => return Some(Action::CloseThread),
@@ -133,45 +146,8 @@ impl ChatPanel {
         chat: &'a Chat,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
-        let shown = chat
-            .channels()
-            .iter()
-            .find(|channel| Some(channel.id) == chat.selected());
-        let channel_name = shown.map_or("general", |channel| channel.name.as_str());
-        let title = if shown.is_some_and(|channel| channel.direct) {
-            "chat-title-direct"
-        } else {
-            "chat-title"
-        };
         let thread = chat.thread();
-        let title = if thread.is_some() {
-            "chat-thread-title"
-        } else {
-            title
-        };
-        let mut args = FluentArgs::new();
-        args.set("organization", chat.name().to_owned());
-        args.set("channel", channel_name.to_owned());
-        let mut header = row![
-            text(localizer.format(title, &args)).font(font::UI_SEMIBOLD),
-            space::horizontal(),
-        ]
-        .spacing(gap::S)
-        .align_y(Vertical::Center);
-        if thread.is_some() {
-            header = header.push(
-                button(text(localizer.text("chat-thread-back")).size(font_size::SMALL))
-                    .padding([gap::XXS, gap::S])
-                    .style(style::secondary)
-                    .on_press(Message::CloseThread),
-            );
-        }
-        header = header.push(
-            button(icon(Icon::X).size(size::ICON_SMALL))
-                .padding(gap::XXS)
-                .style(style::ghost)
-                .on_press(Message::Close),
-        );
+        let header = self.heading(chat, localizer);
         let entries: Vec<Element<'a, Message>> = match thread {
             Some((parent, replies)) => std::iter::once(entry(parent, None))
                 .chain(replies.iter().map(|reply| entry(reply, None)))
@@ -224,6 +200,84 @@ impl ChatPanel {
         .into()
     }
 
+    fn heading<'a>(&'a self, chat: &'a Chat, localizer: &Localizer) -> Element<'a, Message> {
+        let shown = chat
+            .channels()
+            .iter()
+            .find(|channel| Some(channel.id) == chat.selected());
+        let channel_name = shown.map_or("general", |channel| channel.name.as_str());
+        let title = if shown.is_some_and(|channel| channel.direct) {
+            "chat-title-direct"
+        } else {
+            "chat-title"
+        };
+        let thread = chat.thread();
+        let title = if thread.is_some() {
+            "chat-thread-title"
+        } else {
+            title
+        };
+        let mut args = FluentArgs::new();
+        args.set("organization", chat.name().to_owned());
+        args.set("channel", channel_name.to_owned());
+        let private = shown.filter(|channel| channel.private && thread.is_none());
+        let mut header = row![].spacing(gap::S).align_y(Vertical::Center);
+        if private.is_some() {
+            header = header.push(icon(Icon::LockKeyhole).size(size::ICON_SMALL));
+        }
+        header = header
+            .push(text(localizer.format(title, &args)).font(font::UI_SEMIBOLD))
+            .push(space::horizontal());
+        if let Some(channel) = private {
+            let others: Vec<Person> = self
+                .people
+                .iter()
+                .filter(|person| !channel.members.iter().any(|member| member.id == person.id))
+                .cloned()
+                .collect();
+            if !others.is_empty() {
+                header = header.push(
+                    pick_list(others, None::<Person>, Message::AddMember)
+                        .placeholder(localizer.text("chat-add-member"))
+                        .text_size(font_size::SMALL)
+                        .padding([gap::XXS, gap::S])
+                        .style(style::choice)
+                        .menu_style(style::choices),
+                );
+            }
+        }
+        if thread.is_some() {
+            header = header.push(
+                button(text(localizer.text("chat-thread-back")).size(font_size::SMALL))
+                    .padding([gap::XXS, gap::S])
+                    .style(style::secondary)
+                    .on_press(Message::CloseThread),
+            );
+        }
+        header = header.push(
+            button(icon(Icon::X).size(size::ICON_SMALL))
+                .padding(gap::XXS)
+                .style(style::ghost)
+                .on_press(Message::Close),
+        );
+        let mut heading = column![header].spacing(gap::XS);
+        if let Some(channel) = private {
+            let names: Vec<&str> = channel
+                .members
+                .iter()
+                .map(|member| member.name.as_str())
+                .collect();
+            let mut args = FluentArgs::new();
+            args.set("names", names.join(", "));
+            heading = heading.push(
+                text(localizer.format("chat-members", &args))
+                    .size(font_size::SMALL)
+                    .style(style::muted),
+            );
+        }
+        heading.into()
+    }
+
     fn channels<'a>(&'a self, chat: &'a Chat, localizer: &Localizer) -> Element<'a, Message> {
         let mut list = column![].spacing(gap::XXS);
         for (direct, title) in [(false, "chat-channels"), (true, "chat-direct")] {
@@ -264,10 +318,18 @@ impl ChatPanel {
                 .size(font_size::SMALL)
                 .padding([gap::XS, gap::S])
                 .style(style::field),
-            button(text(localizer.text("chat-add-channel")).size(font_size::SMALL))
-                .padding([gap::XXS, gap::S])
-                .style(style::secondary)
-                .on_press_maybe(ready.then_some(Message::AddChannel)),
+            row![
+                checkbox(self.private)
+                    .label(localizer.text("chat-private"))
+                    .text_size(font_size::SMALL)
+                    .on_toggle(Message::Private),
+                space::horizontal(),
+                button(text(localizer.text("chat-add-channel")).size(font_size::SMALL))
+                    .padding([gap::XXS, gap::S])
+                    .style(style::secondary)
+                    .on_press_maybe(ready.then_some(Message::AddChannel)),
+            ]
+            .align_y(Vertical::Center),
         ]
         .spacing(gap::XS);
         if let Some(problem) = &self.problem {
@@ -292,9 +354,11 @@ fn channel_line<'a>(chat: &Chat, channel: &'a presswork_api::Channel) -> Element
     } else {
         format!("# {}", channel.name)
     };
-    let mut line = row![text(label).size(font_size::SMALL)]
-        .spacing(gap::XS)
-        .align_y(Vertical::Center);
+    let mut line = row![].spacing(gap::XS).align_y(Vertical::Center);
+    if channel.private {
+        line = line.push(icon(Icon::LockKeyhole).size(size::ICON_SMALL));
+    }
+    line = line.push(text(label).size(font_size::SMALL));
     if unread > 0 {
         line = line.push(space::horizontal()).push(
             text(unread.to_string())
@@ -398,7 +462,10 @@ mod tests {
         panel.update(Message::ChannelDraft(" proofs ".to_owned()));
         assert_eq!(
             panel.update(Message::AddChannel),
-            Some(Action::Create("proofs".to_owned()))
+            Some(Action::Create {
+                name: "proofs".to_owned(),
+                private: false,
+            })
         );
         panel.set_problem("The organization has a channel with this name.".to_owned());
         panel.channel_made();
@@ -516,6 +583,62 @@ mod tests {
         assert!(
             matches!(clicked.as_slice(), [Message::CloseThread]),
             "{clicked:?}"
+        );
+    }
+
+    #[test]
+    fn a_new_channel_can_be_private_until_it_is_made() {
+        let localizer = Localizer::english();
+        let chat = crate::live_session::tests::chat_with_channels();
+        let mut panel = ChatPanel::default();
+        assert!(
+            simulator(panel.view(&chat, &localizer))
+                .find("Private")
+                .is_ok()
+        );
+        panel.update(Message::ChannelDraft("contracts".to_owned()));
+
+        panel.update(Message::Private(true));
+
+        assert_eq!(
+            panel.update(Message::AddChannel),
+            Some(Action::Create {
+                name: "contracts".to_owned(),
+                private: true,
+            })
+        );
+        panel.channel_made();
+        panel.update(Message::ChannelDraft("cover".to_owned()));
+        assert_eq!(
+            panel.update(Message::AddChannel),
+            Some(Action::Create {
+                name: "cover".to_owned(),
+                private: false,
+            })
+        );
+    }
+
+    #[test]
+    fn a_private_channel_shows_its_members_and_a_member_adds_a_person() {
+        let localizer = Localizer::english();
+        let chat = crate::live_session::tests::chat_with_private();
+        let mut panel = ChatPanel::default();
+        let bob = Person {
+            id: Uuid::from_u128(2),
+            name: "Bob".to_owned(),
+        };
+        panel.set_people(vec![bob.clone()]);
+
+        {
+            let mut ui = simulator(panel.view(&chat, &localizer));
+            for words in ["Chat · Field Press · #contracts", "Members: Ann"] {
+                assert!(ui.find(words).is_ok(), "{words} is not shown");
+            }
+        }
+
+        assert_eq!(
+            panel.update(Message::AddMember(bob)),
+            Some(Action::AddMember(Uuid::from_u128(2)))
         );
     }
 

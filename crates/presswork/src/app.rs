@@ -323,6 +323,7 @@ pub(crate) enum Message {
         Result<Vec<presswork_api::Channel>, server_dialog::Problem>,
     ),
     ChannelCreated(Result<presswork_api::Channel, server_dialog::Problem>),
+    ChannelGrown(Result<presswork_api::Channel, server_dialog::Problem>),
     ChatPeople(Vec<chat_panel::Person>),
     Offline(offline_queue::Message),
     QueueSent(u64, Result<offline_queue::Sent, server_dialog::Problem>),
@@ -2783,13 +2784,27 @@ impl App {
                         );
                     }
                 }
-                Some(chat_panel::Action::Create(name)) => {
+                Some(chat_panel::Action::AddMember(person)) => {
+                    if let Some(channel) = live.chat().and_then(Chat::selected) {
+                        let server_dialog::Connection { api, token, .. } =
+                            live.connection().clone();
+                        task = Task::perform(
+                            async move {
+                                api.add_channel_members(&token, channel, &[person])
+                                    .await
+                                    .map_err(server_dialog::problem)
+                            },
+                            Message::ChannelGrown,
+                        );
+                    }
+                }
+                Some(chat_panel::Action::Create { name, private }) => {
                     if let Some(organization) = live.chat().map(Chat::organization) {
                         let server_dialog::Connection { api, token, .. } =
                             live.connection().clone();
                         task = Task::perform(
                             async move {
-                                api.create_channel(&token, organization, &name)
+                                api.create_channel(&token, organization, &name, private)
                                     .await
                                     .map_err(server_dialog::problem)
                             },
@@ -2964,6 +2979,13 @@ impl App {
                 self.channels_loaded(organization, result);
             }
             Message::ChannelCreated(result) => self.channel_created(result),
+            Message::ChannelGrown(result) => match (result, &mut self.live) {
+                (Ok(channel), Some(live)) => live.add_channel(channel, false),
+                (Err(problem), _) => self
+                    .chat
+                    .set_problem(server_dialog::problem_text(&problem, &self.localizer)),
+                (Ok(_), None) => {}
+            },
             Message::ChatPeople(people) => self.chat.set_people(people),
             Message::Offline(message) => return self.offline_message(&message),
             Message::QueueSent(id, result) => return self.queue_sent(id, result),
@@ -3818,6 +3840,7 @@ impl App {
             Message::Chat(message) => return self.chat_message(message),
             message @ (Message::ChannelsLoaded(..)
             | Message::ChannelCreated(_)
+            | Message::ChannelGrown(_)
             | Message::ChatPeople(_)
             | Message::Offline(_)
             | Message::QueueSent(..)
@@ -9874,6 +9897,7 @@ mod tests {
             general: id == GENERAL_CHANNEL,
             created_at: jiff::Timestamp::UNIX_EPOCH,
             direct: false,
+            private: false,
             members: Vec::new(),
         }
     }
@@ -9982,6 +10006,46 @@ mod tests {
         assert!(
             simulator(app.view())
                 .find("Chat · Field Press · #general")
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_new_member_of_a_private_channel_shows_in_its_header() {
+        let mut app = app();
+        let mut receiver = open_with_chat(&mut app);
+        drained(&mut receiver);
+        send(&mut app, Message::Chat(chat_panel::Message::Toggle));
+        let member = |id: u128, name: &str| presswork_api::Member {
+            id: uuid::Uuid::from_u128(id),
+            name: name.to_owned(),
+        };
+        let contracts = presswork_api::Channel {
+            private: true,
+            members: vec![member(1, "Ann")],
+            ..chat_channel(PROOFS_CHANNEL, "contracts")
+        };
+        send(&mut app, Message::ChannelCreated(Ok(contracts.clone())));
+        assert!(simulator(app.view()).find("Members: Ann").is_ok());
+
+        send(
+            &mut app,
+            Message::ChannelGrown(Ok(presswork_api::Channel {
+                members: vec![member(1, "Ann"), member(2, "Bob")],
+                ..contracts
+            })),
+        );
+
+        assert!(simulator(app.view()).find("Members: Ann, Bob").is_ok());
+        send(
+            &mut app,
+            Message::ChannelGrown(Err(server_dialog::Problem::Refused(
+                "Each person must be a member of the organization.".to_owned(),
+            ))),
+        );
+        assert!(
+            simulator(app.view())
+                .find("Each person must be a member of the organization.")
                 .is_ok()
         );
     }
