@@ -724,7 +724,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D103. No email in milestone 1
 
-- **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
+- **Status:** Accepted, 2026-11-15. Replaced on 2026-12-02 by D247, which adds email for invites and reset tokens. **Origin:** Project owner.
 - **Decision:** In milestone 1, the server sends no email. Administrators send invite links themselves and reset forgotten passwords with a server command. Email starts with the email bridge in milestone 3.
 - **Reason:** Email needs mail settings and delivery checks. Milestone 1 can operate without it.
 - **Other options:** Invite and password-reset emails through SMTP from milestone 1.
@@ -2109,3 +2109,16 @@ Do not change what an accepted decision says. You can correct its language. To c
   - `presswork-cli` still uses only the built-in engine.
 - **Reason:** The first users with an older document could see the pages but could not export them. Completion needs only the syntax and the standard library, so the built-in engine gives good results for most text.
 - **Other options:** Export of the main file on disk, which ignores the text in the editor. Preflight from the PDF file of the program, which needs a PDF parser. No completion with a program, as before.
+
+## D247. Email for invites and reset tokens
+
+- **Status:** Accepted, 2026-12-02. **Origin:** The user selected the `lettre` crate; the rest is Default (batch 3 of the plan for first users).
+- **Decision:**
+  - The server sends email through SMTP with `lettre` 0.11, with rustls, the ring provider, and the certificate roots of the system, the same as the database connection. The settings are `smtp_url`, `mail_from`, and `public_url`, each with a `PRESSWORK_` environment variable. Without `smtp_url`, email is off. With it, `mail_from` must be a valid address, or the server does not start. The debug text of the settings hides the SMTP URL, because it contains the password.
+  - The server sends plain text email in English: an invite made through the API (also the first invite of a new organization), and a reset token that a server administrator makes. The answers `CreatedInvite` and `ResetLink` get `emailed`, which is `false` when an older server does not send it. The desktop then tells "The server sent this token to …". It still shows the token with **Copy**.
+  - `POST /api/v1/password-resets` with an email address asks for a reset token. The answer is `202` for each address, and the server sends the token only to the address of an account. Each request counts against limits of 5 for each email address and 20 for each network in 15 minutes. These limits are separate from the sign-in limits. Without email, the answer is `503` with the code `mail_off`. The server dialog has **I forgot my password** for this.
+  - The server sends each email on a separate task after the answer. A failure writes a warning without the token. The server commands still print the tokens and send no email.
+  - Tests use an outbox in memory. One test sends through a fake SMTP server on a local port.
+  - `deny.toml` permits the license `0BSD`, because `quoted_printable`, a dependency of `lettre`, uses it. 0BSD is OSI approved and gives more permissions than MIT.
+- **Reason:** The first users must get invites and new passwords without an administrator who copies tokens. A request for a reset must not tell which addresses have accounts.
+- **Other options:** `mail-send`. Email from the commands too. A link in the email that opens the desktop application, which needs a URL scheme. HTML email.

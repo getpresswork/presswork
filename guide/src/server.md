@@ -94,7 +94,7 @@ To read the logs, use `journalctl --unit presswork-server`.
 
 ## Accounts
 
-The server does not send email. The administrator gives each invite and each reset to the person.
+Without email, the administrator gives each invite and each reset to the person. With email, the server also sends them. Refer to [Email](#email).
 
 | Command | Result |
 | --- | --- |
@@ -128,8 +128,33 @@ The environment variable `PRESSWORK_CONFIG` gives the path of the settings file.
 | `trust_forwarded` | `PRESSWORK_TRUST_FORWARDED` | `false` | Use the `X-Forwarded-For` header for the sign-in limits. |
 | `ocrmypdf` | `PRESSWORK_OCRMYPDF` | `ocrmypdf` | The OCRmyPDF program. An empty value turns OCR off. |
 | `ocr_languages` | `PRESSWORK_OCR_LANGUAGES` | `eng` | The Tesseract languages for editions without Tesseract data, for example `eng+deu`. |
+| `smtp_url` | `PRESSWORK_SMTP_URL` | None. Email is off. | The SMTP server for email, for example `smtps://user:password@mail.example.com`. |
+| `mail_from` | `PRESSWORK_MAIL_FROM` | None. Necessary with `smtp_url`. | The sender of the email, for example `Presswork <presswork@example.com>`. |
+| `public_url` | `PRESSWORK_PUBLIC_URL` | None | The server address that users type in the desktop application. The email gives this address. |
 
 The server refuses a settings file with an unknown key. At the start, it applies the new database migrations.
+
+## Email
+
+With `smtp_url` and `mail_from`, the server sends email:
+
+- An invite goes to its email address. This includes the invite for the first administrator of a new organization that a server administrator makes in the desktop application.
+- A reset token that a server administrator makes goes to the user.
+- A user who forgot the password can ask for a reset token in the desktop application. The server sends it only to the email address of an account. The answer is the same for each address, so nobody can find out which addresses have accounts. Each email address can ask 5 times in 15 minutes, and each network 20 times.
+
+The desktop application still shows each token to the administrator, and the server commands still print them. The commands send no email.
+
+The URL forms of `smtp_url`:
+
+| URL | Connection |
+| --- | --- |
+| `smtps://user:password@mail.example.com` | TLS from the start, port 465. |
+| `smtp://user:password@mail.example.com:587?tls=required` | STARTTLS, port 587. |
+| `smtp://localhost:25` | No encryption. Use this only for a mail server on the same computer. |
+
+Write special characters in the user name and the password with percent encoding, for example `%40` for `@`. The settings file contains the SMTP password, so only the user of the server must be able to read it. With Docker Compose, put `PRESSWORK_SMTP_URL`, `PRESSWORK_MAIL_FROM`, and `PRESSWORK_PUBLIC_URL` in `.env`.
+
+The server sends the email after it answers the request. If the mail server refuses an email, the server log has a warning. The log does not contain the token.
 
 ## Backups
 

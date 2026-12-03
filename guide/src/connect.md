@@ -4,7 +4,7 @@ A Presswork server keeps the shared projects of an organization. Your administra
 
 ## Get an account
 
-Each account comes from an invite. Your administrator makes an invite for your email address in **Administration…** or with a server command, and gives you its token. The token starts with `pwi_` and is valid for 7 days and one use.
+Each account comes from an invite. Your administrator makes an invite for your email address in **Administration…** or with a server command. If the server can send email, you get the token by email. If not, the administrator gives it to you. The token starts with `pwi_` and is valid for 7 days and one use.
 
 1. Select **Connect to a server…** in the Presswork menu or on the Home tab.
 2. Select **I have an invite**.
@@ -14,7 +14,17 @@ You are then signed in, and the dialog shows the projects of the organization. I
 
 ## Forgotten password
 
-Ask your administrator for a password reset. The administrator makes it with a server command and gives you its token. The token starts with `pwr_` and is valid for 24 hours and one use.
+You need a reset token. The token starts with `pwr_` and is valid for 24 hours and one use.
+
+If the server can send email:
+
+1. In the server dialog, select **I forgot my password**.
+2. Type the server address and your email address. Select **Send a reset token**.
+3. The server sends the token to your email address. The dialog then shows the form for the new password.
+
+If the server cannot send email, the dialog tells you. Then ask your administrator for a reset token. The administrator makes it in **Administration…** or with a server command.
+
+To set the new password:
 
 1. In the server dialog, select **I have a reset token**.
 2. Type the server address, the reset token, and a new password with 12 or more characters. Select **Set password**.
@@ -58,7 +68,7 @@ If you are an administrator of an organization or of the server, select **Admini
 
 - **Overview** shows the numbers of members, administrators, waiting invites, projects, documents, open tickets, and library works and files, and the storage of the library files. It also tells if library files wait for OCR or failed.
 - **Members** lists the members with their email addresses. Select a role in the list of a member to change it. **Remove** asks again, then removes the person from the organization. The live connections of that person close. An organization keeps one administrator or more, so the server refuses to remove the last administrator or to change the role.
-- **Invites**: type the email address, select the role, and select **Make invite**. Select **Copy**, and give the token to the person. The token shows only one time. The list below shows the invites that are not used. **Revoke** makes an invite not valid.
+- **Invites**: type the email address, select the role, and select **Make invite**. If the server can send email, it sends the token to the person. If not, select **Copy**, and give the token to the person. The token shows only one time. The list below shows the invites that are not used. **Revoke** makes an invite not valid.
 - **Activity** lists the last 200 changes: invites, revokes, accepted invites, role changes, and removals, with the person and the time.
 
 If you administer more organizations, select the organization in the list at the top of the panel.

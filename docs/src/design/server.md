@@ -34,7 +34,7 @@ You can deploy the server as a container image, or as one executable with system
 - A password must have 12 characters or more (D113). A reset link is valid for 24 hours and for one use. A new password ends all sessions of the user and revokes all personal access tokens of the user (D151).
 - A session lasts 30 days after its last use (D104).
 - Each token has a prefix that tells its type: `pws_` for a session, `pwt_` for a personal access token, `pwi_` for an invite, and `pwr_` for a password reset. Thus secret scanners can find tokens in text.
-- The server does not send email in milestone 1 (D103). The administrator sends each link.
+- The server did not send email in milestone 1 (D103). With the email settings, the server sends invites and reset tokens, and users can ask for a reset token (D247). Without them, the administrator sends each link.
 
 These commands make links. They print the link and write nothing else to the standard output:
 
@@ -424,7 +424,11 @@ The environment variable `PRESSWORK_CONFIG` gives the path of the settings file.
 | `trust_forwarded` | `PRESSWORK_TRUST_FORWARDED` | `false` | If `true`, the client address for the sign-in limits is the last address in the `X-Forwarded-For` header. Use `true` only behind a reverse proxy that adds this header. |
 | `ocrmypdf` | `PRESSWORK_OCRMYPDF` | `ocrmypdf` | The OCRmyPDF program, as a name on the `PATH` or as a full path. An empty value turns OCR off. |
 | `ocr_languages` | `PRESSWORK_OCR_LANGUAGES` | `eng` | The Tesseract languages for the files whose edition language has no Tesseract data, for example `eng+deu`. |
- with an unknown key. Thus a key with a spelling error gives an error and is not ignored.
+| `smtp_url` | `PRESSWORK_SMTP_URL` | None. Email is off. | The SMTP server (D247). `smtps://` uses TLS from the start, `smtp://…?tls=required` uses STARTTLS. |
+| `mail_from` | `PRESSWORK_MAIL_FROM` | None | The sender of the email. Necessary with `smtp_url`. |
+| `public_url` | `PRESSWORK_PUBLIC_URL` | None | The server address that the email gives to users. |
+
+The server refuses a settings file with an unknown key. Thus a key with a spelling error gives an error and is not ignored.
 
 At the start, the server connects to PostgreSQL and applies the migrations that the database does not have. The server writes its logs as JSON lines to the standard output. The `RUST_LOG` variable sets the log level, for example `RUST_LOG=debug`.
 
