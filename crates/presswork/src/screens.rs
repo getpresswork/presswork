@@ -1485,6 +1485,7 @@ fn render_chat(app: &mut App) {
     send(
         app,
         Message::Live(LiveEvent::Received(LiveMessage::Joined {
+            unread: 0,
             organization: Uuid::from_u128(1),
             channel: Uuid::from_u128(90),
             messages: vec![

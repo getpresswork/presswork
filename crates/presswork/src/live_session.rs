@@ -64,6 +64,7 @@ pub(crate) struct Chat {
     unread: HashMap<Uuid, usize>,
     thread: Option<Thread>,
     counted: HashSet<Uuid>,
+    watching: bool,
 }
 
 #[derive(Debug)]
@@ -86,7 +87,16 @@ impl Chat {
             unread: HashMap::new(),
             thread: None,
             counted: HashSet::new(),
+            watching: false,
         }
+    }
+
+    pub(crate) fn total_unread(&self) -> usize {
+        self.unread.values().sum()
+    }
+
+    fn shown(&self, channel: Uuid) -> bool {
+        self.watching && self.selected == Some(channel)
     }
 
     pub(crate) fn thread(&self) -> Option<(&ChatMessage, &[ChatMessage])> {
@@ -108,7 +118,7 @@ impl Chat {
             {
                 found.replies = found.replies.saturating_add(1);
             }
-            if count && self.selected != Some(channel) {
+            if count && !self.shown(channel) {
                 *self.unread.entry(channel).or_default() += 1;
             }
         }
@@ -169,12 +179,18 @@ impl Chat {
         }
     }
 
-    fn joined(&mut self, channel: Uuid, messages: Vec<ChatMessage>) {
+    fn joined(&mut self, channel: Uuid, messages: Vec<ChatMessage>, unread: u32) {
         if self.general.is_none() && self.joined.is_empty() {
             self.general = Some(channel);
         }
         self.selected.get_or_insert(channel);
         self.joined.insert(channel);
+        if self.shown(channel) || unread == 0 {
+            self.unread.remove(&channel);
+        } else {
+            self.unread
+                .insert(channel, usize::try_from(unread).unwrap_or(usize::MAX));
+        }
         let earlier = std::mem::replace(self.messages.entry(channel).or_default(), messages);
         for message in earlier {
             self.add(channel, message, false);
@@ -191,7 +207,7 @@ impl Chat {
             return;
         }
         messages.push(message);
-        if count && self.selected != Some(channel) {
+        if count && !self.shown(channel) {
             *self.unread.entry(channel).or_default() += 1;
         }
     }
@@ -419,7 +435,43 @@ impl LiveSession {
         }
     }
 
+    pub(crate) fn watch_chat(&mut self, open: bool) {
+        let Some(chat) = &mut self.chat else {
+            return;
+        };
+        let opened = open && !chat.watching;
+        chat.watching = open;
+        if opened {
+            self.read_shown();
+        }
+    }
+
+    fn read_shown(&mut self) {
+        let Some(chat) = &mut self.chat else {
+            return;
+        };
+        let Some(channel) = chat
+            .selected
+            .filter(|channel| chat.watching && !channel.is_nil())
+        else {
+            return;
+        };
+        chat.unread.remove(&channel);
+        let organization = chat.organization;
+        if self.connected {
+            self.send(ClientMessage::Read {
+                organization,
+                channel,
+            });
+        }
+    }
+
     pub(crate) fn select_channel(&mut self, channel: Uuid) {
+        self.select(channel);
+        self.read_shown();
+    }
+
+    fn select(&mut self, channel: Uuid) {
         if let Some(chat) = &mut self.chat {
             chat.thread = None;
             chat.selected = Some(channel);
@@ -563,10 +615,14 @@ impl LiveSession {
                 organization,
                 channel,
                 messages,
+                unread,
             } => {
                 if let Some(chat) = self.chat_of(organization) {
                     let channel = chat.channel_of(channel);
-                    chat.joined(channel, messages);
+                    chat.joined(channel, messages, unread);
+                    if chat.shown(channel) {
+                        self.read_shown();
+                    }
                 }
                 Ok(None)
             }
@@ -574,6 +630,9 @@ impl LiveSession {
                 if let Some(chat) = self.chat_of(message.organization) {
                     let channel = chat.channel_of(message.channel);
                     chat.add(channel, *message, true);
+                    if chat.shown(channel) {
+                        self.read_shown();
+                    }
                 }
                 Ok(None)
             }
@@ -768,7 +827,7 @@ pub(crate) mod tests {
         let mut chat = Chat::new(PRESS, "Field Press".to_owned());
         chat.channels = vec![channel(GENERAL, "general"), channel(PROOFS, "proofs")];
         chat.general = Some(GENERAL);
-        chat.joined(GENERAL, vec![chat_message(1, "Ready?")]);
+        chat.joined(GENERAL, vec![chat_message(1, "Ready?")], 0);
         chat
     }
 
@@ -887,6 +946,57 @@ pub(crate) mod tests {
             .unwrap();
     }
 
+    fn joined(session: &mut LiveSession, channel: Uuid, unread: u32) {
+        session
+            .event(Event::Received(ServerMessage::Joined {
+                organization: PRESS,
+                channel,
+                messages: Vec::new(),
+                unread,
+            }))
+            .unwrap();
+    }
+
+    fn read(channel: Uuid) -> ClientMessage {
+        ClientMessage::Read {
+            organization: PRESS,
+            channel,
+        }
+    }
+
+    #[test]
+    fn the_unread_count_of_the_server_stays_until_the_panel_shows_the_channel() {
+        let (mut session, mut receiver) = session();
+        session.join_chat(PRESS, "Field Press".to_owned());
+        session.event(Event::Connected(7)).unwrap();
+        joined(&mut session, GENERAL, 3);
+        joined(&mut session, PROOFS, 2);
+        sent(&mut receiver);
+        assert_eq!(session.chat().unwrap().unread(GENERAL), 3);
+        assert_eq!(session.chat().unwrap().total_unread(), 5);
+
+        session.watch_chat(true);
+        session.watch_chat(true);
+        assert_eq!(sent(&mut receiver), [read(GENERAL)]);
+        said(&mut session, chat_message(4, "Ready?"));
+        assert_eq!(sent(&mut receiver), [read(GENERAL)]);
+        session.select_channel(PROOFS);
+        assert_eq!(sent(&mut receiver), [read(PROOFS)]);
+        assert_eq!(session.chat().unwrap().total_unread(), 0);
+        session.watch_chat(false);
+        said(
+            &mut session,
+            ChatMessage {
+                channel: PROOFS,
+                ..chat_message(5, "Page 4.")
+            },
+        );
+
+        assert_eq!(sent(&mut receiver), []);
+        assert_eq!(session.chat().unwrap().unread(PROOFS), 1);
+        assert_eq!(session.chat().unwrap().total_unread(), 1);
+    }
+
     #[test]
     fn a_thread_loads_its_replies_and_a_reply_goes_into_it() {
         let (mut session, mut receiver) = session();
@@ -894,6 +1004,7 @@ pub(crate) mod tests {
         session.event(Event::Connected(7)).unwrap();
         session
             .event(Event::Received(ServerMessage::Joined {
+                unread: 0,
                 organization: PRESS,
                 channel: GENERAL,
                 messages: vec![ChatMessage {
@@ -949,6 +1060,7 @@ pub(crate) mod tests {
         session.event(Event::Connected(7)).unwrap();
         session
             .event(Event::Received(ServerMessage::Joined {
+                unread: 0,
                 organization: PRESS,
                 channel: GENERAL,
                 messages: vec![chat_message(1, "Ready?")],
@@ -1335,6 +1447,7 @@ pub(crate) mod tests {
 
         session
             .event(Event::Received(ServerMessage::Joined {
+                unread: 0,
                 organization: PRESS,
                 channel: GENERAL,
                 messages: vec![chat_message(1, "Ready?")],
@@ -1386,6 +1499,7 @@ pub(crate) mod tests {
         session.event(Event::Connected(7)).unwrap();
         session
             .event(Event::Received(ServerMessage::Joined {
+                unread: 0,
                 organization: PRESS,
                 channel: GENERAL,
                 messages: Vec::new(),
@@ -1473,6 +1587,7 @@ pub(crate) mod tests {
 
         session
             .event(Event::Received(ServerMessage::Joined {
+                unread: 0,
                 organization: PRESS,
                 channel: Uuid::nil(),
                 messages: vec![older.clone()],
@@ -1498,6 +1613,7 @@ pub(crate) mod tests {
         session.event(Event::Connected(7)).unwrap();
         session
             .event(Event::Received(ServerMessage::Joined {
+                unread: 0,
                 organization: PRESS,
                 channel: GENERAL,
                 messages: Vec::new(),

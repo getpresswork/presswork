@@ -3061,18 +3061,30 @@ impl App {
     }
 
     fn chat_button(&self) -> Element<'_, Message> {
-        button(
-            row![
-                icon(Icon::MessagesSquare).size(size::ICON_SMALL),
-                text(self.localizer.text("chat-toggle")).size(font_size::SMALL)
-            ]
-            .spacing(gap::XS)
-            .align_y(Vertical::Center),
-        )
-        .padding([gap::XXS, gap::S])
-        .style(style::tab(self.chat.is_open()))
-        .on_press(Message::Chat(chat_panel::Message::Toggle))
-        .into()
+        let unread = self
+            .live
+            .as_ref()
+            .and_then(LiveSession::chat)
+            .map_or(0, Chat::total_unread);
+        let mut label = row![
+            icon(Icon::MessagesSquare).size(size::ICON_SMALL),
+            text(self.localizer.text("chat-toggle")).size(font_size::SMALL)
+        ]
+        .spacing(gap::XS)
+        .align_y(Vertical::Center);
+        if unread > 0 {
+            label = label.push(
+                text(unread.to_string())
+                    .size(font_size::CAPTION)
+                    .font(font::UI_SEMIBOLD)
+                    .style(style::tone(Tone::Accent)),
+            );
+        }
+        button(label)
+            .padding([gap::XXS, gap::S])
+            .style(style::tab(self.chat.is_open()))
+            .on_press(Message::Chat(chat_panel::Message::Toggle))
+            .into()
     }
 
     fn share(&mut self, changes: &ChangeSet) {
@@ -3611,6 +3623,9 @@ impl App {
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         let task = self.handle(message);
+        if let Some(live) = &mut self.live {
+            live.watch_chat(self.chat.is_open());
+        }
         self.find.refresh(&self.editor);
         let colors = ui_theme::colors(&self.theme());
         self.people
@@ -10030,6 +10045,7 @@ mod tests {
         send(
             &mut app,
             Message::Live(live_session::Event::Received(ServerMessage::Joined {
+                unread: 0,
                 organization: PRESS_ORGANIZATION,
                 channel: GENERAL_CHANNEL,
                 messages: vec![message],
@@ -10044,6 +10060,31 @@ mod tests {
         }
 
         assert!(simulator(app.view()).find("Are the proofs ready?").is_ok());
+    }
+
+    #[test]
+    fn the_chat_button_shows_the_unread_count_until_the_chat_opens() {
+        let mut app = app();
+        let mut receiver = open_with_chat(&mut app);
+        send(
+            &mut app,
+            Message::Live(live_session::Event::Received(ServerMessage::Joined {
+                unread: 37,
+                organization: PRESS_ORGANIZATION,
+                channel: GENERAL_CHANNEL,
+                messages: Vec::new(),
+            })),
+        );
+        drained(&mut receiver);
+        assert!(simulator(app.view()).find("37").is_ok());
+
+        send(&mut app, Message::Chat(chat_panel::Message::Toggle));
+
+        assert!(drained(&mut receiver).contains(&ClientMessage::Read {
+            organization: PRESS_ORGANIZATION,
+            channel: GENERAL_CHANNEL,
+        }));
+        assert!(simulator(app.view()).find("37").is_err());
     }
 
     #[test]
@@ -10080,6 +10121,7 @@ mod tests {
         send(
             &mut app,
             Message::Live(live_session::Event::Received(ServerMessage::Joined {
+                unread: 0,
                 organization: PRESS_ORGANIZATION,
                 channel: GENERAL_CHANNEL,
                 messages: Vec::new(),
