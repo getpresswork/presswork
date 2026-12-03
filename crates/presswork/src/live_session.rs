@@ -543,6 +543,16 @@ impl LiveSession {
         }
     }
 
+    pub(crate) fn chat_target(&self) -> Option<(Uuid, Option<Uuid>)> {
+        let chat = self.chat.as_ref()?;
+        let (channel, reply_to) = match &chat.thread {
+            Some(thread) => (thread.channel, Some(thread.parent)),
+            None => (chat.selected?, None),
+        };
+        let channel = chat.channel_of(channel);
+        (!channel.is_nil()).then_some((channel, reply_to))
+    }
+
     pub(crate) fn say(&mut self, text: &str) -> bool {
         let Some(chat) = &self.chat else {
             return false;
@@ -1750,6 +1760,29 @@ pub(crate) mod tests {
         assert_eq!(chat.selected(), Some(GENERAL));
         assert_eq!(chat.channels(), [channel(GENERAL, "general")]);
         assert_eq!(chat.total_unread(), 0);
+    }
+
+    #[test]
+    fn the_chat_target_is_the_shown_channel_or_the_open_thread() {
+        let (mut session, _receiver) = session();
+        session.join_chat(PRESS, "Field Press".to_owned());
+        assert_eq!(session.chat_target(), None);
+        session.set_channels(
+            PRESS,
+            vec![channel(GENERAL, "general"), channel(PROOFS, "proofs")],
+        );
+        joined(&mut session, GENERAL, 0);
+        assert_eq!(session.chat_target(), Some((GENERAL, None)));
+
+        session.select_channel(PROOFS);
+        assert_eq!(session.chat_target(), Some((PROOFS, None)));
+        session.select_channel(GENERAL);
+        session.open_thread(Uuid::from_u128(1));
+
+        assert_eq!(
+            session.chat_target(),
+            Some((GENERAL, Some(Uuid::from_u128(1))))
+        );
     }
 
     #[test]

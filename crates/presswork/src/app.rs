@@ -2766,6 +2766,16 @@ impl App {
                 Some(chat_panel::Action::Send(text)) => {
                     if live.say(&text) {
                         self.chat.clear_draft();
+                    } else if let Some((channel, reply_to)) = live.chat_target() {
+                        self.offline.push(
+                            live.connection(),
+                            offline_queue::Change::ChatMessage {
+                                channel,
+                                text,
+                                reply_to,
+                            },
+                        );
+                        self.chat.clear_draft();
                     }
                 }
                 Some(chat_panel::Action::Select(channel)) => live.select_channel(channel),
@@ -2973,6 +2983,7 @@ impl App {
                 self.offline.sent(id);
                 self.tickets.changed(*ticket);
             }
+            Ok(offline_queue::Sent::Said) => self.offline.sent(id),
             Ok(offline_queue::Sent::Task(task)) => {
                 self.offline.sent(id);
                 if let Some(tasks) = &mut self.tasks {
@@ -10177,6 +10188,47 @@ mod tests {
             channel: GENERAL_CHANNEL,
         }));
         assert!(simulator(app.view()).find("37").is_err());
+    }
+
+    #[test]
+    fn a_chat_message_without_a_connection_waits_in_the_queue() {
+        let mut app = app();
+        let mut receiver = open_with_chat(&mut app);
+        send(
+            &mut app,
+            Message::Live(live_session::Event::Received(ServerMessage::Joined {
+                unread: 0,
+                organization: PRESS_ORGANIZATION,
+                channel: GENERAL_CHANNEL,
+                messages: Vec::new(),
+            })),
+        );
+        send(&mut app, Message::Chat(chat_panel::Message::Toggle));
+        drained(&mut receiver);
+        send(&mut app, Message::Live(live_session::Event::Disconnected));
+
+        send(
+            &mut app,
+            Message::Chat(chat_panel::Message::Draft("Back soon.".to_owned())),
+        );
+        send(&mut app, Message::Chat(chat_panel::Message::Send));
+
+        assert_eq!(drained(&mut receiver), [] as [ClientMessage; 0]);
+        {
+            let mut ui = simulator(app.view());
+            assert!(ui.find("To send: 1").is_ok());
+            assert!(ui.find("Back soon.").is_err());
+        }
+        assert_eq!(
+            app.offline
+                .next_waiting(app.live.as_ref().unwrap().connection())
+                .map(|entry| entry.change.clone()),
+            Some(offline_queue::Change::ChatMessage {
+                channel: GENERAL_CHANNEL,
+                text: "Back soon.".to_owned(),
+                reply_to: None,
+            })
+        );
     }
 
     #[test]

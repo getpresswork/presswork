@@ -19,7 +19,8 @@ const FILE: &str = "offline-queue.json";
 const SHORT: usize = 60;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 11] = [
+pub(crate) const TEXT_IDS: [&str; 12] = [
+    "offline-chat-message",
     "offline-toggle",
     "offline-title",
     "offline-send-now",
@@ -36,31 +37,53 @@ pub(crate) const TEXT_IDS: [&str; 11] = [
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum Change {
-    NewTicket { document: Uuid, ticket: NewTicket },
-    Comment { ticket: Uuid, text: String },
-    EditTicket { ticket: Uuid, change: TicketChange },
-    NewTask { project: Uuid, task: NewTask },
-    EditTask { task: Uuid, change: TaskChange },
+    NewTicket {
+        document: Uuid,
+        ticket: NewTicket,
+    },
+    Comment {
+        ticket: Uuid,
+        text: String,
+    },
+    EditTicket {
+        ticket: Uuid,
+        change: TicketChange,
+    },
+    NewTask {
+        project: Uuid,
+        task: NewTask,
+    },
+    EditTask {
+        task: Uuid,
+        change: TaskChange,
+    },
+    ChatMessage {
+        channel: Uuid,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reply_to: Option<Uuid>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Sent {
     Ticket(Box<Ticket>),
     Task(Box<ProjectTask>),
+    Said,
 }
 
 impl Sent {
     pub(crate) fn ticket(result: Result<Self, Problem>) -> Result<Ticket, Problem> {
         match result? {
             Self::Ticket(ticket) => Ok(*ticket),
-            Self::Task(_) => Err(Problem::Status(500)),
+            Self::Task(_) | Self::Said => Err(Problem::Status(500)),
         }
     }
 
     pub(crate) fn task(result: Result<Self, Problem>) -> Result<ProjectTask, Problem> {
         match result? {
             Self::Task(task) => Ok(*task),
-            Self::Ticket(_) => Err(Problem::Status(500)),
+            Self::Ticket(_) | Self::Said => Err(Problem::Status(500)),
         }
     }
 }
@@ -81,6 +104,15 @@ pub(crate) async fn send(api: &Api, token: &str, change: &Change) -> Result<Sent
         }
         Change::EditTask { task, change } => {
             Sent::Task(Box::new(api.update_task(token, *task, change).await?))
+        }
+        Change::ChatMessage {
+            channel,
+            text,
+            reply_to,
+        } => {
+            api.post_chat_message(token, *channel, text, *reply_to)
+                .await?;
+            Sent::Said
         }
     })
 }
@@ -350,6 +382,10 @@ pub(crate) fn describe(change: &Change, localizer: &Localizer) -> String {
             "offline-new-task"
         }
         Change::EditTask { .. } => "offline-change-task",
+        Change::ChatMessage { text, .. } => {
+            args.set("text", short(text));
+            "offline-chat-message"
+        }
     };
     localizer.format(id, &args)
 }
@@ -434,6 +470,11 @@ mod tests {
                     ..TaskChange::default()
                 },
             },
+            Change::ChatMessage {
+                channel: Uuid::from_u128(4),
+                text: "Back soon.".to_owned(),
+                reply_to: Some(Uuid::from_u128(5)),
+            },
         ];
 
         for change in changes {
@@ -450,6 +491,41 @@ mod tests {
     enum Outcome {
         Done,
         Queued(Change),
+    }
+
+    #[test]
+    fn a_waiting_chat_message_goes_to_its_channel() {
+        let channel = Uuid::from_u128(4);
+        let said = serde_json::json!({
+            "id": Uuid::from_u128(6),
+            "organization": Uuid::from_u128(7),
+            "author": Uuid::from_u128(8),
+            "author_name": "Ann",
+            "text": "Back soon.",
+            "sent_at": "2026-12-03T08:00:00Z",
+            "channel": channel,
+        });
+        let base = crate::testing::serve(vec![
+            crate::testing::Route::json(
+                &format!("POST /api/v1/channels/{channel}/messages"),
+                &said,
+            )
+            .status(201),
+        ]);
+        let change = Change::ChatMessage {
+            channel,
+            text: "Back soon.".to_owned(),
+            reply_to: None,
+        };
+
+        let outcomes = crate::testing::run_task(request(
+            &connection(&base, "Ann"),
+            change,
+            |result| result.map(|_| ()),
+            |_| Err(Problem::Unreachable),
+        ));
+
+        assert!(matches!(outcomes.as_slice(), [Ok(())]), "{outcomes:?}");
     }
 
     #[test]

@@ -414,6 +414,7 @@ offline-comment = Reply: { $text }
 offline-change-ticket = Change of a ticket
 offline-new-task = New task: { $title }
 offline-change-task = Change of a task
+offline-chat-message = Chat message: { $text }
 inbox-toggle = Inbox
 inbox-title = Inbox
 inbox-loading = Presswork gets the notifications.
