@@ -14,6 +14,7 @@ workspace = true
 
 [dependencies]
 futures.workspace = true
+jiff.workspace = true
 presswork-api.workspace = true
 reqwest = { workspace = true, features = ["json"] }
 rustls = { workspace = true, features = ["aws_lc_rs"] }
@@ -26,7 +27,6 @@ uuid.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
-jiff.workspace = true
 presswork-sync.workspace = true
 presswork-text.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

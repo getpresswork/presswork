@@ -1,6 +1,8 @@
 use std::time::Duration;
 
+use jiff::Timestamp;
 use presswork_api::{AcceptInvite, AuditEvent, Joined, NewPassword, ResetRequest, Session};
+use presswork_api::{AccessToken, CreatedAccessToken, NewAccessToken};
 use presswork_api::{
     ApiError, Document, EditStep, EditText, Edition, Membership, NewComment, NewDocument,
     NewEdition, NewProject, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project,
@@ -105,16 +107,57 @@ impl Api {
     }
 
     pub async fn sign_out(&self, token: &str) -> Result<(), ClientError> {
-        let sessions: Vec<Session> = answer(
+        let sessions = self.sessions(token).await?;
+        let Some(current) = sessions.into_iter().find(|session| session.current) else {
+            return Ok(());
+        };
+        self.end_session(token, current.id).await
+    }
+
+    pub async fn sessions(&self, token: &str) -> Result<Vec<Session>, ClientError> {
+        answer(
             self.http
                 .get(self.url("/api/v1/sessions"))
                 .bearer_auth(token),
         )
-        .await?;
-        let Some(current) = sessions.into_iter().find(|session| session.current) else {
-            return Ok(());
+        .await
+    }
+
+    pub async fn end_session(&self, token: &str, session: Uuid) -> Result<(), ClientError> {
+        let path = format!("/api/v1/sessions/{session}");
+        nothing(self.http.delete(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn access_tokens(&self, token: &str) -> Result<Vec<AccessToken>, ClientError> {
+        answer(
+            self.http
+                .get(self.url("/api/v1/access-tokens"))
+                .bearer_auth(token),
+        )
+        .await
+    }
+
+    pub async fn create_access_token(
+        &self,
+        token: &str,
+        name: &str,
+        expires_at: Option<Timestamp>,
+    ) -> Result<CreatedAccessToken, ClientError> {
+        let request = NewAccessToken {
+            name: name.trim().to_owned(),
+            expires_at,
         };
-        let path = format!("/api/v1/sessions/{}", current.id);
+        answer(
+            self.http
+                .post(self.url("/api/v1/access-tokens"))
+                .bearer_auth(token)
+                .json(&request),
+        )
+        .await
+    }
+
+    pub async fn revoke_access_token(&self, token: &str, id: Uuid) -> Result<(), ClientError> {
+        let path = format!("/api/v1/access-tokens/{id}");
         nothing(self.http.delete(self.url(&path)).bearer_auth(token)).await
     }
 
@@ -2103,6 +2146,100 @@ mod tests {
         let old = api.sign_out("pws_old").await;
 
         assert_eq!(*ended.lock().unwrap(), [Uuid::from_u128(2)]);
+        assert!(
+            matches!(&old, Err(ClientError::Refused { code, .. }) if code == "unauthenticated"),
+            "{old:?}"
+        );
+    }
+
+    fn ci_token() -> AccessToken {
+        AccessToken {
+            id: Uuid::from_u128(7),
+            name: "CI".to_owned(),
+            created_at: Timestamp::UNIX_EPOCH,
+            expires_at: Some("2027-03-01T00:00:00Z".parse().unwrap()),
+            last_used_at: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn the_account_lists_and_ends_sessions_and_access_tokens() {
+        let ended = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (sessions_ended, tokens_ended) = (ended.clone(), ended.clone());
+        let router = Router::new()
+            .route(
+                "/api/v1/sessions",
+                get(|headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![session(1, false), session(2, true)]))
+                }),
+            )
+            .route(
+                "/api/v1/sessions/{id}",
+                axum::routing::delete(move |Path(id): Path<Uuid>| async move {
+                    sessions_ended.lock().unwrap().push(("session", id));
+                    StatusCode::NO_CONTENT
+                }),
+            )
+            .route(
+                "/api/v1/access-tokens",
+                get(|headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![ci_token()]))
+                })
+                .post(|Json(new): Json<NewAccessToken>| async move {
+                    let mut access_token = ci_token();
+                    access_token.name = new.name;
+                    access_token.expires_at = new.expires_at;
+                    (
+                        StatusCode::CREATED,
+                        Json(CreatedAccessToken {
+                            token: "pwt_new".to_owned(),
+                            access_token,
+                        }),
+                    )
+                }),
+            )
+            .route(
+                "/api/v1/access-tokens/{id}",
+                axum::routing::delete(move |Path(id): Path<Uuid>| async move {
+                    tokens_ended.lock().unwrap().push(("token", id));
+                    StatusCode::NO_CONTENT
+                }),
+            );
+        let api = Api::new(&serve(router).await).unwrap();
+        let expiry: Timestamp = "2027-06-01T00:00:00Z".parse().unwrap();
+
+        let sessions = api.sessions("pws_ann").await.unwrap();
+        api.end_session("pws_ann", Uuid::from_u128(1))
+            .await
+            .unwrap();
+        let tokens = api.access_tokens("pws_ann").await.unwrap();
+        let created = api
+            .create_access_token("pws_ann", "Build server", Some(expiry))
+            .await
+            .unwrap();
+        api.revoke_access_token("pws_ann", Uuid::from_u128(7))
+            .await
+            .unwrap();
+        let old = api.access_tokens("pws_old").await;
+
+        assert_eq!(sessions, [session(1, false), session(2, true)]);
+        assert_eq!(tokens, [ci_token()]);
+        assert_eq!(created.token, "pwt_new");
+        assert_eq!(created.access_token.name, "Build server");
+        assert_eq!(created.access_token.expires_at, Some(expiry));
+        assert_eq!(
+            *ended.lock().unwrap(),
+            [
+                ("session", Uuid::from_u128(1)),
+                ("token", Uuid::from_u128(7))
+            ]
+        );
         assert!(
             matches!(&old, Err(ClientError::Refused { code, .. }) if code == "unauthenticated"),
             "{old:?}"
