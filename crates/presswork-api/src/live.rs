@@ -188,6 +188,10 @@ pub enum ServerMessage {
     ChannelAdded {
         channel: Box<Channel>,
     },
+    ChannelRemoved {
+        organization: Uuid,
+        channel: Uuid,
+    },
 }
 
 pub type EncodeError = rmp_serde::encode::Error;
@@ -365,6 +369,14 @@ impl fmt::Debug for ServerMessage {
             Self::ChannelAdded { channel } => formatter
                 .debug_struct("ChannelAdded")
                 .field("channel", &channel.id)
+                .finish(),
+            Self::ChannelRemoved {
+                organization,
+                channel,
+            } => formatter
+                .debug_struct("ChannelRemoved")
+                .field("organization", organization)
+                .field("channel", channel)
                 .finish(),
         }
     }
@@ -627,7 +639,7 @@ mod tests {
         ]
     }
 
-    fn server_messages() -> [ServerMessage; 9] {
+    fn server_messages() -> [ServerMessage; 10] {
         [
             ServerMessage::Welcome {
                 user: document(),
@@ -662,6 +674,10 @@ mod tests {
             ServerMessage::Thread {
                 message: Uuid::from_u128(9),
                 replies: vec![reply()],
+            },
+            ServerMessage::ChannelRemoved {
+                organization: document(),
+                channel: Uuid::from_u128(12),
             },
             ServerMessage::WorkChanged {
                 work: Box::new(crate::Work {
@@ -759,6 +775,11 @@ mod tests {
                 format!(
                     "Thread {{ message: {}, replies: 1 }}",
                     Uuid::from_u128(9)
+                ),
+                format!(
+                    "ChannelRemoved {{ organization: {}, channel: {} }}",
+                    document(),
+                    Uuid::from_u128(12)
                 ),
                 format!("WorkChanged {{ work: {} }}", Uuid::from_u128(10)),
             ]
