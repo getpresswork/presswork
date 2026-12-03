@@ -547,6 +547,7 @@ outline-needs-engine = The outline is available only with the built-in Typst eng
 
 publish-title = Export
 publish-default-note = The project has no export profiles. Presswork uses one PDF profile. To add profiles, add [[export]] tables to presswork.toml.
+publish-program-note = Typst { $version } does the export for this project. Presswork does not do the preflight checks with this version.
 publish-no-project = Open a project to export it.
 publish-export = Export
 publish-exporting = Exporting…
@@ -555,7 +556,7 @@ publish-exported = { $count ->
    *[other] Presswork wrote { $count } files in { $folder } and the build report { $report }.
 }
 publish-project-folder = the project folder
-publish-needs-engine = The export is available only with the built-in Typst engine.
+publish-needs-engine = Presswork cannot export this project, because the Typst version of the project is not installed. Install that version, then export again.
 publish-no-pages = The document has errors. Correct the errors, then export again.
 publish-stopped = The export stopped before the end. Export again.
 publish-outside = The file { $path } is outside the project folder. Presswork writes export files only in the project folder.

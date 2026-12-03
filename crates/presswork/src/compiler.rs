@@ -11,6 +11,7 @@ use presswork_typst::{
 
 pub(crate) const SCALE: f32 = 2.0;
 const PROGRAM_TIME_LIMIT: Duration = Duration::from_secs(120);
+const EXPORT_TIME_LIMIT: Duration = Duration::from_secs(600);
 
 static FONTS: LazyLock<Arc<Fonts>> = LazyLock::new(|| Arc::new(Fonts::embedded()));
 
@@ -215,17 +216,26 @@ impl Compiler {
         let engine = Arc::clone(&self.engine);
         let root = self.root.clone().unwrap_or_default();
         let main = self.main.clone();
-        let embedded = self.backend == Backend::Embedded;
+        let backend = self.backend.clone();
         move |sources| {
-            if !embedded {
-                return Err(ExportFailure::NeedsEngine);
-            }
             if let Some(path) = profile.outside(&main) {
                 return Err(ExportFailure::Outside(path));
             }
-            set_files(&engine, sources);
-            Ok(presswork_typst::analyze(&engine, &sources.main)
-                .export_profile(&profile, &root, &main)?)
+            match backend {
+                Backend::Embedded => {
+                    set_files(&engine, sources);
+                    Ok(presswork_typst::analyze(&engine, &sources.main)
+                        .export_profile(&profile, &root, &main)?)
+                }
+                Backend::Program(program) => Ok(program.export_profile(
+                    &profile,
+                    &root,
+                    &main,
+                    &sources.main,
+                    &Stop::new(EXPORT_TIME_LIMIT),
+                )?),
+                Backend::Unavailable => Err(ExportFailure::NeedsEngine),
+            }
         }
     }
 
@@ -239,9 +249,14 @@ impl Compiler {
                 set_files(&engine, sources);
                 Ok(presswork_typst::analyze(&engine, &sources.main))
             }
-            Backend::Program(program) => program
-                .run(&root, &sources.main, &stop)
-                .map_err(|error| error.to_string()),
+            Backend::Program(program) => {
+                set_files(&engine, sources);
+                let mut output = program
+                    .run(&root, &sources.main, &stop)
+                    .map_err(|error| error.to_string())?;
+                output.analysis = Some(presswork_typst::source_analysis(&engine, &sources.main));
+                Ok(output)
+            }
             Backend::Unavailable => Ok(Output::default()),
         }
     }
@@ -266,6 +281,7 @@ impl From<ProfileError> for ExportFailure {
             ProfileError::Export(ExportError::NoPages) => Self::NoPages,
             ProfileError::Export(error) => Self::Export(error.to_string()),
             ProfileError::Write { path, source } => Self::Write(path, source.to_string()),
+            ProfileError::Program(message) => Self::Export(message),
         }
     }
 }
@@ -456,16 +472,68 @@ mod tests {
     }
 
     #[test]
-    fn only_the_built_in_engine_exports() {
-        let (mut compiler, _folder) = project_compiler();
+    fn a_pinned_version_exports_with_its_program() {
+        let (mut compiler, folder) = project_compiler();
         compiler.set_backend(Backend::Program(Program::new(
-            PathBuf::from("typst"),
+            folder.path().join("no-such-typst-program"),
             semver_version(),
         )));
 
         let result = compiler.export_now("Hello.", &profile(ExportFormat::Pdf, None));
 
+        assert!(
+            matches!(&result, Err(ExportFailure::Export(message)) if message.contains("does not start")),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn a_missing_engine_does_not_export() {
+        let (mut compiler, _folder) = project_compiler();
+        compiler.set_backend(Backend::Unavailable);
+
+        let result = compiler.export_now("Hello.", &profile(ExportFormat::Pdf, None));
+
         assert_eq!(result, Err(ExportFailure::NeedsEngine));
+    }
+
+    fn quiet_program(folder: &Path) -> Program {
+        let path = if cfg!(windows) {
+            let path = folder.join("typst.cmd");
+            std::fs::write(&path, "@echo off\r\nexit /b 0\r\n").unwrap();
+            path
+        } else {
+            let path = folder.join("typst");
+            std::fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            path
+        };
+        Program::new(path, semver_version())
+    }
+
+    #[test]
+    fn a_pinned_version_gives_completions_from_the_built_in_engine() {
+        let tools = tempfile::tempdir().unwrap();
+        let (mut compiler, _folder) = project_compiler();
+        compiler.set_backend(Backend::Program(quiet_program(tools.path())));
+
+        let output = (0..20)
+            .find_map(|_| match compiler.run_now("#tex") {
+                Err(message) if message.contains("os error 26") => {
+                    std::thread::sleep(Duration::from_millis(50));
+                    None
+                }
+                result => Some(result),
+            })
+            .unwrap();
+
+        let analysis = output.unwrap().analysis.unwrap();
+        let completions = analysis.completions(None, "#tex", 4, true).unwrap();
+        assert!(completions.items.iter().any(|item| item.label == "text"));
     }
 
     #[test]

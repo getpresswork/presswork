@@ -2617,14 +2617,15 @@ impl App {
     }
 
     fn jump_to_source(&mut self, point: PagePoint) -> Task<Message> {
+        if matches!(self.compiler.backend(), Backend::Program(_)) {
+            self.notice = Some(self.localizer.text("preview-jump-needs-engine"));
+            return Task::none();
+        }
         let Some(jump) = self
             .pages_analysis
             .as_ref()
             .map(|analysis| analysis.jump_from_click(point))
         else {
-            if matches!(self.compiler.backend(), Backend::Program(_)) {
-                self.notice = Some(self.localizer.text("preview-jump-needs-engine"));
-            }
             return Task::none();
         };
         let (file, offset) = match jump {
@@ -4536,12 +4537,17 @@ impl App {
             return publish_view::no_project(&self.localizer).map(Message::Publish);
         };
         let (profiles, from_manifest) = export_profiles(project);
+        let pinned = match self.compiler.backend() {
+            Backend::Program(program) => Some(program.version().to_string()),
+            Backend::Embedded | Backend::Unavailable => None,
+        };
         self.publish
             .view(
                 &self.localizer,
                 &profiles,
                 &project.manifest().main,
                 from_manifest,
+                pinned.as_deref(),
             )
             .map(Message::Publish)
     }
@@ -5239,6 +5245,13 @@ mod tests {
                 rgba: vec![255; 20 * 30 * 4],
                 ..presswork_typst::PageImage::default()
             }]),
+            analysis: Some(presswork_typst::source_analysis(
+                &std::sync::Mutex::new(presswork_typst::World::new(
+                    Arc::new(presswork_typst::Fonts::embedded()),
+                    None,
+                )),
+                "Text.",
+            )),
             ..Output::default()
         };
         let generation = app.compiler.generation();

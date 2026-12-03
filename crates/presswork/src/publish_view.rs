@@ -81,6 +81,7 @@ impl PublishView {
         profiles: &[ExportProfile],
         main: &Path,
         from_manifest: bool,
+        pinned: Option<&str>,
     ) -> Element<'a, Message> {
         let mut content = column![
             text(localizer.text("publish-title"))
@@ -91,6 +92,15 @@ impl PublishView {
         if !from_manifest {
             content = content.push(
                 text(localizer.text("publish-default-note"))
+                    .size(font_size::SMALL)
+                    .style(style::muted),
+            );
+        }
+        if let Some(version) = pinned {
+            let mut args = FluentArgs::new();
+            args.set("version", version.to_owned());
+            content = content.push(
+                text(localizer.format("publish-program-note", &args))
                     .size(font_size::SMALL)
                     .style(style::muted),
             );
@@ -324,7 +334,7 @@ mod tests {
         let view = PublishView::default();
         let localizer = Localizer::english();
 
-        let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), false));
+        let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), false, None));
 
         assert!(ui.find("main.pdf").is_ok());
         assert!(ui.find(localizer.text("publish-default-note")).is_ok());
@@ -335,7 +345,8 @@ mod tests {
         let view = PublishView::default();
         let localizer = Localizer::english();
 
-        let mut ui = simulator(view.view(&localizer, &[print()], Path::new("main.typ"), true));
+        let mut ui =
+            simulator(view.view(&localizer, &[print()], Path::new("main.typ"), true, None));
 
         assert!(ui.find("PDF/A-2b").is_ok());
         assert!(ui.find("out/book.pdf").is_ok());
@@ -350,7 +361,7 @@ mod tests {
             ..ExportProfile::named("Pages", ExportFormat::Png)
         };
 
-        let mut ui = simulator(view.view(&localizer, &[pages], Path::new("main.typ"), true));
+        let mut ui = simulator(view.view(&localizer, &[pages], Path::new("main.typ"), true, None));
 
         assert!(ui.find("PNG, 144 ppi").is_ok());
         assert!(ui.find("out/page-{0p}.png").is_ok());
@@ -360,8 +371,13 @@ mod tests {
     fn the_export_button_asks_for_its_profile() {
         let view = PublishView::default();
         let localizer = Localizer::english();
-        let mut ui =
-            simulator(view.view(&localizer, &[pdf(), print()], Path::new("main.typ"), true));
+        let mut ui = simulator(view.view(
+            &localizer,
+            &[pdf(), print()],
+            Path::new("main.typ"),
+            true,
+            None,
+        ));
 
         ui.click(selector::id(export_id(1))).unwrap();
 
@@ -378,7 +394,7 @@ mod tests {
         assert!(view.start(0).is_some());
         assert_eq!(view.start(0), None);
         let localizer = Localizer::english();
-        let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), true));
+        let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), true, None));
         assert!(ui.find("Exporting…").is_ok());
     }
 
@@ -389,7 +405,8 @@ mod tests {
         view.finish(0, run, Ok(report()));
         let localizer = Localizer::english();
 
-        let mut ui = simulator(view.view(&localizer, &[print()], Path::new("main.typ"), true));
+        let mut ui =
+            simulator(view.view(&localizer, &[print()], Path::new("main.typ"), true, None));
 
         assert!(
             ui.find("Presswork wrote out/book.pdf and the build report out/print.report.json.")
@@ -420,9 +437,30 @@ mod tests {
         view.finish(0, run, Err(ExportFailure::NoPages));
         let localizer = Localizer::english();
 
-        let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), true));
+        let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), true, None));
 
         assert!(ui.find(localizer.text("publish-no-pages")).is_ok());
+    }
+
+    #[test]
+    fn a_pinned_version_tells_that_its_program_exports_without_preflight() {
+        let view = PublishView::default();
+        let localizer = Localizer::english();
+
+        let mut ui = simulator(view.view(
+            &localizer,
+            &[pdf()],
+            Path::new("main.typ"),
+            true,
+            Some("0.13.1"),
+        ));
+
+        assert!(
+            ui.find(
+                "Typst 0.13.1 does the export for this project. Presswork does not do the preflight checks with this version."
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -439,6 +477,7 @@ mod tests {
         for id in [
             "publish-title",
             "publish-default-note",
+            "publish-program-note",
             "publish-no-project",
             "publish-export",
             "publish-exporting",
