@@ -2178,3 +2178,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The Account panel (D249) gets the section **Email** with **Each day**, **Each week**, and **No email**.
 - **Reason:** Authors and editors who get a ticket do not always keep Presswork open, so an assignment can wait for days. One email each day tells them without one email for each event. The hour of delay keeps the email away from persons who read the notification in the application. The default is on, because a person who does not open the application also does not find the setting.
 - **Other options:** One email for each notification. A summary at a fixed time of day, which needs the time zone of each person. The setting off by default. A link in the email that turns off the summaries, which needs a signed token and a web page.
+
+## D252. Chat replies
+
+- **Status:** Accepted, 2026-12-03. **Origin:** Default.
+- **Decision:**
+  - Migration 23 adds `reply_to` to `chat_messages`, with a reference to the message and a delete in cascade.
+  - Live protocol 6 adds `reply_to` to `Say` and to `ChatMessage`, `replies` to `ChatMessage`, and the client and server messages `Thread`. A reply must answer a message of the same channel that is not a reply. Otherwise the answer is `invalid_request`.
+  - `Joined` gives only the messages that are not replies, each with the number of its replies. `Thread` gives the first 500 replies of a message, only to a connection that joined its channel.
+  - The hub sends a reply only to connections of protocol 6 or later. Other messages go to all connections as before.
+  - In the desktop, a click on **Reply** or on the number of replies opens the thread in the chat panel, in place of the channel. The input then sends replies. A new reply increases the number of its message and counts as unread in a channel that is not selected. A new connection asks for the open thread again.
+- **Reason:** Teams talk about many subjects in one channel. A reply keeps the discussion of one message together, and the channel stays short. One level of replies is sufficient for chat and keeps the view simple.
+- **Other options:** Replies as quotes in the channel. Nested replies. Threads in a separate column, which does not fit the height of the panel. Notifications for replies, which can come later with the inbox for chat.

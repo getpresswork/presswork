@@ -41,6 +41,16 @@ An organization can have many channels (D230):
 - In the chat panel, **Channels** and **Direct messages** are two groups. **Message a person** lists the members of the organization. Select a person to open the conversation with them.
 - The desktop application joins all channels of the organization. Thus it gets the messages of all channels live. The chat panel lists the channels at the left with the number of unread messages, and shows the messages of the selected channel. Type a name below the list and click **Add channel** to make a channel. The list loads again each time that the chat panel opens.
 
+### Replies in milestone 3
+
+A message can have replies (D252):
+
+- `Say` has an optional `reply_to` with the ID of a message of the same channel. A reply cannot answer a reply. Thus each thread has one level.
+- `Joined` gives only the messages that are not replies. Each message has `replies`, the number of its replies.
+- `Thread` with the ID of a message gives the first 500 replies, oldest first. The client must join the channel first.
+- The server sends each reply with `Said` to the clients that joined the channel and use protocol 6 or later. A client of protocol 5 or earlier does not get replies, because it would show them as messages of the channel.
+- In the chat panel, each message has **Reply**, or the number of its replies. A click opens the thread in place of the messages of the channel. While the thread is open, **Send** sends a reply. **Back to the channel** closes the thread.
+
 ## Inbox and notifications
 
 - The inbox of each person contains mentions, assignments, replies, approvals, and the events of watched objects.
