@@ -15,7 +15,7 @@ use presswork_api::{
     RoleChange,
 };
 use presswork_api::{
-    CreatedOrganization, FailedJob, Me, NewOrganization, ResetLink, ServerOrganization,
+    CreatedOrganization, FailedJob, Me, MeChange, NewOrganization, ResetLink, ServerOrganization,
     ServerOverview, ServerRoleChange, ServerUser,
 };
 use reqwest::header::CONTENT_TYPE;
@@ -182,6 +182,16 @@ impl Api {
 
     pub async fn me(&self, token: &str) -> Result<Me, ClientError> {
         answer(self.http.get(self.url("/api/v1/me")).bearer_auth(token)).await
+    }
+
+    pub async fn change_me(&self, token: &str, change: &MeChange) -> Result<Me, ClientError> {
+        answer(
+            self.http
+                .patch(self.url("/api/v1/me"))
+                .bearer_auth(token)
+                .json(change),
+        )
+        .await
     }
 
     pub async fn server_overview(&self, token: &str) -> Result<ServerOverview, ClientError> {
@@ -769,7 +779,7 @@ mod tests {
         Session, SignIn, SignedIn, Task, TaskChange, TaskState, Ticket, TicketChange,
         TicketComment, TicketState, Work,
     };
-    use presswork_api::{NotificationKind, Patch};
+    use presswork_api::{NotificationKind, Patch, SummaryEmail};
     use tokio::net::TcpListener;
     use uuid::Uuid;
 
@@ -2302,6 +2312,41 @@ mod tests {
         assert!(
             matches!(&wrong, Err(ClientError::Refused { code, .. }) if code == "wrong_credentials"),
             "{wrong:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_settings_change_sends_only_the_changed_setting() {
+        let router = Router::new().route(
+            "/api/v1/me",
+            axum::routing::patch(
+                |headers: HeaderMap, Json(change): Json<MeChange>| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    assert_eq!(change.summary_email, Some(SummaryEmail::Off));
+                    Ok(Json(Me {
+                        id: Uuid::from_u128(1),
+                        name: "Ann".to_owned(),
+                        email: "ann@example.com".to_owned(),
+                        server_admin: false,
+                        summary_email: Some(SummaryEmail::Off),
+                    }))
+                },
+            ),
+        );
+        let api = Api::new(&serve(router).await).unwrap();
+        let change = MeChange {
+            summary_email: Some(SummaryEmail::Off),
+        };
+
+        let me = api.change_me("pws_ann", &change).await.unwrap();
+        let old = api.change_me("pws_old", &change).await;
+
+        assert_eq!(me.summary_email, Some(SummaryEmail::Off));
+        assert!(
+            matches!(&old, Err(ClientError::Refused { code, .. }) if code == "unauthenticated"),
+            "{old:?}"
         );
     }
 
