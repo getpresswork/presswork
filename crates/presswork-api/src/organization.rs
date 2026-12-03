@@ -103,6 +103,8 @@ pub struct CreatedInvite {
     pub role: Role,
     #[schema(value_type = String, format = DateTime)]
     pub expires_at: Timestamp,
+    #[serde(default)]
+    pub emailed: bool,
 }
 
 impl fmt::Debug for CreatedInvite {
@@ -113,8 +115,14 @@ impl fmt::Debug for CreatedInvite {
             .field("email", &self.email)
             .field("role", &self.role)
             .field("expires_at", &self.expires_at)
+            .field("emailed", &self.emailed)
             .finish()
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ResetRequest {
+    pub email: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -184,6 +192,19 @@ mod tests {
     }
 
     #[test]
+    fn an_invite_from_an_older_server_was_not_emailed() {
+        let invite: CreatedInvite = serde_json::from_value(serde_json::json!({
+            "token": "pwi_a",
+            "email": "bob@example.com",
+            "role": "member",
+            "expires_at": "2026-12-09T10:00:00Z"
+        }))
+        .unwrap();
+
+        assert!(!invite.emailed);
+    }
+
+    #[test]
     fn the_debug_texts_hide_passwords_and_tokens() {
         let accept = AcceptInvite {
             name: "Bob".to_owned(),
@@ -198,6 +219,7 @@ mod tests {
             email: "bob@example.com".to_owned(),
             role: Role::Member,
             expires_at: Timestamp::UNIX_EPOCH,
+            emailed: false,
         };
 
         for text in [

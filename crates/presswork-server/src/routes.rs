@@ -11,9 +11,9 @@ use presswork_api::{
     AcceptInvite, AccessToken, Anchor, ApiError, CreatedAccessToken, CreatedInvite, Document,
     EditStep, EditText, Edition, FileState, Health, Joined, LabelStyle, LibraryFile, Membership,
     NewAccessToken, NewComment, NewDocument, NewEdition, NewInvite, NewPassword, NewProject,
-    NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project, ProjectChange, Revision,
-    RevisionText, Role, SearchHit, Session, SignIn, SignedIn, Status, Task, TaskChange, TaskState,
-    Ticket, TicketChange, TicketComment, TicketState, Work,
+    NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project, ProjectChange,
+    ResetRequest, Revision, RevisionText, Role, SearchHit, Session, SignIn, SignedIn, Status, Task,
+    TaskChange, TaskState, Ticket, TicketChange, TicketComment, TicketState, Work,
 };
 use presswork_api::{
     AuditAction, AuditEvent, Backlink, BackupFile, BackupState, Channel, CreatedOrganization,
@@ -36,6 +36,7 @@ use crate::hub::Hub;
 use crate::jobs::Jobs;
 use crate::library::{self, Library};
 use crate::limits::SignInLimits;
+use crate::mail::{Mail, Mailer, invite_mail, reset_mail};
 use crate::tickets::TicketError;
 use crate::{
     access_tokens, accounts, admin, audit, chat, database, documents, links, notifications,
@@ -61,6 +62,7 @@ const MAX_READ: usize = 200;
         list_access_tokens,
         revoke_access_token,
         accept_invite,
+        request_password_reset,
         reset_password,
         create_invite,
         list_invites,
@@ -126,6 +128,7 @@ const MAX_READ: usize = 200;
         AcceptInvite,
         Joined,
         NewPassword,
+        ResetRequest,
         NewInvite,
         CreatedInvite,
         PendingInvite,
@@ -215,6 +218,9 @@ pub struct AppState {
     pub(crate) trust_forwarded: bool,
     pub(crate) started_at: jiff::Timestamp,
     pub(crate) backups: Option<crate::backup::Schedule>,
+    pub(crate) mailer: Option<Arc<dyn Mailer>>,
+    pub(crate) public_url: Option<String>,
+    pub(crate) reset_limits: Arc<SignInLimits>,
 }
 
 impl AppState {
@@ -229,6 +235,9 @@ impl AppState {
             trust_forwarded: false,
             started_at: jiff::Timestamp::now(),
             backups: None,
+            mailer: None,
+            public_url: None,
+            reset_limits: Arc::default(),
         }
     }
 
@@ -243,6 +252,23 @@ impl AppState {
     #[must_use]
     pub fn with_backups(self, backups: Option<crate::backup::Schedule>) -> Self {
         Self { backups, ..self }
+    }
+
+    #[must_use]
+    pub fn with_mail(self, mailer: Option<Arc<dyn Mailer>>, public_url: Option<String>) -> Self {
+        Self {
+            mailer,
+            public_url,
+            ..self
+        }
+    }
+
+    fn mail(&self, mail: Mail, kind: &'static str) -> bool {
+        let Some(mailer) = &self.mailer else {
+            return false;
+        };
+        crate::mail::deliver(mailer, mail, kind);
+        true
     }
 
     pub fn start_workers(&self) {
@@ -281,6 +307,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/access-tokens/{id}", delete(revoke_access_token))
         .merge(server_routes())
         .route("/api/v1/invites/{token}/accept", post(accept_invite))
+        .route("/api/v1/password-resets", post(request_password_reset))
         .route("/api/v1/password-resets/{token}", post(reset_password))
         .route(
             "/api/v1/organizations/{id}/invites",
@@ -1348,6 +1375,46 @@ async fn accept_invite(
 
 #[utoipa::path(
     post,
+    path = "/api/v1/password-resets",
+    tag = "sessions",
+    request_body = ResetRequest,
+    responses(
+        (status = 202, description = "If the email address has an account, the server sends a reset token to it. The answer is the same for all addresses."),
+        (status = 429, description = "Too many requests for this email address or network. The Retry-After header gives the seconds to wait.", body = ApiError),
+        (status = 503, description = "The server cannot send email.", body = ApiError)
+    )
+)]
+async fn request_password_reset(
+    State(state): State<AppState>,
+    ClientAddress(address): ClientAddress,
+    Json(request): Json<ResetRequest>,
+) -> Result<StatusCode, HttpError> {
+    if state.mailer.is_none() {
+        return Err(HttpError::MailOff);
+    }
+    state
+        .reset_limits
+        .start(&request.email, address, Instant::now())
+        .map_err(HttpError::TooManyRequests)?
+        .failed(Instant::now());
+    match links::reset_for(&state.database, &request.email).await {
+        Ok((token, user)) => {
+            tracing::info!(user = %user.id, "Password reset asked");
+            state.mail(
+                reset_mail(&user.email, &token, state.public_url.as_deref()),
+                "password reset",
+            );
+        }
+        Err(links::LinkError::UnknownUser) => {
+            tracing::info!("Password reset asked for an unknown email address");
+        }
+        Err(error) => return Err(error.into()),
+    }
+    Ok(StatusCode::ACCEPTED)
+}
+
+#[utoipa::path(
+    post,
     path = "/api/v1/password-resets/{token}",
     tag = "sessions",
     params(("token" = String, Path, description = "The token of the password reset link.")),
@@ -1399,11 +1466,26 @@ async fn create_invite(
         role,
     )
     .await;
+    let organization = links::organization_name(&state.database, id)
+        .await?
+        .unwrap_or_default();
+    let emailed = state.mail(
+        invite_mail(
+            &invite.email,
+            &organization,
+            invite.role,
+            &token,
+            invite.expires_at,
+            state.public_url.as_deref(),
+        ),
+        "invite",
+    );
     let created = CreatedInvite {
         token,
         email: invite.email,
         role: invite.role,
         expires_at: invite.expires_at,
+        emailed,
     };
     Ok((StatusCode::CREATED, Json(created)))
 }
@@ -1712,9 +1794,20 @@ async fn create_server_organization(
     Json(request): Json<NewOrganization>,
 ) -> Result<(StatusCode, Json<CreatedOrganization>), HttpError> {
     require_server_admin(&state, signed.user_id).await?;
-    let created =
+    let mut created =
         server_admin::create_organization(&state.database, signed.user_id, &request).await?;
     tracing::info!(organization = %created.id, "Organization made");
+    created.invite.emailed = state.mail(
+        invite_mail(
+            &created.invite.email,
+            &created.name,
+            created.invite.role,
+            &created.invite.token,
+            created.invite.expires_at,
+            state.public_url.as_deref(),
+        ),
+        "invite",
+    );
     Ok((StatusCode::CREATED, Json(created)))
 }
 
@@ -1780,8 +1873,12 @@ async fn create_reset_link(
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<ResetLink>), HttpError> {
     require_server_admin(&state, signed.user_id).await?;
-    let link = server_admin::reset_link(&state.database, id).await?;
+    let mut link = server_admin::reset_link(&state.database, id).await?;
     tracing::info!(user = %id, "Password reset made");
+    link.emailed = state.mail(
+        reset_mail(&link.email, &link.token, state.public_url.as_deref()),
+        "password reset",
+    );
     Ok((StatusCode::CREATED, Json(link)))
 }
 
@@ -2019,6 +2116,7 @@ mod tests {
 
     use super::*;
     use crate::database::unreachable;
+    use crate::mail::tests::Outbox;
     use crate::testing::test_database;
 
     async fn get(path: &str) -> (StatusCode, Value) {
@@ -2563,6 +2661,151 @@ mod tests {
         assert_eq!(status, StatusCode::CREATED);
     }
 
+    fn outbox_app(pool: &PgPool, outbox: &Arc<Outbox>) -> Router {
+        let mailer: Arc<dyn Mailer> = outbox.clone();
+        router(
+            state(pool.clone())
+                .with_mail(Some(mailer), Some("https://press.example.com".to_owned())),
+        )
+    }
+
+    #[tokio::test]
+    async fn an_invite_goes_by_email_when_the_server_has_mail() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let (organization, token) = press_with_invite(&database.pool, Role::Administrator).await;
+        let (_, administrator) = accept(&database.pool, &token).await;
+        let outbox = Arc::new(Outbox::default());
+        let path = format!("/api/v1/organizations/{organization}/invites");
+
+        let (status, invite) = send(
+            outbox_app(&database.pool, &outbox),
+            "POST",
+            &path,
+            administrator["token"].as_str(),
+            Some(json!({ "email": "dee@example.com", "role": "member" })),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(invite["emailed"], true);
+        let mails = outbox.mails();
+        assert_eq!(mails.len(), 1);
+        assert_eq!(mails[0].to, "dee@example.com");
+        assert_eq!(mails[0].subject, "Your invite to Field Press on Presswork");
+        let token = invite["token"].as_str().unwrap();
+        assert!(mails[0].body.contains(&format!("Invite token: {token}\n")));
+        assert!(
+            mails[0]
+                .body
+                .contains("Server address: https://press.example.com\n")
+        );
+
+        let (_, without_mail) = send(
+            app(&database.pool),
+            "POST",
+            &path,
+            administrator["token"].as_str(),
+            Some(json!({ "email": "eve@example.com", "role": "member" })),
+        )
+        .await;
+        assert_eq!(without_mail["emailed"], false);
+    }
+
+    #[tokio::test]
+    async fn a_forgotten_password_gets_a_reset_token_by_email() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        sign_in_ann(&database.pool).await;
+        let outbox = Arc::new(Outbox::default());
+
+        let (status, _) = send(
+            outbox_app(&database.pool, &outbox),
+            "POST",
+            "/api/v1/password-resets",
+            None,
+            Some(json!({ "email": "ANN@example.com" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        let (status, _) = send(
+            outbox_app(&database.pool, &outbox),
+            "POST",
+            "/api/v1/password-resets",
+            None,
+            Some(json!({ "email": "nobody@example.com" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+
+        let mails = outbox.mails();
+        assert_eq!(mails.len(), 1);
+        assert_eq!(mails[0].to, "ann@example.com");
+        let token = mails[0]
+            .body
+            .lines()
+            .find_map(|line| line.strip_prefix("Reset token: "))
+            .unwrap();
+        let (status, _) = send(
+            app(&database.pool),
+            "POST",
+            &format!("/api/v1/password-resets/{token}"),
+            None,
+            Some(json!({ "password": "a brand new password" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+
+    #[tokio::test]
+    async fn a_reset_request_needs_mail_on_the_server() {
+        let (status, body) = send(
+            router(state(unreachable())),
+            "POST",
+            "/api/v1/password-resets",
+            None,
+            Some(json!({ "email": "ann@example.com" })),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["code"], "mail_off");
+    }
+
+    #[tokio::test]
+    async fn too_many_reset_requests_for_one_address_wait() {
+        let outbox = Arc::new(Outbox::default());
+        let mailer: Arc<dyn Mailer> = outbox.clone();
+        let state = state(unreachable()).with_mail(Some(mailer), None);
+        let now = std::time::Instant::now();
+        for _ in 0..5 {
+            state
+                .reset_limits
+                .start("ann@example.com", None, now)
+                .unwrap()
+                .failed(now);
+        }
+
+        let (status, body) = send(
+            router(state),
+            "POST",
+            "/api/v1/password-resets",
+            None,
+            Some(json!({ "email": "ann@example.com" })),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(body["code"], "too_many_attempts");
+        assert_eq!(
+            body["message"],
+            "Too many requests. Try again in 15 minutes."
+        );
+        assert_eq!(outbox.mails(), Vec::new());
+    }
+
     #[tokio::test]
     async fn the_openapi_description_contains_the_link_routes() {
         let (_, body) = get("/api/v1/openapi.json").await;
@@ -2570,6 +2813,7 @@ mod tests {
         for (path, method) in [
             ("/api/v1/invites/{token}/accept", "post"),
             ("/api/v1/password-resets/{token}", "post"),
+            ("/api/v1/password-resets", "post"),
             ("/api/v1/organizations/{id}/invites", "post"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{path}");
@@ -2795,8 +3039,9 @@ mod tests {
         assert_eq!(overview["server_admins"], 1);
         assert_eq!(overview["version"], env!("CARGO_PKG_VERSION"));
 
+        let outbox = Arc::new(Outbox::default());
         let (status, created) = send(
-            app(&database.pool),
+            outbox_app(&database.pool, &outbox),
             "POST",
             "/api/v1/server/organizations",
             Some(&team.administrator),
@@ -2809,6 +3054,14 @@ mod tests {
                 .as_str()
                 .unwrap()
                 .starts_with("pwi_")
+        );
+        assert_eq!(created["invite"]["emailed"], true);
+        let mails = outbox.mails();
+        assert_eq!(mails[0].to, "dee@example.com");
+        assert!(
+            mails[0]
+                .body
+                .contains("Second Press on Presswork as an administrator.")
         );
         let (_, organizations) = send(
             app(&database.pool),
@@ -2848,8 +3101,9 @@ mod tests {
             .as_str()
             .unwrap()
             .to_owned();
+        let outbox = Arc::new(Outbox::default());
         let (status, link) = send(
-            app(&database.pool),
+            outbox_app(&database.pool, &outbox),
             "POST",
             &format!("/api/v1/server/users/{eve}/password-reset"),
             Some(&team.administrator),
@@ -2857,7 +3111,12 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::CREATED);
-        assert!(link["token"].as_str().unwrap().starts_with("pwr_"));
+        let token = link["token"].as_str().unwrap();
+        assert!(token.starts_with("pwr_"));
+        assert_eq!(link["emailed"], true);
+        let mails = outbox.mails();
+        assert_eq!(mails[0].to, "eve@example.com");
+        assert!(mails[0].body.contains(&format!("Reset token: {token}\n")));
         let (status, promoted) = send(
             app(&database.pool),
             "PATCH",

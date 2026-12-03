@@ -33,6 +33,8 @@ pub(crate) enum HttpError {
     Unauthenticated,
     WrongCredentials,
     TooManyAttempts(Duration),
+    TooManyRequests(Duration),
+    MailOff,
     Invalid(String),
     Conflict(String),
     Forbidden,
@@ -54,7 +56,15 @@ impl IntoResponse for HttpError {
                 "wrong_credentials",
                 "The email address or the password is not correct.".to_owned(),
             ),
-            Self::TooManyAttempts(wait) => return too_many_attempts(wait),
+            Self::TooManyAttempts(wait) => {
+                return too_many_attempts(wait, "Too many sign-ins failed.");
+            }
+            Self::TooManyRequests(wait) => return too_many_attempts(wait, "Too many requests."),
+            Self::MailOff => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "mail_off",
+                "This server cannot send email. Ask an administrator for a reset token.".to_owned(),
+            ),
             Self::Invalid(message) => (StatusCode::BAD_REQUEST, "invalid_request", message),
             Self::Conflict(message) => (StatusCode::CONFLICT, "conflict", message),
             Self::Forbidden => (
@@ -89,13 +99,13 @@ impl IntoResponse for HttpError {
     }
 }
 
-fn too_many_attempts(wait: Duration) -> Response {
+fn too_many_attempts(wait: Duration, reason: &str) -> Response {
     let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
     let minutes = seconds.div_ceil(60).max(1);
     let unit = if minutes == 1 { "minute" } else { "minutes" };
     let body = ApiError {
         code: "too_many_attempts".to_owned(),
-        message: format!("Too many sign-ins failed. Try again in {minutes} {unit}."),
+        message: format!("{reason} Try again in {minutes} {unit}."),
     };
     (
         StatusCode::TOO_MANY_REQUESTS,

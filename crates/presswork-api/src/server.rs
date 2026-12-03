@@ -105,6 +105,8 @@ pub struct ResetLink {
     pub email: String,
     #[schema(value_type = String, format = DateTime)]
     pub expires_at: Timestamp,
+    #[serde(default)]
+    pub emailed: bool,
 }
 
 impl fmt::Debug for ResetLink {
@@ -114,6 +116,7 @@ impl fmt::Debug for ResetLink {
             .field("token", &REMOVED)
             .field("email", &self.email)
             .field("expires_at", &self.expires_at)
+            .field("emailed", &self.emailed)
             .finish()
     }
 }
@@ -138,6 +141,7 @@ mod tests {
             token: "pwr_secret".to_owned(),
             email: "ann@example.com".to_owned(),
             expires_at: Timestamp::UNIX_EPOCH,
+            emailed: false,
         };
 
         let text = format!("{link:?}");

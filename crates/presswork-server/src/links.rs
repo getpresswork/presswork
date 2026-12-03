@@ -163,7 +163,23 @@ pub async fn role(
     Ok(role.as_deref().and_then(Role::parse))
 }
 
+pub(crate) async fn organization_name(
+    pool: &PgPool,
+    id: Uuid,
+) -> Result<Option<String>, LinkError> {
+    Ok(
+        sqlx::query_scalar("SELECT name FROM organizations WHERE id = $1")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?,
+    )
+}
+
 pub async fn reset_link(pool: &PgPool, email: &str) -> Result<String, LinkError> {
+    Ok(reset_for(pool, email).await?.0)
+}
+
+pub async fn reset_for(pool: &PgPool, email: &str) -> Result<(String, User), LinkError> {
     let user = accounts::find_user(pool, email)
         .await?
         .ok_or(LinkError::UnknownUser)?;
@@ -178,7 +194,7 @@ pub async fn reset_link(pool: &PgPool, email: &str) -> Result<String, LinkError>
     .bind(RESET_HOURS)
     .execute(pool)
     .await?;
-    Ok(token)
+    Ok((token, user))
 }
 
 pub async fn reset_password(pool: &PgPool, token: &str, password: &str) -> Result<(), LinkError> {

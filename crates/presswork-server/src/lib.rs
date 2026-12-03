@@ -15,6 +15,7 @@ pub mod library;
 mod limits;
 pub mod links;
 mod live;
+pub mod mail;
 pub mod notifications;
 pub mod references;
 pub mod revisions;
@@ -49,6 +50,8 @@ pub enum ServerError {
     Command(#[source] cli::CommandError),
     #[error("the library cannot start: {0}")]
     Library(#[source] library::LibraryError),
+    #[error("email cannot start: {0}")]
+    Mail(#[source] mail::MailError),
 }
 
 async fn prepare(config: &Config) -> Result<sqlx::PgPool, ServerError> {
@@ -108,6 +111,16 @@ async fn ocr_engine(config: &Config) -> Option<Arc<dyn OcrEngine>> {
     Some(Arc::new(engine))
 }
 
+fn mailer(config: &Config) -> Result<Option<Arc<dyn mail::Mailer>>, ServerError> {
+    let Some(settings) = config.mail() else {
+        tracing::info!("Email is off. Invites and reset tokens go only to the administrator");
+        return Ok(None);
+    };
+    let mailer = mail::SmtpMailer::new(&settings).map_err(ServerError::Mail)?;
+    tracing::info!(from = %settings.from, "Email goes through SMTP");
+    Ok(Some(Arc::new(mailer)))
+}
+
 pub async fn run(config: Config) -> Result<(), ServerError> {
     let stop = stop_signal();
     let pool = prepare(&config).await?;
@@ -132,7 +145,8 @@ pub async fn run(config: Config) -> Result<(), ServerError> {
     }
     let state = AppState::new(pool, library)
         .with_trust_forwarded(config.trust_forwarded)
-        .with_backups(schedule);
+        .with_backups(schedule)
+        .with_mail(mailer(&config)?, config.public_url.clone());
     state.start_workers();
     axum::serve(
         listener,

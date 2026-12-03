@@ -51,6 +51,7 @@ jiff = "1.0.0"
 jiff-sqlx = { version = "1.0.0", features = ["postgres"] }
 keyring-core = "1.1.0"
 kurbo = "0.13.1"
+lettre = { version = "0.11.25", default-features = false, features = ["builder", "hostname", "pool", "ring", "rustls-native-certs", "smtp-transport", "tokio1-rustls"] }
 loro = { version = "1.18.0", default-features = false }
 lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "xz"] }
 lucide-icons = { version = "1.73.0", default-features = false }

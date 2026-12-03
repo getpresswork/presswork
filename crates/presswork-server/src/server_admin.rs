@@ -245,6 +245,7 @@ pub async fn create_organization(
             email: invite.email,
             role: invite.role,
             expires_at: invite.expires_at,
+            emailed: false,
         },
     })
 }
@@ -272,6 +273,7 @@ pub async fn reset_link(pool: &PgPool, user_id: Uuid) -> Result<ResetLink, Serve
         token,
         email,
         expires_at,
+        emailed: false,
     })
 }
 

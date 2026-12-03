@@ -10,3 +10,7 @@ ocr_languages = "eng"
 # backup_folder = "/var/backups/presswork"
 # backup_time = "03:00"
 # backup_keep = 7
+# To send invites and reset tokens by email, remove the # in front of the three lines below.
+# smtp_url = "smtps://presswork:change-this-password@mail.example.com"
+# mail_from = "Presswork <presswork@example.com>"
+# public_url = "https://press.example.com"

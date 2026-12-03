@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 use crate::backup::Schedule;
+use crate::mail::{Hidden, Settings};
 
 const LISTEN_VARIABLE: &str = "PRESSWORK_LISTEN";
 const DATABASE_VARIABLE: &str = "PRESSWORK_DATABASE_URL";
@@ -14,6 +15,9 @@ const OCR_LANGUAGES_VARIABLE: &str = "PRESSWORK_OCR_LANGUAGES";
 const BACKUP_FOLDER_VARIABLE: &str = "PRESSWORK_BACKUP_FOLDER";
 const BACKUP_TIME_VARIABLE: &str = "PRESSWORK_BACKUP_TIME";
 const BACKUP_KEEP_VARIABLE: &str = "PRESSWORK_BACKUP_KEEP";
+const SMTP_URL_VARIABLE: &str = "PRESSWORK_SMTP_URL";
+const MAIL_FROM_VARIABLE: &str = "PRESSWORK_MAIL_FROM";
+const PUBLIC_URL_VARIABLE: &str = "PRESSWORK_PUBLIC_URL";
 const DEFAULT_BACKUP_TIME: &str = "03:00";
 const DEFAULT_BACKUP_KEEP: usize = 7;
 const DEFAULT_PORT: u16 = 8080;
@@ -33,6 +37,8 @@ pub enum ConfigError {
     Time(String),
     #[error("{name} must be a number of 1 or more, not {value}")]
     Count { name: &'static str, value: String },
+    #[error("mail_from must be the email address of the sender when smtp_url is set: {0}")]
+    Sender(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -47,6 +53,9 @@ pub struct Config {
     pub backup_folder: Option<PathBuf>,
     pub backup_time: String,
     pub backup_keep: usize,
+    pub smtp_url: Option<Hidden>,
+    pub mail_from: Option<String>,
+    pub public_url: Option<String>,
 }
 
 impl Default for Config {
@@ -61,6 +70,9 @@ impl Default for Config {
             backup_folder: None,
             backup_time: DEFAULT_BACKUP_TIME.to_owned(),
             backup_keep: DEFAULT_BACKUP_KEEP,
+            smtp_url: None,
+            mail_from: None,
+            public_url: None,
         }
     }
 }
@@ -110,6 +122,25 @@ impl Config {
                 value,
             })?;
         }
+        if let Some(url) = variable(SMTP_URL_VARIABLE) {
+            config.smtp_url = Some(Hidden(url));
+        }
+        if let Some(from) = variable(MAIL_FROM_VARIABLE) {
+            config.mail_from = Some(from);
+        }
+        if let Some(url) = variable(PUBLIC_URL_VARIABLE) {
+            config.public_url = Some(url);
+        }
+        config.smtp_url = config.smtp_url.filter(|url| !url.0.trim().is_empty());
+        config.public_url = config
+            .public_url
+            .map(|url| url.trim().to_owned())
+            .filter(|url| !url.is_empty());
+        if config.smtp_url.is_some() {
+            let from = config.mail_from.as_deref().unwrap_or_default();
+            from.parse::<lettre::message::Mailbox>()
+                .map_err(|error| ConfigError::Sender(error.to_string()))?;
+        }
         if parse_time(&config.backup_time).is_none() {
             return Err(ConfigError::Time(config.backup_time));
         }
@@ -129,6 +160,15 @@ impl Config {
             folder,
             at: parse_time(&self.backup_time)?,
             keep: self.backup_keep,
+        })
+    }
+
+    #[must_use]
+    pub fn mail(&self) -> Option<Settings> {
+        Some(Settings {
+            smtp_url: self.smtp_url.clone()?.0,
+            from: self.mail_from.as_deref()?.parse().ok()?,
+            public_url: self.public_url.clone(),
         })
     }
 
@@ -329,6 +369,69 @@ mod tests {
         })
         .unwrap_err();
         assert!(error.to_string().contains("PRESSWORK_BACKUP_KEEP"));
+    }
+
+    #[test]
+    fn mail_is_off_without_an_smtp_address() {
+        let config =
+            Config::parse("mail_from = \"Presswork <press@example.com>\"\n", none).unwrap();
+        assert_eq!(config.mail(), None);
+
+        let config = Config::parse(
+            "smtp_url = \"smtp://mail\"\nmail_from = \"a@b.c\"\n",
+            |name| (name == "PRESSWORK_SMTP_URL").then(String::new),
+        )
+        .unwrap();
+        assert_eq!(config.mail(), None);
+    }
+
+    #[test]
+    fn the_file_and_the_environment_set_the_mail() {
+        let file = "smtp_url = \"smtps://press:secret@mail.example.com\"\nmail_from = \"Presswork <press@example.com>\"\npublic_url = \"https://press.example.com\"\n";
+
+        let mail = Config::parse(file, none).unwrap().mail().unwrap();
+        assert_eq!(mail.smtp_url, "smtps://press:secret@mail.example.com");
+        assert_eq!(mail.from.email.to_string(), "press@example.com");
+        assert_eq!(
+            mail.public_url.as_deref(),
+            Some("https://press.example.com")
+        );
+
+        let mail = Config::parse(file, |name| match name {
+            "PRESSWORK_SMTP_URL" => Some("smtp://localhost:2525".to_owned()),
+            "PRESSWORK_MAIL_FROM" => Some("other@example.com".to_owned()),
+            "PRESSWORK_PUBLIC_URL" => Some(String::new()),
+            _ => None,
+        })
+        .unwrap()
+        .mail()
+        .unwrap();
+        assert_eq!(mail.smtp_url, "smtp://localhost:2525");
+        assert_eq!(mail.from.email.to_string(), "other@example.com");
+        assert_eq!(mail.public_url, None);
+    }
+
+    #[test]
+    fn mail_needs_a_valid_sender() {
+        for file in [
+            "smtp_url = \"smtp://mail\"\n",
+            "smtp_url = \"smtp://mail\"\nmail_from = \"not an address\"\n",
+        ] {
+            let error = Config::parse(file, none).unwrap_err();
+            assert!(error.to_string().contains("mail_from"), "{error}");
+        }
+    }
+
+    #[test]
+    fn the_debug_text_does_not_show_the_smtp_password() {
+        let config = Config::parse(
+            "smtp_url = \"smtps://press:secret@mail\"\nmail_from = \"a@example.com\"\n",
+            none,
+        )
+        .unwrap();
+
+        assert!(!format!("{config:?}").contains("secret"));
+        assert!(!format!("{:?}", config.mail()).contains("secret"));
     }
 
     #[test]

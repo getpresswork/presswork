@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use presswork_api::{AcceptInvite, AuditEvent, Joined, NewPassword, Session};
+use presswork_api::{AcceptInvite, AuditEvent, Joined, NewPassword, ResetRequest, Session};
 use presswork_api::{
     ApiError, Document, EditStep, EditText, Edition, Membership, NewComment, NewDocument,
     NewEdition, NewProject, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project,
@@ -90,6 +90,18 @@ impl Api {
         };
         let path = format!("/api/v1/password-resets/{token}");
         nothing(self.http.post(self.url(&path)).json(&request)).await
+    }
+
+    pub async fn request_password_reset(&self, email: &str) -> Result<(), ClientError> {
+        let request = ResetRequest {
+            email: email.trim().to_owned(),
+        };
+        nothing(
+            self.http
+                .post(self.url("/api/v1/password-resets"))
+                .json(&request),
+        )
+        .await
     }
 
     pub async fn sign_out(&self, token: &str) -> Result<(), ClientError> {
@@ -779,6 +791,26 @@ mod tests {
                     },
                 ),
             )
+            .route(
+                "/api/v1/password-resets",
+                post(|Json(request): Json<ResetRequest>| async move {
+                    if request.email != "ann@example.com" {
+                        return Err(refused());
+                    }
+                    Ok(StatusCode::ACCEPTED)
+                }),
+            )
+    }
+
+    #[tokio::test]
+    async fn a_reset_request_sends_the_email_address() {
+        let api = Api::new(&serve(links_press()).await).unwrap();
+
+        api.request_password_reset(" ann@example.com ")
+            .await
+            .unwrap();
+
+        assert!(api.request_password_reset("bob@example.com").await.is_err());
     }
 
     #[tokio::test]
@@ -867,6 +899,7 @@ mod tests {
                                     email: request.administrator,
                                     role: Role::Administrator,
                                     expires_at: Timestamp::UNIX_EPOCH,
+                                    emailed: false,
                                 },
                             }),
                         ))
@@ -926,6 +959,7 @@ mod tests {
                             token: "pwr_new".to_owned(),
                             email: "bob@example.com".to_owned(),
                             expires_at: Timestamp::UNIX_EPOCH,
+                            emailed: true,
                         }),
                     ))
                 }),
@@ -1438,21 +1472,24 @@ mod tests {
         }
     }
 
+    fn overview_press() -> Router {
+        Router::new().route(
+            "/api/v1/organizations/{id}/overview",
+            get(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
+                if !signed_in(&headers) || id != PRESS {
+                    return Err(refused());
+                }
+                Ok(Json(OrganizationOverview {
+                    members: 3,
+                    ..OrganizationOverview::default()
+                }))
+            }),
+        )
+    }
+
     fn admin_press() -> Router {
         let path = "/api/v1/organizations/{id}/memberships/{user}";
-        Router::new()
-            .route(
-                "/api/v1/organizations/{id}/overview",
-                get(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
-                    if !signed_in(&headers) || id != PRESS {
-                        return Err(refused());
-                    }
-                    Ok(Json(OrganizationOverview {
-                        members: 3,
-                        ..OrganizationOverview::default()
-                    }))
-                }),
-            )
+        overview_press()
             .route(
                 "/api/v1/organizations/{id}/audit",                get(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
                     if !signed_in(&headers) || id != PRESS {
@@ -1523,6 +1560,7 @@ mod tests {
                                 email: new.email,
                                 role: new.role,
                                 expires_at: Timestamp::UNIX_EPOCH,
+                                emailed: true,
                             }),
                         ))
                     },
