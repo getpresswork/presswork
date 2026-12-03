@@ -10,9 +10,9 @@ use presswork_api::{
     Work,
 };
 use presswork_api::{
-    Channel, CreatedInvite, Member, NewChannel, NewChannelMembers, NewDirectChannel, NewInvite,
-    Notification, OrganizationMember, OrganizationOverview, PendingInvite, ReadNotifications,
-    Reference, Role, RoleChange,
+    Channel, CreatedInvite, Member, NewChannel, NewChannelMembers, NewChatMessage,
+    NewDirectChannel, NewInvite, Notification, OrganizationMember, OrganizationOverview,
+    PendingInvite, ReadNotifications, Reference, Role, RoleChange,
 };
 use presswork_api::{
     CreatedOrganization, FailedJob, Me, MeChange, NewOrganization, ResetLink, ServerOrganization,
@@ -602,6 +602,27 @@ impl Api {
         let path = format!("/api/v1/channels/{channel}/members");
         let request = NewChannelMembers {
             members: members.to_vec(),
+        };
+        answer(
+            self.http
+                .post(self.url(&path))
+                .bearer_auth(token)
+                .json(&request),
+        )
+        .await
+    }
+
+    pub async fn post_chat_message(
+        &self,
+        token: &str,
+        channel: Uuid,
+        text: &str,
+        reply_to: Option<Uuid>,
+    ) -> Result<presswork_api::live::ChatMessage, ClientError> {
+        let path = format!("/api/v1/channels/{channel}/messages");
+        let request = NewChatMessage {
+            text: text.to_owned(),
+            reply_to,
         };
         answer(
             self.http
@@ -1488,6 +1509,19 @@ mod tests {
         api.remove_channel_member("pws_ann", made.id, Uuid::from_u128(3))
             .await
             .unwrap();
+        let said = api
+            .post_chat_message("pws_ann", made.id, "Ready.", Some(Uuid::from_u128(7)))
+            .await
+            .unwrap();
+        assert_eq!(
+            (said.channel, said.text.as_str(), said.reply_to),
+            (made.id, "Ready.", Some(Uuid::from_u128(7)))
+        );
+        assert!(
+            api.post_chat_message("pws_bob", made.id, "Ready.", None)
+                .await
+                .is_err()
+        );
         assert!(
             api.remove_channel_member("pws_bob", made.id, Uuid::from_u128(3))
                 .await
@@ -1497,6 +1531,25 @@ mod tests {
 
     fn chat_routes() -> Router {
         Router::new()
+            .route(
+                "/api/v1/channels/{id}/messages",
+                post(|headers: HeaderMap, Path(id): Path<Uuid>, Json(new): Json<NewChatMessage>| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok((StatusCode::CREATED, Json(presswork_api::live::ChatMessage {
+                        id: Uuid::from_u128(50),
+                        organization: PRESS,
+                        author: Uuid::from_u128(1),
+                        author_name: "Ann".to_owned(),
+                        text: new.text,
+                        sent_at: Timestamp::UNIX_EPOCH,
+                        channel: id,
+                        reply_to: new.reply_to,
+                        replies: 0,
+                    })))
+                }),
+            )
             .route(
                 "/api/v1/channels/{id}/members/{user}",
                 axum::routing::delete(|headers: HeaderMap| async move {
