@@ -9,7 +9,15 @@
 3. Read the result below the profile: the files, the build report, and the preflight problems.
 4. Click a problem to open its source in the Write workspace.
 
-The export uses the text in the editor, also the changes that you did not save. Presswork writes export files only in the project folder. Exports need the built-in Typst engine.
+The export uses the text in the editor, also the changes that you did not save. Presswork writes export files only in the project folder.
+
+If the project uses a different Typst version, that version does the export. Then:
+
+- The export uses the unsaved changes of the main file only. Save the other files before you export.
+- Presswork does not do the preflight checks.
+- The build report gives the engine as `program` and has no fonts. For a PDF file, it has no number of pages.
+
+Refer to [Typst versions](typst-versions.md).
 
 If the project has no export profiles, the Publish workspace shows one PDF profile.
 

@@ -20,10 +20,10 @@ The managed toolchain runs the official Typst command-line tool. It gives the ex
 1. A project can pin a Typst version in its manifest, for example `typst = "0.14"`.
 2. If the project has no pin, Presswork uses the embedded engine for all functions.
 3. If the pin accepts the embedded version, Presswork uses the embedded engine for all functions.
-4. If the pin does not accept the embedded version, Presswork uses the managed toolchain for the preview. The preview is slower. In this release, the exports need the embedded engine, so the Publish workspace tells that the export is not available. The editor functions that need the document model, such as completion, tooltips, the outline, and jumps from the pages to the source, are off, and a note tells why.
+4. If the pin does not accept the embedded version, Presswork uses the managed toolchain for the preview and the exports. The preview is slower. The exports have no preflight (D246). Completion, tooltips, and go to definition use the embedded engine on the source text. The functions that need the document model, such as the outline and the jumps from the pages to the source, are off, and a note tells why.
 5. If no installed version agrees with the pin, Presswork shows no preview. The Toolchains panel shows the versions that you can install.
 
-D100 in [Decisions](decisions.md) plans that the preview and the exports of a project always use the same Typst version. Exports with the managed toolchain come later.
+D100 in [Decisions](decisions.md) plans that the preview and the exports of a project always use the same Typst version.
 
 The managed toolchain reads the text of the main file from the standard input, so the preview also shows changes that are not saved. It reads the other project files from the project folder. It writes one PNG image for each page, at 144 pixels for each inch, which is the scale of the embedded preview. Its diagnostics give a line and a column, so the editor marks the word at that position.
 

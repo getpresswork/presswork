@@ -247,7 +247,7 @@ The Publish workspace shows the export profiles of the project. If the manifest 
 3. Read the result below the profile. It gives the files, the build report, and the preflight problems.
 4. To see the source of a problem, click the problem. The Write workspace opens and selects the source in the editor.
 
-The export uses the text in the editor, also the changes that you did not save. Presswork writes export files only in the project folder. In milestone 2, only the built-in Typst engine can export (D182).
+The export uses the text in the editor, also the changes that you did not save. Presswork writes export files only in the project folder. If the project uses a Typst version that is not built in, that Typst program does the export, without preflight (D246).
 
 Each export also writes a build report, `<profile name>.report.json`, in the folder of the export files. Refer to [Logs and diagnostics](logs.md) (D184).
 

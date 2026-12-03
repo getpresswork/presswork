@@ -2096,3 +2096,16 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Tests use a store in memory. One ignored test writes and removes a test entry in the real store; it passed on Windows on 2026-12-02.
 - **Reason:** The first users must not sign in after each start. The design always put the token in the credential store (refer to [Server](server.md)).
 - **Other options:** `keyring` 4.2, which adds a wrapper layer. A token file in the data folder, which other programs of the user can read.
+
+## D246. Export and completion with a pinned Typst version
+
+- **Status:** Accepted, 2026-12-02. **Origin:** Default (batch 3 of the plan for first users). It replaces the export rule of D182.
+- **Decision:**
+  - When the pin of the project selects an installed Typst program (D98), that program does the export: `typst compile -` with the text of the main file on standard input, `--root`, `--format`, `--ppi` for PNG files, and `--pdf-standard` with the standards separated by commas. Like the preview, it uses the unsaved text of the main file only.
+  - The program writes into a temporary folder. Presswork then names the files with the profile, writes them into the project folder, and writes the build report. In the report, `engine` is `program`, `typst` is the version of the program, `fonts` is empty, and `pages` is `null` for a PDF file.
+  - A failed export shows the first error of the program. The time limit of an export is 10 minutes.
+  - Presswork does no preflight with a program, because preflight needs the document model of the built-in engine. The Publish workspace tells this.
+  - Completion, tooltips, and go to definition use the built-in engine on the source text, without a document. Jumps, the outline, the QA report, the guides, and page compare stay available only with the built-in engine.
+  - `presswork-cli` still uses only the built-in engine.
+- **Reason:** The first users with an older document could see the pages but could not export them. Completion needs only the syntax and the standard library, so the built-in engine gives good results for most text.
+- **Other options:** Export of the main file on disk, which ignores the text in the editor. Preflight from the PDF file of the program, which needs a PDF parser. No completion with a program, as before.

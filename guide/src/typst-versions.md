@@ -31,9 +31,8 @@ The value is a version requirement. `0.14` accepts each 0.14 release. `=0.14.2` 
 
 ## What changes with a different version
 
-With a version that is not built in, the preview uses that version. These functions need the built-in engine, and are not available then:
+With a version that is not built in, the preview and the exports use that version. Completion, tooltips, and go to definition use the built-in engine, because they need only the text. These functions need the pages of the built-in engine, and are not available then:
 
-- Completion, tooltips, and go to definition.
 - Jumps between the text and the pages, and the outline.
 - The guides, the problem marks, the typesetting QA report, and page compare.
-- Exports.
+- The preflight checks of exports.
