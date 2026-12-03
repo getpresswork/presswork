@@ -16,12 +16,21 @@ pub struct Channel {
     #[serde(default)]
     pub direct: bool,
     #[serde(default)]
+    pub private: bool,
+    #[serde(default)]
     pub members: Vec<Member>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct NewChannel {
     pub name: String,
+    #[serde(default)]
+    pub private: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct NewChannelMembers {
+    pub members: Vec<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -42,6 +51,7 @@ mod tests {
             general: false,
             created_at: Timestamp::UNIX_EPOCH,
             direct: true,
+            private: false,
             members: vec![Member {
                 id: Uuid::from_u128(3),
                 name: "Bob".to_owned(),
@@ -66,6 +76,15 @@ mod tests {
         let channel: Channel = serde_json::from_value(json).unwrap();
 
         assert!(!channel.direct);
+        assert!(!channel.private);
         assert_eq!(channel.members, []);
+    }
+
+    #[test]
+    fn a_new_channel_from_an_older_client_is_open() {
+        let request: NewChannel =
+            serde_json::from_value(serde_json::json!({ "name": "proofs" })).unwrap();
+
+        assert!(!request.private);
     }
 }
