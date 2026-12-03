@@ -176,7 +176,15 @@ impl Connection {
                 organization,
                 channel,
                 text,
-            }) => self.say(state, organization, channel, &text).await,
+                reply_to,
+            }) => {
+                self.say(state, organization, channel, &text, reply_to)
+                    .await
+            }
+            Ok(ClientMessage::Thread {
+                organization,
+                message,
+            }) => self.thread(state, organization, message).await,
             Ok(ClientMessage::Presence { document, presence }) => {
                 self.presence(state, document, presence).await
             }
@@ -302,15 +310,41 @@ impl Connection {
         organization: Uuid,
         channel: Option<Uuid>,
         text: &str,
+        reply_to: Option<Uuid>,
     ) -> Result<(), ServerMessage> {
         let channel = channel_of(state, organization, channel, self.user).await?;
         if !self.chats.contains(&channel) {
             return Err(invalid("Join the chat before you send messages."));
         }
-        let message = chat::post(&state.database, channel, self.user, text)
+        let message = chat::post(&state.database, channel, self.user, text, reply_to)
             .await
             .map_err(chat_error)?;
         state.hub.announce(message).await;
+        Ok(())
+    }
+
+    async fn thread(
+        &self,
+        state: &AppState,
+        organization: Uuid,
+        message: Uuid,
+    ) -> Result<(), ServerMessage> {
+        let (channel, replies) = chat::replies(&state.database, message)
+            .await
+            .map_err(chat_error)?
+            .ok_or_else(not_found)?;
+        if !self.chats.contains(&channel)
+            || chat::channel_organization(&state.database, channel)
+                .await
+                .map_err(chat_error)?
+                != Some(organization)
+        {
+            return Err(not_found());
+        }
+        let _ = self.outbox.send(Outgoing::Message(ServerMessage::Thread {
+            message,
+            replies,
+        }));
         Ok(())
     }
 }
@@ -347,6 +381,9 @@ fn chat_error(problem: ChatError) -> ServerMessage {
         }
         ChatError::NameTaken => error("conflict", "The organization has a channel with this name."),
         ChatError::InvalidMembers => invalid("A direct conversation needs 1 to 8 other members."),
+        ChatError::InvalidReply => {
+            invalid("A reply must answer a message of its channel that is not a reply.")
+        }
         ChatError::NotFound => not_found(),
         ChatError::Database(problem) => failed(&problem),
     }
@@ -609,7 +646,67 @@ mod tests {
             organization,
             channel: None,
             text: text.to_owned(),
+            reply_to: None,
         }
+    }
+
+    #[tokio::test]
+    async fn a_reply_reaches_the_channel_and_the_thread_gives_all_replies() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let press = press(&database.pool).await;
+        let mut ann = Person::connect(&press, &press.ann).await;
+        let mut bob = Person::connect(&press, &press.bob).await;
+        join(&mut ann, press.organization).await;
+        join(&mut bob, press.organization).await;
+        ann.send(&say(press.organization, "The proofs are ready."))
+            .await
+            .unwrap();
+        let ServerMessage::Said { message: first } = next(&mut bob).await else {
+            panic!("the first message did not arrive");
+        };
+        next(&mut ann).await;
+
+        bob.send(&ClientMessage::Say {
+            organization: press.organization,
+            channel: None,
+            text: "Page 4 has a widow.".to_owned(),
+            reply_to: Some(first.id),
+        })
+        .await
+        .unwrap();
+        let ServerMessage::Said { message: reply } = next(&mut ann).await else {
+            panic!("the reply did not arrive");
+        };
+        next(&mut bob).await;
+        ann.send(&ClientMessage::Thread {
+            organization: press.organization,
+            message: first.id,
+        })
+        .await
+        .unwrap();
+        let thread = next(&mut ann).await;
+        bob.send(&ClientMessage::Say {
+            organization: press.organization,
+            channel: None,
+            text: "Deeper".to_owned(),
+            reply_to: Some(reply.id),
+        })
+        .await
+        .unwrap();
+        let refused = next(&mut bob).await;
+        let rejoined = join(&mut ann, press.organization).await;
+
+        assert_eq!(reply.reply_to, Some(first.id));
+        let ServerMessage::Thread { message, replies } = thread else {
+            panic!("the thread did not arrive: {thread:?}");
+        };
+        assert_eq!(message, first.id);
+        assert_eq!(replies, [*reply]);
+        assert_eq!(code(&refused), "invalid_request");
+        assert_eq!(rejoined.len(), 1);
+        assert_eq!(rejoined[0].replies, 1);
     }
 
     #[tokio::test]
@@ -696,6 +793,7 @@ mod tests {
             organization: press.organization,
             channel: Some(proofs.id),
             text: "Only for the proofs.".to_owned(),
+            reply_to: None,
         })
         .await
         .unwrap();

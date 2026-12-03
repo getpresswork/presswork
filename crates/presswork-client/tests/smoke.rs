@@ -159,6 +159,7 @@ mod smoke {
             organization: team.organization,
             channel: None,
             text: "The proofs are ready.".to_owned(),
+            reply_to: None,
         })
         .await
         .unwrap();

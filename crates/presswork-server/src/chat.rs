@@ -5,6 +5,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 pub(crate) const RECENT: i64 = 100;
+const MAX_REPLIES: i64 = 500;
 const MAX_TEXT_CHARACTERS: usize = 4000;
 const MAX_NAME_CHARACTERS: usize = 80;
 const GENERAL: &str = "general";
@@ -22,17 +23,35 @@ pub enum ChatError {
     NameTaken,
     #[error("a direct conversation needs 1 to 8 other members of the organization")]
     InvalidMembers,
+    #[error("a reply must answer a message of its channel that is not a reply")]
+    InvalidReply,
     #[error("the item does not exist")]
     NotFound,
     #[error("the database failed: {0}")]
     Database(#[from] sqlx::Error),
 }
 
-type MessageRow = (Uuid, Uuid, Uuid, Option<Uuid>, String, String, SqlTimestamp);
+type MessageRow = (
+    Uuid,
+    Uuid,
+    Uuid,
+    Option<Uuid>,
+    String,
+    String,
+    SqlTimestamp,
+    Option<Uuid>,
+    i64,
+);
+
+const MESSAGE_COLUMNS: &str = "chat_messages.id, chat_messages.organization_id, \
+     chat_messages.channel_id, chat_messages.author_id, COALESCE(users.name, '') AS name, \
+     chat_messages.text, chat_messages.sent_at, chat_messages.reply_to, \
+     (SELECT count(*) FROM chat_messages AS answers \
+      WHERE answers.reply_to = chat_messages.id) AS replies";
 type ChannelRow = (Uuid, Uuid, String, bool, SqlTimestamp, bool);
 
 fn message(
-    (id, organization, channel, author, author_name, text, sent_at): MessageRow,
+    (id, organization, channel, author, author_name, text, sent_at, reply_to, replies): MessageRow,
 ) -> ChatMessage {
     ChatMessage {
         id,
@@ -42,6 +61,8 @@ fn message(
         text,
         sent_at: sent_at.to_jiff(),
         channel,
+        reply_to,
+        replies: u32::try_from(replies).unwrap_or(u32::MAX),
     }
 }
 
@@ -294,24 +315,40 @@ pub async fn post(
     channel_id: Uuid,
     author_id: Uuid,
     text: &str,
+    reply_to: Option<Uuid>,
 ) -> Result<ChatMessage, ChatError> {
     let text = parse_text(text)?;
-    let row: Option<MessageRow> = sqlx::query_as(
-        "WITH inserted AS (\
-             INSERT INTO chat_messages (id, organization_id, channel_id, author_id, text) \
-             SELECT $1, organization_id, id, $3, $4 FROM chat_channels WHERE id = $2 \
-             RETURNING id, organization_id, channel_id, author_id, text, sent_at) \
-         SELECT inserted.id, inserted.organization_id, inserted.channel_id, inserted.author_id, \
-                COALESCE(users.name, ''), inserted.text, inserted.sent_at \
-         FROM inserted LEFT JOIN users ON users.id = inserted.author_id",
+    if let Some(parent) = reply_to {
+        let found: Option<(Uuid, Option<Uuid>)> =
+            sqlx::query_as("SELECT channel_id, reply_to FROM chat_messages WHERE id = $1")
+                .bind(parent)
+                .fetch_optional(pool)
+                .await?;
+        if found != Some((channel_id, None)) {
+            return Err(ChatError::InvalidReply);
+        }
+    }
+    let id: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO chat_messages (id, organization_id, channel_id, author_id, text, reply_to) \
+         SELECT $1, organization_id, id, $3, $4, $5 FROM chat_channels WHERE id = $2 \
+         RETURNING id",
     )
     .bind(Uuid::now_v7())
     .bind(channel_id)
     .bind(author_id)
     .bind(text)
+    .bind(reply_to)
     .fetch_optional(pool)
     .await?;
-    row.map(message).ok_or(ChatError::NotFound)
+    let id = id.ok_or(ChatError::NotFound)?;
+    let row: MessageRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {MESSAGE_COLUMNS} FROM chat_messages \
+         LEFT JOIN users ON users.id = chat_messages.author_id WHERE chat_messages.id = $1"
+    )))
+    .bind(id)
+    .fetch_one(pool)
+    .await?;
+    Ok(message(row))
 }
 
 pub async fn recent(
@@ -319,16 +356,13 @@ pub async fn recent(
     channel_id: Uuid,
     limit: i64,
 ) -> Result<Vec<ChatMessage>, ChatError> {
-    let rows: Vec<MessageRow> = sqlx::query_as(
-        "SELECT id, organization_id, channel_id, author_id, name, text, sent_at FROM (\
-             SELECT chat_messages.id, chat_messages.organization_id, chat_messages.channel_id, \
-                    chat_messages.author_id, COALESCE(users.name, '') AS name, \
-                    chat_messages.text, chat_messages.sent_at \
-             FROM chat_messages LEFT JOIN users ON users.id = chat_messages.author_id \
-             WHERE chat_messages.channel_id = $1 \
+    let rows: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT * FROM (SELECT {MESSAGE_COLUMNS} FROM chat_messages \
+             LEFT JOIN users ON users.id = chat_messages.author_id \
+             WHERE chat_messages.channel_id = $1 AND chat_messages.reply_to IS NULL \
              ORDER BY chat_messages.sent_at DESC, chat_messages.id DESC LIMIT $2) AS recent \
-         ORDER BY sent_at, id",
-    )
+         ORDER BY sent_at, id"
+    )))
     .bind(channel_id)
     .bind(limit)
     .fetch_all(pool)
@@ -336,6 +370,31 @@ pub async fn recent(
     Ok(rows.into_iter().map(message).collect())
 }
 
+pub async fn replies(
+    pool: &PgPool,
+    message_id: Uuid,
+) -> Result<Option<(Uuid, Vec<ChatMessage>)>, ChatError> {
+    let channel: Option<Uuid> = sqlx::query_scalar(
+        "SELECT channel_id FROM chat_messages WHERE id = $1 AND reply_to IS NULL",
+    )
+    .bind(message_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some(channel) = channel else {
+        return Ok(None);
+    };
+    let rows: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {MESSAGE_COLUMNS} FROM chat_messages \
+         LEFT JOIN users ON users.id = chat_messages.author_id \
+         WHERE chat_messages.reply_to = $1 \
+         ORDER BY chat_messages.sent_at, chat_messages.id LIMIT $2"
+    )))
+    .bind(message_id)
+    .bind(MAX_REPLIES)
+    .fetch_all(pool)
+    .await?;
+    Ok(Some((channel, rows.into_iter().map(message).collect())))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -378,7 +437,7 @@ mod tests {
             .unwrap();
         let general = general_channel(pool, press.id).await.unwrap();
 
-        let message = post(pool, general, ann.id, " The proofs are ready. ")
+        let message = post(pool, general, ann.id, " The proofs are ready. ", None)
             .await
             .unwrap();
 
@@ -389,7 +448,7 @@ mod tests {
         assert_eq!(message.text, "The proofs are ready.");
         assert_eq!(recent(pool, general, 100).await.unwrap(), [message]);
         assert!(matches!(
-            post(pool, Uuid::now_v7(), ann.id, "Lost").await,
+            post(pool, Uuid::now_v7(), ann.id, "Lost", None).await,
             Err(ChatError::NotFound)
         ));
     }
@@ -536,11 +595,13 @@ mod tests {
             .await
             .unwrap();
         for number in 1..=5 {
-            post(pool, general, ann.id, &format!("Message {number}"))
+            post(pool, general, ann.id, &format!("Message {number}"), None)
                 .await
                 .unwrap();
         }
-        post(pool, proofs.id, ann.id, "Elsewhere").await.unwrap();
+        post(pool, proofs.id, ann.id, "Elsewhere", None)
+            .await
+            .unwrap();
 
         let texts: Vec<String> = recent(pool, general, 3)
             .await
@@ -551,5 +612,49 @@ mod tests {
 
         assert_eq!(texts, ["Message 3", "Message 4", "Message 5"]);
         assert_eq!(recent(pool, proofs.id, 10).await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_reply_stays_in_the_thread_of_a_message_of_its_channel() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let press = create_organization(pool, "Field Press").await.unwrap();
+        let ann = create_user(pool, "ann@example.com", "Ann", "correct horse battery")
+            .await
+            .unwrap();
+        let general = general_channel(pool, press.id).await.unwrap();
+        let proofs = create_channel(pool, press.id, ann.id, "proofs")
+            .await
+            .unwrap();
+        let first = post(pool, general, ann.id, "The proofs are ready.", None)
+            .await
+            .unwrap();
+
+        let reply = post(pool, general, ann.id, "Page 4 has a widow.", Some(first.id))
+            .await
+            .unwrap();
+        post(pool, general, ann.id, "Fixed.", Some(first.id))
+            .await
+            .unwrap();
+        let nested = post(pool, general, ann.id, "Deeper", Some(reply.id)).await;
+        let elsewhere = post(pool, proofs.id, ann.id, "Wrong place", Some(first.id)).await;
+        let lost = post(pool, general, ann.id, "Lost", Some(Uuid::now_v7())).await;
+
+        assert_eq!(reply.reply_to, Some(first.id));
+        assert_eq!(reply.channel, general);
+        let channel = recent(pool, general, 100).await.unwrap();
+        assert_eq!(channel.len(), 1);
+        assert_eq!(channel[0].id, first.id);
+        assert_eq!(channel[0].replies, 2);
+        let (owner, thread) = replies(pool, first.id).await.unwrap().unwrap();
+        assert_eq!(owner, general);
+        let texts: Vec<&str> = thread.iter().map(|message| message.text.as_str()).collect();
+        assert_eq!(texts, ["Page 4 has a widow.", "Fixed."]);
+        for wrong in [nested, elsewhere, lost] {
+            assert!(matches!(wrong, Err(ChatError::InvalidReply)), "{wrong:?}");
+        }
+        assert!(replies(pool, Uuid::now_v7()).await.unwrap().is_none());
     }
 }

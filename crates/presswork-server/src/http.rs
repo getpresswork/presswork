@@ -204,9 +204,10 @@ impl From<RevisionError> for HttpError {
 impl From<ChatError> for HttpError {
     fn from(error: ChatError) -> Self {
         match error {
-            ChatError::InvalidText | ChatError::InvalidName | ChatError::InvalidMembers => {
-                Self::Invalid(sentence(&error.to_string()))
-            }
+            ChatError::InvalidText
+            | ChatError::InvalidName
+            | ChatError::InvalidMembers
+            | ChatError::InvalidReply => Self::Invalid(sentence(&error.to_string())),
             ChatError::NameTaken => Self::Conflict(sentence(&error.to_string())),
             ChatError::NotFound => Self::NotFound,
             ChatError::Database(_) => Self::Internal(error.to_string()),

@@ -3,7 +3,7 @@ use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
 
-use presswork_api::live::{ChatMessage, Peer, Presence, ServerMessage};
+use presswork_api::live::{self, ChatMessage, Peer, Presence, ServerMessage};
 use presswork_sync::{SyncError, TextDocument};
 use tokio::sync::{Mutex, mpsc};
 use uuid::Uuid;
@@ -110,13 +110,27 @@ impl Hub {
     }
 
     pub(crate) async fn announce(&self, message: ChatMessage) {
+        let older: HashSet<u64> = if message.reply_to.is_some() {
+            self.users
+                .lock()
+                .await
+                .values()
+                .flat_map(|connections| connections.iter())
+                .filter(|(_, (protocol, _))| !live::reply_protocol(*protocol))
+                .map(|(connection, _)| *connection)
+                .collect()
+        } else {
+            HashSet::new()
+        };
         let chats = self.chats.lock().await;
         if let Some(room) = chats.get(&message.channel) {
             let said = ServerMessage::Said {
                 message: Box::new(message),
             };
-            for outbox in room.members.values() {
-                let _ = outbox.send(Outgoing::Message(said.clone()));
+            for (connection, outbox) in &room.members {
+                if !older.contains(connection) {
+                    let _ = outbox.send(Outgoing::Message(said.clone()));
+                }
             }
         }
     }
@@ -677,7 +691,43 @@ mod tests {
             text: text.to_owned(),
             sent_at: jiff::Timestamp::UNIX_EPOCH,
             channel: GENERAL,
+            reply_to: None,
+            replies: 0,
         }
+    }
+
+    #[tokio::test]
+    async fn a_reply_reaches_only_the_members_of_protocol_6() {
+        let hub = Hub::default();
+        let (ann, mut ann_inbox) = outbox();
+        let (old, mut old_inbox) = outbox();
+        hub.greet(Uuid::from_u128(1), 1, 6, ann.clone()).await;
+        hub.greet(Uuid::from_u128(2), 2, 5, old.clone()).await;
+        hub.join(PRESS, GENERAL, 1, ann, || async { Ok(Vec::new()) })
+            .await
+            .unwrap();
+        hub.join(PRESS, GENERAL, 2, old, || async { Ok(Vec::new()) })
+            .await
+            .unwrap();
+        next(&mut ann_inbox);
+        next(&mut old_inbox);
+        let reply = ChatMessage {
+            reply_to: Some(Uuid::from_u128(5)),
+            ..chat_message("Page 4.")
+        };
+
+        hub.announce(reply.clone()).await;
+        hub.announce(chat_message("Ready.")).await;
+
+        assert!(matches!(
+            next(&mut ann_inbox),
+            Outgoing::Message(ServerMessage::Said { message }) if *message == reply
+        ));
+        assert!(matches!(
+            next(&mut old_inbox),
+            Outgoing::Message(ServerMessage::Said { message }) if message.text == "Ready."
+        ));
+        assert!(old_inbox.try_recv().is_err());
     }
 
     #[tokio::test]
