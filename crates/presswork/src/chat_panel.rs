@@ -16,7 +16,9 @@ use crate::live_session::Chat;
 const CHANNELS_WIDTH: f32 = 200.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 19] = [
+pub(crate) const TEXT_IDS: [&str; 21] = [
+    "chat-leave",
+    "chat-remove-member",
     "chat-private",
     "chat-members",
     "chat-add-member",
@@ -49,6 +51,8 @@ pub(crate) enum Message {
     AddChannel,
     Private(bool),
     AddMember(Person),
+    RemoveMember(Person),
+    Leave(Uuid),
     Direct(Person),
     Thread(Uuid),
     CloseThread,
@@ -72,6 +76,7 @@ pub(crate) enum Action {
     Select(Uuid),
     Create { name: String, private: bool },
     AddMember(Uuid),
+    RemoveMember(Uuid),
     Direct(Uuid),
     Thread(Uuid),
     CloseThread,
@@ -134,6 +139,8 @@ impl ChatPanel {
             }
             Message::Private(private) => self.private = private,
             Message::AddMember(person) => return Some(Action::AddMember(person.id)),
+            Message::RemoveMember(person) => return Some(Action::RemoveMember(person.id)),
+            Message::Leave(me) => return Some(Action::RemoveMember(me)),
             Message::Direct(person) => return Some(Action::Direct(person.id)),
             Message::Thread(message) => return Some(Action::Thread(message)),
             Message::CloseThread => return Some(Action::CloseThread),
@@ -229,22 +236,7 @@ impl ChatPanel {
             .push(text(localizer.format(title, &args)).font(font::UI_SEMIBOLD))
             .push(space::horizontal());
         if let Some(channel) = private {
-            let others: Vec<Person> = self
-                .people
-                .iter()
-                .filter(|person| !channel.members.iter().any(|member| member.id == person.id))
-                .cloned()
-                .collect();
-            if !others.is_empty() {
-                header = header.push(
-                    pick_list(others, None::<Person>, Message::AddMember)
-                        .placeholder(localizer.text("chat-add-member"))
-                        .text_size(font_size::SMALL)
-                        .padding([gap::XXS, gap::S])
-                        .style(style::choice)
-                        .menu_style(style::choices),
-                );
-            }
+            header = header.push(self.member_controls(chat, channel, localizer));
         }
         if thread.is_some() {
             header = header.push(
@@ -276,6 +268,53 @@ impl ChatPanel {
             );
         }
         heading.into()
+    }
+
+    fn member_controls<'a>(
+        &self,
+        chat: &Chat,
+        channel: &presswork_api::Channel,
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let mut controls = row![].spacing(gap::S).align_y(Vertical::Center);
+        let others: Vec<Person> = self
+            .people
+            .iter()
+            .filter(|person| !channel.members.iter().any(|member| member.id == person.id))
+            .cloned()
+            .collect();
+        if !others.is_empty() {
+            controls = controls.push(person_choice(
+                others,
+                localizer.text("chat-add-member"),
+                Message::AddMember,
+            ));
+        }
+        let removable: Vec<Person> = channel
+            .members
+            .iter()
+            .filter(|member| Some(member.id) != chat.me())
+            .map(|member| Person {
+                id: member.id,
+                name: member.name.clone(),
+            })
+            .collect();
+        if !removable.is_empty() {
+            controls = controls.push(person_choice(
+                removable,
+                localizer.text("chat-remove-member"),
+                Message::RemoveMember,
+            ));
+        }
+        if let Some(me) = chat.me() {
+            controls = controls.push(
+                button(text(localizer.text("chat-leave")).size(font_size::SMALL))
+                    .padding([gap::XXS, gap::S])
+                    .style(style::secondary)
+                    .on_press(Message::Leave(me)),
+            );
+        }
+        controls.into()
     }
 
     fn channels<'a>(&'a self, chat: &'a Chat, localizer: &Localizer) -> Element<'a, Message> {
@@ -344,6 +383,20 @@ impl ChatPanel {
             .width(CHANNELS_WIDTH)
             .into()
     }
+}
+
+fn person_choice<'a>(
+    people: Vec<Person>,
+    placeholder: String,
+    on_select: fn(Person) -> Message,
+) -> Element<'a, Message> {
+    pick_list(people, None::<Person>, on_select)
+        .placeholder(placeholder)
+        .text_size(font_size::SMALL)
+        .padding([gap::XXS, gap::S])
+        .style(style::choice)
+        .menu_style(style::choices)
+        .into()
 }
 
 fn channel_line<'a>(chat: &Chat, channel: &'a presswork_api::Channel) -> Element<'a, Message> {
@@ -639,6 +692,35 @@ mod tests {
         assert_eq!(
             panel.update(Message::AddMember(bob)),
             Some(Action::AddMember(Uuid::from_u128(2)))
+        );
+    }
+
+    #[test]
+    fn leave_removes_the_user_from_a_private_channel() {
+        let localizer = Localizer::english();
+        let chat = crate::live_session::tests::chat_with_private();
+        let mut panel = ChatPanel::default();
+
+        let clicked: Vec<Message> = {
+            let mut ui = simulator(panel.view(&chat, &localizer));
+            ui.click("Leave").unwrap();
+            ui.into_messages().collect()
+        };
+
+        assert!(
+            matches!(clicked.as_slice(), [Message::Leave(id)] if *id == Uuid::from_u128(1)),
+            "{clicked:?}"
+        );
+        assert_eq!(
+            panel.update(Message::Leave(Uuid::from_u128(1))),
+            Some(Action::RemoveMember(Uuid::from_u128(1)))
+        );
+        assert_eq!(
+            panel.update(Message::RemoveMember(Person {
+                id: Uuid::from_u128(2),
+                name: "Bob".to_owned(),
+            })),
+            Some(Action::RemoveMember(Uuid::from_u128(2)))
         );
     }
 

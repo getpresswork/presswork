@@ -324,6 +324,7 @@ pub(crate) enum Message {
     ),
     ChannelCreated(Result<presswork_api::Channel, server_dialog::Problem>),
     ChannelGrown(Result<presswork_api::Channel, server_dialog::Problem>),
+    MemberRemoved(uuid::Uuid, uuid::Uuid, Result<(), server_dialog::Problem>),
     ChatPeople(Vec<chat_panel::Person>),
     Offline(offline_queue::Message),
     QueueSent(u64, Result<offline_queue::Sent, server_dialog::Problem>),
@@ -2798,6 +2799,20 @@ impl App {
                         );
                     }
                 }
+                Some(chat_panel::Action::RemoveMember(person)) => {
+                    if let Some(channel) = live.chat().and_then(Chat::selected) {
+                        let server_dialog::Connection { api, token, .. } =
+                            live.connection().clone();
+                        task = Task::perform(
+                            async move {
+                                api.remove_channel_member(&token, channel, person)
+                                    .await
+                                    .map_err(server_dialog::problem)
+                            },
+                            move |result| Message::MemberRemoved(channel, person, result),
+                        );
+                    }
+                }
                 Some(chat_panel::Action::Create { name, private }) => {
                     if let Some(organization) = live.chat().map(Chat::organization) {
                         let server_dialog::Connection { api, token, .. } =
@@ -2979,6 +2994,13 @@ impl App {
                 self.channels_loaded(organization, result);
             }
             Message::ChannelCreated(result) => self.channel_created(result),
+            Message::MemberRemoved(channel, person, result) => match (result, &mut self.live) {
+                (Ok(()), Some(live)) => live.member_removed(channel, person),
+                (Err(problem), _) => self
+                    .chat
+                    .set_problem(server_dialog::problem_text(&problem, &self.localizer)),
+                (Ok(()), None) => {}
+            },
             Message::ChannelGrown(result) => match (result, &mut self.live) {
                 (Ok(channel), Some(live)) => live.add_channel(channel, false),
                 (Err(problem), _) => self
@@ -3841,6 +3863,7 @@ impl App {
             message @ (Message::ChannelsLoaded(..)
             | Message::ChannelCreated(_)
             | Message::ChannelGrown(_)
+            | Message::MemberRemoved(..)
             | Message::ChatPeople(_)
             | Message::Offline(_)
             | Message::QueueSent(..)
@@ -10037,6 +10060,11 @@ mod tests {
         );
 
         assert!(simulator(app.view()).find("Members: Ann, Bob").is_ok());
+        send(
+            &mut app,
+            Message::MemberRemoved(PROOFS_CHANNEL, uuid::Uuid::from_u128(2), Ok(())),
+        );
+        assert!(simulator(app.view()).find("Members: Ann").is_ok());
         send(
             &mut app,
             Message::ChannelGrown(Err(server_dialog::Problem::Refused(

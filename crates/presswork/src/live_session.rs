@@ -65,6 +65,7 @@ pub(crate) struct Chat {
     thread: Option<Thread>,
     counted: HashSet<Uuid>,
     watching: bool,
+    me: Option<Uuid>,
 }
 
 #[derive(Debug)]
@@ -88,6 +89,28 @@ impl Chat {
             thread: None,
             counted: HashSet::new(),
             watching: false,
+            me: None,
+        }
+    }
+
+    pub(crate) fn me(&self) -> Option<Uuid> {
+        self.me
+    }
+
+    fn remove_channel(&mut self, channel: Uuid) {
+        self.channels.retain(|known| known.id != channel);
+        self.messages.remove(&channel);
+        self.unread.remove(&channel);
+        self.joined.remove(&channel);
+        if self.selected == Some(channel) {
+            self.selected = self.general;
+        }
+        if self
+            .thread
+            .as_ref()
+            .is_some_and(|thread| thread.channel == channel)
+        {
+            self.thread = None;
         }
     }
 
@@ -221,6 +244,7 @@ pub(crate) struct LiveSession {
     offline: bool,
     document: Option<LiveDocument>,
     chat: Option<Chat>,
+    user: Option<Uuid>,
 }
 
 impl LiveSession {
@@ -233,6 +257,7 @@ impl LiveSession {
             offline: false,
             document: None,
             chat: None,
+            user: None,
         }
     }
 
@@ -367,7 +392,9 @@ impl LiveSession {
         {
             return;
         }
-        self.chat = Some(Chat::new(organization, name));
+        let mut chat = Chat::new(organization, name);
+        chat.me = self.user;
+        self.chat = Some(chat);
         if self.connected {
             self.send(ClientMessage::Join {
                 organization,
@@ -410,6 +437,18 @@ impl LiveSession {
             chat.unread.remove(&id);
         }
         self.join_channels();
+    }
+
+    pub(crate) fn member_removed(&mut self, channel: Uuid, member: Uuid) {
+        let Some(chat) = &mut self.chat else {
+            return;
+        };
+        if chat.me == Some(member) {
+            chat.remove_channel(channel);
+            self.read_shown();
+        } else if let Some(known) = chat.channels.iter_mut().find(|known| known.id == channel) {
+            known.members.retain(|person| person.id != member);
+        }
     }
 
     pub(crate) fn open_thread(&mut self, message: Uuid) {
@@ -667,8 +706,24 @@ impl LiveSession {
                 }
                 Ok(None)
             }
-            ServerMessage::Welcome { .. }
-            | ServerMessage::Ack { .. }
+            ServerMessage::Welcome { user, .. } => {
+                self.user = Some(user);
+                if let Some(chat) = &mut self.chat {
+                    chat.me = Some(user);
+                }
+                Ok(None)
+            }
+            ServerMessage::ChannelRemoved {
+                organization,
+                channel,
+            } => {
+                if let Some(chat) = self.chat_of(organization) {
+                    chat.remove_channel(channel);
+                }
+                self.read_shown();
+                Ok(None)
+            }
+            ServerMessage::Ack { .. }
             | ServerMessage::WorkChanged { .. }
             | ServerMessage::TicketChanged { .. }
             | ServerMessage::Notified { .. } => Ok(None),
@@ -846,6 +901,7 @@ pub(crate) mod tests {
             ..channel(CONTRACTS, "contracts")
         });
         chat.selected = Some(CONTRACTS);
+        chat.me = Some(Uuid::from_u128(1));
         chat
     }
 
@@ -1661,6 +1717,63 @@ pub(crate) mod tests {
             [ClientMessage::Join {
                 organization: PRESS,
                 channel: Some(PROOFS),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_removed_channel_goes_from_the_list_and_general_shows() {
+        let (mut session, _receiver) = session();
+        session
+            .event(Event::Received(ServerMessage::Welcome {
+                user: Uuid::from_u128(1),
+                connection: 4,
+            }))
+            .unwrap();
+        session.join_chat(PRESS, "Field Press".to_owned());
+        session.set_channels(
+            PRESS,
+            vec![channel(GENERAL, "general"), channel(CONTRACTS, "contracts")],
+        );
+        joined(&mut session, CONTRACTS, 3);
+        session.select_channel(CONTRACTS);
+
+        session
+            .event(Event::Received(ServerMessage::ChannelRemoved {
+                organization: PRESS,
+                channel: CONTRACTS,
+            }))
+            .unwrap();
+
+        let chat = session.chat().unwrap();
+        assert_eq!(chat.me(), Some(Uuid::from_u128(1)));
+        assert_eq!(chat.selected(), Some(GENERAL));
+        assert_eq!(chat.channels(), [channel(GENERAL, "general")]);
+        assert_eq!(chat.total_unread(), 0);
+    }
+
+    #[test]
+    fn a_removed_member_goes_from_the_members_of_the_channel() {
+        let (mut session, _receiver) = session();
+        session.join_chat(PRESS, "Field Press".to_owned());
+        let member = |id: u128, name: &str| presswork_api::Member {
+            id: Uuid::from_u128(id),
+            name: name.to_owned(),
+        };
+        let contracts = Channel {
+            private: true,
+            members: vec![member(1, "Ann"), member(2, "Bob")],
+            ..channel(CONTRACTS, "contracts")
+        };
+        session.set_channels(PRESS, vec![contracts.clone()]);
+
+        session.member_removed(CONTRACTS, Uuid::from_u128(2));
+
+        assert_eq!(
+            session.chat().unwrap().channels(),
+            [Channel {
+                members: vec![member(1, "Ann")],
+                ..contracts
             }]
         );
     }
