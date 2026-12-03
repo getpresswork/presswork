@@ -122,9 +122,43 @@ Users can turn off the update check. Installations from package managers do not 
 
 ## Digital signatures of packages
 
-The first releases have no digital signatures. When the project has certificates, the release workflow will sign the Windows installer. It will also sign and notarize the macOS app.
+The release workflow signs the packages for Windows and macOS when the repository has the secrets for the signatures. Without the secrets, the build makes the same packages without signatures, and the checks do not look for signatures. The nightly build does not get the secrets, so its packages have no signatures.
 
-Until then, Windows SmartScreen shows a warning before the installation. The macOS app has only an ad hoc signature, so macOS does not open it until the user approves it in System Settings, in Privacy & Security.
+The current releases have no digital signatures, because the project does not have the accounts yet. Windows SmartScreen shows a warning before the installation. The macOS app has only an ad hoc signature, so macOS does not open it until the user approves it in System Settings, in Privacy & Security.
+
+### Windows
+
+Azure Artifact Signing (before, Trusted Signing) signs `presswork.exe` before the build puts it in the ZIP and MSI files. Then it signs the MSI file. The `Azure/artifact-signing-action` action does the two steps with a time stamp from Microsoft. `check-windows-package.ps1 -Signed` makes sure that the MSI file and the installed program have a valid signature with a time stamp.
+
+The action does not support Windows Arm runners. Thus the build on the Arm runner makes packages without signatures. Then the `sign-windows-arm` job, on an x64 runner, takes `presswork.exe` from the ZIP file, signs it, makes the ZIP and MSI files again, signs the MSI file, and replaces the artifact. The `check-windows-arm` job installs the signed MSI file on an Arm runner and does the checks.
+
+To set up the signatures:
+
+1. Make an Artifact Signing account in Azure, and do the identity validation for a public certificate profile.
+2. Make an app registration in Microsoft Entra ID with a client secret. Give it the role *Artifact Signing Certificate Profile Signer* on the certificate profile.
+3. In the repository settings, add these secrets: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, and `AZURE_CLIENT_SECRET`.
+4. Add these variables: `AZURE_SIGNING_ENDPOINT` (for example `https://eus.codesigning.azure.net/`), `AZURE_SIGNING_ACCOUNT`, and `AZURE_CERTIFICATE_PROFILE`.
+
+The signing starts when `AZURE_CLIENT_SECRET` and `AZURE_SIGNING_ENDPOINT` both have a value.
+
+### macOS
+
+`macos-keychain.sh` puts the Developer ID Application certificate into a temporary keychain. `package-macos.sh` signs the app with this identity, the hardened runtime, and a time stamp. Then it signs the DMG file. `notarize-macos.sh` sends the DMG file to the Apple notary service with an App Store Connect API key, waits for the result, and staples the ticket to the DMG file. If Apple does not accept the file, the script shows the log of the notary service. `check-macos-package.sh` makes sure that the app has a Developer ID signature with the hardened runtime and a time stamp, that the DMG file has the ticket, and that Gatekeeper accepts the DMG file.
+
+To set up the signatures:
+
+1. Join the Apple Developer Program.
+2. Make a Developer ID Application certificate. Export it with its private key as a `.p12` file with a password.
+3. In App Store Connect, make a team API key with the Developer role. Download the `.p8` file.
+4. In the repository settings, add these secrets:
+   - `MACOS_CERTIFICATE`: the `.p12` file as base64 text, from `base64 -i certificate.p12`.
+   - `MACOS_CERTIFICATE_PASSWORD`: the password of the `.p12` file.
+   - `APPLE_API_KEY`: the text of the `.p8` file.
+   - `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`: the key ID and the issuer ID from App Store Connect.
+
+The signing starts when `MACOS_CERTIFICATE` has a value. The notarization starts when `APPLE_API_KEY` also has a value. The `.tar.gz` archive for macOS keeps the signature of the linker only.
+
+These steps did not run before the project had the accounts. After the first release with signatures, make sure that each package has a valid signature. Then change the notes about signatures in the README, the home page, and the user guide.
 
 ## Documentation site
 

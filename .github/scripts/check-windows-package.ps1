@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)] [string] $Target,
     [Parameter(Mandatory)] [string] $Label,
-    [Parameter(Mandatory)] [string] $Version
+    [Parameter(Mandatory)] [string] $Version,
+    [switch] $Signed
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,10 +32,21 @@ function Fail([string] $Message) {
     $script:failures++
 }
 
+function Test-Signature([string] $File) {
+    $signature = Get-AuthenticodeSignature $File
+    if ($signature.Status -ne 'Valid') {
+        Fail "the signature of $File is '$($signature.Status)', not 'Valid'"
+    } elseif ($null -eq $signature.TimeStamperCertificate) {
+        Fail "the signature of $File has no time stamp"
+    }
+}
+
+if ($Signed) { Test-Signature $msi }
 Invoke-Installer '/i'
 foreach ($file in $program, (Join-Path $folder 'LICENSE.txt'), (Join-Path $folder 'NOTICE.txt'), $shortcut) {
     if (-not (Test-Path $file)) { Fail "the installer does not install $file" }
 }
+if ($Signed) { Test-Signature $program }
 $entry = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
     Where-Object { $_.DisplayName -eq 'Presswork' }
 if ($entry.DisplayVersion -ne $Version) {

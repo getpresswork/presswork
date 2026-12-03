@@ -11,6 +11,23 @@ on:
         description: Push the server images of the two architectures to GHCR.
         type: boolean
         default: false
+    secrets:
+      AZURE_TENANT_ID:
+        required: false
+      AZURE_CLIENT_ID:
+        required: false
+      AZURE_CLIENT_SECRET:
+        required: false
+      MACOS_CERTIFICATE:
+        required: false
+      MACOS_CERTIFICATE_PASSWORD:
+        required: false
+      APPLE_API_KEY:
+        required: false
+      APPLE_API_KEY_ID:
+        required: false
+      APPLE_API_ISSUER:
+        required: false
   workflow_dispatch:
     inputs:
       label:
@@ -47,9 +64,14 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      windows-signing: ${{ secrets.AZURE_CLIENT_SECRET != '' && vars.AZURE_SIGNING_ENDPOINT != '' }}
     env:
       TARGET: ${{ matrix.target }}
       LABEL: ${{ inputs.label }}
+      WINDOWS_SIGNING: ${{ matrix.os != 'windows-11-arm' && secrets.AZURE_CLIENT_SECRET != '' && vars.AZURE_SIGNING_ENDPOINT != '' }}
+      MACOS_SIGNING: ${{ secrets.MACOS_CERTIFICATE != '' }}
+      MACOS_NOTARY: ${{ secrets.MACOS_CERTIFICATE != '' && secrets.APPLE_API_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install
@@ -58,6 +80,18 @@ jobs:
         with:
           key: ${{ matrix.target }}
       - run: cargo build --release --locked --package presswork --target ${{ matrix.target }}
+
+      - name: Sign the program
+        if: runner.os == 'Windows' && env.WINDOWS_SIGNING == 'true'
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERTIFICATE_PROFILE }}
+          files: ${{ github.workspace }}\target\${{ matrix.target }}\release\presswork.exe
 
       - name: Package archive
         if: runner.os != 'Windows'
@@ -72,11 +106,7 @@ jobs:
       - name: Package archive
         if: runner.os == 'Windows'
         shell: pwsh
-        run: |
-          $name = "presswork-$($env:LABEL -replace '/', '-')-$env:TARGET"
-          New-Item -ItemType Directory -Force "dist/$name" | Out-Null
-          Copy-Item "target/$env:TARGET/release/presswork.exe", LICENSE, NOTICE, README.md "dist/$name/"
-          Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
+        run: ./.github/scripts/archive-windows.ps1 -Target $env:TARGET -Label $env:LABEL
 
       - name: Read the version
         shell: bash
@@ -119,12 +149,28 @@ jobs:
           echo "${GH_TOKEN}" | docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
           bash .github/scripts/push-server-image.sh presswork-server:check "${TARGET}" "${LABEL}"
 
+      - name: Add the signing certificate
+        if: runner.os == 'macOS' && env.MACOS_SIGNING == 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: bash .github/scripts/macos-keychain.sh
+
       - name: Make the DMG file
         if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          bash .github/scripts/package-macos.sh "${TARGET}" "${LABEL}" "${VERSION}"
-          bash .github/scripts/check-macos-package.sh "${TARGET}" "${LABEL}" "${VERSION}"
+        run: bash .github/scripts/package-macos.sh "${TARGET}" "${LABEL}" "${VERSION}"
+
+      - name: Notarize the DMG file
+        if: runner.os == 'macOS' && env.MACOS_NOTARY == 'true'
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: bash .github/scripts/notarize-macos.sh "${TARGET}" "${LABEL}"
+
+      - name: Check the DMG file
+        if: runner.os == 'macOS'
+        run: bash .github/scripts/check-macos-package.sh "${TARGET}" "${LABEL}" "${VERSION}"
 
       - name: Download WiX
         if: runner.os == 'Windows'
@@ -137,9 +183,25 @@ jobs:
         env:
           DOTNET_CLI_TELEMETRY_OPTOUT: "1"
           DOTNET_NOLOGO: "1"
-        run: |
-          ./.github/scripts/package-windows.ps1 -Target $env:TARGET -Label $env:LABEL -Version $env:VERSION -Tools "$env:RUNNER_TEMP\wix-tools"
-          ./.github/scripts/check-windows-package.ps1 -Target $env:TARGET -Label $env:LABEL -Version $env:VERSION
+        run: ./.github/scripts/package-windows.ps1 -Target $env:TARGET -Label $env:LABEL -Version $env:VERSION -Tools "$env:RUNNER_TEMP\wix-tools"
+
+      - name: Sign the MSI file
+        if: runner.os == 'Windows' && env.WINDOWS_SIGNING == 'true'
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERTIFICATE_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: msi
+
+      - name: Check the MSI file
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/scripts/check-windows-package.ps1 -Target $env:TARGET -Label $env:LABEL -Version $env:VERSION -Signed:($env:WINDOWS_SIGNING -eq 'true')
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -153,3 +215,103 @@ jobs:
             dist/*.rpm
             dist/*.AppImage
           if-no-files-found: error
+
+  sign-windows-arm:
+    name: Sign (aarch64-pc-windows-msvc)
+    needs: build
+    if: needs.build.outputs.windows-signing == 'true'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    env:
+      TARGET: aarch64-pc-windows-msvc
+      LABEL: ${{ inputs.label }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: presswork-aarch64-pc-windows-msvc
+          path: unsigned
+
+      - name: Take the program from the archive
+        shell: pwsh
+        run: |
+          $name = "presswork-$($env:LABEL -replace '/', '-')-$env:TARGET"
+          Expand-Archive "unsigned/$name.zip" unsigned
+          New-Item -ItemType Directory -Force "target/$env:TARGET/release" | Out-Null
+          Copy-Item "unsigned/$name/presswork.exe" "target/$env:TARGET/release/"
+
+      - name: Sign the program
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERTIFICATE_PROFILE }}
+          files: ${{ github.workspace }}\target\aarch64-pc-windows-msvc\release\presswork.exe
+
+      - name: Package archive
+        shell: pwsh
+        run: ./.github/scripts/archive-windows.ps1 -Target $env:TARGET -Label $env:LABEL
+
+      - name: Read the version
+        shell: bash
+        run: echo "VERSION=$(awk -F '"' '/^version = /{print $2; exit}' Cargo.toml)" >> "${GITHUB_ENV}"
+
+      - name: Download WiX
+        shell: bash
+        run: bash .github/scripts/package-tools.sh wix "$(cygpath -u "${RUNNER_TEMP}")/wix-tools"
+
+      - name: Make the MSI file
+        shell: pwsh
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+          DOTNET_NOLOGO: "1"
+        run: ./.github/scripts/package-windows.ps1 -Target $env:TARGET -Label $env:LABEL -Version $env:VERSION -Tools "$env:RUNNER_TEMP\wix-tools"
+
+      - name: Sign the MSI file
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_CERTIFICATE_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: msi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: presswork-aarch64-pc-windows-msvc
+          path: |
+            dist/*.zip
+            dist/*.msi
+          if-no-files-found: error
+          overwrite: true
+
+  check-windows-arm:
+    name: Check the signed MSI file (aarch64-pc-windows-msvc)
+    needs: sign-windows-arm
+    runs-on: windows-11-arm
+    permissions:
+      contents: read
+    env:
+      TARGET: aarch64-pc-windows-msvc
+      LABEL: ${{ inputs.label }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: presswork-aarch64-pc-windows-msvc
+          path: dist
+
+      - name: Read the version
+        shell: bash
+        run: echo "VERSION=$(awk -F '"' '/^version = /{print $2; exit}' Cargo.toml)" >> "${GITHUB_ENV}"
+
+      - name: Check the MSI file
+        shell: pwsh
+        run: ./.github/scripts/check-windows-package.ps1 -Target $env:TARGET -Label $env:LABEL -Version $env:VERSION -Signed

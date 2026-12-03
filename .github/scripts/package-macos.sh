@@ -28,11 +28,19 @@ cp "target/${target}/release/presswork" "${app}/Contents/MacOS/presswork"
 cp crates/presswork/icons/presswork.icns LICENSE NOTICE "${app}/Contents/Resources/"
 sed "s/@VERSION@/${version}/g" packaging/macos/Info.plist > "${app}/Contents/Info.plist"
 plutil -lint "${app}/Contents/Info.plist"
-codesign --force --sign - "${app}"
+identity="${MACOS_SIGN_IDENTITY:-}"
+if [[ -n "${identity}" ]]; then
+  codesign --force --options runtime --timestamp --sign "${identity}" "${app}"
+else
+  codesign --force --sign - "${app}"
+fi
 ln -s /Applications "${work}/image/Applications"
 
 for attempt in 1 2 3 4 5; do
   if hdiutil create -volname Presswork -srcfolder "${work}/image" -fs HFS+ -format UDZO -ov "dist/${name}.dmg"; then
+    if [[ -n "${identity}" ]]; then
+      codesign --force --timestamp --sign "${identity}" "dist/${name}.dmg"
+    fi
     exit 0
   fi
   echo "Attempt ${attempt} of hdiutil did not complete." >&2

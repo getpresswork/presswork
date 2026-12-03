@@ -2122,3 +2122,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - `deny.toml` permits the license `0BSD`, because `quoted_printable`, a dependency of `lettre`, uses it. 0BSD is OSI approved and gives more permissions than MIT.
 - **Reason:** The first users must get invites and new passwords without an administrator who copies tokens. A request for a reset must not tell which addresses have accounts.
 - **Other options:** `mail-send`. Email from the commands too. A link in the email that opens the desktop application, which needs a URL scheme. HTML email.
+
+## D248. Signatures for the Windows and macOS packages
+
+- **Status:** Accepted, 2026-12-03. **Origin:** Default (batch 3 of the plan for first users). The user has not bought the accounts yet.
+- **Decision:**
+  - The release workflow signs the Windows program and the MSI file with Azure Artifact Signing, through `Azure/artifact-signing-action` v2.0.0, pinned by its commit. The action does not support Windows Arm runners, so a separate job signs the Arm packages on an x64 runner, and another job checks them on an Arm runner.
+  - The release workflow signs the macOS app and the DMG file with a Developer ID Application certificate, with the hardened runtime and a time stamp. Then it notarizes the DMG file with an App Store Connect API key and staples the ticket. It uses only the tools of the macOS runner.
+  - Each signing step runs only when its secrets exist. Without them, the build makes the same packages as before. The nightly build does not get the secrets.
+  - When the signing runs, the package checks also make sure that the signatures are valid, have a time stamp, and that Gatekeeper accepts the DMG file.
+  - [Delivery](delivery.md) tells which accounts to get and which secrets and variables to add.
+- **Reason:** SmartScreen and Gatekeeper warnings stop many first users. Artifact Signing costs less than an OV or EV certificate, and Microsoft keeps the private key, so the project needs no hardware key. Artifact Signing is available only to organizations and persons in some countries. If the user cannot get it, an OV certificate in a cloud key store is the next option. Apple requires a Developer ID signature and notarization for apps from outside the App Store. An API key does not use the password of a person.
+- **Other options:** An OV or EV certificate from a certificate authority, with a hardware key or a cloud key store. SignPath Foundation for open source projects, which needs an application and a review. Notarization with an Apple ID and an app-specific password. Signatures also for the nightly build.

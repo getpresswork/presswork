@@ -57,6 +57,29 @@ fi
 if ! codesign --verify --strict "${app}"; then
   fail "the signature of the app is not valid"
 fi
+if [[ "${MACOS_SIGNING:-false}" == true ]]; then
+  details="$(codesign --display --verbose=2 "${app}" 2>&1)"
+  if ! grep -q '^Authority=Developer ID Application' <<< "${details}"; then
+    fail "the app has no Developer ID signature"
+  fi
+  if ! grep -q '^Timestamp=' <<< "${details}"; then
+    fail "the signature of the app has no time stamp"
+  fi
+  if ! grep -Eq '^CodeDirectory .*flags=.*runtime' <<< "${details}"; then
+    fail "the app does not use the hardened runtime"
+  fi
+  if ! codesign --verify --strict "${dmg}"; then
+    fail "the signature of the DMG file is not valid"
+  fi
+fi
+if [[ "${MACOS_NOTARY:-false}" == true ]]; then
+  if ! xcrun stapler validate "${dmg}"; then
+    fail "the DMG file has no notarization ticket"
+  fi
+  if ! spctl --assess --type open --context context:primary-signature "${dmg}"; then
+    fail "Gatekeeper does not accept the DMG file"
+  fi
+fi
 
 if [[ "${failures}" -ne 0 ]]; then
   echo "${failures} macOS package checks failed." >&2
