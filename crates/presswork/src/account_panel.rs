@@ -3,7 +3,7 @@ use iced::widget::{column, pick_list, row, text, text_input};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
-use presswork_api::{AccessToken, CreatedAccessToken, Session};
+use presswork_api::{AccessToken, CreatedAccessToken, MeChange, Session, SummaryEmail};
 use presswork_client::ClientError;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
@@ -17,7 +17,7 @@ use crate::server_dialog::{self, Connection, Problem};
 const MIN_PASSWORD_CHARACTERS: usize = 12;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 33] = [
+pub(crate) const TEXT_IDS: [&str; 40] = [
     "menu-account",
     "account-title",
     "admin-group-account",
@@ -51,6 +51,13 @@ pub(crate) const TEXT_IDS: [&str; 33] = [
     "account-password-change",
     "account-password-changed",
     "account-password-wrong",
+    "admin-section-email",
+    "account-summary-note",
+    "account-summary-label",
+    "account-summary-daily",
+    "account-summary-weekly",
+    "account-summary-off",
+    "account-summary-old-server",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +65,7 @@ pub(crate) enum Page {
     Sessions,
     Tokens,
     Password,
+    Email,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -103,6 +111,21 @@ impl Expiry {
 pub(crate) struct AccountData {
     pub(crate) sessions: Vec<Session>,
     pub(crate) tokens: Vec<AccessToken>,
+    pub(crate) summary_email: Option<SummaryEmail>,
+}
+
+const SUMMARY_CHOICES: [SummaryEmail; 3] =
+    [SummaryEmail::Daily, SummaryEmail::Weekly, SummaryEmail::Off];
+
+fn summary_choice(setting: SummaryEmail, localizer: &Localizer) -> Choice<SummaryEmail> {
+    Choice {
+        value: setting,
+        name: localizer.text(match setting {
+            SummaryEmail::Daily => "account-summary-daily",
+            SummaryEmail::Weekly => "account-summary-weekly",
+            SummaryEmail::Off => "account-summary-off",
+        }),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -123,6 +146,8 @@ pub(crate) enum Message {
     Change,
     Changed(Result<(), Problem>),
     WrongPassword,
+    Summary(SummaryEmail),
+    SummaryChanged(Result<Option<SummaryEmail>, Problem>),
 }
 
 #[derive(Debug)]
@@ -172,9 +197,11 @@ impl AccountPanel {
             async move {
                 let sessions = api.sessions(&token).await;
                 let tokens = api.access_tokens(&token).await;
+                let me = api.me(&token).await;
                 Ok(AccountData {
                     sessions: sessions.map_err(server_dialog::problem)?,
                     tokens: tokens.map_err(server_dialog::problem)?,
+                    summary_email: me.map_err(server_dialog::problem)?.summary_email,
                 })
             },
             Message::Loaded,
@@ -221,12 +248,33 @@ impl AccountPanel {
                 return self.load();
             }
             Message::WrongPassword => self.password_state = Some(PasswordState::Wrong),
+            Message::Summary(setting) => {
+                let (api, token) = self.context();
+                let change = MeChange {
+                    summary_email: Some(setting),
+                };
+                return Task::perform(
+                    async move {
+                        api.change_me(&token, &change)
+                            .await
+                            .map(|me| me.summary_email)
+                            .map_err(server_dialog::problem)
+                    },
+                    Message::SummaryChanged,
+                );
+            }
+            Message::SummaryChanged(Ok(setting)) => {
+                if let Some(data) = &mut self.data {
+                    data.summary_email = setting;
+                }
+            }
             Message::Ended(Ok(())) | Message::Revoked(Ok(())) => return self.load(),
             Message::Changed(Err(problem)) => {
                 self.password_state = None;
                 self.problem = Some(problem);
             }
             Message::Loaded(Err(problem))
+            | Message::SummaryChanged(Err(problem))
             | Message::Ended(Err(problem))
             | Message::Made(Err(problem))
             | Message::Revoked(Err(problem)) => self.problem = Some(problem),
@@ -324,6 +372,7 @@ impl AccountPanel {
             Page::Sessions => self.sessions_view(&data.sessions, localizer),
             Page::Tokens => self.tokens_view(&data.tokens, localizer),
             Page::Password => self.password_view(localizer),
+            Page::Email => email_view(data.summary_email, localizer),
         };
         if let Some(problem) = &self.problem {
             content = content.push(problem_text(problem, localizer));
@@ -522,6 +571,35 @@ impl AccountPanel {
     }
 }
 
+fn email_view<'a>(
+    setting: Option<SummaryEmail>,
+    localizer: &Localizer,
+) -> iced::widget::Column<'a, Message> {
+    let Some(setting) = setting else {
+        return column![text(localizer.text("account-summary-old-server")).style(style::muted)];
+    };
+    let choices: Vec<Choice<SummaryEmail>> = SUMMARY_CHOICES
+        .iter()
+        .map(|choice| summary_choice(*choice, localizer))
+        .collect();
+    column![
+        text(localizer.text("account-summary-note"))
+            .size(font_size::SMALL)
+            .style(style::muted),
+        row![
+            text(localizer.text("account-summary-label")).width(Fill),
+            pick_list(
+                choices,
+                Some(summary_choice(setting, localizer)),
+                |choice: Choice<SummaryEmail>| Message::Summary(choice.value)
+            ),
+        ]
+        .spacing(gap::S)
+        .align_y(Vertical::Center),
+    ]
+    .spacing(gap::S)
+}
+
 fn password_field<'a>(
     placeholder: &str,
     value: &str,
@@ -586,7 +664,62 @@ mod tests {
                 expires_at: None,
                 last_used_at: None,
             }],
+            summary_email: Some(SummaryEmail::Daily),
         }
+    }
+
+    fn me(summary_email: Option<SummaryEmail>) -> presswork_api::Me {
+        presswork_api::Me {
+            id: Uuid::from_u128(10),
+            name: "Ann".to_owned(),
+            email: "ann@example.com".to_owned(),
+            server_admin: false,
+            summary_email,
+        }
+    }
+
+    #[test]
+    fn the_summary_choice_changes_the_setting_on_the_server() {
+        let base = serve(vec![Route::json(
+            "PATCH /api/v1/me",
+            &json(me(Some(SummaryEmail::Weekly))),
+        )]);
+        let mut panel = loaded(&base);
+        assert!(shows(
+            &panel,
+            Page::Email,
+            "Summary of unread notifications"
+        ));
+
+        let changed = run_task(panel.update(Message::Summary(SummaryEmail::Weekly)));
+        assert!(
+            matches!(
+                changed.as_slice(),
+                [Message::SummaryChanged(Ok(Some(SummaryEmail::Weekly)))]
+            ),
+            "{changed:?}"
+        );
+        let _ = panel.update(Message::SummaryChanged(Ok(Some(SummaryEmail::Weekly))));
+
+        assert_eq!(
+            panel.data.unwrap().summary_email,
+            Some(SummaryEmail::Weekly)
+        );
+    }
+
+    #[test]
+    fn an_older_server_has_no_summary_email() {
+        let mut panel = loaded("http://127.0.0.1:9");
+        let _ = panel.update(Message::Loaded(Ok(AccountData {
+            summary_email: None,
+            ..data()
+        })));
+
+        assert!(shows(
+            &panel,
+            Page::Email,
+            "This server cannot send summary emails. Ask the administrator to update it."
+        ));
     }
 
     fn loaded(server: &str) -> AccountPanel {
@@ -619,6 +752,7 @@ mod tests {
         let base = serve(vec![
             Route::json("GET /api/v1/sessions", &json(&data.sessions)),
             Route::json("GET /api/v1/access-tokens", &json(&data.tokens)),
+            Route::json("GET /api/v1/me", &json(me(Some(SummaryEmail::Daily)))),
         ]);
         let (panel, task) = AccountPanel::open(connection(&base));
         assert!(shows(
@@ -716,8 +850,8 @@ mod tests {
         );
 
         let _ = panel.update(Message::Loaded(Ok(AccountData {
-            sessions: data().sessions,
             tokens: Vec::new(),
+            ..data()
         })));
         assert!(shows(&panel, Page::Tokens, "You have no access tokens."));
     }
