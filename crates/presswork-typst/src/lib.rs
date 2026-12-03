@@ -38,7 +38,7 @@ pub use example::render_example;
 pub use export::{ExportError, ExportSettings, Format, export};
 pub use fonts::Fonts;
 pub use ide::{Analysis, Jump, PagePoint};
-pub use job::{Output, analyze};
+pub use job::{Output, analyze, source_analysis};
 pub use outline::{Heading, LabelKind, LabelTarget, SourceRange};
 pub use package::{DownloadError, Downloader, PackageName, package_cache};
 pub use page_compare::{PageChange, PageDifference, compare_pages, mark_differences};

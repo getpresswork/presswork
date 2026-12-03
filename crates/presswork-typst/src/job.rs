@@ -39,6 +39,13 @@ pub fn analyze(world: &Mutex<World>, text: &str) -> Output {
     }
 }
 
+#[must_use]
+pub fn source_analysis(world: &Mutex<World>, text: &str) -> Analysis {
+    let mut world = world.lock().unwrap_or_else(PoisonError::into_inner);
+    world.set_main_text(text);
+    Analysis::new(world.clone(), None)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -188,6 +195,16 @@ mod tests {
                 })
                 .is_ok_and(|files| files.len() == 2)
         );
+    }
+
+    #[test]
+    fn a_source_analysis_completes_without_pages() {
+        let analysis = source_analysis(&world(), "#tex");
+
+        let completions = analysis.completions(None, "#tex", 4, true).unwrap();
+
+        assert!(analysis.shared_document().is_none());
+        assert!(completions.items.iter().any(|item| item.label == "text"));
     }
 
     #[test]
