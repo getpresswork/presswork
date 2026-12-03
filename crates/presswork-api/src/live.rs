@@ -118,6 +118,10 @@ pub enum ClientMessage {
         organization: Uuid,
         message: Uuid,
     },
+    Read {
+        organization: Uuid,
+        channel: Uuid,
+    },
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +157,8 @@ pub enum ServerMessage {
         #[serde(default)]
         channel: Uuid,
         messages: Vec<ChatMessage>,
+        #[serde(default)]
+        unread: u32,
     },
     Said {
         message: Box<ChatMessage>,
@@ -248,6 +254,14 @@ impl fmt::Debug for ClientMessage {
                 .field("organization", organization)
                 .field("message", message)
                 .finish(),
+            Self::Read {
+                organization,
+                channel,
+            } => formatter
+                .debug_struct("Read")
+                .field("organization", organization)
+                .field("channel", channel)
+                .finish(),
             Self::Presence { document, presence } => formatter
                 .debug_struct("Presence")
                 .field("document", document)
@@ -301,11 +315,13 @@ impl fmt::Debug for ServerMessage {
             Self::Joined {
                 organization,
                 messages,
+                unread,
                 ..
             } => formatter
                 .debug_struct("Joined")
                 .field("organization", organization)
                 .field("messages", &messages.len())
+                .field("unread", unread)
                 .finish(),
             Self::Said { message } => formatter
                 .debug_struct("Said")
@@ -569,7 +585,7 @@ mod tests {
         assert!(channel_protocol(5));
     }
 
-    fn client_messages() -> [ClientMessage; 7] {
+    fn client_messages() -> [ClientMessage; 8] {
         [
             ClientMessage::Hello {
                 protocol: PROTOCOL,
@@ -604,6 +620,10 @@ mod tests {
                 organization: document(),
                 message: Uuid::from_u128(9),
             },
+            ClientMessage::Read {
+                organization: document(),
+                channel: Uuid::from_u128(12),
+            },
         ]
     }
 
@@ -634,6 +654,7 @@ mod tests {
                 organization: document(),
                 channel: Uuid::from_u128(12),
                 messages: vec![chat_message()],
+                unread: 3,
             },
             ServerMessage::Said {
                 message: Box::new(chat_message()),
@@ -717,6 +738,11 @@ mod tests {
                     document(),
                     Uuid::from_u128(9)
                 ),
+                format!(
+                    "Read {{ organization: {}, channel: {} }}",
+                    document(),
+                    Uuid::from_u128(12)
+                ),
                 format!("Welcome {{ user: {}, connection: 4 }}", document()),
                 format!(
                     "Subscribed {{ document: {}, version: 1 bytes, data: 2 bytes }}",
@@ -725,7 +751,10 @@ mod tests {
                 format!("Updates {{ document: {}, data: 2 bytes }}", document()),
                 format!("Ack {{ document: {}, id: 7 }}", document()),
                 "Error { code: \"forbidden\", message: \"You do not have the permission for this function.\" }".to_owned(),
-                format!("Joined {{ organization: {}, messages: 1 }}", document()),
+                format!(
+                    "Joined {{ organization: {}, messages: 1, unread: 3 }}",
+                    document()
+                ),
                 format!("Said {{ message: {} }}", Uuid::from_u128(9)),
                 format!(
                     "Thread {{ message: {}, replies: 1 }}",
