@@ -672,6 +672,48 @@ impl Api {
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
 
+    pub async fn share_chat_file(
+        &self,
+        token: &str,
+        channel: Uuid,
+        name: &str,
+        media_type: &str,
+        content: Vec<u8>,
+        reply_to: Option<Uuid>,
+    ) -> Result<presswork_api::live::ChatMessage, ClientError> {
+        let path = format!("/api/v1/channels/{channel}/files");
+        let mut address = Url::parse(&self.url(&path)).map_err(|_| ClientError::Address)?;
+        {
+            let mut query = address.query_pairs_mut();
+            query.append_pair("name", name);
+            if let Some(reply_to) = reply_to {
+                query.append_pair("reply_to", &reply_to.to_string());
+            }
+        }
+        answer(
+            self.http
+                .post(address)
+                .bearer_auth(token)
+                .header(CONTENT_TYPE, media_type)
+                .body(content),
+        )
+        .await
+    }
+
+    pub async fn chat_file(&self, token: &str, file: Uuid) -> Result<Vec<u8>, ClientError> {
+        let path = format!("/api/v1/chat-files/{file}");
+        let response = self
+            .http
+            .get(self.url(&path))
+            .bearer_auth(token)
+            .send()
+            .await?;
+        if response.status().is_success() {
+            return Ok(response.bytes().await?.to_vec());
+        }
+        Err(refusal(response).await)
+    }
+
     pub async fn notifications(&self, token: &str) -> Result<Vec<Notification>, ClientError> {
         answer(
             self.http
@@ -1530,6 +1572,93 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_chat_file_goes_up_and_comes_back() {
+        let api = Api::new(&serve(chat_file_routes()).await).unwrap();
+        let channel = Uuid::from_u128(41);
+
+        let shared = api
+            .share_chat_file(
+                "pws_ann",
+                channel,
+                "proofs é.pdf",
+                "application/pdf",
+                b"%PDF".to_vec(),
+                Some(Uuid::from_u128(7)),
+            )
+            .await
+            .unwrap();
+
+        let file = shared.file.clone().unwrap();
+        assert_eq!(
+            (file.name.as_str(), file.media_type.as_str(), file.size),
+            ("proofs é.pdf", "application/pdf", 4)
+        );
+        assert_eq!(
+            (shared.channel, shared.reply_to),
+            (channel, Some(Uuid::from_u128(7)))
+        );
+        assert_eq!(api.chat_file("pws_ann", file.id).await.unwrap(), b"%PDF");
+        assert!(api.chat_file("pws_bob", file.id).await.is_err());
+        assert!(
+            api.share_chat_file("pws_bob", channel, "a.txt", "text/plain", Vec::new(), None)
+                .await
+                .is_err()
+        );
+    }
+
+    fn chat_file_routes() -> Router {
+        Router::new()
+            .route(
+                "/api/v1/channels/{id}/files",
+                post(
+                    |headers: HeaderMap,
+                     Path(id): Path<Uuid>,
+                     Query(query): Query<HashMap<String, String>>,
+                     body: Bytes| async move {
+                        if !signed_in(&headers) {
+                            return Err(refused());
+                        }
+                        let name = query.get("name").cloned().unwrap_or_default();
+                        let media_type = headers
+                            .get("content-type")
+                            .and_then(|value| value.to_str().ok())
+                            .unwrap_or_default()
+                            .to_owned();
+                        Ok((
+                            StatusCode::CREATED,
+                            Json(presswork_api::live::ChatMessage {
+                                id: Uuid::from_u128(50),
+                                organization: PRESS,
+                                author: Uuid::from_u128(1),
+                                author_name: "Ann".to_owned(),
+                                text: name.clone(),
+                                sent_at: Timestamp::UNIX_EPOCH,
+                                channel: id,
+                                reply_to: query.get("reply_to").map(|reply| reply.parse().unwrap()),
+                                replies: 0,
+                                file: Some(presswork_api::live::ChatFile {
+                                    id: Uuid::from_u128(60),
+                                    name,
+                                    media_type,
+                                    size: u64::try_from(body.len()).unwrap(),
+                                }),
+                            }),
+                        ))
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/chat-files/{id}",
+                get(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
+                    if !signed_in(&headers) || id != Uuid::from_u128(60) {
+                        return Err(refused());
+                    }
+                    Ok(Bytes::from_static(b"%PDF"))
+                }),
+            )
+    }
+
     fn chat_routes() -> Router {
         Router::new()
             .route(
@@ -1548,6 +1677,7 @@ mod tests {
                         channel: id,
                         reply_to: new.reply_to,
                         replies: 0,
+                        file: None,
                     })))
                 }),
             )
