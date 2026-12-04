@@ -14,7 +14,7 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 const QUOTE_CHARACTERS: usize = 80;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 8] = [
+pub(crate) const TEXT_IDS: [&str; 9] = [
     "inbox-toggle",
     "inbox-title",
     "inbox-loading",
@@ -23,6 +23,7 @@ pub(crate) const TEXT_IDS: [&str; 8] = [
     "inbox-assigned",
     "inbox-mentioned",
     "inbox-replied",
+    "inbox-chat-mentioned",
 ];
 
 #[derive(Debug, Clone)]
@@ -265,9 +266,12 @@ impl InboxPanel {
             ]
             .spacing(gap::S)
             .align_y(Vertical::Center),
-            text(format!("{} · “{short}”", notification.path))
-                .size(font_size::SMALL)
-                .style(style::muted),
+            text(match &notification.chat {
+                Some(chat) => format!("#{}", chat.channel_name),
+                None => format!("{} · “{short}”", notification.path),
+            })
+            .size(font_size::SMALL)
+            .style(style::muted),
         ]
         .spacing(gap::XXS);
         if !notification.excerpt.is_empty() {
@@ -293,6 +297,7 @@ fn kind_text(kind: NotificationKind) -> &'static str {
         NotificationKind::Assigned => "inbox-assigned",
         NotificationKind::Mentioned => "inbox-mentioned",
         NotificationKind::Replied => "inbox-replied",
+        NotificationKind::ChatMentioned => "inbox-chat-mentioned",
     }
 }
 
@@ -343,6 +348,7 @@ mod tests {
             excerpt: excerpt.to_owned(),
             created_at: "2026-11-29T09:30:00Z".parse().unwrap(),
             read: false,
+            chat: None,
         }
     }
 
@@ -394,6 +400,36 @@ mod tests {
             assert!(shows(&panel, words), "{words} is not in the inbox");
         }
         assert_eq!(panel.unread(), 2);
+    }
+
+    #[test]
+    fn a_chat_mention_shows_its_channel() {
+        let mut panel = InboxPanel::new(TimeZone::UTC);
+        let mention = Notification {
+            path: String::new(),
+            quote: String::new(),
+            chat: Some(presswork_api::ChatNotice {
+                organization: Uuid::from_u128(1),
+                channel: Uuid::from_u128(5),
+                channel_name: "proofs".to_owned(),
+                message: Uuid::from_u128(6),
+            }),
+            ..notification(
+                9,
+                NotificationKind::ChatMentioned,
+                "@Ann the proofs are here.",
+            )
+        };
+
+        let _ = panel.update(Message::Loaded(Ok(vec![mention])), &connection());
+
+        for words in [
+            "Bob wrote your name in the chat",
+            "#proofs",
+            "@Ann the proofs are here.",
+        ] {
+            assert!(shows(&panel, words), "{words} is not in the inbox");
+        }
     }
 
     #[test]

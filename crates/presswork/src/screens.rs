@@ -638,6 +638,7 @@ fn render_inbox(app: &mut App, document: Uuid, stamp: jiff::Timestamp) {
             .checked_sub(jiff::SignedDuration::from_mins(minutes))
             .unwrap(),
         read,
+        chat: None,
     };
     let notifications = vec![
         notification(

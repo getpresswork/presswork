@@ -423,6 +423,7 @@ inbox-read-all = Mark all as read
 inbox-assigned = { $name } gave a ticket to you
 inbox-mentioned = { $name } wrote your name in a ticket
 inbox-replied = { $name } wrote a reply
+inbox-chat-mentioned = { $name } wrote your name in the chat
 
 open-folder = Open folder
 open-folder-title = Open a project folder

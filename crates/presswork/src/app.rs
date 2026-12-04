@@ -3054,6 +3054,17 @@ impl App {
     }
 
     fn open_notification(&mut self, notification: &presswork_api::Notification) -> Task<Message> {
+        if let Some(chat) = &notification.chat {
+            if let Some(live) = &mut self.live
+                && live.chat().map(Chat::organization) == Some(chat.organization)
+            {
+                live.select_channel(chat.channel);
+            }
+            if !self.chat.is_open() {
+                return self.chat_message(chat_panel::Message::Toggle);
+            }
+            return Task::none();
+        }
         self.open_ticket(
             notification.document_id,
             notification.project_id,
@@ -9407,6 +9418,7 @@ mod tests {
                     excerpt: String::new(),
                     created_at: jiff::Timestamp::UNIX_EPOCH,
                     read: false,
+                    chat: None,
                 }),
             })),
         );
@@ -10042,6 +10054,66 @@ mod tests {
                 .find("Chat · Field Press · #general")
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn a_chat_mention_in_the_inbox_opens_its_channel() {
+        let mut app = app();
+        let mut receiver = open_with_chat(&mut app);
+        send(
+            &mut app,
+            Message::ChannelCreated(Ok(chat_channel(PROOFS_CHANNEL, "proofs"))),
+        );
+        send(
+            &mut app,
+            Message::Chat(chat_panel::Message::Select(GENERAL_CHANNEL)),
+        );
+        drained(&mut receiver);
+        send(
+            &mut app,
+            Message::Live(live_session::Event::Received(ServerMessage::Notified {
+                notification: Box::new(presswork_api::Notification {
+                    id: uuid::Uuid::from_u128(91),
+                    kind: presswork_api::NotificationKind::ChatMentioned,
+                    ticket_id: uuid::Uuid::nil(),
+                    document_id: uuid::Uuid::nil(),
+                    project_id: uuid::Uuid::nil(),
+                    path: String::new(),
+                    quote: String::new(),
+                    actor_id: None,
+                    actor_name: "Bob".to_owned(),
+                    excerpt: "@Ann the proofs are here.".to_owned(),
+                    created_at: jiff::Timestamp::UNIX_EPOCH,
+                    read: false,
+                    chat: Some(presswork_api::ChatNotice {
+                        organization: PRESS_ORGANIZATION,
+                        channel: PROOFS_CHANNEL,
+                        channel_name: "proofs".to_owned(),
+                        message: uuid::Uuid::from_u128(92),
+                    }),
+                }),
+            })),
+        );
+        send(&mut app, Message::Inbox(inbox_panel::Message::Toggle));
+        assert!(
+            simulator(app.view())
+                .find("Bob wrote your name in the chat")
+                .is_ok()
+        );
+
+        send(
+            &mut app,
+            Message::Inbox(inbox_panel::Message::Open(uuid::Uuid::from_u128(91))),
+        );
+
+        assert!(!app.inbox.is_open());
+        assert!(app.chat.is_open());
+        assert!(
+            simulator(app.view())
+                .find("Chat · Field Press · #proofs")
+                .is_ok()
+        );
+        assert!(!app.tickets.is_open());
     }
 
     #[test]
