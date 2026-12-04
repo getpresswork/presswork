@@ -106,11 +106,18 @@ pub(crate) enum Section {
     Sessions,
     Tokens,
     Password,
+    TwoFactor,
     Email,
 }
 
 impl Section {
-    const ACCOUNT: [Self; 4] = [Self::Sessions, Self::Tokens, Self::Password, Self::Email];
+    const ACCOUNT: [Self; 5] = [
+        Self::Sessions,
+        Self::Tokens,
+        Self::Password,
+        Self::TwoFactor,
+        Self::Email,
+    ];
     const ORGANIZATION: [Self; 4] = [Self::Overview, Self::Members, Self::Invites, Self::Activity];
     const SERVER: [Self; 4] = [Self::Server, Self::Organizations, Self::Users, Self::Jobs];
 
@@ -127,6 +134,7 @@ impl Section {
             | Self::Sessions
             | Self::Tokens
             | Self::Password
+            | Self::TwoFactor
             | Self::Email => None,
         }
     }
@@ -136,6 +144,7 @@ impl Section {
             Self::Sessions => Some(account_panel::Page::Sessions),
             Self::Tokens => Some(account_panel::Page::Tokens),
             Self::Password => Some(account_panel::Page::Password),
+            Self::TwoFactor => Some(account_panel::Page::TwoFactor),
             Self::Email => Some(account_panel::Page::Email),
             _ => None,
         }
@@ -154,6 +163,7 @@ impl Section {
             Self::Sessions => "admin-section-sessions",
             Self::Tokens => "admin-section-tokens",
             Self::Password => "admin-section-password",
+            Self::TwoFactor => "admin-section-two-factor",
             Self::Email => "admin-section-email",
         }
     }
@@ -171,6 +181,7 @@ impl Section {
             Self::Sessions => Icon::MonitorSmartphone,
             Self::Tokens => Icon::KeyRound,
             Self::Password => Icon::LockKeyhole,
+            Self::TwoFactor => Icon::ShieldCheck,
             Self::Email => Icon::Mail,
         }
     }

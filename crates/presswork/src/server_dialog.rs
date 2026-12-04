@@ -19,7 +19,7 @@ const MAIN_FILE: &str = "main.typ";
 const LIST_HEIGHT: f32 = 360.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 43] = [
+pub(crate) const TEXT_IDS: [&str; 45] = [
     "menu-connect",
     "server-title",
     "server-address",
@@ -46,6 +46,8 @@ pub(crate) const TEXT_IDS: [&str; 43] = [
     "server-new-password",
     "server-invite-hint",
     "server-password-hint",
+    "server-code",
+    "server-code-hint",
     "server-join",
     "server-set-password",
     "server-busy",
@@ -89,6 +91,7 @@ pub(crate) enum Problem {
     Token,
     Expired,
     Unreachable,
+    CodeRequired,
     Refused(String),
     Status(u16),
 }
@@ -139,6 +142,7 @@ pub(crate) enum Message {
     Address(String),
     Email(String),
     Password(String),
+    Code(String),
     SignIn,
     Mode(Mode),
     Token(String),
@@ -177,6 +181,8 @@ pub(crate) struct ServerDialog {
     address: String,
     email: String,
     password: String,
+    code: String,
+    needs_code: bool,
     mode: Mode,
     token: String,
     name: String,
@@ -269,6 +275,7 @@ impl ServerDialog {
             Message::Address(address) => self.address = address,
             Message::Email(email) => self.email = email,
             Message::Password(password) => self.password = password,
+            Message::Code(code) => self.code = code,
             Message::SignIn => {
                 return match self.mode {
                     Mode::SignIn => self.sign_in(),
@@ -281,6 +288,7 @@ impl ServerDialog {
                 self.mode = mode;
                 self.problem = None;
                 self.note = None;
+                self.forget_code();
             }
             Message::Token(token) => self.token = token,
             Message::Name(name) => self.name = name,
@@ -300,6 +308,11 @@ impl ServerDialog {
                 self.signing_in = false;
                 self.mode = Mode::Reset;
                 self.note = Some(Note::ResetSent);
+            }
+            Message::SignedIn(Err(Problem::CodeRequired)) => {
+                self.signing_in = false;
+                self.problem = None;
+                self.needs_code = true;
             }
             Message::SignedIn(Err(problem))
             | Message::ResetDone(Err(problem))
@@ -360,9 +373,15 @@ impl ServerDialog {
         .discard()
     }
 
+    fn forget_code(&mut self) {
+        self.code.clear();
+        self.needs_code = false;
+    }
+
     fn close(&mut self) {
         self.open = false;
         self.signing_in = false;
+        self.forget_code();
         self.password.clear();
         self.token.clear();
         self.problem = None;
@@ -371,6 +390,9 @@ impl ServerDialog {
 
     fn ready(&self) -> bool {
         let fields = match self.mode {
+            Mode::SignIn if self.needs_code => {
+                vec![&self.address, &self.email, &self.password, &self.code]
+            }
             Mode::SignIn => vec![&self.address, &self.email, &self.password],
             Mode::Invite => vec![&self.address, &self.token, &self.name, &self.password],
             Mode::Reset => vec![&self.address, &self.token, &self.password],
@@ -450,10 +472,11 @@ impl ServerDialog {
         };
         let email = self.email.trim().to_owned();
         let password = self.password.clone();
+        let code = self.needs_code.then(|| self.code.trim().to_owned());
         Task::perform(
             async move {
                 let signed = api
-                    .sign_in(&email, &password, &device_name())
+                    .sign_in(&email, &password, &device_name(), code.as_deref())
                     .await
                     .map_err(problem)?;
                 Ok(Connection {
@@ -469,6 +492,7 @@ impl ServerDialog {
     fn browse(&mut self, connection: Connection) -> Task<Message> {
         self.signing_in = false;
         self.password.clear();
+        self.forget_code();
         self.problem = None;
         self.browse = Some(Browse {
             connection: connection.clone(),
@@ -613,19 +637,33 @@ impl ServerDialog {
         if self.mode != Mode::Forgot {
             form = form.push(password);
         }
+        if self.mode == Mode::SignIn && self.needs_code {
+            form = form.push(self.code_view(localizer));
+        }
         if let Some(note) = self.note {
-            let id = match note {
-                Note::PasswordChanged => "server-password-changed",
-                Note::ResetSent => "server-reset-sent",
-            };
-            form = form.push(
-                text(localizer.text(id))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Success)),
-            );
+            form = form.push(note_view(note, localizer));
         }
         form = form.push(self.problem_view(localizer));
         form.push(self.buttons_view(submit_id, localizer)).into()
+    }
+
+    fn code_view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        let label = |id: &str| {
+            text(localizer.text(id))
+                .size(font_size::SMALL)
+                .style(style::muted)
+        };
+        column![
+            label("server-code"),
+            text_input("", &self.code)
+                .padding([gap::XS + gap::XXS, gap::S])
+                .style(style::field)
+                .on_input(Message::Code)
+                .on_submit(Message::SignIn),
+            label("server-code-hint"),
+        ]
+        .spacing(gap::XS)
+        .into()
     }
 
     fn buttons_view<'a>(&self, submit_id: &str, localizer: &Localizer) -> Element<'a, Message> {
@@ -881,11 +919,23 @@ async fn shelves(connection: Connection) -> Result<Listed, Problem> {
     })
 }
 
+fn note_view<'a>(note: Note, localizer: &Localizer) -> Element<'a, Message> {
+    let id = match note {
+        Note::PasswordChanged => "server-password-changed",
+        Note::ResetSent => "server-reset-sent",
+    };
+    text(localizer.text(id))
+        .size(font_size::SMALL)
+        .style(style::tone(Tone::Success))
+        .into()
+}
+
 pub(crate) fn problem(error: ClientError) -> Problem {
     match error {
         ClientError::Address => Problem::Address,
         ClientError::Token => Problem::Token,
         ClientError::Refused { code, .. } if code == "unauthenticated" => Problem::Expired,
+        ClientError::Refused { code, .. } if code == "code_required" => Problem::CodeRequired,
         ClientError::Refused { message, .. } => Problem::Refused(message),
         ClientError::Status(status) => Problem::Status(status),
         _ => Problem::Unreachable,
@@ -898,6 +948,7 @@ pub(crate) fn problem_text(problem: &Problem, localizer: &Localizer) -> String {
         Problem::Token => localizer.text("server-problem-token"),
         Problem::Expired => localizer.text("server-problem-expired"),
         Problem::Unreachable => localizer.text("server-problem-unreachable"),
+        Problem::CodeRequired => localizer.text("server-code-hint"),
         Problem::Refused(message) => message.clone(),
         Problem::Status(status) => {
             let mut args = FluentArgs::new();
@@ -1390,6 +1441,46 @@ mod tests {
             ),
             "{signed:?}"
         );
+    }
+
+    #[test]
+    fn a_user_with_two_factor_sign_in_must_type_a_code() {
+        let base = serve(vec![
+            Route::json(
+                "POST /api/v1/sessions",
+                &serde_json::json!({
+                    "code": "code_required",
+                    "message": "Type the code from your authenticator app, or a recovery code."
+                }),
+            )
+            .status(401),
+        ]);
+        let mut dialog = on(&base);
+
+        let signed = run_task(dialog.update(Message::SignIn));
+        let _ = dialog.update(Message::SignedIn(Err(Problem::CodeRequired)));
+
+        assert!(
+            matches!(
+                signed.as_slice(),
+                [Message::SignedIn(Err(Problem::CodeRequired))]
+            ),
+            "{signed:?}"
+        );
+        assert!(shows(&dialog, "Code from your authenticator app"));
+        assert!(shows(
+            &dialog,
+            "Type the 6-digit code from your authenticator app, or one of your recovery codes."
+        ));
+        assert!(clicks(&dialog, "Sign in").is_empty());
+        let _ = dialog.update(Message::Code("123 456".to_owned()));
+        assert!(matches!(
+            clicks(&dialog, "Sign in").as_slice(),
+            [Message::SignIn]
+        ));
+        let _ = dialog.update(Message::Mode(Mode::Forgot));
+        let _ = dialog.update(Message::Mode(Mode::SignIn));
+        assert!(!shows(&dialog, "Code from your authenticator app"));
     }
 
     #[test]

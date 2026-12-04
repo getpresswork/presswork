@@ -1229,6 +1229,7 @@ fn render_server(app: &mut App) {
             email: "ann@fieldpress.example".to_owned(),
             server_admin: true,
             summary_email: Some(presswork_api::SummaryEmail::Daily),
+            two_factor: false,
         }),
     };
     send(app, Message::Server(ServerMessage::Loaded(Ok(listed))));

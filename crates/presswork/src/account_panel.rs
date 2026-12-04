@@ -1,9 +1,10 @@
 use iced::alignment::Vertical;
-use iced::widget::{column, pick_list, row, text, text_input};
+use iced::widget::{column, image, pick_list, row, text, text_input};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use presswork_api::{AccessToken, CreatedAccessToken, MeChange, Session, SummaryEmail};
+use presswork_api::{RecoveryCodes, TwoFactorSetup};
 use presswork_client::ClientError;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
@@ -15,9 +16,11 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
 
 const MIN_PASSWORD_CHARACTERS: usize = 12;
+const QR_SCALE: usize = 4;
+const QR_QUIET: usize = 4;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 40] = [
+pub(crate) const TEXT_IDS: [&str; 53] = [
     "menu-account",
     "account-title",
     "admin-group-account",
@@ -58,6 +61,19 @@ pub(crate) const TEXT_IDS: [&str; 40] = [
     "account-summary-weekly",
     "account-summary-off",
     "account-summary-old-server",
+    "admin-section-two-factor",
+    "account-two-factor-note",
+    "account-two-factor-set-up",
+    "account-two-factor-scan",
+    "account-two-factor-key",
+    "account-two-factor-code",
+    "account-two-factor-turn-on",
+    "account-two-factor-cancel",
+    "account-two-factor-on",
+    "account-two-factor-off-note",
+    "account-two-factor-turn-off",
+    "account-recovery-note",
+    "account-recovery-copy",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +81,7 @@ pub(crate) enum Page {
     Sessions,
     Tokens,
     Password,
+    TwoFactor,
     Email,
 }
 
@@ -112,6 +129,7 @@ pub(crate) struct AccountData {
     pub(crate) sessions: Vec<Session>,
     pub(crate) tokens: Vec<AccessToken>,
     pub(crate) summary_email: Option<SummaryEmail>,
+    pub(crate) two_factor: bool,
 }
 
 const SUMMARY_CHOICES: [SummaryEmail; 3] =
@@ -148,6 +166,21 @@ pub(crate) enum Message {
     WrongPassword,
     Summary(SummaryEmail),
     SummaryChanged(Result<Option<SummaryEmail>, Problem>),
+    StartTwoFactor,
+    TwoFactorStarted(Result<TwoFactorSetup, Problem>),
+    TwoFactorCode(String),
+    TurnOnTwoFactor,
+    TurnedOn(Result<RecoveryCodes, Problem>),
+    TurnOffTwoFactor,
+    TurnedOff(Result<(), Problem>),
+    CancelTwoFactor,
+    CopyRecoveryCodes,
+}
+
+#[derive(Debug)]
+struct PendingSetup {
+    setup: TwoFactorSetup,
+    qr: Option<image::Handle>,
 }
 
 #[derive(Debug)]
@@ -161,6 +194,10 @@ pub(crate) struct AccountPanel {
     password: String,
     repeat: String,
     password_state: Option<PasswordState>,
+    setup: Option<PendingSetup>,
+    two_factor_code: String,
+    two_factor_busy: bool,
+    recovery_codes: Option<RecoveryCodes>,
     problem: Option<Problem>,
     zone: TimeZone,
 }
@@ -184,6 +221,10 @@ impl AccountPanel {
             password: String::new(),
             repeat: String::new(),
             password_state: None,
+            setup: None,
+            two_factor_code: String::new(),
+            two_factor_busy: false,
+            recovery_codes: None,
             problem: None,
             zone: TimeZone::system(),
         };
@@ -197,11 +238,12 @@ impl AccountPanel {
             async move {
                 let sessions = api.sessions(&token).await;
                 let tokens = api.access_tokens(&token).await;
-                let me = api.me(&token).await;
+                let me = api.me(&token).await.map_err(server_dialog::problem)?;
                 Ok(AccountData {
                     sessions: sessions.map_err(server_dialog::problem)?,
                     tokens: tokens.map_err(server_dialog::problem)?,
-                    summary_email: me.map_err(server_dialog::problem)?.summary_email,
+                    summary_email: me.summary_email,
+                    two_factor: me.two_factor,
                 })
             },
             Message::Loaded,
@@ -269,6 +311,15 @@ impl AccountPanel {
                 }
             }
             Message::Ended(Ok(())) | Message::Revoked(Ok(())) => return self.load(),
+            message @ (Message::StartTwoFactor
+            | Message::TwoFactorStarted(_)
+            | Message::TwoFactorCode(_)
+            | Message::TurnOnTwoFactor
+            | Message::TurnedOn(_)
+            | Message::TurnOffTwoFactor
+            | Message::TurnedOff(_)
+            | Message::CancelTwoFactor
+            | Message::CopyRecoveryCodes) => return self.update_two_factor(message),
             Message::Changed(Err(problem)) => {
                 self.password_state = None;
                 self.problem = Some(problem);
@@ -280,6 +331,85 @@ impl AccountPanel {
             | Message::Revoked(Err(problem)) => self.problem = Some(problem),
         }
         Task::none()
+    }
+
+    fn update_two_factor(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::StartTwoFactor => {
+                let (api, token) = self.context();
+                return Task::perform(
+                    async move {
+                        api.start_two_factor(&token)
+                            .await
+                            .map_err(server_dialog::problem)
+                    },
+                    Message::TwoFactorStarted,
+                );
+            }
+            Message::TwoFactorStarted(Ok(setup)) => {
+                let qr = qr_image(&setup.uri);
+                self.setup = Some(PendingSetup { setup, qr });
+                self.two_factor_code.clear();
+                self.recovery_codes = None;
+            }
+            Message::TwoFactorCode(code) => self.two_factor_code = code,
+            Message::TurnOnTwoFactor | Message::TurnOffTwoFactor => {
+                let code = self.two_factor_code.trim().to_owned();
+                if code.is_empty() || self.two_factor_busy {
+                    return Task::none();
+                }
+                self.two_factor_busy = true;
+                let (api, token) = self.context();
+                if matches!(message, Message::TurnOnTwoFactor) {
+                    return Task::perform(
+                        async move {
+                            api.turn_on_two_factor(&token, &code)
+                                .await
+                                .map_err(server_dialog::problem)
+                        },
+                        Message::TurnedOn,
+                    );
+                }
+                return Task::perform(
+                    async move {
+                        api.turn_off_two_factor(&token, &code)
+                            .await
+                            .map_err(server_dialog::problem)
+                    },
+                    Message::TurnedOff,
+                );
+            }
+            Message::TurnedOn(Ok(codes)) => {
+                self.recovery_codes = Some(codes);
+                self.cancel_two_factor();
+                return self.load();
+            }
+            Message::TurnedOff(Ok(())) => {
+                self.recovery_codes = None;
+                self.cancel_two_factor();
+                return self.load();
+            }
+            Message::CancelTwoFactor => self.cancel_two_factor(),
+            Message::CopyRecoveryCodes => {
+                if let Some(recovery) = &self.recovery_codes {
+                    return iced::clipboard::write(recovery.codes.join("\n"));
+                }
+            }
+            Message::TwoFactorStarted(Err(problem))
+            | Message::TurnedOn(Err(problem))
+            | Message::TurnedOff(Err(problem)) => {
+                self.two_factor_busy = false;
+                self.problem = Some(problem);
+            }
+            _ => {}
+        }
+        Task::none()
+    }
+
+    fn cancel_two_factor(&mut self) {
+        self.setup = None;
+        self.two_factor_code.clear();
+        self.two_factor_busy = false;
     }
 
     fn context(&mut self) -> (presswork_client::Api, String) {
@@ -372,6 +502,7 @@ impl AccountPanel {
             Page::Sessions => self.sessions_view(&data.sessions, localizer),
             Page::Tokens => self.tokens_view(&data.tokens, localizer),
             Page::Password => self.password_view(localizer),
+            Page::TwoFactor => self.two_factor_view(data.two_factor, localizer),
             Page::Email => email_view(data.summary_email, localizer),
         };
         if let Some(problem) = &self.problem {
@@ -475,6 +606,97 @@ impl AccountPanel {
             Some(PasswordState::Changing) | None => {}
         }
         form
+    }
+
+    fn two_factor_view<'a>(
+        &'a self,
+        on: bool,
+        localizer: &Localizer,
+    ) -> iced::widget::Column<'a, Message> {
+        let note = |id: &str| {
+            text(localizer.text(id))
+                .size(font_size::SMALL)
+                .style(style::muted)
+        };
+        let code_field = text_input(
+            &localizer.text("account-two-factor-code"),
+            &self.two_factor_code,
+        )
+        .on_input(Message::TwoFactorCode)
+        .padding([gap::XS + gap::XXS, gap::S])
+        .style(style::field)
+        .width(Fill);
+        let ready = !self.two_factor_code.trim().is_empty() && !self.two_factor_busy;
+        let mut page = column![note("account-two-factor-note")].spacing(gap::S);
+        if let Some(recovery) = &self.recovery_codes {
+            let mut codes = column![].spacing(gap::XXS);
+            for code in &recovery.codes {
+                codes = codes.push(text(code.clone()).font(font::MONO));
+            }
+            page = page.push(
+                column![
+                    text(localizer.text("account-recovery-note")).size(font_size::SMALL),
+                    codes,
+                    small_button(localizer.text("account-recovery-copy"), style::secondary)
+                        .on_press(Message::CopyRecoveryCodes),
+                ]
+                .spacing(gap::S),
+            );
+        }
+        if on {
+            return page.push(
+                column![
+                    text(localizer.text("account-two-factor-on")).style(style::tone(Tone::Success)),
+                    note("account-two-factor-off-note"),
+                    row![
+                        code_field.on_submit(Message::TurnOffTwoFactor),
+                        small_button(
+                            localizer.text("account-two-factor-turn-off"),
+                            style::secondary
+                        )
+                        .on_press_maybe(ready.then_some(Message::TurnOffTwoFactor)),
+                    ]
+                    .spacing(gap::S)
+                    .align_y(Vertical::Center),
+                ]
+                .spacing(gap::S),
+            );
+        }
+        let Some(pending) = &self.setup else {
+            return page.push(
+                small_button(localizer.text("account-two-factor-set-up"), style::primary)
+                    .on_press(Message::StartTwoFactor),
+            );
+        };
+        let mut setup = column![note("account-two-factor-scan")].spacing(gap::S);
+        if let Some(qr) = &pending.qr {
+            setup = setup.push(image(qr.clone()).filter_method(image::FilterMethod::Nearest));
+        }
+        page.push(
+            setup
+                .push(
+                    row![
+                        text(localizer.text("account-two-factor-key")).size(font_size::SMALL),
+                        text(grouped_key(&pending.setup.secret)).font(font::MONO),
+                    ]
+                    .spacing(gap::S)
+                    .align_y(Vertical::Center),
+                )
+                .push(
+                    row![
+                        code_field.on_submit(Message::TurnOnTwoFactor),
+                        small_button(localizer.text("account-two-factor-turn-on"), style::primary)
+                            .on_press_maybe(ready.then_some(Message::TurnOnTwoFactor)),
+                        small_button(
+                            localizer.text("account-two-factor-cancel"),
+                            style::secondary
+                        )
+                        .on_press(Message::CancelTwoFactor),
+                    ]
+                    .spacing(gap::S)
+                    .align_y(Vertical::Center),
+                ),
+        )
     }
 
     fn tokens_view<'a>(
@@ -600,6 +822,41 @@ fn email_view<'a>(
     .spacing(gap::S)
 }
 
+fn grouped_key(secret: &str) -> String {
+    secret
+        .as_bytes()
+        .chunks(4)
+        .map(|chunk| String::from_utf8_lossy(chunk).into_owned())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn qr_pixels(content: &str) -> Option<(u32, Vec<u8>)> {
+    let code = qrcode::QrCode::new(content.as_bytes()).ok()?;
+    let modules = code.width();
+    let side = (modules + 2 * QR_QUIET) * QR_SCALE;
+    let mut pixels = vec![255; side * side * 4];
+    for (index, color) in code.to_colors().into_iter().enumerate() {
+        if color != qrcode::Color::Dark {
+            continue;
+        }
+        let left = (index % modules + QR_QUIET) * QR_SCALE;
+        let top = (index / modules + QR_QUIET) * QR_SCALE;
+        for y in top..top + QR_SCALE {
+            let start = (y * side + left) * 4;
+            for pixel in pixels[start..start + QR_SCALE * 4].chunks_mut(4) {
+                pixel[..3].fill(0);
+            }
+        }
+    }
+    Some((u32::try_from(side).ok()?, pixels))
+}
+
+fn qr_image(content: &str) -> Option<image::Handle> {
+    let (side, pixels) = qr_pixels(content)?;
+    Some(image::Handle::from_rgba(side, side, pixels))
+}
+
 fn password_field<'a>(
     placeholder: &str,
     value: &str,
@@ -665,6 +922,7 @@ mod tests {
                 last_used_at: None,
             }],
             summary_email: Some(SummaryEmail::Daily),
+            two_factor: false,
         }
     }
 
@@ -675,7 +933,110 @@ mod tests {
             email: "ann@example.com".to_owned(),
             server_admin: false,
             summary_email,
+            two_factor: false,
         }
+    }
+
+    fn clicks(panel: &AccountPanel, page: Page, label: &str) -> Vec<Message> {
+        let localizer = Localizer::english();
+        let mut ui = simulator(panel.view(page, &localizer));
+        ui.click(label).unwrap();
+        ui.into_messages().collect()
+    }
+
+    fn reload_routes() -> Vec<Route> {
+        let data = data();
+        vec![
+            Route::json("GET /api/v1/sessions", &json(&data.sessions)),
+            Route::json("GET /api/v1/access-tokens", &json(&data.tokens)),
+            Route::json("GET /api/v1/me", &json(me(Some(SummaryEmail::Daily)))),
+        ]
+    }
+
+    #[test]
+    fn two_factor_setup_shows_the_key_and_turns_on_with_a_code() {
+        let setup = TwoFactorSetup {
+            secret: "GEZDGNBVGY3TQOJQ".to_owned(),
+            uri: "otpauth://totp/Presswork:ann%40example.com?secret=GEZDGNBVGY3TQOJQ".to_owned(),
+        };
+        let codes = RecoveryCodes {
+            codes: vec!["abcde-fghij".to_owned(), "klmno-pqrst".to_owned()],
+        };
+        let mut routes = reload_routes();
+        routes.push(Route::json(
+            "POST /api/v1/me/two-factor/setup",
+            &json(&setup),
+        ));
+        routes.push(Route::json("POST /api/v1/me/two-factor", &json(&codes)));
+        let base = serve(routes);
+        let mut panel = loaded(&base);
+        assert!(matches!(
+            clicks(&panel, Page::TwoFactor, "Set up two-factor sign-in").as_slice(),
+            [Message::StartTwoFactor]
+        ));
+
+        let started = run_task(panel.update(Message::StartTwoFactor));
+        assert!(
+            matches!(started.as_slice(), [Message::TwoFactorStarted(Ok(found))] if *found == setup),
+            "{started:?}"
+        );
+        let _ = panel.update(Message::TwoFactorStarted(Ok(setup)));
+        assert!(shows(&panel, Page::TwoFactor, "GEZD GNBV GY3T QOJQ"));
+        assert!(panel.setup.as_ref().unwrap().qr.is_some());
+        assert!(clicks(&panel, Page::TwoFactor, "Turn on").is_empty());
+        let _ = panel.update(Message::TwoFactorCode("123456".to_owned()));
+        let turned_on = run_task(panel.update(Message::TurnOnTwoFactor));
+        assert!(
+            matches!(turned_on.as_slice(), [Message::TurnedOn(Ok(found))] if *found == codes),
+            "{turned_on:?}"
+        );
+        let reload = run_task(panel.update(Message::TurnedOn(Ok(codes))));
+
+        assert!(matches!(reload.as_slice(), [Message::Loaded(Ok(_))]));
+        assert!(panel.setup.is_none());
+        assert!(shows(&panel, Page::TwoFactor, "abcde-fghij"));
+        assert!(shows(
+            &panel,
+            Page::TwoFactor,
+            "Save these recovery codes in a safe place now. If you do not have your phone, you can sign in with a recovery code. Each code works one time. The server does not show these codes again."
+        ));
+    }
+
+    #[test]
+    fn two_factor_off_needs_a_code() {
+        let mut routes = reload_routes();
+        routes.push(Route::new("POST /api/v1/me/two-factor/off", "").status(204));
+        let base = serve(routes);
+        let mut panel = loaded(&base);
+        let _ = panel.update(Message::Loaded(Ok(AccountData {
+            two_factor: true,
+            ..data()
+        })));
+        assert!(shows(&panel, Page::TwoFactor, "Two-factor sign-in is on."));
+        assert!(clicks(&panel, Page::TwoFactor, "Turn off").is_empty());
+
+        let _ = panel.update(Message::TwoFactorCode("abcde-fghij".to_owned()));
+        let turned_off = run_task(panel.update(Message::TurnOffTwoFactor));
+
+        assert!(
+            matches!(turned_off.as_slice(), [Message::TurnedOff(Ok(()))]),
+            "{turned_off:?}"
+        );
+        let _ = panel.update(Message::TurnedOff(Ok(())));
+        assert_eq!(panel.two_factor_code, "");
+    }
+
+    #[test]
+    fn the_qr_code_has_a_white_border_and_a_dark_finder_pattern() {
+        let (side, pixels) = qr_pixels("otpauth://totp/Presswork:ann").unwrap();
+        let side = side as usize;
+        let pixel = |x: usize, y: usize| &pixels[(y * side + x) * 4..(y * side + x) * 4 + 4];
+        let border = QR_QUIET * QR_SCALE;
+
+        assert_eq!(pixels.len(), side * side * 4);
+        assert_eq!(pixel(0, 0), [255, 255, 255, 255]);
+        assert_eq!(pixel(border, border), [0, 0, 0, 255]);
+        assert_eq!(pixel(side - 1, side - 1), [255, 255, 255, 255]);
     }
 
     #[test]

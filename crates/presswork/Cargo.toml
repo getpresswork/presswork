@@ -34,6 +34,7 @@ iced = { workspace = true, features = ["image-without-codecs", "markdown", "toki
 jiff.workspace = true
 keyring-core.workspace = true
 png.workspace = true
+qrcode.workspace = true
 rfd.workspace = true
 serde.workspace = true
 serde_json.workspace = true
