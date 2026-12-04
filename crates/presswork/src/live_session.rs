@@ -1012,6 +1012,7 @@ pub(crate) mod tests {
             channel: GENERAL,
             reply_to: None,
             replies: 0,
+            file: None,
         }
     }
 

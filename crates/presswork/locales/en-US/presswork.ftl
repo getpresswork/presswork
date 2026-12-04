@@ -300,6 +300,11 @@ chat-replies = { $count ->
 chat-thread-title = Thread in #{ $channel }
 chat-thread-back = Back to the channel
 chat-thread-placeholder = Write a reply
+chat-attach = Attach a file
+chat-save-file = Save…
+chat-file-too-large = The file is larger than 64 MB. Presswork cannot send it.
+chat-file-saved = Presswork saved { $name }.
+chat-file-not-saved = Presswork cannot save the file: { $reason }
 
 unsaved-title = Save the changes to { $file }?
 unsaved-body = If you do not save, the changes are lost.

@@ -4,7 +4,7 @@ use iced::widget::{
 };
 use iced::{Element, Fill};
 use jiff::tz::TimeZone;
-use presswork_api::live::ChatMessage;
+use presswork_api::live::{ChatFile, ChatMessage};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::Tone;
 use presswork_ui::{font, font_size, size, space as gap, style};
@@ -16,7 +16,9 @@ use crate::live_session::Chat;
 const CHANNELS_WIDTH: f32 = 200.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 21] = [
+pub(crate) const TEXT_IDS: [&str; 23] = [
+    "chat-attach",
+    "chat-save-file",
     "chat-leave",
     "chat-remove-member",
     "chat-private",
@@ -56,6 +58,8 @@ pub(crate) enum Message {
     Direct(Person),
     Thread(Uuid),
     CloseThread,
+    Attach,
+    SaveFile(ChatFile),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,6 +84,8 @@ pub(crate) enum Action {
     Direct(Uuid),
     Thread(Uuid),
     CloseThread,
+    Attach,
+    SaveFile(ChatFile),
 }
 
 #[derive(Debug, Default)]
@@ -144,6 +150,8 @@ impl ChatPanel {
             Message::Direct(person) => return Some(Action::Direct(person.id)),
             Message::Thread(message) => return Some(Action::Thread(message)),
             Message::CloseThread => return Some(Action::CloseThread),
+            Message::Attach => return Some(Action::Attach),
+            Message::SaveFile(file) => return Some(Action::SaveFile(file)),
         }
         None
     }
@@ -156,13 +164,13 @@ impl ChatPanel {
         let thread = chat.thread();
         let header = self.heading(chat, localizer);
         let entries: Vec<Element<'a, Message>> = match thread {
-            Some((parent, replies)) => std::iter::once(entry(parent, None))
-                .chain(replies.iter().map(|reply| entry(reply, None)))
+            Some((parent, replies)) => std::iter::once(entry(parent, localizer, false))
+                .chain(replies.iter().map(|reply| entry(reply, localizer, false)))
                 .collect(),
             None => chat
                 .messages()
                 .iter()
-                .map(|message| entry(message, Some(localizer)))
+                .map(|message| entry(message, localizer, true))
                 .collect(),
         };
         let list: Element<'a, Message> = if entries.is_empty() {
@@ -182,6 +190,16 @@ impl ChatPanel {
         };
         let ready = !self.draft.trim().is_empty();
         let input = row![
+            button(
+                row![
+                    icon(Icon::Paperclip).size(size::ICON_SMALL),
+                    text(localizer.text("chat-attach")).size(font_size::SMALL),
+                ]
+                .spacing(gap::XS)
+                .align_y(Vertical::Center),
+            )
+            .style(style::secondary)
+            .on_press(Message::Attach),
             text_input(&localizer.text(placeholder), &self.draft)
                 .on_input(Message::Draft)
                 .on_submit(Message::Send)
@@ -428,7 +446,59 @@ fn channel_line<'a>(chat: &Chat, channel: &'a presswork_api::Channel) -> Element
         .into()
 }
 
-fn entry<'a>(message: &'a ChatMessage, replies: Option<&Localizer>) -> Element<'a, Message> {
+pub(crate) fn size_text(bytes: u64) -> String {
+    const KILOBYTE: u64 = 1024;
+    const MEGABYTE: u64 = 1024 * 1024;
+    if bytes < KILOBYTE {
+        format!("{bytes} B")
+    } else if bytes < MEGABYTE {
+        format!("{} KB", bytes.div_ceil(KILOBYTE))
+    } else {
+        let tenths = (bytes * 10).div_ceil(MEGABYTE);
+        format!("{}.{} MB", tenths / 10, tenths % 10)
+    }
+}
+
+pub(crate) fn media_type(name: &str) -> &'static str {
+    let extension = name
+        .rsplit_once('.')
+        .map_or_default(|(_, extension)| extension.to_ascii_lowercase());
+    match extension.as_str() {
+        "pdf" => "application/pdf",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "txt" | "typ" | "bib" | "yml" | "yaml" | "toml" => "text/plain",
+        "md" => "text/markdown",
+        "csv" => "text/csv",
+        "zip" => "application/zip",
+        "epub" => "application/epub+zip",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        _ => "application/octet-stream",
+    }
+}
+
+fn file_line<'a>(file: &'a ChatFile, localizer: &Localizer) -> Element<'a, Message> {
+    row![
+        icon(Icon::File).size(size::ICON_SMALL),
+        text(format!("{} · {}", file.name, size_text(file.size))),
+        button(text(localizer.text("chat-save-file")).size(font_size::SMALL))
+            .padding([gap::XXS, gap::S])
+            .style(style::secondary)
+            .on_press(Message::SaveFile(file.clone())),
+    ]
+    .spacing(gap::S)
+    .align_y(Vertical::Center)
+    .into()
+}
+
+fn entry<'a>(
+    message: &'a ChatMessage,
+    localizer: &Localizer,
+    replies: bool,
+) -> Element<'a, Message> {
     let time = message
         .sent_at
         .to_zoned_datetime(TimeZone::system())
@@ -443,10 +513,13 @@ fn entry<'a>(message: &'a ChatMessage, replies: Option<&Localizer>) -> Element<'
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center),
-        text(&message.text),
+        match &message.file {
+            Some(file) => file_line(file, localizer),
+            None => text(&message.text).into(),
+        },
     ]
     .spacing(gap::XXS);
-    if let Some(localizer) = replies {
+    if replies {
         let label = if message.replies == 0 {
             localizer.text("chat-reply")
         } else {
@@ -482,6 +555,67 @@ mod tests {
         for id in TEXT_IDS {
             assert_ne!(localizer.text(id), id, "{id} has no English text");
         }
+    }
+
+    fn proofs() -> ChatFile {
+        ChatFile {
+            id: Uuid::from_u128(60),
+            name: "proofs.pdf".to_owned(),
+            media_type: "application/pdf".to_owned(),
+            size: 12_470,
+        }
+    }
+
+    #[test]
+    fn attach_and_save_go_to_the_app() {
+        let mut panel = ChatPanel::default();
+
+        assert_eq!(panel.update(Message::Attach), Some(Action::Attach));
+        assert_eq!(
+            panel.update(Message::SaveFile(proofs())),
+            Some(Action::SaveFile(proofs()))
+        );
+    }
+
+    #[test]
+    fn a_file_message_shows_the_name_the_size_and_save() {
+        let localizer = Localizer::english();
+        let message = ChatMessage {
+            id: Uuid::from_u128(9),
+            organization: Uuid::from_u128(1),
+            author: Uuid::from_u128(2),
+            author_name: "Bob".to_owned(),
+            text: "proofs.pdf".to_owned(),
+            sent_at: jiff::Timestamp::UNIX_EPOCH,
+            channel: Uuid::from_u128(4),
+            reply_to: None,
+            replies: 0,
+            file: Some(proofs()),
+        };
+
+        let mut ui = simulator(entry(&message, &localizer, true));
+
+        assert!(ui.find("proofs.pdf · 13 KB").is_ok());
+        ui.click("Save…").unwrap();
+        assert!(matches!(
+            ui.into_messages().collect::<Vec<_>>().as_slice(),
+            [Message::SaveFile(file)] if *file == proofs()
+        ));
+    }
+
+    #[test]
+    fn sizes_are_in_bytes_kilobytes_or_megabytes() {
+        assert_eq!(size_text(900), "900 B");
+        assert_eq!(size_text(12_470), "13 KB");
+        assert_eq!(size_text(5 * 1024 * 1024 + 300_000), "5.3 MB");
+    }
+
+    #[test]
+    fn the_media_type_comes_from_the_extension() {
+        assert_eq!(media_type("Proofs.PDF"), "application/pdf");
+        assert_eq!(media_type("cover.jpeg"), "image/jpeg");
+        assert_eq!(media_type("main.typ"), "text/plain");
+        assert_eq!(media_type("notes"), "application/octet-stream");
     }
 
     #[test]

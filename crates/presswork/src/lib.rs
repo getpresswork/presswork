@@ -2,6 +2,7 @@ mod account_panel;
 mod admin_panel;
 mod app;
 mod assist;
+mod chat_files;
 mod chat_panel;
 mod chrome;
 mod compiler;

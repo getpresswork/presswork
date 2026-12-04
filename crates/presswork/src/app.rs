@@ -34,6 +34,7 @@ use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::admin_panel::{self, AdminPanel};
 use crate::assist;
+use crate::chat_files;
 use crate::chat_panel::{self, ChatPanel};
 use crate::chrome::{self, Controls, Frame};
 use crate::compiler::{self, Backend, Compiler, Sources};
@@ -326,6 +327,7 @@ pub(crate) enum Message {
     ChannelGrown(Result<presswork_api::Channel, server_dialog::Problem>),
     MemberRemoved(uuid::Uuid, uuid::Uuid, Result<(), server_dialog::Problem>),
     ChatPeople(Vec<chat_panel::Person>),
+    ChatFile(chat_files::Event),
     Offline(offline_queue::Message),
     QueueSent(u64, Result<offline_queue::Sent, server_dialog::Problem>),
     Inbox(inbox_panel::Message),
@@ -2779,6 +2781,16 @@ impl App {
                     }
                 }
                 Some(chat_panel::Action::Select(channel)) => live.select_channel(channel),
+                Some(chat_panel::Action::Attach) => {
+                    task = chat_files::pick()
+                        .map(|picked| Message::ChatFile(chat_files::Event::Picked(picked)));
+                }
+                Some(chat_panel::Action::SaveFile(file)) => {
+                    let title = self.localizer.text("chat-save-file");
+                    task = chat_files::target(&file, title).map(move |path| {
+                        Message::ChatFile(chat_files::Event::Target(file.clone(), path))
+                    });
+                }
                 Some(chat_panel::Action::Thread(message)) => live.open_thread(message),
                 Some(chat_panel::Action::CloseThread) => live.close_thread(),
                 Some(chat_panel::Action::Direct(person)) => {
@@ -3020,10 +3032,62 @@ impl App {
                 (Ok(_), None) => {}
             },
             Message::ChatPeople(people) => self.chat.set_people(people),
+
             Message::Offline(message) => return self.offline_message(&message),
             Message::QueueSent(id, result) => return self.queue_sent(id, result),
             Message::Admin(message) => return self.admin_message(message),
             Message::Support(message) => return self.support_message(message),
+            _ => {}
+        }
+        Task::none()
+    }
+
+    fn chat_file_event(&mut self, event: chat_files::Event) -> Task<Message> {
+        let Some(live) = &self.live else {
+            return Task::none();
+        };
+        let connection = live.connection().clone();
+        match event {
+            chat_files::Event::Picked(Some(picked)) => {
+                if picked.content.len() > chat_files::MAX_FILE_BYTES {
+                    self.chat
+                        .set_problem(self.localizer.text("chat-file-too-large"));
+                    return Task::none();
+                }
+                let Some((channel, reply_to)) = live.chat_target() else {
+                    return Task::none();
+                };
+                return Task::perform(
+                    chat_files::share(connection, channel, reply_to, picked),
+                    |shared| Message::ChatFile(chat_files::Event::Shared(shared)),
+                );
+            }
+            chat_files::Event::Shared(Err(problem)) => self
+                .chat
+                .set_problem(server_dialog::problem_text(&problem, &self.localizer)),
+            chat_files::Event::Target(file, Some(path)) => {
+                let name = file.name.clone();
+                return Task::perform(chat_files::save(connection, file, path), move |saved| {
+                    Message::ChatFile(chat_files::Event::Saved(name.clone(), saved))
+                });
+            }
+            chat_files::Event::Saved(name, Ok(())) => {
+                let mut args = FluentArgs::new();
+                args.set("name", name);
+                self.notice = Some(self.localizer.format("chat-file-saved", &args));
+            }
+            chat_files::Event::Saved(_, Err(failure)) => {
+                let reason = match failure {
+                    chat_files::Failure::Server(problem) => {
+                        server_dialog::problem_text(&problem, &self.localizer)
+                    }
+                    chat_files::Failure::Disk(reason) => reason,
+                };
+                let mut args = FluentArgs::new();
+                args.set("reason", reason);
+                self.chat
+                    .set_problem(self.localizer.format("chat-file-not-saved", &args));
+            }
             _ => {}
         }
         Task::none()
@@ -3882,6 +3946,7 @@ impl App {
             Message::Escape => return self.escape(),
             Message::Live(event) => return self.live_event(event),
             Message::Chat(message) => return self.chat_message(message),
+            Message::ChatFile(event) => return self.chat_file_event(event),
             message @ (Message::ChannelsLoaded(..)
             | Message::ChannelCreated(_)
             | Message::ChannelGrown(_)
@@ -10057,6 +10122,60 @@ mod tests {
     }
 
     #[test]
+    fn a_chat_file_problem_shows_in_the_chat_and_a_saved_file_gives_a_notice() {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        send(&mut app, Message::Chat(chat_panel::Message::Toggle));
+
+        send(
+            &mut app,
+            Message::ChatFile(chat_files::Event::Picked(Some(chat_files::PickedFile {
+                name: "huge.pdf".to_owned(),
+                content: std::sync::Arc::new(vec![0; chat_files::MAX_FILE_BYTES + 1]),
+            }))),
+        );
+        assert!(
+            simulator(app.view())
+                .find("The file is larger than 64 MB. Presswork cannot send it.")
+                .is_ok()
+        );
+        send(
+            &mut app,
+            Message::ChatFile(chat_files::Event::Shared(Err(
+                server_dialog::Problem::Refused("The channel is not there.".to_owned()),
+            ))),
+        );
+        assert!(
+            simulator(app.view())
+                .find("The channel is not there.")
+                .is_ok()
+        );
+        send(
+            &mut app,
+            Message::ChatFile(chat_files::Event::Saved(
+                "proofs.pdf".to_owned(),
+                Err(chat_files::Failure::Disk("Access is denied.".to_owned())),
+            )),
+        );
+        assert!(
+            simulator(app.view())
+                .find("Presswork cannot save the file: Access is denied.")
+                .is_ok()
+        );
+
+        send(
+            &mut app,
+            Message::ChatFile(chat_files::Event::Saved("proofs.pdf".to_owned(), Ok(()))),
+        );
+
+        assert!(
+            simulator(app.view())
+                .find("Presswork saved proofs.pdf.")
+                .is_ok()
+        );
+    }
+
+    #[test]
     fn a_chat_mention_in_the_inbox_opens_its_channel() {
         let mut app = app();
         let mut receiver = open_with_chat(&mut app);
@@ -10216,6 +10335,7 @@ mod tests {
             channel: GENERAL_CHANNEL,
             reply_to: None,
             replies: 0,
+            file: None,
         };
         send(
             &mut app,

@@ -1482,6 +1482,7 @@ fn render_chat(app: &mut App) {
         channel: Uuid::from_u128(90),
         reply_to: None,
         replies: 0,
+        file: None,
     };
     send(
         app,
