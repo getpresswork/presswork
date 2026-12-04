@@ -4029,6 +4029,10 @@ mod tests {
         };
         let pool = &database.pool;
         let team = team(pool).await;
+        sqlx::query("UPDATE users SET name = 'Ann' WHERE email = 'ann@example.com'")
+            .execute(pool)
+            .await
+            .unwrap();
         let (_, channel) = send(
             app(pool),
             "POST",
@@ -4044,7 +4048,7 @@ mod tests {
             "POST",
             &format!("/api/v1/channels/{id}/messages"),
             Some(&team.member),
-            Some(json!({ "text": "@Someone the proofs are ready." })),
+            Some(json!({ "text": "@Ann the proofs are ready." })),
         )
         .await;
 
@@ -4061,7 +4065,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(inbox[0]["kind"], "chat_mentioned");
         assert_eq!(inbox[0]["chat"]["channel_name"], "proofs");
-        assert_eq!(inbox[0]["excerpt"], "@Someone the proofs are ready.");
+        assert_eq!(inbox[0]["excerpt"], "@Ann the proofs are ready.");
         assert_eq!(inbox.as_array().unwrap().len(), 1);
         let (_, own) = send(
             app(pool),

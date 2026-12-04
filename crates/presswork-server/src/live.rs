@@ -1022,6 +1022,10 @@ mod tests {
             return;
         };
         let press = press(&database.pool).await;
+        sqlx::query("UPDATE users SET name = 'Bob' WHERE email = 'bob@example.com'")
+            .execute(&database.pool)
+            .await
+            .unwrap();
         let mut bob = Person::connect(&press, &press.bob).await;
         let api = presswork_client::Api::new(&press.server).unwrap();
         let general = api
@@ -1033,12 +1037,7 @@ mod tests {
             .unwrap();
 
         let posted = api
-            .post_chat_message(
-                &press.ann,
-                general.id,
-                "@Someone the proofs are ready.",
-                None,
-            )
+            .post_chat_message(&press.ann, general.id, "@Bob the proofs are ready.", None)
             .await
             .unwrap();
 
@@ -1058,7 +1057,7 @@ mod tests {
                 message: posted.id,
             })
         );
-        assert_eq!(notification.excerpt, "@Someone the proofs are ready.");
+        assert_eq!(notification.excerpt, "@Bob the proofs are ready.");
         let inbox = api.notifications(&press.bob).await.unwrap();
         assert_eq!(
             inbox.iter().map(|found| found.id).collect::<Vec<_>>(),
