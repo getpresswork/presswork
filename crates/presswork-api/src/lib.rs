@@ -36,7 +36,8 @@ pub use server::{
     SummaryEmail,
 };
 pub use session::{
-    AccessToken, CreatedAccessToken, NewAccessToken, PasswordChange, Session, SignIn, SignedIn,
+    AccessToken, CreatedAccessToken, NewAccessToken, PasswordChange, RecoveryCodes, Session,
+    SignIn, SignedIn, TwoFactorCode, TwoFactorSetup,
 };
 pub use ticket::{
     Anchor, Member, NewComment, NewTicket, Ticket, TicketChange, TicketComment, TicketState,

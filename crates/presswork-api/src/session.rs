@@ -10,6 +10,8 @@ pub struct SignIn {
     pub email: String,
     pub password: String,
     pub device: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
 impl fmt::Debug for SignIn {
@@ -19,6 +21,51 @@ impl fmt::Debug for SignIn {
             .field("email", &self.email)
             .field("password", &"[removed]")
             .field("device", &self.device)
+            .field("code", &self.code.as_ref().map(|_| "[removed]"))
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct TwoFactorSetup {
+    pub secret: String,
+    pub uri: String,
+}
+
+impl fmt::Debug for TwoFactorSetup {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("TwoFactorSetup")
+            .field("secret", &"[removed]")
+            .field("uri", &"[removed]")
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct TwoFactorCode {
+    pub code: String,
+}
+
+impl fmt::Debug for TwoFactorCode {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("TwoFactorCode")
+            .field("code", &"[removed]")
+            .finish()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RecoveryCodes {
+    pub codes: Vec<String>,
+}
+
+impl fmt::Debug for RecoveryCodes {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("RecoveryCodes")
+            .field("codes", &self.codes.len())
             .finish()
     }
 }
@@ -114,12 +161,51 @@ mod tests {
             email: "ann@example.com".to_owned(),
             password: "correct horse battery".to_owned(),
             device: "Laptop".to_owned(),
+            code: None,
         };
 
         let text = format!("{request:?}");
 
         assert!(text.contains("ann@example.com"));
         assert!(!text.contains("correct horse battery"));
+    }
+
+    #[test]
+    fn a_sign_in_of_an_older_client_has_no_code_and_debug_hides_the_code() {
+        let older: SignIn = serde_json::from_str(
+            r#"{ "email": "ann@example.com", "password": "x", "device": "Laptop" }"#,
+        )
+        .unwrap();
+        assert_eq!(older.code, None);
+        assert!(!serde_json::to_string(&older).unwrap().contains("code"));
+
+        let with_code = SignIn {
+            code: Some("287082".to_owned()),
+            ..older
+        };
+
+        assert!(!format!("{with_code:?}").contains("287082"));
+    }
+
+    #[test]
+    fn the_debug_texts_of_two_factor_values_hide_the_secrets() {
+        let setup = TwoFactorSetup {
+            secret: "GEZDGNBVGY3TQOJQ".to_owned(),
+            uri: "otpauth://totp/Presswork:ann?secret=GEZDGNBVGY3TQOJQ".to_owned(),
+        };
+        let code = TwoFactorCode {
+            code: "287082".to_owned(),
+        };
+        let codes = RecoveryCodes {
+            codes: vec!["abcde-fghij".to_owned()],
+        };
+
+        let text = format!("{setup:?} {code:?} {codes:?}");
+
+        for secret in ["GEZDGNBVGY3TQOJQ", "287082", "abcde-fghij"] {
+            assert!(!text.contains(secret), "{text}");
+        }
+        assert!(text.contains("codes: 1"));
     }
 
     #[test]

@@ -17,6 +17,8 @@ pub struct Me {
     pub server_admin: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary_email: Option<SummaryEmail>,
+    #[serde(default)]
+    pub two_factor: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, ToSchema)]
