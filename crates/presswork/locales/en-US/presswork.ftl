@@ -363,7 +363,14 @@ status-not-saved = Not saved
 status-live-connecting = { $path } · Connecting
 status-live = { $path } · Live
 status-live-offline = { $path } · Offline
-people-follow = Follow the view of { $name }.
+status-server-none = Not connected
+status-server-live = { $server } · { $user }
+status-server-connecting = { $server } · Connecting
+status-server-offline = { $server } · Offline
+status-server-tip-none = You are not connected to a server. Select to connect.
+status-server-tip-live = Connected to { $server } as { $user }. Select to open the server dialog.
+status-server-tip-connecting = Presswork connects to { $server } as { $user }. Select to open the server dialog.
+status-server-tip-offline = Presswork cannot connect to { $server } and tries again. Your changes wait on this computer. Select to open the server dialog.people-follow = Follow the view of { $name }.
 people-stop-following = Stop the follow mode for { $name }.
 people-follows-you = { $name } follows your view.
 tickets-toggle = Tickets

@@ -88,6 +88,7 @@ const MAIN_WINDOW: Size = Size::new(1280.0, 800.0);
 const PREVIEW_WINDOW: Size = Size::new(720.0, 900.0);
 const ROOMY_STATUS_BAR: f32 = 1800.0;
 const NARROW_STATUS_BAR: f32 = 1350.0;
+const COMPACT_STATUS_BAR: f32 = 900.0;
 const BIBLIOGRAPHY_FILE: &str = "library.yml";
 
 pub(crate) struct App {
@@ -4803,6 +4804,64 @@ impl App {
         )
     }
 
+    fn server_button(&self, compact: bool) -> Element<'_, Message> {
+        let mut args = FluentArgs::new();
+        let (glyph, tone, id, tip) = match &self.live {
+            None => (
+                Icon::CloudOff,
+                None,
+                "status-server-none",
+                "status-server-tip-none",
+            ),
+            Some(live) => {
+                let connection = live.connection();
+                args.set("server", server_host(connection.api.server()).to_owned());
+                args.set("user", connection.user_name.clone());
+                match live.link() {
+                    live_session::State::Live => (
+                        Icon::Cloud,
+                        Some(Tone::Success),
+                        "status-server-live",
+                        "status-server-tip-live",
+                    ),
+                    live_session::State::Connecting => (
+                        Icon::RefreshCw,
+                        Some(Tone::Warning),
+                        "status-server-connecting",
+                        "status-server-tip-connecting",
+                    ),
+                    live_session::State::Offline => (
+                        Icon::CloudOff,
+                        Some(Tone::Danger),
+                        "status-server-offline",
+                        "status-server-tip-offline",
+                    ),
+                }
+            }
+        };
+        let mut symbol = icon(glyph).size(size::ICON_SMALL);
+        symbol = match tone {
+            Some(tone) => symbol.style(style::tone(tone)),
+            None => symbol.style(style::muted),
+        };
+        let mut content = row![symbol].spacing(gap::XS).align_y(Vertical::Center);
+        if !compact {
+            let mut label = text(self.localizer.format(id, &args)).size(font_size::SMALL);
+            if self.live.is_none() {
+                label = label.style(style::muted);
+            }
+            content = content.push(label);
+        }
+        chrome::tip(
+            button(content)
+                .padding([gap::XXS, gap::S])
+                .style(style::ghost)
+                .on_press(Message::MenuItem(menu::Item::Connect)),
+            self.localizer.format(tip, &args),
+            tooltip::Position::Top,
+        )
+    }
+
     fn team_indicators<'a>(
         &'a self,
         mut indicators: iced::widget::Row<'a, Message>,
@@ -4840,7 +4899,7 @@ impl App {
             if let Some(output) = self
                 .compiled
                 .as_ref()
-                .filter(|_| !busy || width >= ROOMY_STATUS_BAR)
+                .filter(|_| width >= COMPACT_STATUS_BAR && (!busy || width >= ROOMY_STATUS_BAR))
             {
                 let mut args = FluentArgs::new();
                 let milliseconds = u64::try_from(output.duration.as_millis())
@@ -4906,6 +4965,25 @@ impl App {
             ));
         }
         indicators = indicators.push(self.logs.toggle_button(&self.localizer).map(Message::Logs));
+        container(
+            row![
+                self.server_button(width < COMPACT_STATUS_BAR),
+                self.location_view(),
+                space().width(Fill),
+                indicators
+            ]
+            .spacing(gap::XS)
+            .align_y(Vertical::Center),
+        )
+        .padding(padding::left(gap::S).right(gap::S))
+        .width(Fill)
+        .height(size::STATUS_BAR)
+        .align_y(Vertical::Center)
+        .style(style::chrome)
+        .into()
+    }
+
+    fn location_view(&self) -> Element<'_, Message> {
         let mut location = row![
             text(self.location())
                 .size(font_size::SMALL)
@@ -4925,13 +5003,7 @@ impl App {
                 .on_press(Message::Save),
             );
         }
-        container(row![location, space().width(Fill), indicators].align_y(Vertical::Center))
-            .padding(padding::left(gap::L).right(gap::S))
-            .width(Fill)
-            .height(size::STATUS_BAR)
-            .align_y(Vertical::Center)
-            .style(style::chrome)
-            .into()
+        location.into()
     }
 }
 
@@ -4953,6 +5025,14 @@ fn run_checks(output: &Output, settings: &TypesetSettings, profiles: &[ExportPro
             .map(|(profile, problem)| (profile.name.clone(), problem))
             .collect(),
     }
+}
+
+fn server_host(server: &str) -> &str {
+    let host = server
+        .strip_prefix("https://")
+        .or_else(|| server.strip_prefix("http://"))
+        .unwrap_or(server);
+    host.trim_end_matches('/')
 }
 
 struct SaveError(PathBuf);
@@ -8812,6 +8892,62 @@ mod tests {
         let mut ui = simulator(app.view());
 
         assert!(ui.find("Line 1, column 1").is_ok());
+    }
+
+    #[test]
+    fn status_bar_says_when_no_server_is_connected_and_opens_the_server_dialog() {
+        let app = app();
+        let mut ui = simulator(app.view());
+
+        ui.click("Not connected")
+            .expect("the server state is in the status bar");
+
+        assert!(opens_the_server_dialog(ui.into_messages()));
+    }
+
+    #[test]
+    fn status_bar_shows_the_server_the_user_and_the_connection_state() {
+        let mut app = app();
+        signed_in(&mut app);
+        send(&mut app, Message::Server(server_dialog::Message::Close));
+        let shows = |app: &App, words: &str| simulator(app.view()).find(words).is_ok();
+
+        assert!(shows(&app, "press.example.com · Connecting"));
+        send(&mut app, Message::Live(live_session::Event::Connected(7)));
+        assert!(shows(&app, "press.example.com · Ann"));
+        send(&mut app, Message::Live(live_session::Event::Disconnected));
+        assert!(shows(&app, "press.example.com · Offline"));
+        assert!(!shows(&app, "Not connected"));
+        let mut ui = simulator(app.view());
+        ui.click("press.example.com · Offline").unwrap();
+        assert!(opens_the_server_dialog(ui.into_messages()));
+    }
+
+    fn opens_the_server_dialog(mut messages: impl Iterator<Item = Message>) -> bool {
+        messages.any(|message| matches!(message, Message::MenuItem(menu::Item::Connect)))
+    }
+
+    #[test]
+    fn each_server_status_text_is_in_the_english_messages() {
+        let localizer = Localizer::english();
+
+        for state in ["none", "live", "connecting", "offline"] {
+            for id in [
+                format!("status-server-{state}"),
+                format!("status-server-tip-{state}"),
+            ] {
+                assert_ne!(localizer.text(&id), id, "{id} has no English text");
+            }
+        }
+    }
+
+    #[test]
+    fn the_server_name_has_no_scheme_and_no_end_slash() {
+        assert_eq!(
+            server_host("https://press.example.com/"),
+            "press.example.com"
+        );
+        assert_eq!(server_host("http://127.0.0.1:8080"), "127.0.0.1:8080");
     }
 
     #[test]

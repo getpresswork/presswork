@@ -280,6 +280,16 @@ impl LiveSession {
         })
     }
 
+    pub(crate) fn link(&self) -> State {
+        if self.offline {
+            State::Offline
+        } else if self.connected {
+            State::Live
+        } else {
+            State::Connecting
+        }
+    }
+
     pub(crate) fn chat(&self) -> Option<&Chat> {
         self.chat.as_ref()
     }
