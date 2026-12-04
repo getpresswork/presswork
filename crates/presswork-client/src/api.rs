@@ -675,7 +675,7 @@ impl Api {
     pub async fn notifications(&self, token: &str) -> Result<Vec<Notification>, ClientError> {
         answer(
             self.http
-                .get(self.url("/api/v1/notifications"))
+                .get(self.url("/api/v1/notifications?chat=true"))
                 .bearer_auth(token),
         )
         .await
@@ -1455,6 +1455,7 @@ mod tests {
             excerpt: String::new(),
             created_at: Timestamp::UNIX_EPOCH,
             read,
+            chat: None,
         }
     }
 
@@ -1649,14 +1650,16 @@ mod tests {
             )
             .route(
                 "/api/v1/notifications",
-                get(move |headers: HeaderMap| async move {
-                    if !signed_in(&headers) {
+                get(
+                    move |headers: HeaderMap, Query(query): Query<HashMap<String, String>>| async move {
+                    if !signed_in(&headers) || query.get("chat").map(String::as_str) != Some("true") {
                         return Err(refused());
                     }
                     let id = Uuid::from_u128(30);
                     let read = read.lock().unwrap().contains(&id);
                     Ok(Json(vec![notification(id, read)]))
-                }),
+                },
+                ),
             )
             .route(
                 "/api/v1/notifications/read",
