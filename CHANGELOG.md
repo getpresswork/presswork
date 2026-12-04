@@ -1,4 +1,104 @@
 # Changelog
+## 0.4.0 (2026-12-04)
+
+### New functions
+- **api:** add the server administration types
+- **server:** add server administrators and the server routes
+- **client:** read and manage the server as a server administrator
+- **app:** show the server pages to server administrators
+- **project:** make an existing Typst folder a project
+- **app:** write a crash report and add it to the support bundle
+- **app:** offer a project for a Typst folder and a bundle after a crash
+- **app:** let administrators make a project in the server dialog
+- **app:** tell at start when a newer release is available
+- **client:** add sign_out to end the current session
+- **app:** keep the server session in the system credential store
+- **typst:** export a profile with an installed Typst program
+- **typst:** add an analysis of the source text without a document
+- **app:** export and complete with a pinned Typst version
+- **server:** send invites and reset tokens by email
+- **app:** ask for a reset token and tell about emailed tokens
+- **client:** list and end sessions and access tokens
+- **app:** show the sessions and access tokens of the account
+- **server:** let a user change the password and end other sessions
+- **client:** change the password of the account
+- **app:** change the password in the Account panel
+- **server:** send a summary email of unread notifications
+- **client:** change the settings of the account
+- **app:** choose the summary email in the Account panel
+- **api:** add chat replies and threads to live protocol 6
+- **server:** store chat replies and send the replies of a thread
+- **app:** open the thread of a chat message and reply in it
+- **api:** add the read message and the unread count of a joined channel
+- **server:** keep the last read time of each person in each channel
+- **app:** show the unread chat count on the chat button
+- **api:** add private channels and the request to add channel members
+- **client:** make private channels and add their members
+- **server:** keep private channels only for their members
+- **app:** make private channels and add a person to them
+- **api:** tell a person that a channel is no longer theirs
+- **client:** remove a member from a private channel
+- **server:** remove members from private channels
+- **app:** leave a private channel and remove a person from it
+- **api:** add the request for a chat message over HTTP
+- **client:** post a chat message over HTTP
+- **server:** take chat messages over HTTP
+- **app:** keep chat messages for later when the server is offline
+- **server:** send chat mentions to the inbox
+- **client:** get chat notifications with the inbox
+- **app:** open the chat channel from a chat notification
+- **api:** add files to chat messages
+- **server:** send and get files in the chat
+- **client:** send and get chat files
+- **app:** attach and save files in the chat
+- **api:** add two-factor sign-in types and the code in SignIn
+- **server:** add two-factor sign-in with TOTP and recovery codes
+- **client:** send the sign-in code and turn two-factor on or off
+- **app:** ask for the sign-in code and set up two-factor sign-in
+
+
+### Corrections
+- **server:** write a command error as one plain line
+- **server:** send a new direct conversation to clients of protocol 5
+
+
+### Documentation
+- describe server administrators
+- describe existing folders and crash reports
+- describe the real-server check and making a project
+- show Sign out in the server dialog image
+- add D246 for exports with a pinned Typst version
+- add D247 for server email
+- **site:** use plain words and a calmer style on the home page
+- remove process words and fix headings in the decisions
+- add D249 and the account panel to the guide
+- add D250 and the password change to the guide
+- add D251 and the summary emails to the guide
+- add D252 and chat replies to the guide
+- add D253 and the kept unread counts to the guide
+- add D254 and private channels to the guide
+- add D255 and leaving a private channel to the guide
+- add D256 and waiting chat messages to the guide
+- add D257 and chat mentions to the guide
+- add D258 and files in the chat to the guide
+- add D259 and two-factor sign-in to the guide
+- add D260 and the Fly server to the guide
+
+
+### Tests
+- **client:** add a smoke test for a team on a real server
+- **client:** lock the dependencies of the smoke test
+- **server:** give the mentioned person a unique name
+- use port 1 for a server address that does not answer
+
+
+### Build and CI
+- build the Linux programs on Ubuntu 22.04 for glibc 2.35
+- **deps:** update sha2 and pin-project-lite, both yanked
+- sign Windows and macOS packages when the secrets exist
+- stop the OCR job after 20 minutes
+- **fly:** add the Fly server and deploy it for each release
+
 ## 0.3.0 (2026-11-30)
 
 ### New functions
@@ -151,6 +251,10 @@
 - build the site from the home page, the guide, and the book
 - **deps:** update lzma-rust2 to 0.26.0
 - update taiki-e/install-action to 2.90.10
+
+
+### Other changes
+- **release:** 0.3.0
 
 ## 0.2.0 (2026-11-28)
 
