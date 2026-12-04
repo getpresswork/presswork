@@ -2259,3 +2259,17 @@ Do not change what an accepted decision says. You can correct its language. To c
   - In the desktop, **Attach a file** sends the file at once to the selected channel or to the open thread. The desktop gives the media type from the extension. A file message shows the name, the size, and **Save…**, which asks for a place and writes the file there.
 - **Reason:** Editors and authors send proofs, images, and contracts to each other each day. Before this decision they had to use email for each file, and the discussion of the file stayed out of Presswork.
 - **Other options:** Upload first and attach the file to a message with text later, which needs a cleanup of files without a message. More than one file in a message. Files in the offline queue, which must keep a copy of each file. Previews of images in the chat panel.
+
+## D259. Two-factor sign-in
+
+- **Status:** Accepted, 2026-12-04. **Origin:** Default.
+- **Decision:**
+  - A user can turn on two-factor sign-in with time-based one-time passwords (TOTP, RFC 6238): HMAC-SHA1, 6 digits, steps of 30 seconds. Authenticator apps on phones use these values. The server accepts the code of the current step, of the step before, and of the step after. Each step works one time, because the server keeps the last step that it accepted.
+  - The server code uses the crates `hmac`, `sha1`, and `data-encoding`, and the tests use the test values of RFC 6238. The desktop draws the QR code with the crate `qrcode` without its image features.
+  - Migration 28 adds `totp_secret`, `totp_pending`, and `totp_last_step` to `users`, and the table `recovery_codes`. The server keeps the secret of 20 random bytes in the database. The server keeps each recovery code only as a SHA-256 hash.
+  - `POST /api/v1/me/two-factor/setup` makes a new secret and gives it with an `otpauth://` link. Two-factor sign-in starts only when `POST /api/v1/me/two-factor` gets a correct code for the new secret. That answer gives 10 recovery codes of the form `xxxxx-xxxxx`, one time only. `POST /api/v1/me/two-factor/off` needs a code or a recovery code. Only a session can use these three endpoints, not an access token.
+  - `SignIn` gets an optional `code`. When the user has two-factor sign-in and the request has no code, the server answers 401 with `code_required`. This does not count as a failed sign-in, because the password was correct. A wrong code gets 401 with `wrong_code` and counts as a failed sign-in for the limits of D148. A recovery code works one time in place of a code.
+  - `Me` gets `two_factor`. The command `presswork-server two-factor-off --email <address>` turns off two-factor sign-in for a user who lost the phone and the recovery codes.
+  - In the desktop, the sign-in dialog shows a code field after `code_required`. **Account… → Two-factor sign-in** sets it up with the QR code, the setup key, and a code, and then shows the recovery codes with **Copy codes**.
+- **Reason:** A team that puts the server on the internet needs more than a password. Some users use the same password for many services. TOTP needs no phone number, no email, and no service of a third party, and each authenticator app supports it.
+- **Other options:** WebAuthn and passkeys, which need a browser or a platform API in the desktop. Codes by email, which need email on each server. Encryption of the secret with a key in the settings file, which we can add later. Sign out the other sessions when two-factor sign-in starts. An organization rule that makes two-factor sign-in necessary for its members.

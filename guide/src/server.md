@@ -101,6 +101,7 @@ Without email, the administrator gives each invite and each reset to the person.
 | `presswork-server create-organization --name "Example Press" --administrator ann@example.com` | A new organization, and an invite for its first administrator. |
 | `presswork-server invite --organization <ID> --email bob@example.com --role member` | An invite for a member or an administrator. The default role is `member`. |
 | `presswork-server reset-password --email ann@example.com` | A password reset, valid for 24 hours. The person types it in the desktop application. |
+| `presswork-server two-factor-off --email ann@example.com` | Turns off two-factor sign-in for a person who lost the phone and the recovery codes. The recovery codes are deleted. |
 
 With Docker Compose, put `docker compose exec server` before each command. An invite is valid for 7 days and for one use. Refer to [Connect to a server](connect.md#get-an-account) for the next step.
 

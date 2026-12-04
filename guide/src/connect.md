@@ -48,8 +48,9 @@ Presswork keeps your session in the credential store of the system: Windows Cred
 
 To end the session, open **Connect to a server…** and select **Sign out**. Presswork removes the session from the credential store and from the server. An open server document closes, and the scratchpad opens. On a computer that other persons use, sign out before you leave it.
 
-After 5 wrong passwords in 15 minutes, the server refuses sign-ins for your email address for 15 minutes.
+If you use two-factor sign-in, the dialog then asks for a code. Type the 6-digit code from your authenticator app, or one of your recovery codes, and select **Sign in** again.
 
+After 5 wrong passwords or codes in 15 minutes, the server refuses sign-ins for your email address for 15 minutes.
 ## Your account
 
 Select **Account…** in the Presswork menu. The item shows while a server connection is open. The panel takes the place of the workspace. Select **Close** or a workspace to go back.
@@ -57,10 +58,26 @@ Select **Account…** in the Presswork menu. The item shows while a server conne
 - **Sessions** lists each device that signed in to your account, with the time of the sign-in and of the last use. **This device** marks the computer that you use now. Select **Sign out** to end the session of a different device, for example a lost laptop or a device that you do not know. To end the session of this device, use **Sign out** in the server dialog.
 - **Access tokens** are for scripts and CI systems that use the server API. Type a name, select how long the token is valid, and select **Make token**. Select **Copy** and keep the token in a safe place. The token shows only one time. A token has all your rights, so select **Revoke** for each token that you do not use.
 - **Password** changes your password. Type the current password, then the new password two times. A password must have 12 or more characters. Select **Change password**. The other devices are signed out and all your access tokens are revoked. This device stays signed in. If you do not know the current password, use a reset token (see [Forgotten password](#forgotten-password)).
+- **Two-factor sign-in** adds a code from an authenticator app on your phone to each sign-in. Then a person who knows your password cannot sign in without your phone. See [Two-factor sign-in](#two-factor-sign-in).
 - **Email** sets the summary of your unread notifications: **Each day**, **Each week**, or **No email**. Refer to [Tickets and the inbox](tickets.md#the-inbox). On an older server, this section tells you that the server cannot send summaries.
 
-## The connection
+## Two-factor sign-in
 
+You need an authenticator app on your phone, for example Google Authenticator, Microsoft Authenticator, Aegis, or 2FAS.
+
+1. Select **Account…** in the Presswork menu, then **Two-factor sign-in**.
+2. Select **Set up two-factor sign-in**.
+3. Scan the QR code with the authenticator app. If you cannot scan it, type the setup key in the app.
+4. Type the 6-digit code that the app shows. Select **Turn on**.
+5. Presswork shows 10 recovery codes. Select **Copy codes** and keep the codes in a safe place, for example a password manager. The server does not show them again.
+
+At each sign-in, the server dialog then asks for a code after your password. A recovery code works one time in place of a code. Your other devices stay signed in.
+
+To turn off two-factor sign-in, open **Two-factor sign-in**, type a code or a recovery code, and select **Turn off**. To get new recovery codes, turn off two-factor sign-in and set it up again.
+
+If you lose your phone and your recovery codes, ask the administrator of the server. The administrator can turn off two-factor sign-in for your account with a server command.
+
+## The connection
 The status bar shows the path of the document and the state of the connection:
 
 | State | Meaning |

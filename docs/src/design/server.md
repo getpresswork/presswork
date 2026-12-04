@@ -63,10 +63,12 @@ The API has these operations for accounts:
 | `GET /api/v1/organizations/{id}/memberships` | List the members with their email addresses, roles, and join times. | Administrator |
 | `PATCH /api/v1/organizations/{id}/memberships/{user}` | Change the role of a member. | Administrator |
 | `DELETE /api/v1/organizations/{id}/memberships/{user}` | Remove a member, and close the live connections of that person. | Administrator |
-| `GET /api/v1/me` | The ID, the name, the email address, the server role, and the summary email setting of the user. | Session or access token |
+| `GET /api/v1/me` | The ID, the name, the email address, the server role, the summary email setting, and the two-factor state of the user. | Session or access token |
 | `PATCH /api/v1/me` | Change the summary email setting: `off`, `daily`, or `weekly` (D251). | Session or access token |
 | `POST /api/v1/me/password` | Change the password with the current password. Ends the other sessions and revokes the access tokens of the user (D250). | Session |
-| `GET /api/v1/server/overview` | The version, the start time, the counts, the jobs, and the backup state of the server. | Server administrator |
+| `POST /api/v1/me/two-factor/setup` | Make a new TOTP secret and its `otpauth://` link (D259). | Session |
+| `POST /api/v1/me/two-factor` | Turn on two-factor sign-in with a code for the new secret. Gives 10 recovery codes one time (D259). | Session |
+| `POST /api/v1/me/two-factor/off` | Turn off two-factor sign-in with a code or a recovery code (D259). | Session || `GET /api/v1/server/overview` | The version, the start time, the counts, the jobs, and the backup state of the server. | Server administrator |
 | `GET /api/v1/server/organizations` | All organizations with their counts. | Server administrator |
 | `POST /api/v1/server/organizations` | Make an organization and an invite for its first administrator. | Server administrator |
 | `GET /api/v1/server/users` | The users, 1000 or fewer, with their organization count, server role, and last use. | Server administrator |
@@ -78,7 +80,7 @@ The API has these operations for accounts:
 
 An organization keeps one administrator or more. A role change or a removal that removes the last administrator gets the status 409 (D234). The desktop application shows these operations in **Administration…** in the Presswork menu (D239). The server records each invite, revoke, accepted invite, role change, and removal in the audit log (D237). The desktop application also accepts invites and sets new passwords with reset tokens (D236).
 
-A request gives its session token in the `Authorization: Bearer` header. An error answer is JSON with a `code` and a `message`. The codes are `unauthenticated`, `wrong_credentials`, `too_many_attempts`, `invalid_request`, `conflict`, `forbidden`, `not_found`, `link_not_valid`, and `internal`. The desktop application shows a translated text for each code.
+A request gives its session token in the `Authorization: Bearer` header. An error answer is JSON with a `code` and a `message`. The codes are `unauthenticated`, `wrong_credentials`, `code_required`, `wrong_code`, `too_many_attempts`, `invalid_request`, `conflict`, `forbidden`, `not_found`, `link_not_valid`, and `internal`. The desktop application shows a translated text for each code.
 
 The server limits the sign-in attempts (D148, D150):
 
@@ -86,6 +88,7 @@ The server limits the sign-in attempts (D148, D150):
 - After 20 failed sign-ins from one client address in 15 minutes, the server refuses sign-ins from that address for 15 minutes. All IPv6 addresses of one /64 network count as one address.
 - A sign-in that is in progress also counts. Thus many sign-ins at the same time cannot go past the limit.
 - A password change with `POST /api/v1/me/password` counts as a sign-in for these limits (D250).
+- A wrong two-factor code counts as a failed sign-in. A sign-in with the correct password and no code gets `code_required` and does not count (D259).
 - A refused sign-in gets the status 429, the code `too_many_attempts`, and the `Retry-After` header with the number of seconds to wait.
 - The server keeps the counts in memory. A restart removes them. The server keeps the count of an email address as a SHA-256 hash, and it keeps 100,000 counts or fewer of each type.
 - The client address is the address of the connection. Behind a reverse proxy, set `trust_forwarded`. Then the server uses the last address in the `X-Forwarded-For` header. Set it only if the reverse proxy adds this header to each request, because a client can send a false header.
