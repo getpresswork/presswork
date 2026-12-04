@@ -1375,8 +1375,7 @@ mod tests {
     }
 
     fn closed_address() -> String {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        format!("http://{}", listener.local_addr().unwrap())
+        "http://127.0.0.1:1".to_owned()
     }
 
     #[test]

@@ -327,11 +327,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_server_that_is_not_there_gives_a_connection_error() {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = format!("http://{}", listener.local_addr().unwrap());
-        drop(listener);
-
-        let failed = Live::connect(&address, "pws_ann").await;
+        let failed = Live::connect("http://127.0.0.1:1", "pws_ann").await;
 
         assert!(
             matches!(failed, Err(ClientError::Connection(_))),
