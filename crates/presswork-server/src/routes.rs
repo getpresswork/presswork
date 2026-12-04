@@ -747,6 +747,31 @@ async fn upload_file(
     Ok((StatusCode::ACCEPTED, Json(work)))
 }
 
+#[derive(Debug, Default, Deserialize)]
+struct InboxQuery {
+    #[serde(default)]
+    chat: bool,
+}
+
+pub(crate) async fn tell_chat_mentions(state: &AppState, message: &ChatMessage) {
+    let readers = match chat::readers(&state.database, message.channel).await {
+        Ok(readers) => readers,
+        Err(error) => {
+            tracing::error!(%error, "The server cannot find the readers of a channel");
+            return;
+        }
+    };
+    let mentioned = tickets::mentioned(&message.text, &readers);
+    match notifications::notify_chat(&state.database, message, &mentioned).await {
+        Ok(sent) => {
+            for (user, notification) in sent {
+                state.hub.notify_chat(user, notification).await;
+            }
+        }
+        Err(error) => tracing::error!(%error, "The server cannot store a notification"),
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct LibraryQuery {
     q: String,
@@ -1347,6 +1372,7 @@ async fn post_chat_message(
     )
     .await?;
     state.hub.announce(message.clone()).await;
+    tell_chat_mentions(&state, &message).await;
     Ok((StatusCode::CREATED, Json(message)))
 }
 
@@ -1419,6 +1445,7 @@ async fn find_number(
     path = "/api/v1/notifications",
     tag = "notifications",
     security(("bearer" = [])),
+    params(("chat" = Option<bool>, Query, description = "With true, the list also has the chat mentions. Older clients do not know them.")),
     responses(
         (status = 200, description = "The newest 200 notifications of the user, the newest first.", body = [Notification])
     )
@@ -1426,8 +1453,9 @@ async fn find_number(
 async fn list_notifications(
     State(state): State<AppState>,
     Caller(signed): Caller,
+    Query(query): Query<InboxQuery>,
 ) -> Result<Json<Vec<Notification>>, HttpError> {
-    let found = notifications::inbox(&state.database, signed.user_id)
+    let found = notifications::inbox(&state.database, signed.user_id, query.chat)
         .await
         .map_err(TicketError::from)?;
     Ok(Json(found))
@@ -3992,6 +4020,58 @@ mod tests {
             mark_read(pool, &team.administrator, json!({ "ids": too_many })).await,
             StatusCode::BAD_REQUEST
         );
+    }
+
+    #[tokio::test]
+    async fn a_chat_mention_shows_only_to_clients_that_ask_for_it() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let (_, channel) = send(
+            app(pool),
+            "POST",
+            &format!("/api/v1/organizations/{}/channels", team.organization),
+            Some(&team.member),
+            Some(json!({ "name": "proofs" })),
+        )
+        .await;
+        let id = channel["id"].as_str().unwrap();
+
+        let (status, _) = send(
+            app(pool),
+            "POST",
+            &format!("/api/v1/channels/{id}/messages"),
+            Some(&team.member),
+            Some(json!({ "text": "@Someone the proofs are ready." })),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(inbox_of(pool, &team.administrator).await, json!([]));
+        let (status, inbox) = send(
+            app(pool),
+            "GET",
+            "/api/v1/notifications?chat=true",
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(inbox[0]["kind"], "chat_mentioned");
+        assert_eq!(inbox[0]["chat"]["channel_name"], "proofs");
+        assert_eq!(inbox[0]["excerpt"], "@Someone the proofs are ready.");
+        assert_eq!(inbox.as_array().unwrap().len(), 1);
+        let (_, own) = send(
+            app(pool),
+            "GET",
+            "/api/v1/notifications?chat=true",
+            Some(&team.member),
+            None,
+        )
+        .await;
+        assert_eq!(own, json!([]));
     }
 
     #[tokio::test]

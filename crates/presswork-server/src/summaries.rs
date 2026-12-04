@@ -55,6 +55,17 @@ pub(crate) fn summary_mail(
                 format!("wrote your name in ticket #{}", item.number)
             }
             NotificationKind::Replied => format!("wrote a reply in ticket #{}", item.number),
+            NotificationKind::ChatMentioned => {
+                let _ = writeln!(
+                    body,
+                    "- {} wrote your name in the chat channel #{}.",
+                    item.actor, item.path
+                );
+                if !item.excerpt.is_empty() {
+                    let _ = writeln!(body, "  {}", item.excerpt);
+                }
+                continue;
+            }
         };
         let _ = writeln!(
             body,
@@ -124,7 +135,7 @@ async fn waiting(
     .bind(MAX_ITEMS)
     .fetch_all(pool)
     .await?;
-    let items = rows
+    let mut items: Vec<Item> = rows
         .into_iter()
         .filter_map(|(kind, actor, number, project, path, quote, text)| {
             Some(Item {
@@ -138,6 +149,40 @@ async fn waiting(
             })
         })
         .collect();
+    let chat: Vec<(Uuid, String, String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT notifications.id, COALESCE(actor.name, ''), \
+         CASE WHEN chat_channels.direct THEN COALESCE(actor.name, '') \
+         ELSE chat_channels.name END, chat_messages.text \
+         FROM notifications \
+         JOIN chat_messages ON chat_messages.id = notifications.message_id \
+         JOIN chat_channels ON chat_channels.id = chat_messages.channel_id \
+         JOIN memberships ON memberships.organization_id = chat_channels.organization_id \
+         AND memberships.user_id = notifications.user_id \
+         LEFT JOIN users actor ON actor.id = notifications.actor_id \
+         {WAITING} AND (NOT (chat_channels.direct OR chat_channels.private) OR EXISTS (\
+             SELECT 1 FROM chat_channel_members \
+             WHERE chat_channel_members.channel_id = chat_channels.id \
+             AND chat_channel_members.user_id = notifications.user_id)) \
+         ORDER BY notifications.created_at, notifications.id"
+    )))
+    .bind(user)
+    .bind(SqlTimestamp::from(before))
+    .fetch_all(pool)
+    .await?;
+    let mut ids = ids;
+    for (id, actor, channel, text) in chat {
+        ids.push(id);
+        items.push(Item {
+            kind: NotificationKind::ChatMentioned,
+            actor,
+            number: 0,
+            project: String::new(),
+            path: channel,
+            quote: String::new(),
+            excerpt: excerpt(&text),
+        });
+    }
+    items.truncate(usize::try_from(MAX_ITEMS).unwrap_or(usize::MAX));
     Ok((ids, items))
 }
 
@@ -322,6 +367,28 @@ mod tests {
         assert!(
             mail.body
                 .contains("select Account... in the Presswork menu")
+        );
+    }
+
+    #[test]
+    fn a_chat_mention_tells_the_channel_and_the_message() {
+        let mention = Item {
+            kind: NotificationKind::ChatMentioned,
+            actor: "Ann".to_owned(),
+            number: 0,
+            project: String::new(),
+            path: "production".to_owned(),
+            quote: String::new(),
+            excerpt: "@Bob the proofs are ready.".to_owned(),
+        };
+
+        let mail = summary_mail("bob@example.com", &[mention], 1, SummaryEmail::Daily, None);
+
+        assert!(
+            mail.body
+                .contains("- Ann wrote your name in the chat channel #production.\n  @Bob the proofs are ready.\n"),
+            "{}",
+            mail.body
         );
     }
 

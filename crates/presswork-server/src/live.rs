@@ -327,7 +327,8 @@ impl Connection {
         let message = chat::post(&state.database, channel, self.user, text, reply_to)
             .await
             .map_err(chat_error)?;
-        state.hub.announce(message).await;
+        state.hub.announce(message.clone()).await;
+        crate::routes::tell_chat_mentions(state, &message).await;
         Ok(())
     }
 
@@ -1013,6 +1014,57 @@ mod tests {
             next(&mut bob).await,
             ServerMessage::ChannelRemoved { channel, .. } if channel == contracts.id
         ));
+    }
+
+    #[tokio::test]
+    async fn a_name_in_a_chat_message_reaches_the_inbox() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let press = press(&database.pool).await;
+        let mut bob = Person::connect(&press, &press.bob).await;
+        let api = presswork_client::Api::new(&press.server).unwrap();
+        let general = api
+            .channels(&press.ann, press.organization)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|channel| channel.general)
+            .unwrap();
+
+        let posted = api
+            .post_chat_message(
+                &press.ann,
+                general.id,
+                "@Someone the proofs are ready.",
+                None,
+            )
+            .await
+            .unwrap();
+
+        let ServerMessage::Notified { notification } = next(&mut bob).await else {
+            panic!("the notification did not arrive");
+        };
+        assert_eq!(
+            notification.kind,
+            presswork_api::NotificationKind::ChatMentioned
+        );
+        assert_eq!(
+            notification.chat,
+            Some(presswork_api::ChatNotice {
+                organization: press.organization,
+                channel: general.id,
+                channel_name: general.name.clone(),
+                message: posted.id,
+            })
+        );
+        assert_eq!(notification.excerpt, "@Someone the proofs are ready.");
+        let inbox = api.notifications(&press.bob).await.unwrap();
+        assert_eq!(
+            inbox.iter().map(|found| found.id).collect::<Vec<_>>(),
+            [notification.id]
+        );
+        assert_eq!(api.notifications(&press.ann).await.unwrap(), []);
     }
 
     #[tokio::test]

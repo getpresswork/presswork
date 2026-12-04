@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 
 use jiff_sqlx::Timestamp as SqlTimestamp;
-use presswork_api::{Notification, NotificationKind, Ticket};
+use presswork_api::live::ChatMessage;
+use presswork_api::{ChatNotice, Notification, NotificationKind, Ticket};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -67,6 +68,7 @@ fn notification(row: NotificationRow) -> Option<Notification> {
         excerpt: excerpt(&text),
         created_at: at.to_jiff(),
         read,
+        chat: None,
     })
 }
 
@@ -156,7 +158,109 @@ pub async fn notify(
         .collect())
 }
 
-pub async fn inbox(pool: &PgPool, user: Uuid) -> Result<Vec<Notification>, sqlx::Error> {
+const CHAT_SELECT: &str = "SELECT notifications.id, notifications.actor_id, \
+     COALESCE(actor.name, ''), chat_messages.text, notifications.created_at, \
+     notifications.read_at IS NOT NULL, chat_channels.organization_id, chat_channels.id, \
+     CASE WHEN chat_channels.direct THEN COALESCE(actor.name, '') ELSE chat_channels.name END, \
+     chat_messages.id \
+     FROM notifications \
+     JOIN chat_messages ON chat_messages.id = notifications.message_id \
+     JOIN chat_channels ON chat_channels.id = chat_messages.channel_id \
+     JOIN memberships ON memberships.organization_id = chat_channels.organization_id \
+     AND memberships.user_id = notifications.user_id \
+     LEFT JOIN users actor ON actor.id = notifications.actor_id \
+     WHERE (NOT (chat_channels.direct OR chat_channels.private) OR EXISTS (\
+         SELECT 1 FROM chat_channel_members \
+         WHERE chat_channel_members.channel_id = chat_channels.id \
+         AND chat_channel_members.user_id = notifications.user_id))";
+
+type ChatRow = (
+    Uuid,
+    Option<Uuid>,
+    String,
+    String,
+    SqlTimestamp,
+    bool,
+    Uuid,
+    Uuid,
+    String,
+    Uuid,
+);
+
+fn chat_notification(row: ChatRow) -> Notification {
+    let (id, actor_id, actor, text, at, read, organization, channel, channel_name, message) = row;
+    Notification {
+        id,
+        kind: NotificationKind::ChatMentioned,
+        ticket_id: Uuid::nil(),
+        document_id: Uuid::nil(),
+        project_id: Uuid::nil(),
+        path: String::new(),
+        quote: String::new(),
+        actor_id,
+        actor_name: actor,
+        excerpt: excerpt(&text),
+        created_at: at.to_jiff(),
+        read,
+        chat: Some(ChatNotice {
+            organization,
+            channel,
+            channel_name,
+            message,
+        }),
+    }
+}
+
+pub async fn notify_chat(
+    pool: &PgPool,
+    message: &ChatMessage,
+    recipients: &[Uuid],
+) -> Result<Vec<(Uuid, Notification)>, sqlx::Error> {
+    let recipients: Vec<Uuid> = recipients
+        .iter()
+        .copied()
+        .filter(|person| *person != message.author)
+        .collect();
+    if recipients.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut users = HashMap::with_capacity(recipients.len());
+    let mut transaction = pool.begin().await?;
+    for user in &recipients {
+        let id = Uuid::now_v7();
+        users.insert(id, *user);
+        sqlx::query(
+            "INSERT INTO notifications (id, user_id, kind, message_id, actor_id) \
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(id)
+        .bind(user)
+        .bind(NotificationKind::ChatMentioned.as_str())
+        .bind(message.id)
+        .bind(message.author)
+        .execute(&mut *transaction)
+        .await?;
+    }
+    transaction.commit().await?;
+    let ids: Vec<Uuid> = users.keys().copied().collect();
+    let rows: Vec<ChatRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{CHAT_SELECT} AND notifications.id = ANY($1) ORDER BY notifications.id"
+    )))
+    .bind(&ids)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(chat_notification)
+        .filter_map(|found| Some((*users.get(&found.id)?, found)))
+        .collect())
+}
+
+pub async fn inbox(
+    pool: &PgPool,
+    user: Uuid,
+    chat: bool,
+) -> Result<Vec<Notification>, sqlx::Error> {
     let rows: Vec<NotificationRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{NOTIFICATION_SELECT} WHERE notifications.user_id = $1 \
          ORDER BY notifications.created_at DESC, notifications.id DESC LIMIT $2"
@@ -165,7 +269,21 @@ pub async fn inbox(pool: &PgPool, user: Uuid) -> Result<Vec<Notification>, sqlx:
     .bind(INBOX)
     .fetch_all(pool)
     .await?;
-    Ok(rows.into_iter().filter_map(notification).collect())
+    let mut found: Vec<Notification> = rows.into_iter().filter_map(notification).collect();
+    if chat {
+        let rows: Vec<ChatRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "{CHAT_SELECT} AND notifications.user_id = $1 \
+             ORDER BY notifications.created_at DESC, notifications.id DESC LIMIT $2"
+        )))
+        .bind(user)
+        .bind(INBOX)
+        .fetch_all(pool)
+        .await?;
+        found.extend(rows.into_iter().map(chat_notification));
+        found.sort_by_key(|found| std::cmp::Reverse((found.created_at, found.id)));
+        found.truncate(usize::try_from(INBOX).unwrap_or(usize::MAX));
+    }
+    Ok(found)
 }
 
 pub async fn mark_read(pool: &PgPool, user: Uuid, ids: &[Uuid]) -> Result<(), sqlx::Error> {
@@ -290,6 +408,10 @@ mod tests {
         user
     }
 
+    async fn ticket_inbox(pool: &PgPool, user: Uuid) -> Vec<Notification> {
+        inbox(pool, user, false).await.unwrap()
+    }
+
     #[tokio::test]
     async fn the_inbox_keeps_the_notifications_of_a_member_until_they_are_read() {
         let Some(database) = test_database().await else {
@@ -374,7 +496,7 @@ mod tests {
         assert_eq!(sent.actor_name, "Ann");
         assert_eq!(sent.excerpt, "@Bob which number?");
         assert!(!sent.read);
-        let inbox_of_bob = inbox(pool, bob.id).await.unwrap();
+        let inbox_of_bob = ticket_inbox(pool, bob.id).await;
         let kinds: Vec<NotificationKind> = inbox_of_bob
             .iter()
             .map(|notification| notification.kind)
@@ -384,14 +506,13 @@ mod tests {
             [NotificationKind::Assigned, NotificationKind::Mentioned]
         );
         assert_eq!(given[0].1.excerpt, "");
-        assert_eq!(inbox(pool, ann.id).await.unwrap()[0].excerpt, "Twelve.");
+        assert_eq!(ticket_inbox(pool, ann.id).await[0].excerpt, "Twelve.");
 
         mark_read(pool, bob.id, &[sent.id]).await.unwrap();
         mark_read(pool, ann.id, &[given[0].1.id]).await.unwrap();
 
-        let read: Vec<bool> = inbox(pool, bob.id)
+        let read: Vec<bool> = ticket_inbox(pool, bob.id)
             .await
-            .unwrap()
             .iter()
             .map(|notification| notification.read)
             .collect();
@@ -442,6 +563,6 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(inbox(pool, bob.id).await.unwrap(), []);
+        assert_eq!(ticket_inbox(pool, bob.id).await, []);
     }
 }

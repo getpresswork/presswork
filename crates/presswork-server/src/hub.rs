@@ -77,6 +77,21 @@ impl Hub {
         }
     }
 
+    pub(crate) async fn notify_chat(&self, user: Uuid, notification: presswork_api::Notification) {
+        let message = ServerMessage::Notified {
+            notification: Box::new(notification),
+        };
+        let users = self.users.lock().await;
+        if let Some(connections) = users.get(&user) {
+            for (_, outbox) in connections
+                .values()
+                .filter(|(known, _)| live::reply_protocol(*known))
+            {
+                let _ = outbox.send(Outgoing::Message(message.clone()));
+            }
+        }
+    }
+
     pub(crate) async fn add_channel(&self, user: Uuid, channel: presswork_api::Channel) {
         let message = ServerMessage::ChannelAdded {
             channel: Box::new(channel),

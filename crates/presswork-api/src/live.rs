@@ -519,6 +519,7 @@ mod tests {
                     excerpt: String::new(),
                     created_at: jiff::Timestamp::UNIX_EPOCH,
                     read: false,
+                    chat: None,
                 }),
             },
         ];

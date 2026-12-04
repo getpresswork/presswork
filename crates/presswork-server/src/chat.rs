@@ -395,6 +395,26 @@ pub async fn remove_member(
     Ok(shown.organization_id)
 }
 
+pub async fn readers(pool: &PgPool, channel_id: Uuid) -> Result<Vec<Member>, ChatError> {
+    let rows: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT users.id, users.name FROM chat_channels \
+         JOIN memberships ON memberships.organization_id = chat_channels.organization_id \
+         JOIN users ON users.id = memberships.user_id \
+         WHERE chat_channels.id = $1 AND (NOT (chat_channels.direct OR chat_channels.private) \
+         OR EXISTS (SELECT 1 FROM chat_channel_members \
+              WHERE chat_channel_members.channel_id = chat_channels.id \
+              AND chat_channel_members.user_id = users.id)) \
+         ORDER BY users.name, users.id",
+    )
+    .bind(channel_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, name)| Member { id, name })
+        .collect())
+}
+
 pub async fn channel_organization(
     pool: &PgPool,
     channel_id: Uuid,

@@ -9,6 +9,7 @@ pub enum NotificationKind {
     Assigned,
     Mentioned,
     Replied,
+    ChatMentioned,
 }
 
 impl NotificationKind {
@@ -18,6 +19,7 @@ impl NotificationKind {
             Self::Assigned => "assigned",
             Self::Mentioned => "mentioned",
             Self::Replied => "replied",
+            Self::ChatMentioned => "chat_mentioned",
         }
     }
 
@@ -27,6 +29,7 @@ impl NotificationKind {
             "assigned" => Some(Self::Assigned),
             "mentioned" => Some(Self::Mentioned),
             "replied" => Some(Self::Replied),
+            "chat_mentioned" => Some(Self::ChatMentioned),
             _ => None,
         }
     }
@@ -47,6 +50,16 @@ pub struct Notification {
     #[schema(value_type = String, format = DateTime)]
     pub created_at: Timestamp,
     pub read: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat: Option<ChatNotice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ChatNotice {
+    pub organization: Uuid,
+    pub channel: Uuid,
+    pub channel_name: String,
+    pub message: Uuid,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -64,6 +77,7 @@ mod tests {
             (NotificationKind::Assigned, "assigned"),
             (NotificationKind::Mentioned, "mentioned"),
             (NotificationKind::Replied, "replied"),
+            (NotificationKind::ChatMentioned, "chat_mentioned"),
         ] {
             assert_eq!(serde_json::to_value(kind).unwrap(), name);
             assert_eq!(kind.as_str(), name);
@@ -87,13 +101,45 @@ mod tests {
             excerpt: "@Bob which number?".to_owned(),
             created_at: Timestamp::UNIX_EPOCH,
             read: false,
+            chat: None,
+        };
+        let mention = Notification {
+            kind: NotificationKind::ChatMentioned,
+            chat: Some(ChatNotice {
+                organization: Uuid::from_u128(6),
+                channel: Uuid::from_u128(7),
+                channel_name: "production".to_owned(),
+                message: Uuid::from_u128(8),
+            }),
+            ..notification.clone()
         };
 
-        let json = serde_json::to_string(&notification).unwrap();
+        for sent in [notification, mention] {
+            let json = serde_json::to_string(&sent).unwrap();
+            assert_eq!(serde_json::from_str::<Notification>(&json).unwrap(), sent);
+        }
+    }
 
-        assert_eq!(
-            serde_json::from_str::<Notification>(&json).unwrap(),
-            notification
-        );
+    #[test]
+    fn a_ticket_notification_has_no_chat_field() {
+        let json = serde_json::json!({
+            "id": Uuid::from_u128(1),
+            "kind": "assigned",
+            "ticket_id": Uuid::from_u128(2),
+            "document_id": Uuid::from_u128(3),
+            "project_id": Uuid::from_u128(4),
+            "path": "main.typ",
+            "quote": "four",
+            "actor_id": null,
+            "actor_name": "Ann",
+            "excerpt": "",
+            "created_at": "2026-12-03T08:00:00Z",
+            "read": false,
+        });
+
+        let notification: Notification = serde_json::from_value(json.clone()).unwrap();
+
+        assert_eq!(notification.chat, None);
+        assert_eq!(serde_json::to_value(&notification).unwrap(), json);
     }
 }
