@@ -24,6 +24,7 @@ use presswork_api::{
     OrganizationOverview, PendingInvite, ReadNotifications, Reference, ReferenceTarget, ResetLink,
     RoleChange, ServerOrganization, ServerOverview, ServerRoleChange, ServerUser, SummaryEmail,
 };
+use presswork_api::{RecoveryCodes, TwoFactorCode, TwoFactorSetup};
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
@@ -42,7 +43,7 @@ use crate::mail::{Mail, Mailer, invite_mail, reset_mail};
 use crate::tickets::TicketError;
 use crate::{
     access_tokens, accounts, admin, audit, chat, chat_files, database, documents, links,
-    notifications, references, revisions, server_admin, sessions, tickets, work,
+    notifications, references, revisions, server_admin, sessions, tickets, two_factor, work,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -61,6 +62,9 @@ const MAX_READ: usize = 200;
         list_sessions,
         end_session,
         change_password,
+        start_two_factor,
+        confirm_two_factor,
+        turn_off_two_factor,
         create_access_token,
         list_access_tokens,
         revoke_access_token,
@@ -131,6 +135,9 @@ const MAX_READ: usize = 200;
         SignedIn,
         Session,
         PasswordChange,
+        TwoFactorSetup,
+        TwoFactorCode,
+        RecoveryCodes,
         AccessToken,
         NewAccessToken,
         CreatedAccessToken,
@@ -347,6 +354,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/sessions", post(sign_in).get(list_sessions))
         .route("/api/v1/sessions/{id}", delete(end_session))
         .route("/api/v1/me/password", post(change_password))
+        .route("/api/v1/me/two-factor/setup", post(start_two_factor))
+        .route("/api/v1/me/two-factor", post(confirm_two_factor))
+        .route("/api/v1/me/two-factor/off", post(turn_off_two_factor))
         .route(
             "/api/v1/access-tokens",
             get(list_access_tokens).post(create_access_token),
@@ -2198,7 +2208,7 @@ async fn server_jobs(
     responses(
         (status = 201, description = "The sign-in made a session for this device.", body = SignedIn),
         (status = 400, description = "The request is not valid.", body = ApiError),
-        (status = 401, description = "The email address or the password is not correct.", body = ApiError),
+        (status = 401, description = "The email address or the password is not correct (`wrong_credentials`). Or the user has two-factor sign-in and the request has no code (`code_required`) or a wrong code (`wrong_code`).", body = ApiError),
         (status = 429, description = "Too many sign-ins failed. The Retry-After header gives the seconds to wait.", body = ApiError)
     )
 )]
@@ -2220,6 +2230,15 @@ async fn sign_in(
             }
             Err(error) => return Err(error.into()),
         };
+    if two_factor::enabled(&state.database, user.id).await? {
+        let Some(code) = request.code.as_deref() else {
+            return Err(HttpError::CodeRequired);
+        };
+        if !two_factor::verify(&state.database, user.id, code, jiff::Timestamp::now()).await? {
+            attempt.failed(Instant::now());
+            return Err(HttpError::WrongCode);
+        }
+    }
     attempt.succeeded();
     let (token, session) = sessions::start(&state.database, user.id, &request.device).await?;
     tracing::info!(user = %user.id, session = %session.id, "Signed in");
@@ -2357,6 +2376,130 @@ async fn end_session(
     } else {
         Err(HttpError::NotFound)
     }
+}
+
+fn session_only(signed: &sessions::Identity) -> Result<(), HttpError> {
+    if signed.session_id.is_none() {
+        return Err(HttpError::Forbidden);
+    }
+    Ok(())
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/me/two-factor/setup",
+    tag = "sessions",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "A new secret for an authenticator app. Two-factor sign-in starts only after the user sends a code for it.", body = TwoFactorSetup),
+        (status = 403, description = "Only a session can change two-factor sign-in.", body = ApiError),
+        (status = 409, description = "Two-factor sign-in is already on.", body = ApiError)
+    )
+)]
+async fn start_two_factor(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+) -> Result<Json<TwoFactorSetup>, HttpError> {
+    session_only(&signed)?;
+    let email = accounts::user_email(&state.database, signed.user_id)
+        .await?
+        .ok_or(HttpError::Unauthenticated)?;
+    if two_factor::enabled(&state.database, signed.user_id).await? {
+        return Err(HttpError::Conflict(
+            "Two-factor sign-in is already on.".to_owned(),
+        ));
+    }
+    let setup = two_factor::start(&state.database, signed.user_id, &email).await?;
+    Ok(Json(TwoFactorSetup {
+        secret: setup.secret,
+        uri: setup.uri,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/me/two-factor",
+    tag = "sessions",
+    security(("bearer" = [])),
+    request_body = TwoFactorCode,
+    responses(
+        (status = 200, description = "Two-factor sign-in is on. Only this answer contains the 10 recovery codes.", body = RecoveryCodes),
+        (status = 400, description = "The setup did not start, or the code is not correct.", body = ApiError),
+        (status = 403, description = "Only a session can change two-factor sign-in.", body = ApiError),
+        (status = 429, description = "Too many attempts failed. The Retry-After header gives the seconds to wait.", body = ApiError)
+    )
+)]
+async fn confirm_two_factor(
+    State(state): State<AppState>,
+    ClientAddress(address): ClientAddress,
+    Caller(signed): Caller,
+    Json(request): Json<TwoFactorCode>,
+) -> Result<Json<RecoveryCodes>, HttpError> {
+    session_only(&signed)?;
+    let email = accounts::user_email(&state.database, signed.user_id)
+        .await?
+        .ok_or(HttpError::Unauthenticated)?;
+    let attempt = state
+        .limits
+        .start(&email, address, Instant::now())
+        .map_err(HttpError::TooManyAttempts)?;
+    match two_factor::confirm(
+        &state.database,
+        signed.user_id,
+        &request.code,
+        jiff::Timestamp::now(),
+    )
+    .await
+    {
+        Ok(codes) => {
+            attempt.succeeded();
+            tracing::info!(user = %signed.user_id, "Two-factor sign-in turned on");
+            Ok(Json(RecoveryCodes { codes }))
+        }
+        Err(error @ two_factor::TwoFactorError::WrongCode) => {
+            attempt.failed(Instant::now());
+            Err(error.into())
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/me/two-factor/off",
+    tag = "sessions",
+    security(("bearer" = [])),
+    request_body = TwoFactorCode,
+    responses(
+        (status = 204, description = "Two-factor sign-in is off. The recovery codes are deleted."),
+        (status = 400, description = "The code is not correct.", body = ApiError),
+        (status = 403, description = "Only a session can change two-factor sign-in.", body = ApiError),
+        (status = 429, description = "Too many attempts failed. The Retry-After header gives the seconds to wait.", body = ApiError)
+    )
+)]
+async fn turn_off_two_factor(
+    State(state): State<AppState>,
+    ClientAddress(address): ClientAddress,
+    Caller(signed): Caller,
+    Json(request): Json<TwoFactorCode>,
+) -> Result<StatusCode, HttpError> {
+    session_only(&signed)?;
+    let email = accounts::user_email(&state.database, signed.user_id)
+        .await?
+        .ok_or(HttpError::Unauthenticated)?;
+    let attempt = state
+        .limits
+        .start(&email, address, Instant::now())
+        .map_err(HttpError::TooManyAttempts)?;
+    let now = jiff::Timestamp::now();
+    if !two_factor::verify(&state.database, signed.user_id, &request.code, now).await? {
+        attempt.failed(Instant::now());
+        return Err(two_factor::TwoFactorError::WrongCode.into());
+    }
+    attempt.succeeded();
+    two_factor::turn_off(&state.database, signed.user_id).await?;
+    tracing::info!(user = %signed.user_id, "Two-factor sign-in turned off");
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(
@@ -4127,6 +4270,139 @@ mod tests {
         );
     }
 
+    fn totp(secret: &[u8], ahead: i64) -> String {
+        let step = jiff::Timestamp::now().as_second().div_euclid(30) + ahead;
+        format!("{:06}", crate::two_factor::code_at(secret, step))
+    }
+
+    async fn two_factor_on(pool: &PgPool, token: &str) -> (Vec<u8>, Vec<String>) {
+        let (status, setup) = send(
+            app(pool),
+            "POST",
+            "/api/v1/me/two-factor/setup",
+            Some(token),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            setup["uri"]
+                .as_str()
+                .unwrap()
+                .starts_with("otpauth://totp/Presswork:ann%40example.com?")
+        );
+        let secret = data_encoding::BASE32_NOPAD
+            .decode(setup["secret"].as_str().unwrap().as_bytes())
+            .unwrap();
+        let turn_on = |code: &str| Some(json!({ "code": code }));
+        let (status, _) = send(
+            app(pool),
+            "POST",
+            "/api/v1/me/two-factor",
+            Some(token),
+            turn_on("abcdef"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (status, codes) = send(
+            app(pool),
+            "POST",
+            "/api/v1/me/two-factor",
+            Some(token),
+            turn_on(&totp(&secret, 0)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let codes: Vec<String> = serde_json::from_value(codes["codes"].clone()).unwrap();
+        assert_eq!(codes.len(), 10);
+        let (_, me) = send(app(pool), "GET", "/api/v1/me", Some(token), None).await;
+        assert_eq!(me["two_factor"], true);
+        (secret, codes)
+    }
+
+    #[tokio::test]
+    async fn two_factor_sign_in_asks_for_a_code_after_the_password() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let token = sign_in_ann(pool).await["token"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let (secret, codes) = two_factor_on(pool, &token).await;
+        let sign_in = |password: &str, code: Option<&str>| {
+            Some(json!({
+                "email": "ann@example.com",
+                "password": password,
+                "device": "Phone",
+                "code": code
+            }))
+        };
+        let sessions = "/api/v1/sessions";
+        let (status, body) = send(app(pool), "POST", sessions, None, sign_in("wrong", None)).await;
+        assert_eq!(
+            (status, &body["code"]),
+            (StatusCode::UNAUTHORIZED, &json!("wrong_credentials"))
+        );
+        let (status, body) = send(app(pool), "POST", sessions, None, sign_in(PASSWORD, None)).await;
+        assert_eq!(
+            (status, &body["code"]),
+            (StatusCode::UNAUTHORIZED, &json!("code_required"))
+        );
+        let (status, body) = send(
+            app(pool),
+            "POST",
+            sessions,
+            None,
+            sign_in(PASSWORD, Some("zzzzz-zzzzz")),
+        )
+        .await;
+        assert_eq!(
+            (status, &body["code"]),
+            (StatusCode::UNAUTHORIZED, &json!("wrong_code"))
+        );
+        let next = totp(&secret, 1);
+        let (status, _) = send(
+            app(pool),
+            "POST",
+            sessions,
+            None,
+            sign_in(PASSWORD, Some(&next)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let (status, _) = send(
+            app(pool),
+            "POST",
+            sessions,
+            None,
+            sign_in(PASSWORD, Some(&codes[0])),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let (status, _) = send(
+            app(pool),
+            "POST",
+            sessions,
+            None,
+            sign_in(PASSWORD, Some(&codes[0])),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let (status, _) = send(
+            app(pool),
+            "POST",
+            "/api/v1/me/two-factor/off",
+            Some(&token),
+            Some(json!({ "code": codes[1] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, _) = send(app(pool), "POST", sessions, None, sign_in(PASSWORD, None)).await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
     #[tokio::test]
     async fn members_share_a_file_in_a_channel_and_outsiders_cannot_get_it() {
         let Some(database) = test_database().await else {
@@ -4471,6 +4747,9 @@ mod tests {
             ("/api/v1/channels/{id}/members/{user}", "delete"),
             ("/api/v1/channels/{id}/files", "post"),
             ("/api/v1/chat-files/{id}", "get"),
+            ("/api/v1/me/two-factor/setup", "post"),
+            ("/api/v1/me/two-factor", "post"),
+            ("/api/v1/me/two-factor/off", "post"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{method} {path}");
         }

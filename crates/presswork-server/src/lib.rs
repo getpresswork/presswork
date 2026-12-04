@@ -27,6 +27,7 @@ mod summaries;
 #[cfg(test)]
 mod testing;
 pub mod tickets;
+pub mod two_factor;
 pub mod work;
 
 use std::net::SocketAddr;

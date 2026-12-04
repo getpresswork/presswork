@@ -25,6 +25,7 @@ use crate::routes::AppState;
 use crate::server_admin::ServerAdminError;
 use crate::sessions::{self, Identity, SessionError};
 use crate::tickets::TicketError;
+use crate::two_factor::TwoFactorError;
 use crate::work::WorkError;
 
 const BEARER: &str = "Bearer ";
@@ -33,6 +34,8 @@ const BEARER: &str = "Bearer ";
 pub(crate) enum HttpError {
     Unauthenticated,
     WrongCredentials,
+    CodeRequired,
+    WrongCode,
     TooManyAttempts(Duration),
     TooManyRequests(Duration),
     MailOff,
@@ -56,6 +59,16 @@ impl IntoResponse for HttpError {
                 StatusCode::UNAUTHORIZED,
                 "wrong_credentials",
                 "The email address or the password is not correct.".to_owned(),
+            ),
+            Self::CodeRequired => (
+                StatusCode::UNAUTHORIZED,
+                "code_required",
+                "Type the code from your authenticator app, or a recovery code.".to_owned(),
+            ),
+            Self::WrongCode => (
+                StatusCode::UNAUTHORIZED,
+                "wrong_code",
+                "The code is not correct.".to_owned(),
             ),
             Self::TooManyAttempts(wait) => {
                 return too_many_attempts(wait, "Too many sign-ins failed.");
@@ -196,6 +209,19 @@ impl From<RevisionError> for HttpError {
             RevisionError::InvalidMessage => Self::Invalid(sentence(&error.to_string())),
             RevisionError::NotFound | RevisionError::NotInRevision => Self::NotFound,
             RevisionError::Sync(_) | RevisionError::Database(_) => {
+                Self::Internal(error.to_string())
+            }
+        }
+    }
+}
+
+impl From<TwoFactorError> for HttpError {
+    fn from(error: TwoFactorError) -> Self {
+        match error {
+            TwoFactorError::NotStarted | TwoFactorError::WrongCode => {
+                Self::Invalid(sentence(&error.to_string()))
+            }
+            TwoFactorError::Random(_) | TwoFactorError::Database(_) => {
                 Self::Internal(error.to_string())
             }
         }

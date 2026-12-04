@@ -5,10 +5,12 @@ use presswork_api::{AuditAction, Role};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::accounts::{self, AccountError};
 use crate::audit;
 use crate::backup::{self, BackupError, Summary};
 use crate::links::{self, LinkError};
 use crate::server_admin::{self, ServerAdminError};
+use crate::two_factor::{self, TwoFactorError};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CommandError {
@@ -20,6 +22,10 @@ pub enum CommandError {
     Database(#[from] sqlx::Error),
     #[error(transparent)]
     ServerAdmin(#[from] ServerAdminError),
+    #[error(transparent)]
+    TwoFactor(#[from] TwoFactorError),
+    #[error(transparent)]
+    Account(#[from] AccountError),
 }
 
 #[derive(Debug, Parser)]
@@ -76,6 +82,13 @@ pub enum Command {
         email: String,
         #[arg(long, help = "Remove the role in place of giving it.")]
         remove: bool,
+    },
+    #[command(
+        about = "Turn off two-factor sign-in for a user who cannot get a code. The recovery codes are deleted."
+    )]
+    TwoFactorOff {
+        #[arg(long, help = "The email address of the user.")]
+        email: String,
     },
     #[command(about = "Write a backup of the database and the library files to a file.")]
     Backup {
@@ -178,6 +191,16 @@ pub async fn execute(pool: &PgPool, data: &Path, command: Command) -> Result<Str
             let state = if user.server_admin { "is" } else { "is not" };
             Ok(format!(
                 "{} ({}) {state} a server administrator now.\n",
+                user.name, user.email
+            ))
+        }
+        Command::TwoFactorOff { email } => {
+            let user = accounts::find_user(pool, &email)
+                .await?
+                .ok_or(ServerAdminError::UnknownUser)?;
+            two_factor::turn_off(pool, user.id).await?;
+            Ok(format!(
+                "Two-factor sign-in is off for {} ({}).\n",
                 user.name, user.email
             ))
         }
@@ -416,5 +439,47 @@ mod tests {
                 .any(|word| word.starts_with("pwr_")),
             "{output}"
         );
+    }
+
+    #[test]
+    fn two_factor_off_reads_the_email() {
+        assert_eq!(
+            parse(&["two-factor-off", "--email", "ann@example.com"])
+                .unwrap()
+                .command(),
+            Command::TwoFactorOff {
+                email: "ann@example.com".to_owned()
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn two_factor_off_removes_two_factor_sign_in_of_a_user() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let ann = crate::accounts::create_user(pool, "ann@example.com", "Ann", "correct horse")
+            .await
+            .unwrap();
+        sqlx::query("UPDATE users SET totp_secret = '\\x01' WHERE id = $1")
+            .bind(ann.id)
+            .execute(pool)
+            .await
+            .unwrap();
+        let off = |email: &str| Command::TwoFactorOff {
+            email: email.to_owned(),
+        };
+
+        let output = execute(pool, Path::new("data"), off("ANN@example.com"))
+            .await
+            .unwrap();
+
+        assert!(output.contains("Ann (ann@example.com)"), "{output}");
+        assert!(!crate::two_factor::enabled(pool, ann.id).await.unwrap());
+        assert!(matches!(
+            execute(pool, Path::new("data"), off("nobody@example.com")).await,
+            Err(CommandError::ServerAdmin(ServerAdminError::UnknownUser))
+        ));
     }
 }

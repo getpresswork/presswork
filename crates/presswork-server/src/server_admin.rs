@@ -70,19 +70,22 @@ pub async fn is_server_admin(pool: &PgPool, user_id: Uuid) -> Result<bool, sqlx:
 }
 
 pub async fn me(pool: &PgPool, user_id: Uuid) -> Result<Me, ServerAdminError> {
-    let row: Option<(Uuid, String, String, bool, String)> = sqlx::query_as(
-        "SELECT id, name, email, server_admin, summary_email FROM users WHERE id = $1",
+    let row: Option<(Uuid, String, String, bool, String, bool)> = sqlx::query_as(
+        "SELECT id, name, email, server_admin, summary_email, totp_secret IS NOT NULL \
+         FROM users WHERE id = $1",
     )
     .bind(user_id)
     .fetch_optional(pool)
     .await?;
-    let (id, name, email, server_admin, summary_email) = row.ok_or(ServerAdminError::NotFound)?;
+    let (id, name, email, server_admin, summary_email, two_factor) =
+        row.ok_or(ServerAdminError::NotFound)?;
     Ok(Me {
         id,
         name,
         email,
         server_admin,
         summary_email: SummaryEmail::parse(&summary_email),
+        two_factor,
     })
 }
 
