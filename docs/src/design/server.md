@@ -144,6 +144,8 @@ A ticket attaches to a text range of a document (D222). Its text is its first co
 | `POST /api/v1/channels/{id}/members` | Add members to a private channel (D254). | Channel member |
 | `DELETE /api/v1/channels/{id}/members/{user}` | Remove a member from a private channel, or leave it. The last member gives 409 (D255). | Channel member |
 | `POST /api/v1/channels/{id}/messages` | Write a chat message or a reply. The live members of the channel get it with `Said` (D256). | Channel member |
+| `POST /api/v1/channels/{id}/files` | Send a file of 64 MiB or less as a chat message (D258). | Channel member |
+| `GET /api/v1/chat-files/{id}` | Get the content of a chat file. | Channel member |
 | `POST /api/v1/organizations/{id}/direct-channels` | Give the direct conversation of the user with 1 to 8 other members, and make it if necessary (D231). | Member |
 | `GET /api/v1/organizations/{id}/numbers/{number}` | Give the ticket or the task with this number, and the ticket comments that refer to it, at most 100 (D228). | Member |
 | `GET /api/v1/notifications` | List the newest 200 notifications of the user, the newest first. Add `?chat=true` to also get chat mentions (D257). | Session |

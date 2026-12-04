@@ -2246,3 +2246,16 @@ Do not change what an accepted decision says. You can correct its language. To c
   - In the desktop, the inbox shows **wrote your name in the chat** and the channel name. A click opens the chat panel at the channel.
 - **Reason:** A person who is not in the chat at the time does not see a question to them. Before this decision, a name in the chat did not tell the person, but a name in a ticket did. Editors use the chat for short questions to the author, and the author must see them.
 - **Other options:** A separate inbox for the chat. A notification for each message in a direct conversation. Show the message in its thread when the notification opens, which needs a jump to a message.
+
+## D258. Files in the chat
+
+- **Status:** Accepted, 2026-12-04. **Origin:** Default.
+- **Decision:**
+  - A chat message can have one file. Migration 27 adds `file_id`, `file_name`, `file_type`, and `file_size` to `chat_messages`. The four columns are all empty or all set.
+  - `POST /api/v1/channels/{id}/files` takes the content in the body, the name and an optional `reply_to` in the query, and the media type in `Content-Type`. The limit is 64 MiB, as for library files. The server keeps only the last part of the name, with 1 to 255 characters. A media type that is not valid becomes `application/octet-stream`.
+  - The text of a file message is the file name. Thus the clients of release 0.3.0 show the name, and the live protocol does not change. `ChatMessage` gets `file`, which older peers do not read.
+  - `GET /api/v1/chat-files/{id}` gives the content to the persons who can read the channel, with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. Thus a browser does not show an HTML file from a member as a page of the server.
+  - The server keeps the content in the blob store of the library at `chat/{id}`. The backup and the restore already copy all blobs.
+  - In the desktop, **Attach a file** sends the file at once to the selected channel or to the open thread. The desktop gives the media type from the extension. A file message shows the name, the size, and **Save…**, which asks for a place and writes the file there.
+- **Reason:** Editors and authors send proofs, images, and contracts to each other each day. Before this decision they had to use email for each file, and the discussion of the file stayed out of Presswork.
+- **Other options:** Upload first and attach the file to a message with text later, which needs a cleanup of files without a message. More than one file in a message. Files in the offline queue, which must keep a copy of each file. Previews of images in the chat panel.

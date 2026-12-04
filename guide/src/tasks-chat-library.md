@@ -25,6 +25,7 @@ When a server document is open, the **Chat** button in the status bar opens the 
 - When a person starts a conversation with you, it shows in the list at once.
 - Channels that other persons make show the next time that you open the chat.
 - To answer one message, click **Reply** below it. The thread of the message opens in place of the channel. It shows the message and all its replies. Type your reply and click **Send**. Click **Back to the channel** to go back. A message with replies shows the number of replies, for example **2 replies**. Click it to open the thread. Replies do not show in the channel.
+- To send a file, click **Attach a file** and select the file. The file goes to the channel at once, or to the thread when a thread is open. A file can have 64 MB or less. The message shows the name and the size of the file. To keep a copy, click **Save…** and select a folder.
 
 ## Library
 

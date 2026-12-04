@@ -55,6 +55,16 @@ A message can have replies (D252):
 - The server sends each reply with `Said` to the clients that joined the channel and use protocol 6 or later. A client of protocol 5 or earlier does not get replies, because it would show them as messages of the channel.
 - In the chat panel, each message has **Reply**, or the number of its replies. A click opens the thread in place of the messages of the channel. While the thread is open, **Send** sends a reply. **Back to the channel** closes the thread.
 
+### Files in milestone 3
+
+A message can have one file (D258):
+
+- `POST /api/v1/channels/{id}/files?name=…` sends the content of a file of 64 MiB or less. `reply_to` in the query makes the file a reply. The `Content-Type` header gives the media type. The server keeps only the last part of the name, and the text of the message is the name. Thus clients of 0.3 and earlier show the name.
+- `ChatMessage` has `file`, with the ID, the name, the media type, and the size. The server sends the message with `Said`, as other messages.
+- `GET /api/v1/chat-files/{id}` gives the content, with the media type and the name in `Content-Disposition`. Only persons who can read the channel get the file. Others get `404`.
+- The server keeps the files in the blob folder at `chat/{id}`, next to the library files. Thus the backup has them.
+- In the chat panel, **Attach a file** sends a file to the selected channel or to the open thread. A file message shows the name, the size, and **Save…**.
+
 ## Inbox and notifications
 
 - The inbox of each person contains mentions, assignments, replies, approvals, and the events of watched objects.
