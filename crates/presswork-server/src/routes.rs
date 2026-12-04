@@ -3,10 +3,11 @@ use std::time::Instant;
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::IntoResponse;
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
-use presswork_api::live::{ChatMessage, ServerMessage};
+use presswork_api::live::{ChatFile, ChatMessage, ServerMessage};
 use presswork_api::{
     AcceptInvite, AccessToken, Anchor, ApiError, CreatedAccessToken, CreatedInvite, Document,
     EditStep, EditText, Edition, FileState, Health, Joined, LabelStyle, LibraryFile, Membership,
@@ -40,8 +41,8 @@ use crate::limits::SignInLimits;
 use crate::mail::{Mail, Mailer, invite_mail, reset_mail};
 use crate::tickets::TicketError;
 use crate::{
-    access_tokens, accounts, admin, audit, chat, database, documents, links, notifications,
-    references, revisions, server_admin, sessions, tickets, work,
+    access_tokens, accounts, admin, audit, chat, chat_files, database, documents, links,
+    notifications, references, revisions, server_admin, sessions, tickets, work,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -106,6 +107,8 @@ const MAX_READ: usize = 200;
         create_direct_channel,
         add_channel_members,
         post_chat_message,
+        upload_chat_file,
+        download_chat_file,
         remove_channel_member,
         find_number,
         list_notifications,
@@ -188,6 +191,7 @@ const MAX_READ: usize = 200;
         NewChannelMembers,
         NewChatMessage,
         ChatMessage,
+        ChatFile,
         Reference,
         ReferenceTarget,
         Backlink,
@@ -324,6 +328,11 @@ fn chat_routes() -> Router<AppState> {
         )
         .route("/api/v1/channels/{id}/members", post(add_channel_members))
         .route("/api/v1/channels/{id}/messages", post(post_chat_message))
+        .route(
+            "/api/v1/channels/{id}/files",
+            post(upload_chat_file).layer(DefaultBodyLimit::max(chat_files::MAX_FILE_BYTES)),
+        )
+        .route("/api/v1/chat-files/{id}", get(download_chat_file))
         .route(
             "/api/v1/channels/{id}/members/{user}",
             delete(remove_channel_member),
@@ -1374,6 +1383,102 @@ async fn post_chat_message(
     state.hub.announce(message.clone()).await;
     tell_chat_mentions(&state, &message).await;
     Ok((StatusCode::CREATED, Json(message)))
+}
+
+#[derive(Debug, Deserialize)]
+struct FileQuery {
+    name: String,
+    reply_to: Option<Uuid>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/channels/{id}/files",
+    tag = "chat",
+    security(("bearer" = [])),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the channel."),
+        ("name" = String, Query, description = "The name of the file. The server keeps only the last part of a path."),
+        ("reply_to" = Option<Uuid>, Query, description = "The message that the file answers.")
+    ),
+    request_body(
+        description = "The content of the file. The limit is 64 MiB. The Content-Type header gives the media type.",
+        content(("application/octet-stream"))
+    ),
+    responses(
+        (status = 201, description = "The new message with the file. Its text is the file name. The server sends it with Said to the live connections that joined the channel.", body = ChatMessage),
+        (status = 400, description = "The name is not valid, or the reply does not answer a message of the channel that is not a reply.", body = ApiError),
+        (status = 404, description = "The channel does not exist for this user.", body = ApiError),
+        (status = 413, description = "The file is larger than 64 MiB.")
+    )
+)]
+async fn upload_chat_file(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+    Query(query): Query<FileQuery>,
+    headers: HeaderMap,
+    file: Bytes,
+) -> Result<(StatusCode, Json<ChatMessage>), HttpError> {
+    let organization = chat::channel_organization(&state.database, id)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    authorize(&state, organization, signed.user_id, Action::UseChat).await?;
+    if !chat::may_use(&state.database, id, signed.user_id).await? {
+        return Err(HttpError::NotFound);
+    }
+    let media_type = chat_files::media_type(
+        headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok()),
+    );
+    let upload = chat_files::Upload {
+        channel: id,
+        author: signed.user_id,
+        name: &query.name,
+        media_type,
+        reply_to: query.reply_to,
+    };
+    let message = chat_files::share(&state.database, &state.library, upload, file).await?;
+    state.hub.announce(message.clone()).await;
+    Ok((StatusCode::CREATED, Json(message)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/chat-files/{id}",
+    tag = "chat",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the file.")),
+    responses(
+        (status = 200, description = "The content of the file, with its media type and its name.", content_type = "application/octet-stream"),
+        (status = 404, description = "The file does not exist for this user.", body = ApiError)
+    )
+)]
+async fn download_chat_file(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+) -> Result<impl IntoResponse, HttpError> {
+    let (organization, channel, file) = chat::file(&state.database, id)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    authorize(&state, organization, signed.user_id, Action::UseChat).await?;
+    if !chat::may_use(&state.database, channel, signed.user_id).await? {
+        return Err(HttpError::NotFound);
+    }
+    let bytes = chat_files::content(&state.library, &file).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, file.media_type.clone()),
+            (
+                header::CONTENT_DISPOSITION,
+                chat_files::disposition(&file.name),
+            ),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+        ],
+        bytes,
+    ))
 }
 
 #[utoipa::path(
@@ -4023,6 +4128,69 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn members_share_a_file_in_a_channel_and_outsiders_cannot_get_it() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let library = Library::in_memory().unwrap();
+        let app = || router(AppState::new(pool.clone(), library.clone()));
+        let channels = format!("/api/v1/organizations/{}/channels", team.organization);
+        let (_, list) = send(app(), "GET", &channels, Some(&team.member), None).await;
+        let general = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|channel| channel["general"] == true)
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        let request = Request::post(format!(
+            "/api/v1/channels/{general}/files?name=chapters%2Fproofs%20%C3%A9.pdf"
+        ))
+        .header("authorization", format!("Bearer {}", team.member))
+        .header("content-type", "application/pdf")
+        .body(Body::from(&b"%PDF-1.7 proofs"[..]))
+        .unwrap();
+        let response = app().oneshot(request).await.unwrap();
+
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let message: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(message["text"], "proofs é.pdf");
+        assert_eq!(message["file"]["name"], "proofs é.pdf");
+        assert_eq!(message["file"]["media_type"], "application/pdf");
+        assert_eq!(message["file"]["size"], 15);
+        let file = format!(
+            "/api/v1/chat-files/{}",
+            message["file"]["id"].as_str().unwrap()
+        );
+        let request = Request::get(&file)
+            .header("authorization", format!("Bearer {}", team.administrator))
+            .body(Body::empty())
+            .unwrap();
+        let response = app().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["content-type"], "application/pdf");
+        assert_eq!(
+            response.headers()["content-disposition"],
+            "attachment; filename*=UTF-8''proofs%20%C3%A9.pdf"
+        );
+        assert_eq!(
+            response.into_body().collect().await.unwrap().to_bytes(),
+            &b"%PDF-1.7 proofs"[..]
+        );
+        let (status, _) = send(app(), "GET", &file, Some(&team.outsider), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let unnamed = format!("/api/v1/channels/{general}/files?name=%20");
+        let (status, _) = send(app(), "POST", &unnamed, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
     async fn a_chat_mention_shows_only_to_clients_that_ask_for_it() {
         let Some(database) = test_database().await else {
             return;
@@ -4301,6 +4469,8 @@ mod tests {
             ("/api/v1/channels/{id}/members", "post"),
             ("/api/v1/channels/{id}/messages", "post"),
             ("/api/v1/channels/{id}/members/{user}", "delete"),
+            ("/api/v1/channels/{id}/files", "post"),
+            ("/api/v1/chat-files/{id}", "get"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{method} {path}");
         }

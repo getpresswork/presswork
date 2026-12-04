@@ -745,6 +745,10 @@ impl Library {
         }
     }
 
+    pub(crate) fn blobs(&self) -> &Arc<dyn ObjectStore> {
+        &self.blobs
+    }
+
     pub async fn add_file(
         &self,
         pool: &PgPool,

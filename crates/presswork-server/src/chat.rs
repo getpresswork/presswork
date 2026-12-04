@@ -1,5 +1,5 @@
 use jiff_sqlx::Timestamp as SqlTimestamp;
-use presswork_api::live::ChatMessage;
+use presswork_api::live::{ChatFile, ChatMessage};
 use presswork_api::{Channel, Member};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -47,18 +47,47 @@ type MessageRow = (
     SqlTimestamp,
     Option<Uuid>,
     i64,
+    Option<Uuid>,
+    Option<String>,
+    Option<String>,
+    Option<i64>,
 );
 
 const MESSAGE_COLUMNS: &str = "chat_messages.id, chat_messages.organization_id, \
      chat_messages.channel_id, chat_messages.author_id, COALESCE(users.name, '') AS name, \
      chat_messages.text, chat_messages.sent_at, chat_messages.reply_to, \
      (SELECT count(*) FROM chat_messages AS answers \
-      WHERE answers.reply_to = chat_messages.id) AS replies";
+      WHERE answers.reply_to = chat_messages.id) AS replies, \
+     chat_messages.file_id, chat_messages.file_name, chat_messages.file_type, \
+     chat_messages.file_size";
 type ChannelRow = (Uuid, Uuid, String, bool, SqlTimestamp, bool, bool);
 
 fn message(
-    (id, organization, channel, author, author_name, text, sent_at, reply_to, replies): MessageRow,
+    (
+        id,
+        organization,
+        channel,
+        author,
+        author_name,
+        text,
+        sent_at,
+        reply_to,
+        replies,
+        file_id,
+        file_name,
+        file_type,
+        file_size,
+    ): MessageRow,
 ) -> ChatMessage {
+    let file = match (file_id, file_name, file_type, file_size) {
+        (Some(file_id), Some(name), Some(media_type), Some(size)) => Some(ChatFile {
+            id: file_id,
+            name,
+            media_type,
+            size: u64::try_from(size).unwrap_or_default(),
+        }),
+        _ => None,
+    };
     ChatMessage {
         id,
         organization,
@@ -69,6 +98,7 @@ fn message(
         channel,
         reply_to,
         replies: u32::try_from(replies).unwrap_or(u32::MAX),
+        file,
     }
 }
 
@@ -434,7 +464,70 @@ pub async fn post(
     text: &str,
     reply_to: Option<Uuid>,
 ) -> Result<ChatMessage, ChatError> {
-    let text = parse_text(text)?;
+    insert(
+        pool,
+        channel_id,
+        author_id,
+        parse_text(text)?,
+        reply_to,
+        None,
+    )
+    .await
+}
+
+pub async fn post_file(
+    pool: &PgPool,
+    channel_id: Uuid,
+    author_id: Uuid,
+    file: &ChatFile,
+    reply_to: Option<Uuid>,
+) -> Result<ChatMessage, ChatError> {
+    insert(
+        pool,
+        channel_id,
+        author_id,
+        &file.name,
+        reply_to,
+        Some(file),
+    )
+    .await
+}
+
+pub async fn file(
+    pool: &PgPool,
+    file_id: Uuid,
+) -> Result<Option<(Uuid, Uuid, ChatFile)>, ChatError> {
+    let found: Option<(Uuid, Uuid, String, String, i64)> = sqlx::query_as(
+        "SELECT organization_id, channel_id, file_name, file_type, file_size \
+         FROM chat_messages WHERE file_id = $1",
+    )
+    .bind(file_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(
+        found.map(|(organization, channel, name, media_type, size)| {
+            (
+                organization,
+                channel,
+                ChatFile {
+                    id: file_id,
+                    name,
+                    media_type,
+                    size: u64::try_from(size).unwrap_or_default(),
+                },
+            )
+        }),
+    )
+}
+
+async fn insert(
+    pool: &PgPool,
+    channel_id: Uuid,
+    author_id: Uuid,
+    text: &str,
+    reply_to: Option<Uuid>,
+    file: Option<&ChatFile>,
+) -> Result<ChatMessage, ChatError> {
     if let Some(parent) = reply_to {
         let found: Option<(Uuid, Option<Uuid>)> =
             sqlx::query_as("SELECT channel_id, reply_to FROM chat_messages WHERE id = $1")
@@ -446,15 +539,20 @@ pub async fn post(
         }
     }
     let id: Option<Uuid> = sqlx::query_scalar(
-        "INSERT INTO chat_messages (id, organization_id, channel_id, author_id, text, reply_to) \
-         SELECT $1, organization_id, id, $3, $4, $5 FROM chat_channels WHERE id = $2 \
-         RETURNING id",
+        "INSERT INTO chat_messages (id, organization_id, channel_id, author_id, text, reply_to, \
+         file_id, file_name, file_type, file_size) \
+         SELECT $1, organization_id, id, $3, $4, $5, $6, $7, $8, $9 FROM chat_channels \
+         WHERE id = $2 RETURNING id",
     )
     .bind(Uuid::now_v7())
     .bind(channel_id)
     .bind(author_id)
     .bind(text)
     .bind(reply_to)
+    .bind(file.map(|file| file.id))
+    .bind(file.map(|file| file.name.as_str()))
+    .bind(file.map(|file| file.media_type.as_str()))
+    .bind(file.map(|file| i64::try_from(file.size).unwrap_or(i64::MAX)))
     .fetch_optional(pool)
     .await?;
     let id = id.ok_or(ChatError::NotFound)?;

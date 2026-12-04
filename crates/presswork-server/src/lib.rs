@@ -4,6 +4,7 @@ pub mod admin;
 pub mod audit;
 pub mod backup;
 pub mod chat;
+mod chat_files;
 pub mod cli;
 mod config;
 mod database;

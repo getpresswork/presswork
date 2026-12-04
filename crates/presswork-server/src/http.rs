@@ -15,6 +15,7 @@ use crate::access_tokens::AccessTokenError;
 use crate::accounts::AccountError;
 use crate::admin::AdminError;
 use crate::chat::ChatError;
+use crate::chat_files::ChatFileError;
 use crate::documents::DocumentError;
 use crate::library::LibraryError;
 use crate::limits;
@@ -197,6 +198,16 @@ impl From<RevisionError> for HttpError {
             RevisionError::Sync(_) | RevisionError::Database(_) => {
                 Self::Internal(error.to_string())
             }
+        }
+    }
+}
+
+impl From<ChatFileError> for HttpError {
+    fn from(error: ChatFileError) -> Self {
+        match error {
+            ChatFileError::InvalidName => Self::Invalid(sentence(&error.to_string())),
+            ChatFileError::Chat(error) => error.into(),
+            ChatFileError::Store(_) => Self::Internal(error.to_string()),
         }
     }
 }
