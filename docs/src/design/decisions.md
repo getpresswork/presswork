@@ -2273,3 +2273,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - In the desktop, the sign-in dialog shows a code field after `code_required`. **Account… → Two-factor sign-in** sets it up with the QR code, the setup key, and a code, and then shows the recovery codes with **Copy codes**.
 - **Reason:** A team that puts the server on the internet needs more than a password. Some users use the same password for many services. TOTP needs no phone number, no email, and no service of a third party, and each authenticator app supports it.
 - **Other options:** WebAuthn and passkeys, which need a browser or a platform API in the desktop. Codes by email, which need email on each server. Encryption of the secret with a key in the settings file, which we can add later. Sign out the other sessions when two-factor sign-in starts. An organization rule that makes two-factor sign-in necessary for its members.
+
+## D260. The team server on Fly.io
+
+- **Status:** Accepted, 2026-12-04. **Origin:** Default.
+- **Decision:**
+  - The team server runs on Fly.io as the app `getpresswork` in Ashburn (`iad`): one `shared-cpu-1x` machine with 1 GB of memory, a volume of 3 GB at `/var/lib/presswork`, and Managed Postgres on the Developer plan. The address is `https://getpresswork.fly.dev`. The price is approximately 11 USD each month.
+  - `packaging/fly` contains `fly.toml` and a small image on top of the release image. Fly mounts a volume with the owner `root`, so the start script gives the data folder to the user `presswork` and then starts the server as that user.
+  - Only one machine runs, because the live state is in the memory of the server and the volume connects to one machine. The machine does not stop when it is idle, because the scheduled backups and the summary emails run in the server.
+  - The job `deploy` of the release workflow deploys each release tag with the secret `FLY_API_TOKEN`, a deploy token for this app only. Nightly builds do not go to Fly.
+- **Reason:** The team has 10 persons or fewer at the same time. The Developer plan of Managed Postgres permits 20 connections, and the server uses 16 or fewer. A virtual server with Docker Compose costs approximately the same, but the team must then keep the operating system, TLS, and the database up to date.
+- **Other options:** The Basic plan of Managed Postgres for 38 USD each month, which never pauses and keeps backups for 10 days. A Postgres machine that we operate ourselves. A machine with 512 MB and OCR off for approximately 8 USD each month.

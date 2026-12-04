@@ -117,8 +117,22 @@ To remove the role, add `--remove`. Sign in again in the desktop application to 
 
 After the first administrator has an account, the administrators can manage the members in the desktop application. Refer to [Administration](connect.md#administration).
 
-## Settings
+## Fly.io
 
+The folder `packaging/fly` contains a configuration for [Fly.io](https://fly.io): one machine with 1 GB of memory, a volume for the data folder, and Managed Postgres. To use it for your own server, change `app` and `PRESSWORK_PUBLIC_URL` in `fly.toml`, then:
+
+```sh
+fly apps create <app>
+fly mpg create --name <app>-db --region iad --plan Dev-256
+fly mpg attach <cluster ID> -a <app> --variable-name PRESSWORK_DATABASE_URL
+fly volumes create presswork_data -a <app> --region iad --size 3
+cd packaging/fly
+fly deploy --ha=false --build-arg VERSION=<release>
+```
+
+Run only one machine. The server keeps the live state in memory, and the volume connects to one machine. To run a server command, use `fly ssh console -a <app>`, then `setpriv --reuid=presswork --regid=presswork --init-groups presswork-server <command>`. Copy the backups from `/var/lib/presswork/backups` to a different place with `fly ssh sftp get`.
+
+## Settings
 The environment variable `PRESSWORK_CONFIG` gives the path of the settings file. Each setting also has an environment variable.
 
 | Setting | Environment variable | Default | Use |
