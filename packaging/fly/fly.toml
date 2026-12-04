@@ -1,0 +1,32 @@
+app = "getpresswork"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PRESSWORK_TRUST_FORWARDED = "true"
+  PRESSWORK_PUBLIC_URL = "https://getpresswork.fly.dev"
+  PRESSWORK_BACKUP_FOLDER = "/var/lib/presswork/backups"
+
+[mounts]
+  source = "presswork_data"
+  destination = "/var/lib/presswork"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "60s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/api/v1/health/ready"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

@@ -46,6 +46,21 @@ jobs:
           echo "${GH_TOKEN}" | docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
           bash .github/scripts/publish-server-image.sh "${LABEL}"
 
+  deploy:
+    name: Deploy the Fly server
+    needs: image
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    concurrency: fly-deploy
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # 1.5
+      - name: Deploy the new server image
+        working-directory: packaging/fly
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl deploy --remote-only --ha=false --build-arg "VERSION=${GITHUB_REF_NAME#v}"
+
   notes:
     name: Release notes
     runs-on: ubuntu-latest
