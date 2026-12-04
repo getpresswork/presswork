@@ -2233,3 +2233,16 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A message that waits does not show in the channel. It shows in the panel of the offline queue as **Chat message:** and its start.
 - **Reason:** A writer on a train writes an answer and clicks **Send**. Before this decision the text stayed in the field and went away when the writer closed Presswork. The route also lets scripts, for example a build, write to a channel.
 - **Other options:** Send the queue over the live connection, which needs the queue in the live session. Show the waiting messages in the channel with a mark, which needs local IDs for messages.
+
+## D257. Chat mentions in the inbox
+
+- **Status:** Accepted, 2026-12-03. **Origin:** Default.
+- **Decision:**
+  - Migration 26 adds `message_id` to `notifications`, with a reference to the chat message and a delete in cascade. `ticket_id` can be empty. Each notification has a ticket or a chat message, not the two. The kind `chat_mentioned` is new.
+  - When a chat message or a reply has `@` and the name of a person who can read the channel, that person gets a notification. The author does not get one. The same rule finds the names as in tickets (D225). Messages from the live connection and from `POST /api/v1/channels/{id}/messages` both make notifications.
+  - `Notification` gets `chat`, with the organization, the channel, the channel name, and the message. The ticket fields of a chat notification are empty. A notification for a ticket has no `chat` field, as before.
+  - `GET /api/v1/notifications` gives chat notifications only with `?chat=true`. The hub sends `Notified` for a chat notification only to connections of protocol 6. Thus clients of release 0.3.0 do not get a notification that they cannot open.
+  - The email summary (D251) also tells about chat mentions, with the channel name and the start of the message.
+  - In the desktop, the inbox shows **wrote your name in the chat** and the channel name. A click opens the chat panel at the channel.
+- **Reason:** A person who is not in the chat at the time does not see a question to them. Before this decision, a name in the chat did not tell the person, but a name in a ticket did. Editors use the chat for short questions to the author, and the author must see them.
+- **Other options:** A separate inbox for the chat. A notification for each message in a direct conversation. Show the message in its thread when the notification opens, which needs a jump to a message.

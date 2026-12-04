@@ -146,7 +146,7 @@ A ticket attaches to a text range of a document (D222). Its text is its first co
 | `POST /api/v1/channels/{id}/messages` | Write a chat message or a reply. The live members of the channel get it with `Said` (D256). | Channel member |
 | `POST /api/v1/organizations/{id}/direct-channels` | Give the direct conversation of the user with 1 to 8 other members, and make it if necessary (D231). | Member |
 | `GET /api/v1/organizations/{id}/numbers/{number}` | Give the ticket or the task with this number, and the ticket comments that refer to it, at most 100 (D228). | Member |
-| `GET /api/v1/notifications` | List the newest 200 notifications of the user, the newest first. | Session |
+| `GET /api/v1/notifications` | List the newest 200 notifications of the user, the newest first. Add `?chat=true` to also get chat mentions (D257). | Session |
 | `POST /api/v1/notifications/read` | Mark 200 or fewer notifications of the user as read. | Session |
 
 After each change, the server sends `TicketChanged` with the full ticket to the live subscribers of the document. Assignments, mentions, and comments also make notifications. Refer to [Communication](communication.md#inbox-in-milestone-3).

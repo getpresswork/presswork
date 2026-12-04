@@ -70,6 +70,7 @@ The first part of the inbox is for tickets (D225). The server makes a notificati
 | A person gives a ticket to a different member. | The new assignee. |
 | A ticket or a comment contains `@` and the name of a member. | That member. |
 | A person adds a comment to a ticket. | The author of the ticket, the assignee, and the other persons that wrote a comment. |
+| A chat message or a reply contains `@` and the name of a person who can read the channel (D257). | That person. |
 
 - A person does not get a notification for their own change. Each person gets one notification for one change.
 - A mention is `@` and the full name of a member, for example `@Ann Lee`. Upper case and lower case are the same. If two names agree, the longer name is the mention. The `@` must be at the start of the text or after a character that is not a letter or a digit. Thus an email address is not a mention.
@@ -82,6 +83,8 @@ In the desktop application, the **Inbox** button in the status bar shows the num
 
 - Each notification shows who did what, the file, the quoted text, the time, and the start of the comment. Unread notifications have a tint.
 - Click a notification to open its document in the Write workspace. The Tickets panel opens and selects the ticket. The notification becomes read.
+- A chat notification shows the channel name in place of the file. Click it to open the chat panel at the channel.
+- `GET /api/v1/notifications` gives chat notifications only with `?chat=true`, and only connections of protocol 6 get them with `Notified`. Thus older clients get only notifications that they can open.
 - Click **Mark all as read** to make all notifications read.
 - Only one of the log panel, the Toolchains panel, the chat panel, and the inbox panel is open at a time.
 

@@ -64,11 +64,13 @@ You get a notification when:
 - A person gives a ticket to you.
 - A person writes `@` and your name in a ticket or a reply.
 - A person replies to a ticket that you opened, that you have, or that you replied to.
+- A person writes `@` and your name in a chat message or a chat reply.
 
 You do not get notifications for your own changes.
 
 - Each notification shows who did what, the file, the text of the ticket, the time, and the start of the reply. Unread notifications have a tint.
 - Click a notification to open its document. The tickets panel opens and selects the ticket.
+- A notification from the chat shows the channel name, for example **#proofs**. Click it to open the chat at that channel.
 - Click **Mark all as read** to make all notifications read.
 
 Presswork gets the inbox each time that it connects to the server. Thus you also get the notifications that came while you were offline.
