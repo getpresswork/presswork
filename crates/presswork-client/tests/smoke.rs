@@ -70,6 +70,7 @@ mod smoke {
                 &setting("PRESSWORK_SMOKE_EMAIL"),
                 &setting("PRESSWORK_SMOKE_PASSWORD"),
                 "Smoke test",
+                None,
             )
             .await
             .unwrap()

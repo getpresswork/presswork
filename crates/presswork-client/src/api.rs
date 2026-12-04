@@ -18,6 +18,7 @@ use presswork_api::{
     CreatedOrganization, FailedJob, Me, MeChange, NewOrganization, ResetLink, ServerOrganization,
     ServerOverview, ServerRoleChange, ServerUser,
 };
+use presswork_api::{RecoveryCodes, TwoFactorCode, TwoFactorSetup};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
 use serde::de::DeserializeOwned;
@@ -59,11 +60,13 @@ impl Api {
         email: &str,
         password: &str,
         device: &str,
+        code: Option<&str>,
     ) -> Result<SignedIn, ClientError> {
         let request = SignIn {
             email: email.to_owned(),
             password: password.to_owned(),
             device: device.to_owned(),
+            code: code.map(str::to_owned),
         };
         answer(self.http.post(self.url("/api/v1/sessions")).json(&request)).await
     }
@@ -174,6 +177,45 @@ impl Api {
         nothing(
             self.http
                 .post(self.url("/api/v1/me/password"))
+                .bearer_auth(token)
+                .json(&request),
+        )
+        .await
+    }
+
+    pub async fn start_two_factor(&self, token: &str) -> Result<TwoFactorSetup, ClientError> {
+        answer(
+            self.http
+                .post(self.url("/api/v1/me/two-factor/setup"))
+                .bearer_auth(token),
+        )
+        .await
+    }
+
+    pub async fn turn_on_two_factor(
+        &self,
+        token: &str,
+        code: &str,
+    ) -> Result<RecoveryCodes, ClientError> {
+        let request = TwoFactorCode {
+            code: code.trim().to_owned(),
+        };
+        answer(
+            self.http
+                .post(self.url("/api/v1/me/two-factor"))
+                .bearer_auth(token)
+                .json(&request),
+        )
+        .await
+    }
+
+    pub async fn turn_off_two_factor(&self, token: &str, code: &str) -> Result<(), ClientError> {
+        let request = TwoFactorCode {
+            code: code.trim().to_owned(),
+        };
+        nothing(
+            self.http
+                .post(self.url("/api/v1/me/two-factor/off"))
                 .bearer_auth(token)
                 .json(&request),
         )
@@ -1019,6 +1061,7 @@ mod tests {
                         email: "ann@example.com".to_owned(),
                         server_admin: true,
                         summary_email: None,
+                        two_factor: false,
                     }))
                 }),
             )
@@ -1191,37 +1234,46 @@ mod tests {
         }
     }
 
-    fn press() -> Router {
-        Router::new()
-            .route(
-                "/api/v1/sessions",
-                post(|Json(request): Json<SignIn>| async move {
-                    if request.password != "correct horse battery" {
-                        return Err((
-                            StatusCode::UNAUTHORIZED,
-                            Json(ApiError {
-                                code: "wrong_credentials".to_owned(),
-                                message: "The email address or the password is not correct."
-                                    .to_owned(),
-                            }),
-                        ));
-                    }
-                    Ok((
-                        StatusCode::CREATED,
-                        Json(SignedIn {
-                            token: "pws_ann".to_owned(),
-                            session: Session {
-                                id: Uuid::nil(),
-                                device: request.device,
-                                created_at: Timestamp::UNIX_EPOCH,
-                                last_used_at: Timestamp::UNIX_EPOCH,
-                                current: true,
-                            },
-                            user_name: "Ann".to_owned(),
-                        }),
-                    ))
+    async fn fake_sign_in(
+        Json(request): Json<SignIn>,
+    ) -> Result<(StatusCode, Json<SignedIn>), (StatusCode, Json<ApiError>)> {
+        let refusal = |code: &str, message: &str| {
+            (
+                StatusCode::UNAUTHORIZED,
+                Json(ApiError {
+                    code: code.to_owned(),
+                    message: message.to_owned(),
                 }),
             )
+        };
+        if request.code.as_deref() == Some("000000") {
+            return Err(refusal("wrong_code", "The code is not correct."));
+        }
+        if request.password != "correct horse battery" {
+            return Err(refusal(
+                "wrong_credentials",
+                "The email address or the password is not correct.",
+            ));
+        }
+        Ok((
+            StatusCode::CREATED,
+            Json(SignedIn {
+                token: "pws_ann".to_owned(),
+                session: Session {
+                    id: Uuid::nil(),
+                    device: request.device,
+                    created_at: Timestamp::UNIX_EPOCH,
+                    last_used_at: Timestamp::UNIX_EPOCH,
+                    current: true,
+                },
+                user_name: "Ann".to_owned(),
+            }),
+        ))
+    }
+
+    fn press() -> Router {
+        Router::new()
+            .route("/api/v1/sessions", post(fake_sign_in))
             .route(
                 "/api/v1/organizations",
                 get(|headers: HeaderMap| async move {
@@ -2601,6 +2653,7 @@ mod tests {
                         email: "ann@example.com".to_owned(),
                         server_admin: false,
                         summary_email: Some(SummaryEmail::Off),
+                        two_factor: false,
                     }))
                 },
             ),
@@ -2625,13 +2678,93 @@ mod tests {
         let api = Api::new(&serve(press()).await).unwrap();
 
         let signed = api
-            .sign_in("ann@example.com", "correct horse battery", "Laptop")
+            .sign_in("ann@example.com", "correct horse battery", "Laptop", None)
             .await
             .unwrap();
+        let wrong_code = api
+            .sign_in(
+                "ann@example.com",
+                "correct horse battery",
+                "Laptop",
+                Some("000000"),
+            )
+            .await;
 
         assert_eq!(signed.token, "pws_ann");
         assert_eq!(signed.session.device, "Laptop");
         assert_eq!(signed.user_name, "Ann");
+        assert!(
+            matches!(&wrong_code, Err(ClientError::Refused { code, .. }) if code == "wrong_code"),
+            "{wrong_code:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn two_factor_setup_turn_on_and_turn_off_send_the_code() {
+        fn wrong(code: &str) -> Option<(StatusCode, Json<ApiError>)> {
+            (code != "123456").then(|| {
+                (
+                    StatusCode::BAD_REQUEST,
+                    Json(ApiError {
+                        code: "invalid".to_owned(),
+                        message: "The code is not correct.".to_owned(),
+                    }),
+                )
+            })
+        }
+        let router = Router::new()
+            .route(
+                "/api/v1/me/two-factor/setup",
+                post(|headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(TwoFactorSetup {
+                        secret: "GEZDGNBV".to_owned(),
+                        uri: "otpauth://totp/Presswork:ann".to_owned(),
+                    }))
+                }),
+            )
+            .route(
+                "/api/v1/me/two-factor",
+                post(
+                    |headers: HeaderMap, Json(request): Json<TwoFactorCode>| async move {
+                        if !signed_in(&headers) {
+                            return Err(refused());
+                        }
+                        if let Some(refusal) = wrong(&request.code) {
+                            return Err(refusal);
+                        }
+                        Ok(Json(RecoveryCodes {
+                            codes: vec!["abcde-fghij".to_owned()],
+                        }))
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/me/two-factor/off",
+                post(
+                    |headers: HeaderMap, Json(request): Json<TwoFactorCode>| async move {
+                        if !signed_in(&headers) {
+                            return Err(refused());
+                        }
+                        wrong(&request.code).map_or(Ok(StatusCode::NO_CONTENT), Err)
+                    },
+                ),
+            );
+        let api = Api::new(&serve(router).await).unwrap();
+
+        let setup = api.start_two_factor("pws_ann").await.unwrap();
+        let wrong_on = api.turn_on_two_factor("pws_ann", "654321").await;
+        let codes = api.turn_on_two_factor("pws_ann", " 123456 ").await.unwrap();
+        let wrong_off = api.turn_off_two_factor("pws_ann", "654321").await;
+        let off = api.turn_off_two_factor("pws_ann", "123456").await;
+
+        assert_eq!(setup.secret, "GEZDGNBV");
+        assert!(matches!(wrong_on, Err(ClientError::Refused { .. })));
+        assert_eq!(codes.codes, ["abcde-fghij"]);
+        assert!(matches!(wrong_off, Err(ClientError::Refused { .. })));
+        assert!(off.is_ok(), "{off:?}");
     }
 
     #[tokio::test]
@@ -2639,7 +2772,7 @@ mod tests {
         let api = Api::new(&serve(press()).await).unwrap();
 
         let refused = api
-            .sign_in("ann@example.com", "wrong password", "Laptop")
+            .sign_in("ann@example.com", "wrong password", "Laptop", None)
             .await;
         let unauthenticated = api.organizations("pws_old").await;
 
