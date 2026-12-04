@@ -2284,3 +2284,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The job `deploy` of the release workflow deploys each release tag with the secret `FLY_API_TOKEN`, a deploy token for this app only. Nightly builds do not go to Fly.
 - **Reason:** The team has 10 persons or fewer at the same time. The Developer plan of Managed Postgres permits 20 connections, and the server uses 16 or fewer. A virtual server with Docker Compose costs approximately the same, but the team must then keep the operating system, TLS, and the database up to date.
 - **Other options:** The Basic plan of Managed Postgres for 38 USD each month, which never pauses and keeps backups for 10 days. A Postgres machine that we operate ourselves. A machine with 512 MB and OCR off for approximately 8 USD each month.
+
+## D261. The server connection in the status bar
+
+- **Status:** Accepted, 2026-12-04. **Origin:** Default.
+- **Decision:**
+  - The left end of the status bar always shows the server connection, in each workspace and on the Home tab. Without a session it shows **Not connected**. With a session it shows the server address without `https://` and the user name. The symbol and its color give the state of the live connection: green for live, yellow for connecting, and red for offline. Offline and connecting also show the word.
+  - The state comes from the live connection of the session, not from an open document. Thus the status bar is correct when no server document is open.
+  - A click opens the server dialog. A tooltip tells the server, the user, and the state.
+  - In a window narrower than 900 pixels, only the symbol shows, and the compile time does not show.
+- **Reason:** The first user of the team server could not see if the desktop was connected. Before this decision, the status bar showed the connection only while a server document was open.
+- **Other options:** A chip in the top bar. The server and the user on the Home tab only. A notification when the connection stops.

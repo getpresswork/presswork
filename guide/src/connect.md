@@ -78,8 +78,19 @@ To turn off two-factor sign-in, open **Two-factor sign-in**, type a code or a re
 If you lose your phone and your recovery codes, ask the administrator of the server. The administrator can turn off two-factor sign-in for your account with a server command.
 
 ## The connection
-The status bar shows the path of the document and the state of the connection:
 
+The left end of the status bar always shows the server connection, also on the Home tab and in local projects:
+
+| Status bar | Meaning |
+| --- | --- |
+| Gray cloud with a line, **Not connected** | You are not signed in to a server. |
+| Green cloud, the server and your name, for example **press.example.com · Ann** | You are signed in, and the connection is live. |
+| Yellow arrows, **Connecting** | Presswork connects to the server. |
+| Red cloud with a line, **Offline** | You are signed in, but Presswork cannot connect to the server. Presswork tries again. |
+
+Select it to open the server dialog. In a narrow window, only the symbol shows. Move the pointer onto it to see the server and your name.
+
+When a server document is open, the status bar also shows the path of the document and the state of its connection:
 | State | Meaning |
 | --- | --- |
 | Connecting | Presswork connects to the server and gets the document. |
