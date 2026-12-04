@@ -78,6 +78,16 @@ pub struct ChatMessage {
     pub reply_to: Option<Uuid>,
     #[serde(default)]
     pub replies: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<ChatFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ChatFile {
+    pub id: Uuid,
+    pub name: String,
+    pub media_type: String,
+    pub size: u64,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -405,6 +415,22 @@ mod tests {
             channel: Uuid::from_u128(12),
             reply_to: None,
             replies: 1,
+            file: None,
+        }
+    }
+
+    fn file_message() -> ChatMessage {
+        ChatMessage {
+            id: Uuid::from_u128(11),
+            text: "proofs.pdf".to_owned(),
+            replies: 0,
+            file: Some(ChatFile {
+                id: Uuid::from_u128(13),
+                name: "proofs.pdf".to_owned(),
+                media_type: "application/pdf".to_owned(),
+                size: 12_470,
+            }),
+            ..chat_message()
         }
     }
 
@@ -446,6 +472,7 @@ mod tests {
 
         assert_eq!(decoded.reply_to, None);
         assert_eq!(decoded.replies, 0);
+        assert_eq!(decoded.file, None);
     }
 
     fn presence() -> Presence {
@@ -671,7 +698,7 @@ mod tests {
                 unread: 3,
             },
             ServerMessage::Said {
-                message: Box::new(chat_message()),
+                message: Box::new(file_message()),
             },
             ServerMessage::Thread {
                 message: Uuid::from_u128(9),
@@ -773,7 +800,7 @@ mod tests {
                     "Joined {{ organization: {}, messages: 1, unread: 3 }}",
                     document()
                 ),
-                format!("Said {{ message: {} }}", Uuid::from_u128(9)),
+                format!("Said {{ message: {} }}", Uuid::from_u128(11)),
                 format!(
                     "Thread {{ message: {}, replies: 1 }}",
                     Uuid::from_u128(9)
