@@ -2305,6 +2305,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The team server on Fly.io cannot send email. The administrator must give each token by hand, and each new member must also get the server address and the steps. One message gives all the data, and the paste removes typing errors.
 - **Other options:** Email from the server with an SMTP provider. An invite link that opens Presswork. A QR code of the invite.
 
+## D263. A ready message from the server commands
+
+- **Status:** Accepted, 2026-12-04. **Origin:** Default.
+- **Decision:**
+  - The server commands `create-organization`, `invite`, and `reset-password` have the flag `--message`. With the flag, the command writes `Send this message to <email>:`, an empty line, and a message that the administrator can send as it is. `create-organization` writes the organization and its ID first.
+  - The invite message is the same text as **Copy invite message** in the desktop application (D262). The end date is in UTC. The reset message has the steps to set a new password, the server address, and the reset token. The token and the server address are separate words, thus a paste into the server dialog fills in the two fields.
+  - The server address comes from `public_url` (`PRESSWORK_PUBLIC_URL`). If it is not set, the command writes the token as before and a line that tells the administrator to set the address.
+  - Without the flag, the output does not change.
+- **Reason:** The team server on Fly.io cannot send email, and administrators make tokens with `fly ssh console`. A flag keeps the output stable for scripts that read the token from the last line.
+- **Other options:** The message in the output of each command. A different command for each message.
+
 ## D266. Direct download links on the home page
 
 - **Status:** Accepted, 2026-12-04. **Origin:** Default.
