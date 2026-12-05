@@ -9,11 +9,13 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
 const LONGEST_LINE: u64 = 64 * 1024;
 const SHOW: &str = "show";
 const OPEN: &str = "open ";
+const LINK: &str = "link ";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Request {
     Show,
     Open(PathBuf),
+    Link(String),
 }
 
 impl Request {
@@ -24,6 +26,8 @@ impl Request {
                 let path = path.to_str()?;
                 (!path.contains(['\n', '\r'])).then(|| format!("{OPEN}{path}\n"))
             }
+            Self::Link(link) => (!link.is_empty() && !link.contains(['\n', '\r']))
+                .then(|| format!("{LINK}{link}\n")),
         }
     }
 
@@ -31,6 +35,9 @@ impl Request {
         let line = line.strip_suffix('\n')?;
         if line == SHOW {
             return Some(Self::Show);
+        }
+        if let Some(link) = line.strip_prefix(LINK) {
+            return (!link.is_empty()).then(|| Self::Link(link.to_owned()));
         }
         let path = line.strip_prefix(OPEN)?;
         (!path.is_empty()).then(|| Self::Open(PathBuf::from(path)))
@@ -212,7 +219,10 @@ mod tests {
     #[test]
     fn a_request_goes_through_one_line() {
         let open = Request::Open(PathBuf::from("books").join("novel"));
-        for request in [Request::Show, open] {
+        let invite = Request::Link(
+            "presswork://join?server=https%3A%2F%2Fp.example&token=pwi_abc".to_owned(),
+        );
+        for request in [Request::Show, open, invite] {
             let line = request.line().unwrap();
             assert!(line.ends_with('\n'));
             assert_eq!(line.matches('\n').count(), 1);
@@ -230,6 +240,8 @@ mod tests {
             None,
             "a path with a line break cannot go through"
         );
+        assert_eq!(Request::Link("presswork://a\nb".to_owned()).line(), None);
+        assert_eq!(Request::parse("link \n"), None);
     }
 
     #[test]

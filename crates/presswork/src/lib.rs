@@ -19,6 +19,7 @@ mod i18n;
 mod icons;
 mod inbox_panel;
 mod instance;
+mod invite_link;
 mod library_view;
 mod links;
 mod live_session;
@@ -67,12 +68,18 @@ use presswork_ui::{font, font_size};
 pub(crate) const APPLICATION_ID: &str = "io.github.getpresswork.Presswork";
 
 pub fn run() -> iced::Result {
-    let path = start::argument(std::env::args_os()).and_then(|path| std::path::absolute(path).ok());
+    let (path, link) = match start::argument(std::env::args_os()) {
+        Some(start::Argument::Path(path)) => (std::path::absolute(path).ok(), None),
+        Some(start::Argument::Link(link)) => (None, Some(link)),
+        None => (None, None),
+    };
     let endpoint = instance::endpoint();
     if let Some(endpoint) = &endpoint {
-        let request = path
-            .clone()
-            .map_or(instance::Request::Show, instance::Request::Open);
+        let request = match (&path, &link) {
+            (Some(path), _) => instance::Request::Open(path.clone()),
+            (None, Some(link)) => instance::Request::Link(link.clone()),
+            (None, None) => instance::Request::Show,
+        };
         if instance::send(endpoint, &request).is_ok() {
             return Ok(());
         }
@@ -97,6 +104,9 @@ pub fn run() -> iced::Result {
             Some(start) => app.open_at_start(start),
             None => app.request_compile(),
         };
+        let linked = link
+            .as_deref()
+            .map_or_else(iced::Task::none, |link| app.open_link(link));
         let dictionaries = app.load_dictionaries();
         let update = App::check_for_update();
         let session = app.resume_session();
@@ -117,6 +127,7 @@ pub fn run() -> iced::Result {
                 dictionaries,
                 update,
                 session,
+                linked,
                 others,
             ]),
         )

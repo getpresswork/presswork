@@ -47,6 +47,7 @@ use crate::history_view::{self, HistoryView, PageWork};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::inbox_panel::{self, InboxPanel};
 use crate::instance;
+use crate::invite_link::InviteLink;
 use crate::library_view::{self, LibraryView};
 use crate::links;
 use crate::live_session::{self, Chat, LiveSession};
@@ -924,10 +925,20 @@ impl App {
         self.request_compile()
     }
 
+    pub(crate) fn open_link(&mut self, text: &str) -> Task<Message> {
+        match InviteLink::parse(text) {
+            Some(link) => self.server_dialog.open_link(link),
+            None => self.notice = Some(self.localizer.text("start-link-not-valid")),
+        }
+        Task::none()
+    }
+
     fn instance_request(&mut self, request: instance::Request) -> Task<Message> {
         let focus = window::gain_focus(self.main_window);
-        let instance::Request::Open(path) = request else {
-            return focus;
+        let path = match request {
+            instance::Request::Show => return focus,
+            instance::Request::Link(text) => return Task::batch([focus, self.open_link(&text)]),
+            instance::Request::Open(path) => path,
         };
         let opened = match crate::start::target(&path, Path::new("")) {
             start @ (Start::Folder(_) | Start::File { .. }) => {
@@ -7429,6 +7440,53 @@ mod tests {
                     && notice.contains("gone")),
             "{:?}",
             app.notice
+        );
+    }
+
+    const INVITE_LINK: &str =
+        "presswork://join?server=https%3A%2F%2Fpress.example.com&token=pwi_abc123";
+
+    #[test]
+    fn an_invite_link_at_the_start_opens_the_invite_form() {
+        let mut app = app();
+
+        drop(app.open_link(INVITE_LINK));
+
+        assert!(app.server_dialog.is_open());
+        let mut ui = simulator(app.view());
+        assert!(ui.find("Join with an invite").is_ok());
+        assert!(ui.find("https://press.example.com").is_ok());
+        assert!(ui.find("pwi_abc123").is_ok());
+    }
+
+    #[test]
+    fn an_invite_link_from_another_start_opens_the_invite_form() {
+        let folder = chaptered();
+        let mut app = app();
+        open(&mut app, &folder);
+
+        send(
+            &mut app,
+            Message::Instance(instance::Request::Link(INVITE_LINK.to_owned())),
+        );
+
+        assert!(app.server_dialog.is_open());
+        assert!(simulator(app.view()).find("Join with an invite").is_ok());
+        assert_eq!(editor_text(&app), CHAPTERED_MAIN);
+    }
+
+    #[test]
+    fn a_link_that_is_not_correct_gives_only_a_note() {
+        let mut app = app();
+
+        drop(app.open_link("presswork://join?server=file%3A%2F%2F%2Fetc&token=pwi_abc"));
+
+        assert!(!app.server_dialog.is_open());
+        assert_eq!(
+            app.notice.as_deref(),
+            Some(
+                "The link is not a correct Presswork link. Ask your administrator for a new link."
+            )
         );
     }
 

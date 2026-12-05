@@ -14,12 +14,13 @@ use uuid::Uuid;
 use presswork_ui::widget::dialog_button;
 
 use crate::i18n::{FluentArgs, Localizer};
+use crate::invite_link::{InviteLink, Kind};
 
 const MAIN_FILE: &str = "main.typ";
 const LIST_HEIGHT: f32 = 360.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 45] = [
+pub(crate) const TEXT_IDS: [&str; 46] = [
     "menu-connect",
     "server-title",
     "server-address",
@@ -65,6 +66,7 @@ pub(crate) const TEXT_IDS: [&str; 45] = [
     "server-forgot-title",
     "server-send-reset",
     "server-reset-sent",
+    "server-problem-signed-in",
 ];
 
 #[derive(Clone)]
@@ -92,6 +94,7 @@ pub(crate) enum Problem {
     Expired,
     Unreachable,
     CodeRequired,
+    SignedIn,
     Refused(String),
     Status(u16),
 }
@@ -203,6 +206,19 @@ impl ServerDialog {
         self.open
     }
 
+    pub(crate) fn open_link(&mut self, link: InviteLink) {
+        self.open = true;
+        self.mode = match link.kind {
+            Kind::Join => Mode::Invite,
+            Kind::Reset => Mode::Reset,
+        };
+        self.address = link.server;
+        self.token = link.token;
+        self.note = None;
+        self.forget_code();
+        self.problem = self.browse.is_some().then_some(Problem::SignedIn);
+    }
+
     #[cfg(test)]
     pub(crate) fn is_signing_in(&self) -> bool {
         self.signing_in
@@ -301,6 +317,7 @@ impl ServerDialog {
             }
             Message::SignedIn(Ok(connection)) => {
                 if self.open {
+                    self.token.clear();
                     return self.browse(connection);
                 }
             }
@@ -345,13 +362,22 @@ impl ServerDialog {
     }
 
     pub(crate) fn resume(&mut self, connection: Connection) -> Task<Message> {
-        connection.api.server().clone_into(&mut self.address);
-        self.browse(connection)
+        let from_link = self.mode != Mode::SignIn && !self.token.is_empty();
+        if !from_link {
+            connection.api.server().clone_into(&mut self.address);
+        }
+        let task = self.browse(connection);
+        if from_link {
+            self.problem = Some(Problem::SignedIn);
+        }
+        task
     }
 
     fn end(&mut self, problem: Option<Problem>) {
         self.browse = None;
-        self.mode = Mode::SignIn;
+        if self.token.is_empty() {
+            self.mode = Mode::SignIn;
+        }
         self.signing_in = false;
         self.problem = problem;
     }
@@ -378,6 +404,11 @@ impl ServerDialog {
             text.split_whitespace()
                 .map(|word| word.trim_end_matches(['.', ',', ';', ')']))
         };
+        if let Some(link) = words().find_map(InviteLink::parse) {
+            self.address = link.server;
+            self.token = link.token;
+            return;
+        }
         let token = words()
             .find(|word| word.starts_with("pwi_") || word.starts_with("pwr_"))
             .map(str::to_owned);
@@ -971,6 +1002,7 @@ pub(crate) fn problem_text(problem: &Problem, localizer: &Localizer) -> String {
         Problem::Expired => localizer.text("server-problem-expired"),
         Problem::Unreachable => localizer.text("server-problem-unreachable"),
         Problem::CodeRequired => localizer.text("server-code-hint"),
+        Problem::SignedIn => localizer.text("server-problem-signed-in"),
         Problem::Refused(message) => message.clone(),
         Problem::Status(status) => {
             let mut args = FluentArgs::new();
@@ -1487,6 +1519,93 @@ mod tests {
         );
         let _ = dialog.update(Message::Token("pw".to_owned()));
         assert_eq!(dialog.token, "pw");
+    }
+
+    fn link(kind: Kind, token: &str) -> InviteLink {
+        InviteLink {
+            kind,
+            server: "https://press.example.com".to_owned(),
+            token: token.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_join_link_opens_the_invite_form_with_the_server_and_the_token() {
+        let mut dialog = ServerDialog::default();
+
+        dialog.open_link(link(Kind::Join, "pwi_abc123"));
+
+        assert!(dialog.is_open());
+        assert!(shows(&dialog, "Join with an invite"));
+        assert_eq!(dialog.address, "https://press.example.com");
+        assert_eq!(dialog.token, "pwi_abc123");
+        assert!(clicks(&dialog, "Join").is_empty());
+        assert!(!dialog.is_signing_in());
+    }
+
+    #[test]
+    fn a_reset_link_opens_the_reset_form() {
+        let mut dialog = ServerDialog::default();
+
+        dialog.open_link(link(Kind::Reset, "pwr_abc123"));
+
+        assert!(shows(&dialog, "Set a new password"));
+        assert_eq!(dialog.token, "pwr_abc123");
+    }
+
+    #[test]
+    fn a_link_while_signed_in_asks_to_sign_out_first() {
+        let mut dialog = ServerDialog::default();
+        let _ = dialog.resume(ann());
+
+        dialog.open_link(link(Kind::Join, "pwi_abc123"));
+
+        assert!(shows(&dialog, "Open a server document"));
+        assert!(shows(
+            &dialog,
+            "You are signed in. To use the link, sign out."
+        ));
+        let _ = dialog.update(Message::SignOut);
+        assert!(shows(&dialog, "Join with an invite"));
+        assert_eq!(dialog.token, "pwi_abc123");
+    }
+
+    #[test]
+    fn a_kept_session_after_a_link_asks_to_sign_out_first() {
+        let mut dialog = ServerDialog::default();
+        dialog.open_link(link(Kind::Join, "pwi_abc123"));
+
+        let _ = dialog.resume(ann());
+
+        assert!(shows(
+            &dialog,
+            "You are signed in. To use the link, sign out."
+        ));
+    }
+
+    #[test]
+    fn a_sign_out_after_a_join_returns_to_the_sign_in_form() {
+        let mut dialog = invited("https://press.example.com", "pwi_used");
+        let _ = dialog.update(Message::SignedIn(Ok(connection())));
+
+        let _ = dialog.update(Message::SignOut);
+
+        assert!(shows(&dialog, "Connect to a server"));
+        assert!(!shows(&dialog, "pwi_used"));
+    }
+
+    #[test]
+    fn a_pasted_link_fills_in_the_server_address_and_the_token() {
+        let mut dialog = ServerDialog::default();
+        dialog.open();
+        let _ = dialog.update(Message::Mode(Mode::Invite));
+
+        let _ = dialog.update(Message::Token(
+            "presswork://join?server=https%3A%2F%2Fpress.example.com&token=pwi_abc".to_owned(),
+        ));
+
+        assert_eq!(dialog.address, "https://press.example.com");
+        assert_eq!(dialog.token, "pwi_abc");
     }
 
     #[test]

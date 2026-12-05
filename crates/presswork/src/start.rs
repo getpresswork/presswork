@@ -11,11 +11,42 @@ pub(crate) enum Start {
     Missing(PathBuf),
 }
 
-pub(crate) fn argument(args: impl IntoIterator<Item = OsString>) -> Option<PathBuf> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Argument {
+    Path(PathBuf),
+    Link(String),
+}
+
+pub(crate) fn argument(args: impl IntoIterator<Item = OsString>) -> Option<Argument> {
     args.into_iter()
         .skip(1)
         .find(|arg| !arg.to_string_lossy().starts_with('-'))
-        .map(PathBuf::from)
+        .map(|arg| match arg.to_str() {
+            Some(text) if crate::invite_link::is_link(text) => Argument::Link(text.to_owned()),
+            Some(text) => Argument::Path(file_path(text).unwrap_or_else(|| PathBuf::from(text))),
+            None => Argument::Path(PathBuf::from(arg)),
+        })
+}
+
+fn file_path(text: &str) -> Option<PathBuf> {
+    const FILE: &str = "file://";
+    let rest = text
+        .get(..FILE.len())
+        .filter(|start| start.eq_ignore_ascii_case(FILE))
+        .map(|_| &text[FILE.len()..])?;
+    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+    if !rest.starts_with('/') {
+        return None;
+    }
+    let path = crate::invite_link::decode(rest)?;
+    let drive = path.get(1..3).is_some_and(|start| {
+        start.ends_with(':') && start.starts_with(|c: char| c.is_ascii_alphabetic())
+    });
+    Some(PathBuf::from(if cfg!(windows) && drive {
+        &path[1..]
+    } else {
+        &path
+    }))
 }
 
 pub(crate) fn target(argument: &Path, current: &Path) -> Start {
@@ -53,7 +84,35 @@ mod tests {
     fn the_argument_is_the_first_one_after_the_program() {
         assert_eq!(
             argument(args(&["presswork", "books/novel", "other"])),
-            Some(PathBuf::from("books/novel"))
+            Some(Argument::Path(PathBuf::from("books/novel")))
+        );
+    }
+
+    #[test]
+    fn a_presswork_link_is_a_link_and_not_a_path() {
+        let link = "presswork://join?server=https%3A%2F%2Fp.example&token=pwi_abc";
+
+        assert_eq!(
+            argument(args(&["presswork", link])),
+            Some(Argument::Link(link.to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_file_address_from_the_desktop_is_a_path() {
+        let (address, path) = if cfg!(windows) {
+            ("file:///C:/books/my%20novel", "C:/books/my novel")
+        } else {
+            ("file:///home/ann/my%20novel", "/home/ann/my novel")
+        };
+
+        assert_eq!(
+            argument(args(&["presswork", address])),
+            Some(Argument::Path(PathBuf::from(path)))
+        );
+        assert_eq!(
+            argument(args(&["presswork", "file://localhost/books/novel"])),
+            Some(Argument::Path(PathBuf::from("/books/novel")))
         );
     }
 
@@ -61,7 +120,7 @@ mod tests {
     fn options_are_not_the_argument() {
         assert_eq!(
             argument(args(&["presswork", "-psn_0_12345", "novel"])),
-            Some(PathBuf::from("novel"))
+            Some(Argument::Path(PathBuf::from("novel")))
         );
         assert_eq!(argument(args(&["presswork", "--flag"])), None);
         assert_eq!(argument(args(&["presswork"])), None);
