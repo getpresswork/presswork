@@ -2304,3 +2304,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - If a person pastes the full message into the token field of the server dialog, Presswork finds the token (`pwi_` or `pwr_`) and the server address (`http://` or `https://`) in the text and fills in the two fields. A paste of only the token works as before.
 - **Reason:** The team server on Fly.io cannot send email. The administrator must give each token by hand, and each new member must also get the server address and the steps. One message gives all the data, and the paste removes typing errors.
 - **Other options:** Email from the server with an SMTP provider. An invite link that opens Presswork. A QR code of the invite.
+
+## D266. Direct download links on the home page
+
+- **Status:** Accepted, 2026-12-04. **Origin:** Default.
+- **Decision:**
+  - A small script on the home page reads the newest release from the GitHub API. It shows the version, a button for the system of the reader (Windows, macOS with Apple silicon, or Linux), and a link to each desktop package.
+  - Without the script, or if the API does not answer, each link goes to the newest release on GitHub. Phones get no button.
+  - A test reads the links of the page and finds a file for each one in the list of release files.
+  - The Linux text now tells glibc 2.35, as D243 set.
+- **Reason:** The invite message (D262) sends new team members to the home page. Before this decision, they had to select one file from 19 files on the release page.
+- **Other options:** File names without the version, which `releases/latest/download/` can use. A page that the release job writes. Only the link to the releases.

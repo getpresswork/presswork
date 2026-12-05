@@ -1,6 +1,6 @@
 # Install Presswork
 
-Download the package for your computer from the [releases on GitHub](https://github.com/getpresswork/presswork/releases). Each release has packages for two processor types:
+The [Download](../#download) part of the home page shows the newest version. It has a button for your system and a link to each package. You can also download the packages from the [releases on GitHub](https://github.com/getpresswork/presswork/releases). Each release has packages for two processor types:
 
 - `x86_64` for Intel and AMD processors.
 - `aarch64` for Arm processors, for example Apple silicon or a Windows computer with a Snapdragon processor.
