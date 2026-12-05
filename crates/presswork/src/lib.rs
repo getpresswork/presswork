@@ -202,12 +202,9 @@ mod tests {
         .unwrap();
         let installer = fs::read_to_string(packaging.join("windows/presswork.wxs")).unwrap();
 
-        assert!(entry.lines().any(|line| line == "Exec=presswork %f"));
-        assert!(
-            entry
-                .lines()
-                .any(|line| line == "MimeType=text/vnd.typst;application/x-presswork-project;")
-        );
+        assert!(entry.lines().any(|line| line == "Exec=presswork %u"));
+        assert!(entry.lines().any(|line| line
+            == "MimeType=text/vnd.typst;application/x-presswork-project;x-scheme-handler/presswork;"));
         assert!(types.contains(r#"<mime-type type="text/vnd.typst">"#));
         assert!(types.contains(r#"<glob pattern="*.typ"/>"#));
         assert!(types.contains(r#"<mime-type type="application/x-presswork-project">"#));
@@ -215,5 +212,19 @@ mod tests {
         assert!(installer.contains(r#"Key=".typ\OpenWithProgIds""#));
         assert!(installer.contains(r#"Key="Directory\shell\Presswork\command""#));
         assert!(installer.contains(r#"Value="&quot;[#presswork.exe]&quot; &quot;%1&quot;""#));
+    }
+
+    #[test]
+    fn the_windows_installer_opens_presswork_links_with_presswork() {
+        let packaging = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging");
+        let installer = fs::read_to_string(packaging.join("windows/presswork.wxs")).unwrap();
+
+        for part in [
+            r#"<RegistryValue Root="HKCR" Key="presswork" Type="string" Value="URL:Presswork link" KeyPath="yes" />"#,
+            r#"<RegistryValue Root="HKCR" Key="presswork" Name="URL Protocol" Type="string" Value="" />"#,
+            r#"<RegistryValue Root="HKCR" Key="presswork\shell\open\command" Type="string" Value="&quot;[#presswork.exe]&quot; &quot;%1&quot;" />"#,
+        ] {
+            assert!(installer.contains(part), "{part} is not in the installer");
+        }
     }
 }

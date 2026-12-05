@@ -54,6 +54,12 @@
         <RegistryValue Root="HKCR" Key=".typ\OpenWithProgIds" Name="Presswork.Typst" Type="string" Value="Presswork" />
         <RegistryValue Root="HKCR" Key="Applications\presswork.exe\SupportedTypes" Name=".typ" Type="string" Value="Presswork" />
       </Component>
+      <Component Id="Links" Directory="INSTALLFOLDER">
+        <RegistryValue Root="HKCR" Key="presswork" Type="string" Value="URL:Presswork link" KeyPath="yes" />
+        <RegistryValue Root="HKCR" Key="presswork" Name="URL Protocol" Type="string" Value="" />
+        <RegistryValue Root="HKCR" Key="presswork\DefaultIcon" Type="string" Value="&quot;[#presswork.exe]&quot;,0" />
+        <RegistryValue Root="HKCR" Key="presswork\shell\open\command" Type="string" Value="&quot;[#presswork.exe]&quot; &quot;%1&quot;" />
+      </Component>
       <Component Id="Folders" Directory="INSTALLFOLDER">
         <RegistryValue Root="HKCR" Key="Directory\shell\Presswork" Type="string" Value="Open with Presswork" KeyPath="yes" />
         <RegistryValue Root="HKCR" Key="Directory\shell\Presswork" Name="Icon" Type="string" Value="&quot;[#presswork.exe]&quot;" />

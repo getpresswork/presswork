@@ -16,6 +16,7 @@ $failures = 0
 $classes = 'HKLM:\Software\Classes'
 $typst = "$classes\.typ\OpenWithProgIds"
 $folder_command = "$classes\Directory\shell\Presswork\command"
+$links = "$classes\presswork"
 
 function Invoke-Installer([string] $Action) {
     $process = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @(
@@ -59,6 +60,13 @@ $command = (Get-ItemProperty $folder_command -ErrorAction SilentlyContinue).'(de
 if ($command -ne "`"$program`" `"%V`"") {
     Fail "the folder command is '$command', not the Presswork program"
 }
+if ($null -eq (Get-ItemProperty $links -Name 'URL Protocol' -ErrorAction SilentlyContinue)) {
+    Fail 'the installer does not register presswork:// links'
+}
+$command = (Get-ItemProperty "$links\shell\open\command" -ErrorAction SilentlyContinue).'(default)'
+if ($command -ne "`"$program`" `"%1`"") {
+    Fail "the link command is '$command', not the Presswork program"
+}
 
 Invoke-Installer '/x'
 foreach ($file in $program, $shortcut) {
@@ -69,6 +77,9 @@ if ($null -ne (Get-ItemProperty $typst -Name 'Presswork.Typst' -ErrorAction Sile
 }
 if ((Get-ItemProperty $folder_command -ErrorAction SilentlyContinue).'(default)') {
     Fail 'the removal does not remove the folder command'
+}
+if (Test-Path $links) {
+    Fail 'the removal does not remove the presswork:// links'
 }
 
 if ($failures -ne 0) { throw "$failures Windows package checks failed." }

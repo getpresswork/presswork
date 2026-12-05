@@ -64,6 +64,10 @@ fi
 if ! grep -q ':application/x-presswork-project:presswork\.toml' /usr/share/mime/globs2; then
   fail "after the DEB package, the system does not know Presswork projects"
 fi
+if [[ -f /usr/share/applications/mimeinfo.cache ]] \
+  && ! grep -q "^x-scheme-handler/presswork=.*${id}\.desktop" /usr/share/applications/mimeinfo.cache; then
+  fail "after the DEB package, the system does not open presswork:// links with Presswork"
+fi
 sudo apt-get remove --yes presswork
 if [[ -e /usr/bin/presswork ]]; then
   fail "the removal of the DEB package does not remove /usr/bin/presswork"
