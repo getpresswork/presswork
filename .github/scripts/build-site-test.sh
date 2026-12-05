@@ -25,6 +25,9 @@ grep -q 'presswork[-0-9a-f]*\.css' "${work}/site/guide/install.html" || fail "th
 grep -q 'presswork[-0-9a-f]*\.css' "${work}/site/book/design/server.html" || fail "the design book uses the shared style"
 grep -q 'Write, typeset, and publish' "${work}/site/index.html" || fail "the landing page is at the root"
 
+node "${folder}/site-download-test.js" > /dev/null || fail "the download links find the files of a release"
+grep -q 'src="download.js"' "${work}/site/index.html" || fail "the landing page loads the download script"
+
 touch "${work}/site/old.txt"
 bash "${folder}/build-site.sh" "${work}/site" > /dev/null
 [[ ! -e "${work}/site/old.txt" ]] || fail "a new build removes the old files"

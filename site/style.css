@@ -400,6 +400,19 @@ section.band {
     border-top: 1px solid var(--rule);
 }
 
+[hidden] {
+    display: none !important;
+}
+
+.platform li .get {
+    float: right;
+    color: inherit;
+}
+
+.platform li .get a {
+    margin-left: 10px;
+}
+
 .platform li span {
     color: var(--ink-muted);
 }
