@@ -4,13 +4,17 @@ A Presswork server keeps the shared projects of an organization. Your administra
 
 ## Get an account
 
-Each account comes from an invite. Your administrator makes an invite for your email address in **Administration…** or with a server command. If the server can send email, you get the token by email. If not, the administrator sends you an invite message with the server address, the token, and the steps. The token starts with `pwi_` and is valid for 7 days and one use.
+Each account comes from an invite. Your administrator makes an invite for your email address in **Administration…** or with a server command. If the server can send email, you get the token by email. If not, the administrator sends you an invite message with an invite link, the server address, the token, and the steps. The token starts with `pwi_` and is valid for 7 days and one use.
+
+The invite link starts with `presswork://join`. Open the link, for example with a click in your chat app. Presswork starts, or comes to the front if it is open. The server dialog then shows **Join with an invite** with the server address and the token filled in. Type your name and a password with 12 or more characters, and select **Join**. The link alone does not sign you in or make an account. If you are signed in to a server, the dialog tells you to sign out first. After you sign out, the form with the link data shows.
+
+The Windows installer and the DEB and RPM packages register the link. On macOS and with the AppImage, the link does not open Presswork. Then use the steps below.
 
 1. Select **Connect to a server…** in the Presswork menu or on the Home tab.
 2. Select **I have an invite**.
 3. Type the server address, the invite token, your name, and a password with 12 or more characters. Select **Join**.
 
-You can paste the full invite message into the field of the token. Presswork then fills in the server address and the token.
+You can paste the full invite message or only the invite link into the field of the token. Presswork then fills in the server address and the token.
 
 You are then signed in, and the dialog shows the projects of the organization. If you have an account on the server already, type the password of that account. The invite then adds the organization to your account, and your name stays.
 
@@ -109,7 +113,7 @@ If you are an administrator of an organization or of the server, select **Admini
 
 - **Overview** shows the numbers of members, administrators, waiting invites, projects, documents, open tickets, and library works and files, and the storage of the library files. It also tells if library files wait for OCR or failed.
 - **Members** lists the members with their email addresses. Select a role in the list of a member to change it. **Remove** asks again, then removes the person from the organization. The live connections of that person close. An organization keeps one administrator or more, so the server refuses to remove the last administrator or to change the role.
-- **Invites**: type the email address, select the role, and select **Make invite**. If the server can send email, it sends the token to the person. If not, select **Copy invite message**, and send the message to the person, for example in a chat app. The message has the steps, the server address, the token, and the end date. **Copy** copies only the token. The token shows only one time. The list below shows the invites that are not used. **Revoke** makes an invite not valid.
+- **Invites**: type the email address, select the role, and select **Make invite**. If the server can send email, it sends the token to the person. If not, select **Copy invite message**, and send the message to the person, for example in a chat app. The message has the steps, the invite link, the server address, the token, and the end date. **Copy** copies only the token. The token shows only one time. The list below shows the invites that are not used. **Revoke** makes an invite not valid.
 - **Activity** lists the last 200 changes: invites, revokes, accepted invites, role changes, and removals, with the person and the time.
 
 If you administer more organizations, select the organization in the list at the top of the panel.

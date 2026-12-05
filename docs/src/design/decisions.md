@@ -2316,6 +2316,20 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The team server on Fly.io cannot send email, and administrators make tokens with `fly ssh console`. A flag keeps the output stable for scripts that read the token from the last line.
 - **Other options:** The message in the output of each command. A different command for each message.
 
+## D265. The presswork:// invite link
+
+- **Status:** Accepted, 2026-12-04. **Origin:** Default.
+- **Decision:**
+  - An invite link has the form `presswork://join?server=<address>&token=pwi_...`. A link for a password reset has the form `presswork://reset?server=<address>&token=pwr_...`. The server address is percent-encoded. The invite message of D262 has the invite link on its own line.
+  - Presswork accepts a link only if the server address starts with `http://` or `https://` and has no spaces or control characters, and the token has the prefix of the link kind (`pwi_` for `join`, `pwr_` for `reset`) and only letters, digits, and `_`. The scheme and the kind are not case-sensitive, a `/` after the kind is permitted, and other query fields are ignored. Two values for one field make the link not valid. A link that is not valid gives a notice and changes nothing.
+  - A link only opens the server dialog on **Join with an invite** or **Set a new password** and fills in the server address and the token. Presswork never signs in, joins, or sets a password from a link alone. The person must type the name and the password and select the button.
+  - If a session is open, the dialog stays on the list of projects and tells the person to sign out first. After the sign-out, the form with the link data shows. This also applies when a kept session resumes after a link at the start.
+  - A link on the command line goes to the running Presswork with the single-instance channel of D219, as the line `link <link>`. A start without a running Presswork opens the dialog at once.
+  - The Windows installer registers the scheme `presswork` in `HKCR` with `"presswork.exe" "%1"`. The Linux desktop entry adds `x-scheme-handler/presswork` and uses `%u`, so Presswork also accepts a `file://` address and changes it to a path. macOS needs Apple Events for links and comes later. The AppImage does not register the scheme.
+  - Presswork encodes and decodes the link itself, without a new crate.
+- **Reason:** The team server on Fly.io cannot send email, and the administrator sends each invite by hand. A link that a person can click in a chat app is one step, and it removes typing errors. Because a link can come from any web page or message, it must never do more than fill in the form.
+- **Other options:** An `https://` link to a page of the server that opens Presswork. A QR code. A link that joins at once with a name in the link.
+
 ## D266. Direct download links on the home page
 
 - **Status:** Accepted, 2026-12-04. **Origin:** Default.
