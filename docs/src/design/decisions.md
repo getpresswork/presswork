@@ -2295,3 +2295,12 @@ Do not change what an accepted decision says. You can correct its language. To c
   - In a window narrower than 900 pixels, only the symbol shows, and the compile time does not show.
 - **Reason:** The first user of the team server could not see if the desktop was connected. Before this decision, the status bar showed the connection only while a server document was open.
 - **Other options:** A chip in the top bar. The server and the user on the Home tab only. A notification when the connection stops.
+
+## D262. A ready invite message and a paste that fills in the form
+
+- **Status:** Accepted, 2026-12-04. **Origin:** Default.
+- **Decision:**
+  - After an administrator makes an invite, **Copy invite message** puts a ready message on the clipboard. The message has the name of the organization, the steps to install Presswork and to join, the server address, the token, and the end date of the invite.
+  - If a person pastes the full message into the token field of the server dialog, Presswork finds the token (`pwi_` or `pwr_`) and the server address (`http://` or `https://`) in the text and fills in the two fields. A paste of only the token works as before.
+- **Reason:** The team server on Fly.io cannot send email. The administrator must give each token by hand, and each new member must also get the server address and the steps. One message gives all the data, and the paste removes typing errors.
+- **Other options:** Email from the server with an SMTP provider. An invite link that opens Presswork. A QR code of the invite.
