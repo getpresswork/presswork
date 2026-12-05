@@ -31,9 +31,11 @@ members-invite-message =
     You have an invite to { $organization } on Presswork.
 
     1. Install Presswork from getpresswork.github.io/presswork.
-    2. Open Presswork. Select Connect to a server…, then I have an invite.
-    3. Paste this message into Invite token. Presswork then fills in the server address and the token.
+    2. Open the invite link below. Presswork starts and fills in the server address and the token.
+    3. If the link does not open Presswork, open Presswork. Select Connect to a server…, then I have an invite. Paste this message into Invite token.
     4. Type your name and a password with 12 or more characters. Select Join.
+
+    Invite link: { $link }
 
     Server address: { $server }
     Invite token: { $token }

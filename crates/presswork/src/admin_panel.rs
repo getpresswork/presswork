@@ -19,6 +19,7 @@ use presswork_ui::widget::small_button;
 
 use crate::account_panel::{self, AccountPanel};
 use crate::i18n::{FluentArgs, Localizer};
+use crate::invite_link::{InviteLink, Kind};
 use crate::server_dialog::{self, Connection, Problem};
 use crate::server_panel::{self, Page, ServerPanel};
 
@@ -428,8 +429,14 @@ impl AdminPanel {
             .map_or_else(String::new, |(_, name)| name.clone());
         let mut args = FluentArgs::new();
         args.set("organization", organization);
-        args.set("server", self.connection.api.server().to_owned());
-        args.set("token", created.token.clone());
+        let link = InviteLink {
+            kind: Kind::Join,
+            server: self.connection.api.server().to_owned(),
+            token: created.token.clone(),
+        };
+        args.set("link", link.text());
+        args.set("server", link.server);
+        args.set("token", link.token);
         args.set(
             "until",
             created
@@ -1329,6 +1336,19 @@ mod tests {
         ] {
             assert!(message.contains(part), "{part} is not in {message}");
         }
+        let link = message
+            .lines()
+            .find_map(|line| line.strip_prefix("Invite link: "))
+            .and_then(crate::invite_link::InviteLink::parse);
+        assert_eq!(
+            link,
+            Some(crate::invite_link::InviteLink {
+                kind: crate::invite_link::Kind::Join,
+                server: base.clone(),
+                token: "pwi_new_token".to_owned(),
+            }),
+            "{message}"
+        );
     }
 
     #[test]
