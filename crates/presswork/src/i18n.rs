@@ -81,6 +81,19 @@ mod tests {
     }
 
     #[test]
+    fn each_english_message_starts_on_its_own_line() {
+        for line in ENGLISH.lines() {
+            let Some((_, value)) = line.split_once(" = ") else {
+                continue;
+            };
+            if let Some((before, _)) = value.split_once(" = ") {
+                let word = before.rsplit(' ').next().unwrap_or_default();
+                assert!(!word.contains('-'), "two messages are on one line: {line}");
+            }
+        }
+    }
+
+    #[test]
     fn text_gives_the_english_message() {
         assert_eq!(Localizer::english().text("app-title"), "Presswork");
     }
