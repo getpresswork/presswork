@@ -27,7 +27,7 @@ const CONTENT_WIDTH: f32 = 860.0;
 const CARDS_PER_ROW: usize = 3;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 42] = [
+pub(crate) const TEXT_IDS: [&str; 44] = [
     "menu-admin",
     "admin-title",
     "admin-close",
@@ -61,6 +61,8 @@ pub(crate) const TEXT_IDS: [&str; 42] = [
     "members-invite-made",
     "members-invite-emailed",
     "members-copy",
+    "members-copy-message",
+    "members-invite-message",
     "members-no-activity",
     "audit-server-command",
     "audit-role-administrator",
@@ -202,6 +204,7 @@ pub(crate) enum Message {
     Invite,
     Invited(Result<CreatedInvite, Problem>),
     Copy,
+    CopyInvite(String),
     Revoke(Uuid),
     Revoked(Uuid, Result<(), Problem>),
     Close,
@@ -332,6 +335,7 @@ impl AdminPanel {
                     return iced::clipboard::write(created.token.clone());
                 }
             }
+            Message::CopyInvite(message) => return iced::clipboard::write(message),
             Message::Revoke(invite) => return self.revoke(invite),
             Message::Changed(Ok(changed)) => {
                 if let Some(team) = &mut self.team
@@ -414,6 +418,27 @@ impl AdminPanel {
             },
             move |result| Message::Removed(user, result),
         )
+    }
+
+    pub(crate) fn invite_message(&self, created: &CreatedInvite, localizer: &Localizer) -> String {
+        let organization = self
+            .organizations
+            .iter()
+            .find(|(id, _)| Some(*id) == self.organization)
+            .map_or_else(String::new, |(_, name)| name.clone());
+        let mut args = FluentArgs::new();
+        args.set("organization", organization);
+        args.set("server", self.connection.api.server().to_owned());
+        args.set("token", created.token.clone());
+        args.set(
+            "until",
+            created
+                .expires_at
+                .to_zoned_datetime(self.zone.clone())
+                .strftime("%Y-%m-%d")
+                .to_string(),
+        );
+        localizer.format("members-invite-message", &args)
     }
 
     fn can_invite(&self) -> bool {
@@ -727,6 +752,8 @@ impl AdminPanel {
                         text(&created.token).font(font::MONO).width(Fill),
                         small_button(localizer.text("members-copy"), style::secondary)
                             .on_press(Message::Copy),
+                        small_button(localizer.text("members-copy-message"), style::secondary)
+                            .on_press(Message::CopyInvite(self.invite_message(created, localizer))),
                     ]
                     .spacing(gap::S)
                     .align_y(Vertical::Center),
@@ -1271,6 +1298,37 @@ mod tests {
         assert!(shows(&dialog, "pwi_new_token"));
         assert!(shows(&dialog, "Copy"));
         assert_eq!(dialog.email, "");
+    }
+
+    #[test]
+    fn the_invite_message_has_the_steps_the_server_the_token_and_the_end() {
+        let base = serve(Vec::new());
+        let mut dialog = loaded(&base);
+        let _ = dialog.update(Message::Show(Section::Invites));
+        let created = CreatedInvite {
+            token: "pwi_new_token".to_owned(),
+            email: "eve@example.com".to_owned(),
+            role: Role::Member,
+            expires_at: "2026-12-11T12:00:00Z".parse().unwrap(),
+            emailed: false,
+        };
+        let _ = dialog.update(Message::Invited(Ok(created.clone())));
+        assert!(matches!(
+            clicks(&dialog, "Copy invite message").as_slice(),
+            [Message::CopyInvite(_)]
+        ));
+
+        let message = dialog.invite_message(&created, &Localizer::english());
+
+        for part in [
+            "You have an invite to Field Press on Presswork.",
+            "Connect to a server…",
+            &format!("Server address: {base}"),
+            "Invite token: pwi_new_token",
+            "2026-12-11",
+        ] {
+            assert!(message.contains(part), "{part} is not in {message}");
+        }
     }
 
     #[test]

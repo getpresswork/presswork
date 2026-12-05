@@ -26,6 +26,19 @@ members-make-invite = Make invite
 members-invite-made = Give this invite token to { $email }. It is valid for 7 days and one use.
 members-invite-emailed = The server sent this invite token to { $email }. It is valid for 7 days and one use.
 members-copy = Copy
+members-copy-message = Copy invite message
+members-invite-message =
+    You have an invite to { $organization } on Presswork.
+
+    1. Install Presswork from getpresswork.github.io/presswork.
+    2. Open Presswork. Select Connect to a server…, then I have an invite.
+    3. Paste this message into Invite token. Presswork then fills in the server address and the token.
+    4. Type your name and a password with 12 or more characters. Select Join.
+
+    Server address: { $server }
+    Invite token: { $token }
+
+    The invite is valid until { $until } and for one use.
 admin-title = Administration
 account-title = Account
 admin-group-account = Account

@@ -290,7 +290,7 @@ impl ServerDialog {
                 self.note = None;
                 self.forget_code();
             }
-            Message::Token(token) => self.token = token,
+            Message::Token(token) => self.paste_token(token),
             Message::Name(name) => self.name = name,
             Message::ResetDone(Ok(())) => {
                 self.signing_in = false;
@@ -371,6 +371,28 @@ impl ServerDialog {
             |()| (),
         )
         .discard()
+    }
+
+    fn paste_token(&mut self, text: String) {
+        let words = || {
+            text.split_whitespace()
+                .map(|word| word.trim_end_matches(['.', ',', ';', ')']))
+        };
+        let token = words()
+            .find(|word| word.starts_with("pwi_") || word.starts_with("pwr_"))
+            .map(str::to_owned);
+        let address = words()
+            .find(|word| word.starts_with("https://") || word.starts_with("http://"))
+            .map(str::to_owned);
+        match token {
+            Some(token) => {
+                if let Some(address) = address {
+                    self.address = address;
+                }
+                self.token = token;
+            }
+            None => self.token = text,
+        }
     }
 
     fn forget_code(&mut self) {
@@ -1440,6 +1462,31 @@ mod tests {
             ),
             "{signed:?}"
         );
+    }
+
+    #[test]
+    fn a_pasted_invite_message_fills_in_the_server_address_and_the_token() {
+        let mut args = FluentArgs::new();
+        args.set("organization", "Field Press");
+        args.set("server", "https://press.example.com");
+        args.set("token", "pwi_abc123");
+        args.set("until", "2026-12-11");
+        let message = Localizer::english().format("members-invite-message", &args);
+        let mut dialog = ServerDialog::default();
+        dialog.open();
+        let _ = dialog.update(Message::Mode(Mode::Invite));
+
+        let _ = dialog.update(Message::Token(message));
+
+        assert_eq!(dialog.address, "https://press.example.com");
+        assert_eq!(dialog.token, "pwi_abc123");
+        let _ = dialog.update(Message::Token("pwr_typed".to_owned()));
+        assert_eq!(
+            (dialog.address.as_str(), dialog.token.as_str()),
+            ("https://press.example.com", "pwr_typed")
+        );
+        let _ = dialog.update(Message::Token("pw".to_owned()));
+        assert_eq!(dialog.token, "pw");
     }
 
     #[test]
