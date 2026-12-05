@@ -56,6 +56,8 @@ pub enum Command {
         name: String,
         #[arg(long, help = "The email address of the first administrator.")]
         administrator: String,
+        #[arg(long, help = MESSAGE_HELP)]
+        message: bool,
     },
     #[command(about = "Make an invite link for a person.")]
     Invite {
@@ -70,11 +72,15 @@ pub enum Command {
             help = "The role in the organization: administrator or member."
         )]
         role: Role,
+        #[arg(long, help = MESSAGE_HELP)]
+        message: bool,
     },
     #[command(about = "Make a password reset link for a user.")]
     ResetPassword {
         #[arg(long, help = "The email address of the user.")]
         email: String,
+        #[arg(long, help = MESSAGE_HELP)]
+        message: bool,
     },
     #[command(about = "Give a user the server administrator role, or remove it.")]
     ServerAdmin {
@@ -141,41 +147,119 @@ fn parse_role(text: &str) -> Result<Role, String> {
     Role::parse(text).ok_or_else(|| format!("{text} is not a role. Use administrator or member."))
 }
 
-pub async fn execute(pool: &PgPool, data: &Path, command: Command) -> Result<String, CommandError> {
+const MESSAGE_HELP: &str = "Write a message that you can send to the person as it is. The message needs the public address of the server (PRESSWORK_PUBLIC_URL).";
+const NO_PUBLIC_ADDRESS: &str =
+    "To get a message to send, set PRESSWORK_PUBLIC_URL to the public address of the server.\n";
+
+fn invite_message(
+    organization: &str,
+    server: &str,
+    token: &str,
+    expires_at: jiff::Timestamp,
+) -> String {
+    let until = expires_at.strftime("%Y-%m-%d %H:%M UTC");
+    format!(
+        "You have an invite to {organization} on Presswork.\n\n\
+         1. Install Presswork from getpresswork.github.io/presswork.\n\
+         2. Open Presswork. Select Connect to a server…, then I have an invite.\n\
+         3. Paste this message into Invite token. Presswork then fills in the server address and the token.\n\
+         4. Type your name and a password with 12 or more characters. Select Join.\n\n\
+         Server address: {server}\n\
+         Invite token: {token}\n\n\
+         The invite is valid until {until} and for one use.\n"
+    )
+}
+
+fn reset_message(server: &str, token: &str) -> String {
+    format!(
+        "You have a reset token for your Presswork account.\n\n\
+         1. Open Presswork. Select Connect to a server…, then I have a reset token.\n\
+         2. Paste this message into Reset token. Presswork then fills in the server address and the token.\n\
+         3. Type a new password with 12 or more characters. Select Set password.\n\n\
+         Server address: {server}\n\
+         Reset token: {token}\n\n\
+         The token is valid for 24 hours and for one use. A new password ends all your sessions.\n"
+    )
+}
+
+fn token_output(
+    message: bool,
+    public_url: Option<&str>,
+    email: &str,
+    plain: String,
+    ready: impl FnOnce(&str) -> String,
+) -> String {
+    match (message, public_url) {
+        (false, _) => plain,
+        (true, None) => plain + NO_PUBLIC_ADDRESS,
+        (true, Some(server)) => format!("Send this message to {email}:\n\n{}", ready(server)),
+    }
+}
+
+pub async fn execute(
+    pool: &PgPool,
+    data: &Path,
+    public_url: Option<&str>,
+    command: Command,
+) -> Result<String, CommandError> {
     match command {
         Command::Serve => Ok(String::new()),
         Command::CreateOrganization {
             name,
             administrator,
+            message,
         } => {
             let organization = links::create_organization(pool, &name).await?;
             let (token, invite) =
                 links::invite(pool, organization.id, &administrator, Role::Administrator).await?;
             invited(pool, &invite).await?;
+            let plain = format!(
+                "Invite link for {} (administrator), valid until {}:\n{token}\n",
+                invite.email, invite.expires_at
+            );
+            let output = token_output(message, public_url, &invite.email, plain, |server| {
+                invite_message(&organization.name, server, &token, invite.expires_at)
+            });
             Ok(format!(
-                "Organization: {} ({})\nInvite link for {} (administrator), valid until {}:\n{token}\n",
-                organization.name, organization.id, invite.email, invite.expires_at
+                "Organization: {} ({})\n{output}",
+                organization.name, organization.id
             ))
         }
         Command::Invite {
             organization,
             email,
             role,
+            message,
         } => {
             let (token, invite) = links::invite(pool, organization, &email, role).await?;
             invited(pool, &invite).await?;
-            Ok(format!(
+            let name = if message {
+                links::organization_name(pool, organization)
+                    .await?
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            };
+            let plain = format!(
                 "Invite link for {} ({}), valid until {}:\n{token}\n",
                 invite.email,
                 role.as_str(),
                 invite.expires_at
+            );
+            Ok(token_output(
+                message,
+                public_url,
+                &invite.email,
+                plain,
+                |server| invite_message(&name, server, &token, invite.expires_at),
             ))
         }
-        Command::ResetPassword { email } => {
+        Command::ResetPassword { email, message } => {
             let token = links::reset_link(pool, &email).await?;
-            Ok(format!(
-                "Password reset link for {email}, valid for 24 hours:\n{token}\n"
-            ))
+            let plain = format!("Password reset link for {email}, valid for 24 hours:\n{token}\n");
+            Ok(token_output(message, public_url, &email, plain, |server| {
+                reset_message(server, &token)
+            }))
         }
         Command::Backup { output } => {
             let summary = backup::backup(pool, data, &output).await?;
@@ -252,6 +336,7 @@ mod tests {
                 organization,
                 email: "bob@example.com".to_owned(),
                 role: Role::Administrator,
+                message: false,
             }
         );
     }
@@ -274,6 +359,100 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn the_message_flag_is_off_by_default_and_reads_on_the_token_commands() {
+        let organization = Uuid::now_v7().to_string();
+        let invite = [
+            "invite",
+            "--organization",
+            &organization,
+            "--email",
+            "b@x.org",
+        ];
+        let create = [
+            "create-organization",
+            "--name",
+            "Field Press",
+            "--administrator",
+            "a@x.org",
+        ];
+        let reset = ["reset-password", "--email", "a@x.org"];
+
+        for arguments in [&invite[..], &create[..], &reset[..]] {
+            let flagged: Vec<&str> = arguments.iter().copied().chain(["--message"]).collect();
+            assert_eq!(
+                message_flag(&parse(arguments).unwrap().command()),
+                Some(false)
+            );
+            assert_eq!(
+                message_flag(&parse(&flagged).unwrap().command()),
+                Some(true)
+            );
+        }
+    }
+
+    fn message_flag(command: &Command) -> Option<bool> {
+        match command {
+            Command::Invite { message, .. }
+            | Command::CreateOrganization { message, .. }
+            | Command::ResetPassword { message, .. } => Some(*message),
+            _ => None,
+        }
+    }
+
+    fn pasted(message: &str) -> (Option<&str>, Option<&str>) {
+        let words = || message.split_whitespace();
+        (
+            words().find(|word| word.starts_with("http://") || word.starts_with("https://")),
+            words().find(|word| word.starts_with("pwi_") || word.starts_with("pwr_")),
+        )
+    }
+
+    #[test]
+    fn the_invite_message_is_the_same_as_in_the_desktop_app() {
+        let until: jiff::Timestamp = "2026-12-11T14:05:00Z".parse().unwrap();
+
+        let message = invite_message("Field Press", "https://press.example.com", "pwi_new", until);
+
+        assert_eq!(
+            message,
+            "You have an invite to Field Press on Presswork.\n\
+             \n\
+             1. Install Presswork from getpresswork.github.io/presswork.\n\
+             2. Open Presswork. Select Connect to a server…, then I have an invite.\n\
+             3. Paste this message into Invite token. Presswork then fills in the server address and the token.\n\
+             4. Type your name and a password with 12 or more characters. Select Join.\n\
+             \n\
+             Server address: https://press.example.com\n\
+             Invite token: pwi_new\n\
+             \n\
+             The invite is valid until 2026-12-11 14:05 UTC and for one use.\n"
+        );
+        assert_eq!(
+            pasted(&message),
+            (Some("https://press.example.com"), Some("pwi_new"))
+        );
+    }
+
+    #[test]
+    fn the_reset_message_tells_the_steps_the_server_and_the_token() {
+        let message = reset_message("https://press.example.com", "pwr_new");
+
+        for part in [
+            "Select Connect to a server…, then I have a reset token.",
+            "Paste this message into Reset token.",
+            "Select Set password.",
+            "Server address: https://press.example.com\nReset token: pwr_new\n",
+            "valid for 24 hours and for one use",
+        ] {
+            assert!(message.contains(part), "{part} is not in {message}");
+        }
+        assert_eq!(
+            pasted(&message),
+            (Some("https://press.example.com"), Some("pwr_new"))
+        );
     }
 
     #[test]
@@ -379,9 +558,11 @@ mod tests {
         let output = execute(
             &database.pool,
             Path::new("data"),
+            None,
             Command::CreateOrganization {
                 name: "Field Press".to_owned(),
                 administrator: "ann@example.com".to_owned(),
+                message: false,
             },
         )
         .await
@@ -426,8 +607,10 @@ mod tests {
         let output = execute(
             &database.pool,
             Path::new("data"),
+            None,
             Command::ResetPassword {
                 email: "ann@example.com".to_owned(),
+                message: false,
             },
         )
         .await
@@ -439,6 +622,99 @@ mod tests {
                 .any(|word| word.starts_with("pwr_")),
             "{output}"
         );
+    }
+
+    #[tokio::test]
+    async fn the_message_flag_prints_a_message_to_send_with_the_public_address() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        crate::accounts::create_user(pool, "ann@example.com", "Ann", "correct horse battery")
+            .await
+            .unwrap();
+        let server = Some("https://press.example.com");
+        let data = Path::new("data");
+
+        let created = execute(
+            pool,
+            data,
+            server,
+            Command::CreateOrganization {
+                name: "Field Press".to_owned(),
+                administrator: "eve@example.com".to_owned(),
+                message: true,
+            },
+        )
+        .await
+        .unwrap();
+        let organization = created
+            .split(['(', ')'])
+            .nth(1)
+            .and_then(|id| id.parse::<Uuid>().ok())
+            .unwrap();
+        let invited = execute(
+            pool,
+            data,
+            server,
+            Command::Invite {
+                organization,
+                email: "bob@example.com".to_owned(),
+                role: Role::Member,
+                message: true,
+            },
+        )
+        .await
+        .unwrap();
+        let reset = execute(
+            pool,
+            data,
+            server,
+            Command::ResetPassword {
+                email: "ann@example.com".to_owned(),
+                message: true,
+            },
+        )
+        .await
+        .unwrap();
+
+        assert!(created.contains("Send this message to eve@example.com:\n\nYou have an invite to Field Press on Presswork."), "{created}");
+        assert!(invited.starts_with("Send this message to bob@example.com:\n\nYou have an invite to Field Press on Presswork."), "{invited}");
+        assert!(
+            reset.starts_with("Send this message to ann@example.com:\n\n"),
+            "{reset}"
+        );
+        for output in [&created, &invited, &reset] {
+            assert_eq!(pasted(output).0, server, "{output}");
+            assert!(pasted(output).1.is_some(), "{output}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_message_flag_without_a_public_address_prints_the_token_and_a_hint() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+
+        let output = execute(
+            &database.pool,
+            Path::new("data"),
+            None,
+            Command::CreateOrganization {
+                name: "Field Press".to_owned(),
+                administrator: "eve@example.com".to_owned(),
+                message: true,
+            },
+        )
+        .await
+        .unwrap();
+
+        assert!(
+            output.contains("Invite link for eve@example.com (administrator)"),
+            "{output}"
+        );
+        assert!(output.ends_with(NO_PUBLIC_ADDRESS), "{output}");
+        assert!(!output.contains("You have an invite"), "{output}");
     }
 
     #[test]
@@ -471,14 +747,14 @@ mod tests {
             email: email.to_owned(),
         };
 
-        let output = execute(pool, Path::new("data"), off("ANN@example.com"))
+        let output = execute(pool, Path::new("data"), None, off("ANN@example.com"))
             .await
             .unwrap();
 
         assert!(output.contains("Ann (ann@example.com)"), "{output}");
         assert!(!crate::two_factor::enabled(pool, ann.id).await.unwrap());
         assert!(matches!(
-            execute(pool, Path::new("data"), off("nobody@example.com")).await,
+            execute(pool, Path::new("data"), None, off("nobody@example.com")).await,
             Err(CommandError::ServerAdmin(ServerAdminError::UnknownUser))
         ));
     }

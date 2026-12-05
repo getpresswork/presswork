@@ -76,7 +76,7 @@ pub async fn administer(config: &Config, command: cli::Command) -> Result<String
         return cli::check_backup(input).await.map_err(ServerError::Command);
     }
     let pool = prepare(config).await?;
-    cli::execute(&pool, &config.data, command)
+    cli::execute(&pool, &config.data, config.public_url.as_deref(), command)
         .await
         .map_err(ServerError::Command)
 }
