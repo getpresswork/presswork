@@ -1,4 +1,25 @@
 # Changelog
+## 0.4.1 (2026-12-07)
+
+### New functions
+- **app:** always show the server connection in the status bar
+- **app:** copy an invite message and paste it to join
+- **site:** link each download to the newest release file
+
+
+### Corrections
+- **app:** split two English messages that were on one line
+
+
+### Documentation
+- add D261 and the server connection to the guide
+- add D262 and the invite message to the guide
+- add D266 and the download links to the install guide
+
+
+### Build and CI
+- bump taiki-e/install-action from 2.90.10 to 2.90.11
+
 ## 0.4.0 (2026-12-04)
 
 ### New functions
@@ -98,6 +119,10 @@
 - sign Windows and macOS packages when the secrets exist
 - stop the OCR job after 20 minutes
 - **fly:** add the Fly server and deploy it for each release
+
+
+### Other changes
+- **release:** 0.4.0
 
 ## 0.3.0 (2026-11-30)
 
