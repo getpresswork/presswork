@@ -2380,3 +2380,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A click on the notification opens the Plan workspace with the tasks of that project and the details of the task. It does not open a document.
 - **Reason:** A production manager gives the proofs of a cover to a person and must know that the person sees it. Before this decision, the manager could only write the name in the title of the task, and nothing told the person.
 - **Other options:** A calendar to select the date, which needs a new widget. A list of the tasks of one person across all projects, which can come later. Task notifications for older clients in the form of a ticket, which they could not open.
+
+## D269. Your tasks from all projects
+
+- **Status:** Accepted, 2026-12-18. **Origin:** The user asked for the list. The details are Default.
+- **Decision:**
+  - `GET /api/v1/tasks` gives the open tasks that have the user as assignee, from all projects of the organizations of the user. Each entry has the task, the name of its project, and its organization. The earliest due date is first, and tasks without a due date are last. If a person leaves an organization, its tasks go from the list.
+  - The Plan workspace shows these tasks as **Your tasks**. It does not need an open document. When a project list is also open, two buttons change between **Your tasks** and **Project tasks**. The project list stays the first view for an open document.
+  - A click on a task opens the list of its project with the details of the task, as a notification does (D268). The check box uses the offline queue (D232).
+  - A task that the user sets to done stays in the list until the next load. So the user can correct a wrong click.
+  - A server of version 0.4.2 or earlier does not have the route. The list then asks for an update of the server. The live protocol does not change.
+- **Reason:** Before this decision, a person with tasks in more than one project had to open each project to see them.
+- **Other options:** The name **My tasks**, which uses the first person (D267). A filter in the project list, which shows only one project. A new panel next to the inbox. One request for each project from the desktop, which becomes slower with each new project.

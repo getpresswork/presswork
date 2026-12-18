@@ -13,6 +13,18 @@ When a server document is open, the **Plan** workspace shows the tasks of its pr
 - To set a due date, click **Edit**, type the date in **Due date**, for example `2026-12-24`, and click **Set**. To remove the date, empty the field and click **Set**.
 - Each task shows its number, its person, and its due date. A task in progress shows **In progress**. Refer to a task with its number, for example `#7`. Refer to [Tickets and the inbox](tickets.md#numbers-and-references).
 
+### Your tasks
+
+![The list of your tasks from all projects](../images/your-tasks.png)
+
+**Your tasks** shows the open tasks that persons gave to you, from all your projects. Connect to a server and open the **Plan** workspace. You do not have to open a document. When a server document is open, click **Your tasks** or **Project tasks** at the top to change between the two lists.
+
+- The task with the earliest due date is first. Tasks without a due date are last.
+- A task with a due date before today shows **Late**. A task for today shows **Due today**.
+- Click a task to open it in the list of its project. There you can change its person, its state, and its due date.
+- Click the check box of a task to set it to done. The task stays in the list until the list loads again, so you can click again to set it back.
+- The server must have a Presswork version after 0.4.2. With an older server, a message asks for an update.
+
 ## Chat
 
 ![The chat panel with the channels at the left and the messages of general](../images/chat.png)

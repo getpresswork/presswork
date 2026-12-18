@@ -309,6 +309,12 @@ When a server document is open, the Plan workspace shows the tasks of its projec
 - The due date is a calendar date, for example `2026-12-24`. An empty field removes the date. A date that is not valid changes nothing, and a message tells the correct form.
 - The list and the members load again each time that you select the Plan workspace.
 
+**Your tasks** is a second list in the Plan workspace (D269). It shows the open tasks of the user from all projects. Each line shows the title, the project, the number, and the due date. A late task shows **Late**, and a task for today shows **Due today**. If the tasks come from more than one organization, each line also shows the organization.
+
+- When no project list is open, the Plan workspace shows **Your tasks**. This applies when the user is connected to a server. When a project list is open, the buttons **Your tasks** and **Project tasks** change between the lists.
+- Click a line to open the task in the list of its project, with its details. The check box sets the task to done.
+- The list loads again each time that it opens. It also loads again when a person gives a task to the user.
+
 ### Library
 
 When a server document is open, the Research workspace shows the library of its organization (D141). Refer to [Library](library.md). Each work shows its title, its creators, and its citation key. Below the work, each edition shows its year, its publisher, its language, its translators, and the number of pages with text. The standard edition shows "Standard edition".

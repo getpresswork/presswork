@@ -116,6 +116,7 @@ The `presswork-domain` crate contains the permission check (D114). Administrator
 | `PATCH /api/v1/projects/{id}` | Rename a project. | Administrator |
 | `GET /api/v1/projects/{id}/tasks` | List the tasks of a project. | Member |
 | `POST /api/v1/projects/{id}/tasks` | Make a task. A new assignee gets a notification (D268). | Member |
+| `GET /api/v1/tasks` | List the open tasks of the user in all projects, the earliest due date first (D269). | Session |
 | `PATCH /api/v1/tasks/{id}` | Change a task. Absent fields stay the same. `null` removes the assignee or the due date. A new assignee gets a notification (D268). | Member |
 | `DELETE /api/v1/tasks/{id}` | Delete a task. | Administrator, or the member who made the task |
 
