@@ -1813,11 +1813,11 @@ mod tests {
         dialog.open();
 
         assert!(matches!(
-            clicks(&dialog, "I have an invite").as_slice(),
+            clicks(&dialog, "Use an invite").as_slice(),
             [Message::Mode(Mode::Invite)]
         ));
         assert!(matches!(
-            clicks(&dialog, "I have a reset token").as_slice(),
+            clicks(&dialog, "Use a reset token").as_slice(),
             [Message::Mode(Mode::Reset)]
         ));
     }
@@ -1934,7 +1934,7 @@ mod tests {
         let mut dialog = ServerDialog::default();
         dialog.open();
         assert!(matches!(
-            clicks(&dialog, "I forgot my password").as_slice(),
+            clicks(&dialog, "Forgotten password").as_slice(),
             [Message::Mode(Mode::Forgot)]
         ));
         let _ = dialog.update(Message::Mode(Mode::Forgot));

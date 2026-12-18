@@ -146,7 +146,7 @@ pub(crate) fn invite_mail(
              {address}Invite token: {token}\n\n\
              1. Open Presswork. To get it, go to https://getpresswork.github.io/presswork/.\n\
              2. Select Connect to a server... in the Presswork menu.\n\
-             3. Select I have an invite.\n\
+             3. Select Use an invite.\n\
              4. Type the server address, the invite token, your name, and a password with 12 or more characters. Select Join.\n\n\
              The token is valid until {expires} and for one use.\n\
              If you did not expect this invite, you can ignore this email.\n"
@@ -163,7 +163,7 @@ pub(crate) fn reset_mail(to: &str, token: &str, public_url: Option<&str>) -> Mai
             "Somebody asked for a new password for your Presswork account.\n\n\
              {address}Reset token: {token}\n\n\
              1. Open Presswork, and select Connect to a server... in the Presswork menu.\n\
-             2. Select I have a reset token.\n\
+             2. Select Use a reset token.\n\
              3. Type the server address, the reset token, and a new password with 12 or more characters. Select Set password.\n\n\
              The token is valid for 24 hours and for one use. A new password ends all your sessions.\n\
              If you did not ask for a new password, you can ignore this email. Your password does not change.\n"
@@ -322,6 +322,7 @@ pub(crate) mod tests {
         );
         assert!(mail.body.contains("Invite token: pwi_abc\n"));
         assert!(mail.body.contains("valid until 2026-12-09 10:30 UTC"));
+        assert!(mail.body.contains("3. Select Use an invite.\n"));
     }
 
     #[test]
@@ -331,5 +332,6 @@ pub(crate) mod tests {
         assert_eq!(mail.subject, "Your Presswork password reset");
         assert!(mail.body.contains("Reset token: pwr_xyz\n"));
         assert!(!mail.body.contains("Server address"));
+        assert!(mail.body.contains("2. Select Use a reset token.\n"));
     }
 }

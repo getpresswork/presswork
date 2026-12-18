@@ -32,7 +32,7 @@ members-invite-message =
 
     1. Install Presswork from getpresswork.github.io/presswork.
     2. Open the invite link below. Presswork starts and fills in the server address and the token.
-    3. If the link does not open Presswork, open Presswork. Select Connect to a server…, then I have an invite. Paste this message into Invite token.
+    3. If the link does not open Presswork, open Presswork. Select Connect to a server…, then Use an invite. Paste this message into Invite token.
     4. Type your name and a password with 12 or more characters. Select Join.
 
     Invite link: { $link }
@@ -233,9 +233,9 @@ server-code-hint = Type the 6-digit code from your authenticator app, or one of 
 server-join = Join
 server-set-password = Set password
 server-busy = Wait…
-server-have-invite = I have an invite
-server-have-reset = I have a reset token
-server-forgot = I forgot my password
+server-have-invite = Use an invite
+server-have-reset = Use a reset token
+server-forgot = Forgotten password
 server-forgot-title = Get a reset token
 server-send-reset = Send a reset token
 server-reset-sent = If the email address has an account, the server sent a reset token to it. Type the token and a new password.

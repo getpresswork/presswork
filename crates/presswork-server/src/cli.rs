@@ -161,7 +161,7 @@ fn invite_message(
     format!(
         "You have an invite to {organization} on Presswork.\n\n\
          1. Install Presswork from getpresswork.github.io/presswork.\n\
-         2. Open Presswork. Select Connect to a server…, then I have an invite.\n\
+         2. Open Presswork. Select Connect to a server…, then Use an invite.\n\
          3. Paste this message into Invite token. Presswork then fills in the server address and the token.\n\
          4. Type your name and a password with 12 or more characters. Select Join.\n\n\
          Server address: {server}\n\
@@ -173,7 +173,7 @@ fn invite_message(
 fn reset_message(server: &str, token: &str) -> String {
     format!(
         "You have a reset token for your Presswork account.\n\n\
-         1. Open Presswork. Select Connect to a server…, then I have a reset token.\n\
+         1. Open Presswork. Select Connect to a server…, then Use a reset token.\n\
          2. Paste this message into Reset token. Presswork then fills in the server address and the token.\n\
          3. Type a new password with 12 or more characters. Select Set password.\n\n\
          Server address: {server}\n\
@@ -421,7 +421,7 @@ mod tests {
             "You have an invite to Field Press on Presswork.\n\
              \n\
              1. Install Presswork from getpresswork.github.io/presswork.\n\
-             2. Open Presswork. Select Connect to a server…, then I have an invite.\n\
+             2. Open Presswork. Select Connect to a server…, then Use an invite.\n\
              3. Paste this message into Invite token. Presswork then fills in the server address and the token.\n\
              4. Type your name and a password with 12 or more characters. Select Join.\n\
              \n\
@@ -441,7 +441,7 @@ mod tests {
         let message = reset_message("https://press.example.com", "pwr_new");
 
         for part in [
-            "Select Connect to a server…, then I have a reset token.",
+            "Select Connect to a server…, then Use a reset token.",
             "Paste this message into Reset token.",
             "Select Set password.",
             "Server address: https://press.example.com\nReset token: pwr_new\n",
