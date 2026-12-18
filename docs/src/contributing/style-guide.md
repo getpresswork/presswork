@@ -21,20 +21,19 @@ These replacements occur frequently:
 
 | Do not use | Use |
 | --- | --- |
-| utilize | use |
-| begin, commence | start |
-| ensure | make sure |
-| obtain | get |
-| provide | give, supply |
-| perform | do |
-| display | show |
-| assist | help |
-| modify | change |
-| require | must, necessary |
-| prior to | before |
-| in order to | to |
-| via | through, with |
-| e.g. | for example |
+| `utilize` | `use` |
+| `begin`, `commence` | `start` |
+| `ensure` | `make sure` |
+| `obtain` | `get` |
+| `provide` | `give`, `supply` |
+| `perform` | `do` |
+| `display` | `show` |
+| `assist` | `help` |
+| `modify` | `change` |
+| `require` | `must`, `necessary` |
+| `prior to` | `before` |
+| `in order to` | `to` |
+| `via` | `through`, `with` |
 
 ## Sentences
 
@@ -67,7 +66,7 @@ Write the summary of a commit as a command, with approved words: `fix(toolchain)
 
 ## Project dictionary
 
-STE lets each project add technical names and technical verbs. These are the Presswork words. Add a word here before you use it in the documentation.
+STE permits each project to add technical names and technical verbs. These are the Presswork words. Add a word here before you use it in the documentation.
 
 ### Words with one meaning
 
@@ -77,11 +76,11 @@ Some words have a different meaning in daily language. In Presswork text, use th
 | --- | --- | --- |
 | issue | One number of a periodical | An item in the ticket list. Use "ticket". |
 | ticket | An item in the ticket list | |
-| edition | A published form of a work in the library | A number of a periodical. Use "issue". For the Rust language, write "Rust edition". |
-| query | A ticket type: a question to the author | Database statements. Write "SQL statement". |
+| edition | A published form of a work in the library | One number of a periodical. Use "issue". For the Rust language, write "Rust edition". |
+| query | A ticket type for a question to the author | Database statements. Write "SQL statement". |
 | work | A text as an abstract creation, in the library | Labor or activity. Use "task", "job", or a verb. |
 | workspace | A pane layout in the desktop application | The Cargo workspace. Write "Cargo workspace". |
-| digest | The SHA-256 hash of a file | An email with many events. Use "summary email". |
+| digest | The SHA-256 hash of a file | An email with more than one event. Use "summary email". |
 | thread | A thread of a program | Replies in the chat. Use "replies" or "comments". |
 | component | A part of a publication | WebAssembly modules. Use "WebAssembly module". |
 | source | The original text from which a result comes: Typst source files, or the source text of a translation | Items in the library. Use "work" or "edition". |
@@ -98,7 +97,7 @@ Some words have a different meaning in daily language. In Presswork text, use th
 | bump | To increase the version number of a release. |
 | cache | To keep a copy of data for fast access. |
 | clone | To make a local copy of a Git repository. |
-| collate | To put the corrections of many persons into one list. |
+| collate | To put the corrections of two or more persons into one list. |
 | commit | To record changes in Git. |
 | compile | To make a document from Typst sources. |
 | configure | To set the options of a program. |
@@ -158,14 +157,14 @@ Some words have a different meaning in daily language. In Presswork text, use th
 | component | A part of a publication with its own workflow stage, for example a chapter or an article. |
 | concordance | A map between the page numbers of two editions of a work. |
 | contact | A person or an organization outside of the team, for example an author or a printer. |
-| content block | A piece of Typst content that many publications use, for example a copyright page. |
+| content block | A piece of Typst content that two or more publications use, for example a copyright page. |
 | contract | A record of an agreement with a contact, with its deliverables and fees. |
 | copyfitting | The adjustment of a text and its layout to a target page count. |
 | cost item | One planned or actual cost in a budget. |
-| CRDT | Conflict-free replicated data type. A data structure that merges concurrent edits automatically. |
+| conflict-free replicated data type (CRDT) | A data structure that merges concurrent edits automatically. |
 | data merge | The use of a data file to make the content of a document, for example a directory. |
 | deliverable | A result that a contract makes necessary, for example a manuscript. It becomes a task or a milestone. |
-| dependency | A relation between two tasks: one task cannot start or finish before the other task. |
+| dependency | A relation between two tasks. One task cannot start or finish before the other task. |
 | device key | The key pair of one computer of a user, for encrypted projects. |
 | digest | The SHA-256 hash of a file. |
 | digital signature | Cryptographic data that shows who made a file, and that the file did not change. |
@@ -182,10 +181,10 @@ Some words have a different meaning in daily language. In Presswork text, use th
 | issue | One number of a periodical, for example Issue 42. |
 | leading | The vertical distance between the baselines of two lines of text. |
 | manifest | The `presswork.toml` file of a project. |
-| MCP | Model Context Protocol. A protocol that lets AI clients use the tools of other programs. |
+| Model Context Protocol (MCP) | A protocol that AI clients use to call the tools of other programs. |
 | milestone | A date in a schedule that marks the end of a phase, for example "Proofs to author". |
 | nightly build | A prerelease build that CI makes each day when `main` changes. |
-| OCR | Optical character recognition. It makes a text layer from the images of scanned pages. |
+| optical character recognition (OCR) | It makes a text layer from the images of scanned pages. |
 | overlay | Text from the editor that replaces a file on disk during compilation. |
 | page map | The relation between the pages of a file and the printed page numbers of its edition. |
 | pin | A Typst version requirement in a project manifest. |
@@ -201,10 +200,10 @@ Some words have a different meaning in daily language. In Presswork text, use th
 | publication | A book, an issue of a periodical, a manual, or a paper that a team makes and publishes. |
 | publishing | The production and the distribution of publications. |
 | purpose | The use of a standard edition, for example "English quotations". |
-| query | A ticket type: a question to the author. |
+| query | A ticket type for a question to the author. |
 | reading order | The sequence in which a screen reader reads the parts of a page. |
 | release train | The scheduled release that CI makes every two weeks. |
-| rendition | A different form of an asset, for example a thumbnail or a CMYK version. |
+| rendition | A different form of an asset, for example a thumbnail or a cyan, magenta, yellow, and black (CMYK) version. |
 | research note | A text with links to works, editions, chapters, and tasks. |
 | revision | A named point in the history of a project. |
 | rights holder | A person or an organization that owns the rights to a text or an image. |
@@ -228,7 +227,7 @@ Some words have a different meaning in daily language. In Presswork text, use th
 | task | An assignment for a person, with dates and a status. |
 | termbase | The approved and forbidden terms of a team, with definitions and translations. |
 | text layer | The text of a PDF page that tools can find and copy. |
-| ticket | An item in the ticket list: a query, a correction, a problem, or a different type that the team adds. |
+| ticket | An item in the ticket list. It can be a query, a correction, a problem, or a different type that the team adds. |
 | timesheet | The time entries of one person for a period. |
 | toolchain | One installed version of an external tool, for example Typst 0.14.2. |
 | tracking | The space that is added between all letters of a text. |

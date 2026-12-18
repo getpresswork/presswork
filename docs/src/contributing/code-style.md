@@ -22,7 +22,7 @@ This chapter gives the rules for Rust code in Presswork.
 
 - Library crates return typed errors. Use `thiserror` to make them.
 - Do not use `unwrap` or `expect` outside of tests. If a value is always present, show this with a type.
-- To allow a lint in one location, use `#[expect(lint, reason = "...")]`. Write the reason in the attribute, not in a comment.
+- To allow a lint in one location, use `#[expect(lint, reason = "...")]`. Write the reason in the attribute. Do not write it in a comment.
 - Do not use `unsafe` code. The lints of the Cargo workspace forbid it.
 
 ## Tests

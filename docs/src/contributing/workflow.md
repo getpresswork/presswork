@@ -40,7 +40,7 @@ The CI job "Coverage" measures the line coverage and fails below 95 % (D216). A 
 bash .github/scripts/coverage.sh
 ```
 
-Without the PostgreSQL URL and the OCR tools, the database tests and the OCR tests do not run. Thus the local value is lower than the CI value. Set `COVERAGE_FLOOR=0` to see the table without the floor.
+Without the PostgreSQL URL and the optical character recognition (OCR) tools, the database tests and the OCR tests do not run. So the local value is lower than the CI value. Set `COVERAGE_FLOOR=0` to see the table without the floor.
 
 ## Commits
 
@@ -60,7 +60,7 @@ docs(design): add collaboration model
 ci: build release archives on tag push
 ```
 
-The release notes come from these messages. Thus a clear summary gives clear release notes.
+The release notes come from these messages. So a clear summary gives clear release notes.
 
 ## Pull requests
 
