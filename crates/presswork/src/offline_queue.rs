@@ -530,10 +530,7 @@ mod tests {
 
     #[test]
     fn a_change_for_a_server_that_does_not_answer_goes_into_the_queue() {
-        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = closed.local_addr().unwrap();
-        drop(closed);
-        let offline = connection(&format!("http://{address}"), "Ann");
+        let offline = connection("http://127.0.0.1:1", "Ann");
 
         let outcomes = crate::testing::run_task(request(
             &offline,

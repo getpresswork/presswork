@@ -288,14 +288,9 @@ mod tests {
         );
     }
 
-    fn closed_server() -> String {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        format!("http://{}", listener.local_addr().unwrap())
-    }
-
     #[test]
     fn a_server_that_does_not_answer_gives_a_network_error() {
-        let base = closed_server();
+        let base = "http://127.0.0.1:1";
         let client = Client::with_releases(AGENT, &format!("{base}/releases")).unwrap();
         let folder = tempfile::tempdir().unwrap();
         let url = format!("{base}/file");
