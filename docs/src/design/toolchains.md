@@ -58,7 +58,7 @@ The command "Use for this project" writes an exact pin, for example `=0.14.2`. Y
 
 For Typst 0.14.0 and later, the manager compares each download with the SHA-256 digest that GitHub publishes for the file.
 
-GitHub does not publish digests for older files. For Typst 0.11.0 to 0.13.1, Presswork includes the file `crates/presswork-toolchain/digests.txt`. The manager cannot install a release that has no digest. Thus the list shows only Typst 0.11.0 and later.
+GitHub does not publish digests for older files. For Typst 0.11.0 to 0.13.1, Presswork includes the file `crates/presswork-toolchain/digests.txt`. The manager cannot install a release that has no digest. So the list shows only Typst 0.11.0 and later.
 
 To make or extend the list of digests, do these steps:
 
@@ -69,7 +69,7 @@ To make or extend the list of digests, do these steps:
 
 ## Dictionaries
 
-The manager downloads the Hunspell dictionaries for the spell checker from the LibreOffice dictionaries repository on GitHub, at one fixed commit (D187). The file `crates/presswork-toolchain/dictionaries.txt` has the commit and one line for each dictionary: the language tag, the license, and the path, the size, and the SHA-256 digest of the `.aff` file, the `.dic` file, and the license file.
+The manager downloads the Hunspell dictionaries for the spell checker from the LibreOffice dictionaries repository on GitHub, at one fixed commit (D187). The file `crates/presswork-toolchain/dictionaries.txt` has the commit and one line for each dictionary. A line has the language tag and the license. It also has the path, the size, and the SHA-256 digest of the `.aff` file, the `.dic` file, and the license file.
 
 - The Toolchains panel shows the dictionaries in a third column. **Download** gets the three files of a dictionary. The manager compares each file with its digest. A file with a different digest stops the download, and Presswork keeps nothing.
 - The manager puts each dictionary into the `dictionaries` folder in the local data folder of Presswork, in a folder with the language tag, for example `dictionaries/de-DE`.
@@ -102,11 +102,11 @@ In milestone 1, the toolchain manager does these things:
 - It installs, lists, and removes Typst versions. Pandoc, veraPDF, and the Java runtime come later.
 - It shows only stable releases. If the pin of the project agrees only with a release candidate, the panel also shows that candidate.
 - It installs the versions into the `toolchains` folder in the local data folder of Presswork.
-- The preview of a project uses the Typst version that its pin selects. Exports come later, and they will use the same version.
+- The preview of a project uses the Typst version that its pin selects. Exports come later, and they use the same version.
 
 ## Typst packages
 
-- Presswork uses the standard Typst package folders. Thus the Typst command-line tool and other tools use the same packages.
+- Presswork uses the standard Typst package folders. So the Typst command-line tool and other tools use the same packages.
 - Before you go offline, the manager can download all packages of a project. It finds the imports with the Typst parser.
 - A team can publish private packages to its Presswork server. The manager installs them into the local package folder under the namespace of the organization, for example `@acme/letterhead:1.0.0`.
 - The package panel shows the packages in the cache. It can remove old versions.
@@ -130,7 +130,7 @@ The administrators record the license of each font in a team library. Presswork 
 
 ## Manuscript import
 
-Many authors send manuscripts as Word files. Presswork imports them with Pandoc:
+Authors often send manuscripts as Word files. Presswork imports them with Pandoc:
 
 1. Pandoc changes the manuscript into Typst markup.
 2. A Presswork Lua filter maps the styles of the manuscript to the functions of the project template. For example, the Word style "Block Text" becomes `#quote`.

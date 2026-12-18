@@ -6,12 +6,12 @@ This chapter tells how a commit becomes a release.
 
 | Program | Platform | Architectures | Packages |
 | --- | --- | --- | --- |
-| Desktop | Windows 10 and 11 | x86_64, aarch64 | MSI installer, ZIP archive |
-| Desktop | macOS 13 or later | aarch64, x86_64 | DMG with an app bundle, archive |
-| Desktop | Linux | x86_64, aarch64 | AppImage, DEB, RPM, archive |
+| Desktop | Windows 10 and 11 | x86_64, aarch64 | Windows Installer (MSI) file, compressed archive (ZIP) |
+| Desktop | macOS 13 or later | aarch64, x86_64 | disk image (DMG) with an app bundle, archive |
+| Desktop | Linux | x86_64, aarch64 | AppImage, Debian package (DEB), Red Hat package (RPM), archive |
 | Server | Linux | x86_64, aarch64 | Container image, archive |
 
-The Linux packages and the server archive come from Ubuntu 22.04 runners. Thus they need glibc 2.35 or later. A check in the build fails when a program needs a newer glibc (D243).
+The Linux packages and the server archive come from Ubuntu 22.04 runners. So they need glibc 2.35 or later. A check in the build fails when a program needs a newer glibc (D243).
 
 Each release contains the archives and the installers of the desktop application, and the archives of the server. The release workflow also publishes the container image of the server. Refer to [Deployment](server.md#deployment).
 
@@ -34,7 +34,7 @@ The templates are in the `packaging` folder. The scripts are in `.github/scripts
 
 A maintainer can start the build workflow by hand. It then makes all packages without a release.
 
-The application icon comes from `crates/presswork/icons/presswork.svg` (D160). After a change to the SVG file, write the PNG, ICO, and ICNS files again with the ignored test `render_icons`:
+The application icon comes from `crates/presswork/icons/presswork.svg` (D160). After a change to the SVG file, write the PNG, Windows icon (ICO), and Apple icon image (ICNS) files again with the ignored test `render_icons`:
 
 ```sh
 cargo test --workspace --lib -- --ignored render_icons
@@ -45,10 +45,10 @@ cargo test --workspace --lib -- --ignored render_icons
 On the two Linux runners, the build workflow also builds the server (D162 and D163):
 
 - `package-server.sh` makes the server archive. `check-server-archive.sh` examines its files and the version, and examines the systemd unit with `systemd-analyze verify`.
-- On the x86_64 runner, `check-server-service.sh` installs the server archive with systemd, as the [server chapter](server.md#server-archive) tells. It uses the PostgreSQL of the runner. It examines the ready check, the user of the service, the data folder, the `create-organization` command, OCR, and the stop.
+- On the x86_64 runner, `check-server-service.sh` installs the server archive with systemd, as the [server chapter](server.md#server-archive) tells. It uses the PostgreSQL of the runner. It examines the ready check, the user of the service, the data folder, the `create-organization` command, optical character recognition (OCR), and the stop.
 - `server-image.sh` builds the container image from `packaging/server/Dockerfile`. `check-server-image.sh` starts the image and PostgreSQL with the Compose file. It examines the version, the user, the OCR tools, the ready check, the `create-organization` command, and the stop with `SIGTERM`.
 - For OCR, `check-server-library.sh` accepts the invite, uploads a scanned page, and finds its text with the library search. Ghostscript makes the scanned page from `crates/presswork-ocr/fixtures/typst.pdf`.
-- In the release workflow and the nightly workflow, `push-server-image.sh` pushes the checked image of each architecture to GHCR. Then `publish-server-image.sh` joins the two images under the tags of the release. `server-image-tags.sh` gives these tags.
+- In the release workflow and the nightly workflow, `push-server-image.sh` pushes the checked image of each architecture to GitHub Container Registry (GHCR). Then `publish-server-image.sh` joins the two images under the tags of the release. `server-image-tags.sh` gives these tags.
 
 ## Continuous integration
 
@@ -66,7 +66,7 @@ Each push to `main` and each pull request runs these jobs:
 
 ### Smoke test against a real server
 
-`crates/presswork-client/tests/smoke.rs` drives a running server like a team: an invite, a second person, a project and a document, a live edit that reaches the other person, a chat message, a ticket with a mention in the inbox, a revision, the organization overview and audit log, the server pages, and a removal. It does not run in CI. Before a release, start a server with a new database, make an organization and accept its invite, give the server role, then run:
+`crates/presswork-client/tests/smoke.rs` drives a running server like a team. It makes an invite, a second person, a project, and a document. It sends a live edit to the other person, a chat message, and a ticket with a mention in the inbox. It also makes a revision, reads the organization overview, the audit log, and the server pages, and removes a member. It does not run in CI. Before a release, start a server with a new database, make an organization and accept its invite, give the server role, then run:
 
 ```sh
 PRESSWORK_SMOKE_SERVER=http://127.0.0.1:8080 PRESSWORK_SMOKE_EMAIL=ann@example.com PRESSWORK_SMOKE_PASSWORD=<password> \
@@ -84,7 +84,7 @@ The release train makes a release every two weeks. A commit does not bump the ve
 6. It starts the release workflow for the tag.
 7. The release workflow builds the packages for all platforms. It makes a GitHub release with the packages, a SHA-256 checksum file, and the release notes.
 
-A maintainer can start the release train by hand, for example for an urgent correction. A dry run calculates the next version but changes nothing. When a milestone is complete, a maintainer starts the release train by hand with the next minor version, for example 0.2.0 after milestone 1.
+A maintainer can start the release train by hand, for example for an urgent correction. A dry run calculates the next version but changes nothing. When a milestone is complete, a maintainer starts the release train with the next minor version. For example, 0.2.0 comes after milestone 1.
 
 ## Nightly builds
 
@@ -124,13 +124,13 @@ Users can turn off the update check. Installations from package managers do not 
 
 The release workflow signs the packages for Windows and macOS when the repository has the secrets for the signatures. Without the secrets, the build makes the same packages without signatures, and the checks do not look for signatures. The nightly build does not get the secrets, so its packages have no signatures.
 
-The current releases have no digital signatures, because the project does not have the accounts yet. Windows SmartScreen shows a warning before the installation. The macOS app has only an ad hoc signature, so macOS does not open it until the user approves it in System Settings, in Privacy & Security.
+The current releases have no digital signatures, because the project does not have the accounts yet. Windows SmartScreen shows a warning before the installation. The macOS app has only an ad hoc signature. So macOS opens it only after the user approves it in System Settings, in Privacy & Security.
 
 ### Windows
 
 Azure Artifact Signing (before, Trusted Signing) signs `presswork.exe` before the build puts it in the ZIP and MSI files. Then it signs the MSI file. The `Azure/artifact-signing-action` action does the two steps with a time stamp from Microsoft. `check-windows-package.ps1 -Signed` makes sure that the MSI file and the installed program have a valid signature with a time stamp.
 
-The action does not support Windows Arm runners. Thus the build on the Arm runner makes packages without signatures. Then the `sign-windows-arm` job, on an x64 runner, takes `presswork.exe` from the ZIP file, signs it, makes the ZIP and MSI files again, signs the MSI file, and replaces the artifact. The `check-windows-arm` job installs the signed MSI file on an Arm runner and does the checks.
+The action does not support Windows Arm runners. So the build on the Arm runner makes packages without signatures. Then the `sign-windows-arm` job runs on an x64 runner. It takes `presswork.exe` from the ZIP file and signs it. It makes the ZIP and MSI files again, signs the MSI file, and replaces the artifact. The `check-windows-arm` job installs the signed MSI file on an Arm runner and does the checks.
 
 To set up the signatures:
 
@@ -143,7 +143,9 @@ The signing starts when `AZURE_CLIENT_SECRET` and `AZURE_SIGNING_ENDPOINT` both 
 
 ### macOS
 
-`macos-keychain.sh` puts the Developer ID Application certificate into a temporary keychain. `package-macos.sh` signs the app with this identity, the hardened runtime, and a time stamp. Then it signs the DMG file. `notarize-macos.sh` sends the DMG file to the Apple notary service with an App Store Connect API key, waits for the result, and staples the ticket to the DMG file. If Apple does not accept the file, the script shows the log of the notary service. `check-macos-package.sh` makes sure that the app has a Developer ID signature with the hardened runtime and a time stamp, that the DMG file has the ticket, and that Gatekeeper accepts the DMG file.
+`macos-keychain.sh` puts the Developer ID Application certificate into a temporary keychain. `package-macos.sh` signs the app with this identity, the hardened runtime, and a time stamp. Then it signs the DMG file.
+
+`notarize-macos.sh` sends the DMG file to the Apple notary service with an App Store Connect API key. It waits for the result and staples the ticket to the DMG file. If Apple does not accept the file, the script shows the log of the notary service. `check-macos-package.sh` makes sure that the app has a Developer ID signature with the hardened runtime and a time stamp. It also makes sure that the DMG file has the ticket and that Gatekeeper accepts it.
 
 To set up the signatures:
 
@@ -166,7 +168,7 @@ The website at <https://getpresswork.github.io/presswork/> has three parts:
 
 | Path | Source | Content |
 | --- | --- | --- |
-| `/` | `site` | The home page: HTML and CSS without scripts, and screenshots from the `render_screens` scenes in `site/images`. |
+| `/` | `site` | The home page: HTML and Cascading Style Sheets (CSS) without scripts, and screenshots from the `render_screens` scenes in `site/images`. |
 | `/guide/` | `guide` | The user guide, an mdBook book. |
 | `/book/` | `docs` | This design book. |
 

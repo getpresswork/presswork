@@ -33,10 +33,10 @@ You can deploy the server as a container image, or as one executable with system
 - An invite link is for one email address and one role: `administrator` or `member`. It is valid for 7 days and for one use. If the email address has an account, the person must give the password of that account.
 - A password must have 12 characters or more (D113). A reset link is valid for 24 hours and for one use. A new password ends all sessions of the user and revokes all personal access tokens of the user (D151).
 - A session lasts 30 days after its last use (D104).
-- Each token has a prefix that tells its type: `pws_` for a session, `pwt_` for a personal access token, `pwi_` for an invite, and `pwr_` for a password reset. Thus secret scanners can find tokens in text.
+- Each token has a prefix that tells its type: `pws_` for a session, `pwt_` for a personal access token, `pwi_` for an invite, and `pwr_` for a password reset. So secret scanners can find tokens in text.
 - The server did not send email in milestone 1 (D103). With the email settings, the server sends invites and reset tokens, and users can ask for a reset token (D247). Without them, the administrator sends each link.
 
-These commands make links. They print the link and write nothing else to the standard output:
+These commands make links, and print the link and write nothing else to the standard output:
 
 | Command | Result |
 | --- | --- |
@@ -66,7 +66,7 @@ The API has these operations for accounts:
 | `GET /api/v1/me` | The ID, the name, the email address, the server role, the summary email setting, and the two-factor state of the user. | Session or access token |
 | `PATCH /api/v1/me` | Change the summary email setting: `off`, `daily`, or `weekly` (D251). | Session or access token |
 | `POST /api/v1/me/password` | Change the password with the current password. Ends the other sessions and revokes the access tokens of the user (D250). | Session |
-| `POST /api/v1/me/two-factor/setup` | Make a new TOTP secret and its `otpauth://` link (D259). | Session |
+| `POST /api/v1/me/two-factor/setup` | Make a new time-based one-time password (TOTP) secret and its `otpauth://` link (D259). | Session |
 | `POST /api/v1/me/two-factor` | Turn on two-factor sign-in with a code for the new secret. Gives 10 recovery codes one time (D259). | Session |
 | `POST /api/v1/me/two-factor/off` | Turn off two-factor sign-in with a code or a recovery code (D259). | Session || `GET /api/v1/server/overview` | The version, the start time, the counts, the jobs, and the backup state of the server. | Server administrator |
 | `GET /api/v1/server/organizations` | All organizations with their counts. | Server administrator |
@@ -75,7 +75,7 @@ The API has these operations for accounts:
 | `PATCH /api/v1/server/users/{id}` | Give or remove the server administrator role. The server keeps one or more. | Server administrator |
 | `POST /api/v1/server/users/{id}/password-reset` | Make a password reset token for the user. | Server administrator |
 | `GET /api/v1/server/jobs` | The last 200 failed jobs with their errors. | Server administrator |
-| `GET /api/v1/organizations/{id}/overview` | The counts of the members, the administrators, the waiting invites, the projects, the documents, the open tickets, the library works and files, the library storage in bytes, and the files in OCR or failed. | Administrator |
+| `GET /api/v1/organizations/{id}/overview` | The counts of the members, the administrators, the waiting invites, the projects, the documents, and the open tickets. Also the library works and files, the library storage in bytes, and the files in optical character recognition (OCR) or failed. | Administrator |
 | `GET /api/v1/organizations/{id}/audit` | List the last 200 administration events, newest first (D237). | Administrator |
 
 An organization keeps one administrator or more. A role change or a removal that removes the last administrator gets the status 409 (D234). The desktop application shows these operations in **Administration…** in the Presswork menu (D239). The server records each invite, revoke, accepted invite, role change, and removal in the audit log (D237). The desktop application also accepts invites and sets new passwords with reset tokens (D236).
@@ -84,9 +84,9 @@ A request gives its session token in the `Authorization: Bearer` header. An erro
 
 The server limits the sign-in attempts (D148, D150):
 
-- After 5 failed sign-ins for one email address in 15 minutes, the server refuses sign-ins for that email address for 15 minutes, also with the correct password. A correct sign-in before the limit removes the count of the failed sign-ins.
+- After 5 failed sign-ins for one email address in 15 minutes, the server refuses sign-ins for that email address for 15 minutes. This is also true with the correct password. A correct sign-in before the limit removes the count of the failed sign-ins.
 - After 20 failed sign-ins from one client address in 15 minutes, the server refuses sign-ins from that address for 15 minutes. All IPv6 addresses of one /64 network count as one address.
-- A sign-in that is in progress also counts. Thus many sign-ins at the same time cannot go past the limit.
+- A sign-in that is in progress also counts. So sign-ins at the same time cannot go past the limit.
 - A password change with `POST /api/v1/me/password` counts as a sign-in for these limits (D250).
 - A wrong two-factor code counts as a failed sign-in. A sign-in with the correct password and no code gets `code_required` and does not count (D259).
 - A refused sign-in gets the status 429, the code `too_many_attempts`, and the `Retry-After` header with the number of seconds to wait.
@@ -97,7 +97,7 @@ A personal access token is for scripts and CI (D149, D151):
 
 - A token has a name with 1 to 100 characters and an optional expiry time in the future. It has the rights of its user in all operations and on the live WebSocket.
 - The server shows the token only in the answer of `POST /api/v1/access-tokens`. It keeps only the SHA-256 hash of the token. The list shows the name, the time of creation, the expiry time, and the time of the last use.
-- Only a session can make a token. Thus a stolen token cannot make more tokens.
+- Only a session can make a token. So a stolen token cannot make more tokens.
 - A user can have 100 tokens or fewer.
 
 A request with a personal access token uses the same `Authorization: Bearer` header as a session. A sign-in with a password always makes a session.
@@ -128,7 +128,7 @@ A revision records the stored version of each document of a project (D223).
 | `GET /api/v1/projects/{id}/revisions` | List the revisions of a project, the newest first. | Member |
 | `POST /api/v1/projects/{id}/revisions` | Save a revision with a message of 1 to 200 characters. | Member |
 | `GET /api/v1/revisions/{id}/documents/{document}` | Give the text of a document at a revision. A document that did not exist at the revision gives 404. | Member |
-| `GET /api/v1/documents/{id}/edits` | List the edit steps of a document, the oldest first: the newest 1000 steps (D224). | Member |
+| `GET /api/v1/documents/{id}/edits` | List the newest 1000 edit steps of a document, with the oldest first (D224). | Member |
 | `GET /api/v1/documents/{id}/edits/{sequence}` | Give the text of a document after the stored updates to a sequence number. | Member |
 
 ### Tickets in milestone 3
@@ -158,7 +158,9 @@ After each change, the server sends `TicketChanged` with the full ticket to the 
 
 ### Documents and live sync in milestone 1
 
-A project has text documents (D126). Each document has a path in the project, for example `main.typ`. A path is unique in its project. It has 1 to 500 characters and uses `/` between its parts. It cannot start with `/`. It cannot contain an empty part, `.`, `..`, a control character, or the characters `\ : * ? " < > |`. Thus each path is also a valid file path on Windows, Linux, and macOS.
+A project has text documents (D126). Each document has a path in the project, for example `main.typ`. A path is unique in its project. It has 1 to 500 characters and uses `/` between its parts.
+
+It cannot start with `/`. It cannot contain an empty part, `.`, `..`, a control character, or the characters `\ : * ? " < > |`. So each path is also a valid file path on Windows, Linux, and macOS.
 
 | Operation | Use | Permission |
 | --- | --- | --- |
@@ -192,7 +194,7 @@ An edition has a year, a publisher, a language, translators, and one PDF file (D
 - A job then reads the text layer of each page with the `presswork-ocr` crate (D138) and sets the state `ready`. If the job cannot read the file, the state is `failed`, with a reason. Refer to "Jobs in milestone 1".
 - If some pages have no text layer and the server has an OCR engine, the state is `recognizing` and a second job runs OCR (D152). Refer to "OCR in milestone 1".
 - The job also reads the page labels of the PDF file and keeps them in the `page_ranges` table. The corrections of the members are in the same table. The `presswork-library` crate calculates the printed page number of each page from the two lists, and the server keeps it with the text of the page.
-- A page map has 100 corrections or fewer. A correction has a PDF page of the file, a style, a start number from 1 to 100,000, and a prefix of 20 characters or fewer, without control characters. A new file of the edition has no corrections.
+- A page map has 100 corrections or fewer. A correction has a PDF page of the file, a style, and a start number from 1 to 100,000. It also has a prefix of 20 characters or fewer, without control characters. A new file of the edition has no corrections.
 - When the state of a file changes, the server sends `WorkChanged` on the live WebSocket to each client that joined the organization (D145).
 - The server keeps each file in the `blobs` folder of its `data` folder (D137), and the text of each page in the `library_pages` table.
 - The `presswork-search` crate keeps a Tantivy index of the pages in the `index` folder (D139). If the index is empty when the server starts, the server makes it again from the database.
@@ -227,7 +229,7 @@ An edition has a year, a publisher, a language, translators, and one PDF file (D
 
 Milestone 1 has the job queue without routines (D142 to D144). There are two kinds of jobs: `read_text` reads the pages of a library file, and `ocr` runs OCR on the pages without a text layer.
 
-- The `jobs` table keeps each job with its kind, its subject (the ID of an object), its state (`queued`, `running`, `done`, or `failed`), its attempts, and the time from which it can run.
+- The `jobs` table keeps each job with its kind, its subject (the ID of an object), and its state (`queued`, `running`, `done`, or `failed`). It also keeps its attempts, and the time from which it can run.
 - The server adds a job in the same transaction as the record that needs it.
 - Two worker tasks in the server process take jobs with `FOR UPDATE SKIP LOCKED`. A worker holds a job for 10 minutes, and extends this time while the job runs. If the server stops during a job, a worker takes the job again after that time.
 - A new job wakes the workers at once. The workers also look for jobs every 5 seconds.
@@ -258,7 +260,7 @@ Install one `tesseract-ocr-*` package for each language of the library, for exam
 
 - The server keeps the Loro updates of each document in PostgreSQL.
 - At intervals, the server compacts the updates of a document into a snapshot. This keeps loads fast.
-- Revisions refer to Loro versions. Thus compaction keeps all versions that revisions use.
+- Revisions refer to Loro versions. So compaction keeps all versions that revisions use.
 
 ## Deployment
 
@@ -267,7 +269,7 @@ Operate the server in one of two ways (D162):
 - The container image with Docker Compose. The image contains the server, OCRmyPDF, and the English data of Tesseract.
 - The server archive with systemd. You install PostgreSQL and the OCR tools.
 
-The server has no TLS. Put a reverse proxy, for example Caddy or nginx, in front of the server for HTTPS. If the proxy adds the `X-Forwarded-For` header, set `trust_forwarded` to `true`. CI tests the server with PostgreSQL 17.
+The server has no Transport Layer Security (TLS). Put a reverse proxy, for example Caddy or nginx, in front of the server for secure HTTP (HTTPS). If the proxy adds the `X-Forwarded-For` header, set `trust_forwarded` to `true`. CI tests the server with PostgreSQL 17.
 
 ### Container image
 
@@ -353,7 +355,7 @@ The command `check-backup --input <file>` reads a backup file and checks the man
 
 With `backup_folder`, the server makes a backup each day at `backup_time` (UTC), checks it, and keeps the last `backup_keep` files (D238). With Docker Compose, set `PRESSWORK_BACKUP_FOLDER=/var/lib/presswork/backups` in `.env`. The files are then in the volume `data`. Copy them to a different computer.
 
-A restore refuses a database that contains data, a data folder that contains library files, a backup from a different database version, and a file with changed data. With the server archive and systemd, use the same commands with `PRESSWORK_CONFIG`, for example `sudo -u presswork PRESSWORK_CONFIG=/etc/presswork/server.toml presswork-server backup --output /var/backups/presswork.tar.gz`.
+A restore refuses a database that contains data, and a data folder that contains library files. It also refuses a backup from a different database version, and a file with changed data. With the server archive and systemd, use the same commands with `PRESSWORK_CONFIG`, for example `sudo -u presswork PRESSWORK_CONFIG=/etc/presswork/server.toml presswork-server backup --output /var/backups/presswork.tar.gz`.
 
 ### More OCR languages
 
@@ -435,11 +437,11 @@ The environment variable `PRESSWORK_CONFIG` gives the path of the settings file.
 | `trust_forwarded` | `PRESSWORK_TRUST_FORWARDED` | `false` | If `true`, the client address for the sign-in limits is the last address in the `X-Forwarded-For` header. Use `true` only behind a reverse proxy that adds this header. |
 | `ocrmypdf` | `PRESSWORK_OCRMYPDF` | `ocrmypdf` | The OCRmyPDF program, as a name on the `PATH` or as a full path. An empty value turns OCR off. |
 | `ocr_languages` | `PRESSWORK_OCR_LANGUAGES` | `eng` | The Tesseract languages for the files whose edition language has no Tesseract data, for example `eng+deu`. |
-| `smtp_url` | `PRESSWORK_SMTP_URL` | None. Email is off. | The SMTP server (D247). `smtps://` uses TLS from the start, `smtp://…?tls=required` uses STARTTLS. |
+| `smtp_url` | `PRESSWORK_SMTP_URL` | None. Email is off. | The Simple Mail Transfer Protocol (SMTP) server (D247). `smtps://` uses TLS from the start, `smtp://…?tls=required` uses STARTTLS. |
 | `mail_from` | `PRESSWORK_MAIL_FROM` | None | The sender of the email. Necessary with `smtp_url`. |
 | `public_url` | `PRESSWORK_PUBLIC_URL` | None | The server address that the email gives to users. |
 
-The server refuses a settings file with an unknown key. Thus a key with a spelling error gives an error and is not ignored.
+The server refuses a settings file with an unknown key. So a key with a spelling error gives an error and is not ignored.
 
 At the start, the server connects to PostgreSQL and applies the migrations that the database does not have. The server writes its logs as JSON lines to the standard output. The `RUST_LOG` variable sets the log level, for example `RUST_LOG=debug`.
 

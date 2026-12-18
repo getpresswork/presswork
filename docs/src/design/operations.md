@@ -9,11 +9,13 @@ The admin console is a part of the web portal for administrators. It shows:
 - Users, organizations, teams, and roles.
 - The storage use and the quota of each organization.
 - The audit log, with filters.
-- The job queues: OCR, exports, routines, AI batch jobs, and summary emails.
-- The health of the server: the database, the blob store, the search index, and the workers.
+- The job queues: optical character recognition (OCR), exports, routines, AI batch jobs, and summary emails.
+- The health of the database, the blob store, the search index, and the workers of the server.
 - The AI policy and the AI cost reports.
 
-In milestone 3, the desktop application has **Administration…** for administrators (D239): an overview with the counts and the library storage of the organization, the members and their roles, the invites (D234), and the audit log of these changes (D237). Server administrators (D240) also see the group **Server**: the version, the counts, the jobs, and the backups of the server, all organizations (and a new one), all users (the server role and reset tokens), and the failed jobs. Teams, quotas, and the AI pages come later.
+In milestone 3, the desktop application has **Administration…** for administrators (D239). It has an overview with the counts and the library storage of the organization, and the members and their roles. It also has the invites (D234) and the audit log of these changes (D237).
+
+Server administrators (D240) also see the group **Server**. It shows the version, the counts, the jobs, and the backups of the server. It also lists all organizations (and makes a new one), all users (the server role and reset tokens), and the failed jobs. Teams, quotas, and the AI pages come later.
 
 ## Backups and restore
 
@@ -27,7 +29,7 @@ In milestone 3, the commands `presswork-server backup` and `presswork-server res
 ## Enterprise deployment
 
 - The desktop application uses the proxy settings and the certificate authorities of the operating system.
-- Administrators can set managed settings for many desktops, for example the server address, the update check, and the AI policy. Windows uses Group Policy, macOS uses configuration profiles, and Linux uses a system settings file.
+- Administrators can set managed settings for all desktops of the organization, for example the server address, the update check, and the AI policy. Windows uses Group Policy, macOS uses configuration profiles, and Linux uses a system settings file.
 - The installers support silent installation.
 
 ## Data retention

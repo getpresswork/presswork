@@ -1,6 +1,6 @@
 # Connections
 
-This chapter tells how the parts of Presswork connect. All parts use the same links, the same events, and the same search. Thus a change in one part shows in all related parts.
+This chapter tells how the parts of Presswork connect. All parts use the same links, the same events, and the same search. So a change in one part shows in all related parts.
 
 ## Links
 
@@ -14,7 +14,7 @@ You can mention an object in each text field: in comments, in tickets, in tasks,
 | `#` | Tasks and tickets | `#118`, `#204` |
 | `[[` | All other objects | `[[Chapter 3]]`, `[[War and Peace]]`, `[[Revision 12]]` |
 
-Tasks and tickets use one number sequence in each organization. Thus `#118` always identifies one object.
+Tasks and tickets use one number sequence in each organization. So `#118` always identifies one object.
 
 When you type the character, a list of objects opens. Type more letters to make the list shorter.
 
@@ -36,7 +36,7 @@ The first part of links is for tasks and tickets (D228):
 - A reference is `#` and a number, at the start of a text or after a character that is not a letter, a digit, or `#`. A letter or a digit must not follow the number.
 - In a ticket and in a reply, the server records each reference. These records are the backlinks of the referenced ticket or task.
 - In a Typst file, a reference counts only in a comment, for example `// #12` or `/* see #7 */`. In Typst markup and code, `#` starts code.
-- The editor underlines each reference in a comment in the reference color. Keep the mouse pointer on it to see a hover card: the type, the state, the text or the title, the first comment, the assignee or the due date, and the tickets that mention it. F12 or Ctrl+click opens the ticket in the tickets panel, or the task list in the Plan workspace.
+- The editor underlines each reference in a comment in the reference color. Keep the mouse pointer on it to see a hover card. The card shows the type, the state, the text or the title, and the first comment. It also shows the assignee or the due date, and the tickets that mention it. F12 or Ctrl+click opens the ticket in the tickets panel, or the task list in the Plan workspace.
 - The selected ticket in the tickets panel shows **Mentioned in** with each ticket comment that refers to it. Click a line to open that ticket.
 - The Related panel, `[[` links, mentions in chat, and hover cards for other objects come later.
 
@@ -57,12 +57,12 @@ The Related panel shows the objects that relate to the current selection:
 The first part of the Related panel is for text in a server document (D229):
 
 - The **Related** button in the status bar opens the panel at the left of the editor, below the tickets panel. The button shows in the Write workspace when a server document is open.
-- The panel shows the section of the cursor: the text from the heading above the cursor to the next heading of the same level or a higher level. A heading is a line that starts with `=` and a space. The text before the first heading is one section.
+- The panel shows the section of the cursor. The section starts at the heading above the cursor. It stops at the next heading of the same level or a higher level. A heading is a line that starts with `=` and a space. The text before the first heading is one section.
 - **Tickets on this text** lists the open tickets whose text is in the section, with the number, the quoted text, and the first comment. Click a ticket to select it and its text.
 - **Tasks and tickets in comments** lists each reference in a comment of the section, for example `// #12`, with the first two lines of its hover card. Click it to open it, as with F12.
 - **Citations** lists each `@key` of the section, with the title, the creators, and the number of editions of the work in the library. A key that is not in the library shows "Not in the library". Click it to open the Research workspace.
 - The panel reads the text again only when the text changes, and only while it is open.
-- The edit history of the section, the task of the chapter, quotations, and the panels for a task, a work, an asset, or a person come later.
+- The edit history of the section, the task of the chapter, and quotations come later. The panels for a task, a work, an asset, or a person also come later.
 
 ## Hover cards
 
@@ -80,7 +80,7 @@ Each change makes an event. Refer to [Server](server.md). The events go to these
 
 ## Search
 
-One search finds all objects: the text in projects, the pages in the library, tasks, tickets, research notes, chat messages, and assets. Refer to [Library](library.md) for the search engine.
+One search finds all objects. It finds the text in projects, the pages in the library, tasks, tickets, research notes, chat messages, and assets. Refer to [Library](library.md) for the search engine.
 
 ## Drag and drop
 

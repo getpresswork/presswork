@@ -5,7 +5,7 @@ This chapter tells how Presswork records events, so that persons can find the ca
 ## Structured logs
 
 - All crates write structured logs with `tracing`. Each entry has a time, a level, an area, a message, and fields, for example the project, the file, or the job.
-- Each operation has a span. Thus the log shows which entries belong to one operation, for example one export.
+- Each operation has a span. So the log shows which entries belong to one operation, for example one export.
 - Logs never contain document text, passwords, tokens, or keys. The log layer replaces the value of each field with a secret name with "[removed]". Secret names end in, for example, `password`, `token`, `key`, `secret`, `text`, or `content`.
 - The desktop application writes its logs as JSON lines to files in its data folder. It starts a new file each day and keeps the files of the last 14 days.
 - The server writes JSON lines to the standard output.
@@ -38,7 +38,7 @@ In milestone 2, each export writes its build report as a JSON file, `<profile na
 
 - `presswork`, `typst`, and `engine`: the versions and the engine.
 - `profile`: the export profile, with the keys of the manifest.
-- `created`: the time of the export in UTC. The PDF file has the same creation time.
+- `created`: the time of the export in Coordinated Universal Time (UTC). The PDF file has the same creation time.
 - `pages`: the number of pages.
 - `times`: the compile time and the export time, in milliseconds.
 - `fonts`: the family, the style, and the weight of each font that the document uses, and its source. All fonts are built in now.
@@ -54,7 +54,7 @@ The report does not list the packages yet (D203). It has no inputs, because Pres
 - Presswork removes personal data from the bundle.
 - Presswork shows the content of the bundle before you send it. It sends nothing automatically.
 
-In milestone 3, **Make a support bundle…** in the Presswork menu writes a ZIP file with a summary of the versions and the system, and the last 3 log files (D235). It replaces the path of the project, the path of the home folder, and email addresses. The bundle has no settings yet.
+In milestone 3, **Make a support bundle…** in the Presswork menu writes a compressed archive (ZIP) file (D235). It has a summary of the versions and the system, and the last 3 log files. It replaces the path of the project, the path of the home folder, and email addresses. The bundle has no settings yet.
 
 ## OpenTelemetry
 

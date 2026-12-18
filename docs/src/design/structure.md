@@ -10,15 +10,15 @@ This chapter tells how Presswork helps teams to structure publications and to re
 
 ## Shared content blocks
 
-- A content block is a piece of Typst content that many publications use, for example a copyright page, an author biography, a disclaimer, or a series page.
+- A content block is a piece of Typst content that two or more publications use. Examples are a copyright page, an author biography, a disclaimer, or a series page.
 - The content blocks of a team are on the server. A publication uses a block through a link.
-- Presswork copies the block into the project as a normal file. Thus the project compiles without Presswork.
+- Presswork copies the block into the project as a normal file. So the project compiles without Presswork.
 - When a block changes, Presswork shows the change in each publication that uses the block. A person accepts the update for each publication.
 - A publication after its release keeps the version of the block that it used.
 
 ## Variants
 
-- A variant is one output of a publication, for example a print variant and a screen variant, a student variant and a teacher variant, or a regional variant.
+- A variant is one output of a publication. Examples are a print variant and a screen variant, a student variant and a teacher variant, or a regional variant.
 - Each variant has a name and a set of values for `sys.inputs`.
 - Conditional text shows only in some variants. The Presswork helper package supplies the Typst function for conditional text.
 - The variants panel shows which text is in which variant. The preview can show each variant.

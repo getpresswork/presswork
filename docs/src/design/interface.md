@@ -34,13 +34,13 @@ The workspace bar at the top shows the workspaces in the sequence of a publicati
 
 - Each pane has tabs.
 - You can split, move, and close panes with the mouse or with commands.
-- Each panel can open in each pane. The panels are: project files, outline, editor, preview, diagnostics, build log, tickets, tasks, timeline, calendar, table, checklists, workflow, revisions, suggestions, comments, chat, inbox, related, library, annotations, research notes, termbase, translation memory, back-of-book index, assets, clearances, budget, time, contacts, contracts, structure board, variants, styles, QA report, proof corrections, history, logs, assistant, fonts, packages, toolchains, preflight, covers, metadata, reports, and team.
+- Each panel can open in each pane. The panels are project files, outline, editor, preview, diagnostics, build log, tickets, tasks, timeline, and calendar. Then come table, checklists, workflow, revisions, suggestions, comments, chat, inbox, related, library, and annotations. Then come research notes, termbase, translation memory, back-of-book index, assets, clearances, budget, time, contacts, and contracts. Then come structure board, variants, styles, QA report, proof corrections, history, logs, assistant, fonts, and packages. The last are toolchains, preflight, covers, metadata, reports, and team.
 
 ## Windows
 
 - Each project opens in its own window. A window shows one project.
 - You can detach each pane into its own window, for example the preview on a second screen. You can attach the pane to the project window again.
-- Presswork remembers the windows of each project: the position, the size, the screen, and the layout.
+- Presswork remembers the position, the size, the screen, and the layout of the windows of each project.
 - All windows run in one process. They share the Typst engine, the caches, and the server connection.
 - Commands apply to the window that has the focus.
 - The chat and the inbox can open in their own window, outside of a project.
@@ -69,13 +69,13 @@ The window of the detached preview has its own top bar. It shows the title of th
 | Save | Ctrl+S | Saves the file in the editor. This item is not available when no project is open. |
 | Connect to a server… | | Opens the server dialog. Refer to [Server documents](#server-documents). |
 | Account… | | Shows the sessions and the personal access tokens of your account in the main area (D249). This item shows while a server connection is open. |
-| Administration… | | Shows the administration panel of an organization in the main area: an overview, the members, the invites, and the activity (D239). Server administrators also see the server, all organizations, all users, and the failed jobs (D240). This item shows only for administrators while a server connection is open. |
+| Administration… | | Shows the administration panel of an organization in the main area. It has an overview, the members, the invites, and the activity (D239). Server administrators also see the server, all organizations, all users, and the failed jobs (D240). This item shows only for administrators while a server connection is open. |
 | Typst versions | | Opens or closes the Toolchains panel. |
 | Typst documentation | F1 | Shows the Typst documentation next to the editor (D208). |
 | Typst packages | | Shows the packages of Typst Universe next to the editor (D208). |
 | Personal dictionary | | Opens your personal dictionary in the text editor of the system (D212). |
 | Logs | | Opens or closes the log panel. |
-| Make a support bundle… | | Shows a summary of the versions and the last log files, without personal paths and email addresses, and saves them as a ZIP file (D235). |
+| Make a support bundle… | | Shows a summary of the versions and the last log files, without personal paths and email addresses. Saves them as a compressed archive (ZIP) file (D235). |
 | Quit | Ctrl+Q | Closes Presswork. |
 
 On macOS, the keys use Cmd. To close the menu, push Escape or click outside of the menu.
@@ -100,15 +100,15 @@ All actions are commands. A command has an identifier, a title, an optional shor
 - Menus, toolbars, and shortcuts run the same commands.
 - You can change all shortcuts.
 
-Thus each action has one origin, and you can use all functions with the keyboard.
+So each action has one origin, and you can use all functions with the keyboard.
 
 ## Visual design
 
 The interface has a quiet editorial style. Warm paper colors, ink colors, and thin rules make it look like a good book page. Pages and text get the most space. Tools stay small and quiet until you use them.
 
-- The `presswork-ui` crate contains the design tokens: colors, type sizes, spacing, radii, and shadows. Widgets use only tokens, not literal values.
+- The `presswork-ui` crate contains the design tokens: colors, type sizes, spacing, radii, and shadows. Widgets use only tokens. They do not use literal values.
 - Presswork has a light theme, a dark theme, and a high-contrast theme. By default, it follows the theme of the operating system.
-- Presswork includes its interface fonts and its icons. Thus the interface looks the same on all platforms.
+- Presswork includes its interface fonts and its icons. So the interface looks the same on all platforms.
 
 ### Design tokens
 
@@ -149,7 +149,7 @@ The interface has a quiet editorial style. Warm paper colors, ink colors, and th
 
 ## Status bar
 
-The status bar shows the workflow stage, the open tasks and queries, the diagnostics, the sync status, the team members in the document, and the Typst version.
+The status bar shows the workflow stage, the open tasks and queries, and the diagnostics. It also shows the sync status, the team members in the document, and the Typst version.
 
 In milestone 1, the status bar shows these items:
 
@@ -165,7 +165,7 @@ The **Suggest** button starts or stops suggestion mode. While suggestion mode is
 
 The Toolchains panel, the log panel, and the chat panel open at the bottom of the window. Only one of them is open at a time.
 
-With a server document, the status bar has many buttons. If the window is narrower than 1800 pixels, the status bar does not show the duration of the compilation. If it is narrower than 1350 pixels, it also does not show the cursor position (D232).
+With a server document, the status bar has more buttons. If the window is narrower than 1800 pixels, the status bar does not show the duration of the compilation. If it is narrower than 1350 pixels, it also does not show the cursor position (D232).
 
 ## Projects
 
@@ -177,7 +177,7 @@ A project is a folder with a `presswork.toml` manifest. The manifest has a `[pro
 | `main` | The path of the main Typst file, relative to the folder. | `main.typ` |
 | `typst` | The Typst version that the project needs, for example `0.15`. | No pin |
 
-Presswork ignores the keys that it does not know. Thus an older Presswork release can open a project from a newer release.
+Presswork ignores the keys that it does not know. So an older Presswork release can open a project from a newer release.
 
 - To open a project, click **Open folder** in the top bar, select **Open folder…** in the Presswork menu, or push Ctrl+O. Then select the project folder.
 - To make a project, select **New project…** in the Presswork menu. Then select or make a folder. Presswork writes `presswork.toml` and `main.typ` if the folder does not have them, and opens the project (D205).
@@ -196,7 +196,7 @@ The manifest can also have `[[export]]` tables. Each table is an export profile:
 | `ppi` | The resolution of PNG files. | `144` |
 | `image-ppi` | The lowest resolution of images that preflight accepts. | No check |
 | `page-size` | The trim size of each page, as width x height with a unit: `mm`, `cm`, `in`, or `pt`. For example `"148mm x 210mm"` or `"6in x 9in"`. | No check |
-| `colors` | The colors that preflight accepts: `cmyk` for CMYK, gray, and spot colors, or `gray` for gray colors only. | No check |
+| `colors` | The colors that preflight accepts: `cmyk` for cyan, magenta, yellow, and black (CMYK), gray, and spot colors, or `gray` for gray colors only. | No check |
 
 The names of the standards are `1.4`, `1.5`, `1.6`, `1.7`, `2.0`, `a-1b`, `a-1a`, `a-2b`, `a-2u`, `a-2a`, `a-3b`, `a-3u`, `a-3a`, `a-4`, `a-4f`, `a-4e`, and `ua-1`.
 
@@ -277,7 +277,7 @@ The other persons in the document show in the status bar, each with the name in 
 - Click a name to follow the view of that person. An eye icon shows in the name. Click the name again, or type or click in the editor, to stop.
 - When a person follows your view, a second icon shows in their name, and the tooltip tells it.
 
-The **History** tab of the right pane lists the revisions of the project. Save a revision with a message, or click a revision to see the changes of the document since then (D223). Click **Pages** to compare the typeset pages of the revision with the current pages (D227). Click **Edit history** to move through the edit steps of the document with a slider, and to restore the text after a step as suggestions (D224).
+The **History** tab of the right pane lists the revisions of the project. Save a revision with a message, or click a revision to see the changes of the document since then (D223). Click **Pages** to compare the typeset pages of the revision with the current pages (D227). Click **Edit history** to move through the edit steps of the document with a slider. There you can restore the text after a step as suggestions (D224).
 
 The **Tickets** button in the status bar opens the tickets panel at the left of the editor. The button shows the number of open tickets (D222).
 
@@ -303,7 +303,7 @@ If you open a local project, it takes the place of the server document. The conn
 
 When a server document is open, the Plan workspace shows the tasks of its project (D135). Each line shows the title and the due date of a task. A task that is in progress also shows **In progress**.
 
-- To set a task to done, click its check box. To set it back to to do, click the check box again. The change goes to the server at once. If the server refuses the change, a message tells the problem and the list loads again.
+- To set a task to done, click its check box. To set it back to open, click the check box again. The change goes to the server at once. If the server refuses the change, a message tells the problem and the list loads again.
 - To add a task, type its title in the field at the top. Then select **Add** or push Enter.
 - The list loads again each time that you select the Plan workspace.
 
@@ -315,10 +315,10 @@ When a server document is open, the Research workspace shows the library of its 
 - To add an edition, for example a translation, select **Add edition…** next to the work and select its PDF file.
 - To change the standard edition, select **Make standard** next to an edition (D146).
 - After the upload, the edition shows "The server reads the text of the pages." When the server is ready, the list changes at once and shows the number of pages with text. If the server cannot read the file, the edition shows the reason.
-- To correct the printed page numbers of an edition, select **Page numbers…** next to the edition (D147). Each correction shows its first PDF page and its first printed page, for example "PDF page 15 is printed page 1". To add a correction, type the PDF page and the printed page, select the style (1, 2, 3 or i, ii, iii or I, II, III), then select **Add correction**. Select **Save** to send the corrections to the server.
+- To correct the printed page numbers of an edition, select **Page numbers…** next to the edition (D147). Each correction shows its first PDF page and its first printed page, for example "PDF page 15 is printed page 1". To add a correction, type the PDF page and the printed page. Select the style (Arabic numbers, small Roman numbers, or capital Roman numbers), then select **Add correction**. Select **Save** to send the corrections to the server.
 - To find a passage, type words in the search field. Then select **Find** or push Enter. The results show each page that has all the words, with its printed page number and the text around the words.
 - To cite a page, select **Cite** next to a result. Presswork opens the Write workspace and puts `@key[p. N]` at the cursor, with the printed page number. If the document has no `#bibliography`, Presswork adds `#bibliography("library.yml")` at the end. A result from an edition that is not the standard edition shows "Not the standard edition" and has no **Cite**.
-- Presswork gives the Typst engine the file `library.yml` with the standard editions of the works. Thus the citations compile in the preview.
+- Presswork gives the Typst engine the file `library.yml` with the standard editions of the works. So the citations compile in the preview.
 
 ## Home dashboard
 
@@ -370,8 +370,8 @@ Only one Presswork runs for each user (D219):
 The installers offer Presswork for Typst files and project folders (D220):
 
 - On Windows, Presswork is in the **Open with** list of `.typ` files. It does not replace the default program of `.typ` files. The context menu of a folder, and of the empty area in a folder, has **Open with Presswork**.
-- On Linux, the DEB and RPM packages add the media type `text/vnd.typst` for `.typ` files and `application/x-presswork-project` for `presswork.toml` files. Presswork can open the two types.
-- On macOS, the file associations come later. A macOS application gets the files to open from an Apple Event, not from the command line.
+- On Linux, the Debian package (DEB) and Red Hat package (RPM)s add the media type `text/vnd.typst` for `.typ` files and `application/x-presswork-project` for `presswork.toml` files. Presswork can open the two types.
+- On macOS, the file associations come later. A macOS application gets the files to open from an Apple Event. It does not get them from the command line.
 - A `.typ` file outside a project opens with a note only (D218).
 
 ## Accessibility
@@ -379,7 +379,7 @@ The installers offer Presswork for Typst files and project folders (D220):
 - You can use all functions with the keyboard.
 - All themes have a contrast ratio of 4.5:1 or more for text. Tests measure each text color on each surface. Disabled text is the only exception.
 - The interface scale can change from 75% to 200%.
-- iced does not have screen reader support at this time. Presswork will add it when iced gets AccessKit integration.
+- iced does not have screen reader support at this time. Presswork adds it when iced gets AccessKit integration.
 
 ## Platform conventions
 

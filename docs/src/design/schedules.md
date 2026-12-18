@@ -16,11 +16,11 @@ All views show the same records. A change in one view shows immediately in all o
 | Board | Cards in columns, for example one column for each stage or each status. |
 | Timeline | Tasks and milestones on a time axis, with dependencies and the critical path. |
 | Calendar | Due dates, milestones, and the dates of issues, by day, week, or month. |
-| Table | A grid with custom fields, changes to many rows at a time, and calculated columns. |
+| Table | A grid with custom fields, changes to more rows at a time, and calculated columns. |
 
 A person can save a view with its filters. A team can share saved views.
 
-The calendar has an ICS feed. Thus other calendar applications can show the Presswork dates. The feed address contains a secret token.
+The calendar has an iCalendar file (ICS) feed. So other calendar applications can show the Presswork dates. The feed address contains a secret token.
 
 The calendar can also sync in two directions with CalDAV servers, Google Calendar, and Microsoft 365. A change of a due date in one calendar changes the date of the task in Presswork. Presswork records the change and its source.
 
@@ -30,7 +30,7 @@ The calendar can also sync in two directions with CalDAV servers, Google Calenda
 - A milestone is a date that marks the end of a phase, for example "Proofs to author".
 - Each publication kind has schedule templates. A template makes the tasks, the dependencies, and the milestones from one date, for example the print date.
 - If a task is late, Presswork calculates a new schedule from the dependencies. It shows the new schedule as a proposal. A production manager accepts or changes the proposal.
-- The timeline shows the critical path: the sequence of tasks that controls the end date.
+- The timeline shows the critical path. It is the sequence of tasks that controls the end date.
 
 ## Progress
 

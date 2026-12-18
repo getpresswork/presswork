@@ -4,14 +4,14 @@ This chapter tells how team members edit the same project.
 
 ## Goals
 
-- Many persons can edit the same document at the same time. Each person sees the cursors of the others.
+- Two or more persons can edit the same document at the same time. Each person sees the cursors of the others.
 - Edits that you make offline merge without conflicts when the client connects again.
 - A team can record named revisions, compare them, and approve them.
-- The files on disk stay normal Typst files. Thus other tools can use them.
+- The files on disk stay normal Typst files. So other tools can use them.
 
 ## Documents
 
-Presswork keeps shared project content in [Loro](https://loro.dev) documents. Loro is a CRDT library. A CRDT merges concurrent edits automatically and gives the same result on all computers.
+Presswork keeps shared project content in [Loro](https://loro.dev) documents. Loro is a conflict-free replicated data type (CRDT) library. A CRDT merges concurrent edits automatically and gives the same result on all computers.
 
 A server project has these parts:
 
@@ -21,14 +21,14 @@ A server project has these parts:
 | Text files, for example `.typ`, `.bib`, `.yml`, `.toml`, and `.csv` files | One Loro document for each file, with a text container |
 | Binary files, for example images, fonts, and PDF files | Blobs. The file tree keeps the digest of each blob. |
 
-One document for each text file lets the server give permissions for each file. It also lets a client load only the files that it uses.
+With one document for each text file, the server can give permissions for each file. Also, a client can load only the files that it uses.
 
 ## Working copy
 
 A local folder can link to a server project. Then the folder is a working copy:
 
 - The `.presswork` folder in the project root keeps the Loro documents and the sync state.
-- Presswork writes each text file to disk after each change. Thus other tools always see the current text.
+- Presswork writes each text file to disk after each change. So other tools always see the current text.
 - A file watcher finds the changes that other tools make. Presswork calculates the difference and applies it to the Loro document as a normal edit.
 
 The `.presswork` folder contains local data. Do not add it to version control.
@@ -44,15 +44,25 @@ The client and the server send messages through one WebSocket at `/api/v1/live`.
 5. The server sends `Ack` with the ID of an update when it has stored the update. The client keeps each change until it gets the `Ack` for it.
 6. If the server cannot do a request, it sends `Error` with a code and a message. The codes are the codes of the HTTP API, and `unsupported_protocol`.
 
-The protocol version is 6. Version 2 added `WorkChanged`: after a client sends `Join` for an organization, the server tells it each change of the state of a library file in that organization (D145). Version 3 added presence (D221): `Presence` and `Left`, and the connection number in `Welcome`. It also added `TicketChanged`: when a person adds a ticket, a comment, or a state change, the server sends the full ticket to the subscribers of its document (D222). Version 4 added `Notified`: the server sends each new notification to each live connection of its person (D225). Version 5 added `ChannelAdded`: the server sends each new direct conversation to its members (D231). Version 6 added chat replies: `Say` with `reply_to`, and `Thread`, which gives the replies of a message (D252), and the read state of the chat: `Read`, and `unread` in `Joined` (D253). It also added `ChannelRemoved` (D255). The server also accepts versions 2 to 5. It sends no presence to a client of version 2, no notifications to a client of version 2 or 3, no `ChannelAdded` to a client of version 4 or earlier, and no replies to a client of version 5 or earlier.
+The protocol version is 6. Each version added messages:
 
-A version vector tells which changes a peer has. Thus the protocol sends each change only one time. This is also true after a long time offline.
+| Version | Added |
+| --- | --- |
+| 2 | `WorkChanged`. After a client sends `Join` for an organization, the server tells it each change of the state of a library file in that organization (D145). |
+| 3 | Presence (D221) with `Presence`, `Left`, and the connection number in `Welcome`. Also `TicketChanged`, which sends the full ticket to the subscribers of its document after a new ticket, comment, or state change (D222). |
+| 4 | `Notified`. The server sends each new notification to each live connection of its person (D225). |
+| 5 | `ChannelAdded`. The server sends each new direct conversation to its members (D231). |
+| 6 | Chat replies with `reply_to` in `Say`, and `Thread` for the replies of a message (D252). The read state of the chat with `Read`, and `unread` in `Joined` (D253). Also `ChannelRemoved` (D255). |
 
-The `presswork-sync` crate keeps the text model and the Loro document of a file together (D123). It turns each local change set into a Loro update. It turns each remote update into a change set with one edit for each changed area. Thus the cursors and the undo history of the user stay correct.
+The server also accepts versions 2 to 5. A client of version 2 gets no presence. A client of version 3 or earlier gets no notifications. A client of version 4 or earlier gets no `ChannelAdded`, and a client of version 5 or earlier gets no replies.
+
+A version vector tells which changes a peer has. So the protocol sends each change only one time. This is also true after a long time offline.
+
+The `presswork-sync` crate keeps the text model and the Loro document of a file together (D123). It turns each local change set into a Loro update. It turns each remote update into a change set with one edit for each changed area. So the cursors and the undo history of the user stay correct.
 
 ## Presence
 
-Presence data is temporary. The server keeps it in memory only, and it does not store it in the database. It contains:
+Presence data is temporary, and the server keeps it in memory only, and it does not store it in the database. It contains:
 
 - The user and a color.
 - The open file, the cursor, and the selection ranges.
@@ -60,16 +70,16 @@ Presence data is temporary. The server keeps it in memory only, and it does not 
 - The connection that the person follows, if there is one.
 - Later: the current workspace, for example Write or Review.
 
-Cursor ranges use Loro stable cursors. Thus a remote cursor stays at the correct text when other persons edit the document. A cursor in text that did not arrive yet has no position. It shows when its change arrives.
+Cursor ranges use Loro stable cursors. So a remote cursor stays at the correct text when other persons edit the document. A cursor in text that did not arrive yet has no position. It shows when its change arrives.
 
 The presence goes through the live connection (D221):
 
 1. A client sends `Presence` for a document after it subscribes. It sends it again only when its cursors, its view, or the person that it follows change.
 2. The server adds the user, the name of the user, and the connection number. Then it sends `Presence` to the other subscribers. A new subscriber gets the last presence of each other subscriber.
 3. When a subscriber leaves, the server sends `Left` to the others.
-4. The server refuses a presence for a document without a subscription, a presence with more than 64 selections, and a cursor of more than 256 bytes.
+4. The server refuses a presence for a document without a subscription. It also refuses a presence with more than 64 selections, and a cursor of more than 256 bytes.
 
-The color of a person comes from the user ID. Thus each person has the same color on all computers. Each theme has six colors for persons, and each color has a contrast of 4.5:1 or more on the page and on the status bar.
+The color of a person comes from the user ID. So each person has the same color on all computers. Each theme has six colors for persons. Each color has a contrast of 4.5:1 or more on the page and on the status bar.
 
 In follow mode, your view follows the view of a different member, for example when the team examines a chapter together. Click the name of a member in the status bar to follow them. Click it again, or type or click in the editor, to stop. The member sees who follows them.
 
@@ -100,8 +110,8 @@ The first part of revisions is for server projects (D223):
 - The **History** tab of the right pane lists the revisions of the project, the newest first. Write a message and click **Save revision** to save the current state.
 - Click a revision to see the changes of the open document since that revision. Presswork compares the lines of the two texts. Changed lines show with two lines of context, and a gap mark replaces the other lines.
 - The comparison follows the editor. When you or another person edit the document, it changes at once.
-- Click **Pages** to compare the typeset pages (D227). Presswork typesets the text of the revision with the built-in engine and compares it with the current pages. The list shows each different page: a changed page, a new page, or a removed page. Click a page to see the revision page and the current page side by side. A red tint marks the changed areas on the revision page, and a green tint marks them on the current page.
-- A page that only moved, for example after a new page before it, is not a change. Presswork compares how each page looks, not its page number.
+- Click **Pages** to compare the typeset pages (D227). Presswork typesets the text of the revision with the built-in engine and compares it with the current pages. The list shows each different page. A page can be changed, new, or removed. Click a page to see the revision page and the current page side by side. A red tint marks the changed areas on the revision page, and a green tint marks them on the current page.
+- A page that only moved, for example after a new page before it, is not a change. Presswork compares how each page looks. It ignores the page number.
 - The page compare also follows the editor. After each new typeset result, Presswork compares the pages again.
 - A compare of two earlier revisions comes later.
 
@@ -109,7 +119,7 @@ The first part of revisions is for server projects (D223):
 
 Tickets and comments can attach to a text range or to an area of a page.
 
-- A text anchor uses two Loro stable cursors. The anchor moves with its text when other persons edit the document. The start cursor is on the first character. The end cursor is on the right side of the last character, so text that a person types after the quoted text is not part of the anchor (D222).
+- A text anchor uses two Loro stable cursors. The anchor moves with its text when other persons edit the document. The start cursor is on the first character. The end cursor is on the right side of the last character. So text that a person types after the quoted text is not part of the anchor (D222).
 - If a person deletes all of the text of an anchor, the anchor becomes detached. Presswork keeps the original text and shows the ticket as detached.
 - The anchor also keeps the quoted text, at most 2000 characters.
 - A page anchor records the revision, the page number, and a rectangle. It also records a text anchor for the source at that point, if the engine can find one.
@@ -124,9 +134,9 @@ Tickets and comments can attach to a text range or to an area of a page.
 
 The first part of the queue is for tickets and tasks of server projects (D232):
 
-- These changes can wait: a new ticket, a reply, a change of the state or the assignee of a ticket, a new task, and a change of a task.
+- A new ticket, a reply, and a change of the state or the assignee of a ticket can wait. A new task and a change of a task can also wait.
 - If the server cannot be reached, Presswork puts the change into the queue. The field of the change becomes empty, as after a send. A task that you set to done stays done in the list.
-- Presswork keeps the queue in the file `offline-queue.json` in the local data folder. Thus the queue stays after a restart. Each change records the server address and the account name, and goes only to that server for that account.
+- Presswork keeps the queue in the file `offline-queue.json` in the local data folder. So the queue stays after a restart. Each change records the server address and the account name, and goes only to that server for that account.
 - Each time that the live connection starts, Presswork sends the waiting changes one at a time, in sequence. A change that the server accepts leaves the queue, and the panels show its result.
 - If the server refuses a change, the change stays in the queue with the reason, and Presswork continues with the next change. If the server cannot be reached again, Presswork stops and tries again at the next connection.
 - The status bar shows **To send** with the number of changes. Click it to see the changes. **Send now** sends again, also the refused changes. **Discard** removes a change.
@@ -137,11 +147,11 @@ The first part of the queue is for tickets and tasks of server projects (D232):
 
 - An organization can share one publication with a partner organization on the same server.
 - Each organization gives its own roles for the shared publication.
-- Each organization sees only the shared publication, not the other records of the partner.
+- Each organization sees only the shared publication. The other records of the partner stay private.
 
 ## Git
 
-Git is not the sync method of Presswork. But many technical users use Git, so Presswork has a bridge:
+Git is not the sync method of Presswork. But technical users often use Git, so Presswork has a bridge:
 
 - Export a revision as a Git commit to a repository.
 - Import a Git repository as a new project.

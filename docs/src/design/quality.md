@@ -16,13 +16,13 @@ A change in behavior must come with tests for that behavior.
 
 | Kind | Location | Tools |
 | --- | --- | --- |
-| Unit tests | Next to the code, in `#[cfg(test)]` modules | Rust test harness |
-| Integration tests | The `tests` folder of each crate | Rust test harness |
-| Property tests | Text model, position maps, CRDT merges | `proptest` |
+| Unit tests | Next to the code, in `#[cfg(test)]` modules | Rust test runner |
+| Integration tests | The `tests` folder of each crate | Rust test runner |
+| Property tests | Text model, position maps, conflict-free replicated data type (CRDT) merges | `proptest` |
 | Snapshot tests | Diagnostics, API data, rendered widgets | `insta` |
 | Interface tests | Application flows without a window | `iced_test` |
 | Database tests | Server repositories and API handlers | PostgreSQL, with one database for each test |
-| OCR tests | The OCR engines in `presswork-ocr` | OCRmyPDF with Tesseract, and ocrs with its models |
+| optical character recognition (OCR) tests | The OCR engines in `presswork-ocr` | OCRmyPDF with Tesseract, and ocrs with its models |
 | Package checks | The installers and the server packages, in the build workflow | `msiexec`, `hdiutil`, `dpkg`, `rpm`, the AppImage runtime, `systemd-analyze`, and Docker Compose |
 | End-to-end tests | Two clients and one server in one process | All of the above |
 
@@ -39,7 +39,9 @@ In CI, the "OCR tests" job installs the tools, downloads the models, and sets bo
 
 ## Package checks
 
-The build workflow checks each installer on the runner that made it (D161). The check installs the MSI file and the DEB package, examines the installed files and the version, and removes the package again. It opens the DMG file and examines the bundle identifier, the version, the architecture, and the signature of the app. It lists the files of the RPM package and unpacks the AppImage file. It examines the files of the server archive and the systemd unit, and installs the archive with systemd on the x86_64 runner. It starts the server image with PostgreSQL, and examines the answers of the server, OCR of a scanned page, and the stop with `SIGTERM` (D166). The nightly builds run these checks each night.
+The build workflow checks each installer on the runner that made it (D161). The check installs the Windows Installer (MSI) file and the Debian package (DEB). It examines the installed files and the version, and removes the package again.
+
+It opens the disk image (DMG) file and examines the bundle identifier, the version, the architecture, and the signature of the app. It lists the files of the Red Hat package (RPM) and unpacks the AppImage file. It examines the files of the server archive and the systemd unit, and installs the archive with systemd on the x86_64 runner. It starts the server image with PostgreSQL. It examines the answers of the server, OCR of a scanned page, and the stop with `SIGTERM` (D166). The nightly builds run these checks each night.
 
 ## Interface tests
 
@@ -49,11 +51,11 @@ The desktop application uses the Elm architecture of iced. It has a state, messa
 - Tests use the `iced_test` simulator to click, type, and find text in a view.
 - Widget tests compare rendered images with approved snapshots.
 
-In CI, the interface tests draw with the processor renderer tiny-skia (`ICED_TEST_BACKEND=tiny-skia`). The CI runners have no graphics processor. On Windows, the software graphics driver stopped the test process with an access violation when many tests drew at the same time.
+In CI, the interface tests draw with the processor renderer tiny-skia (`ICED_TEST_BACKEND=tiny-skia`). The CI runners have no graphics processor. On Windows, the software graphics driver stopped the test process with an access violation when a large number of tests drew at the same time.
 
 ## Deterministic tests
 
-- Typst tests use only the fonts of `typst-assets`, not system fonts. Thus the output is the same on all platforms.
+- Typst tests use only the fonts of `typst-assets`. They do not use system fonts. So the output is the same on all platforms.
 - Tests inject the clock, the random source, and the network. No test uses the real network.
 
 ## Code health
@@ -63,7 +65,7 @@ In CI, the interface tests draw with the processor renderer tiny-skia (`ICED_TES
 - The lints of the Cargo workspace forbid `unsafe` code.
 - Comments occur only where they are necessary. Names and types tell what the code does.
 - Each crate and each module has one purpose. Functions stay short.
-- All crates get their dependencies from the dependency table of the Cargo workspace. Thus all crates use the same versions.
+- All crates get their dependencies from the dependency table of the Cargo workspace. So all crates use the same versions.
 - `cargo deny` examines licenses and security advisories.
 
 ## Product quality
@@ -96,7 +98,7 @@ Each view must have:
 - A state for persons without the necessary permission.
 - A path for the keyboard only.
 - Correct layouts in the light, dark, and high-contrast themes, with snapshot tests.
-- Interface text in STE, in Fluent files.
+- Interface text in Simplified Technical English (STE), in Fluent files.
 - Undo for each change.
 
 ### Data safety

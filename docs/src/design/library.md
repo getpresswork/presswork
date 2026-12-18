@@ -4,16 +4,16 @@ This chapter tells how the team library keeps texts, and how the library connect
 
 ## Purpose
 
-The library keeps the texts that a team reads, quotes, and cites. All members use the same files and the same editions. Thus all quotations and page numbers agree.
+The library keeps the texts that a team reads, quotes, and cites. All members use the same files and the same editions. So all quotations and page numbers agree.
 
 ## Library in milestone 1
 
 Milestone 1 has a small library of the organization (D136 to D147, D152 to D156):
 
-- A work can have many editions, for example a translation or a reprint. Each edition has a year, a publisher, a language, translators, and one PDF file.
+- A work can have one or more editions, for example a translation or a reprint. Each edition has a year, a publisher, a language, translators, and one PDF file.
 - One edition of each work is the standard edition of the organization (D146). The first edition is the standard edition until a member selects a different one.
 - To add a work, type the title, the creators, the citation key, and the data of the first edition. Then upload the PDF file.
-- A job on the server reads the text layer of each page (D143). For the pages without a text layer, a second job runs OCR with OCRmyPDF and Tesseract, in the language of the edition (D152, D153). While OCR runs, the edition shows "The server finds the text of the scanned pages with OCR".
+- A job on the server reads the text layer of each page (D143). For the pages without a text layer, a second job runs optical character recognition (OCR). It uses OCRmyPDF and Tesseract, in the language of the edition (D152, D153). While OCR runs, the edition shows "The server finds the text of the scanned pages with OCR".
 - In milestone 1, OCR gives a copy of the file with a text layer, and the text of each page. The positions of the words and a proposed page map come later.
 - The job also reads the page labels of the PDF file, for example `xii` or `412`. These labels are the page map of the edition (D147). A page without a label uses its PDF page number.
 - If the page labels are incorrect or missing, a member can correct them with **Page numbers…**. A correction starts at a PDF page, for example "PDF page 15 is printed page 1", with Arabic or Roman numbers. A correction replaces the labels from its page to the next correction.
@@ -23,13 +23,13 @@ Milestone 1 has a small library of the organization (D136 to D147, D152 to D156)
 
 ## Records
 
-The library follows the FRBR model of libraries, in a simpler form.
+The library follows the Functional Requirements for Bibliographic Records (FRBR) model of libraries, in a simpler form.
 
 | Record | Description |
 | --- | --- |
 | Work | A text as an abstract creation, for example *War and Peace*. It has the creators, the original language, and the original date. |
-| Edition | One published form of a work: an original, a translation, or a reprint. It has the publisher, the year, the translators, the identifiers, and its own page numbers. |
-| File | A PDF or EPUB file of an edition. The server keeps it as a blob. |
+| Edition | One published form of a work, for example an original, a translation, or a reprint. It has the publisher, the year, the translators, the identifiers, and its own page numbers. |
+| File | A PDF or electronic publication (EPUB) file of an edition. The server keeps it as a blob. |
 | Page map | The relation between the pages of a file and the printed page numbers of its edition. |
 | Standard edition | An edition that the team selects for a work and a purpose. |
 | Annotation | A highlight or a note on a page of a file. |
@@ -51,11 +51,11 @@ If a document cites an edition that is not a standard edition in its scope, Pres
 
 - Each work has a citation key, for example `war-and-peace`.
 - Each purpose has a key suffix, for example `original`. One purpose of each publication is the default purpose. It has no suffix.
-- Authors cite the work, not the edition: `@war-and-peace[p. 412]` or `@war-and-peace:original[p. 388]`.
+- Authors cite the work. They do not cite the edition: `@war-and-peace[p. 412]` or `@war-and-peace:original[p. 388]`.
 - Presswork writes a bibliography file in the Hayagriva format into each project. The file maps each key to the standard edition for the scope of the publication.
 - If the team changes a standard edition, Presswork writes the bibliography file again. The concordance then proposes new page numbers for the citations.
 
-The bibliography file is a normal file in the project. Thus the project compiles with the Typst command-line tool.
+The bibliography file is a normal file in the project. So the project compiles with the Typst command-line tool.
 
 ## OCR
 
@@ -115,7 +115,7 @@ The similarity check finds text in a document that agrees with the text of a lib
 
 ## Citation styles
 
-- Each publication has a citation style in the CSL format. Typst uses CSL styles.
+- Each publication has a citation style in the Citation Style Language (CSL) format. Typst uses CSL styles.
 - The citation style editor shows a sample of each citation form.
 - You can select a style, or change a copy of a style for the house.
 
@@ -134,11 +134,11 @@ Semantic search finds passages by meaning. It is available when AI assistance is
 
 - Zotero exports: CSL JSON, BibTeX, and BibLaTeX files, with their attached files.
 - Hayagriva YAML files.
-- Lookup by ISBN through Open Library, and by DOI through Crossref. A lookup sends the identifier to the external service. Thus Presswork asks for approval before the first lookup.
+- Lookup by International Standard Book Number (ISBN) through Open Library, and by digital object identifier (DOI) through Crossref. A lookup sends the identifier to the external service. So Presswork asks for approval before the first lookup.
 
 ## Access and rights
 
-- Many library files have copyright. The server shows them only to members with the `library.read` permission.
+- Library files often have copyright. The server shows them only to members with the `library.read` permission.
 - An administrator can make a part of the library read-only. Then members can read the pages in Presswork, but they cannot download the files.
 - Presswork does not share library files outside of the organization.
 - Clearances record the right to quote a text in a publication. Refer to [Production](production.md).

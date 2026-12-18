@@ -43,9 +43,9 @@ Plugins add functions to Presswork. A plugin is a WebAssembly module that uses t
 - A plugin can add checks, importers, exporters, routine steps, and panels.
 - A plugin declares the permissions that it must have, for example "read project files". The user approves these permissions during the installation.
 - A plugin cannot use the network or the file system without a permission.
-- A plugin panel uses a declarative description of its widgets. Presswork draws the widgets with its own design system. Thus plugins look like the rest of Presswork.
+- A plugin panel uses a declarative description of its widgets. Presswork draws the widgets with its own design system. So plugins look like the rest of Presswork.
 - Plugins run on the desktop. The server runs only the plugins that an administrator installs.
 
-## AI assistance and MCP
+## AI assistance and Model Context Protocol (MCP)
 
 AI assistance is off by default. Refer to [AI assistance](ai.md) for the AI functions, the AI gateway, the providers, and the MCP servers.

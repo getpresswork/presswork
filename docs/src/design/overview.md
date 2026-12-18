@@ -4,7 +4,7 @@ This chapter gives the purpose, the users, and the principles of Presswork.
 
 ## Purpose
 
-Publishing teams use many tools. Authors write in word processors. Typesetters use layout programs. Managers use task trackers and spreadsheets. Presswork puts all of these jobs into one workbench.
+Publishing teams use a large set of tools. Authors write in word processors. Typesetters use layout programs. Managers use task trackers and spreadsheets. Presswork puts all of these jobs into one workbench.
 
 Presswork uses [Typst](https://typst.app) for all typesetting. Typst is a markup-based typesetting system. It compiles fast and gives high-quality pages.
 
@@ -24,7 +24,7 @@ These persons use Presswork:
 | Translator | Translates the content into other languages. |
 | Administrator | Controls the server, the organizations, and the roles. |
 
-These roles are examples. Each organization can change them.
+These roles are examples, and each organization can change them.
 
 ## Publication kinds
 
@@ -46,7 +46,7 @@ These principles control all design decisions.
 3. **No lock-in.** A Presswork project is a normal Typst project. You can compile it with the Typst command-line tool.
 4. **One workbench.** Content, typesetting, review, and production management are in one application.
 5. **Simple by default.** Each role sees its own tools first. All other tools stay available.
-6. **Reproducible output.** A project can pin its Typst version. Thus the same sources always give the same output.
+6. **Reproducible output.** A project can pin its Typst version. So the same sources always give the same output.
 7. **All platforms.** Windows, Linux, and macOS get the same functions and the same quality.
 8. **Open.** Presswork is open source under the Apache License 2.0. Anyone can operate a Presswork server.
 

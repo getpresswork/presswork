@@ -6,7 +6,7 @@ This chapter tells how Presswork makes the final output, and how it controls ass
 
 Each export uses an export profile. Refer to [Typst engine](typst-engine.md) for export profiles and preflight.
 
-## EPUB
+## Electronic publication (EPUB)
 
 Presswork makes EPUB 3 files from the HTML output of Typst:
 
@@ -15,7 +15,7 @@ Presswork makes EPUB 3 files from the HTML output of Typst:
 3. Presswork adds the accessibility metadata, for example the access modes and the hazards.
 4. EPUBCheck validates the file. The toolchain manager installs EPUBCheck. It uses the same Java runtime as veraPDF.
 
-The HTML export of Typst is experimental. Thus EPUB export is also experimental until the HTML export of Typst is stable.
+The HTML export of Typst is experimental. So EPUB export is also experimental until the HTML export of Typst is stable.
 
 ## Covers
 
@@ -23,17 +23,17 @@ The cover tool makes print covers and ebook covers:
 
 - It calculates the spine width from the page count and the paper thickness.
 - It makes a Typst cover template with the back cover, the spine, the front cover, and the bleed.
-- It makes an EAN-13 barcode from the ISBN, with an optional price code.
+- It makes a European Article Number (EAN) barcode with 13 digits from the International Standard Book Number (ISBN), with an optional price code.
 - It exports a print cover PDF and an ebook cover image.
 
 ## Identifiers and metadata
 
 - The ISBN pool keeps the ISBNs of the publisher. Presswork assigns an ISBN to each format of a publication. It checks each check digit.
-- Each publication has metadata: the contributors and their roles, the subjects in Thema and BISAC, the languages, the rights territories, and the prices.
-- Presswork exports the metadata as ONIX 3.0 for distributors.
+- Each publication has metadata. The metadata has the contributors and their roles, and the subjects in Thema and Book Industry Standards and Communications (BISAC). It also has the languages, the rights territories, and the prices.
+- Presswork exports the metadata as ONline Information eXchange (ONIX) 3.0 for distributors.
 - For academic publications, Presswork makes Crossref deposit files and records the DOIs.
 
-## JATS and ORCID
+## Journal Article Tag Suite (JATS) and Open Researcher and Contributor ID (ORCID)
 
 - For journals, Presswork exports articles as JATS XML for repositories and article databases.
 - Contributors can have ORCID identifiers. Presswork adds them to the metadata, to the JATS files, and to the Crossref deposits.
@@ -47,12 +47,12 @@ The cover tool makes print covers and ebook covers:
 
 ## Print production
 
-- Typst documents can use CMYK colors. Export profiles can contain ICC profiles and an output intent.
+- Typst documents can use cyan, magenta, yellow, and black (CMYK) colors. Export profiles can contain International Color Consortium (ICC) profiles and an output intent.
 - Presswork can add crop marks, bleed marks, and color bars.
 - Presswork can impose pages, for example as a saddle-stitched booklet or as signatures for a bound book. Presswork does the imposition with a Typst document that places the pages of the exported PDF file.
 - Presswork can make PDF/X files for printers.
 
-Open question: the method for PDF/X output. Typst does not export PDF/X at this time. The two options are a future Typst function or a conversion tool in the toolchain manager. The export profile hides the method. Thus the method can change without an effect on projects.
+The method for PDF/X output is an open question. Typst does not export PDF/X at this time. The two options are a future Typst function or a conversion tool in the toolchain manager. The export profile hides the method. So the method can change without an effect on projects.
 
 ## Asset library
 
@@ -70,7 +70,7 @@ A clearance records the agreement of a rights holder to the use of a text or an 
 
 - The rights holder and the contact data.
 - The status: necessary, requested, granted, or refused.
-- The terms: the formats, the territories, the print run, and the fee.
+- The terms give the formats, the territories, the print run, and the fee.
 - The expiry date.
 - Links to the assets, the quotations, and the publications that use it.
 

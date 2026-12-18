@@ -1,31 +1,31 @@
 # Roadmap
 
-This chapter gives the milestones. The release train makes a release every two weeks. Thus each milestone has many releases. The releases of milestone *n* have the versions 0.*n*.x. Refer to [Delivery](delivery.md).
+This chapter gives the milestones. The release train makes a release every two weeks. So each milestone has more than one release. The releases of milestone *n* have the versions 0.*n*.x. Refer to [Delivery](delivery.md).
 
 ## Milestone 1: thin slice (0.1)
 
 Milestone 1 makes a small version of each part, from end to end. The goal is to find design problems between the parts early.
 
 1. Cargo workspace, CI, release builds, the release train, and this book.
-2. Desktop application: a main window with the workspace bar, and the design system with tokens, themes, fonts, and icons.
+2. Desktop application. A main window with the workspace bar, and the design system with tokens, themes, fonts, and icons.
 3. Logs: structured logs, log files, and a first log panel.
 4. Text model: buffer, positions, edits, selections, and history.
-5. Editor widget: one cursor, text input, deletion, cursor movement, selection, scroll, and Typst syntax colors.
-6. Typst engine: a world with overlays, compilation, diagnostics, and page images.
-7. Preview widget: a vertical list of pages, with zoom, also in a detached window.
+5. Editor widget. One cursor, text input, deletion, cursor movement, selection, scroll, and Typst syntax colors.
+6. Typst engine. A world with overlays, compilation, diagnostics, and page images.
+7. Preview widget. A vertical list of pages, with zoom, also in a detached window.
 8. Project model: open a local folder with a `presswork.toml` manifest.
 9. Toolchain manager: list, install, and select Typst versions.
 10. Server: accounts, sign-in, organizations, projects, and tasks.
 11. Sync: live edits of one text file by two persons, through Loro.
-12. Library: upload a PDF file, run OCR on the server, find its text, and cite it in Typst.
+12. Library: upload a PDF file, run optical character recognition (OCR) on the server, find its text, and cite it in Typst.
 13. Chat: one channel with live messages.
 14. Desktop application: sign in, open a server project, edit with another person, complete tasks, and chat.
 15. Installers for all platforms.
 
 ## Milestone 2: editor and preview (0.2)
 
-- Editor: many cursors, find and replace, completion, tooltips, go to definition, and folding.
-- Editor: Vim mode, and right-to-left and CJK text.
+- Editor: more cursors, find and replace, completion, tooltips, go to definition, and folding.
+- Editor: Vim mode, and right-to-left and Chinese, Japanese, and Korean (CJK) text.
 - Preview: spreads, guides, jumps between source and pages, and thumbnails.
 - The style panel, the table builder, and the math builder.
 - The typesetting QA report and the baseline grid check.
@@ -61,7 +61,7 @@ Milestone 1 makes a small version of each part, from end to end. The goal is to 
 - The quote checker, the similarity check, and the concordance.
 - The citation style editor.
 - Lift from vector PDF files: charts, tables, and equations.
-- Import from Zotero, BibTeX, BibLaTeX, and Hayagriva, and lookups by ISBN and DOI.
+- Import from Zotero, BibTeX, BibLaTeX, and Hayagriva, and lookups by International Standard Book Number (ISBN) and digital object identifier (DOI).
 
 ## Milestone 5: production management (0.5)
 
@@ -79,10 +79,10 @@ Milestone 1 makes a small version of each part, from end to end. The goal is to 
 ## Milestone 6: production and output (0.6)
 
 - veraPDF validation and the accessibility audit.
-- EPUB export with EPUBCheck.
+- electronic publication (EPUB) export with EPUBCheck.
 - Covers, spine widths, and barcodes.
-- The ISBN pool, ONIX export, Crossref deposits, JATS export, and ORCID identifiers.
-- Print production: ICC profiles, the soft proof, marks, imposition, and PDF/X.
+- The ISBN pool, ONline Information eXchange (ONIX) export, Crossref deposits, Journal Article Tag Suite (JATS) export, and Open Researcher and Contributor ID (ORCID) identifiers.
+- Print production: International Color Consortium (ICC) profiles, the soft proof, marks, imposition, and PDF/X.
 - Print plans, cost estimates, and the copyfitting assistant.
 - Hyphenation exceptions.
 - The asset library and clearances.
@@ -93,7 +93,7 @@ Milestone 1 makes a small version of each part, from end to end. The goal is to 
 ## Milestone 7: language, reuse, and intake (0.7)
 
 - The termbase.
-- The translation workspace, translation memory, and XLIFF.
+- The translation workspace, translation memory, and XML Localization Interchange File Format (XLIFF).
 - Controlled language checks, and find and replace in the organization.
 - Shared content blocks, variants, the structure board, and data merge.
 - Back-of-book index tools.
@@ -107,7 +107,7 @@ Milestone 1 makes a small version of each part, from end to end. The goal is to 
 - The editorial, Typst, library, translation, and management AI functions.
 - Lift from images with AI.
 - Semantic search with a local embedding model.
-- The desktop MCP server and the team MCP endpoint.
+- The desktop Model Context Protocol (MCP) server and the team MCP endpoint.
 - Overnight batch jobs and whole-book context.
 
 ## Milestone 9: platform and operations (0.9)

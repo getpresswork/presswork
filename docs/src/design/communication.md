@@ -29,7 +29,7 @@ In the desktop application, the **Chat** button in the status bar opens the chat
 
 ### Channels in milestone 3
 
-An organization can have many channels (D230):
+An organization can have one or more channels (D230):
 
 - Each organization has the channel **general**. The migration moves all earlier messages into it.
 - Each member can make a channel with a name of 1 to 80 characters on one line. A `#` at the start of the name is removed. Two channels of one organization cannot have the same name, without a difference between capital and small letters.
@@ -42,14 +42,14 @@ An organization can have many channels (D230):
 - When a direct conversation is new, the server sends `ChannelAdded` with the conversation to each live connection of each member. This message is in version 5 of the live protocol. The desktop application joins the conversation at once, so its messages arrive live and count as unread.
 - `POST /api/v1/channels/{id}/messages` also writes a message, for example from a script or from the offline queue (D256). The server sends it with `Said` as a message from the live connection.
 - In the chat panel, **Channels** and **Direct messages** are two groups. **Message a person** lists the members of the organization. Select a person to open the conversation with them.
-- The desktop application joins all channels of the organization. Thus it gets the messages of all channels live. The chat panel lists the channels at the left with the number of unread messages, and shows the messages of the selected channel. Type a name below the list and click **Add channel** to make a channel. The list loads again each time that the chat panel opens.
-- The server keeps the time when each person last read each channel (D253). `Joined` gives the number of messages and replies of other persons after that time. The client sends `Read` when the person sees the channel. Thus the unread counts stay after a restart and are the same on all computers of the person. The **Chat** button in the status bar shows the sum.
+- The desktop application joins all channels of the organization. So it gets the messages of all channels live. The chat panel lists the channels at the left with the number of unread messages, and shows the messages of the selected channel. Type a name below the list and click **Add channel** to make a channel. The list loads again each time that the chat panel opens.
+- The server keeps the time when each person last read each channel (D253). `Joined` gives the number of messages and replies of other persons after that time. The client sends `Read` when the person sees the channel. So the unread counts stay after a restart and are the same on all computers of the person. The **Chat** button in the status bar shows the sum.
 
 ### Replies in milestone 3
 
 A message can have replies (D252):
 
-- `Say` has an optional `reply_to` with the ID of a message of the same channel. A reply cannot answer a reply. Thus each thread has one level.
+- `Say` has an optional `reply_to` with the ID of a message of the same channel. A reply cannot answer a reply. So each thread has one level.
 - `Joined` gives only the messages that are not replies. Each message has `replies`, the number of its replies.
 - `Thread` with the ID of a message gives the first 500 replies, oldest first. The client must join the channel first.
 - The server sends each reply with `Said` to the clients that joined the channel and use protocol 6 or later. A client of protocol 5 or earlier does not get replies, because it would show them as messages of the channel.
@@ -59,10 +59,10 @@ A message can have replies (D252):
 
 A message can have one file (D258):
 
-- `POST /api/v1/channels/{id}/files?name=…` sends the content of a file of 64 MiB or less. `reply_to` in the query makes the file a reply. The `Content-Type` header gives the media type. The server keeps only the last part of the name, and the text of the message is the name. Thus clients of 0.3 and earlier show the name.
+- `POST /api/v1/channels/{id}/files?name=…` sends the content of a file of 64 MiB or less. `reply_to` in the query makes the file a reply. The `Content-Type` header gives the media type. The server keeps only the last part of the name, and the text of the message is the name. So clients of 0.3 and earlier show the name.
 - `ChatMessage` has `file`, with the ID, the name, the media type, and the size. The server sends the message with `Said`, as other messages.
 - `GET /api/v1/chat-files/{id}` gives the content, with the media type and the name in `Content-Disposition`. Only persons who can read the channel get the file. Others get `404`.
-- The server keeps the files in the blob folder at `chat/{id}`, next to the library files. Thus the backup has them.
+- The server keeps the files in the blob folder at `chat/{id}`, next to the library files. So the backup has them.
 - In the chat panel, **Attach a file** sends a file to the selected channel or to the open thread. A file message shows the name, the size, and **Save…**.
 
 ## Inbox and notifications
@@ -83,25 +83,25 @@ The first part of the inbox is for tickets (D225). The server makes a notificati
 | A chat message or a reply contains `@` and the name of a person who can read the channel (D257). | That person. |
 
 - A person does not get a notification for their own change. Each person gets one notification for one change.
-- A mention is `@` and the full name of a member, for example `@Ann Lee`. Upper case and lower case are the same. If two names agree, the longer name is the mention. The `@` must be at the start of the text or after a character that is not a letter or a digit. Thus an email address is not a mention.
+- A mention is `@` and the full name of a member, for example `@Ann Lee`. Upper case and lower case are the same. If two names agree, the longer name is the mention. The `@` must be at the start of the text or after a character that is not a letter or a digit. So an email address is not a mention.
 - The server stores each notification in the `notifications` table until the person or the ticket is deleted.
 - A notification shows only while the person is a member of the organization of the ticket.
 - The server sends `Notified` with the notification to each live connection of the person. This message is in version 4 of the live protocol.
-- The desktop application loads the inbox each time that its live connection starts. Thus it also gets the notifications that came while it was offline.
+- The desktop application loads the inbox each time that its live connection starts. So it also gets the notifications that came while it was offline.
 
 In the desktop application, the **Inbox** button in the status bar shows the number of unread notifications. It opens the inbox panel at the bottom of the window:
 
 - Each notification shows who did what, the file, the quoted text, the time, and the start of the comment. Unread notifications have a tint.
 - Click a notification to open its document in the Write workspace. The Tickets panel opens and selects the ticket. The notification becomes read.
 - A chat notification shows the channel name in place of the file. Click it to open the chat panel at the channel.
-- `GET /api/v1/notifications` gives chat notifications only with `?chat=true`, and only connections of protocol 6 get them with `Notified`. Thus older clients get only notifications that they can open.
+- `GET /api/v1/notifications` gives chat notifications only with `?chat=true`, and only connections of protocol 6 get them with `Notified`. So older clients get only notifications that they can open.
 - Click **Mark all as read** to make all notifications read.
 - Only one of the log panel, the Toolchains panel, the chat panel, and the inbox panel is open at a time.
 
 The server sends a summary email of the unread notifications (D251):
 
 - Each user has the setting `daily` (the default), `weekly`, or `off`. **Account…** in the desktop application changes it.
-- Every 15 minutes, the server looks for users with notifications that are unread for one hour or more and that were not in an email. If the last summary of the user is 23 hours old or more (6 days and 23 hours for `weekly`), the server sends one email with these notifications, 50 or fewer, and the number of the others. Then it marks them as sent.
+- Every 15 minutes, the server looks for users with unread notifications that are one hour old or more. It uses only the notifications that were not in an email. If the last summary of the user is 23 hours old or more (6 days and 23 hours for `weekly`), the server sends one email. The email has these notifications, 50 or fewer, and the number of the others. Then the server marks them as sent.
 - A notification goes into one summary only. A notification that the person reads in the first hour goes into no summary.
 - The server sends summaries only with email on (D247). A failure writes a warning, and the next check tries again.
 
@@ -124,8 +124,8 @@ The web portal is a web site on the Presswork server. It is for persons who do n
 
 - An invitation link gives a person access to some objects only, for a limited time.
 - In the portal, a person can answer queries, examine proofs, add comments to pages, approve a revision, and upload files.
-- The server renders the proof pages. Thus the browser does not run Typst.
-- The portal uses HTML that the server renders, with small scripts. It follows WCAG 2.2 at level AA.
+- The server renders the proof pages. So the browser does not run Typst.
+- The portal uses HTML that the server renders, with small scripts. It follows Web Content Accessibility Guidelines (WCAG) 2.2 at level AA.
 - The portal is not available for encrypted projects.
 - Members can also use the portal on a phone for the inbox, approvals, tasks, and chat. Typesetting stays on the desktop.
 - Web push notifications go to phones and browsers without an app store.

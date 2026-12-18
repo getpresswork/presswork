@@ -37,7 +37,7 @@ The code has four layers. A layer can use the layers below it. A layer cannot us
 | Layer | Contents | Rules |
 | --- | --- | --- |
 | Applications | Desktop application, command-line tool, server | Connect the parts. Contain no business rules. |
-| Adapters | File system, network, database, Typst engine, OCR, search, widgets | Do the input and output. Implement the ports of the services. |
+| Adapters | File system, network, database, Typst engine, optical character recognition (OCR), search, widgets | Do the input and output. Implement the ports of the services. |
 | Services | Toolchain manager, sync engine, workflow engine, routine engine, updater | Use ports (traits) for all input and output. |
 | Domain | Text model, project model, the domain areas, API types | Pure code. No input and output. No async code. |
 
@@ -45,7 +45,7 @@ This structure gives fast tests. Most tests use the domain and service layers wi
 
 ## Domain areas
 
-The domain has one crate for each area. An area does not use the types of a different area. It refers to objects of other areas only through the links of the shared kernel. Thus each area stays small, and the areas connect in one consistent way. Refer to [Connections](connections.md).
+The domain has one crate for each area. An area does not use the types of a different area. It refers to objects of other areas only through the links of the shared kernel. So each area stays small, and the areas connect in one consistent way. Refer to [Connections](connections.md).
 
 | Area | Crate | Contents |
 | --- | --- | --- |
@@ -74,13 +74,13 @@ All crates are in the `crates` folder. Each crate has one purpose. This table sh
 | `presswork-log` | Adapter | Structured logs, the log store for the log panel, and the log files. |
 | `presswork-editor` | Adapter | The text editor widget. |
 | `presswork-preview` | Adapter | The page preview widget. |
-| `presswork-typst` | Adapter | The embedded Typst engine: compilation, page images, export, and IDE functions. |
+| `presswork-typst` | Adapter | The embedded Typst engine: compilation, page images, export, and integrated development environment (IDE) functions. |
 | `presswork-client` | Adapter | The HTTP and WebSocket client for the server API. |
-| `presswork-ocr` | Adapter | The text of PDF pages: the text layer, and the `OcrEngine` trait with the ocrs and Tesseract engines. |
+| `presswork-ocr` | Adapter | The text of PDF pages. It has the text layer, and the `OcrEngine` trait with the ocrs and Tesseract engines. |
 | `presswork-search` | Adapter | Full-text search with Tantivy. |
 | `presswork-plugin` | Adapter | The WebAssembly plugin host, with wasmtime. |
 | `presswork-ai` | Adapter | The AI gateway and the adapters for the Anthropic API and for local model servers. |
-| `presswork-mcp` | Adapter | The desktop MCP server and the team MCP endpoint. |
+| `presswork-mcp` | Adapter | The desktop Model Context Protocol (MCP) server and the team MCP endpoint. |
 | `presswork-lift` | Adapter | The lift from PDF: charts, tables, and equations. |
 | `presswork-toolchain` | Service | Installs and selects Typst, Pandoc, veraPDF, EPUBCheck, Java, and dictionaries. Controls packages and fonts. |
 | `presswork-sync` | Service | Connects the text model to Loro documents and sends updates. |
@@ -116,12 +116,12 @@ If you make more edits during a compilation, the engine does one more compilatio
 - Long operations run in iced tasks on the Tokio runtime.
 - The Typst engine compiles on one dedicated thread, because the Typst compiler is synchronous.
 - The engine renders pages on a thread pool.
-- The server runs Typst compilations in separate worker processes. Thus a slow document cannot stop the server.
+- The server runs Typst compilations in separate worker processes. So a slow document cannot stop the server.
 
 ## Errors
 
 - Library crates make their error types with `thiserror`.
-- The applications show errors to the user in STE. Each message tells what occurred and what to do.
+- The applications show errors to the user in Simplified Technical English (STE). Each message tells what occurred and what to do.
 - Code outside of tests does not use `unwrap` or `expect`. Clippy finds these calls.
 
 ## Logs
@@ -141,5 +141,5 @@ If you make more edits during a compilation, the engine does one more compilatio
 Presswork uses the standard folders of each platform for settings, data, and cache:
 
 - On Windows, the folders are in `%APPDATA%` and `%LOCALAPPDATA%`.
-- On Linux, the folders follow the XDG Base Directory specification.
+- On Linux, the folders follow the Cross-Desktop Group (XDG) Base Directory specification.
 - On macOS, the folders are in `~/Library`.

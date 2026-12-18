@@ -2,7 +2,7 @@
 
 This chapter tells how the text editor and the page preview operate.
 
-## Why Presswork has its own editor
+## The reason for an own editor
 
 The iced `text_editor` widget is good for simple forms. Presswork must have more functions:
 
@@ -10,9 +10,9 @@ The iced `text_editor` widget is good for simple forms. Presswork must have more
 - Edits from the network that change the text near the cursor.
 - Underlines for diagnostics.
 - Completion lists and tooltips.
-- Many cursors, folding, and find and replace.
+- More cursors, folding, and find and replace.
 
-Thus Presswork has its own editor. It has two parts: a pure text model and an iced widget.
+So Presswork has its own editor. It has two parts, a pure text model and an iced widget.
 
 ## Text model
 
@@ -21,7 +21,7 @@ The `presswork-text` crate contains the text model. It does not use iced or Typs
 | Type | Purpose |
 | --- | --- |
 | `Buffer` | The text, in a ropey rope. Edits and line access stay fast in large files. |
-| `Position` | A byte offset. It converts to and from lines and columns in UTF-8 bytes, characters, and UTF-16 units. |
+| `Position` | A byte offset. It converts to and from lines and columns in `UTF-8` bytes, characters, and `UTF-16` units. |
 | `Edit` | The replacement of one range with new text. |
 | `ChangeSet` | Runs that keep or replace text, over the full text. Change sets can compose, invert, and map through other change sets. A change set can also map a position. |
 | `Selection` | One or more ranges, with one primary range. |
@@ -29,25 +29,25 @@ The `presswork-text` crate contains the text model. It does not use iced or Typs
 | `History` | Undo and redo of your own edits. An edit joins the last group if it is less than 500 ms after the last edit and touches its text. |
 | `Document` | A buffer, a selection, and a history. It applies transactions, undo, redo, and remote changes. |
 
-The model maps positions through each change set. Thus cursors, remote cursors, diagnostics, and anchors stay at the correct text after an edit.
+The model maps positions through each change set. So cursors, remote cursors, diagnostics, and anchors stay at the correct text after an edit.
 
-The buffer finds line breaks with the same rules as Typst: LF, CR, CRLF, VT, FF, NEL, LS, and PS.
+The buffer finds line breaks with the same rules as Typst. A line break is one of `LF`, `CR`, `CRLF`, `VT`, `FF`, `NEL`, `LS`, and `PS`.
 
-Remote changes rebase the history. Thus undo changes only your own edits, also after other persons changed the text.
+Remote changes rebase the history. So undo changes only your own edits, also after other persons changed the text.
 
 ## Editor widget
 
 The `presswork-editor` crate contains the iced widget. The widget does these things:
 
 - It wraps long lines at the width of the view. Typst source contains much prose, and writers do not add line breaks in paragraphs.
-- It shapes each line with cosmic-text and keeps the result in a cache. Thus an edit shapes only the changed lines. It draws only the visible lines.
+- It shapes each line with cosmic-text and keeps the result in a cache. So an edit shapes only the changed lines. It draws only the visible lines.
 - It shows line numbers, the current line, selections, a blinking cursor, and diagnostic underlines.
 - It shows the cursors and the selections of other persons in a server document, in the color of each person. A label with the name of the person is above the cursor, or below it on the first line of the view (D221).
 - A remote change does not scroll the view to your cursor. Only your own actions do that.
 - It changes keyboard, mouse, and input method events into editor commands.
-- It gets syntax colors from a highlighter. The Typst highlighter uses `typst-syntax`, and it parses again only the changed part of the text. Other highlighters can come later, for example for TOML or BibTeX.
+- It gets syntax colors from a highlighter. The Typst highlighter uses `typst-syntax`, and it parses again only the changed part of the text. Other highlighters can come later, for example for Tom's Obvious Minimal Language (TOML) or BibTeX.
 
-Each editor command is a pure function from the editor state to a transaction. Thus tests can run all commands without a window.
+Each editor command is a pure function from the editor state to a transaction. So tests can run all commands without a window.
 
 Until the project model is ready, the Write workspace shows a scratch document. Presswork does not save it.
 
@@ -77,12 +77,16 @@ Until the project model is ready, the Write workspace shows a scratch document. 
 | Ctrl+D | Select the word at the cursor. Then add the next place of the same text. |
 | Ctrl+Shift+L | Select all places of the selected text. |
 | Ctrl+Alt+Up and Ctrl+Alt+Down | Add a cursor on the line above or below. |
-| Escape | With many cursors, keep only the primary cursor. |
+| Escape | With two or more cursors, keep only the primary cursor. |
 | Ctrl+Shift+[ and Ctrl+Shift+] | Fold or unfold the part of the text at the cursor. |
 
-On macOS, Cmd replaces Ctrl in shortcuts, and Alt replaces Ctrl for word movement and word deletion. Cmd+Left and Cmd+Right move to the start or the end of the line. Ctrl+Space stays Ctrl+Space, because Cmd+Space opens Spotlight. Cmd+Option+F opens the replace row, because Cmd+H hides the application. Cmd+Option+Up and Cmd+Option+Down add cursors. Cmd+Option+[ and Cmd+Option+] fold and unfold. Shift+Cmd+E starts or stops suggestion mode.
+On macOS, Cmd replaces Ctrl in shortcuts, and Alt replaces Ctrl for word movement and word deletion. Cmd+Left and Cmd+Right move to the start or the end of the line.
 
-Click to move the cursor. Double-click to select a word, and triple-click to select a line. Drag to select text. Shift+click extends the selection. Ctrl+click a name to go to its definition. On macOS, use Cmd+click. Alt+click adds a cursor. On macOS, use Option+click.
+Ctrl+Space stays Ctrl+Space, because Cmd+Space opens Spotlight. Cmd+Option+F opens the replace row, because Cmd+H hides the application. Cmd+Option+Up and Cmd+Option+Down add cursors. Cmd+Option+[ and Cmd+Option+] fold and unfold. Shift+Cmd+E starts or stops suggestion mode.
+
+Click to move the cursor. Double-click to select a word, and triple-click to select a line. Drag to select text. Shift+click extends the selection.
+
+Ctrl+click a name to go to its definition. On macOS, use Cmd+click. Alt+click adds a cursor. On macOS, use Option+click.
 
 ### Tooltips
 
@@ -135,15 +139,15 @@ Push Ctrl+F to find text in the document (D176, D177). The find bar opens above 
 - The results follow all changes of the text, also the changes of other persons.
 - Escape closes the bar and gives the keyboard focus back to the editor.
 
-### Many cursors
+### More cursors
 
-You can edit the text at many places at the same time (D178).
+You can edit the text at two or more places at the same time (D178).
 
 - Alt+click a place to add a cursor. Alt+click a cursor to remove it. Some Linux desktops use Alt+click to move windows. Then use the keys.
 - Ctrl+Alt+Up adds a cursor above the first cursor, and Ctrl+Alt+Down adds a cursor below the last cursor, at the same column.
 - Ctrl+D selects the word at the cursor. Push Ctrl+D again to add the next place of the same word. If you selected the text in a different way, Ctrl+D also finds the text in longer words. Ctrl+Shift+L selects all places at one time. These keys find only text with the same capital and small letters.
 - Typing, deletion, new lines, and movement apply at each cursor. A new line keeps the indent of its own line.
-- If you paste as many lines as there are cursors, each cursor gets one line. Otherwise, each cursor gets all of the text.
+- If you paste the same number of lines as there are cursors, each cursor gets one line. Otherwise, each cursor gets all of the text.
 - Escape keeps only the primary cursor. The primary cursor is the cursor that you added last. Undo restores all the cursors.
 - A click without Alt, the find bar, completion, and go to definition use the primary cursor and go back to one cursor.
 
@@ -154,12 +158,12 @@ You can fold parts of the text to hide them (D179).
 - A heading folds its text until the next heading of the same level or a higher level. A block in brackets, a raw block, an equation, and a comment fold the lines between their first line and their last line.
 - Move the mouse pointer over the line numbers to see an arrow next to each part that can fold. Click the arrow to fold the part. Push Ctrl+Shift+[ to fold the part at the cursor.
 - A folded line shows an arrow that points to the right and a box with three dots after its text. To unfold the part, click the arrow or the box, or push Ctrl+Shift+] on the line.
-- The arrow keys go over folded text. If the cursor goes into folded text in a different way, for example from the find bar or from a click in the preview, the text unfolds.
+- The arrow keys go over folded text. The cursor can also go into folded text in a different way, for example from the find bar or from a click in the preview. Then the text unfolds.
 - Folds move with the changes of the text. Presswork does not keep the folds after you close the document.
 
 ### Syntax colors
 
-Each syntax color is a design token. Tests make sure that each color has a contrast ratio of 4.5:1 or more on the page, on the current line, and on the selection.
+Each syntax color is a design token. Tests make sure that each color has a contrast ratio of 4.5:1 or more. This applies on the page, on the current line, and on the selection.
 
 | Role | Typst syntax |
 | --- | --- |
@@ -182,7 +186,7 @@ Strong text, headings, and terms are bold. Emphasis is italic.
 
 ## Vim mode
 
-An optional Vim mode gives the Vim keys and modes for movement and edits. The Vim commands are editor commands. Thus they also make transactions, and undo operates in the same way.
+An optional Vim mode gives the Vim keys and modes for movement and edits. The Vim commands are editor commands. So they also make transactions, and undo operates in the same way.
 
 ## Preview widget
 
@@ -191,7 +195,7 @@ The `presswork-preview` crate contains the page preview. The preview does these 
 - It shows pages in a vertical list, or as spreads of facing pages for books.
 - It shows only the visible pages, and it keeps a cache of rendered images.
 - It can show guides: margins, bleed, trim box, and baseline grid.
-- In the Review workspace, it lets reviewers attach comments to an area of a page.
+- In the Review workspace, reviewers use it to attach comments to an area of a page.
 
 In milestone 1, the preview does these things:
 
@@ -205,20 +209,20 @@ In milestone 2, the preview also does these things (D180):
 
 - The **Spreads** button (a book) shows facing pages side by side, as in a printed book. The first page is a right-hand page alone. Then each spread has the next page on the left and the page after it on the right. Fit width then fits two pages.
 - The **Thumbnails** button (a panel at the left of the toolbar) shows small images of all pages at the left of the preview. Click a thumbnail to scroll the preview to its page. The thumbnail of the page in the middle of the preview has the accent color.
-- The **Guides** button (a frame) shows the bleed around each page and a line at the trim box, where the printer cuts the page (D181). Thus you see the content that goes into the bleed. When you switch the guides on or off, the preview draws the visible pages again with or without the bleed (D202). If the document has no bleed, the guides show no bleed and no trim line. If the project has a baseline grid, the guides also show the grid lines (D195). The guides need the built-in Typst engine. The preview does not show the text area yet.
-- The **Problems** button (a warning triangle) shows or hides the problem marks (D191). After each compilation with pages, the preview puts a box around each problem of the typesetting QA report in the warning color, and around each preflight problem in the error color. If the mouse pointer stays on a box for half a second, a tooltip tells the problem. The marks are on by default. They need the built-in Typst engine.
+- The **Guides** button (a frame) shows the bleed around each page and a line at the trim box, where the printer cuts the page (D181). So you see the content that goes into the bleed. When you switch the guides on or off, the preview draws the visible pages again with or without the bleed (D202). If the document has no bleed, the guides show no bleed and no trim line. If the project has a baseline grid, the guides also show the grid lines (D195). The guides need the built-in Typst engine. The preview does not show the text area yet.
+- The **Problems** button (a warning triangle) shows or hides the problem marks (D191). After each compilation with pages, the preview puts a box in the warning color around each problem of the typesetting QA report. It puts a box in the error color around each preflight problem. If the mouse pointer stays on a box for half a second, a tooltip tells the problem. The marks are on by default. They need the built-in Typst engine.
 - The Typeset workspace also shows the preview, at the right of the QA report (D192). It has the same pages, zoom, and buttons as in the Write workspace.
-- The preview keeps its place on the pages when its size, the zoom, or the spreads change, when the workspace changes, and when the preview moves into its own window or back (D193).
-- The preview draws only the pages near the visible part, on a separate thread (D202). A page that is not drawn yet shows as a white page of the correct size. After a change to the text, the preview draws again only the pages that changed. Thus a book with hundreds of pages opens and changes as quickly as the compilation permits.
+- The preview keeps its place on the pages when its size, the zoom, or the spreads change. It also keeps its place when the workspace changes, and when the preview moves into its own window or back (D193).
+- The preview draws only the pages near the visible part, on a separate thread (D202). A page that is not drawn yet shows as a white page of the correct size. After a change to the text, the preview draws again only the pages that changed. So a book with hundreds of pages opens and changes as quickly as the compilation permits.
 
 ## Source and pages
 
 The embedded engine connects the points on the pages to the source, and the source positions to the pages (D169).
 
 - Click a point on a page. The editor opens the file of that text, moves the cursor to that character, and gets the keyboard focus (D204). A click on the text of a web link also goes to the text (D170). A click on a link to a label or to a position scrolls the preview to the target of the link.
-- If you move the cursor in the main file with the keys or the mouse, the preview marks the cursor position in the pages for 1.5 seconds. If the position is not in the visible part of the preview, the preview scrolls until the position is at one third of its height. While you type, the preview does not move (D171).
-- The positions come from the last compilation that gave pages. If you changed the text after that compilation, a position can be a few characters away from the correct position.
-- With the managed toolchain, the jumps are not available. A click on the pages shows a note that tells why.
+- You can move the cursor in the main file with the keys or the mouse. Then the preview marks the cursor position in the pages for 1.5 seconds. If the position is not in the visible part of the preview, the preview scrolls. The position then is at one third of its height. While you type, the preview does not move (D171).
+- The positions come from the last compilation that gave pages. If you changed the text after that compilation, a position can be some characters away from the correct position.
+- With the managed toolchain, the jumps are not available. A click on the pages shows a message with the reason.
 
 ## Outline
 
@@ -246,7 +250,7 @@ The files panel shows the files of the project above the outline (D204).
 - To make a file, click **New file** (the plus icon) in the header of the panel. Type a path in the project folder, for example `chapters/two.typ`, and push Enter. Presswork makes an empty file and opens it. The field starts with the folder of the open file. Escape stops (D205).
 - The row of the open file or of the selected file has a **Rename** button and a **Delete** button. Rename moves the file to the path that you type, with its changes that are not saved and its suggestions. Delete asks first, then moves the file and its suggestions to the trash of the system, where you can restore them (D213). If the file was open, the editor shows the main file, and its changes that are not saved are lost. If the trash does not take the file, the file stays and a note tells the problem.
 - The main file and `presswork.toml` have no Rename or Delete button.
-- After a rename, Presswork changes the paths to the file in the Typst files of the project, for example in `#include`, `#import`, and `image` (D210). If the file moves to another folder, its own relative paths also change, so that they find the same files. An open file gets the change as one step that you can undo. A note tells how many files changed. Presswork does not change paths after a delete.
+- After a rename, Presswork changes the paths to the file in the Typst files of the project, for example in `#include`, `#import`, and `image` (D210). If the file moves to another folder, its own relative paths also change, so that they find the same files. An open file gets the change as one step that you can undo. A note tells the number of changed files. Presswork does not change paths after a delete.
 
 ## Docs and packages
 
@@ -259,7 +263,7 @@ The Docs tab shows the reference of the Typst version in Presswork (D207). Press
 - To open the documentation, click **Docs**, push F1, or select **Typst documentation** in the Presswork menu.
 - The contents show the functions, the types, and the modules of each category, for example Text and Layout.
 - Type in the search field to find a page by its name, its title, its keywords, or the words of its summary.
-- A page shows the description, the examples as Typst code, the parameters with their types, their default values, and their properties (Required, Positional, Variadic, Settable), the type of the result, and the definitions of the item, for example the methods of a type.
+- A page shows the description and the examples as Typst code. It shows the parameters with their types, their default values, and their properties (Required, Positional, Variadic, Settable). It also shows the type of the result, and the definitions of the item, for example the methods of a type.
 - Below the code of each example, the page shows its result, as in the Typst documentation. Presswork compiles the examples with the embedded engine when you open the page. An example that needs a file, for example an image or a bibliography, shows only its code (D209).
 - A link to another page of the reference opens that page. The arrows go back and forward. A link to the guides or the tutorial opens typst.app in your web browser.
 - F12 on a function or a type of the Typst library opens its page.

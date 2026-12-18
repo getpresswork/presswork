@@ -4,10 +4,10 @@ This chapter tells how Presswork uses AI models. AI assistance is off by default
 
 ## Principles
 
-- AI proposes, and persons decide. Each AI result goes into a Presswork object that a person examines: a suggestion, a comment, a ticket, a draft record, or a draft data table.
+- AI proposes, and persons decide. Each AI result goes into a Presswork object that a person examines. The object is a suggestion, a comment, a ticket, a draft record, or a draft data table.
 - AI never changes a document directly. Each AI suggestion shows the provider and the model.
 - AI uses the same links, search, and permissions as a person. Refer to [Connections](connections.md).
-- AI acts only through Presswork commands. Thus an AI action gets the same checks as the same action by a person.
+- AI acts only through Presswork commands. So an AI action gets the same checks as the same action by a person.
 - AI requests go only to the provider that the administrator selects. Presswork does not collect usage data.
 
 ## Inline tools and the assistant
@@ -54,7 +54,7 @@ The assistant cannot apply a change, run a routine, or send a message without th
 | Anthropic API | Claude models. The default model for all functions is Claude Opus 5.5. An administrator can select a different Claude model. |
 | Local models | A local model server with an OpenAI-compatible API, for example Ollama, llama.cpp, or vLLM. The content stays on the computers of the organization. |
 
-Presswork calls the Anthropic Messages API directly over HTTPS, because there is no official Rust SDK. The adapter uses these API functions:
+Presswork calls the Anthropic Messages API directly over secure HTTP (HTTPS), because there is no official Rust software development kit (SDK). The adapter uses these API functions:
 
 - Structured outputs, so that each result is a valid list of suggestions.
 - Citations on PDF documents, so that each answer from the library has page locations.
@@ -95,11 +95,11 @@ AI assistance is off in encrypted projects. A member can approve one request at 
 - **AI audit log.** It records the person, the function, the provider and the model, the objects, the tokens, and the cost of each request.
 - **Quotas and cost reports.** Each organization and each person can have a monthly limit. The cost report shows the use by function and by person.
 - **Removal of personal data.** The gateway removes personal data before a request leaves the server.
-- **Provenance labels.** Each AI suggestion shows the provider and the model. Accepted text keeps an AI mark in its history. Thus a team can tell readers and partners where AI helped.
+- **Provenance labels.** Each AI suggestion shows the provider and the model. Accepted text keeps an AI mark in its history. So a team can tell readers and partners where AI helped.
 
-## MCP
+## Model Context Protocol (MCP)
 
-Presswork has two MCP servers (Model Context Protocol). Other AI clients, for example Claude Desktop or Claude Code, can use them.
+Presswork has two MCP servers. Other AI clients, for example Claude Desktop or Claude Code, can use them.
 
 | Server | Location | Access |
 | --- | --- | --- |
@@ -115,7 +115,7 @@ Both servers give tools to read projects, the library, tickets, and tasks. Chang
 
 ## Semantic search
 
-Semantic search finds library passages by meaning. A local embedding model makes the search vectors on the desktop and on the server. Thus no text leaves the organization for this function. Semantic search is available only when AI assistance is on.
+Semantic search finds library passages by meaning. A local embedding model makes the search vectors on the desktop and on the server. So no text leaves the organization for this function. Semantic search is available only when AI assistance is on.
 
 ## Tests and quality
 

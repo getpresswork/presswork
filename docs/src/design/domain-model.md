@@ -47,23 +47,23 @@ This chapter shows the core records. These chapters tell the other areas:
 | Record | Description |
 | --- | --- |
 | User | A person with an account on the server. |
-| Organization | The owner of all other records. A server can have many organizations. |
+| Organization | The owner of all other records. A server can have one or more organizations. |
 | Team | A group of users in an organization, for example "Copyedit desk". |
 | Role | A named set of permissions. |
-| Role assignment | A role for a user or a team, in a scope: the organization, a collection, a publication, or a component. |
+| Role assignment | A role for a user or a team, in a scope. The scope is the organization, a collection, a publication, or a component. |
 
 ## Publications
 
 | Record | Description |
 | --- | --- |
-| Collection | An optional group of publications: a book series, a periodical, a journal, or a documentation set. |
+| Collection | An optional group of publications, for example a book series, a periodical, a journal, or a documentation set. |
 | Publication | A book, an issue of a periodical, a manual, or a paper that a team makes and publishes. It has metadata and export profiles. |
 | Project | The Typst sources of a publication. Each publication has one project. |
-| Component | A part of a publication with its own workflow stage: a chapter, an article, or a section. It refers to one or more files of the project. |
+| Component | A part of a publication with its own workflow stage, for example a chapter, an article, or a section. It refers to one or more files of the project. |
 
 The publication kind sets the default labels. For example, the periodical template calls a publication "Issue" and a component "Article". Each organization can change these labels.
 
-Presswork uses the word "issue" for one number of a periodical, the word "ticket" for an item in the ticket list, and the word "edition" for a published form of a work in the library. Refer to the [style guide](../contributing/style-guide.md#words-with-one-meaning).
+Presswork uses the word "issue" for one number of a periodical, and "ticket" for an item in the ticket list. It uses "edition" for a published form of a work in the library. Refer to the [style guide](../contributing/style-guide.md#words-with-one-meaning).
 
 ## Tickets and tasks
 
@@ -103,13 +103,13 @@ A workflow definition is a state machine with these parts:
 - **Transitions** between stages. A transition can have guards:
   - A role that can do the transition.
   - Checklists that must be complete.
-  - Approvals: a number of persons with a given role must approve the current revision.
+  - Approvals. A set number of persons with a given role must approve the current revision.
   - Preflight rules that must pass.
 - **Actions**: routines that start when a stage starts or stops.
 
 A workflow instance attaches to a publication or to a component. It records the current stage and the history of all transitions.
 
-Each definition has versions. An instance keeps the definition version that it started with. An administrator can move instances to a new version.
+Each definition has versions, and an instance keeps the definition version that it started with. An administrator can move instances to a new version.
 
 The `presswork-domain` crate contains the transition rules as pure functions.
 
@@ -145,8 +145,8 @@ A report is a saved filter and a layout for its results. Presswork supplies thes
 - Publication status: each component and its stage.
 - Schedule: milestones, due dates, and late tasks.
 - Workload: the open tasks of each person.
-- Ticket trend: the open and closed tickets in a period.
-- Content metrics: the words and pages of each component over time.
-- Preflight summary: the problems of each publication.
+- Ticket trend shows the open and closed tickets in a period.
+- Content metrics show the words and pages of each component over time.
+- Preflight summary shows the problems of each publication.
 
-Reports show in the Plan workspace. Presswork can export a report as CSV, or as PDF through a Typst template. Thus teams can make their own report layouts in Typst.
+Reports show in the Plan workspace. Presswork can export a report as CSV, or as PDF through a Typst template. So teams can make their own report layouts in Typst.

@@ -4,7 +4,7 @@ This chapter records the main design decisions. Each decision has a number, a st
 
 - The origin "project owner" means that the project owner made the decision.
 - The origin "default" means that the design team selected the option. The project owner can review it.
-- The origin "default, from a requirement of the project owner" means that the project owner asked for the function, and the design team selected the details.
+- The origin "default, from a requirement of the project owner" means that the project owner asked for the function. The design team selected the details.
 - The origin "default, reviewed by the project owner" means that the project owner examined a default decision and kept it.
 - An origin with parts, for example "project owner (the crates). Default (the details).", tells the origin of each part.
 
@@ -13,7 +13,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D1. Embedded Typst engine and managed toolchains
 
 - **Status:** Accepted, 2026-11-14. Partially replaced by D100. **Origin:** Project owner.
-- **Decision:** Link the Typst crates for the preview and the IDE functions. Install official Typst CLI versions for the exports of projects that pin a different version.
+- **Decision:** Link the Typst crates for the preview and the integrated development environment (IDE) functions. Install official Typst command-line interface (CLI) versions for the exports of projects that pin a different version.
 - **Reason:** Only the embedded engine gives access to the document model. Only the pinned CLI gives the exact output of a different version.
 - **Other options:** One worker process for each Typst version, which has a high build cost. The embedded engine only, which has no pins. The CLI only, which gives a weak preview.
 
@@ -27,7 +27,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D3. Live edits with Loro and revisions on the server
 
 - **Status:** Accepted, 2026-11-14. **Origin:** Project owner.
-- **Decision:** Use the Loro CRDT for live edits, with remote cursors and presence. The server records named revisions for review and approval. A bridge exports revisions to Git.
+- **Decision:** Use the Loro conflict-free replicated data type (CRDT) for live edits, with remote cursors and presence. The server records named revisions for review and approval. A bridge exports revisions to Git.
 - **Reason:** Publishing teams frequently edit together at the same time. Formal review and approval must use fixed revisions.
 - **Other options:** Asynchronous changes with Git only. A lock on each file, as in classic publishing systems.
 
@@ -35,7 +35,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-14. **Origin:** Project owner.
 - **Decision:** The server keeps all records in PostgreSQL.
-- **Reason:** PostgreSQL is good for many concurrent users. It has full-text search, JSONB, and `LISTEN` and `NOTIFY` for live events.
+- **Reason:** PostgreSQL is good for a large number of concurrent users. It has full-text search, binary JSON (JSONB), and `LISTEN` and `NOTIFY` for live events.
 - **Other options:** SQLite, which has limits for concurrent writes. Both databases behind an abstraction, which makes twice the number of tests.
 
 ## D5. Four publication kinds on one model
@@ -136,7 +136,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** It is difficult to move text out of the code at a later time.
 - **Other options:** Text in the code until a translation starts.
 
-## D19. STE for all text
+## D19. Simplified Technical English (STE) for all text
 
 - **Status:** Accepted, 2026-11-14. **Origin:** Project owner, with a default extension.
 - **Decision:** Write all documentation in ASD-STE100. Also use STE for interface text, templates, and commit messages.
@@ -147,8 +147,8 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-14. **Origin:** Default.
 - **Decision:** Source files have no license headers. `LICENSE` and `NOTICE` apply to the full repository.
-- **Reason:** The project uses very few comments. The Apache License 2.0 does not make headers necessary.
-- **Other options:** An SPDX header in each file.
+- **Reason:** The project uses few comments. The Apache License 2.0 does not make headers necessary.
+- **Other options:** An Software Package Data Exchange (SPDX) header in each file.
 
 ## D21. Strict lints
 
@@ -195,8 +195,8 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D27. A library of works, editions, and files
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
-- **Decision:** The library keeps works, editions, and files, in a simple form of the FRBR model. Citations point to editions.
-- **Reason:** One work has many editions and translations, each with its own page numbers. A team must select among them.
+- **Decision:** The library keeps works, editions, and files, in a simple form of the Functional Requirements for Bibliographic Records (FRBR) model. Citations point to editions.
+- **Reason:** One work can have two or more editions and translations, each with its own page numbers. A team must select among them.
 - **Other options:** Flat references, as in Zotero. Zotero as the store.
 
 ## D28. Standard editions with purposes and scopes
@@ -206,7 +206,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** All members must quote and cite the same editions.
 - **Other options:** Standards for each publication only. Recommendations without checks.
 
-## D29. OCR with Tesseract on the server and ocrs on the desktop
+## D29. Optical character recognition (OCR) with Tesseract on the server and ocrs on the desktop
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** The server runs OCRmyPDF with Tesseract. The desktop runs ocrs, a pure Rust engine. One `OcrEngine` trait covers both.
@@ -230,7 +230,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D32. Five task views
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
-- **Decision:** Tasks and tickets have list, board, timeline, calendar, and table views. The calendar has an ICS feed.
+- **Decision:** Tasks and tickets have list, board, timeline, calendar, and table views. The calendar has an iCalendar file (ICS) feed.
 - **Reason:** Each role plans in a different way. All views show the same records.
 - **Other options:** Fewer views.
 
@@ -260,7 +260,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** Each project opens in its own window. Each pane can move into its own window. One process runs all windows.
 - **Reason:** Typesetters use a second screen for the preview. One project in each window keeps the context clear.
-- **Other options:** Free windows with panes from many projects. One window with project tabs.
+- **Other options:** Free windows with panes from different projects. One window with project tabs.
 
 ## D37. A release train every two weeks, and nightly builds
 
@@ -279,7 +279,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D39. Two-factor sign-in and encryption
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
-- **Decision:** Add two-factor sign-in, encryption at rest, and end-to-end encrypted projects before 1.0. Sign-in through OpenID Connect stays at 1.0.
+- **Decision:** Before version 1, add two-factor sign-in and encryption at rest. Also add end-to-end encrypted projects. Sign-in through OpenID Connect stays at version 1.
 - **Reason:** Publishers keep unpublished texts and sensitive data on the server.
 - **Other options:** Sign-in through OpenID Connect earlier.
 
@@ -293,7 +293,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D41. Production functions
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
-- **Decision:** Add EPUB export, covers, identifiers and metadata, and print production.
+- **Decision:** Add electronic publication (EPUB) export, covers, identifiers and metadata, and print production.
 - **Reason:** A publication is not complete without these outputs.
 - **Other options:** PDF output only.
 
@@ -370,7 +370,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D52. Tools for typesetters
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
-- **Decision:** Add version migration, the typesetting QA report, the compile profiler, the tools for packages and templates, the baseline grid check, the soft proof, hyphenation exceptions, and the copyfitting assistant.
+- **Decision:** Add version migration, the typesetting QA report, the compile profiler, and the tools for packages and templates. Also add the baseline grid check, the soft proof, hyphenation exceptions, and the copyfitting assistant.
 - **Reason:** Typesetters must find layout problems and move projects to new Typst versions safely.
 - **Other options:** Diagnostics from Typst only.
 
@@ -399,7 +399,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** Add the structure board, shared content blocks, variants, and data merge.
-- **Reason:** Teams reuse pages and text in many publications, and make several outputs from one source.
+- **Reason:** Teams reuse pages and text in different publications, and make two or more outputs from one source.
 - **Other options:** Copies by hand.
 
 ## D57. More editorial checks
@@ -447,14 +447,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D63. Editor additions
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
-- **Decision:** Add Vim mode, and full support for right-to-left and CJK text.
+- **Decision:** Add Vim mode, and full support for right-to-left and Chinese, Japanese, and Korean (CJK) text.
 - **Reason:** Technical users want Vim keys. Translators and international publishers use all scripts.
 - **Other options:** Emacs mode, and support for external editors.
 
 ## D64. Research additions
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
-- **Decision:** Add the similarity check, JATS export and ORCID identifiers, the citation style editor, and semantic search.
+- **Decision:** Add the similarity check, Journal Article Tag Suite (JATS) export, and Open Researcher and Contributor ID (ORCID) identifiers. Also add the citation style editor and semantic search.
 - **Reason:** Academic publishers use these functions, and all authors must prevent accidental plagiarism.
 - **Other options:** None of these functions.
 
@@ -486,7 +486,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Organizations control the keys and the data. Persons without a server can still use AI.
 - **Other options:** Cloud platforms and other hosted services. Keys on each desktop. A gateway for all requests.
 
-## D69. MCP servers
+## D69. Model Context Protocol (MCP) servers
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** Presswork has a desktop MCP server and a team MCP endpoint. Changes from MCP clients become suggestions and proposals.
@@ -531,9 +531,9 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D75. Direct calls to the Messages API
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Default.
-- **Decision:** Presswork calls the Anthropic Messages API over HTTPS. It uses structured outputs, citations, prompt caching, Message Batches, streaming, and the server-side refusal fallback.
-- **Reason:** There is no official Rust SDK. These API functions give valid results, page citations, and lower costs.
-- **Other options:** A community Rust crate. A layer that is compatible with many providers.
+- **Decision:** Presswork calls the Anthropic Messages API over secure HTTP (HTTPS). It uses structured outputs, citations, prompt caching, Message Batches, streaming, and the server-side refusal fallback.
+- **Reason:** There is no official Rust software development kit (SDK). These API functions give valid results, page citations, and lower costs.
+- **Other options:** A community Rust crate. A layer that is compatible with all providers.
 
 ## D76. Signature and digital signature
 
@@ -553,8 +553,8 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** The interface text uses Inter in three weights: regular, medium, and semibold. Code, times, and data use JetBrains Mono. Presswork includes the font files.
-- **Reason:** Both fonts are easy to read at small sizes. Both have the SIL Open Font License. Included fonts make the interface the same on all platforms.
-- **Other options:** IBM Plex Sans and IBM Plex Mono. Source Sans 3 and Source Code Pro.
+- **Reason:** Both fonts are easy to read at small sizes. Both have the Open Font License (OFL) of SIL International (SIL). Included fonts make the interface the same on all platforms.
+- **Other options:** International Business Machines (IBM) Plex Sans and IBM Plex Mono. Source Sans 3 and Source Code Pro.
 
 ## D79. Oxblood as the accent color
 
@@ -567,7 +567,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** Presswork uses the Lucide icons as an icon font.
-- **Reason:** Lucide has approximately 1,500 icons with one line style. It has the ISC license.
+- **Reason:** Lucide has about 1,500 icons with one line style. It has the Internet Systems Consortium (ISC) license.
 - **Other options:** Phosphor, with six weights. Tabler, with more than 5,000 icons.
 
 ## D81. Milestones set the minor version before 1.0
@@ -581,8 +581,8 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** The `Buffer` of `presswork-text` keeps the text in a ropey 1.6 rope. Other crates do not use ropey directly.
-- **Reason:** ropey is stable and fast, and the Helix editor uses it. It finds line breaks with the same rules as Typst, and it converts to UTF-16 units.
-- **Other options:** crop 0.4, which finds only LF and CRLF line breaks. ropey 2.0, which is a beta release. An own rope, which needs much more work.
+- **Reason:** ropey is stable and fast, and the Helix editor uses it. It finds line breaks with the same rules as Typst, and it converts to `UTF-16` units.
+- **Other options:** crop 0.4, which finds only LF and carriage return and line feed (CRLF) line breaks. ropey 2.0, which is a beta release. An own rope, which needs much more work.
 
 ## D83. Change sets with runs over the full text
 
@@ -594,7 +594,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D84. Linear undo with time groups
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
-- **Decision:** Undo and redo use one line of groups. An edit joins the last group if it is less than 500 ms after the last edit and touches the text of the last edit. Remote changes rebase the groups. Thus undo changes only your own edits.
+- **Decision:** Undo and redo use one line of groups. An edit joins the last group if it is less than 500 ms after the last edit and touches the text of the last edit. Remote changes rebase the groups. So undo changes only your own edits.
 - **Reason:** Collaborative editors such as Google Docs operate in this way. It is easy to understand.
 - **Other options:** An undo tree, as in Vim and Helix.
 
@@ -609,7 +609,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Default, reviewed by the project owner.
 - **Decision:** The editor gets its syntax colors from the highlighter of `typst-syntax`, and it parses incrementally. The colors have eight roles, and each role is a design token with a contrast test.
-- **Reason:** The Typst compiler uses the same parser. Thus the colors always agree with the compiler.
+- **Reason:** The Typst compiler uses the same parser. So the colors always agree with the compiler.
 - **Other options:** A TextMate grammar. Tree-sitter.
 
 ## D87. Bold and italic faces of JetBrains Mono
@@ -630,7 +630,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Default, reviewed by the project owner.
 - **Decision:** Development builds compile all dependencies with optimization level 2. Presswork crates stay at level 0.
-- **Reason:** Text shaping and Typst are very slow without optimization. With this setting, the tests of the desktop application take 1.5 seconds, not 21 seconds, and the debug application responds quickly.
+- **Reason:** Text shaping and Typst are slow without optimization. With this setting, the tests of the desktop application take 1.5 seconds, not 21 seconds, and the debug application responds quickly.
 - **Other options:** Level 1, which compiles faster but runs slower. No optimization.
 
 ## D90. A preview beside the editor in the Write workspace
@@ -650,21 +650,21 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D92. A native dialog to open a project folder
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Default, reviewed by the project owner.
-- **Decision:** Presswork opens project folders with the native folder dialog of each platform, through `rfd`. On Linux, it uses the XDG desktop portal.
-- **Reason:** Users know the dialog of their platform. The portal needs no GTK libraries.
-- **Other options:** A Presswork dialog. The GTK dialog on Linux.
+- **Decision:** Presswork opens project folders with the native folder dialog of each platform, through `rfd`. On Linux, it uses the Cross-Desktop Group (XDG) desktop portal.
+- **Reason:** Users know the dialog of their platform. The portal needs no extra toolkit libraries.
+- **Other options:** A Presswork dialog. The dialog of a toolkit library on Linux.
 
 ## D93. JetBrains Mono without ligatures
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
-- **Decision:** Presswork uses the NL faces of JetBrains Mono. These faces have no ligatures. Thus the editor shows each character as you type it.
+- **Decision:** Presswork uses the NL faces of JetBrains Mono. These faces have no ligatures. So the editor shows each character as you type it.
 - **Reason:** In Typst, character sequences such as `==`, `---`, and `->` have a meaning. With ligatures, the editor showed `==` as one long sign, and the level of a heading was not clear. The NL faces are also smaller.
 - **Other options:** JetBrains Mono with ligatures. A setting that turns the ligatures on and off.
 
 ## D94. reqwest for HTTP in the desktop application
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
-- **Decision:** The desktop application uses reqwest 0.13 for HTTP, with its default TLS: rustls and the certificate store of the operating system. iced runs its tasks on tokio.
+- **Decision:** The desktop application uses reqwest 0.13 for HTTP, with its default Transport Layer Security (TLS). This is rustls with the certificate store of the operating system. iced runs its tasks on tokio.
 - **Reason:** The toolchain manager and the server client use the same HTTP client. The certificate store of the operating system also contains the certificates of company proxies.
 - **Other options:** ureq 3, a small blocking client on a worker thread.
 
@@ -706,15 +706,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D100. One Typst version for the preview and the exports
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
-- **Decision:** The preview and the exports of a project always use the same Typst version. If the pin of the project does not accept the built-in version, the pinned Typst program makes the preview pages and the exports. The editor functions that need the document model, such as completion, tooltips, and jumps from the pages to the source, are off for such a project, and a note tells why. If no installed version agrees with the pin, Presswork shows no preview and asks you to install a version. This decision replaces the part of D1 about the preview.
+- **Decision:** The preview and the exports of a project always use the same Typst version. If the pin of the project does not accept the built-in version, the pinned Typst program makes the preview pages and the exports. For such a project, the editor functions that need the document model are off. Examples are completion, tooltips, and jumps from the pages to the source. A note tells the reason. If no installed version agrees with the pin, Presswork shows no preview and asks you to install a version. This decision replaces the part of D1 about the preview.
 - **Reason:** Writers must proof the same output that goes to print.
 - **Other options:** Only the built-in version, with a request to update old pins. A worker process for each Typst version, which D1 rejected because of its build cost.
 
-## D101. Many organizations on one server
+## D101. More than one organization on one server
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
-- **Decision:** One server can hold many organizations. Each record belongs to an organization, and a user can be a member of more than one organization.
-- **Reason:** One server can serve a publisher and its partners, and a hosting service can serve many publishers. A later change from one organization to many would need a large migration.
+- **Decision:** One server can hold more than one organization. Each record belongs to an organization, and a user can be a member of more than one organization.
+- **Reason:** One server can serve a publisher and its partners, and a hosting service can serve a large number of publishers. A later change from one organization to more would need a large migration.
 - **Other options:** One organization for each server.
 
 ## D102. Accounts through invite links
@@ -729,7 +729,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-15. Replaced on 2026-12-02 by D247, which adds email for invites and reset tokens. **Origin:** Project owner.
 - **Decision:** In milestone 1, the server sends no email. Administrators send invite links themselves and reset forgotten passwords with a server command. Email starts with the email bridge in milestone 3.
 - **Reason:** Email needs mail settings and delivery checks. Milestone 1 can operate without it.
-- **Other options:** Invite and password-reset emails through SMTP from milestone 1.
+- **Other options:** Invite and password-reset emails through Simple Mail Transfer Protocol (SMTP) from milestone 1.
 
 ## D104. Device sessions that last 30 days after their last use
 
@@ -748,7 +748,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D106. A small task model in milestone 1
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
-- **Decision:** In milestone 1, a task has a title, a Markdown description, a state (to do, in progress, or done), one assignee, a due date, and a project.
+- **Decision:** In milestone 1, a task has a title, a Markdown description, and a state (to do, in progress, or done). It also has one assignee, a due date, and a project.
 - **Reason:** This is sufficient to complete tasks in the desktop application. Workflows and checklists come in milestone 5.
 - **Other options:** The small model with checklists. Tasks with the workflow stages of D6.
 
@@ -771,19 +771,19 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** The server connects to PostgreSQL through sqlx with rustls, the ring crypto library, and the certificate store of the operating system.
 - **Reason:** Managed databases often use a certificate authority that the administrator installs on the system. The desktop application also uses the certificate store of the operating system (D94).
-- **Other options:** rustls with aws-lc-rs and the Mozilla root list, which needs the CDLA-Permissive-2.0 license. No TLS in milestone 1.
+- **Other options:** rustls with aws-lc-rs and the Mozilla root list. The root list needs the Community Data License Agreement (CDLA) Permissive 2.0. No TLS in milestone 1.
 
 ## D110. clap for the server commands
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** `presswork-server` reads its subcommands and options with clap 4 and its derive macros.
 - **Reason:** clap makes the help text and the error messages from the code. It is the standard parser for Rust programs.
-- **Other options:** lexopt, a very small parser. A parser that we write ourselves.
+- **Other options:** lexopt, a small parser. A parser of the project.
 
-## D111. UUID version 7 for record IDs
+## D111. Universally unique identifier (UUID) version 7 for record IDs
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
-- **Decision:** Each record has a UUID version 7 as its ID. Presswork makes the IDs with the uuid crate, not the database. PostgreSQL keeps them in `UUID` columns.
+- **Decision:** Each record has a UUID version 7 as its ID. Presswork makes the IDs with the uuid crate. The database does not make them. PostgreSQL keeps them in `UUID` columns.
 - **Reason:** IDs of version 7 sort by time, so indexes stay compact. Offline clients can make IDs for new records (D2).
 - **Other options:** Random UUIDs of version 4 from PostgreSQL. Numbers from the database.
 
@@ -794,7 +794,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** One time library in the desktop application, the logs, and the server.
 - **Other options:** The time crate for the server. The chrono crate for the server.
 
-## D113. Argon2id with the parameters that OWASP recommends
+## D113. Argon2id with the parameters that Open Worldwide Application Security Project (OWASP) recommends
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Default.
 - **Decision:** The server hashes passwords with the `argon2` crate of the RustCrypto project. It uses Argon2id with 19 MiB of memory, 2 passes, and 1 lane. A password must have 12 characters or more. Server commands never receive a password. They make one-time links, and each person sets the password through the API.
@@ -853,7 +853,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D121. Details of the window frame
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Default.
-- **Decision:** A double-click on an empty area of the top bar maximizes or restores the window. A right-click on an empty area opens the window menu of the system, on Windows and on Wayland. Each window button has a tooltip. The close button becomes red (#C42B1C) with a white symbol when the pointer is on it, as on Windows 11. When the window is maximized, the maximize button shows the restore symbol, and the resize edges are not available. The resize edges are 6 pixels wide. On Linux, a rule of 1 pixel surrounds the window when it is not maximized, because Linux desktops do not draw a shadow for a window without a system frame.
+- **Decision:** A double-click on an empty area of the top bar maximizes or restores the window. A right-click on an empty area opens the window menu of the system, on Windows and on Wayland. Each window button has a tooltip. The close button becomes red (#C42B1C) with a white symbol when the pointer is on it, as on Windows 11. When the window is maximized, the maximize button shows the restore symbol, and the resize edges are not available. The resize edges are 6 pixels wide. On Linux, a rule of 1 pixel surrounds the window when it is not maximized. Linux desktops do not draw a shadow for a window without a system frame.
 - **Reason:** These are the conventions of each system.
 - **Other options:** The frame of genie, without the red close button, the restore symbol, and the window menu.
 
@@ -864,11 +864,11 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The window buttons must always be visible. Each workspace stays one click away.
 - **Other options:** Tabs that scroll. A larger minimum width, for example 1100 pixels.
 
-## D123. Loro text documents with UTF-8 positions
+## D123. Loro text documents with byte positions
 
 - **Status:** Accepted, 2026-11-16. **Origin:** Default.
-- **Decision:** The `presswork-sync` crate uses the `loro` crate, version 1. Each text file is one Loro document with one text container, `text`. Local edits go into the document with UTF-8 positions, the same unit as the text model. Remote changes come out of the document as a change set for the text model, with one edit for each changed area. Each loaded document gets a new random peer ID.
-- **Reason:** D3 selected Loro. UTF-8 positions need no conversion. A change set with exact edits keeps the cursors and the undo history of the user correct.
+- **Decision:** The `presswork-sync` crate uses the `loro` crate, version 1. Each text file is one Loro document with one text container, `text`. Local edits go into the document with `UTF-8` byte positions, the same unit as the text model. Remote changes come out of the document as a change set for the text model, with one edit for each changed area. Each loaded document gets a new random peer ID.
+- **Reason:** D3 selected Loro. Byte positions need no conversion. A change set with exact edits keeps the cursors and the undo history of the user correct.
 - **Other options:** A comparison of the full text after each import, which is simple but moves the cursor of the user too much. Unicode scalar positions with a conversion.
 
 ## D124. MessagePack messages with rmp-serde
@@ -876,7 +876,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-16. **Origin:** Default.
 - **Decision:** The `presswork-api` crate defines the live messages as serde types. The rmp-serde crate encodes them as MessagePack maps with field names. Loro updates and version vectors are MessagePack binary values.
 - **Reason:** Field names let a newer peer add optional fields without a break. Binary values keep the Loro updates compact (D14).
-- **Other options:** MessagePack arrays without field names, which are smaller but break when a field changes. CBOR.
+- **Other options:** MessagePack arrays without field names, which are smaller but break when a field changes. Concise Binary Object Representation (CBOR).
 
 ## D125. Append-only storage of document updates
 
@@ -895,7 +895,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D127. One server process for live sync in milestone 1
 
 - **Status:** Accepted, 2026-11-16. **Origin:** Default.
-- **Decision:** The server sends each update to the other subscribers through channels in its process. Milestone 1 supports one server process. PostgreSQL `LISTEN` and `NOTIFY` for many processes come later (refer to Events in [Server](server.md)).
+- **Decision:** The server sends each update to the other subscribers through channels in its process. Milestone 1 supports one server process. PostgreSQL `LISTEN` and `NOTIFY` for more than one process come later (refer to Events in [Server](server.md)).
 - **Reason:** This is simple and fast for the first releases. The database stays the only durable state, so a later release can add more processes without a data migration.
 - **Other options:** `LISTEN` and `NOTIFY` now.
 
@@ -917,7 +917,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-16. **Origin:** Default.
 - **Decision:** The Presswork menu has the item **Connect to a server…**. A dialog asks for the server address, the email address, and the password. After the sign-in, the dialog shows the projects of the organizations of the user, with their documents. Select a document to edit it live in the Write workspace.
-- **Reason:** This is the shortest path for the thin slice (roadmap step 14). The home dashboard of milestone 2 will give the main entry point.
+- **Reason:** This is the shortest path for the thin slice (roadmap step 14). The home dashboard of milestone 2 gives the main entry point.
 - **Other options:** A server panel at the side of the window. The home dashboard now.
 
 ## D131. The session token stays in memory until a credential store is selected
@@ -931,7 +931,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-16. **Origin:** Default.
 - **Decision:** When the user opens a server document, the editor and the preview show it instead of the local project or the scratch text. The preview compiles the document as one file. Each change set of the editor goes to the server at once. The status bar shows the path of the document and the state of the connection: connecting, live, or offline.
-- **Reason:** Milestone 1 has one editor. Panes with many files, and server projects with many files, come in milestone 2.
+- **Reason:** Milestone 1 has one editor. Panes with more than one file, and server projects with more than one file, come in milestone 2.
 - **Other options:** A second window for server documents.
 
 ## D133. One chat channel for each organization in milestone 1
@@ -951,7 +951,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D135. Tasks of the server project in the Plan workspace
 
 - **Status:** Accepted, 2026-11-16. **Origin:** Default.
-- **Decision:** When a server document is open, the Plan workspace shows the tasks of its project as a list: the title, the state, and the due date. A check box sets a task to done, or back to to do. A field at the top adds a task with a title. The list loads again each time the user selects the Plan workspace.
+- **Decision:** When a server document is open, the Plan workspace shows the tasks of its project as a list. Each row has the title, the state, and the due date. A check box sets a task to done, or back to open. A field at the top adds a task with a title. The list loads again each time the user selects the Plan workspace.
 - **Reason:** Roadmap step 14 asks to complete tasks in the desktop application. The board, the timeline, and the calendar come in milestone 5.
 - **Other options:** A Tasks panel at the bottom of the window. Live task events through the WebSocket now.
 
@@ -959,7 +959,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-16. Partially replaced by D146 and D147. **Origin:** Default.
 - **Decision:** In milestone 1, the library of an organization keeps works. Each work has one edition and one PDF file. To add a work, a member types the title, the creators, the year, and the citation key. Then the member uploads the PDF file. The edition is the standard edition of the work for all purposes. Page maps, more editions, purposes, scopes, annotations, and research notes come in milestone 4.
-- **Reason:** This is the thin slice of roadmap step 12. The tables follow D27 from the start. Thus milestone 4 adds editions and does not change the data.
+- **Reason:** This is the thin slice of roadmap step 12. The tables follow D27 from the start. So milestone 4 adds editions and does not change the data.
 - **Other options:** A flat list of references in milestone 1. All forms for works and editions now.
 
 ## D137. Library files in a local folder in milestone 1
@@ -973,14 +973,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-16. **Origin:** Default.
 - **Decision:** After an upload, the server reads the text layer of each page with hayro, the PDF library that Typst uses. The server keeps the text of each page in PostgreSQL and adds it to the search index. A page without a text layer has no text until OCR is available. The OCR engine (D29) comes after the project owner approves the installation of OCRmyPDF and Tesseract.
-- **Reason:** Many PDF files already have a text layer. hayro is already in the dependency tree. OCRmyPDF and Tesseract are downloads outside crates.io.
+- **Reason:** Most PDF files already have a text layer. hayro is already in the dependency tree. OCRmyPDF and Tesseract are downloads outside crates.io.
 - **Other options:** OCR on all pages. A different PDF crate, for example `lopdf`.
 
 ## D139. A search index that the server can make again
 
 - **Status:** Accepted, 2026-11-16. **Origin:** Default.
 - **Decision:** The server keeps a Tantivy index (D31) of the library pages in the `index` folder of its `data` folder. Each entry has the organization, the work, the page number, and the text. If the index is empty when the server starts, the server makes the index again from PostgreSQL. A search returns the work, the page number, and the text around each match. The Tantivy build has no zstd compression and no stemmer.
-- **Reason:** PostgreSQL is the only source of the data. Thus a lost index is not a loss of data. zstd adds C code to the build.
+- **Reason:** PostgreSQL is the only source of the data. So a lost index is not a loss of data. zstd adds C code to the build.
 - **Other options:** The full-text search of PostgreSQL in milestone 1. An index that is the only copy of the text.
 
 ## D140. Upload in two requests
@@ -993,14 +993,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D141. Citations from the Research workspace
 
 - **Status:** Accepted, 2026-11-16. **Origin:** Default.
-- **Decision:** When a server document is open, the Research workspace shows the library of its organization: the works, an **Add PDF…** button, and a search field. Each search result has a **Cite** button. **Cite** opens the Write workspace and puts `@key[p. N]` at the cursor. N is the page in the PDF file, because page maps come in milestone 4. If the document has no `#bibliography`, Presswork adds `#bibliography("library.yml")` at the end. The desktop application makes `library.yml` in the Hayagriva format from the works of the library, and gives it to the Typst engine as a file next to the document.
+- **Decision:** When a server document is open, the Research workspace shows the library of its organization. It has the works, an **Add PDF…** button, and a search field. Each search result has a **Cite** button. **Cite** opens the Write workspace and puts `@key[p. N]` at the cursor. The letter N is the page in the PDF file, because page maps come in milestone 4. If the document has no `#bibliography`, Presswork adds `#bibliography("library.yml")` at the end. The desktop application makes `library.yml` in the Hayagriva format from the works of the library. It gives the file to the Typst engine as a file next to the document.
 - **Reason:** A citation compiles at once after one click. The format follows "Citations in Typst" in [Library](library.md).
 - **Other options:** The user types the bibliography call. A `library.yml` document on the server.
 
 ## D142. A job queue in PostgreSQL
 
 - **Status:** Accepted, 2026-11-16. **Origin:** Project owner.
-- **Decision:** The server keeps background jobs in the `jobs` table. A job has a kind, a subject (the ID of an object), a state, a number of attempts, and a time from which it can run. Two worker tasks in the server process take jobs with `FOR UPDATE SKIP LOCKED`. A worker holds a job for 10 minutes. If the worker stops, a different worker takes the job after that time. A new job wakes the workers at once. The workers also look for jobs every 5 seconds.
+- **Decision:** The server keeps background jobs in the `jobs` table. A job has a kind, a subject (the ID of an object), and a state. It also has a count of attempts, and a time from which it can run. Two worker tasks in the server process take jobs with `FOR UPDATE SKIP LOCKED`. A worker holds a job for 10 minutes. If the worker stops, a different worker takes the job after that time. A new job wakes the workers at once. The workers also look for jobs every 5 seconds.
 - **Reason:** This follows the routine engine in [Server](server.md). The jobs stay in the database when the server stops. Separate worker processes can come with OCR and exports.
 - **Other options:** A separate `presswork-server worker` command. Jobs in memory only.
 
@@ -1025,18 +1025,18 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** One connection carries all live data (D14). The desktop does not have to ask again.
 - **Other options:** The desktop gets the list every 3 seconds. The list changes only when the user opens the Research workspace again.
 
-## D146. Many editions with one standard edition
+## D146. More than one edition with one standard edition
 
 - **Status:** Accepted, 2026-11-16. **Origin:** Project owner.
-- **Decision:** A work can have many editions. An edition has a year, a publisher, a language, translators, and its own PDF file. One edition of each work is the standard edition of the organization. The bibliography and **Cite** use the standard edition. The first edition of a work is its standard edition until a member selects a different one. Purposes, and the scopes of collections and publications (D28), come later. This replaces the part of D136 with one edition for each work.
+- **Decision:** A work can have one or more editions. An edition has a year, a publisher, a language, translators, and its own PDF file. One edition of each work is the standard edition of the organization. The bibliography and **Cite** use the standard edition. The first edition of a work is its standard edition until a member selects a different one. Purposes, and the scopes of collections and publications (D28), come later. This replaces the part of D136 with one edition for each work.
 - **Reason:** Teams have translations and reprints of one work now. The organization is the only scope that exists in milestone 1.
 - **Other options:** Standard editions with purposes and scopes now (D28). Page maps only, with one edition for each work.
 
 ## D147. Page maps from the page labels of the PDF file
 
 - **Status:** Accepted, 2026-11-16. **Origin:** Project owner.
-- **Decision:** When the server reads a file, it also reads the page labels of the PDF file, for example `xii` or `412`, and keeps them as the page map of the edition. A member can correct a range of pages, for example "PDF page 15 is printed page 1", with Arabic or Roman numbers. Search results and **Cite** use the printed page numbers. A page without a label uses its PDF page number.
-- **Reason:** Many PDF files from publishers contain page labels. A correction repairs the files that do not.
+- **Decision:** When the server reads a file, it also reads the page labels of the PDF file, for example `xii` or `412`. It keeps them as the page map of the edition. A member can correct the numbers of consecutive pages, for example "PDF page 15 is printed page 1", with Arabic or Roman numbers. Search results and **Cite** use the printed page numbers. A page without a label uses its PDF page number.
+- **Reason:** Most PDF files from publishers contain page labels. A correction repairs the files that do not.
 - **Other options:** A page map by hand only. Page numbers from OCR of the headers and footers.
 
 ## D148. Limits for sign-in attempts
@@ -1044,7 +1044,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-16. **Origin:** Project owner.
 - **Decision:** After 5 failed sign-ins for one email address in 15 minutes, the server refuses sign-ins for that address for 15 minutes. One client address can make 20 failed sign-ins in 15 minutes. A refused sign-in gets the status 429 and the time to wait. The server keeps the counts in memory, because milestone 1 has one server process (D127). The client address is the address of the connection. Behind a reverse proxy, the setting `trust_forwarded` makes the server use the last address in the `X-Forwarded-For` header.
 - **Reason:** This stops password guessing on one account and from one address. A wrong password of the real user does not lock the account for a long time.
-- **Other options:** The counts in PostgreSQL for many server processes. A delay that doubles after each failed sign-in.
+- **Other options:** The counts in PostgreSQL for more than one server process. A delay that doubles after each failed sign-in.
 
 ## D149. Personal access tokens
 
@@ -1057,21 +1057,21 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-17. **Origin:** Default.
 - **Decision:** The sign-in limits of D148 also count the sign-ins that are in progress. All IPv6 addresses of one /64 network count as one client address. The server keeps the count of an email address as a SHA-256 hash of the email address in lowercase. Each table keeps 100,000 counts or fewer. When a table is full of current counts, a new email address or client address has no count until old counts expire. A correct sign-in removes the failed sign-ins of its email address, but not of its client address.
-- **Reason:** Without the count of the sign-ins in progress, many requests at the same time can go past the limit, and each one uses much memory for Argon2. One IPv6 user frequently has a full /64 network. The hash and the maximum size keep the memory small when a client sends many long or different email addresses. An attacker who knows one password must not be able to remove the count of a client address.
-- **Other options:** A lock while a sign-in for the same email address is in progress. A full table that refuses all new sign-ins, which lets an attacker stop all sign-ins.
+- **Reason:** Without the count of the sign-ins in progress, requests at the same time can go past the limit. Each one uses much memory for Argon2. One IPv6 user frequently has a full /64 network. The hash and the maximum size keep the memory small when a client sends a large number of long or different email addresses. An attacker who knows one password must not be able to remove the count of a client address.
+- **Other options:** A lock while a sign-in for the same email address is in progress. A full table that refuses all new sign-ins, so that an attacker can stop all sign-ins.
 
 ## D151. Details of personal access tokens
 
 - **Status:** Accepted, 2026-11-17. **Origin:** Default.
 - **Decision:** Only a session can make a personal access token (D149). A request with a token can use all other operations of the user, also the list and the revocation of tokens. A new password revokes all tokens of the user, as it ends all sessions. A user can have 100 tokens or fewer. A token name has 1 to 100 characters without control characters. An expiry time must be in the future. The server records the time of the last use of a token, with a precision of one minute.
-- **Reason:** A stolen token must not make new tokens that stay after the user revokes the stolen token. A password reset is the response to a stolen account, and milestone 1 does not send an email when a token is made, so the user possibly does not see a token of an attacker. The maximum count stops a script that makes tokens in a loop.
+- **Reason:** A stolen token must not make new tokens that stay after the user revokes the stolen token. A password reset is the response to a stolen account. Milestone 1 does not send an email when a token is made, so the user possibly does not see a token of an attacker. The maximum count stops a script that makes tokens in a loop.
 - **Other options:** A new password that keeps the tokens, so that CI continues to operate. Tokens that can make tokens. No maximum count.
 
 ## D152. OCR on the server for the pages without a text layer
 
 - **Status:** Accepted, 2026-11-17. **Origin:** Project owner.
-- **Decision:** After the job reads the text layer of a file, a second job runs OCRmyPDF with Tesseract (D29) on the pages without a text layer (`--skip-text`). The file has the state `recognizing` until OCR ends. The server keeps the copy with the new text layer next to the original file. The original file does not change. If OCR fails, or if the server has no OCR engine, the file gets the state `ready`, and the pages without a text layer have no text.
-- **Reason:** Many library files are scans. A text layer from the publisher is usually better than OCR, so OCR does not replace it.
+- **Decision:** After the job reads the text layer of a file, a second job runs OCRmyPDF with Tesseract (D29). It runs on the pages without a text layer (`--skip-text`). The file has the state `recognizing` until OCR ends. The server keeps the copy with the new text layer next to the original file. The original file does not change. If OCR fails, or if the server has no OCR engine, the file gets the state `ready`. Then the pages without a text layer have no text.
+- **Reason:** Library files are often scans. A text layer from the publisher is usually better than OCR, so OCR does not replace it.
 - **Other options:** OCR only when a member starts it. OCR of all pages again with `--redo-ocr`.
 
 ## D153. The OCR language from the edition
@@ -1084,7 +1084,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D154. The ocrs engine without a desktop screen in milestone 1
 
 - **Status:** Accepted, 2026-11-17. **Origin:** Project owner.
-- **Decision:** The `presswork-ocr` crate contains the ocrs engine (D29) behind the `OcrEngine` trait, in the cargo feature `ocrs`. The server does not compile it. The two model files of ocrs have fixed SHA-256 digests. Local libraries (milestone 4) and the command-line tool (milestone 2) use the engine later. Then the desktop application downloads the models from the ocrs model host at the first use, after the user approves, checks the digests, and keeps the models in its data folder, as for Typst toolchains.
+- **Decision:** The `presswork-ocr` crate contains the ocrs engine (D29) behind the `OcrEngine` trait, in the cargo feature `ocrs`. The server does not compile it. The two model files of ocrs have fixed SHA-256 digests. Local libraries (milestone 4) and the command-line tool (milestone 2) use the engine later. At the first use, after the user approves, the desktop application downloads the models from the ocrs model host. It checks the digests and keeps the models in its data folder, as for Typst toolchains.
 - **Reason:** The engine and its tests are ready for local libraries. Milestone 1 gets no new screens before its release.
 - **Other options:** OCR on the desktop before the upload. The command-line tool now. The models in the installers. A copy of the models in the releases of Presswork.
 
@@ -1099,34 +1099,34 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-17. **Origin:** Default.
 - **Decision:** OCRmyPDF runs with `--output-type pdf` and `--optimize 0`, so that the copy keeps the images and the structure of the original file. Each run has a time limit of one hour. A worker extends the lease of its job (D142) while the job runs, so that a long OCR job does not start two times. Each run uses the processors of the server divided by the number of workers. A problem of the file, for example an encrypted or signed file, stops OCR at once. Other problems get three attempts (D144). After OCR fails, the file shows the problem, and its pages keep the text of the text layer. A member can correct the page map while OCR runs. `tesseract` must be on the `PATH` of the server. The setting `ocrmypdf` gives the OCRmyPDF program, and an empty value turns OCR off.
-- **Reason:** A library file is a reference copy, so OCR must not change its images. A scan of many hundreds of pages can take more than the lease of ten minutes.
+- **Reason:** A library file is a reference copy, so OCR must not change its images. A scan of some hundreds of pages can take more than the lease of ten minutes.
 - **Other options:** PDF/A output. Optimized images. A time limit for each page only.
 
 ## D157. Installers from the standard tool of each platform
 
 - **Status:** Accepted, 2026-11-17. **Origin:** Project owner.
-- **Decision:** Scripts in `.github/scripts` and templates in `packaging` make the installers with the standard tool of each platform. WiX 6 makes the MSI files for x64 and Arm64. `hdiutil` makes the DMG files. `dpkg-deb` and `rpmbuild` make the DEB and RPM packages. `appimagetool` makes the AppImage files. This decision replaces the `cargo-packager` part of D25.
-- **Reason:** `cargo-packager` 0.11.8 uses WiX 3.11. WiX 3.11 cannot make Arm64 MSI files, and WiX 3 got its last security correction in 2025-02. `cargo-packager` makes no RPM packages, and it downloads the AppImage tools without a check of their digests.
-- **Other options:** `cargo-packager` without changes, with only a ZIP archive for Windows on Arm and no RPM packages. `cargo-packager` with pinned tools in its cache folder, and `cargo-generate-rpm` for the RPM packages.
+- **Decision:** Scripts in `.github/scripts` and templates in `packaging` make the installers with the standard tool of each platform. WiX 6 makes the Windows Installer (MSI) files for x64 and Arm64. `hdiutil` makes the disk image (DMG) files. `dpkg-deb` and `rpmbuild` make the Debian package (DEB) and Red Hat package (RPM) files. `appimagetool` makes the AppImage files. This decision replaces the `cargo-packager` part of D25.
+- **Reason:** `cargo-packager` 0.11.8 uses version 3.11 of WiX, which cannot make Arm64 MSI files. WiX 3 got its last security correction in 2025-02. `cargo-packager` makes no RPM packages, and it downloads the AppImage tools without a check of their digests.
+- **Other options:** `cargo-packager` without changes, with only a compressed archive (ZIP) for Windows on Arm and no RPM packages. `cargo-packager` with pinned tools in its cache folder, and `cargo-generate-rpm` for the RPM packages.
 
 ## D158. Downloads of the installer tools in CI
 
 - **Status:** Accepted, 2026-11-17. **Origin:** Project owner.
 - **Decision:** Only CI downloads the installer tools. WiX 6.0.2 and its UI extension come from NuGet. The script compares each package with the SHA-512 digest that NuGet publishes. `appimagetool` 1.9.1 and the AppImage runtime 20251108 come from their GitHub releases. The script compares each file with the SHA-256 digest that GitHub shows for the release file. `rpmbuild` comes from the Ubuntu archive. A file with a different digest stops the build.
 - **Reason:** The tools run in the release workflow, so a changed tool could change the packages. WiX 6 asks projects that earn money with WiX to pay its Open Source Maintenance Fee. WiX 7 makes this a condition of use.
-- **Other options:** No AppImage files. NSIS installers in place of MSI files, with NSIS 3.10 from the Windows images of the runners.
+- **Other options:** No AppImage files. Nullsoft Scriptable Install System (NSIS) installers in place of MSI files, with NSIS 3.10 from the Windows images of the runners.
 
 ## D159. An MSI installation for all users
 
 - **Status:** Accepted, 2026-11-17. **Origin:** Project owner.
 - **Decision:** The MSI file installs Presswork for all users of the computer, in the `Program Files` folder. The installation asks for administrator rights.
-- **Reason:** This is the usual scope of MSI files. Administrators can deploy the MSI file to many computers.
+- **Reason:** This is the usual scope of MSI files. Administrators can deploy the MSI file to all computers of an organization.
 - **Other options:** An installation for the current user in `AppData\Local\Programs`, without administrator rights.
 
 ## D160. The pilcrow icon
 
 - **Status:** Accepted, 2026-11-17. **Origin:** Project owner.
-- **Decision:** The application icon is a claret pilcrow on a paper tile with a claret outline. The source is `crates/presswork/icons/presswork.svg`. The pilcrow is optically centered: it is 20 units right of the geometric center and 28 units below it. The ignored test `render_icons` writes the PNG, ICO, and ICNS files from the SVG file. A test compares these files with new renders.
+- **Decision:** The application icon is a claret pilcrow on a paper tile with a claret outline. The source is `crates/presswork/icons/presswork.svg`. The pilcrow is optically centered. It is 20 units right of the geometric center and 28 units below it. The ignored test `render_icons` writes the PNG, Windows icon (ICO), and Apple icon image (ICNS) files from the SVG file. A test compares these files with new renders.
 - **Reason:** The pilcrow is a known sign of typesetting. The colors are the accent color and the page color of the design system.
 - **Other options:** A slab-serif P on a claret tile. A page with a claret drop cap and lines of text.
 
@@ -1134,12 +1134,12 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-17. **Origin:** Default.
 - **Decision:**
-  - The application ID is `io.github.getpresswork.Presswork`. It is the name of the desktop file on Linux, the Wayland application ID and the X11 class of the windows, and the bundle identifier on macOS. It agrees with the data folders of the application.
-  - The MSI file shows the Apache License in the WixUI_Minimal dialogs. It has a fixed upgrade code, and an installation of the same version replaces the earlier one, because nightly builds have the version of the next release. A Start menu shortcut opens Presswork.
+  - The application ID is `io.github.getpresswork.Presswork`. It is the name of the desktop file on Linux and the bundle identifier on macOS. It is also the Wayland application ID and the X11 class of the windows. It agrees with the data folders of the application.
+  - The MSI file shows the Apache License in the WixUI_Minimal dialogs. It has a fixed upgrade code. An installation of the same version replaces the earlier one, because nightly builds have the version of the next release. A Start menu shortcut opens Presswork.
   - The macOS app has an ad hoc signature. The DMG file has a link to the Applications folder. The macOS icon is smaller than the other icons, as the macOS icon grid tells (824 of 1024 pixels).
   - `dpkg-shlibdeps` finds the dependencies of the DEB package. The RPM package has no debug package. The AppImage file has no AppStream data.
   - The windows show the 64-pixel icon. The Windows program file has no icon resource yet.
-  - The build workflow checks each package on the runner that made it. It installs and removes the MSI file and the DEB package, opens the DMG file, lists the files of the RPM package, and unpacks the AppImage file.
+  - The build workflow checks each package on the runner that made it. It installs and removes the MSI file and the DEB package, and opens the DMG file. It lists the files of the RPM package and unpacks the AppImage file.
 - **Reason:** These are the usual settings of the platforms. The checks find a broken package before a release.
 - **Other options:** A Developer ID signature, which needs a certificate (D25). AppStream data, which needs a review of its text.
 
@@ -1147,14 +1147,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-17. **Origin:** Project owner.
 - **Decision:** The server has a container image and an archive for Linux on x86_64 and aarch64. The image uses Ubuntu 24.04 at a fixed digest, with OCRmyPDF and Tesseract from the Ubuntu archive. The archive contains the program, an example settings file, a systemd unit, and the Docker Compose file. Dependabot opens update requests for the base image and for the PostgreSQL image of the Compose file.
-- **Reason:** The CI jobs that build the server and test OCR use Ubuntu 24.04 (D155). Thus the image has the same glibc and the same versions of OCRmyPDF, Tesseract, and Ghostscript as the tests.
+- **Reason:** The CI jobs that build the server and test OCR use Ubuntu 24.04 (D155). So the image has the same glibc and the same versions of OCRmyPDF, Tesseract, and Ghostscript as the tests.
 - **Other options:** Debian 13 slim, with a newer OCRmyPDF than the version that CI tests. A distroless image without OCR.
 
-## D163. Server images in GHCR
+## D163. Server images in GitHub Container Registry (GHCR)
 
 - **Status:** Accepted, 2026-11-17. **Origin:** Project owner.
 - **Decision:** The release workflow and the nightly workflow publish the image `ghcr.io/getpresswork/presswork-server`. A release gets the tags of its version, of its minor version, and `latest`, for example `0.1.0`, `0.1`, and `latest`. A prerelease version gets only its version tag. The nightly workflow uses the tag `nightly`. Each Linux runner of the build workflow builds and checks the image of its architecture, and pushes it with the architecture in the tag. Then a job joins the two images into one image for the two platforms.
-- **Reason:** GHCR is with the repository and the releases, and the workflow token can push to it. Thus no new secret is necessary. The native runners need no emulation, and the published images are the images that the checks used.
+- **Reason:** GHCR is with the repository and the releases, and the workflow token can push to it. So no new secret is necessary. The native runners need no emulation, and the published images are the images that the checks used.
 - **Other options:** GHCR with images only for releases. Docker Hub too, which needs an account and a token as a repository secret.
 
 ## D164. Only English OCR data in the server image
@@ -1162,13 +1162,13 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-17. **Origin:** Project owner.
 - **Decision:** The server image contains the Tesseract data only for English. For more languages, an administrator makes an image from the Presswork image. The deployment section of the server chapter shows an example for German.
 - **Reason:** This keeps the image small. A library uses only some languages.
-- **Other options:** Eight common languages, which add approximately 100 MB. All languages from `tesseract-ocr-all`, which make the image much larger.
+- **Other options:** Eight common languages, which add about 100 MB. All languages from `tesseract-ocr-all`, which make the image much larger.
 
 ## D165. Downloads for the server image in CI
 
 - **Status:** Accepted, 2026-11-17. **Origin:** Project owner.
 - **Decision:** Only CI downloads the images and the packages for the server image. The Dockerfile gets Ubuntu 24.04 by its digest. apt gets OCRmyPDF and the English Tesseract data from the Ubuntu archive, and checks the signatures of the archive. The check of the image starts PostgreSQL 17 at the digest of the CI database tests. The computer of the project owner downloads nothing for the image.
-- **Reason:** The image goes into the releases. Thus its sources must be fixed and checked, as the sources of the installer tools are (D158).
+- **Reason:** The image goes into the releases. So its sources must be fixed and checked, as the sources of the installer tools are (D158).
 - **Other options:** The same downloads also on the computer of the project owner, to test the image with Docker Desktop.
 
 ## D166. Details of the server packages
@@ -1180,7 +1180,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The Compose file gets the database password from the file `.env`. It publishes the port of the server only on `127.0.0.1` of the host, for a reverse proxy. Its default image has the tag `latest`.
   - The systemd unit starts the server as the user `presswork`. The system folders are read-only for the server, and it has a private temporary folder. systemd makes the data folder.
   - The build workflow checks the archive and the image on the runner that made them. The image check starts the image with PostgreSQL through the Compose file.
-  - The build workflow builds all Linux packages on Ubuntu 24.04, not on `ubuntu-latest`. A program that is built on a newer system needs a newer glibc. For example, the x86_64 server from `ubuntu-latest` needed glibc 2.43 and did not start in the image.
+  - The build workflow builds all Linux packages on Ubuntu 24.04. It does not use `ubuntu-latest`. A program that is built on a newer system needs a newer glibc. For example, the x86_64 server from `ubuntu-latest` needed glibc 2.43 and did not start in the image.
 - **Reason:** These are the usual settings of container images and systemd services. The checks find a broken image before a release.
 - **Other options:** The port of the server on all addresses of the host. A Compose file with a reverse proxy and TLS.
 
@@ -1195,20 +1195,20 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-18. **Origin:** Default.
 - **Decision:** Dependabot opens update requests for new digests of `ubuntu:24.04` in the Dockerfile and of `postgres:17-alpine` in the Compose file. It ignores new Ubuntu releases and new major versions of PostgreSQL.
-- **Reason:** The image uses the Ubuntu release of the CI jobs (D162). A new major version of PostgreSQL cannot open the data folder of the previous version. Thus a change of the Compose file to a new major version needs a migration procedure first.
+- **Reason:** The image uses the Ubuntu release of the CI jobs (D162). A new major version of PostgreSQL cannot open the data folder of the previous version. So a change of the Compose file to a new major version needs a migration procedure first.
 - **Other options:** All version updates, with a review of each request.
 
 ## D169. typst-ide for the editor functions of the embedded engine
 
 - **Status:** Accepted, 2026-11-18. **Origin:** Project owner.
-- **Decision:** The embedded engine uses the `typst-ide` crate of the Typst project for the jumps between source and pages, completion, tooltips, and go to definition. It has the same version as the other Typst crates. Each compilation keeps a copy of the world and of the document. The editor functions use this copy. Thus they do not wait for a compilation that runs.
+- **Decision:** The embedded engine uses the `typst-ide` crate of the Typst project for the jumps between source and pages, completion, tooltips, and go to definition. It has the same version as the other Typst crates. Each compilation keeps a copy of the world and of the document. The editor functions use this copy. So they do not wait for a compilation that runs.
 - **Reason:** The Typst web app and the Typst language servers use the same code. All dependencies of `typst-ide` are already in the workspace through the other Typst crates, so it adds only one crate.
-- **Other options:** Code of our own for each function, on the syntax tree and the document.
+- **Other options:** Code of the project for each function, on the syntax tree and the document.
 
 ## D170. A click on a web link in the preview goes to the source
 
 - **Status:** Accepted, 2026-11-18. **Origin:** Project owner.
-- **Decision:** A click on the text of a web link in the preview moves the cursor to that text, as a click on other text does. A click on a link to a label or to a position scrolls the preview to the target of the link.
+- **Decision:** A click on the text of a web link in the preview moves the cursor to that text. A click on other text does the same. A click on a link to a label or to a position scrolls the preview to the target of the link.
 - **Reason:** The preview is a proof. A click on its text always goes to the source.
 - **Other options:** Open the address in the browser of the system. Show the address in a note.
 
@@ -1222,7 +1222,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - After a jump to the source, the editor gets the keyboard focus, and the preview marks the new cursor position.
   - A click on text of another file shows a note with the name of the file, because the editor shows only the main file.
   - The jumps use the positions of the last compilation that gave pages, also when the text changed after it. The cursor goes to the nearest valid position.
-- **Reason:** The preview does not move while you type, and a short mark does not hide the text. A jump that is a few characters wrong is more useful than no jump while the text has an error.
+- **Reason:** The preview does not move while you type, and a short mark does not hide the text. A jump that is some characters wrong is more useful than no jump while the text has an error.
 - **Other options:** Follow the cursor also while you type. A mark that stays until the next move. No jumps while the text is different from the compilation.
 
 ## D172. Details of tooltips and completion
@@ -1232,7 +1232,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A tooltip shows after the mouse pointer stays on a glyph for 500 ms. It closes when the pointer moves, at a key, at a click, and at a turn of the mouse wheel.
   - After each typed character, the editor asks for the completions at the cursor. `typst-ide` gives completions only where they apply, for example after `#`. Ctrl+Space asks also in text, on all platforms. A list that Ctrl+Space opened stays open while you type.
   - The list shows the items that start with the typed text, without a difference between capital and small letters. It shows eight rows. A box below the list gives the description of the selected item.
-  - The editor anchors the list at the start of the typed text. Thus the list does not move while you type.
+  - The editor anchors the list at the start of the typed text. So the list does not move while you type.
   - Tooltips and completions run on a separate thread. A result that comes after the text or the cursor changed is not used.
   - They use the result of the compilation that gave the shown pages, because its document gives the labels. If there are no pages, they use the last compilation.
 - **Reason:** These are the usual settings of code editors. A thread keeps typing fast, because a completion can compile the document again.
@@ -1243,7 +1243,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-20. **Origin:** Default.
 - **Decision:**
   - F12 and Ctrl+click ask for the definition of the item. On macOS, Cmd+click replaces Ctrl+click.
-  - The engine examines the character after the cursor, and then the character before it. Thus the cursor at the end of a name also finds its definition.
+  - The engine examines the character after the cursor, and then the character before it. So the cursor at the end of a name also finds its definition.
   - A definition in the main file selects its name. A definition in another file or in the Typst library shows a note.
   - The request runs on the separate thread of the editor functions (D172).
 - **Reason:** These are the usual keys of code editors. The editor shows only the main file, so a note is the only possible answer for other files.
@@ -1252,7 +1252,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D174. Labels in the completion of references
 
 - **Status:** Accepted, 2026-11-20. **Origin:** Project owner.
-- **Decision:** The engine gives all labels of the document with the kind, the text, and the page of their elements. The completion list uses them: after `@`, the description of each label gives the kind of the element, its page, and its text, for example "Figure, page 4: A cat". The page is the printed page number if the page has a numbering pattern. Otherwise, it is the position of the page in the document.
+- **Decision:** The engine gives all labels of the document with the kind, the text, and the page of their elements. The completion list uses them. After `@`, the description of each label gives the kind of the element, its page, and its text. An example is "Figure, page 4: A cat". The page is the printed page number if the page has a numbering pattern. Otherwise, it is the position of the page in the document.
 - **Reason:** A reference must go to the correct element. The kind and the page help you to select the correct label. F12 on a reference already goes to the element (D173).
 - **Other options:** Also list the labeled figures, tables, and equations in the outline, below their headings. A separate list of all labels with a filter, which puts a reference at the cursor.
 
@@ -1264,7 +1264,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The outline shows all headings of the last compilation that gave pages. This includes the headings of other files and the headings that are not in the table of contents (`outlined: false`).
   - Each heading shows its number, its text, and its page (D174). The indent of each level is 12 pixels.
   - The heading that contains the cursor has the accent color.
-  - A click on a heading moves the cursor to the start of the heading, gives the keyboard focus to the editor, and marks the heading in the preview. For a heading in another file, the preview shows the heading, and a note gives the name of the file.
+  - A click on a heading moves the cursor to the start of the heading and gives the keyboard focus to the editor. It also marks the heading in the preview. For a heading in another file, the preview shows the heading, and a note gives the name of the file.
   - With the managed toolchain, the outline shows a note, because it needs the document model.
 - **Reason:** The outline shows the structure of the document as the reader sees it, also when code or other files make the headings. The page numbers help typesetters to find the pages.
 - **Other options:** Only the headings of the table of contents. The headings of the source text of the main file, without page numbers. A panel that is closed by default.
@@ -1272,16 +1272,16 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D176. The regex crate for find and replace
 
 - **Status:** Accepted, 2026-11-20. **Origin:** Project owner.
-- **Decision:** The search of the editor uses the `regex` crate, also for plain text: the search escapes the signs of plain text. The text model (`presswork-text`) contains the search, so that it does not need iced.
+- **Decision:** The search of the editor uses the `regex` crate, also for plain text. The search escapes the signs of plain text. The text model (`presswork-text`) contains the search, so that it does not need iced.
 - **Reason:** Typst already uses `regex` with the same features, so the build does not change. One engine gives the same rules for case, words, and lines in all modes.
-- **Other options:** A search of our own for plain text, and `regex` only for patterns. The `fancy-regex` crate, which also has look-around but can be slow.
+- **Other options:** A search of the project for plain text, and `regex` only for patterns. The `fancy-regex` crate, which also has look-around but can be slow.
 
 ## D177. Details of find and replace
 
 - **Status:** Accepted, 2026-11-20. **Origin:** Default.
 - **Decision:**
   - Ctrl+F opens the find bar above the editor, and Ctrl+H opens it with the replace row. On macOS, Cmd+F and Cmd+Option+F, because Cmd+H hides the application. Selected text on one line becomes the query.
-  - The search ignores the case by default. **Whole word** accepts a result only if the characters before and after it are not letters, digits, or underscores. A regular expression matches `^` and `$` at each line. A pattern that matches no characters gives no results.
+  - The search ignores the case by default. **Whole word** accepts a result only if the characters before and after it are not letters, digits, or `_`. A regular expression matches `^` and `$` at each line. A pattern that matches no characters gives no results.
   - All results have the find color as background, below the selection. The selected result has the selection color. The bar shows "2 of 8", or "8 results" if the selection is not a result.
   - While you type the query, the editor selects the first result at or after the start of the selection. Enter and F3 go to the next result, and Shift+Enter and Shift+F3 to the previous result. The search goes around at the end.
   - **Replace** changes the selected result and selects the next result. If the selection is not a result, it only goes to the next result. **Replace all** is one undo step. In pattern mode, `$1` and `${name}` give the groups.
@@ -1289,18 +1289,18 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** These are the usual keys and functions of code editors and word processors.
 - **Other options:** Find in all files of the project. A search only in the selected text. A list of all results in a panel.
 
-## D178. Details of many cursors
+## D178. Details of more cursors
 
 - **Status:** Accepted, 2026-11-20. **Origin:** Default.
 - **Decision:**
   - Alt+click adds a cursor, and Alt+click on a cursor removes it. The last cursor stays. On macOS, Option+click.
-  - Ctrl+Alt+Up and Ctrl+Alt+Down add a cursor above the first cursor or below the last cursor, at the same character column of the text line. On macOS, Cmd+Option+Up and Cmd+Option+Down.
+  - Ctrl+Alt+Up and Ctrl+Alt+Down add a cursor above the first cursor or below the last cursor. The new cursor is at the same character column of the text line. On macOS, Cmd+Option+Up and Cmd+Option+Down.
   - Ctrl+D (Cmd+D on macOS) from a cursor selects the word, and then adds the next place of the same full word. From another selection, it adds the next place of the same text, also inside longer words. Ctrl+Shift+L selects all places. The search uses the case of the text, goes around at the end, and skips the places that are already selected.
   - The cursor that you added last is the primary cursor. Escape keeps only the primary cursor.
-  - With many cursors, Up and Down move each cursor by one row, and each cursor keeps its own column.
+  - With two or more cursors, Up and Down move each cursor by one row, and each cursor keeps its own column.
   - A paste with one line for each cursor gives each cursor one line.
   - Completion, the find bar, and go to definition use the primary cursor.
-- **Reason:** These are the keys of Visual Studio Code, which many writers of Typst use. Text lines and character columns do not change when the width of the editor changes.
+- **Reason:** These are the keys of Visual Studio Code, which a large number of Typst writers use. Text lines and character columns do not change when the width of the editor changes.
 - **Other options:** Alt+drag for a column of cursors. Shift+Alt+Up and Shift+Alt+Down on Linux, where some desktops use Ctrl+Alt+Up and Ctrl+Alt+Down. Find text without a difference between capital and small letters.
 
 ## D179. Details of folding
@@ -1308,7 +1308,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-20. **Origin:** Default.
 - **Decision:**
   - A heading at the top level of the document folds until the next heading with the same depth or a smaller depth. Blank lines at the end of the part stay visible.
-  - Code blocks, content blocks, arguments, parameters, arrays, dictionaries, expressions in parentheses, raw blocks, equations, and block comments on three or more lines fold the lines between their first line and their last line. Thus the closing bracket stays visible.
+  - Code blocks, content blocks, arguments, parameters, arrays, and dictionaries can fold. Expressions in parentheses, raw blocks, equations, and block comments can also fold. Each of them must have three or more lines, and the lines between its first line and its last line fold. So the closing bracket stays visible.
   - If more parts start on one line, the longest part folds.
   - The arrows are between the line numbers and the text. A folded line always shows its arrow. The other arrows show only while the mouse pointer is over the line numbers. A box with three dots after a folded line also unfolds it.
   - Ctrl+Shift+[ folds the smallest part around the cursor that is not folded. Ctrl+Shift+] unfolds the fold of the cursor line. On macOS, Cmd+Option+[ and Cmd+Option+].
@@ -1325,14 +1325,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The thumbnails are in a strip of 120 pixels at the left of the preview. Each thumbnail is 72 pixels wide, with the position of the page below it. A click scrolls the preview until the top of the page is at the top of the view.
   - The current thumbnail is the page in the middle of the view. In spreads, it is the first page of the spread.
   - Spreads and thumbnails are off when Presswork starts. Presswork does not save these settings.
-  - The thumbnails use the same page images as the preview. Thus they need no more rendering, but small text in them can look rough.
+  - The thumbnails use the same page images as the preview. So they need no more rendering, but small text in them can look rough.
 - **Reason:** Typesetters check facing pages, and thumbnails give a fast way through a long document. Images that the preview already has keep compilations fast.
 - **Other options:** Spreads for books that open from right to left. Printed page numbers below the thumbnails. Separate small images for the thumbnails. A grid of thumbnails in place of the pages.
 
 ## D181. Guides for the bleed and the trim line
 
 - **Status:** Accepted, 2026-11-20. **Origin:** Project owner.
-- **Decision:** The **Guides** button of the preview renders the pages with their bleed, from `page(bleed: ..)`, and draws the trim box as a line of 1 pixel in the guide color. The engine renders the bleed only while the guides are on, so a switch compiles the document again. Clicks and marks use the coordinates of the trimmed page. The project owner also chose the text area, but the preview does not show it yet: Typst 0.15 does not give the margins of a page, and the body of a page is a separate group in the output only when other content comes before it, for example a header.
+- **Decision:** The **Guides** button of the preview renders the pages with their bleed, from `page(bleed: ..)`. It draws the trim box as a line of 1 pixel in the guide color. The engine renders the bleed only while the guides are on, so a switch compiles the document again. Clicks and marks use the coordinates of the trimmed page. The project owner also chose the text area, but the preview does not show it yet. Typst 0.15 does not give the margins of a page. Also, the body of a page is a separate group in the output only when other content comes before it, for example a header.
 - **Reason:** The bleed and the trim line come exactly from the Typst output. A text area that is correct on only some pages can give typesetters wrong information.
 - **Other options:** The text area as the box around the content of each page. Margins from the project manifest. The text area only on the pages where the output gives it.
 - **Later:** After this finding, the project owner chose to continue without the text area. Look at it again with the baseline grid check, or when Typst gives the margins of a page.
@@ -1342,12 +1342,12 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-20. **Origin:** Default.
 - **Decision:**
   - If the manifest has no `[[export]]` tables, the Publish workspace shows one profile with the name PDF. It writes a PDF file with the name of the main file, next to the main file. A note tells how to add profiles.
-  - PNG and SVG profiles write one file for each page. If the output path has no `{p}` or `{0p}` and the document has more than one page, `-{p}` goes before the extension. The workspace shows the output path with its pattern, not the first file.
+  - PNG and SVG profiles write one file for each page. If the output path has no `{p}` or `{0p}` and the document has more than one page, `-{p}` goes before the extension. The workspace shows the output path with its pattern. It does not show the first file.
   - Presswork writes export files only in the project folder. An absolute output path or a path with `..` stops the export before the compilation.
   - Only the built-in Typst engine exports. If the project uses a managed toolchain, the profile shows a note.
   - The export uses the text of the editor, also changes that are not saved. It compiles the document again on its own thread, without page images.
   - Preflight problems do not stop an export. The workspace shows them below the profile after the export. A click on a problem in the main file opens the Write workspace and selects the image call. A problem in a different file shows a notice with the name of the file.
-  - A PDF file gets the current time in UTC as its creation date, because PDF/A needs a date. The PNG resolution is 144 ppi if the profile does not give one.
+  - A PDF file gets the current time in Coordinated Universal Time (UTC) as its creation date, because PDF/A needs a date. The PNG resolution is 144 ppi if the profile does not give one.
   - The result of an export stays until the next export with the same profile or until you open a different project. A result that comes after you open a different project does not show.
 - **Reason:** Most projects need only one PDF file, so a project without profiles can export without a change to the manifest. A profile must not write over files outside the project. Preflight needs the document model of the built-in engine. Problems are information for the typesetter, and a proof with problems is frequently necessary.
 - **Other options:** Exports with a managed toolchain through `typst compile`. Exports of the saved files only. A fixed date from the manifest for reproducible files. Preflight problems that stop an export. A dialog that asks for the output path.
@@ -1362,7 +1362,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Exit code 0 is success and 1 is a failure. `check` fails on document errors and on preflight problems. `build` fails on document errors and when a profile cannot write its files. After a profile fails, `build` continues with the other profiles. Preflight problems do not stop `build`, as in the Publish workspace (D182).
   - Preflight runs one time, with the highest `image-ppi` of the selected profiles. A resolution problem gives the name of the profile with that limit.
   - The messages of the program are in a Fluent file (D18). The help text comes from clap (D110).
-  - The export rules are in `presswork-project` and `presswork-typst`: the PDF profile of a project without profiles, the output paths, and the refusal of paths outside the project folder. The desktop application and the command-line tool use the same code.
+  - The export rules are in `presswork-project` and `presswork-typst`. They give the PDF profile of a project without profiles, the output paths, and the refusal of paths outside the project folder. The desktop application and the command-line tool use the same code.
   - The release packages do not contain the program yet. You can install it with `cargo install --path crates/presswork-cli`. The packages get it after the release of 0.1.0.
 - **Reason:** CI systems need a command that fails on problems and messages in a form that their tools can read. One preflight run gives each problem one time. A change to the release workflow just before the first release can stop that release.
 - **Other options:** Preflight for each profile, with the same problem one time for each profile. JSON output. Exports with managed toolchains through `typst compile`. The commands in the desktop program. The program in the release packages now.
@@ -1375,11 +1375,11 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A font family is missing when Typst gives the warning "unknown font family". The problem has no page and shows one time for each family.
   - A glyph is missing when the output has glyph 0, the empty box of Typst. Preflight shows one problem for each page, with the first ten characters. Spaces do not count.
   - The page size is the trim size without the bleed. A difference of more than 0.1 mm in the width or the height is a problem. The problem gives the sizes in the unit of the profile.
-  - The color check examines the fill and the stroke of text and shapes, and the content of tilings. `cmyk` accepts CMYK, gray, and spot colors. `gray` accepts only gray colors. Each color is one problem, at its first use. A gradient is a problem when its color space is not accepted, because Typst converts its stops into that space. Images are not examined yet.
+  - The color check examines the fill and the stroke of text and shapes, and the content of tilings. `cmyk` accepts cyan, magenta, yellow, and black (CMYK), gray, and spot colors. `gray` accepts only gray colors. Each color is one problem, at its first use. A gradient is a problem when its color space is not accepted, because Typst converts its stops into that space. Images are not examined yet.
   - The command-line tool runs preflight for each selected profile. A problem of the document (a missing font, missing glyphs, or missing alternative text) shows one time. A problem of a profile (the resolution, the page size, or a color) shows for each profile, with the name of the profile. This replaces the preflight rule of D183.
-  - Each export writes a build report as JSON in the folder of the export files. Its name is the profile name with `.report.json`. In the name, each character other than a letter, a digit, `-`, or `_` becomes `-`. The report contains the versions, the profile, the time, the number of pages, the times of the steps, the fonts, the warnings, the problems, and the size and the SHA-256 digest of each file. The next export with the same profile writes over it.
+  - Each export writes a build report as JSON in the folder of the export files. Its name is the profile name with `.report.json`. In the name, each character other than a letter, a digit, `-`, or `_` becomes `-`. The report contains the versions, the profile, the time, the number of pages, and the times of the steps. It also contains the fonts, the warnings, the problems, and the size and the SHA-256 digest of each file. The next export with the same profile writes over it.
   - The PDF creation date and the time in the report are the same moment.
-- **Reason:** Printers reject files with missing glyphs, a wrong trim size, or RGB colors in a CMYK job. The Typst warning is the only record of a missing font family. A report next to the files goes with them into archives and CI artifacts, and the digests show if a file changed.
+- **Reason:** Printers reject files with missing glyphs, a wrong trim size, or red, green, and blue (RGB) colors in a CMYK job. The Typst warning is the only record of a missing font family. A report next to the files goes with them into archives and CI artifacts, and the digests show if a file changed.
 - **Other options:** Color checks for images. Paper names such as `a5` for `page-size`. A check of the page count. Reports in the data folder of the application. A `--report` option of the command-line tool. Reports only on request. A history of reports.
 
 ## D185. Details of the typesetting QA report
@@ -1400,8 +1400,8 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D186. spellbook for the spell checker
 
 - **Status:** Accepted, 2026-11-20. **Origin:** Project owner.
-- **Decision:** The spell checker uses `spellbook` 0.4.2. It reads Hunspell dictionaries and checks words. `encoding_rs`, which was already in the dependency tree through `reqwest`, changes dictionaries in other encodings, for example ISO-8859-1, into UTF-8.
-- **Reason:** `spellbook` is pure Rust under MPL-2.0, and the Helix editor team maintains it. It adds only one crate, because its dependencies `hashbrown` and `foldhash` were already in the tree. It can also make suggestions.
+- **Decision:** The spell checker uses `spellbook` 0.4.2. It reads Hunspell dictionaries and checks words. `encoding_rs`, which was already in the dependency tree through `reqwest`, changes dictionaries in other encodings, for example `ISO-8859-1`, into `UTF-8`.
+- **Reason:** `spellbook` is pure Rust under Mozilla Public License (MPL) 2.0, and the Helix editor team maintains it. It adds only one crate, because its dependencies `hashbrown` and `foldhash` were already in the tree. It can also make suggestions.
 - **Other options:** `harper-core` 3.2.0, which checks only English and adds about 30 crates. `zspell`, which had no release after 2024-06 and no license in its metadata.
 
 ## D187. LibreOffice dictionaries at a fixed commit
@@ -1409,13 +1409,13 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-20. **Origin:** Project owner.
 - **Decision:** The toolchain manager downloads the dictionaries from the LibreOffice dictionaries repository on GitHub, at one fixed commit. A reviewed list in the repository has the size and the SHA-256 digest of each file.
 - **Reason:** LibreOffice keeps the dictionaries up to date. A fixed commit and the digests give the same files to all users, and the manager refuses changed files.
-- **Other options:** The dictionaries of `wooorm/dictionaries`, which are all in UTF-8 but did not change after 2024-09. Only English dictionaries at first.
+- **Other options:** The dictionaries of `wooorm/dictionaries`, which are all in `UTF-8` but did not change after 2024-09. Only English dictionaries at first.
 
 ## D188. Details of the spell checker
 
 - **Status:** Accepted, 2026-11-20. D189 adds the suggestions in the editor. D190 adds the command that adds a word to the word list. **Origin:** Default.
 - **Decision:**
-  - The list has 14 dictionaries from commit `c0865a85` (2026-11-06): en-US, en-GB, de-DE, de-AT, de-CH, fr-FR, es-ES, it-IT, nl-NL, pt-BR, pt-PT, pl-PL, ru-RU, and da-DK. Swedish is not in the list, because its folder has no spelling files.
+  - The list has 14 dictionaries from commit `c0865a85` (2026-11-06). They are `en-US`, `en-GB`, `de-DE`, `de-AT`, `de-CH`, `fr-FR`, `es-ES`, `it-IT`, `nl-NL`, `pt-BR`, `pt-PT`, `pl-PL`, `ru-RU`, and `da-DK`. Swedish is not in the list, because its folder has no spelling files.
   - The order of the list selects the dictionary for a language without a region: `en` uses en-US, `de` uses de-DE, and `pt` uses pt-BR.
   - A line of a `.dic` file that `spellbook` cannot read is skipped, as in Hunspell, to a maximum of 50 lines. The Danish dictionary has three such lines, for example `"A/S"`.
   - The checker finds the language of each text node of the source from the glyphs of that node in the layout. Text that the layout does not show is not checked. Words with digits and words with only capital letters are not checked.
@@ -1423,7 +1423,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The editor shows misspelled words of the main file as dotted lines in the error color, only while the text agrees with the checked text. A new check waits until the running check is complete.
   - The dictionaries are in the folder `dictionaries` next to the folder `toolchains`. The button for a dictionary is **Download**, because a dictionary is a file and not a program.
   - In `presswork-cli check`, misspelled words make the check fail. `--dictionaries` gives a different folder.
-- **Reason:** The layout gives the language exactly as Typst uses it. Skipped lines keep a dictionary usable when a few lines have errors. A word list in the project folder goes into the version control of the team.
+- **Reason:** The layout gives the language exactly as Typst uses it. Skipped lines keep a dictionary usable when some lines have errors. A word list in the project folder goes into the version control of the team.
 - **Other options:** Suggestions and a command to add a word in the editor now. A personal dictionary now. A `download` command in `presswork-cli`. A language from the source text in place of the layout.
 
 ## D189. Details of the house style
@@ -1431,13 +1431,13 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-20. **Origin:** Default.
 - **Decision:**
   - The house style of a project is the file `presswork-style.toml` in the project folder. Each `[[rule]]` table is one rule with `text` or `pattern`, and with an optional `replacement` and `message`. A rule without `text` and `pattern`, with both, or with an empty value is an error. Other keys are permitted for later versions, as in `presswork.toml`.
-  - `text` finds whole words. A space in the text also finds a line break. If the text has only small letters, the rule also finds the words with capitals, and the replacement gets the capital of the first letter: "Organise" becomes "Organize". A text with a capital finds only the same letters.
+  - `text` finds whole words. A space in the text also finds a line break. If the text has only small letters, the rule also finds the words with capitals. Then the replacement gets the capital of the first letter, so "Organise" becomes "Organize". A text with a capital finds only the same letters.
   - `pattern` is a regular expression of the `regex` crate, which was already in the dependency tree. `$1` in the replacement gives the first group. `(?i)` in the pattern ignores the difference between capital and small letters.
   - The rules examine the same text parts as the spell checker. A text part includes its spaces, thus a rule can find more than one word.
   - The editor shows each problem in the main file with a dotted line in the warning color. A tooltip on a marked word gives the message of the rule or of the spell checker. Ctrl+. (Cmd+. on macOS) shows the replacement of the rule or the suggestions of the dictionary in the completion list. The selected item replaces all of the marked text. Typing closes the list.
   - Before each check, the editor reads `presswork-style.toml` and `presswork-words.txt` again if their text changed. An error in the house style file shows in the notice bar one time. Until the file is correct, the editor uses no rules.
   - In `presswork-cli check`, house style problems make the check fail. A house style file that is not valid is an error.
-- **Reason:** A TOML file in the project folder goes into the version control of the team, as the manifest and the word list do. Whole words, and small letters for both cases, give the expected result for most rules without regular expressions. A check after each compilation shows a changed rule without a new start of the project.
+- **Reason:** A Tom's Obvious Minimal Language (TOML) file in the project folder goes into the version control of the team. The manifest and the word list do the same. Whole words, and small letters for both cases, give the expected result for most rules without regular expressions. A check after each compilation shows a changed rule without a new start of the project.
 - **Other options:** Rules in `presswork.toml`. The Vale rule format. Regular expressions with look-ahead through `fancy-regex`. Problems as warnings that do not make `check` fail. Rules for each language. Rules from the termbase. A command that applies all replacements. Corrections as suggestions in suggestion mode.
 
 ## D190. Add a word to the word list
@@ -1450,7 +1450,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The editor removes the dotted lines of the word immediately, before the next check.
   - A document from the server has no project folder, thus its list has no such item.
   - If Presswork cannot write the file, the notice bar tells the problem.
-- **Reason:** The word list is a file in the project folder (D188). Thus an added word goes into the version control of the team, and `presswork-cli check` also permits it. A new line at the end keeps the order and the comments of the team.
+- **Reason:** The word list is a file in the project folder (D188). So an added word goes into the version control of the team, and `presswork-cli check` also permits it. A new line at the end keeps the order and the comments of the team.
 - **Other options:** A personal dictionary for each user. The word in small letters. A sorted list. A separate shortcut or a context menu. A command that permits the word only until Presswork closes.
 
 ## D191. Problem marks in the preview
@@ -1459,7 +1459,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - Each problem on a page has an area. A layout problem has the box of its line, and stacked hyphens have the box of their lines until a break. A preflight problem has the box of the image, of the shape or the text with the color, or of the first missing glyph. Transformations of groups count. A problem in a tiling has the area of the shape that the tiling fills. Problems of the document and of the page size have no area.
   - After each compilation with pages, Presswork runs preflight for each export profile of the project, as `presswork-cli check` does (D184). Without a project, it uses the default PDF profile.
-  - The preview puts a box around each area, 2 pixels larger on each side: the warning color for layout problems and the error color for preflight problems. The boxes use the colors of the light theme also in the dark theme, because the pages are white.
+  - The preview puts a box around each area, 2 pixels larger on each side. The box has the warning color for layout problems and the error color for preflight problems. The boxes use the colors of the light theme also in the dark theme, because the pages are white.
   - If the mouse pointer stays on a box for half a second, a tooltip above the box tells the problem. The tooltip of a problem of a profile starts with the name of the profile.
   - The **Problems** button (a warning triangle) in the toolbar of the preview shows or hides the boxes. The boxes are on by default. The thumbnails show no boxes.
 - **Reason:** Typesetters examine the pages, thus a problem must show where it is. The same preflight as in the command-line tool gives the same problems in both. Preflight problems make `check` fail and layout problems do not, thus the error color and the warning color agree with the command-line tool.
@@ -1472,22 +1472,22 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The Typeset workspace shows the QA report in a panel of 340 pixels at the left and the preview at the right. The preview is the same as in the Write workspace, with the same pages, zoom, buttons, and marks.
   - Each problem in the panel shows its sentence and the number of its page.
   - A click on a problem scrolls the preview to the problem and marks the middle of its area for 1.5 seconds, as in D171. The workspace does not change. Until the next compilation with pages, the panel shows the problem in the accent color.
-  - The pen button at the right of a problem opens the Write workspace and selects the source of the line, as a click on a problem did before (D185). A problem without a source has no pen button.
+  - The pen button at the right of a problem opens the Write workspace and selects the source of the line. Before, a click on a problem did this (D185). A problem without a source has no pen button.
   - When the preview is in its own window, the panel uses the full width of the workspace.
-  - A click on a page in the Typeset workspace moves the cursor of the editor, as in the Write workspace, and the workspace does not change.
-- **Reason:** Typesetters examine the problems and the pages together. A click that keeps the workspace lets them examine the problems one after the other. The pen button keeps the way to the source.
+  - A click on a page in the Typeset workspace moves the cursor of the editor, as in the Write workspace. The workspace does not change.
+- **Reason:** Typesetters examine the problems and the pages together. A click that keeps the workspace gives them the problems one after the other. The pen button keeps the way to the source.
 - **Other options:** A click that opens the Write workspace, as before. A double-click for the source. An editor in the Typeset workspace. The preflight problems in the panel. A preview that keeps its position when the workspace changes.
 
 ## D193. The preview keeps its place
 
 - **Status:** Accepted, 2026-11-21. **Origin:** Default.
 - **Decision:**
-  - After each scroll event, the preview records its place: the page at the top of the view, and the part of that page above the top edge. The place does not use pixels, because the scale changes with the width of the view and with the zoom.
-  - When the size of the view changes, for example when the window, the outline, or the notice bar changes, the preview scrolls back to the same place.
-  - After a change of the zoom, of the spreads, or of the workspace, and after the preview moves into its own window or back, the next scroll event of the view moves the view back to the same place. This event must come in 0.5 seconds. If it comes later, the preview does not move.
+  - After each scroll event, the preview records its place. The place is the page at the top of the view, and the part of that page above the top edge. The place does not use pixels, because the scale changes with the width of the view and with the zoom.
+  - The size of the view changes, for example, when the window, the outline, or the notice bar changes. Then the preview scrolls back to the same place.
+  - The zoom, the spreads, or the workspace can change, or the preview can move into its own window or back. After such a change, the next scroll event of the view moves the view back to the same place. This event must come in 0.5 seconds. If it comes later, the preview does not move.
   - A scroll to a point, for example to a problem or to a heading, gives the new place.
   - At the top of the document, the preview stays at the top.
-- **Reason:** The scroll area of iced starts again at the top when its part of the layout changes, and the same position in pixels shows a different place at a different scale. A place on a page gives the same view in all layouts.
+- **Reason:** The scroll area of iced starts again at the top when its part of the layout changes. Also, the same position in pixels shows a different place at a different scale. A place on a page gives the same view in all layouts.
 - **Other options:** The same position in pixels. The page in the middle of the view. One preview in the same part of the layout for all workspaces.
 
 ## D194. The baseline grid in the manifest
@@ -1495,7 +1495,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-21. **Origin:** Project owner.
 - **Decision:** The baseline grid comes from a `[typeset]` table in `presswork.toml`. `baseline-grid` gives the distance between the grid lines and starts the check. The optional `baseline-start` gives the first grid line from the top of the page. Without `baseline-start`, the first line of body text in the document gives the first grid line.
 - **Reason:** A grid in the manifest is clear and goes into the version control of the team. Documents that are not set on a grid get no problems.
-- **Other options:** A grid from the document: the most frequent distance between the lines of body text, and the first line of body text. A grid from Typst metadata that the template sets, for example `#metadata((step: 13pt, start: 30mm)) <presswork-grid>`.
+- **Other options:** A grid from the document. It uses the most frequent distance between the lines of body text, and the first line of body text. A grid from Typst metadata that the template sets, for example `#metadata((step: 13pt, start: 30mm)) <presswork-grid>`.
 
 ## D195. Details of the baseline grid check
 
@@ -1506,7 +1506,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Body text is the lines of paragraphs (D185) in the most frequent text size, to 0.05 pt.
   - A line is off the grid when its baseline is more than 0.1 pt from the nearest grid line. A line in the middle between two grid lines is below the upper grid line, because a space of a half line moves text down.
   - Lines off the grid are layout problems: the Typeset workspace lists them, the preview marks them in the warning color, and `presswork-cli check` lists them as warnings.
-  - With the guides on, the preview draws each grid line as a line of one pixel in the guide color at 45 % opacity, across the trim box. If two grid lines are closer than two pixels, the preview draws no grid lines.
+  - With the guides on, the preview draws each grid line across the trim box. The line is one pixel wide, in the guide color at 45 % opacity. If two grid lines are closer than two pixels, the preview draws no grid lines.
 - **Reason:** Exact lengths in points keep a long page on the grid without errors from rounding. A tolerance of 0.1 pt is smaller than the reader can see. A thin line in the guide color agrees with the trim line.
 - **Other options:** Lengths in micrometers, as for page sizes. A tolerance in the manifest. Grid lines above the first grid line. A grid for each page or for each column.
 
@@ -1515,7 +1515,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-21. **Origin:** Default.
 - **Decision:**
   - The `[typeset]` table of `presswork.toml` has the limits of the typesetting QA report. The names of the keys agree with the names of the problems: `widows`, `orphans`, `stacked-hyphens`, `short-last-line`, and `loose-spacing`.
-  - The defaults are the fixed limits of D185: widows and orphans on, three hyphenated lines in sequence, five characters in a last line, and 150 % for word spaces. A table without a key uses the default of that key.
+  - The defaults are the fixed limits of D185. Widows and orphans are on, with three hyphenated lines in sequence, five characters in a last line, and 150 % for word spaces. A table without a key uses the default of that key.
   - `widows = false` and `orphans = false` switch off these problems. `short-last-line = 0` accepts all last lines. `loose-spacing` must be 100 or more, because a smaller value finds lines with normal word spaces.
   - `presswork-cli check` and the Typeset workspace use the same limits.
 - **Reason:** Each house and each book has its own rules for breaks. The limits belong to the project, as the baseline grid does (D194).
@@ -1525,7 +1525,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-21. **Origin:** Default.
 - **Decision:**
-  - Each user has one personal dictionary: the file `personal-words.txt` in the data folder of Presswork. On Windows, this is `%APPDATA%\getpresswork\Presswork\data`. On macOS, it is `~/Library/Application Support/io.github.getpresswork.Presswork`. On Linux, it is `~/.local/share/presswork`. The folder is the roaming data folder, not the local data folder of the toolchains, because the words belong to the person and not to the computer.
+  - Each user has one personal dictionary. It is the file `personal-words.txt` in the data folder of Presswork. On Windows, this is `%APPDATA%\getpresswork\Presswork\data`. On macOS, it is `~/Library/Application Support/io.github.getpresswork.Presswork`. On Linux, it is `~/.local/share/presswork`. The folder is the roaming data folder, because the words belong to the person. The local data folder of the toolchains belongs to the computer.
   - The file has the format of the word list of a project (D188). A word in the personal dictionary or in the word list of the project is correct.
   - The corrections of a misspelled word end with "Add “word” to the personal dictionary", after the item of the project word list (D190). The item is also there without a project, for example in a document from the server. Presswork makes the folder and the file if necessary.
   - The editor reads the file again before each check, thus a change in a text editor applies at the next check.
@@ -1566,7 +1566,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - In a server document, each suggestion is a mark on its text in the Loro document. The key of the mark is `suggestion`. The value is a map with `kind` (`insertion` or `deletion`), `author`, and `time` (seconds since 1970).
   - A mark does not expand. Text that a person types at the start or at the end of a suggestion is not part of the suggestion. Text that a person types in a suggestion is part of it. This agrees with the editor (D199).
   - One character has a maximum of one suggestion. If two persons mark the same text at the same time, Loro keeps one of the two marks on that text.
-  - The editor gives its suggestions with each change. The client compares them with the marks in the Loro document and writes only the differences, in the same update as the text. Thus the marks agree with the editor, also when Loro moves a mark in a different way, for example after a replacement at the edge of a suggestion. Two suggestions side by side with the same kind, author, and time are one mark.
+  - The editor gives its suggestions with each change. The client compares them with the marks in the Loro document and writes only the differences, in the same update as the text. So the marks agree with the editor. This is also true when Loro moves a mark in a different way, for example after a replacement at the edge of a suggestion. Two suggestions side by side with the same kind, author, and time are one mark.
   - The server keeps the marks in the updates of the document, but it does not read them.
   - Undo and redo change only the suggestions that their step changed. A suggestion that a different person made after that step stays.
   - The client does not use a suggestion from the server that has a range outside the text.
@@ -1578,8 +1578,8 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-24. **Origin:** Project owner.
 - **Decision:** The release packages contain only the desktop application and the server. To use `presswork-cli`, a person builds it from the source code with `cargo install --locked --path crates/presswork-cli`.
-- **Reason:** The command-line tool is for CI systems and scripts. Their users do not install the desktop packages, and a person with the desktop application has the same checks in the Publish and Typeset workspaces. Thus the tool in each package would make the packages larger and add changes to the installers for a small group of users.
-- **Other options:** The tool in each desktop package, with a PATH entry from the MSI file. A separate archive of the tool for each platform. The `build` and `check` commands in the desktop program (on Windows, a program with a window cannot write to the terminal that starts it).
+- **Reason:** The command-line tool is for CI systems and scripts. Their users do not install the desktop packages, and a person with the desktop application has the same checks in the Publish and Typeset workspaces. So the tool in each package would make the packages larger and add changes to the installers for a small group of users.
+- **Other options:** The tool in each desktop package, with a `PATH` entry from the MSI file. A separate archive of the tool for each platform. The `build` and `check` commands in the desktop program (on Windows, a program with a window cannot write to the terminal that starts it).
 
 ## D202. Page images on demand
 
@@ -1587,8 +1587,8 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - The compilation with the built-in engine makes no page images. The preview knows the size of each page from the layout.
   - The preview draws only the pages from one screen above to one screen below its visible part. It draws them on a separate thread at 2 pixels for each point. Before a page is drawn, it shows as a white page of the correct size.
-  - The key of a page image is a hash of the laid-out page and of the bleed setting. After a compilation, the preview uses a kept image if the key is the same. Thus only changed pages are drawn again. The preview keeps up to 32 images and removes the images far from the visible part.
-  - The guides change only the drawing of the pages, not the compilation.
+  - The key of a page image is a hash of the laid-out page and of the bleed setting. After a compilation, the preview uses a kept image if the key is the same. So only changed pages are drawn again. The preview keeps up to 32 images and removes the images far from the visible part.
+  - The guides change only the drawing of the pages. The compilation stays the same.
   - The QA report, the baseline grid, and the preflight checks run on a separate thread after each compilation. The results of an older compilation are not used.
   - The managed toolchain still gives all pages as images.
 - **Reason:** A book of 787 pages took 20 s to draw all pages after each compilation and used 3 GB for the images. The QA report stopped the window for 3 to 4 seconds. With images on demand, the first visible pages take 14 ms, and a change of one word draws one page again.
@@ -1597,8 +1597,8 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D203. Packages from the Typst package folders
 
 - **Status:** Accepted, 2026-11-24. Extended by D206. **Origin:** Default.
-- **Decision:** The world reads a package `@namespace/name:version` from `namespace/name/version` in the data folder of Typst, then in its cache folder: on Windows `%APPDATA%\typst\packages` and `%LOCALAPPDATA%\typst\packages`, on macOS `~/Library/Application Support/typst/packages` and `~/Library/Caches/typst/packages`, on Linux `~/.local/share/typst/packages` and `~/.cache/typst/packages`. A package that is in neither folder gives the error "package not found". Presswork does not download packages yet.
-- **Reason:** These are the folders of the Typst command-line tool, so local packages and downloaded packages work in Presswork without changes. Many books use packages, for example the house packages of a publisher.
+- **Decision:** The world reads a package `@namespace/name:version` from `namespace/name/version` in the data folder of Typst, then in its cache folder. The folders are, on Windows, `%APPDATA%\typst\packages` and `%LOCALAPPDATA%\typst\packages`, on macOS `~/Library/Application Support/typst/packages` and `~/Library/Caches/typst/packages`, on Linux `~/.local/share/typst/packages` and `~/.cache/typst/packages`. A package that is in neither folder gives the error "package not found". Presswork does not download packages yet.
+- **Reason:** These are the folders of the Typst command-line tool, so local packages and downloaded packages work in Presswork without changes. Books often use packages, for example the house packages of a publisher.
 - **Other options:** Downloads from Typst Universe now. A package folder for each project. A package folder in the settings.
 
 ## D204. Files of a project in the editor
@@ -1606,10 +1606,10 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-24. **Origin:** Default.
 - **Decision:**
   - A files panel above the outline shows the folders and files of the project, without hidden files. The **Files** button in the status bar opens or closes it.
-  - A click opens a file in the editor. Each open file keeps its own text, undo history, and suggestions. The status bar shows the open file. A file that is not UTF-8 text does not open, and a note tells this.
+  - A click opens a file in the editor. Each open file keeps its own text, undo history, and suggestions. The status bar shows the open file. A file that is not `UTF-8` text does not open, and a note tells this.
   - Each compilation uses the text of all open files, also the changes that are not saved. Exports do the same, with the text of the files (D198).
   - Ctrl+S saves the file in the editor. The dialog before Presswork closes names all files with changes, and **Save** saves all of them.
-  - The editor marks the diagnostics of the open file. A jump from the preview, the outline, Go to definition, the first error, the QA report, or the preflight problems opens the file of the target.
+  - The editor marks the diagnostics of the open file. A jump from the preview, the outline, or Go to definition opens the file of the target. A jump from the first error, the QA report, or the preflight problems does the same.
   - Tooltips, completion, Go to definition, spelling marks, house style marks, corrections, and the preview mark of the cursor operate in each open file. A definition in the main file opens the main file.
 - **Reason:** Books keep their chapters in separate files. Before this decision, the editor showed only the main file.
 - **Other options:** Tabs for the open files. A separate window for each file. Save all files with Ctrl+S.
@@ -1619,12 +1619,12 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-24. The rule for paths after a rename is replaced by D210. The delete to the disk is replaced by D213. **Origin:** Default.
 - **Decision:**
   - **New project…** in the Presswork menu asks for a folder. If the folder has no `presswork.toml`, Presswork writes one with the name of the folder. If the folder has no `main.typ`, Presswork writes one with the name of the folder as its heading. Other files in the folder stay. A folder that is a project opens as it is.
-  - Before Presswork opens a different project, a new project, or a server document, it asks about the changes that are not saved, as it does before it closes.
+  - Before Presswork opens a different project, a new project, or a server document, it asks about the changes that are not saved. It does the same before it closes.
   - The **New file** button in the header of the files panel opens a name field. The field starts with the folder of the open file. Enter makes an empty file and opens it in the editor. Escape stops.
   - The row of the open file has a **Rename** button and a **Delete** button. Rename moves the file to the new path, also to a different folder. The changes that are not saved and the suggestions of the file stay with it. A change of only the letter case is permitted.
   - Delete asks first. Then Presswork removes the file and its suggestions from the disk, and the editor shows the main file. The changes that are not saved are lost.
   - The main file and `presswork.toml` have no Rename or Delete button.
-  - A file name is a path in the project folder. A part of the path cannot be empty, start with a period, or end with a period or a space, and it cannot contain `< > : " | ? *` or control characters. A new name cannot replace a file.
+  - A file name is a path in the project folder. A part of the path cannot be empty, start with a period, or end with a period or a space. It cannot contain `< > : " | ? *` or control characters. A new name cannot replace a file.
   - After a rename or a delete, the compilation does not use the old text of the file. Presswork does not change the `#include` and `#import` paths to the file, thus the compilation shows an error for an old path.
 - **Reason:** A person who writes a book makes, renames, and deletes chapter files often. Before this decision, the person had to use a different program for each of these tasks. The rules for names keep a project usable on Windows, macOS, and Linux.
 - **Other options:** Delete to the trash of the operating system (this needs a new crate). Rename and Delete buttons on each row or in a context menu. A change of the references after a rename. The `.typ` extension for a name without an extension.
@@ -1636,11 +1636,11 @@ Do not change what an accepted decision says. You can correct its language. To c
   - When a document imports a `@preview` package that is in no package folder (D203), the world asks the toolchain manager for it. The toolchain manager downloads `https://packages.typst.org/preview/<name>-<version>.tar.gz` and unpacks it into the cache folder of Typst, `<cache>/typst/packages/preview/<name>/<version>`. The desktop application and the command-line tool do this during the compilation and the export.
   - Presswork does not download packages of other namespaces.
   - The names and the version must be safe for a path and a URL. The unpacking refuses entries outside the package folder and links, as for toolchains. A package that is not complete does not get its folder. The `.tar.gz` archives use `flate2`, which was already in the dependency tree through Typst.
-  - If the server does not have the version, Presswork reads the package index and tells the newest version, or tells that the package does not exist.
+  - If the server does not have the version, Presswork reads the package index. It tells the newest version, or tells that the package does not exist.
   - Presswork tries a failed package again only after 60 seconds, so a compilation for each change does not try again each time. One download runs at a time.
   - Typst Universe gives no signatures for packages, thus Presswork cannot check them. It uses HTTPS.
   - The Packages tab reads the package index once in each session and reads the README of a package from its archive in memory. This does not install the package.
-- **Reason:** Many documents import packages from Typst Universe, and the Typst command-line tool and the Typst web application download them in the same way. The shared cache folder lets Presswork and the command-line tool use one download.
+- **Reason:** Documents often import packages from Typst Universe, and the Typst command-line tool and the Typst web application download them in the same way. The shared cache folder gives Presswork and the command-line tool one download.
 - **Other options:** Ask before each download. A package folder for each project. A setting that turns downloads off. Downloads of the README from the GitHub repository of Typst Universe.
 
 ## D207. Markdown and the reference of the embedded engine
@@ -1648,7 +1648,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-24. Extended by D209. **Origin:** Project owner.
 - **Decision:**
   - Presswork shows Markdown with the `markdown` feature of iced, which uses the `pulldown-cmark` crate. Package READMEs and the documentation use it. `pulldown-cmark` 0.12.2 (MIT) adds four crates: `pulldown-cmark`, `pulldown-cmark-escape`, `unicase`, and `getopts`. `cargo deny` accepts them.
-  - The documentation is the reference of the embedded Typst version, made at run time from its library: each function, type, and module with its description, its parameters, and its definitions. Presswork does not copy the guides and the tutorial of Typst. Links to them open typst.app.
+  - The documentation is the reference of the embedded Typst version, made at run time from its library. It has each function, type, and module with its description, its parameters, and its definitions. Presswork does not copy the guides and the tutorial of Typst. Links to them open typst.app.
   - The descriptions in Typst 0.15 use Typst markup. Presswork parses them with the Typst parser and makes Markdown: headings, references, links, strong and emphasized text, lists, term lists, inline code, and code blocks. Examples show their code, without the hidden lines.
 - **Reason:** The reference agrees with the engine of the application and works without the network. A Markdown widget shows READMEs, which are Markdown.
 - **Other options:** Plain text without formatting. The guides and the tutorial as copied files. The documentation in the web browser only.
@@ -1671,9 +1671,9 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-25. **Origin:** Default, from a requirement of the project owner.
 - **Decision:**
   - The Docs tab shows the result of each example below its code. The embedded engine compiles the examples of the open page on a separate thread, one example at a time. Each result shows when it is ready.
-  - The examples use the page setup of the Typst documentation: a page 240 pt wide, with an automatic height and margins of 15 pt. The engine compiles the hidden lines (`>>>`) and not the lines that only show (`<<<`).
-  - The images have the scale of the preview at 100 %: the engine draws 2 pixels for each point, and the Docs tab shows 96 / 72 pixels for each point. An example shows up to 4 pages.
-  - An example cannot read files, because its world has no project folder. In Typst 0.15.1, 33 of 552 examples need a file that only the Typst documentation has, for example an image, a bibliography, or a data file. These examples show only their code.
+  - The examples use the page setup of the Typst documentation. The page is 240 pt wide, with an automatic height and margins of 15 pt. The engine compiles the hidden lines (`>>>`) and not the lines that only show (`<<<`).
+  - The images have the scale of the preview at 100 %. The engine draws 2 pixels for each point, and the Docs tab shows 96 / 72 pixels for each point. An example shows up to 4 pages.
+  - An example cannot read files, because its world has no project folder. In Typst 0.15.1, 33 of 552 examples need a file that only the Typst documentation has. Examples are an image, a bibliography, or a data file. These examples show only their code.
   - Presswork keeps the images of up to 48 examples. It removes the oldest images first, but not the images of the open page. When you open another page, the thread stops after its current example.
   - The compilation of an example does not remove old entries from the cache of Typst, so that the cache of the open document stays.
 - **Reason:** A person who looks up a function sees what the code makes, as in the Typst documentation, also without the network.
@@ -1689,15 +1689,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Package imports, for example `@preview/cetz:0.3.4`, do not change. Presswork does not change a path that it cannot find in the text, for example a path in a variable.
   - An open file gets the change as one step that you can undo. If the file had no unsaved changes, Presswork also saves it. A file with unsaved changes stays unsaved.
   - A file that is not open changes on the disk. If the file has suggestions, Presswork also changes its suggestions file, so that the suggestions stay.
-  - A note tells how many files changed.
-- **Reason:** A book has many chapter files. A rename must not break the document.
+  - A note tells how the number of changed files.
+- **Reason:** A book has a large number of chapter files. A rename must not break the document.
 - **Other options:** A question before the change. A change only in the open files. A change of named path arguments, for example `style` of `bibliography` and `theme` of `raw`.
 
 ## D211. Files that are not text in the files panel
 
 - **Status:** Accepted, 2026-11-25. **Origin:** Default, from a requirement of the project owner.
 - **Decision:**
-  - A click on a file that is not text, for example an image, a PDF file, or a font, selects its row in the files panel. The editor keeps the open file. Presswork does not show a note.
+  - A click on a file that is not text selects its row in the files panel. Examples are an image, a PDF file, or a font. The editor keeps the open file. Presswork does not show a note.
   - The selected row has the **Rename** and **Delete** buttons, as the row of the open file. A rename changes the paths to the file in the Typst files of the project (D210), and the row stays selected.
   - The selection stops when a file opens, when the selected file is deleted, or when another project or a server document opens.
   - Files with the extensions `avif`, `gif`, `jpeg`, `jpg`, `png`, `svg`, and `webp` have an image icon.
@@ -1718,9 +1718,9 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-27. **Origin:** Project owner (the trash of the system and the `trash` crate). Default (the details).
 - **Decision:**
-  - **Delete** in the files panel moves the file to the trash of the system: the Recycle Bin on Windows, the Trash on macOS, and the freedesktop.org trash on Linux. The suggestions file of the file also goes to the trash, so that you can restore both.
+  - **Delete** in the files panel moves the file to the trash of the system. This is the Recycle Bin on Windows, the Trash on macOS, and the freedesktop.org trash on Linux. The suggestions file of the file also goes to the trash, so that you can restore both.
   - Presswork uses the `trash` crate 5.4.0 (MIT). It adds two crates, `trash` and `urlencoding`. `cargo deny` accepts them.
-  - If the trash does not take the file, for example on a network drive, the file stays in the project and a note tells the problem. Presswork does not delete the file permanently.
+  - If the trash does not take the file, for example on a network drive, the file stays in the project. A note tells the problem. Presswork does not delete the file permanently.
   - The tests do not use the trash of the system. The test application deletes from the disk.
 - **Reason:** A delete in the files panel removes a chapter. A wrong click must not lose the work of days.
 - **Other options:** A permanent delete as before. A permanent delete when the trash does not take the file. A trash folder in the project.
@@ -1729,10 +1729,10 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-28. **Origin:** Default, from a requirement of the project owner.
 - **Decision:**
-  - The home dashboard (D62) is the first tab of the workspace bar, **Home**, and not a page that shows only without a project. Thus you can go back to it at all times. Presswork starts with the Home tab.
+  - The home dashboard (D62) is the first tab of the workspace bar, **Home**, and not a page that shows only without a project. So you can go back to it at all times. Presswork starts with the Home tab.
   - The first version has the start buttons (open a folder, make a new project, connect to a server) and the last 10 local projects. The tasks, the inbox, the deadlines, and the activity of the teams come with milestone 3. The scratchpad and the integration with the operating system come next.
-  - The list is in `recent-projects.json` in the local data folder. A project goes to the top of the list when it opens. A project with a missing folder stays in the list until you remove it, because the folder can be on a drive that is not connected.
-- **Reason:** A person who starts Presswork mostly opens one of a few projects. The list makes this one click.
+  - The list is in `recent-projects.json` in the local data folder. A project goes to the top of the list when it opens. A project with a missing folder stays in the list until you remove it. The folder can be on a drive that is not connected.
+- **Reason:** A person who starts Presswork mostly opens one of a small set of projects. The list makes this one click.
 - **Other options:** A start page only without a project. The list in the roaming data folder. Automatic removal of missing folders.
 
 ## D215. The scratchpad
@@ -1752,7 +1752,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - The CI job "Coverage" measures the line coverage of the workspace with `cargo llvm-cov`. It has the PostgreSQL service and the OCR tools, thus the database tests and the OCR tests also count.
   - The script `.github/scripts/coverage.sh` sets a floor of 95 %. The job fails when the coverage is less than the floor. The first measurement gave 93.9 %. New tests gave 95.1 %, then the floor went to 95 %.
-  - The test modules in the source files also count, because Rust 1.100 has no stable attribute that removes code from the measurement. Thus tests that the CI does not run, for example tests that need the network, lower the value.
+  - The test modules in the source files also count, because Rust 1.100 has no stable attribute that removes code from the measurement. So tests that the CI does not run, for example tests that need the network, lower the value.
   - These files do not count: `main.rs` files, which only start a program, `screens.rs`, which draws the screenshots of the documentation, and `testing.rs` files, which help the tests.
   - The job writes the table of the coverage for each file into the summary of the run.
 - **Reason:** The project owner asked for 95 % line coverage. A floor in CI stops a decrease. A table in the run shows the files with the most lines without tests.
@@ -1789,15 +1789,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Only the first listener can use the pipe or the socket. A socket file without a listener, for example after a crash, is replaced.
   - The code uses the `net`, `io-util`, and `rt` features of tokio, which is already in the dependency tree. No new crate is necessary.
 - **Reason:** The file associations, "Open with", and the jump lists start Presswork again for each file. Without this, each file opens a new window, and two windows can change the same project.
-- **Other options:** A crate for single instances, such as `single-instance` or `interprocess`. A local TCP port. A window for each project.
+- **Other options:** A crate for single instances, such as `single-instance` or `interprocess`. A local Transmission Control Protocol (TCP) port. A window for each project.
 
 ## D220. File associations of the installers
 
 - **Status:** Accepted, 2026-11-28. **Origin:** Default.
 - **Decision:**
-  - The Windows installer adds the program ID `Presswork.Typst` and puts it in `.typ\OpenWithProgIds`. Thus Presswork is in the **Open with** list, but it does not replace the default program of `.typ` files. The command is `"presswork.exe" "%1"`.
-  - The Windows installer adds **Open with Presswork** to the context menu of folders and of the empty area in a folder. The command is `"presswork.exe" "%V"`. Windows associates files only by extension, so `presswork.toml` has no association: an association for all `.toml` files is not correct.
-  - The Linux packages install a shared MIME-info file. It adds `text/vnd.typst` (the IANA type) for `*.typ`, with the alias `text/x-typst`, and `application/x-presswork-project` for the file name `presswork.toml`. The desktop entry has `Exec=presswork %f` and the two types.
+  - The Windows installer adds the program ID `Presswork.Typst` and puts it in `.typ\OpenWithProgIds`. So Presswork is in the **Open with** list, but it does not replace the default program of `.typ` files. The command is `"presswork.exe" "%1"`.
+  - The Windows installer adds **Open with Presswork** to the context menu of folders and of the empty area in a folder. The command is `"presswork.exe" "%V"`. Windows associates files only by extension, so `presswork.toml` has no association. An association for all `.toml` files is not correct.
+  - The Linux packages install a shared Multipurpose Internet Mail Extensions (MIME) information file. It adds `text/vnd.typst` (the Internet Assigned Numbers Authority (IANA) type) for `*.typ`, with the alias `text/x-typst`, and `application/x-presswork-project` for the file name `presswork.toml`. The desktop entry has `Exec=presswork %f` and the two types.
   - The Linux desktop entry does not include `inode/directory`. With it, some desktops open all folders in Presswork.
   - macOS has no file associations at this time. A macOS application gets the files to open from the Apple Event `application:openURLs:`, and winit 0.30 does not give this event to the application. Presswork must set its own application delegate through `objc2`.
 - **Reason:** D218 and D219 make it possible to open a path from the operating system. Writers open a chapter or a project from the file manager.
@@ -1825,7 +1825,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The anchor has two encoded Loro stable cursors and the quoted text. The start cursor is on the first character. The end cursor is on the right side of the last character (`TextDocument::end_cursor`), so text typed after the quote stays outside. When all of the quoted text is deleted, the range becomes empty and the panel shows the ticket as detached.
   - The server keeps tickets in the tables `tickets` and `ticket_comments`. The HTTP API lists, makes, comments, and changes tickets. Members can do all of these (`Action::WriteTickets`).
   - After each change, the server sends `TicketChanged` with the full ticket to the subscribers of the document that use protocol 3. Protocol 3 was not released before this, so it has no new version.
-  - The desktop shows a tickets panel at the left of the editor, a tint on the text of each open ticket (`MarkKind::Ticket`, the editor color `ticket`), and a **Tickets** button with the number of open tickets. Ctrl+Alt+M starts a ticket on the selected text.
+  - The desktop shows a tickets panel at the left of the editor, and a tint on the text of each open ticket (`MarkKind::Ticket`, the editor color `ticket`). It also shows a **Tickets** button with the number of open tickets. Ctrl+Alt+M starts a ticket on the selected text.
 - **Reason:** Editors and reviewers ask questions about the text of a chapter. The stable cursors of presence (D221) keep the anchor at its text during live edits.
 - **Other options:** Comments as Loro marks in the document, but then a comment thread and its state change the document history. Plain offsets that the server maps. Protocol version 4.
 
@@ -1846,11 +1846,11 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - The server makes the steps of the slider from the stored updates of a document. A step is a sequence of updates of one author with 5 minutes or less between two updates. `GET /api/v1/documents/{id}/edits` gives the newest 1000 steps, the oldest first. Each step has the sequence numbers of its first and last update, the author, and the start and end time.
   - `GET /api/v1/documents/{id}/edits/{sequence}` gives the text after the stored updates to that sequence number. The server loads those updates and reads the text. It does not use frontiers, because the sequence of the stored updates is the order in which the server accepted them.
-  - The **Edit history** button of the **History** tab opens the slider. It starts at the newest step. It shows the author and the time of the step, and the lines that the step changed (the text before the first update of the step, compared with the text after the last update). The client asks for the two texts when the slider is released or when you click **Earlier** or **Later**, and it keeps each text that it got.
-  - **Restore this text as suggestions** changes the editor text to the text after the step. `presswork-text` gives the line replacements (`line_replacements`), and the editor applies them in suggestion mode for this one action. Thus the team accepts or rejects the restore like other suggestions.
+  - The **Edit history** button of the **History** tab opens the slider. It starts at the newest step. It shows the author and the time of the step, and the lines that the step changed. It compares the text before the first update of the step with the text after the last update. The client asks for the two texts when the slider is released or when you click **Earlier** or **Later**. It keeps each text that it got.
+  - **Restore this text as suggestions** changes the editor text to the text after the step. `presswork-text` gives the line replacements (`line_replacements`), and the editor applies them in suggestion mode for this one action. So the team accepts or rejects the restore like other suggestions.
   - The slider does not show steps that arrive after it opens. Open it again to see them.
 - **Reason:** The stored updates already keep the author and the time of each change. Loro peer IDs do not identify a person, so the server must give the authors. Steps of 5 minutes give a useful number of positions for a long history.
-- **Other options:** One slider position for each update, which gives too many positions. Loro history on the client, which has no author names. Restore as a normal edit, which other members cannot review.
+- **Other options:** One slider position for each update, which gives too a large number of positions. Loro history on the client, which has no author names. Restore as a normal edit, which other members cannot review.
 
 ## D225. Ticket assignees and the inbox
 
@@ -1859,7 +1859,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A ticket has an optional assignee, a member of the organization of the ticket. `PATCH /api/v1/tickets/{id}` changes the state, the assignee, or both. An absent field does not change, and `"assignee_id": null` removes the assignee. The `Ticket` type has `assignee` with the ID and the name, and an older peer without the field reads `None`.
   - `GET /api/v1/organizations/{id}/members` gives the members of an organization, so the desktop can show them in **Assign to**.
   - A mention is `@` and the full name of a member, without case. The longest name that agrees is the mention. The `@` must be at the start or after a character that is not a letter or a digit, so email addresses are not mentions. The server finds mentions. The client does not mark them.
-  - The server makes notifications for three events: a new assignee (not the person that assigns, and not the same assignee again), a mention, and a comment (to the ticket author, the assignee, and the other commenters). A person gets one notification for one change, and none for their own change. A mention wins over a reply.
+  - The server makes notifications for three events. The events are a new assignee, a mention, and a comment. The person that assigns and a repeated assignee get no notification. A comment goes to the ticket author, the assignee, and the other commenters. A person gets one notification for one change, and none for their own change. A mention wins over a reply.
   - The server stores notifications in `notifications`, with the kind, the ticket, the comment, the actor, and the read time. The inbox gives the newest 200 and shows only the notifications of organizations where the person is still a member. A failed notification does not fail the ticket change. The server records the error.
   - Live protocol 4 adds `Notified`. The hub keeps the connections of each user of protocol 4 and sends the notification to all of them. The server still accepts protocols 2 and 3.
   - The desktop loads the inbox each time that the live connection starts, and adds each `Notified` at the top, one time for each ID. The **Inbox** button shows the unread count. A click on a notification marks it read, opens its document in the Write workspace, and selects the ticket when the tickets load.
@@ -1870,7 +1870,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
 - **Decision:**
-  - The tickets panel looks at the end of the text in the new ticket field and in the reply field. If the last `@` is at the start or after a character that is not a letter or a digit, and the text after it has no line break and 40 or fewer characters, that text is the query.
+  - The tickets panel looks at the end of the text in the new ticket field and in the reply field. The last `@` must be at the start or after a character that is not a letter or a digit. If the text after it has no line break and 40 or fewer characters, that text is the query.
   - The panel shows at most five members of the organization whose name, or a word of their name, starts with the query, without case. When the query is a full member name and a space, the list closes.
   - A click on a member replaces the query with `@`, the full name, and a space. The server finds the mention as before (D225).
 - **Reason:** A mention works only with the full name, so persons must not have to remember how a name is written.
@@ -1881,11 +1881,11 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
 - **Decision:**
   - The comparison of a revision has two views: **Text** and **Pages**. **Pages** typesets the text of the revision with the compiler of the open document, and compares the result with the current typeset pages. It needs the built-in engine, because an external Typst program gives no document to compare.
-  - `presswork-typst` gives `compare_pages`. Each page gets a key: the hash of a render at 0.75 pixels per point. The page hash of Typst is not usable, because it contains the page number and the source spans, so one new page changes the keys of all pages after it. The common start and end pair first. The pages between them pair by the longest common sequence of keys, if the table has 4 million cells or fewer. Pages without a pair become changed pages (in sequence), new pages, or removed pages.
-  - `mark_differences` compares two renders in cells of 6 pixels. It tints each different cell, and each cell outside the smaller page, by 35 percent: the danger color on the revision page and the success color on the current page.
+  - `presswork-typst` gives `compare_pages`. Each page gets a key. The key is the hash of a render at 0.75 pixels per point. The page hash of Typst is not usable, because it contains the page number and the source spans. So one new page changes the keys of all pages after it. The common start and end pair first. The pages between them pair by the longest common sequence of keys, if the table has 4 million cells or fewer. Pages without a pair become changed pages (in sequence), new pages, or removed pages.
+  - `mark_differences` compares two renders in cells of 6 pixels. It tints each different cell, and each cell outside the smaller page, by 35 percent. It uses the danger color on the revision page and the success color on the current page.
   - The list shows each different page. The selected page renders at 1.5 pixels per point on a separate thread. The first different page shows at once.
   - After each new typeset result, the app compares the pages again with the stored revision pages. It does not typeset the revision again.
-- **Reason:** Typesetters and proofreaders must see how a text change moved the lines and pages, not only the text. Pixel keys find the pages that only moved.
+- **Reason:** Typesetters and proofreaders must see how a text change moved the lines and pages as well as the text. Pixel keys find the pages that only moved.
 - **Other options:** Pairs by page number, which marks all pages after a new page. A frame hash without spans and page numbers, which needs a walk through all frame items. One image with both pages on top of each other, which is hard to read.
 
 ## D228. Numbers, references, and backlinks for tickets and tasks
@@ -1893,22 +1893,22 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
 - **Decision:**
   - Tickets and tasks share one number sequence in each organization. `organizations.next_number` holds the next number. A new ticket or task takes it in the same transaction as its insert. The migration gives the existing tickets and tasks numbers in the sequence of their creation. `Ticket` and `Task` have `number`, and an older peer reads 0.
-  - `presswork_api::numbers_in` is the one rule for a reference: `#`, then 1 to 15 digits, a value above 0, not after a letter, a digit, or `#`, and not before a letter or a digit. The server and the desktop use it.
+  - `presswork_api::numbers_in` is the one rule for a reference. A reference is `#`, then 1 to 15 digits, with a value above 0. It cannot come after a letter, a digit, or `#`, or come before a letter or a digit. The server and the desktop use it.
   - The server stores the references of each ticket comment in `ticket_mentions` when it stores the comment. `GET /api/v1/organizations/{id}/numbers/{number}` gives the ticket (with its project and path) or the task, and at most 100 backlinks, the oldest first. A comment of the ticket itself is not a backlink.
   - In the editor, a reference counts only in a Typst comment. `presswork_typst::comment_ranges` finds the comments with the Typst parser. The app looks again when the editor revision changes. The references show with `MarkKind::Reference`, a solid line in the reference color. The hover card is a tooltip with lines of text, from a cache of looked-up numbers for the organization. A number that does not exist shows a note. F12 and Ctrl+click open the ticket (with `reveal`) or the Plan workspace.
   - The tickets panel shows the number of each ticket. When a ticket is selected, the panel gets its backlinks and shows them under **Mentioned in**.
   - References in chat, `@` and `[[` links to other objects, buttons in hover cards, and the Related panel come later.
 - **Reason:** Editors and authors already write "see #12" in their notes. One sequence for tickets and tasks makes each number unique, so a reference needs no type.
-- **Other options:** A sequence for each project, which gives the same number to many objects of an organization. References in all Typst text, which clash with Typst code. Backlinks that the client finds from the text of all tickets, which needs all tickets of the organization.
+- **Other options:** A sequence for each project, which gives the same number to all objects of an organization. References in all Typst text, which clash with Typst code. Backlinks that the client finds from the text of all tickets, which needs all tickets of the organization.
 
 ## D229. Related panel for the section at the cursor
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
 - **Decision:**
-  - The Related panel is a side panel at the left of the editor, for server documents only. It shows the objects of the section at the cursor, not of the selection or the line, because a section is the unit that editors examine.
-  - A section starts at a line that starts with `=` and a space, and ends before the next such line with the same number or fewer `=`. The text before the first heading is one section. The panel finds the headings in the text and does not wait for a compilation, so it also works with errors and with a Typst version that is not built in.
+  - The Related panel is a side panel at the left of the editor, for server documents only. It shows the objects of the section at the cursor, because a section is the unit that editors examine. It does not use the selection or the line.
+  - A section starts at a line that starts with `=` and a space, and ends before the next such line with the same number or fewer `=`. The text before the first heading is one section. The panel finds the headings in the text and does not wait for a compilation. So it also works with errors and with a Typst version that is not built in.
   - `presswork_typst::citation_keys` finds the `@key` references with the Typst parser, so references in comments, strings, and code do not count. As in Typst, `ann@example.com` is a reference. The panel matches the keys with the works of the library of the organization.
-  - The panel uses the tickets of the tickets panel (with their place from the live document), the references of `NumberLinks` (D228), and the cards that it gets for the references of the section.
+  - The panel uses the tickets of the tickets panel, with their place from the live document. It also uses the references of `NumberLinks` (D228), and the cards that it gets for the references of the section.
   - The panel reads the text again only when the editor revision changes and the panel is open. It finds the section again at each cursor move from the stored headings.
 - **Reason:** Editors and authors need the open questions, the linked tasks, and the sources of the part that they edit, in one place.
 - **Other options:** The outline headings from the compilation, which need a compiled document and give the main file only. The selection or the paragraph as the scope, which gives too few results. A panel at the right of the editor, which competes with the preview.
@@ -1930,22 +1930,22 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
 - **Decision:**
-  - A direct conversation is a row in `chat_channels` with `direct` and a member key: the sorted IDs of its members. A partial unique index on the organization and the key gives one conversation for each set of members. The name index of the channels is now only for channels that are not direct. `chat_channel_members` holds the members.
+  - A direct conversation is a row in `chat_channels` with `direct` and a member key, which is the sorted IDs of its members. A partial unique index on the organization and the key gives one conversation for each set of members. The name index of the channels is now only for channels that are not direct. `chat_channel_members` holds the members.
   - A conversation has 2 to 9 members, and each must be a member of the organization. The user who asks is always a member. A request for a set that has a conversation gives that conversation.
   - The server gives a direct conversation only to its members, in the channel list and on `Join` and `Say`. For each member, the name is the names of the other members.
   - Live protocol 5 adds `ChannelAdded`. The hub keeps the protocol of each user connection and sends the message only to connections of version 5 or later. The desktop joins the conversation without selecting it.
   - The desktop lists the members of the organization in **Message a person**. It hides the user by the name of the session, because the session has no user ID. If the user selects a person with the same name, the server answers with the conversation with that person.
-- **Reason:** Many questions are for one person. Without direct messages, the team uses a different tool for them.
-- **Other options:** A separate table for direct messages, which repeats the channel code. A name for each conversation, which the members must type. A new conversation each time, which spreads one exchange over many lists.
+- **Reason:** Questions are often for one person. Without direct messages, the team uses a different tool for them.
+- **Other options:** A separate table for direct messages, which repeats the channel code. A name for each conversation, which the members must type. A new conversation each time, which spreads one exchange over a large number of lists.
 
 ## D232. Offline queue for tickets and tasks
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
 - **Decision:**
-  - The tickets panel and the task list send their changes through `offline_queue::request`. It sends the change to the server. If the server cannot be reached (`Problem::Unreachable`), the panel gets `Queued` with the change in place of an error, and the app puts the change into the queue. Other errors, for example a refused permission, show as before.
-  - A change is a serde value: a new ticket, a reply, a ticket edit (state or assignee), a new task, or a task edit. Each entry has a number, the server address, the account name, and an optional refusal reason. The queue is the JSON file `offline-queue.json` in the local data folder. Tests use no file.
+  - The tickets panel and the task list send their changes through `offline_queue::request`. It sends the change to the server. If the server cannot be reached (`Problem::Unreachable`), the panel gets `Queued` with the change in place of an error. The app puts the change into the queue. Other errors, for example a refused permission, show as before.
+  - A change is a serde value. The change is a new ticket, a reply, a ticket edit (state or assignee), a new task, or a task edit. Each entry has a number, the server address, the account name, and an optional refusal reason. The queue is the JSON file `offline-queue.json` in the local data folder. Tests use no file.
   - After each `Connected` event of the live session, the app sends the first waiting entry of the server and the account. After an answer, it sends the next one. An accepted change leaves the queue and updates the tickets panel or the task list. A refused change keeps its reason, and the app continues. An unreachable server stops the sequence until the next connection. One send runs at a time.
-  - The status bar shows **To send** with the number of entries of the current server and account, in the warning color, or in the danger color if a change was refused. A bottom panel lists the entries with **Send now** and **Discard**.
+  - The status bar shows **To send** with the number of entries of the current server and account. It is in the warning color, or in the danger color if a change was refused. A bottom panel lists the entries with **Send now** and **Discard**.
   - The queue does not show the waiting tickets and tasks in their panels. A local copy of the tickets and the tasks, and a queue for chat messages and checklists, come later.
 - **Reason:** Authors and editors work on trains and planes. A question that they write offline must not be lost, and must not stop their work.
 - **Other options:** Retry each request in the background without a list, which hides changes that the server refuses. A local database of all tickets and tasks with a sync protocol, which is much more work for the first part. A queue in memory only, which loses the changes at a restart.
@@ -1954,13 +1954,13 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
 - **Decision:**
-  - `presswork-server backup --output <file>` writes one `.tar.gz` file. It contains `presswork-backup.json`, one file for each table in `tables/`, and the library files of the data folder in `blobs/`. The manifest has the format version 1, the server version, the database version (the number of the last migration), the time, the files count, and for each table the columns, the rows count, and the SHA-256 digest of its data.
-  - The tables come from the PostgreSQL catalog, without `_sqlx_migrations`, in the order of their foreign keys: a table comes after the tables that it refers to. `COPY ... TO STDOUT` in text format reads each table. All tables come from one transaction with `REPEATABLE READ, READ ONLY`, so they agree with each other. The library files are copied after the tables. A library file that has no row is not a problem. The server can run during a backup.
-  - `presswork-server restore --input <file>` restores into an empty database and an empty `blobs` folder only. The command applies the migrations, then checks the format, the database version, the digests, and the files count. Then it reads each table with `COPY ... FROM STDIN` in one transaction, sets each identity sequence after the largest value, and moves the library files into the data folder. It removes the search index, so the server makes it again at the next start. Stop the server before a restore.
+  - `presswork-server backup --output <file>` writes one `.tar.gz` file. It contains `presswork-backup.json`, one file for each table in `tables/`, and the library files of the data folder in `blobs/`. The manifest has the format version 1, the server version, the database version (the number of the last migration), the time, and the files count. For each table, it has the columns, the rows count, and the SHA-256 digest of its data.
+  - The tables come from the PostgreSQL catalog, without `_sqlx_migrations`, in the order of their foreign keys. A table comes after the tables that it refers to. `COPY ... TO STDOUT` in text format reads each table. All tables come from one transaction with `REPEATABLE READ, READ ONLY`, so they agree with each other. The library files are copied after the tables. A library file that has no row is not a problem. The server can run during a backup.
+  - `presswork-server restore --input <file>` restores into an empty database and an empty `blobs` folder only. The command applies the migrations, then checks the format, the database version, the digests, and the files count. Then it reads each table with `COPY … FROM STDIN` in one transaction. It sets each identity sequence after the largest value, and moves the library files into the data folder. It removes the search index, so the server makes it again at the next start. Stop the server before a restore.
   - The database version of the backup must be the same as the version of the server. To go to a new release, restore with the old release, then start the new release.
-  - No new crate: the server uses `tar`, `flate2`, and `serde_json` of the workspace. It does not need `pg_dump`.
+  - No new crate. The server uses `tar`, `flate2`, and `serde_json` of the workspace. It does not need `pg_dump`.
   - Scheduled backups, a restore test, and point-in-time recovery stay for later.
-- **Reason:** Each team that runs a server must be able to make a backup and restore it with one command, also without the PostgreSQL tools of the same version.
+- **Reason:** Each team that runs a server must be able to make a backup and restore it with one command. This must work without the PostgreSQL tools of the same version.
 - **Other options:** `pg_dump` and `pg_restore`, which must have the version of the database server and do not copy the library files. A copy of the volumes, which needs a stopped database. A JSON export of each object, which must change with each migration.
 
 ## D234. Member administration
@@ -1969,17 +1969,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - The new permission `ManageMembers` is for administrators only. With it, the API lists the members with email addresses, roles, and join times (`GET /organizations/{id}/memberships`), changes a role (`PATCH .../memberships/{user}`), and removes a member (`DELETE .../memberships/{user}`). It also lists the invites that are not used and not expired (`GET /organizations/{id}/invites`), and revokes one (`DELETE .../invites/{invite}`). The invite list does not contain the tokens.
   - An organization keeps one administrator or more. A change or a removal that removes the last administrator gets `409 Conflict`. The check locks the membership rows of the administrators in the transaction.
-  - When a member is removed, the hub closes all live connections of that person. The client connects again, and the server then refuses the documents and the chat of the organization. Thus the hub now keeps all connections of each user, and inbox messages go only to connections of protocol 4 or later.
+  - When a member is removed, the hub closes all live connections of that person. The client connects again, and the server then refuses the documents and the chat of the organization. So the hub now keeps all connections of each user, and inbox messages go only to connections of protocol 4 or later.
   - In the desktop, **Members…** in the Presswork menu shows for administrators when a server connection is open. The dialog lists the members with a role list and **Remove**, which asks again before it removes. It lists the waiting invites with **Revoke**, and makes an invite with an email address and a role. It shows the token of the new invite with **Copy**. With more organizations, a list selects the organization.
   - The admin console of the web portal, the storage use, the audit log, and the job queues stay for later.
-- **Reason:** Administrators must add and remove persons and change roles without a terminal on the server.
+- **Reason:** Administrators add and remove persons and change roles without a terminal on the server.
 - **Other options:** Server commands only, which need access to the server. A web page, which needs the web portal first. Remove the last administrator and let the server operator add one, which can leave an organization that nobody can manage.
 
 ## D235. Support bundle
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
 - **Decision:**
-  - **Make a support bundle…** in the Presswork menu makes a ZIP file with `presswork.txt` and the last 3 log files in `logs/`. `presswork.txt` gives the Presswork version, the operating system and the processor, the built-in Typst version, the installed Typst versions, the Typst version of the project, the language, the server state with the protocol, and the time.
+  - **Make a support bundle…** in the Presswork menu makes a ZIP file with `presswork.txt` and the last 3 log files in `logs/`. `presswork.txt` gives the Presswork version, the operating system and the processor, the built-in Typst version, and the installed Typst versions. It also gives the Typst version of the project, the language, the server state with the protocol, and the time.
   - Before it shows the content, Presswork replaces the path of the project folder with `[project]`, the path of the home folder with `~`, and email addresses with `[email]`. It replaces each path in its normal form, with forward slashes, and with the doubled backslashes of JSON. The logs already contain no document text, passwords, or tokens (D53).
   - A dialog shows the summary and the names and sizes of the log files. **Save…** asks for the place of the file. Presswork sends nothing.
   - The bundle contains no settings, because the desktop has no settings file yet. It contains no server address and no project name.
@@ -1990,10 +1990,10 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
 - **Decision:**
-  - The server dialog has three forms. **I have an invite** shows the server address, the invite token, the name, and the password, and **Join** accepts the invite. **I have a reset token** shows the server address, the reset token, and the new password, and **Set password** sets it. **Back to sign-in** returns to the sign-in form.
+  - The server dialog has three forms. **Use an invite** shows the server address, the invite token, the name, and the password, and **Join** accepts the invite. **Use a reset token** shows the server address, the reset token, and the new password, and **Set password** sets it. **Back to sign-in** returns to the sign-in form.
   - After **Join**, the person is signed in at once and the dialog lists the projects, as after a sign-in. The answer of `POST /invites/{token}/accept` now has `user_name` (serde default), because a person with an account keeps the name of that account.
   - After **Set password**, the dialog shows the sign-in form with a note. The email address is not part of the reset form, because the token identifies the user.
-  - The client accepts a token only with its prefix (`pwi_` or `pwr_`) and only letters, digits, and underscores, because the token goes into the request path. Spaces at the start and the end are removed. A wrong token shows a message at once.
+  - The client accepts a token only with its prefix (`pwi_` or `pwr_`) and only letters, digits, and `_`. The token goes into the request path. Spaces at the start and the end are removed. A wrong token shows a message at once.
   - The dialog forgets the token and the password when it closes.
 - **Reason:** Each new member and each forgotten password used a curl command. Most authors and editors do not use a terminal.
 - **Other options:** A `presswork://` link that opens the app, which needs URL handlers on each system. A web page of the server, which needs the web portal.
@@ -2002,7 +2002,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
 - **Decision:**
-  - The table `audit_events` keeps one row for each administration event of an organization: the action, the actor and the name of the actor at that time, the subject, a detail, and the time. The actions are `invite_made`, `invite_revoked`, `invite_accepted`, `role_changed`, and `member_removed`. The subject is the email address of an invite or the name of the member. The detail is the role, or the email address of a removed member.
+  - The table `audit_events` keeps one row for each administration event of an organization. A row has the action, the actor and the name of the actor at that time, the subject, a detail, and the time. The actions are `invite_made`, `invite_revoked`, `invite_accepted`, `role_changed`, and `member_removed`. The subject is the email address of an invite or the name of the member. The detail is the role, or the email address of a removed member.
   - The routes record the event after the change. If the record fails, the change stays and the server writes an error to its log. The server commands `create-organization` and `invite` record their invites with no actor.
   - `GET /organizations/{id}/audit` gives the last 200 events, newest first, to administrators (`ManageMembers`).
   - The Members dialog has the tabs **Members** and **Activity**. Activity shows each event as a sentence with the local time.
@@ -2026,11 +2026,11 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-29. **Origin:** Default, from a requirement of the project owner.
 - **Decision:**
-  - **Administration…** in the Presswork menu replaces **Members…**. It shows a panel in the main area in place of the workspace, with a side bar: the organization (a list when the user administers more than one), the sections **Overview**, **Members**, **Invites**, and **Activity**, and **Close**. A workspace tab or Escape also closes it. While it is open, no workspace tab shows as selected.
+  - **Administration…** in the Presswork menu replaces **Members…**. It shows a panel in the main area in place of the workspace, with a side bar. The side bar has the organization, as a list when the user administers more than one. It also has the sections **Overview**, **Members**, **Invites**, and **Activity**, and **Close**. A workspace tab or Escape also closes it. While it is open, no workspace tab shows as selected.
   - **Overview** shows cards with the counts of the organization from `GET /organizations/{id}/overview` (`ManageMembers`): members, administrators, waiting invites, projects, documents, open tickets, library works, library files, and library storage. A note tells the number of files that wait for OCR or that failed. One SQL query with subqueries makes the counts.
   - The panel loads the overview, the members, the invites, and the activity together. After each change, it updates its list at once and loads all four again, so the counts and the activity stay correct.
   - The text and the logic of the members, the invites, and the activity are those of D234 and D237.
-  - Server-wide pages (all organizations, all users, the server health, the job queues, and the backups) need a server administrator role, which does not exist yet. They come later.
+  - Server-wide pages need a server administrator role, which does not exist yet. These pages show all organizations, all users, the server health, the job queues, and the backups. They come later.
 - **Reason:** Administrators need one place for the state and the people of an organization. A small dialog did not have space for more sections.
 - **Other options:** A ninth workspace tab, which is not a stage of a publication. A web page of the server, which needs the web portal. Separate dialogs for each part.
 
@@ -2040,8 +2040,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - The column `users.server_admin` marks server administrators. The command `presswork-server server-admin --email <address>` gives the role, and `--remove` removes it. The command can remove the last server administrator, because the operator can give the role again. In the API, a change that removes the last server administrator gets `409 Conflict`.
   - `GET /api/v1/me` gives the ID, the name, the email address, and the server role of the user of the session. The desktop reads it after the sign-in. An older server without the route gives no server role.
-  - Routes for server administrators only: `GET /server/overview` (the version, the database version, the start time, the counts of organizations, users, server administrators, sessions used in 30 days, and library files, the library storage, the jobs that wait, run, or failed, and the state of the backup folder), `GET` and `POST /server/organizations` (all organizations with their counts, and a new organization with an invite for its first administrator, which the audit log of the new organization records), `GET /server/users` (1000 or fewer, with the organization count, the server role, and the last use of a session), `PATCH /server/users/{id}` (the server role), `POST /server/users/{id}/password-reset` (a reset token, as the `reset-password` command), and `GET /server/jobs` (the last 200 failed jobs with their errors). Other users get `403`.
-  - The server reads the backup state from the backup folder at each request: the number of backup files and the name, the size, and the time of the newest one.
+  - These routes are for server administrators only. Other users get `403`.
+    - `GET /server/overview` gives the version, the database version, and the start time. It gives the counts of organizations, users, server administrators, sessions used in 30 days, and library files. It also gives the library storage, the jobs that wait, run, or failed, and the state of the backup folder.
+    - `GET /server/organizations` gives all organizations with their counts. `POST /server/organizations` makes a new organization with an invite for its first administrator, and the audit log of the new organization records it.
+    - `GET /server/users` gives 1000 users or fewer, with the organization count, the server role, and the last use of a session.
+    - `PATCH /server/users/{id}` sets the server role.
+    - `POST /server/users/{id}/password-reset` makes a reset token, as the `reset-password` command does.
+    - `GET /server/jobs` gives the last 200 failed jobs with their errors.
+  - The server reads the backup state from the backup folder at each request. The state is the number of backup files, and the name, the size, and the time of the newest one.
   - In the desktop, the Administration panel (D239) shows the group **Server** with **Server**, **Organizations**, **Users**, and **Jobs** for server administrators. **Administration…** shows also for a server administrator who administers no organization. The pages show the new invite token and the new reset token with **Copy**.
   - The panel does not start a failed job again, because the job must also reset the state of its library file. A member uploads the file again in Research. Server actions do not go to an audit log of the server yet.
 - **Reason:** The operator of a server must see its state and manage organizations and users without a terminal.
@@ -2052,7 +2058,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-12-01. **Origin:** Default.
 - **Decision:**
   - When a folder without `presswork.toml` has Typst files, the note offers **Make it a project**. Presswork writes nothing before the click. `Project::adopt` writes `presswork.toml` with the name of the folder and the main file. `Project::main_candidate` picks `main.typ`. If there is no `main.typ`, it picks the one Typst file at the top of the folder, or the one Typst file in the whole folder. If there are more, it picks the first file whose name no other Typst file contains. Else it picks the first file by name. The manifest has `main` only when the main file is not `main.typ`.
-  - A panic hook writes `crash-<UTC time>.log` in the log folder at once, with the version, the system, the thread, the place, the message, and the backtrace, and writes the error to the log. It also writes the marker file `last-crash`. At the next start, the app removes the marker and shows a note with **Make a support bundle**.
+  - A panic hook writes `crash-<UTC time>.log` in the log folder at once. The file has the version, the system, the thread, the place, the message, and the backtrace. The hook also writes the error to the log. It also writes the marker file `last-crash`. At the next start, the app removes the marker and shows a note with **Make a support bundle**.
   - The support bundle contains the last 3 daily logs and the last 3 crash reports, with the same removal of paths and email addresses (D235).
   - Presswork sends nothing. Automatic crash reports to a service need a decision about privacy first.
 - **Reason:** Most Typst users come with existing folders, and the note asked them to write a file by hand. A crash without a record cannot be fixed.
@@ -2064,7 +2070,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - On 2026-12-01 the server ran on Windows against PostgreSQL 17 in Docker, with the image digest of the Compose file. All 243 server tests passed against it. The guide steps worked: `create-organization`, accepting the invite, `server-admin`, `backup`, `check-backup`, and `restore` into a new database, and a sign-in on the restored server. A second restore into the same database was refused.
   - The smoke test (refer to [Delivery](delivery.md)) passed against the running server.
-  - The check found that a team could not make a project in the desktop. Administrators now have **Name of a new project** and **Make project** in the server dialog, with a list of organizations when they administer more than one. The client has `create_project`. Members get a text that tells them to ask an administrator.
+  - The check found that a team could not make a project in the desktop. Administrators now have **Name of a new project** and **Make project** in the server dialog. When they administer more than one organization, they also get a list of organizations. The client has `create_project`. Members get a text that tells them to ask an administrator.
   - Server commands other than `serve` write an error as one plain line, `presswork-server: <error>`, in place of a JSON log line.
   - The Compose steps with the container image were not run, because the image needs a Linux binary from a release. CI builds the image.
 - **Reason:** The team functions had only tests with an in-process server. A real start finds gaps between the parts and in the guide.
@@ -2074,11 +2080,11 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-01. **Origin:** Default.
 - **Decision:**
-  - The build workflow builds the desktop and the server for Linux on the `ubuntu-22.04` and `ubuntu-22.04-arm` runners, not on Ubuntu 24.04. This replaces the runner part of D166.
+  - The build workflow builds the desktop and the server for Linux on the `ubuntu-22.04` and `ubuntu-22.04-arm` runners. It does not use Ubuntu 24.04. This replaces the runner part of D166.
   - `check-glibc.sh` reads the glibc symbol versions of a program. The checks of the Linux packages and of the server archive fail when a program needs a glibc after 2.35.
   - The service check now uses the OCRmyPDF and PostgreSQL of Ubuntu 22.04. The server image stays on Ubuntu 24.04 (D162), and the program from Ubuntu 22.04 starts there.
   - The CI test jobs stay on Ubuntu 24.04.
-- **Reason:** With glibc 2.39, the packages did not start on Ubuntu 22.04 and Debian 12, which many users and servers have. A build in a container or with a cross linker needs more tools and more CI time.
+- **Reason:** With glibc 2.39, the packages did not start on Ubuntu 22.04 and Debian 12. A large number of users and servers have these systems. A build in a container or with a cross linker needs more tools and more CI time.
 - **Other options:** A Debian 12 container for the build, which cannot run Docker for the image check. `cargo-zigbuild` with a glibc version, which adds Zig to CI. GitHub can remove the Ubuntu 22.04 runners after April 2027. Then the container is the next option.
 
 ## D244. Update check at start
@@ -2101,7 +2107,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A sign-in, an accepted invite, and a resumed session save the entry. At start, Presswork reads the entry and connects without a sign-in. The server dialog then shows the projects.
   - The server dialog has **Sign out**. It removes the entry, ends the current session on the server (`GET /api/v1/sessions`, then `DELETE` of the current one), and closes an open server document.
   - An `unauthenticated` answer is the problem "The session ended. Sign in again." When the project list gets it, Presswork removes the entry and the connection.
-  - The calls to the credential store run on a blocking thread, because the Secret Service can show an unlock dialog.
+  - The calls to the credential store run on a blocking thread, because the Secret Service can show a dialog to open the keyring.
   - When the store is not available, Presswork logs a warning and keeps the session only while it runs, as before.
   - Tests use a store in memory. One ignored test writes and removes a test entry in the real store. It passed on Windows on 2026-12-02.
 - **Reason:** Users must not sign in after each start. The design always put the token in the credential store (refer to [Server](server.md)).
@@ -2111,7 +2117,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-02. **Origin:** Default. It replaces the export rule of D182.
 - **Decision:**
-  - When the pin of the project selects an installed Typst program (D98), that program does the export: `typst compile -` with the text of the main file on standard input, `--root`, `--format`, `--ppi` for PNG files, and `--pdf-standard` with the standards separated by commas. Like the preview, it uses the unsaved text of the main file only.
+  - When the pin of the project selects an installed Typst program (D98), that program does the export. It runs `typst compile -` with the text of the main file on standard input, and with `--root` and `--format`. It adds `--ppi` for PNG files, and `--pdf-standard` with the standards separated by commas. Like the preview, it uses the unsaved text of the main file only.
   - The program writes into a temporary folder. Presswork then names the files with the profile, writes them into the project folder, and writes the build report. In the report, `engine` is `program`, `typst` is the version of the program, `fonts` is empty, and `pages` is `null` for a PDF file.
   - A failed export shows the first error of the program. The time limit of an export is 10 minutes.
   - Presswork does no preflight with a program, because preflight needs the document model of the built-in engine. The Publish workspace tells this.
@@ -2124,12 +2130,12 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-02. **Origin:** Project owner (the `lettre` crate). Default (the details).
 - **Decision:**
-  - The server sends email through SMTP with `lettre` 0.11, with rustls, the ring provider, and the certificate roots of the system, the same as the database connection. The settings are `smtp_url`, `mail_from`, and `public_url`, each with a `PRESSWORK_` environment variable. Without `smtp_url`, email is off. With it, `mail_from` must be a valid address, or the server does not start. The debug text of the settings hides the SMTP URL, because it contains the password.
-  - The server sends plain text email in English: an invite made through the API (also the first invite of a new organization), and a reset token that a server administrator makes. The answers `CreatedInvite` and `ResetLink` get `emailed`, which is `false` when an older server does not send it. The desktop then tells "The server sent this token to …". It still shows the token with **Copy**.
-  - `POST /api/v1/password-resets` with an email address asks for a reset token. The answer is `202` for each address, and the server sends the token only to the address of an account. Each request counts against limits of 5 for each email address and 20 for each network in 15 minutes. These limits are separate from the sign-in limits. Without email, the answer is `503` with the code `mail_off`. The server dialog has **I forgot my password** for this.
+  - The server sends email through SMTP with `lettre` 0.11. It uses rustls, the ring provider, and the certificate roots of the system, the same as the database connection. The settings are `smtp_url`, `mail_from`, and `public_url`, each with a `PRESSWORK_` environment variable. Without `smtp_url`, email is off. With it, `mail_from` must be a valid address, or the server does not start. The debug text of the settings hides the SMTP URL, because it contains the password.
+  - The server sends plain text email in English. It sends an invite made through the API, also the first invite of a new organization. It also sends a reset token that a server administrator makes. The answers `CreatedInvite` and `ResetLink` get `emailed`, which is `false` when an older server does not send it. The desktop then tells "The server sent this token to …". It still shows the token with **Copy**.
+  - `POST /api/v1/password-resets` with an email address asks for a reset token. The answer is `202` for each address, and the server sends the token only to the address of an account. Each request counts against limits of 5 for each email address and 20 for each network in 15 minutes. These limits are separate from the sign-in limits. Without email, the answer is `503` with the code `mail_off`. The server dialog has **Forgotten password** for this.
   - The server sends each email on a separate task after the answer. A failure writes a warning without the token. The server commands still print the tokens and send no email.
   - Tests use an outbox in memory. One test sends through a fake SMTP server on a local port.
-  - `deny.toml` permits the license `0BSD`, because `quoted_printable`, a dependency of `lettre`, uses it. 0BSD is OSI approved and gives more permissions than MIT.
+  - `deny.toml` permits the license `0BSD`, because `quoted_printable`, a dependency of `lettre`, uses it. 0BSD is Open Source Initiative (OSI) approved and gives more permissions than MIT.
 - **Reason:** New members must get invites, and users must get new passwords, without an administrator who copies tokens. A request for a reset must not tell which addresses have accounts.
 - **Other options:** `mail-send`. Email from the commands too. A link in the email that opens the desktop application, which needs a URL scheme. HTML email.
 
@@ -2137,12 +2143,12 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-03. **Origin:** Default.
 - **Decision:**
-  - The release workflow signs the Windows program and the MSI file with Azure Artifact Signing, through `Azure/artifact-signing-action` v2.0.0, pinned by its commit. The action does not support Windows Arm runners, so a separate job signs the Arm packages on an x64 runner, and another job checks them on an Arm runner.
+  - The release workflow signs the Windows program and the MSI file with Azure Artifact Signing, through `Azure/artifact-signing-action` v2.0.0, pinned by its commit. The action does not support Windows Arm runners. So a separate job signs the Arm packages on an x64 runner, and another job checks them on an Arm runner.
   - The release workflow signs the macOS app and the DMG file with a Developer ID Application certificate, with the hardened runtime and a time stamp. Then it notarizes the DMG file with an App Store Connect API key and staples the ticket. It uses only the tools of the macOS runner.
   - Each signing step runs only when its secrets exist. Without them, the build makes the same packages as before. The nightly build does not get the secrets. The project does not have the accounts yet, so the releases have no signatures until then.
-  - When the signing runs, the package checks also make sure that the signatures are valid, have a time stamp, and that Gatekeeper accepts the DMG file.
+  - When the signing runs, the package checks also make sure that the signatures are valid and have a time stamp. They also make sure that Gatekeeper accepts the DMG file.
   - [Delivery](delivery.md) tells which accounts to get and which secrets and variables to add.
-- **Reason:** SmartScreen and Gatekeeper warnings stop many new users. Artifact Signing costs less than an OV or EV certificate, and Microsoft keeps the private key, so the project needs no hardware key. Artifact Signing is available only to organizations and persons in some countries. If the user cannot get it, an OV certificate in a cloud key store is the next option. Apple requires a Developer ID signature and notarization for apps from outside the App Store. An API key does not use the password of a person.
+- **Reason:** SmartScreen and Gatekeeper warnings stop a large number of new users. Artifact Signing costs less than an OV or EV certificate, and Microsoft keeps the private key, so the project needs no hardware key. Artifact Signing is available only to organizations and persons in some countries. If the user cannot get it, an OV certificate in a cloud key store is the next option. Apple requires a Developer ID signature and notarization for apps from outside the App Store. An API key does not use the password of a person.
 - **Other options:** An OV or EV certificate from a certificate authority, with a hardware key or a cloud key store. SignPath Foundation for open source projects, which needs an application and a review. Notarization with an Apple ID and an app-specific password. Signatures also for the nightly build.
 
 ## D249. Sessions and access tokens in the desktop
@@ -2160,9 +2166,9 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-03. **Origin:** Default.
 - **Decision:**
-  - `POST /api/v1/me/password` with `current_password` and `password` changes the password of the user. Only a session can do it, not an access token (status 403). A wrong current password gets 401 with the code `wrong_credentials`. A new password needs 12 characters or more, as at sign-up.
+  - `POST /api/v1/me/password` with `current_password` and `password` changes the password of the user. Only a session can do it. An access token gets status 403. A wrong current password gets 401 with the code `wrong_credentials`. A new password needs 12 characters or more, as at sign-up.
   - A password change counts against the sign-in limits of D148 for the email address of the user and for the client address.
-  - In one transaction, the server stores the new hash, ends all the other sessions of the user, and deletes all the access tokens of the user. The session that made the change stays. A reset token (D236) also ends all sessions.
+  - In one transaction, the server stores the new hash and ends all the other sessions of the user. It also deletes all the access tokens of the user. The session that made the change stays. A reset token (D236) also ends all sessions.
   - The panel of D249 gets the section **Password** with the current password, the new password, and the new password again. **Change password** is available only when the two new passwords are the same and have 12 characters or more. After the change, the panel tells that the other devices are signed out and the tokens are revoked.
 - **Reason:** A person who thinks that someone knows the password must change it without an administrator and without a reset token. A changed password must lock out each device and script that used the old one, because one of them can be the cause. An access token must not change the password, because a script must not take over the account.
 - **Other options:** Keep the access tokens after a change. Ask for a choice of the sessions to end. A change without the current password from a session, which a stolen session could use.
@@ -2173,7 +2179,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - Migration 22 adds `summary_email` (`off`, `daily`, or `weekly`, default `daily`) and `summary_sent_at` to `users`, and `emailed_at` to `notifications`.
   - `Me` gets the optional `summary_email`. An older server does not send it, and the desktop then tells that the server cannot send summaries. `PATCH /api/v1/me` with `MeChange` changes it.
-  - When email is on (D247), a task checks every 15 minutes. A user gets an email when the user has notifications that are unread for one hour or more and not sent yet, and the last summary is 23 hours old or more (6 days and 23 hours for `weekly`). The email lists 50 notifications or fewer, oldest first, with the person, the event, the ticket number, the project, the file, the quoted text, and the start of the comment. Then the server marks all these notifications as sent, also the ones that the email does not list.
+  - When email is on (D247), a task checks every 15 minutes. A user gets an email for notifications that are unread for one hour or more and not sent yet. The last summary must be 23 hours old or more (6 days and 23 hours for `weekly`). The email lists 50 notifications or fewer, oldest first. Each has the person, the event, the ticket number, the project, the file, the quoted text, and the start of the comment. Then the server marks all these notifications as sent, also the ones that the email does not list.
   - The email is plain text in English, as in D247. It tells how to change the setting.
   - The Account panel (D249) gets the section **Email** with **Each day**, **Each week**, and **No email**.
 - **Reason:** Authors and editors who get a ticket do not always keep Presswork open, so an assignment can wait for days. One email each day tells them without one email for each event. The hour of delay keeps the email away from persons who read the notification in the application. The default is on, because a person who does not open the application also does not find the setting.
@@ -2188,17 +2194,17 @@ Do not change what an accepted decision says. You can correct its language. To c
   - `Joined` gives only the messages that are not replies, each with the number of its replies. `Thread` gives the first 500 replies of a message, only to a connection that joined its channel.
   - The hub sends a reply only to connections of protocol 6 or later. Other messages go to all connections as before.
   - In the desktop, a click on **Reply** or on the number of replies opens the thread in the chat panel, in place of the channel. The input then sends replies. A new reply increases the number of its message and counts as unread in a channel that is not selected. A new connection asks for the open thread again.
-- **Reason:** Teams talk about many subjects in one channel. A reply keeps the discussion of one message together, and the channel stays short. One level of replies is sufficient for chat and keeps the view simple.
+- **Reason:** Teams talk about different subjects in one channel. A reply keeps the discussion of one message together, and the channel stays short. One level of replies is sufficient for chat and keeps the view simple.
 - **Other options:** Replies as quotes in the channel. Nested replies. Threads in a separate column, which does not fit the height of the panel. Notifications for replies, which can come later with the inbox for chat.
 
 ## D253. Unread chat counts on the server
 
 - **Status:** Accepted, 2026-12-03. **Origin:** Default.
 - **Decision:**
-  - Migration 24 adds `chat_reads` with the channel, the user, and the read time. The first `Join` of a channel adds a row with the current time, so the old messages of a channel are not unread for a new member.
+  - Migration 24 adds `chat_reads` with the channel, the user, and the read time. The first `Join` of a channel adds a row with the current time. So the old messages of a channel are not unread for a new member.
   - Live protocol 6 adds `unread` to `Joined`: the number of messages and replies of other persons after the read time. The client message `Read` with the organization and the channel sets the read time to now. The client must join the channel first.
-  - The desktop sends `Read` when the chat panel is open and the channel is selected: when the panel opens, when the person selects a channel, and when a message arrives in the shown channel. The **Chat** button in the status bar shows the sum of the unread counts.
-- **Reason:** Before this decision the desktop counted unread messages only while it was open, so a person who restarted Presswork did not see the messages that came while it was closed. A person who uses two computers also read the same messages two times.
+  - The desktop sends `Read` when the chat panel is open and the channel is selected. It sends it when the panel opens, when the person selects a channel, and when a message arrives in the shown channel. The **Chat** button in the status bar shows the sum of the unread counts.
+- **Reason:** Before this decision the desktop counted unread messages only while it was open. So a person who restarted Presswork did not see the messages that came while it was closed. A person who uses two computers also read the same messages two times.
 - **Other options:** A read position as the ID of the last read message, which needs an order of the IDs. A count in the client only. A `Read` for each message.
 
 ## D254. Private channels
@@ -2208,9 +2214,9 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Migration 25 adds `private` to `chat_channels`. A direct conversation or general cannot be private. A private channel keeps its members in `chat_channel_members`, as a direct conversation does (D231).
   - `Channel` and `NewChannel` get `private`, with the default `false`. The user who makes a private channel is its first member.
   - `POST /api/v1/channels/{id}/members` with `NewChannelMembers` adds members. Only a member of the channel can add members, and each new member must be a member of the organization. The server sends `ChannelAdded` to each new member.
-  - The name of a private channel is in the same name index as the other channels of the organization. Thus a person who makes a channel can learn that a private channel with that name exists.
+  - The name of a private channel is in the same name index as the other channels of the organization. So a person who makes a channel can learn that a private channel with that name exists.
   - In the desktop, **Private** below the channel name makes a private channel. The list and the title show a lock. The members show below the title, and **Add a person** adds a member. A member cannot leave or remove members yet.
-  - The server gives `ChannelAdded` to connections of protocol 5 or later. Before this decision, the server sent it only to connections of the newest protocol, so clients of release 0.3.0 did not get new direct conversations at once.
+  - The server gives `ChannelAdded` to connections of protocol 5 or later. Before this decision, the server sent it only to connections of the newest protocol. So clients of release 0.3.0 did not get new direct conversations at once.
 - **Reason:** An organization has staff and authors. The staff of a publisher must discuss contracts, costs, and reviews without the authors. Direct conversations have a maximum of 9 members and no name, so they do not fit a team.
 - **Other options:** Channels for each role, which needs roles in the chat. A separate name index for private channels. Removal of members in the same change.
 
@@ -2229,19 +2235,19 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-12-03. **Origin:** Default.
 - **Decision:**
   - `POST /api/v1/channels/{id}/messages` with `NewChatMessage` (the text and an optional `reply_to`) writes a message to a channel that the user can use. The server sends it with `Said` to the live members of the channel and gives `201` with the `ChatMessage`. `ChatMessage` is now in the OpenAPI document.
-  - When the live connection is not there, **Send** in the chat panel puts the message into the offline queue (D232) as `chat_message`, with the channel and the open thread, and empties the field. The queue sends it with the new route when the connection comes back.
+  - Without the live connection, **Send** in the chat panel puts the message into the offline queue (D232). The entry is `chat_message`, with the channel and the open thread. Then it empties the field. The queue sends it with the new route when the connection comes back.
   - A message that waits does not show in the channel. It shows in the panel of the offline queue as **Chat message:** and its start.
-- **Reason:** A writer on a train writes an answer and clicks **Send**. Before this decision the text stayed in the field and went away when the writer closed Presswork. The route also lets scripts, for example a build, write to a channel.
+- **Reason:** A writer on a train writes an answer and clicks **Send**. Before this decision the text stayed in the field and went away when the writer closed Presswork. With the route, scripts can also write to a channel, for example a build.
 - **Other options:** Send the queue over the live connection, which needs the queue in the live session. Show the waiting messages in the channel with a mark, which needs local IDs for messages.
 
 ## D257. Chat mentions in the inbox
 
 - **Status:** Accepted, 2026-12-03. **Origin:** Default.
 - **Decision:**
-  - Migration 26 adds `message_id` to `notifications`, with a reference to the chat message and a delete in cascade. `ticket_id` can be empty. Each notification has a ticket or a chat message, not the two. The kind `chat_mentioned` is new.
+  - Migration 26 adds `message_id` to `notifications`, with a reference to the chat message and a delete in cascade. `ticket_id` can be empty. Each notification has a ticket or a chat message, but never both. The kind `chat_mentioned` is new.
   - When a chat message or a reply has `@` and the name of a person who can read the channel, that person gets a notification. The author does not get one. The same rule finds the names as in tickets (D225). Messages from the live connection and from `POST /api/v1/channels/{id}/messages` both make notifications.
   - `Notification` gets `chat`, with the organization, the channel, the channel name, and the message. The ticket fields of a chat notification are empty. A notification for a ticket has no `chat` field, as before.
-  - `GET /api/v1/notifications` gives chat notifications only with `?chat=true`. The hub sends `Notified` for a chat notification only to connections of protocol 6. Thus clients of release 0.3.0 do not get a notification that they cannot open.
+  - `GET /api/v1/notifications` gives chat notifications only with `?chat=true`. The hub sends `Notified` for a chat notification only to connections of protocol 6. So clients of release 0.3.0 do not get a notification that they cannot open.
   - The email summary (D251) also tells about chat mentions, with the channel name and the start of the message.
   - In the desktop, the inbox shows **wrote your name in the chat** and the channel name. A click opens the chat panel at the channel.
 - **Reason:** A person who is not in the chat at the time does not see a question to them. Before this decision, a name in the chat did not tell the person, but a name in a ticket did. Editors use the chat for short questions to the author, and the author must see them.
@@ -2253,8 +2259,8 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - A chat message can have one file. Migration 27 adds `file_id`, `file_name`, `file_type`, and `file_size` to `chat_messages`. The four columns are all empty or all set.
   - `POST /api/v1/channels/{id}/files` takes the content in the body, the name and an optional `reply_to` in the query, and the media type in `Content-Type`. The limit is 64 MiB, as for library files. The server keeps only the last part of the name, with 1 to 255 characters. A media type that is not valid becomes `application/octet-stream`.
-  - The text of a file message is the file name. Thus the clients of release 0.3.0 show the name, and the live protocol does not change. `ChatMessage` gets `file`, which older peers do not read.
-  - `GET /api/v1/chat-files/{id}` gives the content to the persons who can read the channel, with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. Thus a browser does not show an HTML file from a member as a page of the server.
+  - The text of a file message is the file name. So the clients of release 0.3.0 show the name, and the live protocol does not change. `ChatMessage` gets `file`, which older peers do not read.
+  - `GET /api/v1/chat-files/{id}` gives the content to the persons who can read the channel, with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. So a browser does not show an HTML file from a member as a page of the server.
   - The server keeps the content in the blob store of the library at `chat/{id}`. The backup and the restore already copy all blobs.
   - In the desktop, **Attach a file** sends the file at once to the selected channel or to the open thread. The desktop gives the media type from the extension. A file message shows the name, the size, and **Save…**, which asks for a place and writes the file there.
 - **Reason:** Editors and authors send proofs, images, and contracts to each other each day. Before this decision they had to use email for each file, and the discussion of the file stayed out of Presswork.
@@ -2264,33 +2270,33 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-04. **Origin:** Default.
 - **Decision:**
-  - A user can turn on two-factor sign-in with time-based one-time passwords (TOTP, RFC 6238): HMAC-SHA1, 6 digits, steps of 30 seconds. Authenticator apps on phones use these values. The server accepts the code of the current step, of the step before, and of the step after. Each step works one time, because the server keeps the last step that it accepted.
+  - A user can turn on two-factor sign-in with time-based one-time passwords (TOTP) from Request for Comments (RFC) 6238. The codes use `HMAC-SHA1`, 6 digits, and steps of 30 seconds. Authenticator apps on phones use these values. The server accepts the code of the current step, of the step before, and of the step after. Each step works one time, because the server keeps the last step that it accepted.
   - The server code uses the crates `hmac`, `sha1`, and `data-encoding`, and the tests use the test values of RFC 6238. The desktop draws the QR code with the crate `qrcode` without its image features.
   - Migration 28 adds `totp_secret`, `totp_pending`, and `totp_last_step` to `users`, and the table `recovery_codes`. The server keeps the secret of 20 random bytes in the database. The server keeps each recovery code only as a SHA-256 hash.
-  - `POST /api/v1/me/two-factor/setup` makes a new secret and gives it with an `otpauth://` link. Two-factor sign-in starts only when `POST /api/v1/me/two-factor` gets a correct code for the new secret. That answer gives 10 recovery codes of the form `xxxxx-xxxxx`, one time only. `POST /api/v1/me/two-factor/off` needs a code or a recovery code. Only a session can use these three endpoints, not an access token.
+  - `POST /api/v1/me/two-factor/setup` makes a new secret and gives it with an `otpauth://` link. Two-factor sign-in starts only when `POST /api/v1/me/two-factor` gets a correct code for the new secret. That answer gives 10 recovery codes of the form `xxxxx-xxxxx`, one time only. `POST /api/v1/me/two-factor/off` needs a code or a recovery code. Only a session can use these three endpoints. An access token cannot.
   - `SignIn` gets an optional `code`. When the user has two-factor sign-in and the request has no code, the server answers 401 with `code_required`. This does not count as a failed sign-in, because the password was correct. A wrong code gets 401 with `wrong_code` and counts as a failed sign-in for the limits of D148. A recovery code works one time in place of a code.
   - `Me` gets `two_factor`. The command `presswork-server two-factor-off --email <address>` turns off two-factor sign-in for a user who lost the phone and the recovery codes.
-  - In the desktop, the sign-in dialog shows a code field after `code_required`. **Account… → Two-factor sign-in** sets it up with the QR code, the setup key, and a code, and then shows the recovery codes with **Copy codes**.
-- **Reason:** A team that puts the server on the internet needs more than a password. Some users use the same password for many services. TOTP needs no phone number, no email, and no service of a third party, and each authenticator app supports it.
-- **Other options:** WebAuthn and passkeys, which need a browser or a platform API in the desktop. Codes by email, which need email on each server. Encryption of the secret with a key in the settings file, which we can add later. Sign out the other sessions when two-factor sign-in starts. An organization rule that makes two-factor sign-in necessary for its members.
+  - In the desktop, the sign-in dialog shows a code field after `code_required`. **Account… → Two-factor sign-in** sets it up with the QR code, the setup key, and a code. Then it shows the recovery codes with **Copy codes**.
+- **Reason:** A team that puts the server on the internet needs more than a password. Some users use the same password for different services. TOTP needs no phone number, no email, and no service of a third party, and each authenticator app supports it.
+- **Other options:** WebAuthn and passkeys, which need a browser or a platform API in the desktop. Codes by email, which need email on each server. Encryption of the secret with a key in the settings file, which can come later. Sign out the other sessions when two-factor sign-in starts. An organization rule that makes two-factor sign-in necessary for its members.
 
 ## D260. The team server on Fly.io
 
 - **Status:** Accepted, 2026-12-04. **Origin:** Default.
 - **Decision:**
-  - The team server runs on Fly.io as the app `getpresswork` in Ashburn (`iad`): one `shared-cpu-1x` machine with 1 GB of memory, a volume of 3 GB at `/var/lib/presswork`, and Managed Postgres on the Developer plan. The address is `https://getpresswork.fly.dev`. The price is approximately 11 USD each month.
-  - `packaging/fly` contains `fly.toml` and a small image on top of the release image. Fly mounts a volume with the owner `root`, so the start script gives the data folder to the user `presswork` and then starts the server as that user.
+  - The team server runs on Fly.io as the app `getpresswork` in Ashburn (`iad`). It has one `shared-cpu-1x` machine with 1 GB of memory and a volume of 3 GB at `/var/lib/presswork`. The database is Managed Postgres on the Developer plan. The address is `https://getpresswork.fly.dev`. The price is about 11 United States dollars (USD) each month.
+  - `packaging/fly` contains `fly.toml` and a small image on top of the release image. Fly mounts a volume with the owner `root`. So the start script gives the data folder to the user `presswork`, then starts the server as that user.
   - Only one machine runs, because the live state is in the memory of the server and the volume connects to one machine. The machine does not stop when it is idle, because the scheduled backups and the summary emails run in the server.
   - The job `deploy` of the release workflow deploys each release tag with the secret `FLY_API_TOKEN`, a deploy token for this app only. Nightly builds do not go to Fly.
-- **Reason:** The team has 10 persons or fewer at the same time. The Developer plan of Managed Postgres permits 20 connections, and the server uses 16 or fewer. A virtual server with Docker Compose costs approximately the same, but the team must then keep the operating system, TLS, and the database up to date.
-- **Other options:** The Basic plan of Managed Postgres for 38 USD each month, which never pauses and keeps backups for 10 days. A Postgres machine that we operate ourselves. A machine with 512 MB and OCR off for approximately 8 USD each month.
+- **Reason:** The team has 10 persons or fewer at the same time. The Developer plan of Managed Postgres permits 20 connections, and the server uses 16 or fewer. A virtual server with Docker Compose costs about the same. But then the team must keep the operating system, TLS, and the database up to date.
+- **Other options:** The Basic plan of Managed Postgres for 38 USD each month, which never pauses and keeps backups for 10 days. A Postgres machine that the project operates. A machine with 512 MB and OCR off for about 8 USD each month.
 
 ## D261. The server connection in the status bar
 
 - **Status:** Accepted, 2026-12-04. **Origin:** Default.
 - **Decision:**
   - The left end of the status bar always shows the server connection, in each workspace and on the Home tab. Without a session it shows **Not connected**. With a session it shows the server address without `https://` and the user name. The symbol and its color give the state of the live connection: green for live, yellow for connecting, and red for offline. Offline and connecting also show the word.
-  - The state comes from the live connection of the session, not from an open document. Thus the status bar is correct when no server document is open.
+  - The state comes from the live connection of the session. It does not come from an open document. So the status bar is correct when no server document is open.
   - A click opens the server dialog. A tooltip tells the server, the user, and the state.
   - In a window narrower than 900 pixels, only the symbol shows, and the compile time does not show.
 - **Reason:** The first user of the team server could not see if the desktop was connected. Before this decision, the status bar showed the connection only while a server document was open.
@@ -2300,8 +2306,8 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-04. **Origin:** Default.
 - **Decision:**
-  - After an administrator makes an invite, **Copy invite message** puts a ready message on the clipboard. The message has the name of the organization, the steps to install Presswork and to join, the server address, the token, and the end date of the invite.
-  - If a person pastes the full message into the token field of the server dialog, Presswork finds the token (`pwi_` or `pwr_`) and the server address (`http://` or `https://`) in the text and fills in the two fields. A paste of only the token works as before.
+  - After an administrator makes an invite, **Copy invite message** puts a ready message on the clipboard. The message has the name of the organization and the steps to install Presswork and to join. It also has the server address, the token, and the end date of the invite.
+  - A person can paste the full message into the token field of the server dialog. Then Presswork finds the token (`pwi_` or `pwr_`) and the server address (`http://` or `https://`) in the text and fills in the two fields. A paste of only the token works as before.
 - **Reason:** The team server on Fly.io cannot send email. The administrator must give each token by hand, and each new member must also get the server address and the steps. One message gives all the data, and the paste removes typing errors.
 - **Other options:** Email from the server with an SMTP provider. An invite link that opens Presswork. A QR code of the invite.
 
@@ -2321,8 +2327,8 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-12-04. **Origin:** Default.
 - **Decision:**
   - An invite link has the form `presswork://join?server=<address>&token=pwi_...`. A link for a password reset has the form `presswork://reset?server=<address>&token=pwr_...`. The server address is percent-encoded. The invite message of D262 has the invite link on its own line.
-  - Presswork accepts a link only if the server address starts with `http://` or `https://` and has no spaces or control characters, and the token has the prefix of the link kind (`pwi_` for `join`, `pwr_` for `reset`) and only letters, digits, and `_`. The scheme and the kind are not case-sensitive, a `/` after the kind is permitted, and other query fields are ignored. Two values for one field make the link not valid. A link that is not valid gives a notice and changes nothing.
-  - A link only opens the server dialog on **Join with an invite** or **Set a new password** and fills in the server address and the token. Presswork never signs in, joins, or sets a password from a link alone. The person must type the name and the password and select the button.
+  - Presswork accepts a link only if the server address starts with `http://` or `https://` and has no spaces or control characters. The token must have the prefix of the link kind (`pwi_` for `join`, `pwr_` for `reset`) and only letters, digits, and `_`. The scheme and the kind are not case-sensitive, a `/` after the kind is permitted, and other query fields are ignored. Two values for one field make the link not valid. A link that is not valid gives a notice and changes nothing.
+  - A link only opens the server dialog on **Join with an invite** or **Set a new password**. It fills in the server address and the token. Presswork never signs in, joins, or sets a password from a link alone. The person must type the name and the password and select the button.
   - If a session is open, the dialog stays on the list of projects and tells the person to sign out first. After the sign-out, the form with the link data shows. This also applies when a kept session resumes after a link at the start.
   - A link on the command line goes to the running Presswork with the single-instance channel of D219, as the line `link <link>`. A start without a running Presswork opens the dialog at once.
   - The Windows installer registers the scheme `presswork` in `HKCR` with `"presswork.exe" "%1"`. The Linux desktop entry adds `x-scheme-handler/presswork` and uses `%u`, so Presswork also accepts a `file://` address and changes it to a path. macOS needs Apple Events for links and comes later. The AppImage does not register the scheme.
@@ -2334,9 +2340,16 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-12-04. **Origin:** Default.
 - **Decision:**
-  - A small script on the home page reads the newest release from the GitHub API. It shows the version, a button for the system of the reader (Windows, macOS with Apple silicon, or Linux), and a link to each desktop package.
+  - A small script on the home page reads the newest release from the GitHub API. It shows the version and a link to each desktop package. It also shows a button for the system of the reader (Windows, macOS with Apple silicon, or Linux).
   - Without the script, or if the API does not answer, each link goes to the newest release on GitHub. Phones get no button.
   - A test reads the links of the page and finds a file for each one in the list of release files.
   - The Linux text now tells glibc 2.35, as D243 set.
 - **Reason:** The invite message (D262) sends new team members to the home page. Before this decision, they had to select one file from 19 files on the release page.
 - **Other options:** File names without the version, which `releases/latest/download/` can use. A page that the release job writes. Only the link to the releases.
+
+## D267. Server dialog buttons without the first person
+
+- **Status:** Accepted, 2026-12-17. **Origin:** Default.
+- **Decision:** The buttons of the server dialog are **Use an invite**, **Use a reset token**, and **Forgotten password**. They replace the old names, which used the first person. The invite message, the reset email, and the server message use the new names.
+- **Reason:** STE text does not use the first person. The new names tell the action.
+- **Other options:** Keep the old names, which are usual on web sites.

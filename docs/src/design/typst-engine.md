@@ -11,7 +11,7 @@ Presswork uses Typst in two ways:
 | Embedded engine | Live preview, exports, diagnostics, completion, tooltips, the outline, and jumps between source and pages | The version in this Presswork release, now 0.15 |
 | Managed toolchain | Live preview, exports, and diagnostics of projects that pin a different Typst version | Each version that the toolchain manager installs |
 
-The embedded engine links the Typst crates into Presswork. It gives access to the document model. Thus the interface can connect each element on a page to its source.
+The embedded engine links the Typst crates into Presswork. It gives access to the document model. So the interface can connect each element on a page to its source.
 
 The managed toolchain runs the official Typst command-line tool. It gives the exact output of the pinned version. Refer to [Toolchains](toolchains.md).
 
@@ -20,7 +20,7 @@ The managed toolchain runs the official Typst command-line tool. It gives the ex
 1. A project can pin a Typst version in its manifest, for example `typst = "0.14"`.
 2. If the project has no pin, Presswork uses the embedded engine for all functions.
 3. If the pin accepts the embedded version, Presswork uses the embedded engine for all functions.
-4. If the pin does not accept the embedded version, Presswork uses the managed toolchain for the preview and the exports. The preview is slower. The exports have no preflight (D246). Completion, tooltips, and go to definition use the embedded engine on the source text. The functions that need the document model, such as the outline and the jumps from the pages to the source, are off, and a note tells why.
+4. If the pin does not accept the embedded version, Presswork uses the managed toolchain for the preview and the exports. The preview is slower. The exports have no preflight (D246). Completion, tooltips, and go to definition use the embedded engine on the source text. The functions that need the document model are off, for example the outline and the jumps from the pages to the source. A message tells the reason.
 5. If no installed version agrees with the pin, Presswork shows no preview. The Toolchains panel shows the versions that you can install.
 
 D100 in [Decisions](decisions.md) plans that the preview and the exports of a project always use the same Typst version.
@@ -32,7 +32,7 @@ Presswork stops the managed toolchain in these conditions:
 - The program runs for more than two minutes. The preview then shows a problem.
 - You open another project, or the project changes its Typst version. The result of the program is then not necessary.
 
-Presswork does not stop the program when you type. One compilation always finishes, and then Presswork compiles the newest text. Thus the preview also updates while you type without a pause.
+Presswork does not stop the program when you type. One compilation always finishes, and then Presswork compiles the newest text. So the preview also updates while you type without a pause.
 
 All engine functions are behind the `Engine` trait. A later release can add worker processes that link other Typst versions. Then all functions are available for each version.
 
@@ -46,14 +46,14 @@ The Typst compiler reads all files, packages, and fonts through a `World`. The P
 
 The world gives fonts from these sources: project fonts, team fonts, system fonts, and the fonts that Typst supplies.
 
-The world gives access only to the files in the project root and to packages. Thus a document cannot read other files on the computer.
+The world gives access only to the files in the project root and to packages. So a document cannot read other files on the computer.
 
 The caller supplies the clock of the world. Tests use a fixed date. An export can use a fixed date from the manifest, so that the output is reproducible.
 
 ## Compilation
 
 - The engine compiles on a dedicated thread.
-- The Typst compiler cannot stop a compilation that is in progress. Thus the engine lets each compilation finish.
+- The Typst compiler cannot stop a compilation that is in progress. So the engine waits until each compilation finishes.
 - If the sources change during a compilation, the engine does one more compilation with the new sources.
 - Typst keeps the results of each step in a cache (comemo). After each compilation, the engine removes old cache entries, so that memory use stays low.
 - The result of a compilation contains the document, the diagnostics, and the duration.
@@ -65,7 +65,7 @@ The engine changes each Typst diagnostic into a Presswork diagnostic with these 
 - The severity: error or warning.
 - The file and the text range, in lines and columns.
 - The message and the hints.
-- The trace: the sequence of calls that caused the diagnostic.
+- The trace, which is the sequence of calls that caused the diagnostic.
 
 The editor underlines the range. The diagnostics panel shows a list of all diagnostics. A click on a diagnostic moves the cursor to its range.
 
@@ -76,12 +76,12 @@ In milestone 2, a diagnostic has the file of its source and the byte range in th
 - The engine renders pages to images with `typst-render`. The scale is the zoom level multiplied by the scale factor of the screen.
 - Each page frame has a hash. The engine renders a page again only if its hash changes.
 - The preview asks for the visible pages first.
-- At high zoom levels, the engine renders tiles of a page, not the full page.
-- While the guides of the preview are on, the engine renders the bleed around each page and tells the preview the size of the bleed (D181).
+- At high zoom levels, the engine renders tiles of a page instead of the full page.
+- While the guides of the preview are on, the engine renders the bleed around each page. It tells the preview the size of the bleed (D181).
 
 In milestone 1, the engine has these limits:
 
-- The world gives only the fonts that Typst supplies: Libertinus Serif, New Computer Modern, and DejaVu Sans Mono. Thus the output is the same on all computers.
+- The world gives only the fonts that Typst supplies: Libertinus Serif, New Computer Modern, and DejaVu Sans Mono. So the output is the same on all computers.
 - The world reads the files of the open project folder. It does not read packages yet.
 - Exports are not available yet. The preview of a project with a different pin uses the managed toolchain.
 - The engine renders all pages after each compilation, at 2 pixels for each point.
@@ -96,7 +96,7 @@ In milestone 2, the engine does these things:
 - The QA report, the baseline grid, and the preflight checks run on a separate thread after each compilation. The results of an older compilation are not used.
 - The ignored test `time_a_large_book` times a large book. Set `PRESSWORK_BENCH_PROJECT` to its folder.
 
-## IDE functions
+## Integrated development environment (IDE) functions
 
 The engine uses `typst-ide` for these functions:
 
@@ -110,13 +110,13 @@ The engine uses `typst-ide` for these functions:
 | Outline | The headings of the document with their numbers and pages, for the outline panel. |
 | Labels | All labels with the kind, the text, and the page of their elements, for the completion of references. |
 
-These functions use the result of the last compilation. Each compilation keeps a copy of the world and of the document. Thus the functions do not wait for a compilation that runs (D169).
+These functions use the result of the last compilation. Each compilation keeps a copy of the world and of the document. So the functions do not wait for a compilation that runs (D169).
 
 In milestone 2, all these functions are available. Tooltips and completions use a copy of the world with the text of the editor, because the text can be newer than the compilation. They run on a separate thread, because `typst-ide` can compile the document again to find a value.
 
 The outline and the labels come from the introspector of the document. Typst keeps the number of each heading in the heading element, so the outline needs no other compilation. The page of an element is its printed page number if the page has a numbering pattern. Otherwise, it is the position of the page in the document (D174, D175).
 
-The jump from the source has its own search for the glyph at the cursor. The search of `typst-ide` gives only the first glyph of a text node, and in Typst 0.15 a text node contains a full line of text with its spaces. If a paragraph continues on the next page, the search gives only the page of the cursor.
+The jump from the source has its own search for the glyph at the cursor. The search of `typst-ide` gives only the first glyph of a text node. In Typst 0.15, a text node contains a full line of text with its spaces. If a paragraph continues on the next page, the search gives only the page of the cursor.
 
 ## Export
 
@@ -130,9 +130,9 @@ Each project has export profiles in its manifest. A profile has these parts:
 
 HTML export is experimental in Typst. Presswork shows it only if you turn on experimental functions.
 
-In milestone 2, a profile has a name, a format (PDF, PNG, or SVG), PDF standards, an output path, the resolution of PNG files, and the lowest resolution of images. Inputs and HTML export come later. The keys of the manifest are in [Interface](interface.md).
+In milestone 2, a profile has a name, a format (PDF, PNG, or SVG), PDF standards, and an output path. It also has the resolution of PNG files, and the lowest resolution of images. Inputs and HTML export come later. The keys of the manifest are in [Interface](interface.md).
 
-An export runs on its own thread. It compiles the text of the editor without page images, does the preflight checks, and writes the files. `typst-pdf` makes the PDF files, `typst-render` the PNG files, and `typst-svg` the SVG files. A PDF/A file must have a creation date, so the export gives the current time in UTC (D182). Then the export writes a build report next to the files (D184).
+An export runs on its own thread. It compiles the text of the editor without page images, does the preflight checks, and writes the files. `typst-pdf` makes the PDF files, `typst-render` the PNG files, and `typst-svg` the SVG files. A PDF/A file must have a creation date, so the export gives the current time in Coordinated Universal Time (UTC) (D182). Then the export writes a build report next to the files (D184).
 
 ## Preflight
 
@@ -141,7 +141,7 @@ Preflight finds problems before an export. The engine examines the compiled docu
 - Images with a resolution below the limit of the profile, for example 300 ppi for print.
 - Images without alternative text.
 - Fonts that are not available.
-- Colors in a color space that the profile does not allow, for example RGB colors in a CMYK print profile.
+- Colors in a color space that the profile does not allow. An example is red, green, and blue (RGB) colors in a print profile for cyan, magenta, yellow, and black (CMYK).
 - Pages with a size that is different from the profile.
 
 In milestone 2, preflight finds all these problems, with the rules of the export profile (D184):
@@ -154,7 +154,7 @@ In milestone 2, preflight finds all these problems, with the rules of the export
 
 Each problem has its page, if it has one, and if possible its source. Problems do not stop an export.
 
-A problem on a page also has its area: the image, the shape or the text with the color, or the first missing glyph. After each compilation with pages, the preview puts a box in the error color around the preflight problems of all export profiles of the project (D191). The tooltip of a problem of a profile, for example a color, starts with the name of the profile. A problem of the document, for example an image without alternative text, shows one time.
+A problem on a page also has its area. The area is the image, the shape or the text with the color, or the first missing glyph. After each compilation with pages, the preview puts a box in the error color around each preflight problem. It does this for all export profiles of the project (D191). The tooltip of a problem of a profile, for example a color, starts with the name of the profile. A problem of the document, for example an image without alternative text, shows one time.
 
 After an export, veraPDF can validate PDF/A and PDF/UA files. Refer to [Toolchains](toolchains.md).
 

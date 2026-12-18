@@ -14,7 +14,7 @@ The author accepts or rejects each suggestion, or all suggestions in a range. Su
 
 The file on disk contains the text without the open suggestions. The preview can show the text with or without the suggestions.
 
-Other functions also make suggestions: the concordance, the house style corrections, and AI assistance. Thus a person always approves a change that a program proposes.
+The concordance, the house style corrections, and AI assistance also make suggestions. So a person always approves a change that a program proposes.
 
 In milestone 2, suggestion mode does these things (D198, D199, D200):
 
@@ -23,11 +23,11 @@ In milestone 2, suggestion mode does these things (D198, D199, D200):
 - If you type over a selection, the selection becomes a deletion, and the new text becomes an insertion after it. If you delete inserted text, the text goes away immediately, also when a different person suggested it.
 - Each suggestion records its author and its time. When you are signed in to a server, the author is the name of your account. Without a sign-in, the author is the user name of the computer. Put the mouse pointer on a suggestion to see its author and its time.
 - To accept or reject a suggestion, push Ctrl+. in it. A deletion and an insertion side by side from the same author are one suggestion. If the document has more suggestions, the list also shows "Accept all suggestions" and "Reject all suggestions". To accept an insertion keeps the text. To accept a deletion removes the text. Undo brings back the suggestion.
-- The file on disk contains the text without the open suggestions: the deleted text is in the file, and the inserted text is not. Thus the export profiles and `presswork-cli` use the text without the suggestions.
+- The file on disk contains the text without the open suggestions. The deleted text is in the file, and the inserted text is not. So the export profiles and `presswork-cli` use the text without the suggestions.
 - Presswork keeps the open suggestions of a file in the folder `.presswork/suggestions` of the project, for example in `.presswork/suggestions/main.typ.json`. When you open the project again, the suggestions come back. If the file changed outside Presswork, the suggestions do not agree with the file. Then Presswork moves them to a file that ends with `.json.old` and tells you in the notice bar.
 - The preview shows the text as it is after you accept all suggestions. Errors, problem marks, and clicks on the pages go to the correct place in the editor.
-- In a document from the server, the suggestions are marks in the Loro document. All persons who have the document open see a suggestion immediately, and each of them can accept or reject it. Presswork 0.1.0 does not know these marks: it shows the inserted text and the deleted text as text without suggestions.
-- Undo and redo change only the suggestions that their step changed. Thus a suggestion that a different person made after your step stays.
+- In a document from the server, the suggestions are marks in the Loro document. All persons who have the document open see a suggestion immediately, and each of them can accept or reject it. Presswork 0.1.0 does not know these marks. It shows the inserted text and the deleted text as text without suggestions.
+- Undo and redo change only the suggestions that their step changed. So a suggestion that a different person made after your step stays.
 
 ## Spelling
 
@@ -38,7 +38,7 @@ In milestone 2, suggestion mode does these things (D198, D199, D200):
 
 In milestone 2, the spell checker does these things (D186, D187, D188):
 
-- You download the dictionaries in the Toolchains panel. There are 14 dictionaries: English (United States and United Kingdom), German (Germany, Austria, and Switzerland), French, Spanish, Italian, Dutch, Portuguese (Brazil and Portugal), Polish, Russian, and Danish. Refer to [Toolchains](toolchains.md).
+- You download the dictionaries in the Toolchains panel. There are 14 dictionaries. They are English (United States and United Kingdom), German (Germany, Austria, and Switzerland), French, Spanish, and Italian. They are also Dutch, Portuguese (Brazil and Portugal), Polish, Russian, and Danish. Refer to [Toolchains](toolchains.md).
 - The checker examines the text parts of all Typst files that the document shows. It finds the language of each text part in the layout: the `lang` and `region` that Typst used for that text. A language without a region uses the first dictionary of that language in the list, for example `en` uses English (United States).
 - It does not check words with digits, words in capital letters only, code, math, raw text, and text that the document does not show.
 - A word with an apostrophe, for example "can't", is one word.
@@ -46,7 +46,7 @@ In milestone 2, the spell checker does these things (D186, D187, D188):
 - A tooltip on a misspelled word tells the problem. Ctrl+. on the word shows the suggestions of the dictionary (D189).
 - The file `presswork-words.txt` in the project folder is the word list of the team. It has one word on each line. Lines that start with `#` are comments. A word in small letters also permits the same word with capitals, for example `typst` permits "Typst". The editor reads the list again before each check.
 - To add a misspelled word to the word list, push Ctrl+. on the word and select "Add “word” to the word list" (D190). The editor adds the word on a new line at the end of the file. If there is no file, the editor makes it. The editor removes the dotted lines of the word immediately.
-- Each user also has a personal dictionary: the file `personal-words.txt` in the data folder of Presswork (D197). It has the same format as the word list. Its words are correct in all projects and in documents from the server. To add a word, push Ctrl+. on the word and select "Add “word” to the personal dictionary". To remove or change a word, select **Personal dictionary** in the Presswork menu. Presswork makes the file if necessary and opens it in the text editor of the system (D212). The editor reads the file again before each check.
+- Each user also has a personal dictionary. It is the file `personal-words.txt` in the data folder of Presswork (D197). It has the same format as the word list. Its words are correct in all projects and in documents from the server. To add a word, push Ctrl+. on the word and select "Add “word” to the personal dictionary". To remove or change a word, select **Personal dictionary** in the Presswork menu. Presswork makes the file if necessary and opens it in the text editor of the system (D212). The editor reads the file again before each check.
 - `presswork-cli check` lists the misspelled words, and they make the check fail. It uses the word list of the project, but not the personal dictionary, thus all computers give the same result. If the document has text in a language without a dictionary, the command names the language one time. Without any dictionary, the command does not check the spelling.
 
 ## House style
@@ -96,11 +96,11 @@ The termbase keeps the terms of the team:
 - A definition and an example.
 - Translations into other languages.
 
-The house style rules and the translation workspace use the termbase. Presswork can import and export the termbase in the TBX format.
+The house style rules and the translation workspace use the termbase. Presswork can import and export the termbase in the TermBase eXchange (TBX) format.
 
 ## Back-of-book index
 
-Typst has no built-in back-of-book index. Presswork supplies a Typst package for indexes and publishes it on Typst Universe. Thus a project with an index compiles without Presswork.
+Typst has no built-in back-of-book index. Presswork supplies a Typst package for indexes and publishes it on Typst Universe. So a project with an index compiles without Presswork.
 
 - You mark index terms in the text with a command or a shortcut.
 - The index panel shows all terms as a tree, with main entries, subentries, and cross-references.
@@ -114,7 +114,7 @@ The translation workspace shows the source text and the target text side by side
 - The translation memory proposes earlier translations of the same or similar segments.
 - The termbase shows the approved translations of the terms in each segment.
 - Each segment has a status: new, draft, translated, or approved.
-- Presswork can export and import XLIFF files for other translation tools.
+- Presswork can export and import XML Localization Interchange File Format (XLIFF) files for other translation tools.
 
 ## Proof collation
 
@@ -135,7 +135,7 @@ The accessibility audit examines the compiled document and the exports for these
 - The language of each part of the text.
 - The color contrast of text in figures.
 
-The results show in the preflight panel. A checklist item can use them. The audit applies to PDF/UA files and to EPUB files.
+The results show in the preflight panel. A checklist item can use them. The audit applies to PDF/UA files and to electronic publication (EPUB) files.
 
 ## Controlled language checks
 
