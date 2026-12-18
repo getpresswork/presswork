@@ -1,7 +1,9 @@
 use std::time::Duration;
 
 use jiff::Timestamp;
-use presswork_api::{AcceptInvite, AuditEvent, Joined, NewPassword, ResetRequest, Session};
+use presswork_api::{
+    AcceptInvite, AssignedTask, AuditEvent, Joined, NewPassword, ResetRequest, Session,
+};
 use presswork_api::{AccessToken, CreatedAccessToken, NewAccessToken, PasswordChange};
 use presswork_api::{
     ApiError, Document, EditStep, EditText, Edition, Membership, NewComment, NewDocument,
@@ -376,6 +378,10 @@ impl Api {
     pub async fn tasks(&self, token: &str, project: Uuid) -> Result<Vec<Task>, ClientError> {
         let path = format!("/api/v1/projects/{project}/tasks");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn assigned_tasks(&self, token: &str) -> Result<Vec<AssignedTask>, ClientError> {
+        answer(self.http.get(self.url("/api/v1/tasks")).bearer_auth(token)).await
     }
 
     pub async fn create_task(
@@ -1387,6 +1393,25 @@ mod tests {
                 ),
             )
             .route(
+                "/api/v1/tasks",
+                get(|headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![presswork_api::AssignedTask {
+                        organization_id: Uuid::from_u128(1),
+                        organization_name: "Field Press".to_owned(),
+                        project_name: "Field Notes".to_owned(),
+                        task: task(
+                            Uuid::from_u128(5),
+                            NOTES,
+                            "Proof the cover",
+                            TaskState::ToDo,
+                        ),
+                    }]))
+                }),
+            )
+            .route(
                 "/api/v1/tasks/{id}",
                 axum::routing::patch(
                     |headers: HeaderMap, Path(id): Path<Uuid>, Json(change): Json<TaskChange>| async move {
@@ -1409,6 +1434,18 @@ mod tests {
         assert_eq!(tasks.len(), 1);
         assert_eq!(tasks[0].title, "Proof the cover");
         assert_eq!(tasks[0].project_id, NOTES);
+    }
+
+    #[tokio::test]
+    async fn the_tasks_of_the_user_come_with_their_projects() {
+        let api = Api::new(&serve(tasks_press()).await).unwrap();
+
+        let assigned = api.assigned_tasks("pws_ann").await.unwrap();
+
+        assert_eq!(assigned.len(), 1);
+        assert_eq!(assigned[0].project_name, "Field Notes");
+        assert_eq!(assigned[0].organization_name, "Field Press");
+        assert_eq!(assigned[0].task.title, "Proof the cover");
     }
 
     #[tokio::test]

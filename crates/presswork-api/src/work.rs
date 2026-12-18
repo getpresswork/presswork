@@ -78,6 +78,14 @@ pub struct Task {
     pub number: i64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct AssignedTask {
+    pub organization_id: Uuid,
+    pub organization_name: String,
+    pub project_name: String,
+    pub task: Task,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct NewTask {
     pub title: String,

@@ -1,8 +1,8 @@
 use jiff_sqlx::{Date as SqlDate, Timestamp as SqlTimestamp, ToSqlx};
 use presswork_api::{
-    Member, Membership, NewTask, Patch, Project, Role, Task, TaskChange, TaskState,
+    AssignedTask, Member, Membership, NewTask, Patch, Project, Role, Task, TaskChange, TaskState,
 };
-use sqlx::PgPool;
+use sqlx::{FromRow as _, PgPool, Row as _};
 use uuid::Uuid;
 
 use crate::references;
@@ -280,6 +280,32 @@ pub async fn tasks(pool: &PgPool, project_id: Uuid) -> Result<Vec<Task>, WorkErr
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(task).collect())
+}
+
+pub async fn assigned_tasks(pool: &PgPool, user_id: Uuid) -> Result<Vec<AssignedTask>, WorkError> {
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT {TASK_COLUMNS}, organizations.id, organizations.name, projects.name FROM tasks \
+         JOIN projects ON projects.id = tasks.project_id \
+         JOIN organizations ON organizations.id = projects.organization_id \
+         JOIN memberships ON memberships.organization_id = organizations.id \
+         AND memberships.user_id = tasks.assignee_id \
+         WHERE tasks.assignee_id = $1 AND tasks.state <> $2 \
+         ORDER BY tasks.due_date NULLS LAST, projects.name, tasks.number, tasks.id"
+    )))
+    .bind(user_id)
+    .bind(TaskState::Done.as_str())
+    .fetch_all(pool)
+    .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(AssignedTask {
+                organization_id: row.try_get(11)?,
+                organization_name: row.try_get(12)?,
+                project_name: row.try_get(13)?,
+                task: task(TaskRow::from_row(row)?),
+            })
+        })
+        .collect()
 }
 
 pub async fn task_owner(
@@ -577,6 +603,108 @@ mod tests {
         .unwrap();
         assert_eq!(cleared.previous_assignee, Some(ann.id));
         assert_eq!(cleared.task.assignee_id, None);
+    }
+
+    #[tokio::test]
+    async fn the_open_tasks_of_a_person_come_from_all_projects_by_due_date() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let press = create_organization(pool, "Field Press").await.unwrap();
+        let guild = create_organization(pool, "Binders Guild").await.unwrap();
+        let ann = member(pool, press.id, "ann@example.com", Role::Member).await;
+        let bob = member(pool, press.id, "bob@example.com", Role::Member).await;
+        sqlx::query(
+            "INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, 'member')",
+        )
+        .bind(guild.id)
+        .bind(ann.id)
+        .execute(pool)
+        .await
+        .unwrap();
+        let notes = create_project(pool, press.id, "Field Notes").await.unwrap();
+        let spring = create_project(pool, guild.id, "Spring List").await.unwrap();
+        let mut last = None;
+        for (project, title, person, due) in [
+            (&notes, "Find a title", Some(ann.id), None),
+            (
+                &notes,
+                "Proof the cover",
+                Some(ann.id),
+                Some(date(2026, 12, 24)),
+            ),
+            (
+                &spring,
+                "Sew the sheets",
+                Some(ann.id),
+                Some(date(2026, 12, 20)),
+            ),
+            (
+                &notes,
+                "Order the paper",
+                Some(bob.id),
+                Some(date(2026, 12, 1)),
+            ),
+            (&notes, "Print the proofs", None, Some(date(2026, 12, 1))),
+            (
+                &notes,
+                "Add the plates",
+                Some(ann.id),
+                Some(date(2026, 12, 1)),
+            ),
+        ] {
+            let task = create_task(
+                pool,
+                project.id,
+                bob.id,
+                &NewTask {
+                    assignee_id: person,
+                    due_date: due,
+                    ..new_task(title)
+                },
+            )
+            .await
+            .unwrap();
+            last = Some(task.id);
+        }
+        let change = TaskChange {
+            state: Some(TaskState::Done),
+            ..TaskChange::default()
+        };
+        update_task(pool, last.unwrap(), &change).await.unwrap();
+
+        let found = assigned_tasks(pool, ann.id).await.unwrap();
+
+        let summary: Vec<(&str, &str, &str)> = found
+            .iter()
+            .map(|assigned| {
+                (
+                    assigned.organization_name.as_str(),
+                    assigned.project_name.as_str(),
+                    assigned.task.title.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                ("Binders Guild", "Spring List", "Sew the sheets"),
+                ("Field Press", "Field Notes", "Proof the cover"),
+                ("Field Press", "Field Notes", "Find a title"),
+            ]
+        );
+        assert_eq!(found[0].organization_id, guild.id);
+
+        sqlx::query("DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2")
+            .bind(press.id)
+            .bind(ann.id)
+            .execute(pool)
+            .await
+            .unwrap();
+        let left = assigned_tasks(pool, ann.id).await.unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].task.title, "Sew the sheets");
     }
 
     #[tokio::test]

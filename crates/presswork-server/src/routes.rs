@@ -9,11 +9,11 @@ use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use presswork_api::live::{ChatFile, ChatMessage, ServerMessage};
 use presswork_api::{
-    AcceptInvite, AccessToken, Anchor, ApiError, CreatedAccessToken, CreatedInvite, Document,
-    EditStep, EditText, Edition, FileState, Health, Joined, LabelStyle, LibraryFile, Membership,
-    NewAccessToken, NewComment, NewDocument, NewEdition, NewInvite, NewPassword, NewProject,
-    NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, PasswordChange, Project,
-    ProjectChange, ResetRequest, Revision, RevisionText, Role, SearchHit, Session, SignIn,
+    AcceptInvite, AccessToken, Anchor, ApiError, AssignedTask, CreatedAccessToken, CreatedInvite,
+    Document, EditStep, EditText, Edition, FileState, Health, Joined, LabelStyle, LibraryFile,
+    Membership, NewAccessToken, NewComment, NewDocument, NewEdition, NewInvite, NewPassword,
+    NewProject, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, PasswordChange,
+    Project, ProjectChange, ResetRequest, Revision, RevisionText, Role, SearchHit, Session, SignIn,
     SignedIn, Status, Task, TaskChange, TaskState, Ticket, TicketChange, TicketComment,
     TicketState, Work,
 };
@@ -95,6 +95,7 @@ const MAX_READ: usize = 200;
         create_project,
         rename_project,
         list_tasks,
+        list_assigned_tasks,
         create_task,
         update_task,
         delete_task,
@@ -400,6 +401,7 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/projects/{id}/tasks",
             get(list_tasks).post(create_task),
         )
+        .route("/api/v1/tasks", get(list_assigned_tasks))
         .route("/api/v1/tasks/{id}", patch(update_task).delete(delete_task))
         .route(
             "/api/v1/documents/{id}/tickets",
@@ -838,6 +840,24 @@ async fn list_tasks(
     let organization = project_organization(&state, id).await?;
     authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(work::tasks(&state.database, id).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/tasks",
+    tag = "tasks",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "The open tasks of the user in all projects. The task with the earliest due date is first.", body = [AssignedTask])
+    )
+)]
+async fn list_assigned_tasks(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+) -> Result<Json<Vec<AssignedTask>>, HttpError> {
+    Ok(Json(
+        work::assigned_tasks(&state.database, signed.user_id).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -4132,6 +4152,7 @@ mod tests {
             ("/api/v1/projects/{id}", "patch"),
             ("/api/v1/projects/{id}/tasks", "get"),
             ("/api/v1/projects/{id}/tasks", "post"),
+            ("/api/v1/tasks", "get"),
             ("/api/v1/tasks/{id}", "patch"),
             ("/api/v1/tasks/{id}", "delete"),
         ] {
@@ -4588,6 +4609,18 @@ mod tests {
         assert_eq!(inbox[0]["task"]["project_name"], "Field Notes");
         let (_, own) = send(app(pool), "GET", path, Some(&team.member), None).await;
         assert_eq!(own, json!([]));
+
+        let path = "/api/v1/tasks";
+        let (status, assigned) =
+            send(app(pool), "GET", path, Some(&team.administrator), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(assigned.as_array().unwrap().len(), 1);
+        assert_eq!(assigned[0]["project_name"], "Field Notes");
+        assert_eq!(assigned[0]["task"]["id"], task);
+        let (_, own) = send(app(pool), "GET", path, Some(&team.member), None).await;
+        assert_eq!(own, json!([]));
+        let (status, _) = send(app(pool), "GET", path, None, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]
