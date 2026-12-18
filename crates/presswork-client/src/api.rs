@@ -759,7 +759,7 @@ impl Api {
     pub async fn notifications(&self, token: &str) -> Result<Vec<Notification>, ClientError> {
         answer(
             self.http
-                .get(self.url("/api/v1/notifications?chat=true"))
+                .get(self.url("/api/v1/notifications?chat=true&tasks=true"))
                 .bearer_auth(token),
         )
         .await
@@ -1550,6 +1550,7 @@ mod tests {
             created_at: Timestamp::UNIX_EPOCH,
             read,
             chat: None,
+            task: None,
         }
     }
 

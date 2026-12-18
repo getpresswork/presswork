@@ -295,11 +295,17 @@ pub async fn task_owner(
     .await?)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedTask {
+    pub task: Task,
+    pub previous_assignee: Option<Uuid>,
+}
+
 pub async fn update_task(
     pool: &PgPool,
     task_id: Uuid,
     change: &TaskChange,
-) -> Result<Task, WorkError> {
+) -> Result<ChangedTask, WorkError> {
     let title = change.title.as_deref().map(parse_title).transpose()?;
     if let Some(description) = &change.description {
         check_description(description)?;
@@ -312,6 +318,14 @@ pub async fn update_task(
     }
     let (assignee_changes, assignee) = patch_parts(change.assignee_id);
     let (due_date_changes, due_date) = patch_parts(change.due_date.map(ToSqlx::to_sqlx));
+    let mut transaction = pool.begin().await?;
+    let previous_assignee = sqlx::query_scalar::<_, Option<Uuid>>(
+        "SELECT assignee_id FROM tasks WHERE id = $1 FOR UPDATE",
+    )
+    .bind(task_id)
+    .fetch_optional(&mut *transaction)
+    .await?
+    .flatten();
     let row: Option<TaskRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE tasks SET \
          title = COALESCE($2, title), \
@@ -330,9 +344,13 @@ pub async fn update_task(
     .bind(assignee)
     .bind(due_date_changes)
     .bind(due_date)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *transaction)
     .await?;
-    row.map(task).ok_or(WorkError::NotFound)
+    transaction.commit().await?;
+    Ok(ChangedTask {
+        task: row.map(task).ok_or(WorkError::NotFound)?,
+        previous_assignee,
+    })
 }
 
 fn patch_parts<T>(patch: Patch<T>) -> (bool, Option<T>) {
@@ -525,7 +543,10 @@ mod tests {
         .await
         .unwrap();
 
-        let changed = update_task(
+        let ChangedTask {
+            task: changed,
+            previous_assignee,
+        } = update_task(
             &database.pool,
             task.id,
             &TaskChange {
@@ -543,6 +564,19 @@ mod tests {
         assert_eq!(changed.assignee_id, Some(ann.id));
         assert_eq!(changed.due_date, None);
         assert!(changed.updated_at >= task.updated_at);
+        assert_eq!(previous_assignee, None);
+        let cleared = update_task(
+            &database.pool,
+            task.id,
+            &TaskChange {
+                assignee_id: Patch::Clear,
+                ..TaskChange::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(cleared.previous_assignee, Some(ann.id));
+        assert_eq!(cleared.task.assignee_id, None);
     }
 
     #[tokio::test]

@@ -10,6 +10,7 @@ pub enum NotificationKind {
     Mentioned,
     Replied,
     ChatMentioned,
+    TaskAssigned,
 }
 
 impl NotificationKind {
@@ -20,6 +21,7 @@ impl NotificationKind {
             Self::Mentioned => "mentioned",
             Self::Replied => "replied",
             Self::ChatMentioned => "chat_mentioned",
+            Self::TaskAssigned => "task_assigned",
         }
     }
 
@@ -30,6 +32,7 @@ impl NotificationKind {
             "mentioned" => Some(Self::Mentioned),
             "replied" => Some(Self::Replied),
             "chat_mentioned" => Some(Self::ChatMentioned),
+            "task_assigned" => Some(Self::TaskAssigned),
             _ => None,
         }
     }
@@ -52,6 +55,8 @@ pub struct Notification {
     pub read: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat: Option<ChatNotice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<TaskNotice>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -60,6 +65,15 @@ pub struct ChatNotice {
     pub channel: Uuid,
     pub channel_name: String,
     pub message: Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct TaskNotice {
+    pub organization: Uuid,
+    pub project_name: String,
+    pub task: Uuid,
+    pub number: i64,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -78,6 +92,7 @@ mod tests {
             (NotificationKind::Mentioned, "mentioned"),
             (NotificationKind::Replied, "replied"),
             (NotificationKind::ChatMentioned, "chat_mentioned"),
+            (NotificationKind::TaskAssigned, "task_assigned"),
         ] {
             assert_eq!(serde_json::to_value(kind).unwrap(), name);
             assert_eq!(kind.as_str(), name);
@@ -102,6 +117,7 @@ mod tests {
             created_at: Timestamp::UNIX_EPOCH,
             read: false,
             chat: None,
+            task: None,
         };
         let mention = Notification {
             kind: NotificationKind::ChatMentioned,
@@ -113,15 +129,26 @@ mod tests {
             }),
             ..notification.clone()
         };
+        let given = Notification {
+            kind: NotificationKind::TaskAssigned,
+            task: Some(TaskNotice {
+                organization: Uuid::from_u128(6),
+                project_name: "Field Notes".to_owned(),
+                task: Uuid::from_u128(9),
+                number: 12,
+                title: "Proof the cover".to_owned(),
+            }),
+            ..notification.clone()
+        };
 
-        for sent in [notification, mention] {
+        for sent in [notification, mention, given] {
             let json = serde_json::to_string(&sent).unwrap();
             assert_eq!(serde_json::from_str::<Notification>(&json).unwrap(), sent);
         }
     }
 
     #[test]
-    fn a_ticket_notification_has_no_chat_field() {
+    fn a_ticket_notification_has_no_chat_field_and_no_task_field() {
         let json = serde_json::json!({
             "id": Uuid::from_u128(1),
             "kind": "assigned",
@@ -140,6 +167,7 @@ mod tests {
         let notification: Notification = serde_json::from_value(json.clone()).unwrap();
 
         assert_eq!(notification.chat, None);
+        assert_eq!(notification.task, None);
         assert_eq!(serde_json::to_value(&notification).unwrap(), json);
     }
 }

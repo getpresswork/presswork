@@ -639,6 +639,7 @@ fn render_inbox(app: &mut App, document: Uuid, stamp: jiff::Timestamp) {
             .unwrap(),
         read,
         chat: None,
+        task: None,
     };
     let notifications = vec![
         notification(

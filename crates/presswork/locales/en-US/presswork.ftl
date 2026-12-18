@@ -485,6 +485,7 @@ inbox-assigned = { $name } gave a ticket to you
 inbox-mentioned = { $name } wrote your name in a ticket
 inbox-replied = { $name } wrote a reply
 inbox-chat-mentioned = { $name } wrote your name in the chat
+inbox-task-assigned = { $name } gave a task to you
 
 open-folder = Open folder
 open-folder-title = Open a project folder

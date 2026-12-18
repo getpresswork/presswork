@@ -41,6 +41,7 @@ use crate::jobs::Jobs;
 use crate::library::{self, Library};
 use crate::limits::SignInLimits;
 use crate::mail::{Mail, Mailer, invite_mail, reset_mail};
+use crate::notifications::InboxQuery;
 use crate::tickets::TicketError;
 use crate::{
     access_tokens, accounts, admin, audit, chat, chat_files, database, documents, links,
@@ -768,12 +769,6 @@ async fn upload_file(
     Ok((StatusCode::ACCEPTED, Json(work)))
 }
 
-#[derive(Debug, Default, Deserialize)]
-struct InboxQuery {
-    #[serde(default)]
-    chat: bool,
-}
-
 pub(crate) async fn tell_chat_mentions(state: &AppState, message: &ChatMessage) {
     let readers = match chat::readers(&state.database, message.channel).await {
         Ok(readers) => readers,
@@ -867,7 +862,27 @@ async fn create_task(
     let organization = project_organization(&state, id).await?;
     authorize(&state, organization, signed.user_id, Action::WriteTasks).await?;
     let task = work::create_task(&state.database, id, signed.user_id, &request).await?;
+    tell_assigned(&state, &task, None, signed.user_id).await;
     Ok((StatusCode::CREATED, Json(task)))
+}
+
+async fn tell_assigned(state: &AppState, task: &Task, previous: Option<Uuid>, actor: Uuid) {
+    let Some(assignee) = notifications::new_assignee(task.assignee_id, previous, actor) else {
+        return;
+    };
+    match notifications::notify_task(&state.database, task, assignee, actor).await {
+        Ok(Some(notification)) => {
+            let message = ServerMessage::Notified {
+                notification: Box::new(notification),
+            };
+            state
+                .hub
+                .tell_user_since(assignee, presswork_api::live::TASK_PROTOCOL, &message)
+                .await;
+        }
+        Ok(None) => {}
+        Err(error) => tracing::error!(%error, "The server cannot store a notification"),
+    }
 }
 
 #[utoipa::path(
@@ -893,9 +908,15 @@ async fn update_task(
         .await?
         .ok_or(HttpError::NotFound)?;
     authorize(&state, organization, signed.user_id, Action::WriteTasks).await?;
-    Ok(Json(
-        work::update_task(&state.database, id, &request).await?,
-    ))
+    let changed = work::update_task(&state.database, id, &request).await?;
+    tell_assigned(
+        &state,
+        &changed.task,
+        changed.previous_assignee,
+        signed.user_id,
+    )
+    .await;
+    Ok(Json(changed.task))
 }
 
 #[utoipa::path(
@@ -1562,7 +1583,10 @@ async fn find_number(
     path = "/api/v1/notifications",
     tag = "notifications",
     security(("bearer" = [])),
-    params(("chat" = Option<bool>, Query, description = "With true, the list also has the chat mentions. Older clients do not know them.")),
+    params(
+        ("chat" = Option<bool>, Query, description = "With true, the list also has the chat mentions. Older clients do not know them."),
+        ("tasks" = Option<bool>, Query, description = "With true, the list also has the tasks that a person gave to the user. Older clients do not know them.")
+    ),
     responses(
         (status = 200, description = "The newest 200 notifications of the user, the newest first.", body = [Notification])
     )
@@ -1572,7 +1596,7 @@ async fn list_notifications(
     Caller(signed): Caller,
     Query(query): Query<InboxQuery>,
 ) -> Result<Json<Vec<Notification>>, HttpError> {
-    let found = notifications::inbox(&state.database, signed.user_id, query.chat)
+    let found = notifications::inbox(&state.database, signed.user_id, query)
         .await
         .map_err(TicketError::from)?;
     Ok(Json(found))
@@ -4521,6 +4545,48 @@ mod tests {
             None,
         )
         .await;
+        assert_eq!(own, json!([]));
+    }
+
+    #[tokio::test]
+    async fn a_given_task_shows_only_to_clients_that_ask_for_it() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let task = task(pool, &project, &team.member).await;
+        let ann: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE email = 'ann@example.com'")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+
+        for change in [
+            json!({ "assignee_id": ann }),
+            json!({ "state": "in_progress" }),
+        ] {
+            let (status, _) = send(
+                app(pool),
+                "PATCH",
+                &format!("/api/v1/tasks/{task}"),
+                Some(&team.member),
+                Some(change),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+        }
+
+        assert_eq!(inbox_of(pool, &team.administrator).await, json!([]));
+        let path = "/api/v1/notifications?chat=true&tasks=true";
+        let (status, inbox) = send(app(pool), "GET", path, Some(&team.administrator), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(inbox.as_array().unwrap().len(), 1);
+        assert_eq!(inbox[0]["kind"], "task_assigned");
+        assert_eq!(inbox[0]["task"]["task"], task);
+        assert_eq!(inbox[0]["task"]["title"], "Proof the cover");
+        assert_eq!(inbox[0]["task"]["project_name"], "Field Notes");
+        let (_, own) = send(app(pool), "GET", path, Some(&team.member), None).await;
         assert_eq!(own, json!([]));
     }
 

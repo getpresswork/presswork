@@ -3145,12 +3145,36 @@ impl App {
             }
             return Task::none();
         }
+        if let Some(task) = &notification.task {
+            return self.open_task(notification.project_id, task);
+        }
         self.open_ticket(
             notification.document_id,
             notification.project_id,
             notification.path.clone(),
             notification.ticket_id,
         )
+    }
+
+    fn open_task(
+        &mut self,
+        project: uuid::Uuid,
+        notice: &presswork_api::TaskNotice,
+    ) -> Task<Message> {
+        let mut tasks = self
+            .tasks
+            .take()
+            .filter(|tasks| tasks.project() == project)
+            .unwrap_or_else(|| {
+                TaskList::new(
+                    project,
+                    notice.project_name.clone(),
+                    Some(notice.organization),
+                )
+            });
+        tasks.reveal(notice.task);
+        self.tasks = Some(tasks);
+        self.select_workspace(Workspace::Plan)
     }
 
     fn open_ticket(
@@ -9682,6 +9706,7 @@ mod tests {
                     created_at: jiff::Timestamp::UNIX_EPOCH,
                     read: false,
                     chat: None,
+                    task: None,
                 }),
             })),
         );
@@ -10408,6 +10433,7 @@ mod tests {
                         channel_name: "proofs".to_owned(),
                         message: uuid::Uuid::from_u128(92),
                     }),
+                    task: None,
                 }),
             })),
         );
@@ -10431,6 +10457,66 @@ mod tests {
                 .is_ok()
         );
         assert!(!app.tickets.is_open());
+    }
+
+    #[test]
+    fn a_given_task_in_the_inbox_opens_in_the_plan_workspace() {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        let project = uuid::Uuid::from_u128(77);
+        let cover = uuid::Uuid::from_u128(5);
+        send(
+            &mut app,
+            Message::Live(live_session::Event::Received(ServerMessage::Notified {
+                notification: Box::new(presswork_api::Notification {
+                    id: uuid::Uuid::from_u128(93),
+                    kind: presswork_api::NotificationKind::TaskAssigned,
+                    ticket_id: uuid::Uuid::nil(),
+                    document_id: uuid::Uuid::nil(),
+                    project_id: project,
+                    path: String::new(),
+                    quote: String::new(),
+                    actor_id: None,
+                    actor_name: "Bob".to_owned(),
+                    excerpt: String::new(),
+                    created_at: jiff::Timestamp::UNIX_EPOCH,
+                    read: false,
+                    chat: None,
+                    task: Some(presswork_api::TaskNotice {
+                        organization: PRESS_ORGANIZATION,
+                        project_name: "Spring List".to_owned(),
+                        task: cover,
+                        number: 7,
+                        title: "Proof the cover".to_owned(),
+                    }),
+                }),
+            })),
+        );
+
+        send(
+            &mut app,
+            Message::Inbox(inbox_panel::Message::Open(uuid::Uuid::from_u128(93))),
+        );
+        assert!(simulator(app.view()).find("Tasks · Spring List").is_ok());
+        send(
+            &mut app,
+            Message::Tasks(task_list::Message::Loaded(Ok(vec![presswork_api::Task {
+                id: cover,
+                project_id: project,
+                title: "Proof the cover".to_owned(),
+                description: String::new(),
+                state: presswork_api::TaskState::ToDo,
+                assignee_id: None,
+                due_date: None,
+                created_by: None,
+                created_at: jiff::Timestamp::UNIX_EPOCH,
+                updated_at: jiff::Timestamp::UNIX_EPOCH,
+                number: 7,
+            }]))),
+        );
+
+        assert!(!app.inbox.is_open());
+        assert!(simulator(app.view()).find("Assign to").is_ok());
     }
 
     #[test]

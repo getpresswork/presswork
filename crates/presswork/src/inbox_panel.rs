@@ -14,7 +14,7 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 const QUOTE_CHARACTERS: usize = 80;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 9] = [
+pub(crate) const TEXT_IDS: [&str; 10] = [
     "inbox-toggle",
     "inbox-title",
     "inbox-loading",
@@ -24,6 +24,7 @@ pub(crate) const TEXT_IDS: [&str; 9] = [
     "inbox-mentioned",
     "inbox-replied",
     "inbox-chat-mentioned",
+    "inbox-task-assigned",
 ];
 
 #[derive(Debug, Clone)]
@@ -266,9 +267,12 @@ impl InboxPanel {
             ]
             .spacing(gap::S)
             .align_y(Vertical::Center),
-            text(match &notification.chat {
-                Some(chat) => format!("#{}", chat.channel_name),
-                None => format!("{} · “{short}”", notification.path),
+            text(match (&notification.chat, &notification.task) {
+                (Some(chat), _) => format!("#{}", chat.channel_name),
+                (None, Some(task)) => {
+                    format!("{} · #{} {}", task.project_name, task.number, task.title)
+                }
+                (None, None) => format!("{} · “{short}”", notification.path),
             })
             .size(font_size::SMALL)
             .style(style::muted),
@@ -298,6 +302,7 @@ fn kind_text(kind: NotificationKind) -> &'static str {
         NotificationKind::Mentioned => "inbox-mentioned",
         NotificationKind::Replied => "inbox-replied",
         NotificationKind::ChatMentioned => "inbox-chat-mentioned",
+        NotificationKind::TaskAssigned => "inbox-task-assigned",
     }
 }
 
@@ -349,6 +354,7 @@ mod tests {
             created_at: "2026-11-29T09:30:00Z".parse().unwrap(),
             read: false,
             chat: None,
+            task: None,
         }
     }
 
@@ -430,6 +436,28 @@ mod tests {
         ] {
             assert!(shows(&panel, words), "{words} is not in the inbox");
         }
+    }
+
+    #[test]
+    fn a_given_task_shows_its_project_number_and_title() {
+        let mut panel = InboxPanel::new(TimeZone::UTC);
+        let given = Notification {
+            path: String::new(),
+            quote: String::new(),
+            task: Some(presswork_api::TaskNotice {
+                organization: Uuid::from_u128(1),
+                project_name: "Field Notes".to_owned(),
+                task: Uuid::from_u128(5),
+                number: 12,
+                title: "Proof the cover".to_owned(),
+            }),
+            ..notification(9, NotificationKind::TaskAssigned, "")
+        };
+
+        let _ = panel.update(Message::Loaded(Ok(vec![given])), &connection());
+
+        assert!(shows(&panel, "Bob gave a task to you"));
+        assert!(shows(&panel, "Field Notes · #12 Proof the cover"));
     }
 
     #[test]

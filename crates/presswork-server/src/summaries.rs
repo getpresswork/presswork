@@ -66,6 +66,14 @@ pub(crate) fn summary_mail(
                 }
                 continue;
             }
+            NotificationKind::TaskAssigned => {
+                let _ = writeln!(
+                    body,
+                    "- {} gave task #{} to you. {}: \"{}\"",
+                    item.actor, item.number, item.project, item.quote
+                );
+                continue;
+            }
         };
         let _ = writeln!(
             body,
@@ -169,7 +177,34 @@ async fn waiting(
     .bind(SqlTimestamp::from(before))
     .fetch_all(pool)
     .await?;
+    let tasks: Vec<(Uuid, String, i64, String, String)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT notifications.id, COALESCE(actor.name, ''), tasks.number, projects.name, \
+             tasks.title FROM notifications \
+             JOIN tasks ON tasks.id = notifications.task_id \
+             JOIN projects ON projects.id = tasks.project_id \
+             JOIN memberships ON memberships.organization_id = projects.organization_id \
+             AND memberships.user_id = notifications.user_id \
+             LEFT JOIN users actor ON actor.id = notifications.actor_id \
+             {WAITING} ORDER BY notifications.created_at, notifications.id"
+        )))
+        .bind(user)
+        .bind(SqlTimestamp::from(before))
+        .fetch_all(pool)
+        .await?;
     let mut ids = ids;
+    for (id, actor, number, project, title) in tasks {
+        ids.push(id);
+        items.push(Item {
+            kind: NotificationKind::TaskAssigned,
+            actor,
+            number,
+            project,
+            path: String::new(),
+            quote: title,
+            excerpt: String::new(),
+        });
+    }
     for (id, actor, channel, text) in chat {
         ids.push(id);
         items.push(Item {
@@ -259,17 +294,17 @@ pub(crate) fn start(pool: PgPool, mailer: Arc<dyn Mailer>, public_url: Option<St
 }
 #[cfg(test)]
 mod tests {
-    use presswork_api::{Anchor, NewTicket, Role};
+    use presswork_api::{Anchor, NewTask, NewTicket, Role};
 
     use super::*;
     use crate::accounts::{User, create_user};
     use crate::documents::create_document;
     use crate::links::create_organization;
     use crate::mail::tests::Outbox;
-    use crate::notifications::{mark_read, notify};
+    use crate::notifications::{mark_read, notify, notify_task};
     use crate::testing::test_database;
     use crate::tickets::create_ticket;
-    use crate::work::create_project;
+    use crate::work::{create_project, create_task};
 
     fn at(text: &str) -> Timestamp {
         text.parse().unwrap()
@@ -389,6 +424,67 @@ mod tests {
                 .contains("- Ann wrote your name in the chat channel #production.\n  @Bob the proofs are ready.\n"),
             "{}",
             mail.body
+        );
+    }
+
+    #[test]
+    fn a_given_task_tells_its_number_its_project_and_its_title() {
+        let given = Item {
+            kind: NotificationKind::TaskAssigned,
+            actor: "Ann".to_owned(),
+            number: 14,
+            project: "Field Notes".to_owned(),
+            path: String::new(),
+            quote: "Proof the cover".to_owned(),
+            excerpt: String::new(),
+        };
+
+        let mail = summary_mail("bob@example.com", &[given], 1, SummaryEmail::Daily, None);
+
+        assert!(
+            mail.body
+                .contains("- Ann gave task #14 to you. Field Notes: \"Proof the cover\"\n"),
+            "{}",
+            mail.body
+        );
+    }
+
+    #[tokio::test]
+    async fn a_summary_has_the_tasks_that_wait_in_the_inbox() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let press = create_organization(pool, "Field Press").await.unwrap();
+        let ann = member(pool, press.id, "ann@example.com", "Ann").await;
+        let bob = member(pool, press.id, "bob@example.com", "Bob").await;
+        let notes = create_project(pool, press.id, "Field Notes").await.unwrap();
+        let task = create_task(
+            pool,
+            notes.id,
+            ann.id,
+            &NewTask {
+                title: "Proof the cover".to_owned(),
+                assignee_id: Some(bob.id),
+                ..NewTask::default()
+            },
+        )
+        .await
+        .unwrap();
+        notify_task(pool, &task, bob.id, ann.id).await.unwrap();
+        let outbox = Outbox::default();
+
+        let later = Timestamp::now() + SignedDuration::from_hours(2);
+        let sent = send_due(pool, &outbox, None, later).await.unwrap();
+
+        assert_eq!(sent, 1);
+        let mails = outbox.mails();
+        assert!(
+            mails[0]
+                .body
+                .contains("- Ann gave task #1 to you. Field Notes: \"Proof the cover\"\n"),
+            "{}",
+            mails[0].body
         );
     }
 

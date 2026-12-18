@@ -2,7 +2,8 @@ use std::collections::HashMap;
 
 use jiff_sqlx::Timestamp as SqlTimestamp;
 use presswork_api::live::ChatMessage;
-use presswork_api::{ChatNotice, Notification, NotificationKind, Ticket};
+use presswork_api::{ChatNotice, Notification, NotificationKind, Task, TaskNotice, Ticket};
+use serde::Deserialize;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -69,6 +70,7 @@ fn notification(row: NotificationRow) -> Option<Notification> {
         created_at: at.to_jiff(),
         read,
         chat: None,
+        task: None,
     })
 }
 
@@ -110,8 +112,16 @@ pub(crate) fn for_comment(
 }
 
 pub(crate) fn for_change(changed: &Changed, actor: Uuid) -> Option<Uuid> {
-    let assignee = changed.ticket.assignee.as_ref()?.id;
-    (assignee != actor && changed.previous_assignee != Some(assignee)).then_some(assignee)
+    let assignee = changed.ticket.assignee.as_ref().map(|person| person.id);
+    new_assignee(assignee, changed.previous_assignee, actor)
+}
+
+pub(crate) fn new_assignee(
+    assignee: Option<Uuid>,
+    previous: Option<Uuid>,
+    actor: Uuid,
+) -> Option<Uuid> {
+    assignee.filter(|person| *person != actor && previous != Some(*person))
 }
 
 pub async fn notify(
@@ -208,6 +218,7 @@ fn chat_notification(row: ChatRow) -> Notification {
             channel_name,
             message,
         }),
+        task: None,
     }
 }
 
@@ -256,10 +267,96 @@ pub async fn notify_chat(
         .collect())
 }
 
+const TASK_SELECT: &str = "SELECT notifications.id, notifications.actor_id, \
+     COALESCE(actor.name, ''), notifications.created_at, notifications.read_at IS NOT NULL, \
+     projects.id, projects.organization_id, projects.name, tasks.id, tasks.number, tasks.title \
+     FROM notifications \
+     JOIN tasks ON tasks.id = notifications.task_id \
+     JOIN projects ON projects.id = tasks.project_id \
+     JOIN memberships ON memberships.organization_id = projects.organization_id \
+     AND memberships.user_id = notifications.user_id \
+     LEFT JOIN users actor ON actor.id = notifications.actor_id";
+
+type TaskNoticeRow = (
+    Uuid,
+    Option<Uuid>,
+    String,
+    SqlTimestamp,
+    bool,
+    Uuid,
+    Uuid,
+    String,
+    Uuid,
+    i64,
+    String,
+);
+
+fn task_notification(row: TaskNoticeRow) -> Notification {
+    let (id, actor_id, actor, at, read, project, organization, project_name, task, number, title) =
+        row;
+    Notification {
+        id,
+        kind: NotificationKind::TaskAssigned,
+        ticket_id: Uuid::nil(),
+        document_id: Uuid::nil(),
+        project_id: project,
+        path: String::new(),
+        quote: String::new(),
+        actor_id,
+        actor_name: actor,
+        excerpt: String::new(),
+        created_at: at.to_jiff(),
+        read,
+        chat: None,
+        task: Some(TaskNotice {
+            organization,
+            project_name,
+            task,
+            number,
+            title,
+        }),
+    }
+}
+
+pub async fn notify_task(
+    pool: &PgPool,
+    task: &Task,
+    assignee: Uuid,
+    actor: Uuid,
+) -> Result<Option<Notification>, sqlx::Error> {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO notifications (id, user_id, kind, task_id, actor_id) \
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(id)
+    .bind(assignee)
+    .bind(NotificationKind::TaskAssigned.as_str())
+    .bind(task.id)
+    .bind(actor)
+    .execute(pool)
+    .await?;
+    let row: Option<TaskNoticeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{TASK_SELECT} WHERE notifications.id = $1"
+    )))
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(task_notification))
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+pub struct InboxQuery {
+    #[serde(default)]
+    pub chat: bool,
+    #[serde(default)]
+    pub tasks: bool,
+}
+
 pub async fn inbox(
     pool: &PgPool,
     user: Uuid,
-    chat: bool,
+    query: InboxQuery,
 ) -> Result<Vec<Notification>, sqlx::Error> {
     let rows: Vec<NotificationRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{NOTIFICATION_SELECT} WHERE notifications.user_id = $1 \
@@ -270,7 +367,7 @@ pub async fn inbox(
     .fetch_all(pool)
     .await?;
     let mut found: Vec<Notification> = rows.into_iter().filter_map(notification).collect();
-    if chat {
+    if query.chat {
         let rows: Vec<ChatRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "{CHAT_SELECT} AND notifications.user_id = $1 \
              ORDER BY notifications.created_at DESC, notifications.id DESC LIMIT $2"
@@ -280,9 +377,20 @@ pub async fn inbox(
         .fetch_all(pool)
         .await?;
         found.extend(rows.into_iter().map(chat_notification));
-        found.sort_by_key(|found| std::cmp::Reverse((found.created_at, found.id)));
-        found.truncate(usize::try_from(INBOX).unwrap_or(usize::MAX));
     }
+    if query.tasks {
+        let rows: Vec<TaskNoticeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "{TASK_SELECT} WHERE notifications.user_id = $1 \
+             ORDER BY notifications.created_at DESC, notifications.id DESC LIMIT $2"
+        )))
+        .bind(user)
+        .bind(INBOX)
+        .fetch_all(pool)
+        .await?;
+        found.extend(rows.into_iter().map(task_notification));
+    }
+    found.sort_by_key(|found| std::cmp::Reverse((found.created_at, found.id)));
+    found.truncate(usize::try_from(INBOX).unwrap_or(usize::MAX));
     Ok(found)
 }
 
@@ -302,7 +410,7 @@ pub async fn mark_read(pool: &PgPool, user: Uuid, ids: &[Uuid]) -> Result<(), sq
 mod tests {
     use jiff::Timestamp;
     use presswork_api::{
-        Anchor, Member, NewTicket, Patch, Role, TicketChange, TicketComment, TicketState,
+        Anchor, Member, NewTask, NewTicket, Patch, Role, TicketChange, TicketComment, TicketState,
     };
 
     use super::*;
@@ -311,7 +419,7 @@ mod tests {
     use crate::links::create_organization;
     use crate::testing::test_database;
     use crate::tickets::{add_comment, change_ticket, create_ticket};
-    use crate::work::create_project;
+    use crate::work::{create_project, create_task, delete_task};
 
     const ANN: Uuid = Uuid::from_u128(1);
     const BOB: Uuid = Uuid::from_u128(2);
@@ -409,7 +517,7 @@ mod tests {
     }
 
     async fn ticket_inbox(pool: &PgPool, user: Uuid) -> Vec<Notification> {
-        inbox(pool, user, false).await.unwrap()
+        inbox(pool, user, InboxQuery::default()).await.unwrap()
     }
 
     #[tokio::test]
@@ -517,6 +625,57 @@ mod tests {
             .map(|notification| notification.read)
             .collect();
         assert_eq!(read, [false, true]);
+    }
+
+    #[tokio::test]
+    async fn a_task_notification_tells_the_task_and_goes_away_with_it() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let press = create_organization(pool, "Field Press").await.unwrap();
+        let ann = member(pool, press.id, "ann@example.com", "Ann").await;
+        let bob = member(pool, press.id, "bob@example.com", "Bob").await;
+        let notes = create_project(pool, press.id, "Field Notes").await.unwrap();
+        let task = create_task(
+            pool,
+            notes.id,
+            ann.id,
+            &NewTask {
+                title: "Proof the cover".to_owned(),
+                assignee_id: Some(bob.id),
+                ..NewTask::default()
+            },
+        )
+        .await
+        .unwrap();
+        let wanted = InboxQuery {
+            tasks: true,
+            ..InboxQuery::default()
+        };
+
+        let sent = notify_task(pool, &task, bob.id, ann.id)
+            .await
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(sent.kind, NotificationKind::TaskAssigned);
+        assert_eq!(sent.project_id, notes.id);
+        assert_eq!(sent.actor_name, "Ann");
+        assert_eq!(
+            sent.task,
+            Some(TaskNotice {
+                organization: press.id,
+                project_name: "Field Notes".to_owned(),
+                task: task.id,
+                number: task.number,
+                title: "Proof the cover".to_owned(),
+            })
+        );
+        assert_eq!(inbox(pool, bob.id, wanted).await.unwrap(), [sent]);
+        assert_eq!(ticket_inbox(pool, bob.id).await, []);
+        delete_task(pool, task.id).await.unwrap();
+        assert_eq!(inbox(pool, bob.id, wanted).await.unwrap(), []);
     }
 
     #[tokio::test]

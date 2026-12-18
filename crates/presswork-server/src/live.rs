@@ -839,6 +839,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_person_that_gets_a_task_hears_of_it_at_once() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let press = press(&database.pool).await;
+        let mut ann = Person::connect(&press, &press.ann).await;
+        let api = presswork_client::Api::new(&press.server).unwrap();
+        let project = api
+            .projects(&press.bob, press.organization)
+            .await
+            .unwrap()
+            .remove(0);
+
+        let task = api
+            .create_task(
+                &press.bob,
+                project.id,
+                &presswork_api::NewTask {
+                    title: "Proof the cover".to_owned(),
+                    assignee_id: Some(ann.user()),
+                    ..presswork_api::NewTask::default()
+                },
+            )
+            .await
+            .unwrap();
+
+        let ServerMessage::Notified { notification } = next(&mut ann).await else {
+            panic!("the notification did not arrive");
+        };
+        assert_eq!(
+            notification.kind,
+            presswork_api::NotificationKind::TaskAssigned
+        );
+        assert_eq!(
+            notification.task.as_ref().map(|notice| notice.task),
+            Some(task.id)
+        );
+        let inbox = api.notifications(&press.ann).await.unwrap();
+        assert_eq!(inbox, [*notification]);
+    }
+
+    #[tokio::test]
     async fn a_message_in_a_channel_reaches_only_the_members_of_that_channel() {
         let Some(database) = test_database().await else {
             return;

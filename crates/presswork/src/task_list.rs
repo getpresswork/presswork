@@ -63,6 +63,7 @@ pub(crate) struct TaskList {
     members: Vec<Member>,
     draft: String,
     editing: Option<Uuid>,
+    wanted: Option<Uuid>,
     due_draft: String,
     due_invalid: bool,
     problem: Option<Problem>,
@@ -86,10 +87,19 @@ impl TaskList {
             members: Vec::new(),
             draft: String::new(),
             editing: None,
+            wanted: None,
             due_draft: String::new(),
             due_invalid: false,
             problem: None,
         }
+    }
+
+    pub(crate) fn project(&self) -> Uuid {
+        self.project
+    }
+
+    pub(crate) fn reveal(&mut self, task: Uuid) {
+        self.wanted = Some(task);
     }
 
     fn task(&self, id: Uuid) -> Option<&ProjectTask> {
@@ -121,7 +131,12 @@ impl TaskList {
 
     pub(crate) fn update(&mut self, message: Message, connection: &Connection) -> Task<Message> {
         match message {
-            Message::Loaded(Ok(tasks)) => self.tasks = Some(tasks),
+            Message::Loaded(Ok(tasks)) => {
+                self.tasks = Some(tasks);
+                if let Some(task) = self.wanted.take() {
+                    self.open(task);
+                }
+            }
             Message::MembersLoaded(Ok(members)) => self.members = members,
             Message::Loaded(Err(problem))
             | Message::MembersLoaded(Err(problem))
@@ -733,6 +748,20 @@ mod tests {
         ));
         let _ = list.update(Message::Edit(COVER), &connection());
         assert!(!shows(&list, "Assign to"));
+    }
+
+    #[test]
+    fn a_revealed_task_opens_when_the_tasks_arrive() {
+        let mut list = TaskList::new(NOTES, "Field Notes".to_owned(), None);
+        list.reveal(COVER);
+
+        let _ = list.update(
+            Message::Loaded(Ok(vec![task(COVER, "Proof the cover", TaskState::ToDo)])),
+            &connection(),
+        );
+
+        assert!(shows(&list, "Assign to"));
+        assert_eq!(list.due_draft, "2026-11-23");
     }
 
     #[test]
