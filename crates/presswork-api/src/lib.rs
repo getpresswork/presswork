@@ -32,8 +32,8 @@ pub use reference::{Backlink, Reference, ReferenceTarget, numbers_in};
 pub use revision::{EditStep, EditText, NewRevision, Revision, RevisionText};
 pub use server::{
     BackupFile, BackupState, CreatedOrganization, FailedJob, JobCounts, Me, MeChange,
-    NewOrganization, ResetLink, ServerOrganization, ServerOverview, ServerRoleChange, ServerUser,
-    SummaryEmail,
+    NewOrganization, OffsiteState, ResetLink, ServerOrganization, ServerOverview, ServerRoleChange,
+    ServerUser, SummaryEmail,
 };
 pub use session::{
     AccessToken, CreatedAccessToken, NewAccessToken, PasswordChange, RecoveryCodes, Session,

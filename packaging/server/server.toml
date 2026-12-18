@@ -10,6 +10,12 @@ ocr_languages = "eng"
 # backup_folder = "/var/backups/presswork"
 # backup_time = "03:00"
 # backup_keep = 7
+# To send a copy of each backup to S3-compatible object storage, set the bucket.
+# The keys come only from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.
+# backup_s3_bucket = "presswork-backups"
+# backup_s3_endpoint = "https://<account ID>.r2.cloudflarestorage.com"
+# backup_s3_region = "auto"
+# backup_s3_prefix = "presswork"
 # To send invites and reset tokens by email, remove the # in front of the three lines below.
 # smtp_url = "smtps://presswork:change-this-password@mail.example.com"
 # mail_from = "Presswork <presswork@example.com>"

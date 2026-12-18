@@ -24,7 +24,7 @@ hmac.workspace = true
 jiff.workspace = true
 jiff-sqlx.workspace = true
 lettre.workspace = true
-object_store.workspace = true
+object_store = { workspace = true, features = ["aws"] }
 presswork-api.workspace = true
 presswork-domain.workspace = true
 presswork-library.workspace = true

@@ -79,6 +79,15 @@ pub struct BackupState {
     pub keep: u32,
     pub files: u32,
     pub last: Option<BackupFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offsite: Option<OffsiteState>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct OffsiteState {
+    pub bucket: String,
+    pub last: Option<BackupFile>,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

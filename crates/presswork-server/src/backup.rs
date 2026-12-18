@@ -16,6 +16,7 @@ use tokio::io::AsyncWriteExt;
 use uuid::Uuid;
 
 use crate::database;
+use crate::offsite::{self, Offsite};
 
 const FORMAT: u32 = 1;
 const MANIFEST: &str = "presswork-backup.json";
@@ -483,6 +484,7 @@ pub struct Schedule {
     pub folder: PathBuf,
     pub at: jiff::civil::Time,
     pub keep: usize,
+    pub offsite: Option<Offsite>,
 }
 
 const SECONDS_PER_DAY: i64 = 86_400;
@@ -506,7 +508,7 @@ fn backup_name(at: jiff::Timestamp) -> String {
     )
 }
 
-fn to_remove(mut names: Vec<String>, keep: usize) -> Vec<String> {
+pub(crate) fn to_remove(mut names: Vec<String>, keep: usize) -> Vec<String> {
     names.retain(|name| name.starts_with(BACKUP_PREFIX) && name.ends_with(BACKUP_SUFFIX));
     names.sort();
     let extra = names.len().saturating_sub(keep.max(1));
@@ -559,6 +561,10 @@ pub(crate) fn backup_state(schedule: &Schedule) -> presswork_api::BackupState {
         keep: u32::try_from(schedule.keep).unwrap_or(u32::MAX),
         files: u32::try_from(files.len()).unwrap_or(u32::MAX),
         last: files.pop(),
+        offsite: schedule
+            .offsite
+            .as_ref()
+            .map(|offsite| offsite.state(&schedule.folder)),
     }
 }
 
@@ -578,7 +584,27 @@ pub async fn run_scheduled(
     })
     .await
     .map_err(std::io::Error::other)??;
+    copy_off_site(schedule, &path).await;
     Ok(made)
+}
+
+async fn copy_off_site(schedule: &Schedule, path: &Path) {
+    let Some(offsite) = &schedule.offsite else {
+        return;
+    };
+    let error = match offsite.send(path, schedule.keep).await {
+        Ok(()) => {
+            tracing::info!(bucket = %offsite.bucket, "The backup was copied off site");
+            None
+        }
+        Err(error) => {
+            tracing::error!(bucket = %offsite.bucket, %error, "The off-site copy of the backup failed");
+            Some(error.to_string())
+        }
+    };
+    if let Err(error) = offsite::record(&schedule.folder, path, error).await {
+        tracing::error!(%error, "The result of the off-site copy cannot be written");
+    }
 }
 
 pub fn start(pool: PgPool, data: PathBuf, schedule: Schedule) {
@@ -588,6 +614,9 @@ pub fn start(pool: PgPool, data: PathBuf, schedule: Schedule) {
         keep = schedule.keep,
         "Scheduled backups are on"
     );
+    if let Some(offsite) = &schedule.offsite {
+        tracing::info!(bucket = %offsite.bucket, prefix = %offsite.prefix, "Off-site copies are on");
+    }
     tokio::spawn(async move {
         loop {
             let now = jiff::Timestamp::now();
@@ -858,6 +887,7 @@ mod tests {
             folder: folder.path().to_owned(),
             at: jiff::civil::time(3, 0, 0, 0),
             keep: 7,
+            offsite: None,
         };
 
         let state = backup_state(&schedule);
@@ -874,6 +904,41 @@ mod tests {
             ..schedule
         };
         assert_eq!(backup_state(&missing).files, 0);
+        assert_eq!(backup_state(&missing).offsite, None);
+    }
+
+    fn refused_offsite(endpoint: &str) -> Offsite {
+        Offsite {
+            bucket: "press".to_owned(),
+            endpoint: Some(endpoint.to_owned()),
+            region: "auto".to_owned(),
+            prefix: "presswork".to_owned(),
+            access_key_id: crate::mail::Hidden("key-id".to_owned()),
+            secret_access_key: crate::mail::Hidden("key-secret".to_owned()),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_backup_state_tells_the_last_off_site_copy() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("presswork-2026-11-29T030000Z.tar.gz");
+        std::fs::write(&file, b"backup").unwrap();
+        offsite::record(folder.path(), &file, None).await.unwrap();
+        let schedule = Schedule {
+            folder: folder.path().to_owned(),
+            at: jiff::civil::time(3, 0, 0, 0),
+            keep: 7,
+            offsite: Some(refused_offsite("http://127.0.0.1:9")),
+        };
+
+        let offsite = backup_state(&schedule).offsite.unwrap();
+
+        assert_eq!(offsite.bucket, "press");
+        assert_eq!(
+            offsite.last.unwrap().name,
+            "presswork-2026-11-29T030000Z.tar.gz"
+        );
+        assert_eq!(offsite.error, None);
     }
 
     #[test]
@@ -966,6 +1031,7 @@ mod tests {
             folder: backups.clone(),
             at: jiff::civil::time(3, 30, 0, 0),
             keep: 2,
+            offsite: None,
         };
 
         let summary = run_scheduled(&database.pool, &folder.path().join("data"), &schedule)
@@ -981,6 +1047,32 @@ mod tests {
         assert_eq!(left.len(), 2);
         assert_eq!(left[0], "presswork-2026-01-03T033000Z.tar.gz");
         assert!(verify(&backups.join(&left[1])).is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_refused_off_site_copy_keeps_the_backup_and_tells_the_error() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let (endpoint, _bucket) =
+            crate::testing::fake_s3(crate::testing::FakeBucket::refusing()).await;
+        let folder = tempfile::tempdir().unwrap();
+        let schedule = Schedule {
+            folder: folder.path().join("backups"),
+            at: jiff::civil::time(3, 30, 0, 0),
+            keep: 2,
+            offsite: Some(refused_offsite(&endpoint)),
+        };
+
+        run_scheduled(&database.pool, &folder.path().join("data"), &schedule)
+            .await
+            .unwrap();
+
+        let state = backup_state(&schedule);
+        assert_eq!(state.files, 1);
+        let offsite = state.offsite.unwrap();
+        assert_eq!(offsite.last, None);
+        assert!(offsite.error.unwrap().contains("403"));
     }
 
     #[tokio::test]

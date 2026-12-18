@@ -18,6 +18,7 @@ pub mod links;
 mod live;
 pub mod mail;
 pub mod notifications;
+pub mod offsite;
 pub mod references;
 pub mod revisions;
 mod routes;

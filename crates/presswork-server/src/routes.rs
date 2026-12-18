@@ -20,9 +20,10 @@ use presswork_api::{
 use presswork_api::{
     AuditAction, AuditEvent, Backlink, BackupFile, BackupState, Channel, CreatedOrganization,
     FailedJob, JobCounts, Me, MeChange, Member, NewChannel, NewChannelMembers, NewChatMessage,
-    NewDirectChannel, NewOrganization, Notification, NotificationKind, OrganizationMember,
-    OrganizationOverview, PendingInvite, ReadNotifications, Reference, ReferenceTarget, ResetLink,
-    RoleChange, ServerOrganization, ServerOverview, ServerRoleChange, ServerUser, SummaryEmail,
+    NewDirectChannel, NewOrganization, Notification, NotificationKind, OffsiteState,
+    OrganizationMember, OrganizationOverview, PendingInvite, ReadNotifications, Reference,
+    ReferenceTarget, ResetLink, RoleChange, ServerOrganization, ServerOverview, ServerRoleChange,
+    ServerUser, SummaryEmail,
 };
 use presswork_api::{RecoveryCodes, TwoFactorCode, TwoFactorSetup};
 use serde::Deserialize;
@@ -160,6 +161,7 @@ const MAX_READ: usize = 200;
         JobCounts,
         BackupState,
         BackupFile,
+        OffsiteState,
         ServerOrganization,
         NewOrganization,
         CreatedOrganization,
