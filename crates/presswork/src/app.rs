@@ -1127,7 +1127,11 @@ impl App {
         let Some(live) = &mut self.live else {
             return Task::none();
         };
-        self.tasks = Some(TaskList::new(project, project_name));
+        self.tasks = Some(TaskList::new(
+            project,
+            project_name,
+            organization.as_ref().map(|(id, _)| *id),
+        ));
         self.library = organization
             .as_ref()
             .map(|(id, name)| LibraryView::new(*id, name.clone()));

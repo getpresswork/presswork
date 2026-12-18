@@ -907,11 +907,11 @@ fn roles(localizer: &Localizer) -> Vec<Choice<Role>> {
         .collect()
 }
 
-fn choose<'a, T: Clone + PartialEq + 'a>(
+pub(crate) fn choose<'a, T: Clone + PartialEq + 'a, M: Clone + 'a>(
     choices: Vec<Choice<T>>,
     selected: Option<Choice<T>>,
-    on_select: impl Fn(Choice<T>) -> Message + 'a,
-) -> Element<'a, Message> {
+    on_select: impl Fn(Choice<T>) -> M + 'a,
+) -> Element<'a, M> {
     pick_list(choices, selected, on_select)
         .text_size(font_size::SMALL)
         .padding([gap::XS, gap::S])

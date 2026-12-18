@@ -1571,6 +1571,10 @@ fn render_chat(app: &mut App) {
 
 fn render_tasks(app: &mut App) {
     send(app, Message::SelectWorkspace(Workspace::Plan));
+    let people = [(11, "Ann"), (12, "Bob")].map(|(id, name)| presswork_api::Member {
+        id: Uuid::from_u128(id),
+        name: name.to_owned(),
+    });
     let task = |id: u128, title: &str, state: TaskState, due: Option<(i16, i8, i8)>| Task {
         id: Uuid::from_u128(id),
         project_id: Uuid::from_u128(2),
@@ -1602,6 +1606,23 @@ fn render_tasks(app: &mut App) {
         ),
     ];
     send(app, Message::Tasks(TaskListMessage::Loaded(Ok(tasks))));
+    send(
+        app,
+        Message::Tasks(TaskListMessage::MembersLoaded(Ok(people.to_vec()))),
+    );
+    for (task, person) in [(3, 11), (4, 12)] {
+        send(
+            app,
+            Message::Tasks(TaskListMessage::Assign(
+                Uuid::from_u128(task),
+                Some(Uuid::from_u128(person)),
+            )),
+        );
+    }
+    send(
+        app,
+        Message::Tasks(TaskListMessage::Edit(Uuid::from_u128(4))),
+    );
     render(app, "server-tasks");
 }
 
