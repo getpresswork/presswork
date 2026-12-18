@@ -44,7 +44,7 @@ The client and the server send messages through one WebSocket at `/api/v1/live`.
 5. The server sends `Ack` with the ID of an update when it has stored the update. The client keeps each change until it gets the `Ack` for it.
 6. If the server cannot do a request, it sends `Error` with a code and a message. The codes are the codes of the HTTP API, and `unsupported_protocol`.
 
-The protocol version is 6. Each version added messages:
+The protocol version is 7. Each version added messages:
 
 | Version | Added |
 | --- | --- |
@@ -53,8 +53,9 @@ The protocol version is 6. Each version added messages:
 | 4 | `Notified`. The server sends each new notification to each live connection of its person (D225). |
 | 5 | `ChannelAdded`. The server sends each new direct conversation to its members (D231). |
 | 6 | Chat replies with `reply_to` in `Say`, and `Thread` for the replies of a message (D252). The read state of the chat with `Read`, and `unread` in `Joined` (D253). Also `ChannelRemoved` (D255). |
+| 7 | Task notifications in `Notified` (D268). The message is the same as before, but the kind `task_assigned` is new. |
 
-The server also accepts versions 2 to 5. A client of version 2 gets no presence. A client of version 3 or earlier gets no notifications. A client of version 4 or earlier gets no `ChannelAdded`, and a client of version 5 or earlier gets no replies.
+The server also accepts versions 2 to 6. A client of version 2 gets no presence. A client of version 3 or earlier gets no notifications. A client of version 4 or earlier gets no `ChannelAdded`, and a client of version 5 or earlier gets no replies. A client of version 6 or earlier gets no task notifications. A server refuses a version that is newer than its own, so update the server before the desktop application.
 
 A version vector tells which changes a peer has. So the protocol sends each change only one time. This is also true after a long time offline.
 
