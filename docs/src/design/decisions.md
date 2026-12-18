@@ -2322,6 +2322,19 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The team server on Fly.io cannot send email, and administrators make tokens with `fly ssh console`. A flag keeps the output stable for scripts that read the token from the last line.
 - **Other options:** The message in the output of each command. A different command for each message.
 
+## D264. Off-site copies of the scheduled backups
+
+- **Status:** Accepted, 2026-12-04. **Origin:** Project owner (the `object_store` S3 client and the setting names), with a default extension.
+- **Decision:**
+  - With `backup_s3_bucket` (`PRESSWORK_BACKUP_S3_BUCKET`), the server sends a copy of each scheduled backup to S3-compatible object storage, after it writes and checks the local file. The settings `backup_s3_endpoint`, `backup_s3_region` (`auto` by default), and `backup_s3_prefix` (`presswork` by default) have environment variables with the same pattern. Without a bucket, or with an empty value, there are no off-site copies.
+  - The keys come only from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The settings file cannot contain them. If the bucket has a value but a key is missing, the server does not start.
+  - The server uses the `aws` feature of `object_store`, which the library already uses for its files. The upload is a multipart upload in parts of 8 MiB, so a large backup does not go into memory.
+  - After the upload, the server removes the oldest `presswork-<time>.tar.gz` copies in the prefix folder over `backup_keep`. It does not touch other objects.
+  - A failed copy does not fail the backup. The server log has an error, and the file `.presswork-offsite.json` in the backup folder keeps the last good copy and the last error. The **Server** page of the desktop application shows them.
+  - The guide tells how to turn the copies on with Tigris on Fly.io (`fly storage create`, then `fly secrets set`) and with other providers.
+- **Reason:** All the backups of the team server are on the one Fly volume. If the volume is lost, the backups are lost too. Object storage costs little or nothing for 7 backups of the team. The `aws` feature of `object_store` adds three crates to the lock file, and it works with Tigris, Cloudflare R2, Backblaze B2, Amazon S3, and MinIO. `fly storage create` sets the `AWS_` keys, so Tigris needs no copy of the keys.
+- **Other options:** Amazon Web Services (AWS) Signature Version 4 by hand with `reqwest`, `hmac`, and `sha2`. The `rust-s3` crate. Setting names with `PRESSWORK_` for the keys too. A copy with a script outside the server, for example `rclone` on a schedule.
+
 ## D265. The presswork:// invite link
 
 - **Status:** Accepted, 2026-12-04. **Origin:** Default.

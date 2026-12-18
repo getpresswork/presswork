@@ -355,6 +355,8 @@ The command `check-backup --input <file>` reads a backup file and checks the man
 
 With `backup_folder`, the server makes a backup each day at `backup_time` (UTC), checks it, and keeps the last `backup_keep` files (D238). With Docker Compose, set `PRESSWORK_BACKUP_FOLDER=/var/lib/presswork/backups` in `.env`. The files are then in the volume `data`. Copy them to a different computer.
 
+With `backup_s3_bucket` and the keys in `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, the server also sends each scheduled backup to S3-compatible object storage and keeps the last `backup_keep` copies there (D264). A failed copy does not fail the backup. The server log and the **Server** page show the error.
+
 A restore refuses a database that contains data, and a data folder that contains library files. It also refuses a backup from a different database version, and a file with changed data. With the server archive and systemd, use the same commands with `PRESSWORK_CONFIG`, for example `sudo -u presswork PRESSWORK_CONFIG=/etc/presswork/server.toml presswork-server backup --output /var/backups/presswork.tar.gz`.
 
 ### More OCR languages

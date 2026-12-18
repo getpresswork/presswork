@@ -212,6 +212,59 @@ To check a backup file, use `check-backup`. It needs no database:
 ```sh
 presswork-server check-backup --input presswork-backup.tar.gz
 ```
+
+### Off-site copies
+
+The scheduled backups are on the same disk as the server data. If this disk is lost, the backups are lost too. To prevent this, the server can send a copy of each scheduled backup to S3-compatible object storage. Examples are Tigris on Fly.io, Cloudflare R2, Backblaze B2, and Amazon S3.
+
+After the server writes and checks a scheduled backup, it sends a copy to the bucket. Then it removes the oldest copies in the bucket over `backup_keep`. It removes only `presswork-<time>.tar.gz` files in the prefix folder. If the copy fails, the backup in `backup_folder` stays. The server log and the **Server** page of the desktop application then show the error.
+
+| Setting | Environment variable | Default | Use |
+| --- | --- | --- | --- |
+| `backup_s3_bucket` | `PRESSWORK_BACKUP_S3_BUCKET` | None. Off-site copies are off. | The name of the bucket. |
+| `backup_s3_endpoint` | `PRESSWORK_BACKUP_S3_ENDPOINT` | None. Amazon S3. | The S3 address of the provider. |
+| `backup_s3_region` | `PRESSWORK_BACKUP_S3_REGION` | `auto` | The region of the bucket. |
+| `backup_s3_prefix` | `PRESSWORK_BACKUP_S3_PREFIX` | `presswork` | The folder in the bucket for the copies. |
+| None | `AWS_ACCESS_KEY_ID` | None. Necessary with a bucket. | The ID of the access key. |
+| None | `AWS_SECRET_ACCESS_KEY` | None. Necessary with a bucket. | The secret of the access key. |
+
+The keys come only from the environment. The settings file cannot contain them. If `backup_s3_bucket` has a value but a key is missing, the server does not start. Off-site copies also need `backup_folder`.
+
+| Provider | `backup_s3_endpoint` | `backup_s3_region` |
+| --- | --- | --- |
+| Tigris | `https://fly.storage.tigris.dev` | `auto` |
+| Cloudflare R2 | `https://<account ID>.r2.cloudflarestorage.com` | `auto` |
+| Backblaze B2 | `https://s3.<region>.backblazeb2.com` | The region of the bucket, for example `us-west-004`. |
+| Amazon S3 | None | The region of the bucket, for example `us-east-1`. |
+
+Use a bucket only for the backups. Make an access key that can read, write, list, and delete only in this bucket. Each copy has the size of a backup file, and the bucket keeps `backup_keep` copies. Examine the prices of your provider. Some providers have no cost for a small quantity of data.
+
+To turn on off-site copies on Fly.io with Tigris:
+
+1. Make a bucket. This command also sets the secrets `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` of the app:
+
+   ```sh
+   fly storage create -a <app> --name <app>-backups
+   ```
+
+2. Set the bucket and the endpoint. Fly.io then starts the machine again with the new settings:
+
+   ```sh
+   fly secrets set -a <app> PRESSWORK_BACKUP_S3_BUCKET=<app>-backups PRESSWORK_BACKUP_S3_ENDPOINT=https://fly.storage.tigris.dev
+   ```
+
+To use a different provider on Fly.io, make the bucket and the access key at the provider. Then set the four values with one command, so that the server always has all of them:
+
+```sh
+fly secrets set -a <app> PRESSWORK_BACKUP_S3_BUCKET=<bucket> PRESSWORK_BACKUP_S3_ENDPOINT=<endpoint> AWS_ACCESS_KEY_ID=<key ID> AWS_SECRET_ACCESS_KEY=<secret>
+```
+
+If the region is not `auto`, also set `PRESSWORK_BACKUP_S3_REGION`. A bucket at a different provider also keeps the backups safe if you cannot use your Fly.io account.
+
+With Docker Compose, add the values to `.env`, then start the server again with `docker compose up --detach`. The `.env` file then contains the secret, so only the administrator must be able to read it. With systemd, put the bucket settings in the settings file and the keys in the environment of the service. For example, use `Environment=` in a drop-in file that only root can read.
+
+After the next scheduled backup, the **Server** page shows the last copy. The server log has the message "The backup was copied off site". To restore from a copy, download the file from the bucket with the tools of the provider. Then follow the steps in [Restore](#restore).
+
 ### Restore
 
 The command `restore` reads a backup into a new server with an empty database and an empty data folder. Use the same Presswork release that made the backup. After the restore, install the new release if necessary.
