@@ -1,10 +1,10 @@
 use iced::alignment::Vertical;
-use iced::widget::{column, row, text, text_input};
+use iced::widget::{Column, column, row, text, text_input};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{
-    CreatedOrganization, FailedJob, NewOrganization, ResetLink, ServerOrganization, ServerOverview,
-    ServerUser,
+    CreatedOrganization, FailedJob, NewOrganization, OffsiteState, ResetLink, ServerOrganization,
+    ServerOverview, ServerUser,
 };
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
@@ -16,7 +16,7 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 41] = [
+pub(crate) const TEXT_IDS: [&str; 46] = [
     "admin-group-organization",
     "admin-group-server",
     "admin-section-server",
@@ -41,6 +41,11 @@ pub(crate) const TEXT_IDS: [&str; 41] = [
     "server-backups-on",
     "server-backups-none",
     "server-backups-last",
+    "server-offsite-off",
+    "server-offsite-on",
+    "server-offsite-none",
+    "server-offsite-last",
+    "server-offsite-failed",
     "server-org-new",
     "server-org-name",
     "server-org-admin",
@@ -70,7 +75,7 @@ pub(crate) enum Page {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ServerData {
-    pub(crate) overview: ServerOverview,
+    pub(crate) overview: Box<ServerOverview>,
     pub(crate) organizations: Vec<ServerOrganization>,
     pub(crate) users: Vec<ServerUser>,
     pub(crate) jobs: Vec<FailedJob>,
@@ -127,7 +132,7 @@ impl ServerPanel {
                 let users = api.server_users(&token).await;
                 let jobs = api.failed_jobs(&token).await;
                 Ok(ServerData {
-                    overview: overview.map_err(server_dialog::problem)?,
+                    overview: Box::new(overview.map_err(server_dialog::problem)?),
                     organizations: organizations.map_err(server_dialog::problem)?,
                     users: users.map_err(server_dialog::problem)?,
                     jobs: jobs.map_err(server_dialog::problem)?,
@@ -303,9 +308,51 @@ impl ServerPanel {
                     }
                 };
                 backups = backups.push(text(last).size(font_size::SMALL).style(style::muted));
+                backups = self.offsite_view(state.offsite.as_ref(), backups, localizer);
             }
         }
         grid.push(backups)
+    }
+
+    fn offsite_view<'a>(
+        &self,
+        offsite: Option<&OffsiteState>,
+        mut backups: Column<'a, Message>,
+        localizer: &Localizer,
+    ) -> Column<'a, Message> {
+        let Some(offsite) = offsite else {
+            return backups.push(
+                text(localizer.text("server-offsite-off"))
+                    .size(font_size::SMALL)
+                    .style(style::muted),
+            );
+        };
+        let mut args = FluentArgs::new();
+        args.set("bucket", offsite.bucket.clone());
+        backups = backups.push(text(localizer.format("server-offsite-on", &args)));
+        let last = match &offsite.last {
+            None => localizer.text("server-offsite-none"),
+            Some(file) => {
+                let mut args = FluentArgs::new();
+                args.set("name", file.name.clone());
+                args.set(
+                    "size",
+                    bytes_text(i64::try_from(file.bytes).unwrap_or(i64::MAX)),
+                );
+                args.set("date", self.time(file.modified_at));
+                localizer.format("server-offsite-last", &args)
+            }
+        };
+        backups = backups.push(text(last).size(font_size::SMALL).style(style::muted));
+        if let Some(error) = &offsite.error {
+            let mut args = FluentArgs::new();
+            args.set("error", error.clone());
+            backups = backups.push(
+                text(localizer.format("server-offsite-failed", &args))
+                    .style(style::tone(Tone::Warning)),
+            );
+        }
+        backups
     }
 
     fn organizations_view<'a>(
@@ -508,7 +555,7 @@ mod tests {
 
     fn data() -> ServerData {
         ServerData {
-            overview: ServerOverview {
+            overview: Box::new(ServerOverview {
                 version: "0.3.0".to_owned(),
                 database_version: 21,
                 started_at: Timestamp::UNIX_EPOCH,
@@ -533,8 +580,9 @@ mod tests {
                         bytes: 12_000_000,
                         modified_at: Timestamp::UNIX_EPOCH,
                     }),
+                    offsite: None,
                 }),
-            },
+            }),
             organizations: vec![ServerOrganization {
                 id: Uuid::from_u128(1),
                 name: "Field Press".to_owned(),
@@ -622,6 +670,55 @@ mod tests {
         ] {
             assert!(shows(&panel, Page::Server, words), "{words} is not shown");
         }
+    }
+
+    #[test]
+    fn the_server_page_shows_the_off_site_copies_and_their_error() {
+        let mut panel = loaded("http://127.0.0.1:1");
+        assert!(shows(
+            &panel,
+            Page::Server,
+            "Off-site copies are off. Set backup_s3_bucket in the server settings to send each backup to object storage."
+        ));
+        let mut copied = data();
+        let backups = copied.overview.backups.as_mut().unwrap();
+        backups.offsite = Some(OffsiteState {
+            bucket: "press-backups".to_owned(),
+            last: None,
+            error: None,
+        });
+        let _ = panel.update(Message::Loaded(Ok(copied.clone())));
+        assert!(shows(
+            &panel,
+            Page::Server,
+            "The server sends a copy of each backup to the bucket press-backups."
+        ));
+        assert!(shows(&panel, Page::Server, "No copy is in the bucket yet."));
+
+        let offsite = copied
+            .overview
+            .backups
+            .as_mut()
+            .and_then(|backups| backups.offsite.as_mut())
+            .unwrap();
+        offsite.last = Some(BackupFile {
+            name: "presswork-2026-11-29T030000Z.tar.gz".to_owned(),
+            bytes: 12_000_000,
+            modified_at: Timestamp::UNIX_EPOCH,
+        });
+        offsite.error = Some("the object storage failed: Access Denied".to_owned());
+        let _ = panel.update(Message::Loaded(Ok(copied)));
+
+        assert!(shows(
+            &panel,
+            Page::Server,
+            "The last copy failed: the object storage failed: Access Denied"
+        ));
+        let last = format!(
+            "The last copy is presswork-2026-11-29T030000Z.tar.gz (12.0 MB, {}).",
+            panel.time(Timestamp::UNIX_EPOCH)
+        );
+        assert!(shows(&panel, Page::Server, &last), "{last}");
     }
 
     #[test]

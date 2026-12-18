@@ -1333,7 +1333,7 @@ fn sample_server() -> crate::server_panel::ServerData {
         }
     };
     crate::server_panel::ServerData {
-        overview: presswork_api::ServerOverview {
+        overview: Box::new(presswork_api::ServerOverview {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             database_version: 21,
             started_at: Timestamp::from_second(1_795_300_000).unwrap(),
@@ -1358,8 +1358,17 @@ fn sample_server() -> crate::server_panel::ServerData {
                     bytes: 512_000_000,
                     modified_at: Timestamp::from_second(1_795_316_400).unwrap(),
                 }),
+                offsite: Some(presswork_api::OffsiteState {
+                    bucket: "presswork-backups".to_owned(),
+                    last: Some(presswork_api::BackupFile {
+                        name: "presswork-2026-11-30T030000Z.tar.gz".to_owned(),
+                        bytes: 512_000_000,
+                        modified_at: Timestamp::from_second(1_795_316_520).unwrap(),
+                    }),
+                    error: None,
+                }),
             }),
-        },
+        }),
         organizations: Vec::new(),
         users: vec![
             user(10, "Ann", 1, true, Some(1_795_340_000)),

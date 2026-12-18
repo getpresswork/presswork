@@ -121,6 +121,11 @@ server-backups-last = { $count ->
     [one] 1 file. It is { $name } ({ $size }, { $date }).
    *[other] { $count } files. The last is { $name } ({ $size }, { $date }).
 }
+server-offsite-off = Off-site copies are off. Set backup_s3_bucket in the server settings to send each backup to object storage.
+server-offsite-on = The server sends a copy of each backup to the bucket { $bucket }.
+server-offsite-none = No copy is in the bucket yet.
+server-offsite-last = The last copy is { $name } ({ $size }, { $date }).
+server-offsite-failed = The last copy failed: { $error }
 server-org-new = Make an organization
 server-org-name = Name of the organization
 server-org-admin = Email address of its first administrator
