@@ -24,7 +24,7 @@ Your server session is not in these folders. Presswork keeps it in the credentia
 
 On Windows, the personal dictionary and the scratchpad are in the `%APPDATA%` folder. The other data is in the `%LOCALAPPDATA%` folder.
 
-Typst packages go into the standard Typst package folders. Thus the Typst command-line tool uses the same packages.
+Typst packages go into the standard Typst package folders. So the Typst command-line tool uses the same packages.
 
 ## Network access
 

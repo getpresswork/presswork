@@ -2,11 +2,11 @@
 
 The Presswork server keeps the shared projects, the accounts, the tickets, the revisions, and the library of your organizations. It runs on Linux on x86_64 or aarch64, and it needs PostgreSQL. CI tests it with PostgreSQL 17.
 
-The server has no TLS. Put a reverse proxy in front of it for HTTPS, for example Caddy or nginx.
+The server has no Transport Layer Security (TLS). Put a reverse proxy in front of it for HTTP over TLS (HTTPS), for example Caddy or nginx.
 
 You can run the server in two ways:
 
-- **Docker Compose** with the container image. The image contains the server, OCRmyPDF, and the English data of Tesseract for OCR.
+- **Docker Compose** with the container image. The image contains the server, OCRmyPDF, and the English data of Tesseract for optical character recognition (OCR).
 - **systemd** with the server archive from the releases. You install PostgreSQL and the OCR tools.
 
 ## Docker Compose
@@ -125,7 +125,7 @@ After the first administrator has an account, the administrators can manage the 
 
 ## Fly.io
 
-The folder `packaging/fly` contains a configuration for [Fly.io](https://fly.io): one machine with 1 GB of memory, a volume for the data folder, and Managed Postgres. To use it for your own server, change `app` and `PRESSWORK_PUBLIC_URL` in `fly.toml`, then:
+The folder `packaging/fly` contains a configuration for [Fly.io](https://fly.io). It has one machine with 1 GB of memory, a volume for the data folder, and Managed Postgres. To use it for your own server, change `app` and `PRESSWORK_PUBLIC_URL` in `fly.toml`, then:
 
 ```sh
 fly apps create <app>
@@ -149,7 +149,7 @@ The environment variable `PRESSWORK_CONFIG` gives the path of the settings file.
 | `trust_forwarded` | `PRESSWORK_TRUST_FORWARDED` | `false` | Use the `X-Forwarded-For` header for the sign-in limits. |
 | `ocrmypdf` | `PRESSWORK_OCRMYPDF` | `ocrmypdf` | The OCRmyPDF program. An empty value turns OCR off. |
 | `ocr_languages` | `PRESSWORK_OCR_LANGUAGES` | `eng` | The Tesseract languages for editions without Tesseract data, for example `eng+deu`. |
-| `smtp_url` | `PRESSWORK_SMTP_URL` | None. Email is off. | The SMTP server for email, for example `smtps://user:password@mail.example.com`. |
+| `smtp_url` | `PRESSWORK_SMTP_URL` | None. Email is off. | The Simple Mail Transfer Protocol (SMTP) server for email, for example `smtps://user:password@mail.example.com`. |
 | `mail_from` | `PRESSWORK_MAIL_FROM` | None. Necessary with `smtp_url`. | The sender of the email, for example `Presswork <presswork@example.com>`. |
 | `public_url` | `PRESSWORK_PUBLIC_URL` | None | The server address that users type in the desktop application. The email gives this address. |
 
@@ -228,7 +228,7 @@ The command `restore` reads a backup into a new server with an empty database an
 
 3. Start the server. At the start, it makes the search index again.
 
-The restore stops with a message if the database contains data, if the data folder contains library files, if the backup is from a different release, or if the file is damaged.
+The restore stops with a message if the database contains data or the data folder contains library files. It also stops if the backup is from a different release, or if the file is damaged.
 
 ## Health checks
 

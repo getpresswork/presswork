@@ -23,15 +23,15 @@ To get more details, start Presswork with the environment variable `PRESSWORK_LO
 | A package does not download. | Make sure that the computer can connect to `packages.typst.org`. |
 | The server document shows **Offline**. | Presswork tries again every 3 seconds. Your changes stay, and go to the server when the connection is live again. |
 | **To send** shows in red in the status bar. | The server refused a change that waited offline. Click **To send** to see the reason, then send it again or discard it. |
-| You forgot your password. | Ask your administrator for a reset token, then select **I have a reset token** in the server dialog. |
-| You must sign in again after each start. | Presswork cannot use the credential store of the system. On Linux, install and start a Secret Service, for example GNOME Keyring or KWallet. The log tells the cause. |
+| You forgot your password. | Ask your administrator for a reset token, then select **Use a reset token** in the server dialog. |
+| You must sign in again after each start. | Presswork cannot use the credential store of the system. On Linux, install and start a Secret Service, for example KWallet or the keyring of your desktop. The log tells the cause. |
 | The server dialog shows **The session ended. Sign in again.** | The session was not used for 30 days, your password changed, or an administrator ended it. Sign in again. |
 
 ## Support bundle
 
-Select **Make a support bundle…** in the Presswork menu. The dialog shows the summary: the version of Presswork, the system, the Typst versions, and the server state. It also lists the last 3 log files.
+Select **Make a support bundle…** in the Presswork menu. The dialog shows a summary with the version of Presswork, the system, the Typst versions, and the server state. It also lists the last 3 log files.
 
-Presswork replaces the path of your home folder with `~`, the path of the project with `[project]`, and email addresses with `[email]`. Look at the content, then select **Save…** and select a place for the ZIP file. Presswork sends nothing.
+Presswork replaces the path of your home folder with `~`, the path of the project with `[project]`, and email addresses with `[email]`. Look at the content, then select **Save…** and select a place for the compressed archive (ZIP). Presswork sends nothing.
 
 ## Report a problem
 

@@ -6,11 +6,11 @@
 
 The bar at the top of the window has these items:
 
-- **Presswork** opens the Presswork menu: new project, open folder, save, connect to a server, Typst versions, the Typst documentation, Typst packages, your personal dictionary, logs, and quit.
+- **Presswork** opens the Presswork menu. It has new project, open folder, save, connect to a server, and Typst versions. It also has the Typst documentation, Typst packages, your personal dictionary, logs, and quit.
 - The workspace tabs: **Home**, **Plan**, **Research**, **Write**, **Translate**, **Review**, **Typeset**, and **Publish**. Each workspace is a layout for one activity. Some workspaces, for example Translate, have no functions yet.
 - **Open folder** opens a project folder.
 
-The status bar at the bottom shows the open file, the time of the last compilation, the cursor position, buttons for panels, the Typst version, and the number of log errors and warnings.
+The status bar at the bottom shows the open file, the time of the last compilation, and the cursor position. It also shows buttons for panels, the Typst version, and the number of log errors and warnings.
 
 On Windows and Linux, Presswork draws its own title bar. Drag an empty area of the top bar to move the window. Double-click it to maximize the window.
 
@@ -20,7 +20,7 @@ Presswork starts with the **Home** tab. It has:
 
 - **Open folder…**, **New project…**, and **Connect to a server…**.
 - **Scratchpad**, which opens the Typst scratchpad.
-- **Recent projects**: the last 10 projects that you opened. Click a project to open it. The **X** button removes a project from the list. The folder stays on the disk.
+- **Recent projects** shows the last 10 projects that you opened. Click a project to open it. The **X** button removes a project from the list. The folder stays on the disk.
 
 ## The scratchpad
 
@@ -41,7 +41,7 @@ A project is a folder with a `presswork.toml` file. To open a project, click **O
 To use an existing Typst project, open its folder. Presswork tells that the folder has no `presswork.toml`. Select **Make it a project**. Presswork adds the file with the name of the folder and picks the main file:
 
 1. `main.typ`, if the folder has it.
-2. Else the one Typst file in the folder, not in a subfolder.
+2. Else the one Typst file at the top level of the folder.
 3. Else the Typst file that no other Typst file includes.
 
 Presswork changes no other file. To use a different main file, change `main` in `presswork.toml`:

@@ -8,7 +8,7 @@ In suggestion mode, your edits do not change the text directly. Each edit become
 
 Click **Suggest** in the status bar, or push Ctrl+Shift+E (Shift+Cmd+E on macOS). While suggestion mode is on, the button stays pressed.
 
-## How suggestions look
+## The look of suggestions
 
 - Inserted text has a green background and a green line below it.
 - Deleted text stays in the editor with a red background and a red line through it.
@@ -24,7 +24,7 @@ Push Ctrl+. in a suggestion. The list shows **Accept the suggestion** and **Reje
 
 ## The files on disk
 
-The file on disk contains the text without the open suggestions. Thus the exports and other tools use the text as it was before the suggestions. Presswork keeps the open suggestions in the `.presswork/suggestions` folder of the project. If a file changes outside Presswork, its suggestions do not agree with the file. Then Presswork keeps them in a file that ends with `.json.old` and tells you.
+The file on disk contains the text without the open suggestions. So the exports and other tools use the text as it was before the suggestions. Presswork keeps the open suggestions in the `.presswork/suggestions` folder of the project. If a file changes outside Presswork, its suggestions do not agree with the file. Then Presswork keeps them in a file that ends with `.json.old` and tells you.
 
 The preview shows the text as it is after you accept all suggestions.
 

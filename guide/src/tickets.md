@@ -39,15 +39,15 @@ Each ticket and each task has a number in its organization, for example `#12`. T
 
 - Write `#12` in a ticket or a reply to refer to ticket or task 12.
 - In a Typst file, write the number in a comment, for example `// #12 check this figure`. In Typst text, `#` starts code, so a number outside of a comment is not a reference.
-- The editor underlines each reference in a comment. Keep the mouse pointer on it to see a card with the type, the state, the text or the title, and the tickets that refer to it.
+- The editor underlines each reference in a comment. Keep the mouse pointer on it to see a card. The card shows the type, the state, the text or the title, and the tickets that refer to it.
 - Push F12, or Ctrl+click the reference, to open it. A ticket opens in the tickets panel. A task opens the task list in the Plan workspace.
 - When you click a ticket, the panel shows **Mentioned in** with each reply that refers to it. Click a line to open that ticket.
 
 ## The Related panel
 
-The **Related** button in the status bar opens the Related panel below the tickets panel. It shows what relates to the section of the cursor: the text from the heading above the cursor to the next heading of the same level or a higher level.
+The **Related** button in the status bar opens the Related panel below the tickets panel. It shows what relates to the section of the cursor. The section starts at the heading above the cursor. It stops at the next heading of the same level or a higher level.
 
-- **Tickets on this text**: the open tickets in the section. Click a ticket to select it and its text.
+- **Tickets on this text** shows the open tickets in the section. Click a ticket to select it and its text.
 - **Tasks and tickets in comments**: each reference such as `// #12` in the section, with its state. Click it to open it.
 - **Citations**: each `@key` in the section, with the title and the creators of the work in the library. Click it to open the library in the Research workspace.
 
@@ -73,6 +73,6 @@ You do not get notifications for your own changes.
 - A notification from the chat shows the channel name, for example **#proofs**. Click it to open the chat at that channel.
 - Click **Mark all as read** to make all notifications read.
 
-Presswork gets the inbox each time that it connects to the server. Thus you also get the notifications that came while you were offline.
+Presswork gets the inbox each time that it connects to the server. So you also get the notifications that came while you were offline.
 
 If the server can send email, it also sends you a summary of the notifications that you did not read in one hour. The summary comes each day by default. To get it each week or never, select **Account…** in the Presswork menu, and then **Email**.

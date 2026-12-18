@@ -2,7 +2,7 @@
 
 The [Download](../#download) part of the home page shows the newest version. It has a button for your system and a link to each package. You can also download the packages from the [releases on GitHub](https://github.com/getpresswork/presswork/releases). Each release has packages for two processor types:
 
-- `x86_64` for Intel and AMD processors.
+- `x86_64` for Intel and Advanced Micro Devices (AMD) processors.
 - `aarch64` for Arm processors, for example Apple silicon or a Windows computer with a Snapdragon processor.
 
 > **Note:** The packages have no digital signatures yet. Your operating system warns you before the first start. The steps below tell what to do.
@@ -37,8 +37,8 @@ The Linux packages need glibc 2.35 or later, for example Ubuntu 22.04, Debian 12
 | Package | Use |
 | --- | --- |
 | AppImage | Runs without an installation. Make the file executable with `chmod +x`, then start it. |
-| DEB | For Debian and Ubuntu: `sudo apt install ./presswork-v<version>-x86_64-unknown-linux-gnu.deb` |
-| RPM | For Fedora and openSUSE: `sudo dnf install ./presswork-v<version>-x86_64-unknown-linux-gnu.rpm` |
+| Debian package (DEB) | For Debian and Ubuntu: `sudo apt install ./presswork-v<version>-x86_64-unknown-linux-gnu.deb` |
+| Red Hat package (RPM) | For Fedora and openSUSE: `sudo dnf install ./presswork-v<version>-x86_64-unknown-linux-gnu.rpm` |
 | Archive | Extract the `.tar.gz` file and start `presswork`. |
 
 The DEB and RPM packages put `presswork` in `/usr/bin`, add Presswork to the application menu, and tell the desktop that Presswork can open `.typ` files and `presswork.toml` files.

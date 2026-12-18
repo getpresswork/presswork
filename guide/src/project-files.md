@@ -4,7 +4,7 @@ A Presswork project is a folder with these files. All of them are optional, exce
 
 | File | Use |
 | --- | --- |
-| `presswork.toml` | The manifest: the name, the main file, the Typst version, the export profiles, and the typesetting settings. |
+| `presswork.toml` | The manifest. It has the name, the main file, the Typst version, the export profiles, and the typesetting settings. |
 | `main.typ` | The main Typst file. The manifest can give a different name. |
 | `presswork-words.txt` | The word list of the team for the spell checker. Refer to [Spelling and house style](spelling.md). |
 | `presswork-style.toml` | The house style rules. Refer to [Spelling and house style](spelling.md#house-style). |
@@ -35,7 +35,7 @@ output = "out/field-notes.pdf"
 | `[typeset]` | | The limits of the typesetting QA report. Refer to [Typesetting QA](typesetting-qa.md#change-the-limits). |
 | `[[export]]` | | One export profile. Refer to [Export and preflight](export.md#export-profiles). |
 
-Presswork ignores the keys that it does not know. Thus an older release can open a project from a newer release.
+Presswork ignores the keys that it does not know. So an older release can open a project from a newer release.
 
 ## Version control
 

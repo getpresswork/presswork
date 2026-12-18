@@ -7,9 +7,9 @@ Presswork is a typesetting and publication workbench for [Typst](https://typst.a
 Presswork has two parts:
 
 - **The desktop application** for Windows, macOS, and Linux. It operates without a server. It has the editor, the preview, the checks, and the exports.
-- **The server** for publishing teams. Connect the desktop application to a server, and your team can edit the same documents at the same time, open tickets, save revisions, and share a library.
+- **The server** for publishing teams. Connect the desktop application to a server. Then your team can edit the same documents at the same time, open tickets, save revisions, and share a library.
 
-A Presswork project is a normal Typst project: a folder with Typst files and a small `presswork.toml` file. Thus you can always use the Typst command-line tool and other editors on the same files.
+A Presswork project is a normal Typst project. It is a folder with Typst files and a small `presswork.toml` file. So you can always use the Typst command-line tool and other editors on the same files.
 
 > **Status:** Presswork is in early development. It is not ready for production use. Keep a copy of your files in a different place, for example in Git.
 

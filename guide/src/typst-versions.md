@@ -29,7 +29,7 @@ The value is a version requirement. `0.14` accepts each 0.14 release. `=0.14.2` 
 
 **Remove** deletes an installed version. Presswork lists Typst 0.11.0 and later.
 
-## What changes with a different version
+## Changes with a different version
 
 With a version that is not built in, the preview and the exports use that version. Completion, tooltips, and go to definition use the built-in engine, because they need only the text. These functions need the pages of the built-in engine, and are not available then:
 

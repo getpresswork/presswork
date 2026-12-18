@@ -14,11 +14,11 @@ Click a revision to see the changes of the open document since that revision. Re
 
 ## Compare the pages
 
-![The page compare: the revision page with red marks and the current page with green marks](../images/page-compare.png)
+![The page compare with the revision page with red marks and the current page with green marks](../images/page-compare.png)
 
 Click **Pages** to compare the typeset pages of the revision with the current pages.
 
-- The list shows each page that is different: a changed page, a new page, or a removed page.
+- The list shows each page that is different. A page can be changed, new, or removed.
 - Click a page to see the revision page and the current page side by side. A red tint marks the changed areas on the revision page, and a green tint marks them on the current page.
 - A page that only moved, for example after a new page before it, is not a change.
 - After each compilation, Presswork compares the pages again.

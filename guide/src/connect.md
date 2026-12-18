@@ -6,12 +6,14 @@ A Presswork server keeps the shared projects of an organization. Your administra
 
 Each account comes from an invite. Your administrator makes an invite for your email address in **Administration…** or with a server command. If the server can send email, you get the token by email. If not, the administrator sends you an invite message with an invite link, the server address, the token, and the steps. The token starts with `pwi_` and is valid for 7 days and one use.
 
-The invite link starts with `presswork://join`. Open the link, for example with a click in your chat app. Presswork starts, or comes to the front if it is open. The server dialog then shows **Join with an invite** with the server address and the token filled in. Type your name and a password with 12 or more characters, and select **Join**. The link alone does not sign you in or make an account. If you are signed in to a server, the dialog tells you to sign out first. After you sign out, the form with the link data shows.
+The invite link starts with `presswork://join`. Open the link, for example with a click in your chat app. Presswork starts, or comes to the front if it is open. The server dialog then shows **Join with an invite** with the server address and the token filled in. Type your name and a password with 12 or more characters, and select **Join**.
 
-The Windows installer and the DEB and RPM packages register the link. On macOS and with the AppImage, the link does not open Presswork. Then use the steps below.
+The link alone does not sign you in or make an account. If you are signed in to a server, the dialog tells you to sign out first. After you sign out, the form with the link data shows.
+
+The Windows installer, the Debian package (DEB), and the Red Hat package (RPM) register the link. On macOS and with the AppImage, the link does not open Presswork. Then use the steps below.
 
 1. Select **Connect to a server…** in the Presswork menu or on the Home tab.
-2. Select **I have an invite**.
+2. Select **Use an invite**.
 3. Type the server address, the invite token, your name, and a password with 12 or more characters. Select **Join**.
 
 You can paste the full invite message or only the invite link into the field of the token. Presswork then fills in the server address and the token.
@@ -24,7 +26,7 @@ You need a reset token. The token starts with `pwr_` and is valid for 24 hours a
 
 If the server can send email:
 
-1. In the server dialog, select **I forgot my password**.
+1. In the server dialog, select **Forgotten password**.
 2. Type the server address and your email address. Select **Send a reset token**.
 3. The server sends the token to your email address. The dialog then shows the form for the new password.
 
@@ -32,7 +34,7 @@ If the server cannot send email, the dialog tells you. Then ask your administrat
 
 To set the new password:
 
-1. In the server dialog, select **I have a reset token**.
+1. In the server dialog, select **Use a reset token**.
 2. Type the server address, the reset token, and a new password with 12 or more characters. Select **Set password**.
 3. Sign in with your email address and the new password.
 
@@ -50,7 +52,9 @@ If you are an administrator, the dialog also has **Name of a new project**. Type
 
 The document opens in the Write workspace in place of the local project. The preview compiles it as one file.
 
-Presswork keeps your session in the credential store of the system: Windows Credential Manager, the macOS Keychain, or the Secret Service on Linux (for example GNOME Keyring or KWallet). At the next start, Presswork connects again without a sign-in. A session ends 30 days after its last use. Then the server dialog asks you to sign in again.
+Presswork keeps your session in the credential store of the system. On Windows, this is Windows Credential Manager. On macOS, it is the Keychain. On Linux, it is the Secret Service, for example KWallet or the keyring of your desktop.
+
+At the next start, Presswork connects again without a sign-in. A session ends 30 days after its last use. Then the server dialog asks you to sign in again.
 
 To end the session, open **Connect to a server…** and select **Sign out**. Presswork removes the session from the credential store and from the server. An open server document closes, and the scratchpad opens. On a computer that other persons use, sign out before you leave it.
 
@@ -90,7 +94,7 @@ The left end of the status bar always shows the server connection, also on the H
 
 | Status bar | Meaning |
 | --- | --- |
-| Gray cloud with a line, **Not connected** | You are not signed in to a server. |
+| **Not connected** and a gray cloud with a line | You are not signed in to a server. |
 | Green cloud, the server and your name, for example **press.example.com · Ann** | You are signed in, and the connection is live. |
 | Yellow arrows, **Connecting** | Presswork connects to the server. |
 | Red cloud with a line, **Offline** | You are signed in, but Presswork cannot connect to the server. Presswork tries again. |
@@ -111,7 +115,7 @@ If you open a local project, it takes the place of the server document. The conn
 
 If you are an administrator of an organization or of the server, select **Administration…** in the Presswork menu. The item shows when a server document is open. The panel takes the place of the workspace. Select **Close** or a workspace to go back.
 
-- **Overview** shows the numbers of members, administrators, waiting invites, projects, documents, open tickets, and library works and files, and the storage of the library files. It also tells if library files wait for OCR or failed.
+- **Overview** shows the numbers of members, administrators, waiting invites, projects, documents, open tickets, and library works and files, and the storage of the library files. It also tells if library files wait for optical character recognition (OCR) or failed.
 - **Members** lists the members with their email addresses. Select a role in the list of a member to change it. **Remove** asks again, then removes the person from the organization. The live connections of that person close. An organization keeps one administrator or more, so the server refuses to remove the last administrator or to change the role.
 - **Invites**: type the email address, select the role, and select **Make invite**. If the server can send email, it sends the token to the person. If not, select **Copy invite message**, and send the message to the person, for example in a chat app. The message has the steps, the invite link, the server address, the token, and the end date. **Copy** copies only the token. The token shows only one time. The list below shows the invites that are not used. **Revoke** makes an invite not valid.
 - **Activity** lists the last 200 changes: invites, revokes, accepted invites, role changes, and removals, with the person and the time.

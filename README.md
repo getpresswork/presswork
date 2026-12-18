@@ -8,11 +8,11 @@ Presswork is a typesetting and publication workbench for [Typst](https://typst.a
 
 - **Typst workbench.** Edit Typst sources with a live preview, diagnostics, completion, and jumps between the source and the pages. Detach the preview to a second screen.
 - **Toolchains.** Install Typst versions and pin one version for each project. Import manuscripts with Pandoc. Validate PDF/A and PDF/UA files with veraPDF.
-- **Team library.** Keep works, editions, and files with OCR. Set the standard editions for quotations. Check each quotation against its edition.
+- **Team library.** Keep works, editions, and files with optical character recognition (OCR). Set the standard editions for quotations. Check each quotation against its edition.
 - **Live collaboration.** Edit the same document with your team at the same time, with suggestion mode. Edit offline and sync later.
 - **Production management.** Use tickets, tasks, schedules, roles, checklists, workflows, routines, budgets, and reports for books, periodicals, technical documentation, and academic publications.
 - **Editorial tools.** Use spelling and house style checks, a termbase, back-of-book index tools, and a translation workspace.
-- **Production.** Make PDF, EPUB, covers, ONIX metadata, and print-ready files. Control assets and clearances.
+- **Production.** Make PDF, electronic publication (EPUB), covers, ONline Information eXchange (ONIX) metadata, and print-ready files. Control assets and clearances.
 - **Typesetting tools.** Use the style panel, table and math builders, a QA report for bad breaks, soft proofs, and copyfitting. Lift charts and tables from PDF files into Typst.
 - **Team chat.** Use channels, direct messages, and comments on each object, with links between all parts.
 - **AI assistance.** Turn on AI tools and an assistant that only proposes changes, through Claude or a local model, with a policy, an audit log, and quotas. AI assistance is off by default.
@@ -33,11 +33,11 @@ Download a package of the desktop application from the [releases](https://github
 
 | Platform | Packages |
 | --- | --- |
-| Windows 10 and 11 | MSI installer, ZIP archive |
-| macOS 13 or later | DMG file, archive |
-| Linux | AppImage, DEB package, RPM package, archive |
+| Windows 10 and 11 | Windows Installer (MSI) file, compressed archive (ZIP) |
+| macOS 13 or later | Disk image (DMG), archive |
+| Linux | AppImage, Debian package (DEB), Red Hat package (RPM), archive |
 
-Use the `x86_64` packages for Intel and AMD processors, and the `aarch64` packages for Arm processors, for example Apple silicon. The packages have no digital signatures yet. Windows shows a SmartScreen warning before the installation. macOS opens the app only after you approve it in System Settings, in Privacy & Security.
+Use the `x86_64` packages for Intel and Advanced Micro Devices (AMD) processors, and the `aarch64` packages for Arm processors, for example Apple silicon. The packages have no digital signatures yet. Windows shows a SmartScreen warning before the installation. macOS opens the app only after you approve it in System Settings, in Privacy & Security.
 
 For the server, use the container image `ghcr.io/getpresswork/presswork-server` or the server archive from the releases. Refer to [Run a server](https://getpresswork.github.io/presswork/guide/server.html).
 
