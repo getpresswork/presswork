@@ -1,4 +1,40 @@
 # Changelog
+## 0.4.2 (2026-12-18)
+
+### New functions
+- **server:** add --message to write a ready invite or reset message
+- **app:** open presswork:// invite links in the server dialog
+- **app:** add the invite link to the invite message
+- **server:** copy each scheduled backup to S3-compatible storage
+- **app:** show the off-site backup copies on the Server page
+- **app:** set the assignee, state, and due date of a task
+- **server:** tell a person about a new task in the inbox
+
+
+### Corrections
+- **app:** name the server dialog buttons without the first person
+
+
+### Documentation
+- add D263 and the server message to the guide
+- add D265 and the invite link to the guide
+- shorten sentences and spell out abbreviations in the guide
+- shorten sentences in the contributor pages
+- shorten design book sentences and add D267
+- add D264 and the off-site backup copies to the guide
+- add D268 and the task details to the guide
+- describe live protocol 7
+
+
+### Build and CI
+- **packaging:** open presswork:// links on Windows and Linux
+- **deps:** update lettre and serde_json for security advisories
+- **deps:** update ab_glyph to build with the new font parser
+- update install-action and setup-flyctl
+- update the Ubuntu image of the server
+- **deps:** update tokio, rustls, loro, and other crates
+- update install-action to 2.91.2
+
 ## 0.4.1 (2026-12-07)
 
 ### New functions
@@ -19,6 +55,10 @@
 
 ### Build and CI
 - bump taiki-e/install-action from 2.90.10 to 2.90.11
+
+
+### Other changes
+- **release:** 0.4.1
 
 ## 0.4.0 (2026-12-04)
 
