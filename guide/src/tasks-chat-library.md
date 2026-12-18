@@ -8,7 +8,10 @@ When a server document is open, the **Plan** workspace shows the tasks of its pr
 
 - To add a task, type its title in the field at the top, and push Enter or select **Add**.
 - Click the check box of a task to set it to done. Click it again to set it back.
-- Each task shows its number and its due date. A task in progress shows **In progress**. Refer to a task with its number, for example `#7`. Refer to [Tickets and the inbox](tickets.md#numbers-and-references).
+- To give a task to a person, click **Edit** next to the task and select the person in **Assign to**. The person gets a notification in the inbox. To take the task back, select **Nobody**.
+- To tell that work on a task started, click **Edit** and select **In progress** in **State**.
+- To set a due date, click **Edit**, type the date in **Due date**, for example `2026-12-24`, and click **Set**. To remove the date, empty the field and click **Set**.
+- Each task shows its number, its person, and its due date. A task in progress shows **In progress**. Refer to a task with its number, for example `#7`. Refer to [Tickets and the inbox](tickets.md#numbers-and-references).
 
 ## Chat
 

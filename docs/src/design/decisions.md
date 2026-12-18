@@ -2366,3 +2366,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** The buttons of the server dialog are **Use an invite**, **Use a reset token**, and **Forgotten password**. They replace the old names, which used the first person. The invite message, the reset email, and the server message use the new names.
 - **Reason:** STE text does not use the first person. The new names tell the action.
 - **Other options:** Keep the old names, which are usual on web sites.
+
+## D268. Give tasks to persons in the desktop
+
+- **Status:** Accepted, 2026-12-18. **Origin:** Default.
+- **Decision:**
+  - The task list of the Plan workspace shows the assignee of each task. **Edit** opens the details of one task below its line, with **Assign to**, **State**, and **Due date**. The server and the API had these fields from the start (D106), but the desktop could not set them.
+  - A change shows at once and goes through the offline queue (D232), as the check box does. The due date is text in the form `2026-12-24`.
+  - A person who gets a task from a different person gets a notification of the new kind `task_assigned`. This applies to a new task with an assignee and to a change of the assignee. A change that keeps the assignee makes no notification.
+  - Migration 29 adds `task_id` to `notifications`, with a delete in cascade. Each notification has exactly one of a ticket, a chat message, or a task. `Notification` gets the optional `task`, with the organization, the project name, the task, its number, and its title.
+  - `GET /api/v1/notifications` gives task notifications only with `?tasks=true`. The live protocol is now version 7, and the hub sends `Notified` for a task only to connections of version 7. The releases 0.4.0 and 0.4.1 use version 6 and refuse a notification of an unknown kind.
+  - The summary email (D251) tells the number, the project, and the title of each task.
+  - A click on the notification opens the Plan workspace with the tasks of that project and the details of the task. It does not open a document.
+- **Reason:** A production manager gives the proofs of a cover to a person and must know that the person sees it. Before this decision, the manager could only write the name in the title of the task, and nothing told the person.
+- **Other options:** A calendar to select the date, which needs a new widget. A list of the tasks of one person across all projects, which can come later. Task notifications for older clients in the form of a ticket, which they could not open.
