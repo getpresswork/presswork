@@ -78,6 +78,7 @@ use crate::typeset_view;
 use crate::unsaved;
 use crate::update_check;
 use crate::workspace::Workspace;
+use crate::your_tasks::{self, YourTasks};
 
 const MARK_SIZE: f32 = 10.0;
 const BRAND: &str = "presswork-menu";
@@ -159,7 +160,16 @@ pub(crate) struct App {
     offline: OfflineQueue,
     flushing: bool,
     tasks: Option<TaskList>,
+    your_tasks: YourTasks,
+    plan: PlanList,
     library: Option<LibraryView>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum PlanList {
+    #[default]
+    Project,
+    Yours,
 }
 
 #[derive(Debug, Clone)]
@@ -335,6 +345,8 @@ pub(crate) enum Message {
     Inbox(inbox_panel::Message),
     Related(related_panel::Message),
     Tasks(task_list::Message),
+    YourTasks(your_tasks::Message),
+    ShowPlan(PlanList),
     Library(library_view::Message),
     Window(window::Id, chrome::Action),
     WindowResized(window::Id),
@@ -439,6 +451,8 @@ impl App {
             offline: OfflineQueue::default(),
             flushing: false,
             tasks: None,
+            your_tasks: YourTasks::default(),
+            plan: PlanList::default(),
             library: None,
         }
     }
@@ -2563,7 +2577,10 @@ impl App {
                 project_id,
                 path,
             } => self.open_ticket(ticket.document_id, project_id, path, ticket.id),
-            presswork_api::ReferenceTarget::Task { .. } => self.select_workspace(Workspace::Plan),
+            presswork_api::ReferenceTarget::Task { .. } => {
+                self.plan = PlanList::Project;
+                self.select_workspace(Workspace::Plan)
+            }
         }
     }
 
@@ -2738,6 +2755,8 @@ impl App {
         };
         self.live = None;
         self.admin = None;
+        self.tasks = None;
+        self.your_tasks = YourTasks::default();
         Task::batch([forget, closed])
     }
 
@@ -2747,6 +2766,7 @@ impl App {
             && self.server_dialog.is_open()
         {
             self.live = Some(LiveSession::new(connection.clone()));
+            self.your_tasks = YourTasks::default();
             self.apply_suggesting();
             let saved = SavedSession {
                 server: connection.api.server().to_owned(),
@@ -3014,6 +3034,7 @@ impl App {
             Ok(offline_queue::Sent::Said) => self.offline.sent(id),
             Ok(offline_queue::Sent::Task(task)) => {
                 self.offline.sent(id);
+                self.your_tasks.changed(&task);
                 if let Some(tasks) = &mut self.tasks {
                     tasks.changed(*task);
                 }
@@ -3174,6 +3195,7 @@ impl App {
             });
         tasks.reveal(notice.task);
         self.tasks = Some(tasks);
+        self.plan = PlanList::Project;
         self.select_workspace(Workspace::Plan)
     }
 
@@ -3209,13 +3231,86 @@ impl App {
             self.preview.keep_position(Instant::now());
         }
         self.workspace = workspace;
-        match (workspace, &self.tasks, &self.live) {
-            (Workspace::Plan, Some(tasks), Some(live)) => {
-                tasks.load(live.connection()).map(Message::Tasks)
-            }
-            (Workspace::Research, _, _) => self.load_library(),
+        match workspace {
+            Workspace::Plan => self.load_plan(),
+            Workspace::Research => self.load_library(),
             _ => Task::none(),
         }
+    }
+
+    fn show_plan(&mut self, list: PlanList) -> Task<Message> {
+        self.plan = list;
+        self.load_plan()
+    }
+
+    fn load_plan(&self) -> Task<Message> {
+        match (&self.tasks, &self.live) {
+            (_, Some(live)) if self.shows_your_tasks() => {
+                YourTasks::load(live.connection()).map(Message::YourTasks)
+            }
+            (Some(tasks), Some(live)) => tasks.load(live.connection()).map(Message::Tasks),
+            _ => Task::none(),
+        }
+    }
+
+    fn shows_your_tasks(&self) -> bool {
+        self.live.is_some() && (self.tasks.is_none() || self.plan == PlanList::Yours)
+    }
+
+    fn your_tasks_message(&mut self, message: your_tasks::Message) -> Task<Message> {
+        if let your_tasks::Message::Queued(change) = &message {
+            self.queue_change(change.clone());
+        }
+        let Some(live) = &self.live else {
+            return Task::none();
+        };
+        let (task, opened) = self.your_tasks.update(message, live.connection());
+        let task = task.map(Message::YourTasks);
+        let Some(opened) = opened else {
+            return task;
+        };
+        let notice = presswork_api::TaskNotice {
+            organization: opened.organization_id,
+            project_name: opened.project_name,
+            task: opened.task.id,
+            number: opened.task.number,
+            title: opened.task.title,
+        };
+        Task::batch([task, self.open_task(opened.task.project_id, &notice)])
+    }
+
+    fn plan_area(&self) -> Option<Element<'_, Message>> {
+        let yours = self.shows_your_tasks();
+        let list = if yours {
+            self.your_tasks
+                .view(&self.localizer)
+                .map(Message::YourTasks)
+        } else {
+            self.tasks
+                .as_ref()?
+                .view(&self.localizer)
+                .map(Message::Tasks)
+        };
+        if self.live.is_none() || self.tasks.is_none() {
+            return Some(list);
+        }
+        let tab = |name: &str, plan: PlanList| {
+            button(text(self.localizer.text(name)).size(font_size::SMALL))
+                .padding([gap::XXS, gap::S])
+                .style(style::tab(yours == (plan == PlanList::Yours)))
+                .on_press(Message::ShowPlan(plan))
+        };
+        let tabs = container(
+            row![
+                tab("your-tasks-title", PlanList::Yours),
+                tab("your-tasks-project", PlanList::Project)
+            ]
+            .spacing(gap::XS),
+        )
+        .padding([gap::XS, gap::L])
+        .width(Fill)
+        .style(style::chrome);
+        Some(column![tabs, hairline(), list].into())
     }
 
     fn task_message(&mut self, message: task_list::Message) -> Task<Message> {
@@ -3271,7 +3366,11 @@ impl App {
             return Task::none();
         }
         if let live_session::Event::Received(ServerMessage::Notified { notification }) = event {
+            let given = notification.task.is_some();
             self.inbox.arrived(*notification);
+            if given && self.workspace == Workspace::Plan && self.shows_your_tasks() {
+                return self.load_plan();
+            }
             return Task::none();
         }
         let inbox = match (&event, &self.live) {
@@ -3965,6 +4064,8 @@ impl App {
             Message::SelectWorkspace(workspace) => return self.select_workspace(workspace),
             Message::Logs(message) => self.logs_message(message),
             Message::Inbox(message) => return self.inbox_message(message),
+            Message::YourTasks(message) => return self.your_tasks_message(message),
+            Message::ShowPlan(list) => return self.show_plan(list),
             Message::Related(message) => return self.related_message(&message),
             Message::Toolchains(message) => return self.toolchain_message(message),
             Message::SystemTheme(mode) => {
@@ -4587,9 +4688,9 @@ impl App {
             return crate::home_view::view(&self.localizer, self.recent.projects());
         }
         if workspace == Workspace::Plan
-            && let Some(tasks) = &self.tasks
+            && let Some(plan) = self.plan_area()
         {
-            return tasks.view(&self.localizer).map(Message::Tasks);
+            return plan;
         }
         if workspace == Workspace::Research
             && let Some(library) = &self.library
@@ -10516,6 +10617,120 @@ mod tests {
         );
 
         assert!(!app.inbox.is_open());
+        assert!(simulator(app.view()).find("Assign to").is_ok());
+    }
+
+    fn cover_for_ann() -> presswork_api::AssignedTask {
+        presswork_api::AssignedTask {
+            organization_id: PRESS_ORGANIZATION,
+            organization_name: "Field Press".to_owned(),
+            project_name: "Spring List".to_owned(),
+            task: presswork_api::Task {
+                id: uuid::Uuid::from_u128(5),
+                project_id: uuid::Uuid::from_u128(77),
+                title: "Proof the cover".to_owned(),
+                description: String::new(),
+                state: presswork_api::TaskState::ToDo,
+                assignee_id: Some(uuid::Uuid::from_u128(11)),
+                due_date: None,
+                created_by: None,
+                created_at: jiff::Timestamp::UNIX_EPOCH,
+                updated_at: jiff::Timestamp::UNIX_EPOCH,
+                number: 7,
+            },
+        }
+    }
+
+    fn your_tasks_arrive(app: &mut App) {
+        send(
+            app,
+            Message::YourTasks(your_tasks::Message::Loaded(
+                jiff::civil::date(2026, 12, 1),
+                Ok(vec![cover_for_ann()]),
+            )),
+        );
+    }
+
+    #[test]
+    fn the_plan_workspace_shows_your_tasks_without_a_document() {
+        let mut app = app();
+        signed_in(&mut app);
+        send(&mut app, Message::Server(server_dialog::Message::Close));
+
+        send(&mut app, Message::SelectWorkspace(Workspace::Plan));
+        your_tasks_arrive(&mut app);
+
+        assert!(simulator(app.view()).find("Your tasks").is_ok());
+        assert!(simulator(app.view()).find("Project tasks").is_err());
+        assert!(simulator(app.view()).find("Proof the cover").is_ok());
+        send(&mut app, Message::Server(server_dialog::Message::SignOut));
+        send(&mut app, Message::SelectWorkspace(Workspace::Plan));
+        assert!(simulator(app.view()).find("Proof the cover").is_err());
+    }
+
+    #[test]
+    fn the_tasks_of_a_project_go_away_at_sign_out() {
+        let mut app = app();
+        signed_in(&mut app);
+        send(&mut app, Message::Server(server_dialog::Message::Close));
+        send(&mut app, Message::SelectWorkspace(Workspace::Plan));
+        your_tasks_arrive(&mut app);
+        let cover = cover_for_ann().task.id;
+        send(
+            &mut app,
+            Message::YourTasks(your_tasks::Message::Open(cover)),
+        );
+        assert!(simulator(app.view()).find("Tasks · Spring List").is_ok());
+
+        send(&mut app, Message::Server(server_dialog::Message::SignOut));
+
+        assert!(simulator(app.view()).find("Tasks · Spring List").is_err());
+    }
+
+    #[test]
+    fn the_plan_workspace_changes_between_the_project_and_your_tasks() {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        send(&mut app, Message::SelectWorkspace(Workspace::Plan));
+        assert!(simulator(app.view()).find("Tasks · Field Notes").is_ok());
+
+        let mut ui = simulator(app.view());
+        ui.click("Your tasks").unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        for message in messages {
+            send(&mut app, message);
+        }
+        your_tasks_arrive(&mut app);
+
+        assert!(simulator(app.view()).find("Spring List · #7").is_ok());
+        let mut ui = simulator(app.view());
+        ui.click("Project tasks").unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        for message in messages {
+            send(&mut app, message);
+        }
+        assert!(simulator(app.view()).find("Tasks · Field Notes").is_ok());
+    }
+
+    #[test]
+    fn one_of_your_tasks_opens_in_its_project() {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        send(&mut app, Message::SelectWorkspace(Workspace::Plan));
+        send(&mut app, Message::ShowPlan(PlanList::Yours));
+        your_tasks_arrive(&mut app);
+
+        let cover = cover_for_ann().task;
+        send(
+            &mut app,
+            Message::YourTasks(your_tasks::Message::Open(cover.id)),
+        );
+        assert!(simulator(app.view()).find("Tasks · Spring List").is_ok());
+        send(
+            &mut app,
+            Message::Tasks(task_list::Message::Loaded(Ok(vec![cover]))),
+        );
+
         assert!(simulator(app.view()).find("Assign to").is_ok());
     }
 

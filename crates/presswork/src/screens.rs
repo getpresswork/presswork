@@ -5,6 +5,7 @@ use std::time::Duration;
 use iced::{Settings, keyboard, window};
 use iced_test::Simulator;
 use jiff::Timestamp;
+use jiff::civil::{Date, date};
 use presswork_log::{Level, LogEntry, LogStore};
 use presswork_ui::theme::Mode;
 use presswork_ui::{font, font_size};
@@ -26,7 +27,7 @@ use presswork_toolchain::{
 use uuid::Uuid;
 
 use crate::admin_panel::{Message as AdminMessage, Section, Team};
-use crate::app::{App, Message, Pane, send};
+use crate::app::{App, Message, Pane, PlanList, send};
 use crate::chat_panel::Message as ChatPanelMessage;
 use crate::docs_view::Message as DocsMessage;
 use crate::find_bar::Message as FindMessage;
@@ -1625,6 +1626,70 @@ fn render_tasks(app: &mut App) {
         Message::Tasks(TaskListMessage::Edit(Uuid::from_u128(4))),
     );
     render(app, "server-tasks");
+    render_your_tasks(app);
+}
+
+fn render_your_tasks(app: &mut App) {
+    let assigned = |id: u128, project: &str, title: &str, state: TaskState, due: Option<Date>| {
+        presswork_api::AssignedTask {
+            organization_id: Uuid::from_u128(1),
+            organization_name: "Field Press".to_owned(),
+            project_name: project.to_owned(),
+            task: Task {
+                id: Uuid::from_u128(id),
+                project_id: Uuid::from_u128(2),
+                title: title.to_owned(),
+                description: String::new(),
+                state,
+                assignee_id: Some(Uuid::from_u128(11)),
+                due_date: due,
+                created_by: None,
+                created_at: Timestamp::UNIX_EPOCH,
+                updated_at: Timestamp::UNIX_EPOCH,
+                number: i64::try_from(id).unwrap_or(0),
+            },
+        }
+    };
+    let tasks = vec![
+        assigned(
+            3,
+            "Field Notes",
+            "Add the plates",
+            TaskState::InProgress,
+            Some(date(2026, 11, 20)),
+        ),
+        assigned(
+            21,
+            "Spring List",
+            "Write the catalog text",
+            TaskState::ToDo,
+            Some(date(2026, 11, 23)),
+        ),
+        assigned(
+            18,
+            "Press History",
+            "Check the index",
+            TaskState::ToDo,
+            Some(date(2026, 12, 4)),
+        ),
+        assigned(
+            24,
+            "Spring List",
+            "Select the paper samples",
+            TaskState::ToDo,
+            None,
+        ),
+    ];
+    send(app, Message::ShowPlan(PlanList::Yours));
+    send(
+        app,
+        Message::YourTasks(crate::your_tasks::Message::Loaded(
+            date(2026, 11, 23),
+            Ok(tasks),
+        )),
+    );
+    render(app, "your-tasks");
+    send(app, Message::ShowPlan(PlanList::Project));
 }
 
 fn sample_releases() -> Vec<Release> {

@@ -13,7 +13,7 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::offline_queue::{self, Change, Sent};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
-const LIST_WIDTH: f32 = 640.0;
+pub(crate) const LIST_WIDTH: f32 = 640.0;
 const DATE_WIDTH: f32 = 120.0;
 
 #[cfg(test)]

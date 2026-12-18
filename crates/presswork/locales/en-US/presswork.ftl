@@ -252,6 +252,14 @@ server-problem-address = The server address must start with http:// or https://.
 server-problem-unreachable = Presswork cannot connect to the server. Make sure that the address is correct.
 server-problem-status = The server answered with the status { $status }.
 
+your-tasks-title = Your tasks
+your-tasks-project = Project tasks
+your-tasks-loading = Presswork gets your tasks.
+your-tasks-empty = You have no open tasks.
+your-tasks-late = Late · { $date }
+your-tasks-today = Due today
+your-tasks-due = Due { $date }
+your-tasks-old-server = This server cannot list your tasks. Update the server to the newest version.
 tasks-title = Tasks · { $project }
 tasks-loading = Presswork gets the tasks.
 tasks-empty = This project has no tasks. Add the first task.

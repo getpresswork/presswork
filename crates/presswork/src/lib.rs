@@ -57,6 +57,7 @@ mod typeset_view;
 mod unsaved;
 mod update_check;
 mod workspace;
+mod your_tasks;
 
 use std::path::Path;
 use std::sync::Mutex;
