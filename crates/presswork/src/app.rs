@@ -3032,6 +3032,12 @@ impl App {
                 self.tickets.changed(*ticket);
             }
             Ok(offline_queue::Sent::Said) => self.offline.sent(id),
+            Ok(offline_queue::Sent::Comment(task, comment)) => {
+                self.offline.sent(id);
+                if let Some(tasks) = &mut self.tasks {
+                    tasks.commented(task, *comment);
+                }
+            }
             Ok(offline_queue::Sent::Task(task)) => {
                 self.offline.sent(id);
                 self.your_tasks.changed(&task);
@@ -3253,6 +3259,21 @@ impl App {
         }
     }
 
+    fn refresh_task(&self, task: uuid::Uuid) -> Task<Message> {
+        if self.workspace != Workspace::Plan {
+            return Task::none();
+        }
+        if self.shows_your_tasks() {
+            return self.load_plan();
+        }
+        match (&self.tasks, &self.live) {
+            (Some(tasks), Some(live)) if tasks.is_open(task) => {
+                tasks.load_comments(live.connection()).map(Message::Tasks)
+            }
+            _ => Task::none(),
+        }
+    }
+
     fn shows_your_tasks(&self) -> bool {
         self.live.is_some() && (self.tasks.is_none() || self.plan == PlanList::Yours)
     }
@@ -3366,12 +3387,9 @@ impl App {
             return Task::none();
         }
         if let live_session::Event::Received(ServerMessage::Notified { notification }) = event {
-            let given = notification.task.is_some();
+            let task = notification.task.as_ref().map(|notice| notice.task);
             self.inbox.arrived(*notification);
-            if given && self.workspace == Workspace::Plan && self.shows_your_tasks() {
-                return self.load_plan();
-            }
-            return Task::none();
+            return task.map_or_else(Task::none, |task| self.refresh_task(task));
         }
         let inbox = match (&event, &self.live) {
             (live_session::Event::Connected(_), Some(live)) => {
@@ -9664,7 +9682,7 @@ mod tests {
             created_by: None,
             created_at: jiff::Timestamp::UNIX_EPOCH,
             updated_at: jiff::Timestamp::UNIX_EPOCH,
-            comments: vec![presswork_api::TicketComment {
+            comments: vec![presswork_api::Comment {
                 id: uuid::Uuid::nil(),
                 author_id: None,
                 author_name: "Bob".to_owned(),
@@ -10613,6 +10631,7 @@ mod tests {
                 created_at: jiff::Timestamp::UNIX_EPOCH,
                 updated_at: jiff::Timestamp::UNIX_EPOCH,
                 number: 7,
+                comment_count: 0,
             }]))),
         );
 
@@ -10637,6 +10656,7 @@ mod tests {
                 created_at: jiff::Timestamp::UNIX_EPOCH,
                 updated_at: jiff::Timestamp::UNIX_EPOCH,
                 number: 7,
+                comment_count: 0,
             },
         }
     }
@@ -10732,6 +10752,27 @@ mod tests {
         );
 
         assert!(simulator(app.view()).find("Assign to").is_ok());
+    }
+
+    #[test]
+    fn a_notification_loads_the_comments_of_the_open_task_only() {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        your_tasks_arrive(&mut app);
+        let cover = cover_for_ann().task;
+        send(
+            &mut app,
+            Message::YourTasks(your_tasks::Message::Open(cover.id)),
+        );
+        send(
+            &mut app,
+            Message::Tasks(task_list::Message::Loaded(Ok(vec![cover.clone()]))),
+        );
+
+        assert_eq!(app.refresh_task(cover.id).units(), 1);
+        assert_eq!(app.refresh_task(uuid::Uuid::from_u128(99)).units(), 0);
+        send(&mut app, Message::SelectWorkspace(Workspace::Write));
+        assert_eq!(app.refresh_task(cover.id).units(), 0);
     }
 
     #[test]
@@ -11164,6 +11205,7 @@ mod tests {
             created_at: jiff::Timestamp::UNIX_EPOCH,
             updated_at: jiff::Timestamp::UNIX_EPOCH,
             number: 7,
+            comment_count: 0,
         };
         send(
             &mut app,

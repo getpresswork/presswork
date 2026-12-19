@@ -2,7 +2,8 @@ use iced::alignment::Vertical;
 use iced::widget::{button, checkbox, column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Fill, Task};
 use jiff::civil::Date;
-use presswork_api::{Member, NewTask, Patch, Task as ProjectTask, TaskChange, TaskState};
+use jiff::tz::TimeZone;
+use presswork_api::{Comment, Member, NewTask, Patch, Task as ProjectTask, TaskChange, TaskState};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
 use presswork_ui::{font, font_size, space as gap};
@@ -10,6 +11,7 @@ use uuid::Uuid;
 
 use crate::admin_panel::{Choice, choose};
 use crate::i18n::{FluentArgs, Localizer};
+use crate::mentions;
 use crate::offline_queue::{self, Change, Sent};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
@@ -17,7 +19,13 @@ pub(crate) const LIST_WIDTH: f32 = 640.0;
 const DATE_WIDTH: f32 = 120.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 17] = [
+pub(crate) const TEXT_IDS: [&str; 23] = [
+    "tasks-comments",
+    "tasks-comments-loading",
+    "tasks-comments-old-server",
+    "tasks-comment-count",
+    "tasks-comment-placeholder",
+    "tasks-comment",
     "tasks-title",
     "tasks-loading",
     "tasks-empty",
@@ -52,6 +60,19 @@ pub(crate) enum Message {
     Add,
     Added(Result<ProjectTask, Problem>),
     Queued(Change),
+    CommentsLoaded(Uuid, Result<Vec<Comment>, Problem>),
+    CommentDraft(String),
+    Mention(Uuid),
+    SendComment,
+    Commented(Uuid, Result<Comment, Problem>),
+}
+
+#[derive(Debug, Default)]
+enum Comments {
+    #[default]
+    Loading,
+    Loaded(Vec<Comment>),
+    OldServer,
 }
 
 #[derive(Debug)]
@@ -67,6 +88,9 @@ pub(crate) struct TaskList {
     due_draft: String,
     due_invalid: bool,
     problem: Option<Problem>,
+    comments: Comments,
+    comment_draft: String,
+    zone: TimeZone,
 }
 
 fn patch<T>(value: &mut Option<T>, change: Patch<T>) {
@@ -91,6 +115,9 @@ impl TaskList {
             due_draft: String::new(),
             due_invalid: false,
             problem: None,
+            comments: Comments::default(),
+            comment_draft: String::new(),
+            zone: TimeZone::system(),
         }
     }
 
@@ -134,19 +161,21 @@ impl TaskList {
             Message::Loaded(Ok(tasks)) => {
                 self.tasks = Some(tasks);
                 if let Some(task) = self.wanted.take() {
-                    self.open(task);
+                    return self.open(task, connection);
                 }
+                return self.load_comments(connection);
             }
             Message::MembersLoaded(Ok(members)) => self.members = members,
             Message::Loaded(Err(problem))
             | Message::MembersLoaded(Err(problem))
-            | Message::Added(Err(problem)) => self.problem = Some(problem),
+            | Message::Added(Err(problem))
+            | Message::Commented(_, Err(problem)) => self.problem = Some(problem),
             Message::Toggle(id) => return self.toggle(id, connection),
             Message::Edit(id) => {
                 if self.editing == Some(id) {
                     self.editing = None;
                 } else {
-                    self.open(id);
+                    return self.open(id, connection);
                 }
             }
             Message::Assign(id, assignee) => {
@@ -174,18 +203,104 @@ impl TaskList {
                 self.draft.clear();
             }
             Message::Queued(Change::NewTask { .. }) => self.draft.clear(),
+            Message::Queued(Change::TaskComment { .. }) => self.comment_draft.clear(),
             Message::Queued(_) => {}
+            Message::CommentsLoaded(id, result) => self.comments_loaded(id, result),
+            Message::CommentDraft(draft) => self.comment_draft = draft,
+            Message::Mention(person) => {
+                if let Some(member) = self.members.iter().find(|member| member.id == person) {
+                    mentions::complete(&mut self.comment_draft, member);
+                }
+            }
+            Message::SendComment => return self.send_comment(connection),
+            Message::Commented(id, Ok(comment)) => {
+                if self.is_open(id) {
+                    self.comment_draft.clear();
+                }
+                self.commented(id, comment);
+            }
         }
         Task::none()
     }
 
-    fn open(&mut self, id: Uuid) {
+    pub(crate) fn is_open(&self, task: Uuid) -> bool {
+        self.editing == Some(task)
+    }
+
+    fn open(&mut self, id: Uuid, connection: &Connection) -> Task<Message> {
+        if !self.is_open(id) {
+            self.comments = Comments::Loading;
+            self.comment_draft.clear();
+        }
         self.due_draft = self
             .task(id)
             .and_then(|task| task.due_date)
             .map_or_default(|date| date.to_string());
         self.due_invalid = false;
         self.editing = Some(id);
+        self.load_comments(connection)
+    }
+
+    pub(crate) fn load_comments(&self, connection: &Connection) -> Task<Message> {
+        let Some(id) = self.editing else {
+            return Task::none();
+        };
+        let Connection { api, token, .. } = connection.clone();
+        Task::perform(
+            async move { api.task_comments(&token, id).await.map_err(problem) },
+            move |result| Message::CommentsLoaded(id, result),
+        )
+    }
+
+    fn comments_loaded(&mut self, id: Uuid, result: Result<Vec<Comment>, Problem>) {
+        if !self.is_open(id) {
+            return;
+        }
+        match result {
+            Ok(comments) => {
+                self.set_comment_count(id, comments.len());
+                self.comments = Comments::Loaded(comments);
+            }
+            Err(Problem::Status(404 | 405)) => self.comments = Comments::OldServer,
+            Err(problem) => self.problem = Some(problem),
+        }
+    }
+
+    fn set_comment_count(&mut self, id: Uuid, count: usize) {
+        if let Some(task) = self.tasks.iter_mut().flatten().find(|task| task.id == id) {
+            task.comment_count = i64::try_from(count).unwrap_or(i64::MAX);
+        }
+    }
+
+    pub(crate) fn commented(&mut self, id: Uuid, comment: Comment) {
+        if self.is_open(id)
+            && let Comments::Loaded(comments) = &mut self.comments
+        {
+            if !comments.iter().any(|known| known.id == comment.id) {
+                comments.push(comment);
+            }
+            let count = comments.len();
+            self.set_comment_count(id, count);
+        } else if let Some(task) = self.tasks.iter_mut().flatten().find(|task| task.id == id) {
+            task.comment_count += 1;
+        }
+    }
+
+    fn send_comment(&mut self, connection: &Connection) -> Task<Message> {
+        let Some(task) = self.editing else {
+            return Task::none();
+        };
+        let text = self.comment_draft.trim().to_owned();
+        if text.is_empty() {
+            return Task::none();
+        }
+        self.problem = None;
+        offline_queue::request(
+            connection,
+            Change::TaskComment { task, text },
+            move |result| Message::Commented(task, Sent::comment(result)),
+            Message::Queued,
+        )
     }
 
     fn toggle(&mut self, id: Uuid, connection: &Connection) -> Task<Message> {
@@ -364,6 +479,16 @@ impl TaskList {
             line = line.push(text(format!("#{}", task.number)).style(style::muted));
         }
         line = line.push(space::horizontal());
+        if task.comment_count > 0 {
+            let mut args = FluentArgs::new();
+            args.set("count", task.comment_count);
+            line = line.push(
+                button(text(localizer.format("tasks-comment-count", &args)).size(font_size::SMALL))
+                    .padding([gap::XXS, gap::S])
+                    .style(style::ghost)
+                    .on_press(Message::Edit(id)),
+            );
+        }
         if task.state == TaskState::InProgress {
             line = line.push(
                 text(localizer.text("tasks-in-progress"))
@@ -474,8 +599,88 @@ impl TaskList {
                     .style(style::tone(Tone::Danger)),
             );
         }
-        details.into()
+        if !task.description.is_empty() {
+            details = details.push(text(task.description.as_str()).size(font_size::SMALL));
+        }
+        details.push(self.discussion(localizer)).into()
     }
+
+    fn discussion<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        let mut section = column![
+            text(localizer.text("tasks-comments"))
+                .size(font_size::SMALL)
+                .font(font::UI_SEMIBOLD)
+        ]
+        .spacing(gap::S);
+        match &self.comments {
+            Comments::OldServer => {
+                return section
+                    .push(muted(localizer.text("tasks-comments-old-server")))
+                    .into();
+            }
+            Comments::Loading => {
+                section = section.push(muted(localizer.text("tasks-comments-loading")));
+            }
+            Comments::Loaded(comments) => {
+                for comment in comments {
+                    section = section.push(self.comment(comment));
+                }
+            }
+        }
+        let ready = !self.comment_draft.trim().is_empty();
+        section
+            .push(
+                row![
+                    text_input(
+                        &localizer.text("tasks-comment-placeholder"),
+                        &self.comment_draft
+                    )
+                    .on_input(Message::CommentDraft)
+                    .on_submit(Message::SendComment)
+                    .size(font_size::SMALL)
+                    .padding([gap::XS, gap::S])
+                    .style(style::field),
+                    small_button(localizer.text("tasks-comment"), style::secondary)
+                        .on_press_maybe(ready.then_some(Message::SendComment)),
+                ]
+                .spacing(gap::XS)
+                .align_y(Vertical::Center),
+            )
+            .push(mentions::list(
+                &self.comment_draft,
+                &self.members,
+                Message::Mention,
+            ))
+            .into()
+    }
+
+    fn comment<'a>(&self, comment: &'a Comment) -> Element<'a, Message> {
+        let time = comment
+            .created_at
+            .to_zoned_datetime(self.zone.clone())
+            .strftime("%-d %B, %H:%M")
+            .to_string();
+        column![
+            row![
+                text(comment.author_name.as_str())
+                    .size(font_size::SMALL)
+                    .font(font::UI_SEMIBOLD),
+                text(time).size(font_size::CAPTION).style(style::muted),
+            ]
+            .spacing(gap::S)
+            .align_y(Vertical::Center),
+            text(comment.text.as_str()).size(font_size::SMALL),
+        ]
+        .spacing(gap::XXS)
+        .into()
+    }
+}
+
+fn muted<'a>(words: String) -> Element<'a, Message> {
+    text(words)
+        .size(font_size::SMALL)
+        .style(style::muted)
+        .into()
 }
 
 fn field(label: String, control: Element<'_, Message>) -> Element<'_, Message> {
@@ -499,14 +704,19 @@ mod tests {
     use super::*;
     use crate::i18n::Localizer;
     use crate::server_dialog::{Connection, Problem};
+    use crate::testing::{Route, run_task, serve};
 
     const NOTES: Uuid = Uuid::from_u128(2);
     const COVER: Uuid = Uuid::from_u128(5);
     const PAPER: Uuid = Uuid::from_u128(6);
 
     fn connection() -> Connection {
+        connection_to("https://press.example.com")
+    }
+
+    fn connection_to(server: &str) -> Connection {
         Connection {
-            api: Api::new("https://press.example.com").unwrap(),
+            api: Api::new(server).unwrap(),
             token: "pws_ann".to_owned(),
             user_name: "Ann".to_owned(),
         }
@@ -525,11 +735,13 @@ mod tests {
             created_at: Timestamp::UNIX_EPOCH,
             updated_at: Timestamp::UNIX_EPOCH,
             number: 3,
+            comment_count: 0,
         }
     }
 
     fn loaded() -> TaskList {
         let mut list = TaskList::new(NOTES, "Field Notes".to_owned(), None);
+        list.zone = TimeZone::UTC;
         let _ = list.update(
             Message::Loaded(Ok(vec![
                 task(COVER, "Proof the cover", TaskState::ToDo),
@@ -762,6 +974,162 @@ mod tests {
 
         assert!(shows(&list, "Assign to"));
         assert_eq!(list.due_draft, "2026-11-23");
+    }
+
+    fn comment(id: u128, author: &str, words: &str) -> Comment {
+        Comment {
+            id: Uuid::from_u128(id),
+            author_id: None,
+            author_name: author.to_owned(),
+            text: words.to_owned(),
+            created_at: "2026-12-18T09:30:00Z".parse().unwrap(),
+        }
+    }
+
+    fn deliver(list: &mut TaskList, message: Message, server: &str) {
+        let task = list.update(message, &connection_to(server));
+        for answer in run_task(task) {
+            let _ = list.update(answer, &connection());
+        }
+    }
+
+    #[test]
+    fn an_open_task_shows_its_description_and_its_comments() {
+        let server = serve(vec![Route::json(
+            &format!("GET /api/v1/tasks/{COVER}/comments"),
+            &serde_json::json!([
+                comment(1, "Bob", "Which width?"),
+                comment(2, "Ann", "Nine millimeters.")
+            ]),
+        )]);
+        let mut list = loaded();
+        let mut cover = task(COVER, "Proof the cover", TaskState::ToDo);
+        cover.description = "Check the spine.".to_owned();
+        list.changed(cover);
+        assert!(!shows(&list, "2 comments"));
+
+        deliver(&mut list, Message::Edit(COVER), &server);
+
+        for words in [
+            "Check the spine.",
+            "Comments",
+            "Bob",
+            "18 December, 09:30",
+            "Which width?",
+            "Nine millimeters.",
+            "2 comments",
+        ] {
+            assert!(shows(&list, words), "{words} is not in the task");
+        }
+        let _ = list.update(Message::Edit(COVER), &connection());
+        assert!(!shows(&list, "Which width?"));
+        assert!(matches!(
+            clicks(&list, "2 comments").as_slice(),
+            [Message::Edit(COVER)]
+        ));
+    }
+
+    #[test]
+    fn a_new_comment_goes_to_the_server_and_shows_one_time() {
+        let sent = comment(3, "Ann", "Nine.");
+        let server = serve(vec![
+            Route::json(
+                &format!("POST /api/v1/tasks/{COVER}/comments"),
+                &serde_json::to_value(&sent).unwrap(),
+            )
+            .status(201),
+        ]);
+        let mut list = loaded();
+        let _ = list.update(Message::Edit(COVER), &connection());
+        assert!(shows(&list, "Presswork gets the comments."));
+        let _ = list.update(
+            Message::CommentsLoaded(COVER, Ok(Vec::new())),
+            &connection(),
+        );
+        assert!(clicks(&list, "Comment").is_empty());
+
+        let _ = list.update(Message::CommentDraft(" Nine. ".to_owned()), &connection());
+        assert!(matches!(
+            clicks(&list, "Comment").as_slice(),
+            [Message::SendComment]
+        ));
+        deliver(&mut list, Message::SendComment, &server);
+        list.commented(COVER, sent);
+
+        assert!(shows(&list, "Nine."));
+        assert!(shows(&list, "1 comment"));
+        assert_eq!(list.comment_draft, "");
+    }
+
+    #[test]
+    fn a_refused_comment_stays_in_the_field() {
+        const REFUSED: &str = "You do not have the permission for this function.";
+        let mut list = loaded();
+        let _ = list.update(Message::Edit(COVER), &connection());
+        let _ = list.update(Message::CommentDraft("Nine.".to_owned()), &connection());
+
+        let refused = Err(Problem::Refused(REFUSED.to_owned()));
+        let _ = list.update(Message::Commented(COVER, refused), &connection());
+
+        assert!(shows(&list, REFUSED));
+        assert_eq!(list.comment_draft, "Nine.");
+    }
+
+    #[test]
+    fn an_older_server_shows_that_it_keeps_no_comments() {
+        let server = serve(Vec::new());
+        let mut list = loaded();
+
+        deliver(&mut list, Message::Edit(COVER), &server);
+
+        assert!(shows(
+            &list,
+            "This server cannot keep comments on tasks. Update the server to the newest version."
+        ));
+        assert!(
+            simulator(list.view(&Localizer::english()))
+                .find("Comment")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_queued_comment_clears_the_field_and_a_different_task_starts_empty() {
+        let mut list = loaded();
+        let _ = list.update(Message::Edit(COVER), &connection());
+        let _ = list.update(Message::CommentDraft("Nine.".to_owned()), &connection());
+        let queued = Change::TaskComment {
+            task: COVER,
+            text: "Nine.".to_owned(),
+        };
+        let _ = list.update(Message::Queued(queued), &connection());
+        assert_eq!(list.comment_draft, "");
+        let _ = list.update(Message::CommentDraft("Half a".to_owned()), &connection());
+
+        let _ = list.update(Message::Edit(PAPER), &connection());
+        assert_eq!(list.comment_draft, "");
+        let late = vec![comment(1, "Bob", "Which width?")];
+        let _ = list.update(Message::CommentsLoaded(COVER, Ok(late)), &connection());
+        assert!(!shows(&list, "Which width?"));
+
+        list.commented(COVER, comment(4, "Ann", "Nine."));
+        assert!(!shows(&list, "Nine."));
+        assert!(shows(&list, "1 comment"));
+    }
+
+    #[test]
+    fn a_comment_completes_the_name_of_a_member() {
+        let mut list = with_members();
+        let _ = list.update(Message::Edit(COVER), &connection());
+        let _ = list.update(Message::CommentDraft("Ask @bo".to_owned()), &connection());
+
+        assert!(matches!(
+            clicks(&list, "Bob").as_slice(),
+            [Message::Mention(BOB)]
+        ));
+        let _ = list.update(Message::Mention(BOB), &connection());
+
+        assert_eq!(list.comment_draft, "Ask @Bob ");
     }
 
     #[test]

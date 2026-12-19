@@ -40,7 +40,7 @@ pub use session::{
     SignIn, SignedIn, TwoFactorCode, TwoFactorSetup,
 };
 pub use ticket::{
-    Anchor, Member, NewComment, NewTicket, Ticket, TicketChange, TicketComment, TicketState,
+    Anchor, Comment, Member, NewComment, NewTicket, Ticket, TicketChange, TicketState,
 };
 pub use work::{
     AssignedTask, Membership, NewProject, NewTask, Patch, Project, ProjectChange, Task, TaskChange,

@@ -224,7 +224,7 @@ fn short(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use jiff::Timestamp;
-    use presswork_api::{Anchor, Backlink, Member, Ticket, TicketComment};
+    use presswork_api::{Anchor, Backlink, Comment, Member, Ticket};
 
     use super::*;
 
@@ -244,7 +244,7 @@ mod tests {
                     created_by: None,
                     created_at: Timestamp::UNIX_EPOCH,
                     updated_at: Timestamp::UNIX_EPOCH,
-                    comments: vec![TicketComment {
+                    comments: vec![Comment {
                         id: Uuid::nil(),
                         author_id: None,
                         author_name: "Ann".to_owned(),
@@ -351,6 +351,7 @@ mod tests {
                     created_at: Timestamp::UNIX_EPOCH,
                     updated_at: Timestamp::UNIX_EPOCH,
                     number: 7,
+                    comment_count: 0,
                 }),
             },
             backlinks: Vec::new(),

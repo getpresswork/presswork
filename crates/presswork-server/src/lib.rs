@@ -25,6 +25,7 @@ mod routes;
 pub mod server_admin;
 pub mod sessions;
 mod summaries;
+pub mod task_comments;
 #[cfg(test)]
 mod testing;
 pub mod tickets;

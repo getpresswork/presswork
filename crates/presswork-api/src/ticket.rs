@@ -39,7 +39,7 @@ pub struct Anchor {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-pub struct TicketComment {
+pub struct Comment {
     pub id: Uuid,
     pub author_id: Option<Uuid>,
     pub author_name: String,
@@ -59,7 +59,7 @@ pub struct Ticket {
     pub created_at: Timestamp,
     #[schema(value_type = String, format = DateTime)]
     pub updated_at: Timestamp,
-    pub comments: Vec<TicketComment>,
+    pub comments: Vec<Comment>,
     #[serde(default)]
     pub assignee: Option<Member>,
     #[serde(default)]
@@ -123,7 +123,7 @@ mod tests {
             created_by: Some(Uuid::from_u128(3)),
             created_at: Timestamp::UNIX_EPOCH,
             updated_at: Timestamp::UNIX_EPOCH,
-            comments: vec![TicketComment {
+            comments: vec![Comment {
                 id: Uuid::from_u128(4),
                 author_id: Some(Uuid::from_u128(3)),
                 author_name: "Ann".to_owned(),

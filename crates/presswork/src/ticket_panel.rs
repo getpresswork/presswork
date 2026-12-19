@@ -15,12 +15,11 @@ use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
+use crate::mentions;
 use crate::offline_queue::{self, Change, Sent};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
 const QUOTE_CHARACTERS: usize = 80;
-const MAX_MENTION_QUERY: usize = 40;
-const MAX_SUGGESTIONS: usize = 5;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 18] = [
@@ -72,51 +71,6 @@ pub(crate) enum Message {
 pub(crate) enum Field {
     Draft,
     Reply,
-}
-
-fn mention_query(text: &str) -> Option<(usize, &str)> {
-    let at = text.rfind('@')?;
-    if text[..at]
-        .chars()
-        .next_back()
-        .is_some_and(char::is_alphanumeric)
-    {
-        return None;
-    }
-    let fragment = &text[at + 1..];
-    (!fragment.contains('\n') && fragment.chars().count() <= MAX_MENTION_QUERY)
-        .then_some((at, fragment))
-}
-
-fn suggestions<'a>(fragment: &str, members: &'a [Member]) -> Vec<&'a Member> {
-    let wanted = fragment.to_lowercase();
-    let done = wanted.ends_with(' ')
-        && members
-            .iter()
-            .any(|member| member.name.to_lowercase() == wanted.trim_end());
-    if done {
-        return Vec::new();
-    }
-    members
-        .iter()
-        .filter(|member| {
-            let name = member.name.to_lowercase();
-            name.starts_with(&wanted)
-                || name
-                    .split_whitespace()
-                    .any(|word| word.starts_with(&wanted))
-        })
-        .take(MAX_SUGGESTIONS)
-        .collect()
-}
-
-fn complete(text: &mut String, member: &Member) {
-    if let Some((at, _)) = mention_query(text) {
-        text.truncate(at);
-        text.push('@');
-        text.push_str(&member.name);
-        text.push(' ');
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -271,7 +225,7 @@ impl TicketPanel {
                         Field::Draft => &mut self.draft,
                         Field::Reply => &mut self.reply,
                     };
-                    complete(text, member);
+                    mentions::complete(text, member);
                 }
             }
             Message::Loaded(Err(problem))
@@ -524,26 +478,9 @@ impl TicketPanel {
     }
 
     fn suggestion_list<'a>(&'a self, typed: &str, field: Field) -> Element<'a, Message> {
-        let found: Vec<&Member> = mention_query(typed)
-            .into_iter()
-            .flat_map(|(_, fragment)| suggestions(fragment, &self.members))
-            .collect();
-        column(found.into_iter().map(|member| {
-            button(
-                row![
-                    icon(Icon::AtSign).size(size::ICON_SMALL),
-                    text(member.name.as_str()).size(font_size::SMALL)
-                ]
-                .spacing(gap::XS)
-                .align_y(Vertical::Center),
-            )
-            .padding([gap::XXS, gap::S])
-            .width(Fill)
-            .style(style::ghost)
-            .on_press(Message::Mention(field, member.id))
-            .into()
-        }))
-        .into()
+        mentions::list(typed, &self.members, move |member| {
+            Message::Mention(field, member)
+        })
     }
 
     fn card<'a>(
@@ -718,7 +655,7 @@ fn quote<'a>(quote: &str, detached: bool, localizer: &Localizer) -> Element<'a, 
 mod tests {
     use iced_test::simulator;
     use jiff::Timestamp;
-    use presswork_api::TicketComment;
+    use presswork_api::Comment;
     use presswork_client::Api;
 
     use super::*;
@@ -754,7 +691,7 @@ mod tests {
             updated_at: Timestamp::UNIX_EPOCH,
             comments: texts
                 .iter()
-                .map(|(name, words)| TicketComment {
+                .map(|(name, words)| Comment {
                     id: Uuid::nil(),
                     author_id: None,
                     author_name: (*name).to_owned(),
@@ -995,36 +932,6 @@ mod tests {
                 name: name.to_owned(),
             })
             .collect()
-    }
-
-    #[test]
-    fn a_mention_query_is_the_text_after_the_last_free_at_sign() {
-        assert_eq!(mention_query("Ask @Bo"), Some((4, "Bo")));
-        assert_eq!(mention_query("@"), Some((0, "")));
-        assert_eq!(mention_query("(@Zo"), Some((1, "Zo")));
-        assert_eq!(mention_query("ann@bob"), None);
-        assert_eq!(mention_query("No sign"), None);
-        assert_eq!(mention_query("@Bob\nnext"), None);
-        assert_eq!(mention_query(&format!("@{}", "x".repeat(41))), None);
-    }
-
-    #[test]
-    fn suggestions_match_the_start_of_a_name_or_of_one_of_its_words() {
-        let members = people();
-        let names = |fragment: &str| -> Vec<String> {
-            suggestions(fragment, &members)
-                .into_iter()
-                .map(|member| member.name.clone())
-                .collect()
-        };
-
-        assert_eq!(names("bo"), ["Bob", "Bob Lee"]);
-        assert_eq!(names("LEE"), ["Bob Lee", "Ann Lee"]);
-        assert_eq!(names("zo"), ["Zoë"]);
-        assert_eq!(names("Bob L"), ["Bob Lee"]);
-        assert_eq!(names("Bob "), Vec::<String>::new());
-        assert_eq!(names("x"), Vec::<String>::new());
-        assert_eq!(names("").len(), 4);
     }
 
     #[test]

@@ -14,7 +14,9 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 const QUOTE_CHARACTERS: usize = 80;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 10] = [
+pub(crate) const TEXT_IDS: [&str; 12] = [
+    "inbox-task-mentioned",
+    "inbox-task-commented",
     "inbox-toggle",
     "inbox-title",
     "inbox-loading",
@@ -245,7 +247,7 @@ impl InboxPanel {
     ) -> Element<'a, Message> {
         let mut args = FluentArgs::new();
         args.set("name", notification.actor_name.clone());
-        let what = localizer.format(kind_text(notification.kind), &args);
+        let what = localizer.format(kind_text(notification), &args);
         let headline = text(what)
             .size(font_size::SMALL)
             .font(if notification.read {
@@ -296,8 +298,11 @@ impl InboxPanel {
     }
 }
 
-fn kind_text(kind: NotificationKind) -> &'static str {
-    match kind {
+fn kind_text(notification: &Notification) -> &'static str {
+    let task = notification.task.is_some();
+    match notification.kind {
+        NotificationKind::Mentioned if task => "inbox-task-mentioned",
+        NotificationKind::Replied if task => "inbox-task-commented",
         NotificationKind::Assigned => "inbox-assigned",
         NotificationKind::Mentioned => "inbox-mentioned",
         NotificationKind::Replied => "inbox-replied",
@@ -439,9 +444,9 @@ mod tests {
     }
 
     #[test]
-    fn a_given_task_shows_its_project_number_and_title() {
+    fn a_task_shows_its_project_number_and_title_and_the_comment() {
         let mut panel = InboxPanel::new(TimeZone::UTC);
-        let given = Notification {
+        let on_task = |id: u128, kind: NotificationKind, excerpt: &str| Notification {
             path: String::new(),
             quote: String::new(),
             task: Some(presswork_api::TaskNotice {
@@ -451,12 +456,25 @@ mod tests {
                 number: 12,
                 title: "Proof the cover".to_owned(),
             }),
-            ..notification(9, NotificationKind::TaskAssigned, "")
+            ..notification(id, kind, excerpt)
         };
+        let told = vec![
+            on_task(9, NotificationKind::TaskAssigned, ""),
+            on_task(10, NotificationKind::Mentioned, "@Ann which width?"),
+            on_task(11, NotificationKind::Replied, "Nine."),
+        ];
 
-        let _ = panel.update(Message::Loaded(Ok(vec![given])), &connection());
+        let _ = panel.update(Message::Loaded(Ok(told)), &connection());
 
-        assert!(shows(&panel, "Bob gave a task to you"));
+        for words in [
+            "Bob gave a task to you",
+            "Bob wrote your name in a task",
+            "@Ann which width?",
+            "Bob wrote a comment on a task",
+            "Nine.",
+        ] {
+            assert!(shows(&panel, words), "{words} is not in the inbox");
+        }
         assert!(shows(&panel, "Field Notes · #12 Proof the cover"));
     }
 

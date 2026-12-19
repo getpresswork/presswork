@@ -24,6 +24,7 @@ pub(crate) struct Item {
     pub(crate) path: String,
     pub(crate) quote: String,
     pub(crate) excerpt: String,
+    pub(crate) task: bool,
 }
 
 pub(crate) fn due(setting: SummaryEmail, last: Option<Timestamp>, now: Timestamp) -> bool {
@@ -49,12 +50,15 @@ pub(crate) fn summary_mail(
     let unread = format!("{total} unread notification{}", plural(total));
     let mut body = format!("You have {unread}.\n\n");
     for item in items {
+        let object = if item.task { "task" } else { "ticket" };
+        let number = item.number;
         let event = match item.kind {
-            NotificationKind::Assigned => format!("gave ticket #{} to you", item.number),
-            NotificationKind::Mentioned => {
-                format!("wrote your name in ticket #{}", item.number)
+            NotificationKind::Assigned | NotificationKind::TaskAssigned => {
+                format!("gave {object} #{number} to you")
             }
-            NotificationKind::Replied => format!("wrote a reply in ticket #{}", item.number),
+            NotificationKind::Mentioned => format!("wrote your name in {object} #{number}"),
+            NotificationKind::Replied if item.task => format!("wrote a comment on task #{number}"),
+            NotificationKind::Replied => format!("wrote a reply in ticket #{number}"),
             NotificationKind::ChatMentioned => {
                 let _ = writeln!(
                     body,
@@ -66,19 +70,16 @@ pub(crate) fn summary_mail(
                 }
                 continue;
             }
-            NotificationKind::TaskAssigned => {
-                let _ = writeln!(
-                    body,
-                    "- {} gave task #{} to you. {}: \"{}\"",
-                    item.actor, item.number, item.project, item.quote
-                );
-                continue;
-            }
+        };
+        let place = if item.task {
+            item.project.clone()
+        } else {
+            format!("{}, {}", item.project, item.path)
         };
         let _ = writeln!(
             body,
-            "- {} {event}. {}, {}: \"{}\"",
-            item.actor, item.project, item.path, item.quote
+            "- {} {event}. {place}: \"{}\"",
+            item.actor, item.quote
         );
         if !item.excerpt.is_empty() {
             let _ = writeln!(body, "  {}", item.excerpt);
@@ -119,6 +120,46 @@ const WAITING: &str = "WHERE notifications.user_id = $1 AND notifications.read_a
 
 type ItemRow = (String, String, i64, String, String, String, String);
 
+async fn waiting_tasks(
+    pool: &PgPool,
+    user: Uuid,
+    before: Timestamp,
+) -> Result<Vec<(Uuid, Item)>, sqlx::Error> {
+    let tasks: Vec<(Uuid, String, i64, String, String, String, String)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT notifications.id, COALESCE(actor.name, ''), tasks.number, projects.name, \
+             tasks.title, notifications.kind, COALESCE(task_comments.text, '') \
+             FROM notifications \
+             JOIN tasks ON tasks.id = notifications.task_id \
+             JOIN projects ON projects.id = tasks.project_id \
+             JOIN memberships ON memberships.organization_id = projects.organization_id \
+             AND memberships.user_id = notifications.user_id \
+             LEFT JOIN users actor ON actor.id = notifications.actor_id \
+             LEFT JOIN task_comments ON task_comments.id = notifications.task_comment_id \
+             {WAITING} ORDER BY notifications.created_at, notifications.id"
+        )))
+        .bind(user)
+        .bind(SqlTimestamp::from(before))
+        .fetch_all(pool)
+        .await?;
+    Ok(tasks
+        .into_iter()
+        .filter_map(|(id, actor, number, project, title, kind, text)| {
+            let item = Item {
+                kind: NotificationKind::parse(&kind)?,
+                actor,
+                number,
+                project,
+                path: String::new(),
+                quote: title,
+                excerpt: excerpt(&text),
+                task: true,
+            };
+            Some((id, item))
+        })
+        .collect())
+}
+
 async fn waiting(
     pool: &PgPool,
     user: Uuid,
@@ -154,6 +195,7 @@ async fn waiting(
                 path,
                 quote,
                 excerpt: excerpt(&text),
+                task: false,
             })
         })
         .collect();
@@ -177,33 +219,10 @@ async fn waiting(
     .bind(SqlTimestamp::from(before))
     .fetch_all(pool)
     .await?;
-    let tasks: Vec<(Uuid, String, i64, String, String)> =
-        sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT notifications.id, COALESCE(actor.name, ''), tasks.number, projects.name, \
-             tasks.title FROM notifications \
-             JOIN tasks ON tasks.id = notifications.task_id \
-             JOIN projects ON projects.id = tasks.project_id \
-             JOIN memberships ON memberships.organization_id = projects.organization_id \
-             AND memberships.user_id = notifications.user_id \
-             LEFT JOIN users actor ON actor.id = notifications.actor_id \
-             {WAITING} ORDER BY notifications.created_at, notifications.id"
-        )))
-        .bind(user)
-        .bind(SqlTimestamp::from(before))
-        .fetch_all(pool)
-        .await?;
     let mut ids = ids;
-    for (id, actor, number, project, title) in tasks {
+    for (id, item) in waiting_tasks(pool, user, before).await? {
         ids.push(id);
-        items.push(Item {
-            kind: NotificationKind::TaskAssigned,
-            actor,
-            number,
-            project,
-            path: String::new(),
-            quote: title,
-            excerpt: String::new(),
-        });
+        items.push(item);
     }
     for (id, actor, channel, text) in chat {
         ids.push(id);
@@ -215,6 +234,7 @@ async fn waiting(
             path: channel,
             quote: String::new(),
             excerpt: excerpt(&text),
+            task: false,
         });
     }
     items.truncate(usize::try_from(MAX_ITEMS).unwrap_or(usize::MAX));
@@ -302,6 +322,7 @@ mod tests {
     use crate::links::create_organization;
     use crate::mail::tests::Outbox;
     use crate::notifications::{mark_read, notify, notify_task};
+    use crate::task_comments;
     use crate::testing::test_database;
     use crate::tickets::create_ticket;
     use crate::work::{create_project, create_task};
@@ -319,6 +340,7 @@ mod tests {
             path: "chapters/one.typ".to_owned(),
             quote: "fourtwelve".to_owned(),
             excerpt: excerpt.to_owned(),
+            task: false,
         }
     }
 
@@ -415,6 +437,7 @@ mod tests {
             path: "production".to_owned(),
             quote: String::new(),
             excerpt: "@Bob the proofs are ready.".to_owned(),
+            task: false,
         };
 
         let mail = summary_mail("bob@example.com", &[mention], 1, SummaryEmail::Daily, None);
@@ -428,25 +451,32 @@ mod tests {
     }
 
     #[test]
-    fn a_given_task_tells_its_number_its_project_and_its_title() {
-        let given = Item {
-            kind: NotificationKind::TaskAssigned,
+    fn a_task_tells_its_number_its_project_its_title_and_the_comment() {
+        let on_cover = |kind: NotificationKind, excerpt: &str| Item {
+            kind,
             actor: "Ann".to_owned(),
             number: 14,
             project: "Field Notes".to_owned(),
             path: String::new(),
             quote: "Proof the cover".to_owned(),
-            excerpt: String::new(),
+            excerpt: excerpt.to_owned(),
+            task: true,
         };
+        let items = [
+            on_cover(NotificationKind::TaskAssigned, ""),
+            on_cover(NotificationKind::Mentioned, "@Bob which width?"),
+            on_cover(NotificationKind::Replied, "Nine."),
+        ];
 
-        let mail = summary_mail("bob@example.com", &[given], 1, SummaryEmail::Daily, None);
+        let mail = summary_mail("bob@example.com", &items, 3, SummaryEmail::Daily, None);
 
-        assert!(
-            mail.body
-                .contains("- Ann gave task #14 to you. Field Notes: \"Proof the cover\"\n"),
-            "{}",
-            mail.body
-        );
+        for line in [
+            "- Ann gave task #14 to you. Field Notes: \"Proof the cover\"\n",
+            "- Ann wrote your name in task #14. Field Notes: \"Proof the cover\"\n  @Bob which width?\n",
+            "- Ann wrote a comment on task #14. Field Notes: \"Proof the cover\"\n  Nine.\n",
+        ] {
+            assert!(mail.body.contains(line), "{line} is not in {}", mail.body);
+        }
     }
 
     #[tokio::test]
@@ -471,7 +501,17 @@ mod tests {
         )
         .await
         .unwrap();
-        notify_task(pool, &task, bob.id, ann.id).await.unwrap();
+        let given = [(bob.id, NotificationKind::TaskAssigned)];
+        notify_task(pool, task.id, None, ann.id, &given)
+            .await
+            .unwrap();
+        let comment = task_comments::add(pool, task.id, ann.id, "The spine is new.")
+            .await
+            .unwrap();
+        let replied = [(bob.id, NotificationKind::Replied)];
+        notify_task(pool, task.id, Some(comment.id), ann.id, &replied)
+            .await
+            .unwrap();
         let outbox = Outbox::default();
 
         let later = Timestamp::now() + SignedDuration::from_hours(2);
@@ -479,13 +519,12 @@ mod tests {
 
         assert_eq!(sent, 1);
         let mails = outbox.mails();
-        assert!(
-            mails[0]
-                .body
-                .contains("- Ann gave task #1 to you. Field Notes: \"Proof the cover\"\n"),
-            "{}",
-            mails[0].body
-        );
+        for line in [
+            "- Ann gave task #1 to you. Field Notes: \"Proof the cover\"\n",
+            "- Ann wrote a comment on task #1. Field Notes: \"Proof the cover\"\n  The spine is new.\n",
+        ] {
+            assert!(mails[0].body.contains(line), "{}", mails[0].body);
+        }
     }
 
     #[test]

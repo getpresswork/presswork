@@ -9,12 +9,12 @@ use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use presswork_api::live::{ChatFile, ChatMessage, ServerMessage};
 use presswork_api::{
-    AcceptInvite, AccessToken, Anchor, ApiError, AssignedTask, CreatedAccessToken, CreatedInvite,
-    Document, EditStep, EditText, Edition, FileState, Health, Joined, LabelStyle, LibraryFile,
-    Membership, NewAccessToken, NewComment, NewDocument, NewEdition, NewInvite, NewPassword,
-    NewProject, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, PasswordChange,
-    Project, ProjectChange, ResetRequest, Revision, RevisionText, Role, SearchHit, Session, SignIn,
-    SignedIn, Status, Task, TaskChange, TaskState, Ticket, TicketChange, TicketComment,
+    AcceptInvite, AccessToken, Anchor, ApiError, AssignedTask, Comment, CreatedAccessToken,
+    CreatedInvite, Document, EditStep, EditText, Edition, FileState, Health, Joined, LabelStyle,
+    LibraryFile, Membership, NewAccessToken, NewComment, NewDocument, NewEdition, NewInvite,
+    NewPassword, NewProject, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange,
+    PasswordChange, Project, ProjectChange, ResetRequest, Revision, RevisionText, Role, SearchHit,
+    Session, SignIn, SignedIn, Status, Task, TaskChange, TaskState, Ticket, TicketChange,
     TicketState, Work,
 };
 use presswork_api::{
@@ -45,7 +45,8 @@ use crate::notifications::InboxQuery;
 use crate::tickets::TicketError;
 use crate::{
     access_tokens, accounts, admin, audit, chat, chat_files, database, documents, links,
-    notifications, references, revisions, server_admin, sessions, tickets, two_factor, work,
+    notifications, references, revisions, server_admin, sessions, task_comments, tickets,
+    two_factor, work,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -99,6 +100,8 @@ const MAX_READ: usize = 200;
         create_task,
         update_task,
         delete_task,
+        list_task_comments,
+        add_task_comment,
         list_revisions,
         create_revision,
         revision_text,
@@ -187,7 +190,7 @@ const MAX_READ: usize = 200;
         EditText,
         Ticket,
         TicketState,
-        TicketComment,
+        Comment,
         Anchor,
         NewTicket,
         NewComment,
@@ -350,6 +353,20 @@ fn chat_routes() -> Router<AppState> {
         )
 }
 
+fn task_routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/v1/projects/{id}/tasks",
+            get(list_tasks).post(create_task),
+        )
+        .route("/api/v1/tasks", get(list_assigned_tasks))
+        .route("/api/v1/tasks/{id}", patch(update_task).delete(delete_task))
+        .route(
+            "/api/v1/tasks/{id}/comments",
+            get(list_task_comments).post(add_task_comment),
+        )
+}
+
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/health/live", get(live))
@@ -397,12 +414,7 @@ pub fn router(state: AppState) -> Router {
             get(list_projects).post(create_project),
         )
         .route("/api/v1/projects/{id}", patch(rename_project))
-        .route(
-            "/api/v1/projects/{id}/tasks",
-            get(list_tasks).post(create_task),
-        )
-        .route("/api/v1/tasks", get(list_assigned_tasks))
-        .route("/api/v1/tasks/{id}", patch(update_task).delete(delete_task))
+        .merge(task_routes())
         .route(
             "/api/v1/documents/{id}/tickets",
             get(list_tickets).post(create_ticket),
@@ -890,19 +902,86 @@ async fn tell_assigned(state: &AppState, task: &Task, previous: Option<Uuid>, ac
     let Some(assignee) = notifications::new_assignee(task.assignee_id, previous, actor) else {
         return;
     };
-    match notifications::notify_task(&state.database, task, assignee, actor).await {
-        Ok(Some(notification)) => {
-            let message = ServerMessage::Notified {
-                notification: Box::new(notification),
-            };
-            state
-                .hub
-                .tell_user_since(assignee, presswork_api::live::TASK_PROTOCOL, &message)
-                .await;
+    let recipients = [(assignee, NotificationKind::TaskAssigned)];
+    tell_task(state, task.id, None, actor, &recipients).await;
+}
+
+async fn tell_task(
+    state: &AppState,
+    task: Uuid,
+    comment: Option<Uuid>,
+    actor: Uuid,
+    recipients: &[(Uuid, NotificationKind)],
+) {
+    match notifications::notify_task(&state.database, task, comment, actor, recipients).await {
+        Ok(sent) => {
+            for (user, notification) in sent {
+                let message = ServerMessage::Notified {
+                    notification: Box::new(notification),
+                };
+                state
+                    .hub
+                    .tell_user_since(user, presswork_api::live::TASK_PROTOCOL, &message)
+                    .await;
+            }
         }
-        Ok(None) => {}
         Err(error) => tracing::error!(%error, "The server cannot store a notification"),
     }
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/tasks/{id}/comments",
+    tag = "tasks",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the task.")),
+    responses(
+        (status = 200, description = "The comments on the task, the oldest first.", body = [Comment]),
+        (status = 404, description = "The task does not exist for this user.", body = ApiError)
+    )
+)]
+async fn list_task_comments(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<Comment>>, HttpError> {
+    let (organization, _) = work::task_owner(&state.database, id)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    Ok(Json(task_comments::comments(&state.database, id).await?))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/tasks/{id}/comments",
+    tag = "tasks",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the task.")),
+    request_body = NewComment,
+    responses(
+        (status = 201, description = "The new comment.", body = Comment),
+        (status = 400, description = "The request is not valid.", body = ApiError),
+        (status = 404, description = "The task does not exist for this user.", body = ApiError)
+    )
+)]
+async fn add_task_comment(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+    Json(request): Json<NewComment>,
+) -> Result<(StatusCode, Json<Comment>), HttpError> {
+    let (organization, _) = work::task_owner(&state.database, id)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    authorize(&state, organization, signed.user_id, Action::WriteTasks).await?;
+    let members = work::members(&state.database, organization).await?;
+    let comment = task_comments::add(&state.database, id, signed.user_id, &request.text).await?;
+    let participants = task_comments::participants(&state.database, id).await?;
+    let mentioned = tickets::mentioned(&comment.text, &members);
+    let recipients = notifications::recipients(participants, signed.user_id, &mentioned);
+    tell_task(&state, id, Some(comment.id), signed.user_id, &recipients).await;
+    Ok((StatusCode::CREATED, Json(comment)))
 }
 
 #[utoipa::path(
@@ -4155,6 +4234,8 @@ mod tests {
             ("/api/v1/tasks", "get"),
             ("/api/v1/tasks/{id}", "patch"),
             ("/api/v1/tasks/{id}", "delete"),
+            ("/api/v1/tasks/{id}/comments", "get"),
+            ("/api/v1/tasks/{id}/comments", "post"),
         ] {
             assert!(body["paths"][path][method].is_object(), "{method} {path}");
         }
@@ -4567,6 +4648,54 @@ mod tests {
         )
         .await;
         assert_eq!(own, json!([]));
+    }
+
+    #[tokio::test]
+    async fn members_comment_on_a_task_and_its_author_hears_of_it() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let task = task(pool, &project, &team.member).await;
+        let path = format!("/api/v1/tasks/{task}/comments");
+        let say = |token: String, words: &'static str| {
+            let path = path.clone();
+            async move {
+                let body = Some(json!({ "text": words }));
+                send(app(pool), "POST", &path, Some(&token), body).await
+            }
+        };
+
+        let (status, comment) = say(team.administrator.clone(), " Which spine width? ").await;
+
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(comment["text"], "Which spine width?");
+        assert_eq!(comment["author_name"], "Someone");
+        let (status, comments) = send(app(pool), "GET", &path, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(comments, json!([comment]));
+        let tasks = format!("/api/v1/projects/{project}/tasks");
+        let (_, tasks) = send(app(pool), "GET", &tasks, Some(&team.member), None).await;
+        assert_eq!(tasks[0]["comment_count"], 1);
+
+        let inbox = "/api/v1/notifications?tasks=true";
+        let (_, told) = send(app(pool), "GET", inbox, Some(&team.member), None).await;
+        assert_eq!(told.as_array().unwrap().len(), 1);
+        assert_eq!(told[0]["kind"], "replied");
+        assert_eq!(told[0]["excerpt"], "Which spine width?");
+        assert_eq!(told[0]["task"]["task"], task);
+        assert_eq!(inbox_of(pool, &team.member).await, json!([]));
+        let (_, own) = send(app(pool), "GET", inbox, Some(&team.administrator), None).await;
+        assert_eq!(own, json!([]));
+
+        let (status, _) = say(team.member.clone(), "   ").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (status, _) = say(team.outsider.clone(), "Hello").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _) = send(app(pool), "GET", &path, Some(&team.outsider), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

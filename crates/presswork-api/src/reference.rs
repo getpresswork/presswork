@@ -95,6 +95,7 @@ mod tests {
                     created_at: Timestamp::UNIX_EPOCH,
                     updated_at: Timestamp::UNIX_EPOCH,
                     number: 7,
+                    comment_count: 0,
                 }),
             },
             backlinks: vec![Backlink {

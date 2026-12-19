@@ -275,6 +275,15 @@ tasks-nobody = Nobody
 tasks-state = State
 tasks-due = Due date
 tasks-due-placeholder = YYYY-MM-DD
+tasks-comments = Comments
+tasks-comments-loading = Presswork gets the comments.
+tasks-comments-old-server = This server cannot keep comments on tasks. Update the server to the newest version.
+tasks-comment-count = { $count ->
+    [one] 1 comment
+   *[other] { $count } comments
+}
+tasks-comment-placeholder = Write a comment.
+tasks-comment = Comment
 tasks-due-set = Set
 tasks-due-invalid = Write the date as year-month-day, for example 2026-12-24. Leave the field empty to remove the date.
 
@@ -483,6 +492,7 @@ offline-comment = Reply: { $text }
 offline-change-ticket = Change of a ticket
 offline-new-task = New task: { $title }
 offline-change-task = Change of a task
+offline-task-comment = Comment: { $text }
 offline-chat-message = Chat message: { $text }
 inbox-toggle = Inbox
 inbox-title = Inbox
@@ -494,6 +504,8 @@ inbox-mentioned = { $name } wrote your name in a ticket
 inbox-replied = { $name } wrote a reply
 inbox-chat-mentioned = { $name } wrote your name in the chat
 inbox-task-assigned = { $name } gave a task to you
+inbox-task-mentioned = { $name } wrote your name in a task
+inbox-task-commented = { $name } wrote a comment on a task
 
 open-folder = Open folder
 open-folder-title = Open a project folder

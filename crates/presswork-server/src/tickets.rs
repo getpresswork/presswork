@@ -1,9 +1,7 @@
 use std::collections::HashMap;
 
 use jiff_sqlx::Timestamp as SqlTimestamp;
-use presswork_api::{
-    Anchor, Member, NewTicket, Patch, Ticket, TicketChange, TicketComment, TicketState,
-};
+use presswork_api::{Anchor, Comment, Member, NewTicket, Patch, Ticket, TicketChange, TicketState};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -72,7 +70,7 @@ pub(crate) fn check_anchor(anchor: &Anchor) -> Result<(), TicketError> {
     }
 }
 
-fn ticket(row: TicketRow, comments: Vec<TicketComment>) -> Ticket {
+fn ticket(row: TicketRow, comments: Vec<Comment>) -> Ticket {
     let (
         id,
         document_id,
@@ -104,8 +102,8 @@ fn ticket(row: TicketRow, comments: Vec<TicketComment>) -> Ticket {
     }
 }
 
-fn comment((_, id, author_id, author_name, text, created): CommentRow) -> TicketComment {
-    TicketComment {
+fn comment((_, id, author_id, author_name, text, created): CommentRow) -> Comment {
+    Comment {
         id,
         author_id,
         author_name,
@@ -231,7 +229,7 @@ pub async fn tickets(pool: &PgPool, document_id: Uuid) -> Result<Vec<Ticket>, Ti
     .bind(document_id)
     .fetch_all(pool)
     .await?;
-    let mut grouped: HashMap<Uuid, Vec<TicketComment>> = HashMap::new();
+    let mut grouped: HashMap<Uuid, Vec<Comment>> = HashMap::new();
     for row in comments {
         grouped.entry(row.0).or_default().push(comment(row));
     }

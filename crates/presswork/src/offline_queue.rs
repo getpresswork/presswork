@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, scrollable, space, text};
 use iced::{Element, Fill, Task};
-use presswork_api::{NewTask, NewTicket, Task as ProjectTask, TaskChange, Ticket, TicketChange};
+use presswork_api::{
+    Comment, NewTask, NewTicket, Task as ProjectTask, TaskChange, Ticket, TicketChange,
+};
 use presswork_client::{Api, ClientError};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
@@ -19,7 +21,8 @@ const FILE: &str = "offline-queue.json";
 const SHORT: usize = 60;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 12] = [
+pub(crate) const TEXT_IDS: [&str; 13] = [
+    "offline-task-comment",
     "offline-chat-message",
     "offline-toggle",
     "offline-title",
@@ -57,6 +60,10 @@ pub(crate) enum Change {
         task: Uuid,
         change: TaskChange,
     },
+    TaskComment {
+        task: Uuid,
+        text: String,
+    },
     ChatMessage {
         channel: Uuid,
         text: String,
@@ -69,6 +76,7 @@ pub(crate) enum Change {
 pub(crate) enum Sent {
     Ticket(Box<Ticket>),
     Task(Box<ProjectTask>),
+    Comment(Uuid, Box<Comment>),
     Said,
 }
 
@@ -76,14 +84,21 @@ impl Sent {
     pub(crate) fn ticket(result: Result<Self, Problem>) -> Result<Ticket, Problem> {
         match result? {
             Self::Ticket(ticket) => Ok(*ticket),
-            Self::Task(_) | Self::Said => Err(Problem::Status(500)),
+            _ => Err(Problem::Status(500)),
         }
     }
 
     pub(crate) fn task(result: Result<Self, Problem>) -> Result<ProjectTask, Problem> {
         match result? {
             Self::Task(task) => Ok(*task),
-            Self::Ticket(_) | Self::Said => Err(Problem::Status(500)),
+            _ => Err(Problem::Status(500)),
+        }
+    }
+
+    pub(crate) fn comment(result: Result<Self, Problem>) -> Result<Comment, Problem> {
+        match result? {
+            Self::Comment(_, comment) => Ok(*comment),
+            _ => Err(Problem::Status(500)),
         }
     }
 }
@@ -104,6 +119,9 @@ pub(crate) async fn send(api: &Api, token: &str, change: &Change) -> Result<Sent
         }
         Change::EditTask { task, change } => {
             Sent::Task(Box::new(api.update_task(token, *task, change).await?))
+        }
+        Change::TaskComment { task, text } => {
+            Sent::Comment(*task, Box::new(api.comment_task(token, *task, text).await?))
         }
         Change::ChatMessage {
             channel,
@@ -382,6 +400,10 @@ pub(crate) fn describe(change: &Change, localizer: &Localizer) -> String {
             "offline-new-task"
         }
         Change::EditTask { .. } => "offline-change-task",
+        Change::TaskComment { text, .. } => {
+            args.set("text", short(text));
+            "offline-task-comment"
+        }
         Change::ChatMessage { text, .. } => {
             args.set("text", short(text));
             "offline-chat-message"
@@ -469,6 +491,10 @@ mod tests {
                     state: Some(TaskState::Done),
                     ..TaskChange::default()
                 },
+            },
+            Change::TaskComment {
+                task: Uuid::from_u128(3),
+                text: "Which width?".to_owned(),
             },
             Change::ChatMessage {
                 channel: Uuid::from_u128(4),
@@ -611,6 +637,13 @@ mod tests {
             },
         );
         queue.refused(2, "The project does not exist.".to_owned());
+        queue.push(
+            &ann,
+            Change::TaskComment {
+                task: Uuid::from_u128(3),
+                text: "Which width?".to_owned(),
+            },
+        );
 
         let mut ui = simulator(queue.view(&ann, &localizer));
         for words in [
@@ -618,13 +651,14 @@ mod tests {
             "Reply: Twelve.",
             "Waits for the connection.",
             "New task: Proof the cover",
+            "Comment: Which width?",
             "The server refused the change: The project does not exist.",
         ] {
             assert!(ui.find(words).is_ok(), "{words} is not shown");
         }
         assert!(
             simulator(queue.toggle_button(&ann, &localizer).unwrap())
-                .find("To send: 2")
+                .find("To send: 3")
                 .is_ok()
         );
         assert!(

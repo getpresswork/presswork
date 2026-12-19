@@ -26,6 +26,7 @@ mod live_session;
 mod log_panel;
 mod logging;
 mod markdown;
+mod mentions;
 mod menu;
 mod number_links;
 mod offline_queue;

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use presswork_api::{
-    AcceptInvite, AssignedTask, AuditEvent, Joined, NewPassword, ResetRequest, Session,
+    AcceptInvite, AssignedTask, AuditEvent, Comment, Joined, NewPassword, ResetRequest, Session,
 };
 use presswork_api::{AccessToken, CreatedAccessToken, NewAccessToken, PasswordChange};
 use presswork_api::{
@@ -382,6 +382,34 @@ impl Api {
 
     pub async fn assigned_tasks(&self, token: &str) -> Result<Vec<AssignedTask>, ClientError> {
         answer(self.http.get(self.url("/api/v1/tasks")).bearer_auth(token)).await
+    }
+
+    pub async fn task_comments(
+        &self,
+        token: &str,
+        task: Uuid,
+    ) -> Result<Vec<Comment>, ClientError> {
+        let path = format!("/api/v1/tasks/{task}/comments");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn comment_task(
+        &self,
+        token: &str,
+        task: Uuid,
+        text: &str,
+    ) -> Result<Comment, ClientError> {
+        let path = format!("/api/v1/tasks/{task}/comments");
+        let request = NewComment {
+            text: text.to_owned(),
+        };
+        answer(
+            self.http
+                .post(self.url(&path))
+                .bearer_auth(token)
+                .json(&request),
+        )
+        .await
     }
 
     pub async fn create_task(
@@ -915,11 +943,11 @@ mod tests {
     use axum::{Json, Router};
     use jiff::Timestamp;
     use presswork_api::{
-        Anchor, ApiError, Document, EditStep, EditText, Edition, FileState, LabelStyle,
+        Anchor, ApiError, Comment, Document, EditStep, EditText, Edition, FileState, LabelStyle,
         LibraryFile, Membership, NewComment, NewDocument, NewEdition, NewRevision, NewTask,
         NewTicket, NewWork, PageMap, PageRange, Project, Revision, RevisionText, Role, SearchHit,
-        Session, SignIn, SignedIn, Task, TaskChange, TaskState, Ticket, TicketChange,
-        TicketComment, TicketState, Work,
+        Session, SignIn, SignedIn, Task, TaskChange, TaskState, Ticket, TicketChange, TicketState,
+        Work,
     };
     use presswork_api::{NotificationKind, Patch, SummaryEmail};
     use tokio::net::TcpListener;
@@ -1362,6 +1390,17 @@ mod tests {
             created_at: Timestamp::UNIX_EPOCH,
             updated_at: Timestamp::UNIX_EPOCH,
             number: 1,
+            comment_count: 0,
+        }
+    }
+
+    fn task_comment(text: &str) -> presswork_api::Comment {
+        presswork_api::Comment {
+            id: Uuid::from_u128(9),
+            author_id: None,
+            author_name: "Ann".to_owned(),
+            text: text.to_owned(),
+            created_at: jiff::Timestamp::UNIX_EPOCH,
         }
     }
 
@@ -1423,6 +1462,23 @@ mod tests {
                     },
                 ),
             )
+            .route(
+                "/api/v1/tasks/{id}/comments",
+                get(|headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![task_comment("Which width?")]))
+                })
+                .post(
+                    |headers: HeaderMap, Json(new): Json<NewComment>| async move {
+                        if !signed_in(&headers) {
+                            return Err(refused());
+                        }
+                        Ok((StatusCode::CREATED, Json(task_comment(&new.text))))
+                    },
+                ),
+            )
     }
 
     #[tokio::test]
@@ -1446,6 +1502,21 @@ mod tests {
         assert_eq!(assigned[0].project_name, "Field Notes");
         assert_eq!(assigned[0].organization_name, "Field Press");
         assert_eq!(assigned[0].task.title, "Proof the cover");
+    }
+
+    #[tokio::test]
+    async fn a_comment_goes_to_its_task_and_comes_back_in_the_list() {
+        let api = Api::new(&serve(tasks_press()).await).unwrap();
+        let cover = Uuid::from_u128(5);
+
+        let sent = api
+            .comment_task("pws_ann", cover, "Which width?")
+            .await
+            .unwrap();
+        let comments = api.task_comments("pws_ann", cover).await.unwrap();
+
+        assert_eq!(sent.text, "Which width?");
+        assert_eq!(comments, [sent]);
     }
 
     #[tokio::test]
@@ -1495,7 +1566,7 @@ mod tests {
             updated_at: Timestamp::UNIX_EPOCH,
             comments: texts
                 .iter()
-                .map(|text| TicketComment {
+                .map(|text| Comment {
                     id: Uuid::nil(),
                     author_id: None,
                     author_name: "Ann".to_owned(),

@@ -12,7 +12,9 @@ const MAX_TITLE_CHARACTERS: usize = 300;
 const MAX_DESCRIPTION_CHARACTERS: usize = 100_000;
 const TASK_COLUMNS: &str = "tasks.id, tasks.project_id, tasks.title, tasks.description, \
                             tasks.state, tasks.assignee_id, tasks.due_date, tasks.created_by, \
-                            tasks.created_at, tasks.updated_at, tasks.number";
+                            tasks.created_at, tasks.updated_at, tasks.number, \
+                            (SELECT count(*) FROM task_comments \
+                            WHERE task_comments.task_id = tasks.id)";
 
 #[derive(Debug, thiserror::Error)]
 pub enum WorkError {
@@ -42,6 +44,7 @@ type TaskRow = (
     SqlTimestamp,
     SqlTimestamp,
     i64,
+    i64,
 );
 
 fn task(row: TaskRow) -> Task {
@@ -57,6 +60,7 @@ fn task(row: TaskRow) -> Task {
         created,
         updated,
         number,
+        comment_count,
     ) = row;
     Task {
         id,
@@ -70,6 +74,7 @@ fn task(row: TaskRow) -> Task {
         created_at: created.to_jiff(),
         updated_at: updated.to_jiff(),
         number,
+        comment_count,
     }
 }
 
@@ -299,9 +304,9 @@ pub async fn assigned_tasks(pool: &PgPool, user_id: Uuid) -> Result<Vec<Assigned
     rows.iter()
         .map(|row| {
             Ok(AssignedTask {
-                organization_id: row.try_get(11)?,
-                organization_name: row.try_get(12)?,
-                project_name: row.try_get(13)?,
+                organization_id: row.try_get(12)?,
+                organization_name: row.try_get(13)?,
+                project_name: row.try_get(14)?,
                 task: task(TaskRow::from_row(row)?),
             })
         })

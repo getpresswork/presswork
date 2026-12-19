@@ -12,8 +12,8 @@ use presswork_ui::{font, font_size};
 
 use presswork_api::live::{ChatMessage, ServerMessage as LiveMessage};
 use presswork_api::{
-    Document, Edition, FileState, LabelStyle, LibraryFile, Project, SearchHit, Task, TaskState,
-    Work,
+    Comment, Document, Edition, FileState, LabelStyle, LibraryFile, Project, SearchHit, Task,
+    TaskState, Work,
 };
 use presswork_client::Api;
 use presswork_editor::{Action as EditorAction, Motion};
@@ -497,7 +497,7 @@ fn render_presence(app: &mut App, id: Uuid, server: &TextDocument) {
 fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
     let text = server.text();
     let stamp = jiff::Timestamp::UNIX_EPOCH;
-    let comment = |name: &str, words: &str| presswork_api::TicketComment {
+    let comment = |name: &str, words: &str| presswork_api::Comment {
         id: Uuid::nil(),
         author_id: None,
         author_name: name.to_owned(),
@@ -1589,6 +1589,7 @@ fn render_tasks(app: &mut App) {
         created_at: Timestamp::UNIX_EPOCH,
         updated_at: Timestamp::UNIX_EPOCH,
         number: i64::try_from(id).unwrap_or(0),
+        comment_count: 0,
     };
     let tasks = vec![
         task(1, "Order the paper", TaskState::Done, Some((2026, 11, 18))),
@@ -1625,6 +1626,34 @@ fn render_tasks(app: &mut App) {
         app,
         Message::Tasks(TaskListMessage::Edit(Uuid::from_u128(4))),
     );
+    let comment = |id: u128, author: &str, words: &str, at: &str| Comment {
+        id: Uuid::from_u128(id),
+        author_id: None,
+        author_name: author.to_owned(),
+        text: words.to_owned(),
+        created_at: at.parse().unwrap(),
+    };
+    let comments = vec![
+        comment(
+            1,
+            "Bob",
+            "Is the spine width from the new paper?",
+            "2026-11-20T15:12:00Z",
+        ),
+        comment(
+            2,
+            "Ann",
+            "Yes, 9 mm. The printer confirmed it.",
+            "2026-11-20T16:40:00Z",
+        ),
+    ];
+    send(
+        app,
+        Message::Tasks(TaskListMessage::CommentsLoaded(
+            Uuid::from_u128(4),
+            Ok(comments),
+        )),
+    );
     render(app, "server-tasks");
     render_your_tasks(app);
 }
@@ -1647,6 +1676,7 @@ fn render_your_tasks(app: &mut App) {
                 created_at: Timestamp::UNIX_EPOCH,
                 updated_at: Timestamp::UNIX_EPOCH,
                 number: i64::try_from(id).unwrap_or(0),
+                comment_count: 0,
             },
         }
     };

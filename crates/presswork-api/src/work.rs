@@ -76,6 +76,8 @@ pub struct Task {
     pub updated_at: Timestamp,
     #[serde(default)]
     pub number: i64,
+    #[serde(default)]
+    pub comment_count: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -191,6 +193,26 @@ mod tests {
         assert_eq!(cleared.due_date, Patch::Clear);
         assert_eq!(set.assignee_id, Patch::Set(id));
         assert_eq!(set.due_date, Patch::Set(jiff::civil::date(2026, 11, 23)));
+    }
+
+    #[test]
+    fn a_task_of_an_older_server_has_no_comments() {
+        let task: Task = serde_json::from_value(serde_json::json!({
+            "id": Uuid::nil(),
+            "project_id": Uuid::nil(),
+            "title": "Proof the cover",
+            "description": "",
+            "state": "to_do",
+            "assignee_id": null,
+            "due_date": null,
+            "created_by": null,
+            "created_at": "2026-12-18T08:00:00Z",
+            "updated_at": "2026-12-18T08:00:00Z",
+            "number": 7,
+        }))
+        .unwrap();
+
+        assert_eq!(task.comment_count, 0);
     }
 
     #[test]
