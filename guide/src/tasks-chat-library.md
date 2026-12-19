@@ -13,6 +13,18 @@ When a server document is open, the **Plan** workspace shows the tasks of its pr
 - To set a due date, click **Edit**, type the date in **Due date**, for example `2026-12-24`, and click **Set**. To remove the date, empty the field and click **Set**.
 - Each task shows its number, its person, and its due date. A task in progress shows **In progress**. Refer to a task with its number, for example `#7`. Refer to [Tickets and the inbox](tickets.md#numbers-and-references).
 
+### Comments on a task
+
+Use comments to ask a question about a task or to tell how the work goes.
+
+1. Click **Edit** next to the task. The comments show below the due date, the oldest first.
+2. Type in **Write a comment.** and push Enter or click **Comment**.
+
+- To tell a member, write `@` and the name, for example `@Ann Lee`. After `@`, the members show below the field. Click a member to complete the name.
+- The person who made the task, the assignee, and the other persons who wrote a comment get a notification in the inbox.
+- A task with comments shows their number, for example **2 comments**. Click it to open the task.
+- The server must have a Presswork version after 0.4.2.
+
 ### Your tasks
 
 ![The list of your tasks from all projects](../images/your-tasks.png)

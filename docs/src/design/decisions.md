@@ -2392,3 +2392,17 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A server of version 0.4.2 or earlier does not have the route. The list then asks for an update of the server. The live protocol does not change.
 - **Reason:** Before this decision, a person with tasks in more than one project had to open each project to see them.
 - **Other options:** The name **My tasks**, which uses the first person (D267). A filter in the project list, which shows only one project. A new panel next to the inbox. One request for each project from the desktop, which becomes slower with each new project.
+
+## D270. Comments on tasks
+
+- **Status:** Accepted, 2026-12-18. **Origin:** Default.
+- **Decision:**
+  - Each member of the organization can write comments on a task. A comment has plain text of 1 to 10,000 characters, as a comment on a ticket does. Migration 30 adds the table `task_comments`.
+  - `GET /api/v1/tasks/{id}/comments` lists the comments, and `POST` adds one. `Task` gets `comment_count`, so the task list does not load the comments of each task.
+  - The details of a task (D268) show its description, its comments, and a field with suggestions of names (D226). The line of the task shows the number of comments. A comment goes through the offline queue (D232).
+  - The person who made the task, the assignee, and the other persons who wrote a comment get a notification. A mentioned member gets a notification of the kind `mentioned`, and the others get the kind `replied`. No person gets a notification for their own comment.
+  - The notifications use the kinds of tickets, with `task` in place of the ticket. So the live protocol stays at version 7, and release 0.4.2 can read them. That release shows "in a ticket" for a mention in a task.
+  - When a notification for the open task arrives, the desktop loads its comments again. There is no live message for a person who gets no notification.
+  - A server of version 0.4.2 or earlier does not have the routes. The details then ask for an update of the server.
+- **Reason:** A task had only a title in the desktop. The person who got the task could not ask a question about it or see the details. The answer went into the chat, where the next person does not find it.
+- **Other options:** New kinds of notifications, which need a new protocol version and which older clients refuse. A chat thread for each task. A description that each member can edit, which does not tell who wrote what. Live messages for each comment to all members. References such as `#12` in these comments with backlinks (D228), which can come later.

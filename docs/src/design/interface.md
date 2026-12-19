@@ -305,6 +305,7 @@ When a server document is open, the Plan workspace shows the tasks of its projec
 
 - To set a task to done, click its check box. To set it back to open, click the check box again. The change goes to the server at once. If the server refuses the change, a message tells the problem and the list loads again.
 - To add a task, type its title in the field at the top. Then select **Add** or push Enter.
+- The details of a task also show its description and its comments, with a field to write a comment (D270). The line of a task shows the number of its comments.
 - To change the assignee, the state, or the due date of a task, select **Edit** (D268). The details open below the line of the task, for one task at a time. **Close** closes them. Each change goes to the server at once, or into the offline queue.
 - The due date is a calendar date, for example `2026-12-24`. An empty field removes the date. A date that is not valid changes nothing, and a message tells the correct form.
 - The list and the members load again each time that you select the Plan workspace.

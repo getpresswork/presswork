@@ -119,6 +119,8 @@ The `presswork-domain` crate contains the permission check (D114). Administrator
 | `GET /api/v1/tasks` | List the open tasks of the user in all projects, the earliest due date first (D269). | Session |
 | `PATCH /api/v1/tasks/{id}` | Change a task. Absent fields stay the same. `null` removes the assignee or the due date. A new assignee gets a notification (D268). | Member |
 | `DELETE /api/v1/tasks/{id}` | Delete a task. | Administrator, or the member who made the task |
+| `GET /api/v1/tasks/{id}/comments` | List the comments on a task, the oldest first (D270). | Member |
+| `POST /api/v1/tasks/{id}/comments` | Add a comment of 1 to 10,000 characters. The persons of the task and the mentioned members get a notification (D270). | Member |
 
 ### Revisions in milestone 3
 
@@ -152,7 +154,7 @@ A ticket attaches to a text range of a document (D222). Its text is its first co
 | `GET /api/v1/chat-files/{id}` | Get the content of a chat file. | Channel member |
 | `POST /api/v1/organizations/{id}/direct-channels` | Give the direct conversation of the user with 1 to 8 other members, and make it if necessary (D231). | Member |
 | `GET /api/v1/organizations/{id}/numbers/{number}` | Give the ticket or the task with this number, and the ticket comments that refer to it, at most 100 (D228). | Member |
-| `GET /api/v1/notifications` | List the newest 200 notifications of the user, the newest first. Add `?chat=true` to also get chat mentions (D257), and `?tasks=true` to also get tasks that a person gave to the user (D268). | Session |
+| `GET /api/v1/notifications` | List the newest 200 notifications of the user, the newest first. Add `?chat=true` to also get chat mentions (D257), and `?tasks=true` to also get the notifications about tasks (D268, D270). | Session |
 | `POST /api/v1/notifications/read` | Mark 200 or fewer notifications of the user as read. | Session |
 
 After each change, the server sends `TicketChanged` with the full ticket to the live subscribers of the document. Assignments, mentions, and comments also make notifications. Refer to [Communication](communication.md#inbox-in-milestone-3).
