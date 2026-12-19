@@ -85,7 +85,7 @@ The reference computer has four processor cores and 16 GB of memory.
 | Search in 10,000 library pages | 100 ms |
 | Memory for a 300-page book with its preview | 1 GB |
 
-Benchmarks in CI measure these operations. If a change makes an operation slower than its limit, the benchmark job fails.
+These limits are goals. CI does not measure them yet, so a slower operation does not stop a change.
 
 ### Complete views
 
