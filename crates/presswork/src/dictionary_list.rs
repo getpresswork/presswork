@@ -167,14 +167,7 @@ impl DictionaryList {
             );
         }
         content
-            .push(
-                scrollable(
-                    column(rows)
-                        .spacing(gap::XS)
-                        .padding(iced::padding::right(gap::L)),
-                )
-                .height(Fill),
-            )
+            .push(scrollable(column(rows).spacing(gap::XS)).height(Fill))
             .into()
     }
 

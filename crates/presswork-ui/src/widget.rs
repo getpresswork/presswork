@@ -29,7 +29,7 @@ pub fn scrollable<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
 ) -> Scrollable<'a, Message> {
     iced::widget::scrollable(content)
-        .direction(Direction::Vertical(scrollbar()))
+        .direction(Direction::Vertical(scrollbar().spacing(space::XS)))
         .style(style::scroll)
 }
 
@@ -50,6 +50,18 @@ mod tests {
     #[derive(Debug, Clone, PartialEq)]
     enum Message {
         Pressed,
+    }
+
+    #[test]
+    fn a_scrollbar_does_not_cover_the_content() {
+        let edge = |rows: usize| {
+            let row = || iced::widget::row![iced::widget::space::horizontal(), text("Cite")];
+            let list = iced::widget::column((0..rows).map(|_| Element::<Message>::from(row())));
+            let mut ui = simulator(iced::widget::container(scrollable(list)).height(60));
+            ui.find("Cite").unwrap().bounds().x
+        };
+
+        assert!(edge(40) + size::SCROLLBAR <= edge(1));
     }
 
     #[test]

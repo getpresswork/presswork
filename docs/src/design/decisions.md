@@ -2583,6 +2583,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - A button that deletes a file or removes a member has the danger color. The first button that opens the question keeps its usual color.
   - An action that is only a word, for example **Discard**, **Back**, or **Edit**, has the accent color.
-  - The comparison with a revision leaves out the text of a suggested deletion, as the preview does.
+  - The comparison with a revision leaves out the text of a suggested deletion, as the preview does. The server does the same for the texts of the edit history.
+  - A list that is longer than its area makes room for its scrollbar.
 - **Reason:** A blue button to delete a file looked the same as a button to save. The gray words looked like labels. The comparison joined the old and the new word of a suggestion into one word.
 - **Other options:** A solid red button, which has too little contrast in the dark theme. Marks for the suggestions in the comparison, which show already in the editor.

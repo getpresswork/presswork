@@ -177,10 +177,7 @@ impl DesignDialog {
     }
 
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
-        let mut form = column![].spacing(gap::S).padding(iced::Padding {
-            right: gap::M,
-            ..iced::Padding::ZERO
-        });
+        let mut form = column![].spacing(gap::S);
         for entry in &self.entries {
             if let Some(section) = section_id(entry.field) {
                 form = form.push(text(localizer.text(section)).font(font::UI_SEMIBOLD));

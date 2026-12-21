@@ -862,7 +862,7 @@ impl LibraryView {
         if matches!(draft.target, Target::File(_)) {
             return container(form.push(form_actions(draft, localizer)))
                 .padding(gap::M)
-                .style(style::outline)
+                .style(style::card)
                 .into();
         }
         if draft.target == Target::Work {
@@ -911,7 +911,7 @@ impl LibraryView {
         }
         container(form.push(form_actions(draft, localizer)))
             .padding(gap::M)
-            .style(style::outline)
+            .style(style::card)
             .into()
     }
 }
@@ -1251,10 +1251,7 @@ fn page_form<'a>(form: &'a PageForm, localizer: &Localizer) -> Element<'a, Messa
         ]
         .spacing(gap::S),
     );
-    container(content)
-        .padding(gap::M)
-        .style(style::outline)
-        .into()
+    container(content).padding(gap::M).style(style::card).into()
 }
 
 #[cfg(test)]

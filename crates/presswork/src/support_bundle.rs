@@ -303,8 +303,9 @@ impl SupportDialog {
                     .size(font_size::SMALL)
             ))
             .max_height(PREVIEW_HEIGHT)
+            .width(Fill)
             .padding(gap::S)
-            .style(style::popup),
+            .style(style::card),
             logs,
         ]
         .spacing(gap::M);
