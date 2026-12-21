@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::i18n::{FluentArgs, Localizer};
 
 const SCALE: f32 = 1.5;
+const PAGE: &str = "compared-page";
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 13] = [
@@ -266,21 +267,33 @@ fn side<'a>(
     localizer: &Localizer,
 ) -> Element<'a, Message> {
     let body: Element<'a, Message> = match page {
-        Some(handle) => image(handle.clone())
-            .content_fit(ContentFit::Contain)
-            .width(Fill)
-            .into(),
+        Some(handle) => framed(handle),
         None => container(muted(localizer.text("history-page-none")))
             .padding(gap::L)
+            .width(Fill)
+            .style(style::code_block)
             .into(),
     };
     column![
         text(title).size(font_size::SMALL).font(font::UI_SEMIBOLD),
-        container(body).style(style::code_block).width(Fill),
+        body,
     ]
     .spacing(gap::XS)
     .width(Fill)
     .align_x(iced::alignment::Horizontal::Left)
+    .into()
+}
+
+fn framed<'a>(page: &image::Handle) -> Element<'a, Message> {
+    container(
+        image(page.clone())
+            .content_fit(ContentFit::Contain)
+            .width(Fill),
+    )
+    .id(PAGE)
+    .padding(1)
+    .width(Fill)
+    .style(style::paper)
     .into()
 }
 
@@ -414,7 +427,8 @@ async fn background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static
 
 #[cfg(test)]
 mod tests {
-    use iced_test::simulator;
+    use iced::Settings;
+    use iced_test::{Simulator, selector, simulator};
     use presswork_ui::color::LIGHT;
 
     use super::*;
@@ -447,6 +461,16 @@ mod tests {
             pages.update(message);
         }
         pages
+    }
+
+    #[test]
+    fn a_compared_page_does_not_cover_its_frame() {
+        let page = image::Handle::from_rgba(200, 400, vec![255; 200 * 400 * 4]);
+        let mut ui = Simulator::with_size(Settings::default(), (102.0, 600.0), framed(&page));
+
+        let frame = ui.find(selector::id(PAGE)).unwrap().bounds();
+
+        assert!((frame.height - 202.0).abs() < 0.5, "{frame:?}");
     }
 
     #[test]
