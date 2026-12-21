@@ -28,6 +28,7 @@ pub(crate) enum Item {
     PersonalWords,
     Table,
     Design,
+    Math,
     Scheme(Scheme),
     Logs,
     SupportBundle,
@@ -49,6 +50,7 @@ impl Item {
             Self::PersonalWords => "menu-personal-words",
             Self::Table => "menu-table",
             Self::Design => "menu-design",
+            Self::Math => "menu-math",
             Self::Scheme(Scheme::Islands) => "menu-scheme-islands",
             Self::Scheme(Scheme::Adwaita) => "menu-scheme-adwaita",
             Self::Logs => "menu-logs",
@@ -71,6 +73,7 @@ impl Item {
             Self::PersonalWords => Icon::SpellCheck,
             Self::Table => Icon::Table,
             Self::Design => Icon::Ruler,
+            Self::Math => Icon::Sigma,
             Self::Scheme(_) => Icon::Palette,
             Self::Logs => Icon::ScrollText,
             Self::SupportBundle => Icon::LifeBuoy,
@@ -93,6 +96,7 @@ impl Item {
             | Self::PersonalWords
             | Self::Table
             | Self::Design
+            | Self::Math
             | Self::Scheme(_)
             | Self::Logs
             | Self::SupportBundle => None,
@@ -124,6 +128,7 @@ pub(crate) fn view<'a>(
     let items = items.extend([
         separator(),
         entry(localizer, Item::Table, true),
+        entry(localizer, Item::Math, true),
         entry(localizer, Item::Design, true),
         entry(localizer, Item::Typst, true),
         entry(localizer, Item::Documentation, true),
@@ -224,12 +229,13 @@ mod tests {
     use crate::i18n::Localizer;
     use crate::testing::key_press;
 
-    const LABELS: [(&str, Item); 15] = [
+    const LABELS: [(&str, Item); 16] = [
         ("New project…", Item::NewProject),
         ("Open folder…", Item::OpenFolder),
         ("Save", Item::Save),
         ("Connect to a server…", Item::Connect),
         ("Table…", Item::Table),
+        ("Equation…", Item::Math),
         ("Page design…", Item::Design),
         ("Typst versions", Item::Typst),
         ("Typst documentation", Item::Documentation),

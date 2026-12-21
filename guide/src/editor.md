@@ -47,6 +47,16 @@ The table builder shows a Typst table as a grid.
 
 The builder keeps the other options of the table, for example `stroke`. A cell of the header cannot merge with a cell below the header. The builder cannot change a table with separate lines, comments, or code. Change such a table in the source.
 
+## Equations
+
+The math builder shows an equation while you make it.
+
+1. Put the cursor at the place for the equation. To change an equation, put the cursor in it.
+2. Select **Equation…** in the Presswork menu.
+3. Type Typst math, or click a symbol to put it at the cursor. Move the pointer over a symbol to see its name in Typst.
+4. Select **On its own line** for an equation that is separate from the text.
+5. Click **Insert** or **Save**.
+
 ## Page design
 
 **Page design…** in the Presswork menu shows the size of the pages, the margins, the font, and more in one form.

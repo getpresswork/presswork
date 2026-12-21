@@ -55,6 +55,7 @@ use crate::library_view::{self, LibraryView};
 use crate::links;
 use crate::live_session::{self, Chat, LiveSession};
 use crate::log_panel::{self, LogPanel};
+use crate::math_builder::{self, MathBuilder};
 use crate::menu;
 use crate::number_links::{self, NumberLinks};
 use crate::offline_queue::{self, OfflineQueue};
@@ -159,6 +160,7 @@ pub(crate) struct App {
     support: Option<SupportDialog>,
     table: Option<TableBuilder>,
     design: Option<DesignDialog>,
+    math: Option<MathBuilder>,
     log_folder: Option<PathBuf>,
     live: Option<LiveSession>,
     chat: ChatPanel,
@@ -358,6 +360,7 @@ pub(crate) enum Message {
     Support(support_bundle::Message),
     Table(table_builder::Message),
     Design(design_dialog::Message),
+    Math(math_builder::Message),
     Live(live_session::Event),
     Chat(chat_panel::Message),
     ChannelsLoaded(
@@ -475,6 +478,7 @@ impl App {
             support: None,
             table: None,
             design: None,
+            math: None,
             log_folder: None,
             live: None,
             chat: ChatPanel::default(),
@@ -3143,6 +3147,7 @@ impl App {
             Message::Support(message) => return self.support_message(message),
             Message::Table(message) => return self.table_message(message),
             Message::Design(message) => return self.design_message(message),
+            Message::Math(message) => return self.math_message(message),
             _ => {}
         }
         Task::none()
@@ -4151,7 +4156,8 @@ impl App {
             | Message::Admin(_)
             | Message::Support(_)
             | Message::Table(_)
-            | Message::Design(_)) => return self.team_message(message),
+            | Message::Design(_)
+            | Message::Math(_)) => return self.team_message(message),
             Message::Tasks(message) => return self.task_message(message),
             Message::Library(message) => return self.library_message(message),
             Message::Compiled {
@@ -4252,6 +4258,7 @@ impl App {
             || self.support.is_some()
             || self.table.is_some()
             || self.design.is_some()
+            || self.math.is_some()
         {
             event::listen_with(escape_key)
         } else if self.file_panel.is_busy() {
@@ -4284,6 +4291,8 @@ impl App {
             Message::Table(table_builder::Message::Cancel)
         } else if self.design.is_some() {
             Message::Design(design_dialog::Message::Cancel)
+        } else if self.math.is_some() {
+            Message::Math(math_builder::Message::Cancel)
         } else if self.admin.is_some() {
             Message::Admin(admin_panel::Message::Close)
         } else if self.find.is_open() {
@@ -4469,6 +4478,41 @@ impl App {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn draw_equation(&mut self) {
+        if let Some(math) = &mut self.math {
+            math.draw_now();
+        }
+    }
+
+    fn math_message(&mut self, message: math_builder::Message) -> Task<Message> {
+        let Some(math) = &mut self.math else {
+            return Task::none();
+        };
+        let edited = match message {
+            math_builder::Message::Save => {
+                let text = self.editor.document().buffer().to_string();
+                let cursor = self.editor.document().selection().primary().head.offset();
+                match math.outcome(&text, cursor) {
+                    math_builder::Outcome::Same => Task::none(),
+                    math_builder::Outcome::Changed => return Task::none(),
+                    math_builder::Outcome::Replace(range, text) => {
+                        let length = text.len();
+                        self.edit(presswork_editor::Action::Replace {
+                            range: Position::new(range.start)..Position::new(range.end),
+                            text,
+                            select: length..length,
+                        })
+                    }
+                }
+            }
+            math_builder::Message::Cancel => Task::none(),
+            message => return math.update(message).map(Message::Math),
+        };
+        self.math = None;
+        Task::batch([edited, operation::focus(EDITOR)])
+    }
+
     fn edits_typst(&self) -> bool {
         self.active_file()
             .is_none_or(|file| file.extension().is_some_and(|extension| extension == "typ"))
@@ -4559,11 +4603,18 @@ impl App {
             menu::Item::Typst => self.update(Message::Toolchains(toolchain_panel::Message::Toggle)),
             menu::Item::Documentation => self.open_pane(Pane::Docs),
             menu::Item::Packages => self.open_pane(Pane::Packages),
-            menu::Item::Table | menu::Item::Design if !self.edits_typst() => {
+            menu::Item::Table | menu::Item::Design | menu::Item::Math if !self.edits_typst() => {
                 self.notice = Some(self.localizer.text("design-needs-typst"));
                 Task::none()
             }
             menu::Item::Table => self.open_table(),
+            menu::Item::Math => {
+                let text = self.editor.document().buffer().to_string();
+                let (math, drawn) = MathBuilder::open(&text, self.cursor().offset());
+                self.math = Some(math);
+                let workspace = self.select_workspace(Workspace::Write);
+                Task::batch([workspace, drawn.map(Message::Math)])
+            }
             menu::Item::Design => {
                 let text = self.editor.document().buffer().to_string();
                 self.design = Some(DesignDialog::open(&text, compiler::font_families()));
@@ -4657,6 +4708,9 @@ impl App {
         }
         if let Some(design) = &self.design {
             layers = layers.push(design.view(&self.localizer).map(Message::Design));
+        }
+        if let Some(math) = &self.math {
+            layers = layers.push(math.view(&self.localizer).map(Message::Math));
         }
         if self.project.is_some() && self.pending.is_some() {
             let files: Vec<String> = self
@@ -7440,7 +7494,7 @@ mod tests {
         open(&mut app, &folder);
         open_file(&mut app, "presswork.toml");
 
-        for item in [menu::Item::Design, menu::Item::Table] {
+        for item in [menu::Item::Design, menu::Item::Table, menu::Item::Math] {
             send(&mut app, Message::MenuItem(item));
 
             assert!(app.design.is_none() && app.table.is_none());
@@ -10414,6 +10468,23 @@ mod tests {
         send(&mut app, Message::MenuItem(menu::Item::Design));
         send(&mut app, Message::Escape);
         assert!(simulator(app.view()).find("Page design").is_err());
+    }
+
+    #[test]
+    fn the_math_builder_writes_an_equation_and_opens_it_again() {
+        let mut app = app();
+        send(&mut app, Message::MenuItem(menu::Item::Math));
+        assert!(simulator(app.view()).find("Insert an equation").is_ok());
+
+        let symbol = math_builder::Message::Insert("alpha");
+        send(&mut app, Message::Math(symbol));
+        send(&mut app, Message::Math(math_builder::Message::Save));
+        assert!(text_of(&app).contains("$alpha$"));
+
+        send(&mut app, Message::MenuItem(menu::Item::Math));
+        assert!(simulator(app.view()).find("Edit the equation").is_ok());
+        send(&mut app, Message::Escape);
+        assert!(simulator(app.view()).find("Edit the equation").is_err());
     }
 
     #[test]

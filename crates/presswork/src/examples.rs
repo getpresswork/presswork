@@ -13,7 +13,7 @@ const LIMIT: usize = 48;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Rendered {
-    id: u128,
+    pub(crate) id: u128,
     pages: Option<Vec<ExamplePage>>,
 }
 

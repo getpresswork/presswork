@@ -42,6 +42,14 @@ In milestone 2, the table builder does these things (D276):
 - **Merge cells** starts a mode in which two clicks merge a block of cells. A click on a merged cell divides it. The merged cell keeps the text of all its cells.
 - The builder places the cells as Typst does. A merged cell that goes over the edge of the table, or over a different cell, makes the table not editable.
 
+In milestone 2, the math builder does these things (D278):
+
+- **Equation…** in the Presswork menu opens the equation at the cursor. Without an equation at the cursor, it starts a new one.
+- The field contains Typst math, without the dollar signs. The palette has structures, Greek letters, operators, relations, arrows, and sets. A click puts the Typst name of the symbol at the cursor.
+- The preview shows the equation after each change. It does not know the names that the document defines, so it cannot show an equation with such a name. You can save the equation.
+- An equation with incorrect syntax, for example an open text, cannot be saved.
+- If a different person changes the equation while the builder is open, the builder does not write. It shows a message.
+
 ## Lift from PDF
 
 The lift function rebuilds content from an area of a PDF page as Typst code. The PDF file can be a library file, an asset, or an imported file.

@@ -1,6 +1,8 @@
 use iced::overlay::menu;
 use iced::widget::slider as bar;
-use iced::widget::{button, checkbox, container, pick_list, rule, scrollable, text, text_input};
+use iced::widget::{
+    button, checkbox, container, pick_list, rule, scrollable, text, text_editor, text_input,
+};
 use iced::{Background, Border, Color, Shadow, Theme};
 
 use crate::color::{Colors, mix};
@@ -388,6 +390,29 @@ pub fn field_or_error(correct: bool) -> impl Fn(&Theme, text_input::Status) -> t
             style.border.color = colors(theme).danger;
         }
         style
+    }
+}
+
+pub fn area_or_error(correct: bool) -> impl Fn(&Theme, text_editor::Status) -> text_editor::Style {
+    move |theme, status| {
+        let colors = colors(theme);
+        let border = match status {
+            _ if !correct => colors.danger,
+            text_editor::Status::Focused { .. } => colors.accent,
+            text_editor::Status::Hovered => colors.rule_strong,
+            text_editor::Status::Active | text_editor::Status::Disabled => colors.rule,
+        };
+        text_editor::Style {
+            background: colors.raised.into(),
+            border: Border {
+                color: border,
+                width: 1.0,
+                radius: radius::MEDIUM.into(),
+            },
+            placeholder: colors.ink_muted,
+            value: colors.ink,
+            selection: colors.accent_soft,
+        }
     }
 }
 
@@ -903,6 +928,17 @@ mod tests {
             LIGHT.danger
         );
         assert_eq!(field_or_error(true)(&theme, status), field(&theme, status));
+    }
+
+    #[test]
+    fn a_text_area_with_an_error_has_a_red_border() {
+        let theme = light();
+        let status = text_editor::Status::Active;
+
+        let border = |correct| area_or_error(correct)(&theme, status).border.color;
+
+        assert_eq!(border(false), LIGHT.danger);
+        assert_eq!(border(true), LIGHT.rule);
     }
 
     #[test]

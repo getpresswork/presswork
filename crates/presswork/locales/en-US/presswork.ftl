@@ -201,6 +201,23 @@ menu-packages = Typst packages
 menu-personal-words = Personal dictionary
 menu-table = Table…
 menu-design = Page design…
+menu-math = Equation…
+
+math-title-new = Insert an equation
+math-title-edit = Edit the equation
+math-hint = Type Typst math, or click a symbol to put it at the cursor.
+math-structures = Structures
+math-greek = Greek
+math-operators = Operators
+math-relations = Relations
+math-arrows = Arrows
+math-sets = Sets and logic
+math-block = On its own line
+math-no-preview = Presswork cannot show this equation. It can contain a name that is only in your document.
+math-cancel = Cancel
+math-insert = Insert
+math-save = Save
+math-changed = A different person changed this equation. Close this window, and open the equation again.
 
 design-title = Page design
 design-hint = These are the set rules at the start of the file. An empty field uses the Typst value.

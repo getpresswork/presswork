@@ -2478,3 +2478,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - It writes a change into the source at that time, so the changes of a different person stay.
 - **Reason:** Each book starts with the page size, the margins, and the font. A person must know the names of these rules in Typst now. Most Typst documents have these rules at the start of the main file, so a separate style file does not help them.
 - **Other options:** A panel next to the editor, which always needs space. A person changes these values mostly at the start of a book. A separate style file, which changes the structure of the project.
+
+## D278. The math builder
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The math builder is a dialog with a field for Typst math, a palette of symbols, and a preview. **Equation…** in the Presswork menu opens it.
+  - A click on a symbol writes its Typst name, for example `alpha`. A test compares each symbol with its name.
+  - The application loads the math font that is part of the Typst engine, so the palette shows each symbol on all systems.
+- **Reason:** The names of the symbols are the difficult part of Typst math for a new user. The field with Typst math shows the names, so a person learns them.
+- **Other options:** A visual editor in which each part of an equation is a box, which needs much more work. The symbols themselves in the source, which are difficult to type and to search.

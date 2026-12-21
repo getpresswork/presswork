@@ -74,6 +74,7 @@ The window of the detached preview has its own top bar. It shows the title of th
 | Typst documentation | F1 | Shows the Typst documentation next to the editor (D208). |
 | Typst packages | | Shows the packages of Typst Universe next to the editor (D208). |
 | Table… | | Opens the table at the cursor in the table builder, or a new table (D276). |
+| Equation… | | Opens the equation at the cursor in the math builder, or a new equation (D278). |
 | Page design… | | Shows the page size, the margins, the text, and the headings of the open file in one form (D277). |
 | Personal dictionary | | Opens your personal dictionary in the text editor of the system (D212). |
 | Logs | | Opens or closes the log panel. |

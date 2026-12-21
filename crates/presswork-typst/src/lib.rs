@@ -4,6 +4,7 @@ mod clock;
 mod comments;
 mod compile;
 mod docs;
+mod equation;
 mod example;
 mod export;
 mod fonts;
@@ -36,9 +37,10 @@ pub use compile::{Compilation, Diagnostic, Severity, compile};
 pub use docs::{
     DOCS_LINK, DocExample, DocKind, DocPage, DocParam, ParamFlag, Reference, example_id, reference,
 };
+pub use equation::{Equation, equation, equation_at, is_math};
 pub use example::render_example;
 pub use export::{ExportError, ExportSettings, Format, export};
-pub use fonts::Fonts;
+pub use fonts::{Fonts, MATH_FAMILY, math_font};
 pub use ide::{Analysis, Jump, PagePoint};
 pub use job::{Output, analyze, source_analysis};
 pub use outline::{Heading, LabelKind, LabelTarget, SourceRange};

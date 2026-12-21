@@ -28,6 +28,7 @@ mod live_session;
 mod log_panel;
 mod logging;
 mod markdown;
+mod math_builder;
 mod mentions;
 mod menu;
 mod number_links;
@@ -72,6 +73,12 @@ use presswork_log::LogStore;
 use presswork_ui::{font, font_size};
 
 pub(crate) const APPLICATION_ID: &str = "io.github.getpresswork.Presswork";
+
+fn fonts() -> Vec<std::borrow::Cow<'static, [u8]>> {
+    let mut fonts = font::all();
+    fonts.extend(presswork_typst::math_font().map(std::borrow::Cow::Borrowed));
+    fonts
+}
 
 pub fn run() -> iced::Result {
     let (path, link) = match start::argument(std::env::args_os()) {
@@ -149,7 +156,7 @@ pub fn run() -> iced::Result {
 fn settings() -> iced::Settings {
     iced::Settings {
         id: Some(APPLICATION_ID.to_owned()),
-        fonts: font::all(),
+        fonts: fonts(),
         default_font: font::UI,
         default_text_size: font_size::BODY.into(),
         antialiasing: true,

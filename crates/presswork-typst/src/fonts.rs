@@ -2,6 +2,8 @@ use typst::foundations::Bytes;
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 
+pub const MATH_FAMILY: &str = "New Computer Modern Math";
+
 #[derive(Debug)]
 pub struct Fonts {
     pub(crate) book: LazyHash<FontBook>,
@@ -29,9 +31,20 @@ impl Fonts {
     }
 }
 
+#[must_use]
+pub fn math_font() -> Option<&'static [u8]> {
+    typst_assets::fonts()
+        .find(|data| Font::iter(Bytes::new(*data)).any(|font| font.info().family == MATH_FAMILY))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_math_font_is_there() {
+        assert!(math_font().is_some());
+    }
 
     #[test]
     fn the_embedded_fonts_include_the_typst_defaults() {

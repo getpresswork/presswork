@@ -29,12 +29,14 @@ use uuid::Uuid;
 use crate::admin_panel::{Message as AdminMessage, Section, Team};
 use crate::app::{App, Message, Pane, PlanList, send};
 use crate::chat_panel::Message as ChatPanelMessage;
+use crate::design_dialog::Message as DesignMessage;
 use crate::docs_view::Message as DocsMessage;
 use crate::find_bar::Message as FindMessage;
 use crate::history_view::Message as HistoryMessage;
 use crate::inbox_panel::Message as InboxMessage;
 use crate::library_view::{Message as LibraryMessage, PickedFile, Target};
 use crate::live_session::Event as LiveEvent;
+use crate::math_builder::Message as MathMessage;
 use crate::packages_view::Message as PackagesMessage;
 use crate::proofreading::Message as ProofreadingMessage;
 use crate::publish_view::Message as PublishMessage;
@@ -65,7 +67,7 @@ fn directory() -> PathBuf {
 
 fn settings() -> Settings {
     Settings {
-        fonts: font::all(),
+        fonts: crate::fonts(),
         default_font: font::UI,
         default_text_size: font_size::BODY.into(),
         antialiasing: true,
@@ -342,6 +344,13 @@ fn render_home() {
     send(&mut app, Message::Table(TableMessage::Cancel));
     send(&mut app, Message::MenuItem(menu::Item::Design));
     render(&mut app, "page-design");
+    send(&mut app, Message::Design(DesignMessage::Cancel));
+    let formula = BOOK.find("area").unwrap();
+    select(&mut app, formula, formula);
+    send(&mut app, Message::MenuItem(menu::Item::Math));
+    send(&mut app, Message::Math(MathMessage::Group(1)));
+    app.draw_equation();
+    render(&mut app, "math-builder");
 }
 
 fn render_files(app: &mut App) {
