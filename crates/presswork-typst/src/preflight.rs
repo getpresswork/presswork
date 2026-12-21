@@ -847,7 +847,10 @@ mod tests {
                 }
             )]
         );
-        assert!(problems("No bleed.", Rules::default()).is_empty());
+        assert_eq!(
+            problems("No bleed.", Rules::default()),
+            Vec::<Problem>::new()
+        );
     }
 
     #[test]
