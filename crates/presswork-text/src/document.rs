@@ -307,6 +307,71 @@ mod tests {
     }
 
     #[test]
+    fn a_pause_as_long_as_the_group_delay_starts_a_new_undo_group() {
+        let mut document = Document::new("");
+        let start = Instant::now();
+        type_at(&mut document, 0, "a", start);
+        type_at(&mut document, 1, "b", start + crate::history::GROUP_DELAY);
+
+        document.undo().unwrap();
+
+        assert_eq!(text_of(&document), "a");
+    }
+
+    #[test]
+    fn a_move_of_the_cursor_starts_a_new_undo_group() {
+        let mut document = Document::new("");
+        let start = Instant::now();
+        type_at(&mut document, 0, "a", start);
+        let to_start = edit(&document, vec![]).with_selection(Selection::cursor(at(0)));
+        document.apply(to_start, start).unwrap();
+        type_at(&mut document, 0, "b", start);
+
+        document.undo().unwrap();
+
+        assert_eq!(text_of(&document), "a");
+    }
+
+    #[test]
+    fn break_group_starts_a_new_undo_group() {
+        let mut document = Document::new("");
+        let start = Instant::now();
+        type_at(&mut document, 0, "a", start);
+        document.break_group();
+        type_at(&mut document, 1, "b", start);
+
+        document.undo().unwrap();
+
+        assert_eq!(text_of(&document), "a");
+    }
+
+    #[test]
+    fn the_history_tells_if_undo_and_redo_are_possible() {
+        let mut document = Document::new("");
+        assert!(!document.history().can_undo() && !document.history().can_redo());
+
+        type_at(&mut document, 0, "a", Instant::now());
+        assert!(document.history().can_undo() && !document.history().can_redo());
+
+        document.undo().unwrap();
+        assert!(!document.history().can_undo() && document.history().can_redo());
+    }
+
+    #[test]
+    fn undo_does_not_bring_back_a_suggestion_that_another_person_removed() {
+        let mut document = Document::with_suggestions("one two", vec![insertion(0..3)]);
+        type_at(&mut document, 7, "!", Instant::now());
+        document
+            .apply_remote(&ChangeSet::empty(8), Some(Vec::new()))
+            .unwrap();
+
+        document.undo().unwrap();
+
+        assert_eq!(text_of(&document), "one two");
+        assert!(document.suggestions().is_empty());
+    }
+
+    #[test]
     fn a_new_edit_removes_the_redo() {
         let mut document = Document::new("");
         let start = Instant::now();

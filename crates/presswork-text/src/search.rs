@@ -131,6 +131,14 @@ mod tests {
     }
 
     #[test]
+    fn a_replacement_uses_the_groups_only_for_a_range_that_agrees() {
+        let search = Search::new(&pattern(r"(\w)at")).unwrap().unwrap();
+
+        assert_eq!(search.replacement("a cat", 2..5, "$1"), "c");
+        assert_eq!(search.replacement("a cat", 0..1, "$1"), "$1");
+    }
+
+    #[test]
     fn whole_word_skips_text_inside_words() {
         assert_eq!(found("cat catalog cat.", &whole("cat")), [(0, 3), (12, 15)]);
     }

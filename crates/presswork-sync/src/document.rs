@@ -374,6 +374,36 @@ mod tests {
         ChangeSet::new(document.text().len(), [Edit::delete(at(start)..at(end))]).unwrap()
     }
 
+    #[test]
+    fn only_equal_suggestions_side_by_side_become_one() {
+        let suggestion = |range: Range<usize>| Suggestion {
+            kind: SuggestionKind::Insertion,
+            range: at(range.start)..at(range.end),
+            author: "Ann".to_owned(),
+            time: 1,
+        };
+        let first = suggestion(0..2);
+        let next = suggestion(2..4);
+
+        assert_eq!(joined(&[first.clone(), next.clone()]), [suggestion(0..4)]);
+        for other in [
+            suggestion(3..4),
+            Suggestion {
+                kind: SuggestionKind::Deletion,
+                ..next.clone()
+            },
+            Suggestion {
+                author: "Bob".to_owned(),
+                ..next.clone()
+            },
+            Suggestion { time: 2, ..next },
+        ] {
+            let both = [first.clone(), other];
+            assert_eq!(joined(&both), both);
+        }
+        assert!(joined(&[suggestion(1..1)]).is_empty());
+    }
+
     struct Person {
         document: TextDocument,
         buffer: Buffer,

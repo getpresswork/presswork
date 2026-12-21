@@ -242,6 +242,7 @@ mod tests {
 
         assert_eq!(buffer.to_string(), "Presswork\n");
         assert_eq!(buffer.len(), 10);
+        assert!(!buffer.is_empty());
     }
 
     #[test]

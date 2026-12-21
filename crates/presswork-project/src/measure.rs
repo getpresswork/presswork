@@ -286,5 +286,10 @@ mod tests {
             size(152_400, 228_600, LengthUnit::In).to_string(),
             "6in x 9in"
         );
+        assert_eq!(
+            String::from(size(152_400, 228_600, LengthUnit::In)),
+            "6in x 9in"
+        );
+        assert_eq!(String::from(Length::parse("13pt").unwrap()), "13pt");
     }
 }

@@ -263,6 +263,31 @@ mod tests {
     }
 
     #[test]
+    fn line_numbers_count_the_lines_before_the_changes() {
+        let lines = compare_lines("a\nb\nc\nd\ne", "a\nc\nx\nd\ne\nf");
+
+        let numbers: Vec<(Option<usize>, Option<usize>)> =
+            lines.iter().map(|line| (line.old, line.new)).collect();
+        assert_eq!(
+            numbers,
+            [
+                (Some(0), Some(0)),
+                (Some(1), None),
+                (Some(2), Some(1)),
+                (None, Some(2)),
+                (Some(3), Some(3)),
+                (Some(4), Some(4)),
+                (None, Some(5))
+            ]
+        );
+    }
+
+    #[test]
+    fn the_comparison_keeps_a_line_between_two_changes() {
+        assert_eq!(marks("a\nb", "x\na\nc"), ["+x", " a", "-b", "+c"]);
+    }
+
+    #[test]
     fn an_empty_text_and_windows_line_ends_work() {
         assert_eq!(marks("", "a"), ["-", "+a"]);
         assert_eq!(marks("a\r\nb", "a\nb"), [" a", " b"]);

@@ -564,6 +564,24 @@ mod tests {
                 PathBuf::from("out/page-2.svg")
             ]
         );
+
+        profile.output = Some(PathBuf::from("out/.svg"));
+        assert_eq!(
+            profile.files(main, 2),
+            [PathBuf::from("out/.svg-1"), PathBuf::from("out/.svg-2")]
+        );
+    }
+
+    #[test]
+    fn the_loose_spacing_can_be_100_but_not_less() {
+        let parse = |value: u32| {
+            Manifest::parse(&format!(
+                "[project]\nname = \"A\"\n\n[typeset]\nloose-spacing = {value}\n"
+            ))
+        };
+
+        assert_eq!(parse(100).unwrap().typeset.loose_spacing, 100);
+        assert!(parse(99).is_err());
     }
 
     #[test]

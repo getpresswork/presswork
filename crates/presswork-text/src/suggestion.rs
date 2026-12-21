@@ -86,6 +86,7 @@ mod tests {
 
         assert_eq!(group(&suggestions, 5), Some(4..10));
         assert_eq!(group(&suggestions, 4), Some(4..10));
+        assert_eq!(group(&suggestions, 8), Some(4..10));
         assert_eq!(group(&suggestions, 11), Some(10..12));
         assert_eq!(group(&suggestions, 16), Some(15..18));
         assert_eq!(group(&suggestions, 13), None);

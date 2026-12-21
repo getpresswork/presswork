@@ -416,6 +416,25 @@ mod tests {
     }
 
     #[test]
+    fn the_error_for_a_split_character_gives_its_place_in_the_text() {
+        let first = change_set(1, vec![Edit::insert(at(1), "é")]);
+        let second = change_set(3, vec![Edit::delete(at(0)..at(2))]);
+
+        let error = first.compose(&second).unwrap_err();
+
+        assert_eq!(error, TextError::NotCharBoundary(2));
+    }
+
+    #[test]
+    fn replacements_give_their_ranges_in_the_new_text() {
+        let changes = change_set(4, vec![Edit::insert(at(1), "xy"), Edit::insert(at(3), "z")]);
+
+        let ranges: Vec<_> = changes.replacements().map(|(_, new, _)| new).collect();
+
+        assert_eq!(ranges, [1..3, 5..6]);
+    }
+
+    #[test]
     fn compose_needs_changes_in_sequence() {
         let first = change_set(3, vec![Edit::insert(at(0), "x")]);
 

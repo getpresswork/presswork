@@ -271,6 +271,15 @@ mod tests {
     }
 
     #[test]
+    fn a_manifest_that_cannot_be_read_gives_the_problem() {
+        let folder = folder(&[("presswork.toml/note.txt", "")]);
+
+        let error = Project::open(folder.path()).unwrap_err();
+
+        assert!(matches!(error, ProjectError::Io { .. }), "{error:?}");
+    }
+
+    #[test]
     fn the_main_file_must_be_in_the_project_folder() {
         let folder = folder(&[(MANIFEST, "[project]\nname = \"A\"\nmain = \"../a.typ\"\n")]);
 
