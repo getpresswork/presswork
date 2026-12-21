@@ -101,6 +101,7 @@ use crate::support_bundle::{self, SupportDialog};
 use crate::table_builder::{self, TableBuilder};
 use crate::task_list::{self, TaskList};
 use crate::ticket_panel::{self, TicketPanel};
+use crate::tool_header;
 use crate::toolchain_panel::{self, Choice, ToolchainPanel, sentence, toolchain_directory};
 use crate::typeset_view;
 use crate::unsaved;
@@ -122,6 +123,7 @@ mod windowing;
 const MARK_SIZE: f32 = 16.0;
 const BRAND: &str = "presswork-menu";
 const EDITOR: &str = "editor";
+const PANE: &str = "pane";
 const LABEL_ADVANCE: f32 = 0.58;
 const DRAG_SPACE: f32 = 48.0;
 const DESCRIPTION_WIDTH: f32 = 380.0;
@@ -6381,8 +6383,15 @@ impl App {
     }
 
     fn right_pane(&self) -> Element<'_, Message> {
-        let title = text(self.localizer.text(self.pane.text_id())).font(font::UI_SEMIBOLD);
-        let header = container(title).padding([gap::S, gap::M]).width(Fill);
+        let header = container(tool_header::view(
+            &self.localizer,
+            PANE,
+            self.localizer.text(self.pane.text_id()),
+            Vec::new(),
+            Message::Pane(self.pane),
+        ))
+        .padding([gap::XS, gap::M])
+        .width(Fill);
         let body = match self.pane {
             Pane::Preview if self.preview_window.is_some() => {
                 container(text(self.localizer.text("pane-preview-in-window")).style(style::muted))
@@ -6414,7 +6423,12 @@ impl App {
         let tickets = self.preview.is_commenting().then(|| {
             self.tickets
                 .view(&self.localizer, &self.detached_tickets())
-                .map(Message::Tickets)
+                .map(|message| match message {
+                    ticket_panel::Message::Toggle => {
+                        Message::Preview(presswork_preview::Action::Comments)
+                    }
+                    message => Message::Tickets(message),
+                })
         });
         let width = if detached {
             Length::Fill
@@ -8699,6 +8713,19 @@ mod tests {
 
         click_in(&mut app, iced_test::selector::id(strip::PREVIEW));
         assert!((width(&app) - narrow).abs() < 1.0);
+    }
+
+    #[test]
+    fn the_hide_button_of_the_pane_closes_it() {
+        let mut app = app();
+        assert!(app.shows_pane(Pane::Preview));
+
+        click_in(
+            &mut app,
+            iced_test::selector::id(tool_header::hide_id(PANE)),
+        );
+
+        assert!(!app.shows_pane(Pane::Preview));
     }
 
     #[test]
@@ -12110,6 +12137,27 @@ mod tests {
         assert!(simulator(app.view()).find("\u{201c}prints\u{201d}").is_ok());
         send(&mut app, Message::SelectWorkspace(Workspace::Typeset));
         assert!(simulator(app.view()).find("\u{201c}prints\u{201d}").is_ok());
+    }
+
+    #[test]
+    fn the_hide_button_of_the_tickets_in_typeset_stops_comment_mode() {
+        let mut app = app();
+        let _receiver = open_server_document(&mut app);
+        subscribed(&mut app, &server_with("The press prints twelve sheets."));
+        app.compile_now();
+        send(
+            &mut app,
+            Message::Preview(presswork_preview::Action::Comments),
+        );
+        send(&mut app, Message::SelectWorkspace(Workspace::Typeset));
+        assert!(app.preview.is_commenting());
+
+        click_in(
+            &mut app,
+            iced_test::selector::id(tool_header::hide_id("tickets")),
+        );
+
+        assert!(!app.preview.is_commenting());
     }
 
     #[test]
