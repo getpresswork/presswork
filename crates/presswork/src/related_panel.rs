@@ -9,6 +9,7 @@ use presswork_ui::{font, font_size, size, space as gap, style};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
+use crate::tool_header;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 8] = [
@@ -147,11 +148,15 @@ impl RelatedPanel {
             }
             None => localizer.text("related-start"),
         };
-        let mut content = column![
-            text(localizer.text("related-title")).font(font::UI_SEMIBOLD),
-            text(place).size(font_size::SMALL).style(style::muted),
-        ]
-        .spacing(gap::S);
+        let header = tool_header::view(
+            localizer,
+            "related",
+            localizer.text("related-title"),
+            Vec::new(),
+            Message::Toggle,
+        );
+        let mut content =
+            column![text(place).size(font_size::SMALL).style(style::muted)].spacing(gap::S);
         let groups = [
             ("related-tickets", related.tickets),
             ("related-references", related.references),
@@ -195,7 +200,7 @@ impl RelatedPanel {
                     .style(style::muted),
             );
         }
-        container(scrollable(content).height(Fill))
+        container(column![header, scrollable(content).height(Fill)].spacing(gap::S))
             .padding([gap::S, gap::S])
             .width(size::PANEL)
             .height(Fill)
@@ -316,5 +321,18 @@ mod tests {
             .find("Nothing in this part relates to tickets, tasks, or sources yet.")
             .is_ok();
         assert!(empty);
+    }
+
+    #[test]
+    fn the_hide_button_closes_the_panel() {
+        let mut ui = simulator(RelatedPanel::view(
+            Related::default(),
+            &Localizer::english(),
+        ));
+
+        ui.click(iced_test::selector::id(tool_header::hide_id("related")))
+            .unwrap();
+
+        assert_eq!(ui.into_messages().collect::<Vec<_>>(), [Message::Toggle]);
     }
 }

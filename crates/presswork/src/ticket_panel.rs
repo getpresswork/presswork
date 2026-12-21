@@ -7,6 +7,7 @@ use iced::{Element, Fill, Task};
 use presswork_api::{
     Anchor, Backlink, Member, NewTicket, Patch, Ticket, TicketChange, TicketState,
 };
+use presswork_ui::icon::Icon;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, scrollable};
 use presswork_ui::{font, font_size, size, space as gap};
@@ -17,8 +18,10 @@ use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
 use crate::offline_queue::{self, Change, Sent};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
+use crate::tool_header;
 
 pub(crate) const DRAFT_INPUT: &str = "ticket-draft";
+const ADD: &str = "tickets-add-button";
 
 const QUOTE_CHARACTERS: usize = 80;
 
@@ -376,16 +379,18 @@ impl TicketPanel {
         localizer: &Localizer,
         detached: &[Uuid],
     ) -> Element<'a, Message> {
-        let header = row![
-            text(localizer.text("tickets-title"))
-                .font(font::UI_SEMIBOLD)
-                .width(Fill),
-            button(text(localizer.text("tickets-add")).size(font_size::SMALL))
-                .padding([gap::XXS, gap::S])
-                .style(style::link)
-                .on_press(Message::Start),
-        ]
-        .align_y(Vertical::Center);
+        let header = tool_header::view(
+            localizer,
+            "tickets",
+            localizer.text("tickets-title"),
+            vec![tool_header::action(
+                Icon::Plus,
+                localizer.text("tickets-add"),
+                Message::Start,
+                ADD,
+            )],
+            Message::Toggle,
+        );
         let mut content = column![header].spacing(gap::S);
         if let Some(anchor) = &self.pending {
             content = content.push(self.new_ticket(anchor, localizer));
@@ -746,6 +751,20 @@ mod tests {
     }
 
     #[test]
+    fn the_hide_button_closes_the_panel() {
+        let panel = loaded();
+        let mut ui = simulator(panel.view(&Localizer::english(), &[]));
+
+        ui.click(iced_test::selector::id(tool_header::hide_id("tickets")))
+            .unwrap();
+
+        assert!(matches!(
+            ui.into_messages().collect::<Vec<_>>().as_slice(),
+            [Message::Toggle]
+        ));
+    }
+
+    #[test]
     fn the_panel_shows_the_open_tickets_with_their_quote_and_comments() {
         let mut panel = loaded();
 
@@ -771,7 +790,12 @@ mod tests {
     #[test]
     fn a_new_ticket_waits_for_its_text_and_then_shows() {
         let mut panel = loaded();
-        assert!(matches!(clicks(&panel, "Add").as_slice(), [Message::Start]));
+        let mut ui = simulator(panel.view(&Localizer::english(), &[]));
+        ui.click(iced_test::selector::id(ADD)).unwrap();
+        assert!(matches!(
+            ui.into_messages().collect::<Vec<_>>().as_slice(),
+            [Message::Start]
+        ));
 
         panel.begin(anchor("sheets"));
         assert!(shows(&panel, "“sheets”", &[]));

@@ -12,6 +12,7 @@ use presswork_ui::{font, font_size, size, space as gap};
 use crate::chrome;
 use crate::files::display_path;
 use crate::i18n::{FluentArgs, Localizer};
+use crate::tool_header;
 use presswork_ui::widget::Look;
 use presswork_ui::widget::scrollable;
 
@@ -171,23 +172,26 @@ impl FilePanel {
                 )
             }
         });
-        let header = row![
-            text(localizer.text("files-title")).font(font::UI_SEMIBOLD),
-            space::horizontal(),
-            icon_button(
-                Icon::Paperclip,
-                localizer.text("files-add"),
-                Message::Add,
-                ADD
-            ),
-            icon_button(
-                Icon::FilePlus,
-                localizer.text("files-new"),
-                Message::New,
-                NEW
-            ),
-        ]
-        .align_y(Vertical::Center);
+        let header = tool_header::view(
+            localizer,
+            "files",
+            localizer.text("files-title"),
+            vec![
+                icon_button(
+                    Icon::Paperclip,
+                    localizer.text("files-add"),
+                    Message::Add,
+                    ADD,
+                ),
+                icon_button(
+                    Icon::FilePlus,
+                    localizer.text("files-new"),
+                    Message::New,
+                    NEW,
+                ),
+            ],
+            Message::Toggle,
+        );
         let mut content = column![header].spacing(gap::S);
         if self.editing.is_some() {
             content = content.push(self.name_field(localizer));
@@ -510,6 +514,18 @@ mod tests {
         ui.click(selector::id(NEW)).unwrap();
 
         assert_eq!(messages(ui), [Message::New]);
+    }
+
+    #[test]
+    fn the_hide_button_closes_the_panel() {
+        let files = files();
+        let panel = FilePanel::default();
+        let mut ui = simulator::simulator(panel_view(&panel, &files, "main.typ"));
+
+        ui.click(selector::id(tool_header::hide_id("files")))
+            .unwrap();
+
+        assert_eq!(messages(ui), [Message::Toggle]);
     }
 
     #[test]

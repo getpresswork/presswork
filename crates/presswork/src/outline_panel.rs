@@ -9,6 +9,7 @@ use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::i18n::Localizer;
+use crate::tool_header;
 
 const MAX_INDENT_LEVEL: u16 = 6;
 
@@ -170,7 +171,13 @@ impl OutlinePanel {
         };
         container(
             column![
-                text(localizer.text("outline-title")).font(font::UI_SEMIBOLD),
+                tool_header::view(
+                    localizer,
+                    "outline",
+                    localizer.text("outline-title"),
+                    Vec::new(),
+                    Message::Toggle,
+                ),
                 body
             ]
             .spacing(gap::S),
@@ -464,6 +471,18 @@ mod tests {
         ui.click("Two").unwrap();
 
         assert_eq!(ui.into_messages().collect::<Vec<_>>(), [Message::Select(2)]);
+    }
+
+    #[test]
+    fn the_hide_button_closes_the_panel() {
+        let panel = panel();
+        let localizer = Localizer::english();
+        let mut ui = simulator(panel.view(&localizer, Some(0), None));
+
+        ui.click(iced_test::selector::id(tool_header::hide_id("outline")))
+            .unwrap();
+
+        assert_eq!(ui.into_messages().collect::<Vec<_>>(), [Message::Toggle]);
     }
 
     #[test]

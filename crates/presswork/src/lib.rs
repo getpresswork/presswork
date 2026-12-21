@@ -86,6 +86,7 @@ mod task_list;
 #[cfg(test)]
 mod testing;
 mod ticket_panel;
+mod tool_header;
 mod toolchain_panel;
 mod typeset_view;
 mod unsaved;

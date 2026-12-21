@@ -5,6 +5,8 @@ window-maximize = Maximize
 window-restore = Restore
 window-close = Close
 
+tool-hide = Hide
+
 menu-new-project = New project…
 menu-new-window = New window
 menu-open-folder = Open folder…
@@ -606,9 +608,9 @@ people-stop-following = Stop the follow mode for { $name }.
 people-follows-you = { $name } follows your view.
 tickets-toggle = Tickets
 tickets-title = Tickets
-tickets-add = Add
+tickets-add = Add a ticket
 tickets-loading = Presswork gets the tickets.
-tickets-empty = This document has no open tickets. To add a ticket, select text and click Add.
+tickets-empty = This document has no open tickets. To add a ticket, select text and click +.
 tickets-placeholder = Write the problem or the question.
 tickets-send = Send
 tickets-cancel = Cancel

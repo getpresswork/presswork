@@ -14,6 +14,7 @@ use presswork_ui::{font, font_size, size, space as gap};
 use crate::files::display_path;
 use crate::find_bar::toggle;
 use crate::i18n::{FluentArgs, Localizer};
+use crate::tool_header;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 5] = [
@@ -244,7 +245,13 @@ impl ProjectSearch {
         ]
         .spacing(gap::XS);
         let content = column![
-            text(localizer.text("search-title")).font(font::UI_SEMIBOLD),
+            tool_header::view(
+                localizer,
+                "search",
+                localizer.text("search-title"),
+                Vec::new(),
+                Message::Toggle,
+            ),
             find,
             replace,
             options,
@@ -551,6 +558,17 @@ mod tests {
         let mut ui = simulator(search.view(&localizer));
 
         assert!(ui.find("The pattern is not valid").is_ok());
+    }
+
+    #[test]
+    fn the_hide_button_closes_the_panel() {
+        let search = search("cat");
+        let mut ui = simulator(search.view(&Localizer::english()));
+
+        ui.click(iced_test::selector::id(tool_header::hide_id("search")))
+            .unwrap();
+
+        assert_eq!(ui.into_messages().collect::<Vec<_>>(), [Message::Toggle]);
     }
 
     #[test]
