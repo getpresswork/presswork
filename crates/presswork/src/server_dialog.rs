@@ -253,6 +253,20 @@ impl ServerDialog {
             .map(|shelf| (shelf.project.organization_id, shelf.organization.clone()))
     }
 
+    pub(crate) fn first_organization(&self) -> Option<(Uuid, String)> {
+        let Some(Browse {
+            listing: Listing::Loaded(listed),
+            ..
+        }) = &self.browse
+        else {
+            return None;
+        };
+        listed
+            .memberships
+            .first()
+            .map(|membership| (membership.organization_id, membership.name.clone()))
+    }
+
     pub(crate) fn administered(&self) -> Vec<(Uuid, String)> {
         let Some(Browse {
             listing: Listing::Loaded(listed),

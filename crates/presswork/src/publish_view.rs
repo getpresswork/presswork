@@ -189,14 +189,15 @@ impl PublishView {
                     });
                     lines = lines.push(
                         button(
-                            row![
-                                text(problem_text(problem, localizer))
-                                    .size(font_size::SMALL)
-                                    .style(style::tone(Tone::Warning))
-                            ]
-                            .push(mark)
-                            .spacing(gap::XS)
-                            .align_y(Vertical::Center),
+                            row![]
+                                .push(mark)
+                                .push(
+                                    text(problem_text(problem, localizer))
+                                        .size(font_size::SMALL)
+                                        .style(style::tone(Tone::Warning)),
+                                )
+                                .spacing(gap::XS)
+                                .align_y(Vertical::Center),
                         )
                         .padding([gap::XXS, 0.0])
                         .style(style::ghost)

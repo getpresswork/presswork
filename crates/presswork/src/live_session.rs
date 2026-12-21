@@ -38,6 +38,7 @@ pub(crate) struct Person {
     pub(crate) connection: u64,
     pub(crate) user: Uuid,
     pub(crate) name: String,
+    pub(crate) moves: u64,
     pub(crate) selections: Vec<(Position, Position)>,
     pub(crate) top: Option<Position>,
     pub(crate) following: Option<u64>,
@@ -49,6 +50,7 @@ struct LiveDocument {
     subscribed: bool,
     next_id: u64,
     peers: BTreeMap<u64, (Peer, Presence)>,
+    moves: BTreeMap<u64, u64>,
     shown: Option<Presence>,
 }
 
@@ -314,6 +316,11 @@ impl LiveSession {
                 connection: peer.connection,
                 user: peer.user,
                 name: peer.name.clone(),
+                moves: live
+                    .moves
+                    .get(&peer.connection)
+                    .copied()
+                    .unwrap_or_default(),
                 selections: presence
                     .selections
                     .iter()
@@ -389,6 +396,7 @@ impl LiveSession {
             subscribed: false,
             next_id: 1,
             peers: BTreeMap::new(),
+            moves: BTreeMap::new(),
             shown: None,
         });
         if self.connected {
@@ -728,6 +736,13 @@ impl LiveSession {
                 presence,
             } => {
                 if let Some(live) = self.live_document(document) {
+                    let moved = live
+                        .peers
+                        .get(&peer.connection)
+                        .is_none_or(|(_, before)| before.selections != presence.selections);
+                    if moved {
+                        *live.moves.entry(peer.connection).or_default() += 1;
+                    }
                     live.peers.insert(peer.connection, (peer, *presence));
                 }
                 Ok(None)
@@ -1408,6 +1423,26 @@ pub(crate) mod tests {
                 following: Some(7),
             }),
         }
+    }
+
+    #[test]
+    fn a_person_moves_only_when_the_selection_changes() {
+        let server = server_text("The press stopped.");
+        let (mut session, _receiver) = live(&server);
+        let moves = |session: &LiveSession| session.people()[0].moves;
+
+        session
+            .event(Event::Received(bob_at(&server, 4, 0)))
+            .unwrap();
+        assert_eq!(moves(&session), 1);
+        session
+            .event(Event::Received(bob_at(&server, 4, 3)))
+            .unwrap();
+        assert_eq!(moves(&session), 1);
+        session
+            .event(Event::Received(bob_at(&server, 5, 3)))
+            .unwrap();
+        assert_eq!(moves(&session), 2);
     }
 
     #[test]

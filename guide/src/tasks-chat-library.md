@@ -10,8 +10,8 @@ When a server document is open, the **Plan** workspace shows the tasks of its pr
 - Click the check box of a task to set it to done. Click it again to set it back.
 - To give a task to a person, click **Edit** next to the task and select the person in **Assign to**. The person gets a notification in the inbox. To take the task back, select **Nobody**.
 - To tell that work on a task started, click **Edit** and select **In progress** in **State**.
-- To set a due date, click **Edit**, type the date in **Due date**, for example `2026-12-24`, and click **Set**. To remove the date, empty the field and click **Set**.
-- Each task shows its number, person, and due date. A task in progress shows **In progress**. Refer to a task with its number, for example `#7`. Refer to [Tickets and the inbox](tickets.md#numbers-and-references).
+- To set a due date, click **Edit**, then **Today**, **Tomorrow**, or **In a week**. For a different date, type it in **Due date**, for example `2026-12-24`, and click **Set**. To remove the date, click **Remove**.
+- Each task shows its number, person, and due date. A task in progress shows **In progress**, and an open task after its due date shows **Late**. The done tasks are at the end of the list. Refer to a task with its number, for example `#7`. Refer to [Tickets and the inbox](tickets.md#numbers-and-references).
 
 ### Comments on a task
 
@@ -60,7 +60,7 @@ A number such as `#12` in a message is a link to that ticket or task. A web addr
 
 ![The library of an organization with works and editions](../images/library.png)
 
-When a server document is open, the **Research** workspace shows the library of its organization. The library keeps the PDF files of your sources. The server reads the text of each page, also of scanned pages.
+When you are signed in to a server, the **Research** workspace shows the library of your organization. To cite a work, open a server document first. The library keeps the PDF files of your sources. The server reads the text of each page, also of scanned pages.
 
 ### Add a source
 

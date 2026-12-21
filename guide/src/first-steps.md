@@ -6,7 +6,7 @@
 
 The bar at the top of the window has these items:
 
-- **Presswork** opens the Presswork menu. It has new project, open folder, save, connect to a server, the table builder, the math builder, and the page design. It also has the Vim keys, Typst versions, the Typst documentation, Typst packages, your personal dictionary, logs, and quit. Select **Islands colors** or **Adwaita colors** to change the colors. Presswork uses the light or dark mode of your system.
+- **Presswork** opens the Presswork menu. It has new project, open folder, save, and connect to a server. It also has the Typst versions, the Typst documentation, Typst packages, the settings, logs, and quit. Select **Settings…** to change the colors, to keep the light or the dark mode, or to use the Vim keys. At first, Presswork uses the light or dark mode of your system.
 - The workspace tabs: **Home**, **Plan**, **Research**, **Write**, **Typeset**, and **Publish**. Each workspace is a layout for one activity.
 - **Open folder** opens a project folder.
 

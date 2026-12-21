@@ -1,6 +1,7 @@
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{button, column, container, row, text, tooltip};
 use iced::{Element, Fill};
+use jiff::tz::TimeZone;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
@@ -8,7 +9,7 @@ use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::app::Message;
 use crate::chrome;
-use crate::i18n::Localizer;
+use crate::i18n::{FluentArgs, Localizer};
 use crate::menu;
 use crate::recent::RecentProject;
 
@@ -114,6 +115,20 @@ fn project_row<'a>(
                 .style(style::tone(Tone::Danger)),
         );
     }
+    let opened = project.opened.map(|opened| {
+        text(opened_text(
+            localizer,
+            opened,
+            jiff::Timestamp::now(),
+            &TimeZone::system(),
+        ))
+        .size(font_size::SMALL)
+        .style(style::muted)
+    });
+    let details = row![details.width(Fill)]
+        .push(opened)
+        .spacing(gap::M)
+        .align_y(Vertical::Center);
     let open = button(details)
         .width(Fill)
         .padding([gap::XS, gap::S])
@@ -134,6 +149,21 @@ fn project_row<'a>(
         .into()
 }
 
+fn opened_text(
+    localizer: &Localizer,
+    opened: jiff::Timestamp,
+    now: jiff::Timestamp,
+    zone: &TimeZone,
+) -> String {
+    let opened = opened.to_zoned_datetime(zone.clone());
+    if opened.date() == now.to_zoned_datetime(zone.clone()).date() {
+        return localizer.text("home-opened-today");
+    }
+    let mut args = FluentArgs::new();
+    args.set("date", opened.strftime("%-d %B %Y").to_string());
+    localizer.format("home-opened", &args)
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -148,16 +178,29 @@ mod tests {
             RecentProject {
                 name: "Field Notes".to_owned(),
                 folder: PathBuf::from("books/notes"),
+                opened: None,
             },
             RecentProject {
                 name: "The Press".to_owned(),
                 folder: PathBuf::from("books/press"),
+                opened: None,
             },
         ]
     }
 
     fn messages(ui: Simulator<'_, Message>) -> Vec<Message> {
         ui.into_messages().collect()
+    }
+
+    #[test]
+    fn a_project_shows_the_day_of_its_last_open() {
+        let localizer = Localizer::english();
+        let now = "2026-12-21T10:00:00Z".parse().unwrap();
+        let shown =
+            |opened: &str| opened_text(&localizer, opened.parse().unwrap(), now, &TimeZone::UTC);
+
+        assert_eq!(shown("2026-12-21T08:00:00Z"), "Opened today");
+        assert_eq!(shown("2026-12-04T08:00:00Z"), "Opened 4 December 2026");
     }
 
     #[test]
@@ -191,6 +234,7 @@ mod tests {
         let projects = [RecentProject {
             name: "Field Notes".to_owned(),
             folder: folder.clone(),
+            opened: None,
         }];
         let mut ui = simulator(view(&Localizer::english(), &projects));
 

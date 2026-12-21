@@ -1127,7 +1127,7 @@ fn edition_line<'a>(
     let mark: Element<'a, Message> = if edition.standard {
         text(localizer.text("library-standard"))
             .size(font_size::SMALL)
-            .style(style::tone(Tone::Accent))
+            .style(style::muted)
             .into()
     } else {
         button(text(localizer.text("library-make-standard")).size(font_size::SMALL))

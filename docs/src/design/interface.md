@@ -309,7 +309,7 @@ The status bar shows the path of the document and the state of the connection:
 
 Presswork keeps the session in memory only (D131). After a restart, sign in again.
 
-The other persons in the document show in the status bar, each with the name in the color of the person (D221). Their cursors and selections show in the editor in the same colors.
+The other persons in the document show in the status bar, each with the name in the color of the person (D221). Their cursors and selections show in the editor in the same colors. The name shows at the cursor for 3 seconds after each move (D286).
 
 - Click a name to follow the view of that person. An eye icon shows in the name. Click the name again, or type or click in the editor, to stop.
 - When a person follows your view, a second icon shows in their name, and the tooltip tells it.
@@ -338,12 +338,13 @@ If you open a local project, it takes the place of the server document. The conn
 
 ### Tasks
 
-When a server document is open, the Plan workspace shows the tasks of its project (D135). Each line shows the title, the number, the assignee, and the due date of a task. A task that is in progress also shows **In progress**.
+When a server document is open, the Plan workspace shows the tasks of its project (D135). Each line shows the title, the number, the assignee, and the due date of a task. A task that is in progress also shows **In progress**. The done tasks are below the open tasks, and an open task after its due date shows **Late** (D286).
 
 - To set a task to done, click its check box. To set it back to open, click the check box again. The change goes to the server at once. If the server refuses the change, a message tells the problem and the list loads again.
 - To add a task, type its title in the field at the top. Then select **Add** or push Enter.
 - The details of a task also show its description and its comments, with a field to write a comment (D270). The line of a task shows the number of its comments.
 - To change the assignee, the state, or the due date of a task, select **Edit** (D268). The details open below the line of the task, for one task at a time. **Close** closes them. Each change goes to the server at once, or into the offline queue.
+- **Today**, **Tomorrow**, **In a week**, and **Remove** set the due date with one click (D286).
 - The due date is a calendar date, for example `2026-12-24`. An empty field removes the date. A date that is not valid changes nothing, and a message tells the correct form.
 - The list and the members load again each time that you select the Plan workspace.
 

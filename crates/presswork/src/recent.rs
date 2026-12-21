@@ -10,6 +10,8 @@ const KEPT: usize = 10;
 pub(crate) struct RecentProject {
     pub(crate) name: String,
     pub(crate) folder: PathBuf,
+    #[serde(default)]
+    pub(crate) opened: Option<jiff::Timestamp>,
 }
 
 #[derive(Debug, Default)]
@@ -39,6 +41,7 @@ impl RecentProjects {
             RecentProject {
                 name: name.to_owned(),
                 folder: folder.to_path_buf(),
+                opened: Some(jiff::Timestamp::now()),
             },
         );
         self.projects.truncate(KEPT);

@@ -212,7 +212,7 @@ impl YourTasks {
                     .style(style::tone(Tone::Info)),
             );
         }
-        if let Some((words, tone)) = self.due(task, localizer) {
+        if let Some((words, tone)) = due_text(task, self.today, localizer) {
             line = line.push(text(words).size(font_size::SMALL).style(style::tone(tone)));
         }
         row![
@@ -228,20 +228,24 @@ impl YourTasks {
         .align_y(Vertical::Center)
         .into()
     }
+}
 
-    fn due(&self, task: &ProjectTask, localizer: &Localizer) -> Option<(String, Tone)> {
-        let date = task.due_date?;
-        let mut args = FluentArgs::new();
-        args.set("date", date.to_string());
-        let open = task.state != TaskState::Done;
-        Some(if open && date < self.today {
-            (localizer.format("your-tasks-late", &args), Tone::Danger)
-        } else if open && date == self.today {
-            (localizer.text("your-tasks-today"), Tone::Accent)
-        } else {
-            (localizer.format("your-tasks-due", &args), Tone::Neutral)
-        })
-    }
+pub(crate) fn due_text(
+    task: &ProjectTask,
+    today: Date,
+    localizer: &Localizer,
+) -> Option<(String, Tone)> {
+    let date = task.due_date?;
+    let mut args = FluentArgs::new();
+    args.set("date", date.to_string());
+    let open = task.state != TaskState::Done;
+    Some(if open && date < today {
+        (localizer.format("your-tasks-late", &args), Tone::Danger)
+    } else if open && date == today {
+        (localizer.text("your-tasks-today"), Tone::Accent)
+    } else {
+        (localizer.format("your-tasks-due", &args), Tone::Neutral)
+    })
 }
 
 #[cfg(test)]

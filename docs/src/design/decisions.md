@@ -2564,3 +2564,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Light or dark follows the system at first. A person can keep one of them.
 - **Reason:** The Presswork menu mixed commands for the text with commands for the application. A writer did not find the builders.
 - **Other options:** One **Insert** button with a list, which needs one more click and hides the names.
+
+## D286. Tasks, names, page design, and the library
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The done tasks of a project are below the open tasks. An open task after its due date shows "Late". **Today**, **Tomorrow**, **In a week**, and **Remove** set the due date with one click.
+  - The name of a different person shows at the cursor for 3 seconds after each move of that person. The cursor keeps its color, and the status bar shows the same color with the name.
+  - The page design dialog is at the left of the window and does not darken the pages. **Apply** changes the file and keeps the dialog open.
+  - The Research workspace shows the library while a server connection is open, also without a server document. It then shows the first organization of the user. A citation needs a server document.
+  - A recent project on the Home tab shows the day of its last open.
+- **Reason:** A review of the screens found that a name covered the text, and that the page design covered the pages that it changes. The library belongs to the organization, so a person can read it before a document is open.
+- **Other options:** A calendar for the due date, which can come later. A citation in a local project, which needs a bibliography file in that project.

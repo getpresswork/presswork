@@ -59,9 +59,12 @@ const TOOLTIP_TEXT_SIZE: f32 = 13.0;
 const REMOTE_TINT: f32 = 0.22;
 const LABEL_PADDING: f32 = 3.0;
 const LABEL_TEXT_SIZE: f32 = 11.0;
+const LABEL_SHOWN: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RemoteCursor {
+    pub id: u64,
+    pub moves: u64,
     pub name: String,
     pub color: Color,
     pub selections: Vec<(Position, Position)>,
@@ -274,7 +277,7 @@ impl<'a, Message> EditorView<'a, Message> {
                 },
                 cursor.color,
             );
-            if labelled.contains(&std::ptr::from_ref(cursor)) {
+            if labelled.contains(&std::ptr::from_ref(cursor)) || !state.shows_name_of(cursor) {
                 continue;
             }
             labelled.push(std::ptr::from_ref(cursor));
@@ -1307,8 +1310,17 @@ impl Focus {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+struct Moved {
+    id: u64,
+    moves: u64,
+    since: Instant,
+    recent: bool,
+}
+
 #[derive(Debug, Default)]
 struct State {
+    moved: Vec<Moved>,
     layout: Layout,
     highlighter: Highlighter,
     scroll: f32,
@@ -1329,6 +1341,37 @@ struct State {
 }
 
 impl State {
+    fn note_moves(&mut self, cursors: &[RemoteCursor], now: Instant) -> Option<Instant> {
+        self.moved = cursors
+            .iter()
+            .map(|cursor| {
+                let since = self
+                    .moved
+                    .iter()
+                    .find(|moved| moved.id == cursor.id && moved.moves == cursor.moves)
+                    .map_or(now, |moved| moved.since);
+                Moved {
+                    id: cursor.id,
+                    moves: cursor.moves,
+                    since,
+                    recent: now.saturating_duration_since(since) < LABEL_SHOWN,
+                }
+            })
+            .collect();
+        self.moved
+            .iter()
+            .filter(|moved| moved.recent)
+            .map(|moved| moved.since + LABEL_SHOWN)
+            .min()
+    }
+
+    fn shows_name_of(&self, cursor: &RemoteCursor) -> bool {
+        self.moved
+            .iter()
+            .find(|moved| moved.id == cursor.id && moved.moves == cursor.moves)
+            .is_none_or(|moved| moved.recent)
+    }
+
     fn origin(&self, bounds: Rectangle) -> Point {
         Point::new(bounds.x + self.gutter, bounds.y + PADDING_TOP - self.scroll)
     }
@@ -1702,6 +1745,9 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                     }
                 }
                 self.report_hover(state, *now, shell);
+                if let Some(next) = state.note_moves(self.remote_cursors, *now) {
+                    shell.request_redraw_at(next);
+                }
             }
             Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
                 state.modifiers = *modifiers;
@@ -3072,6 +3118,8 @@ mod tests {
 
     fn bob(selections: &[(usize, usize)]) -> RemoteCursor {
         RemoteCursor {
+            id: 9,
+            moves: 1,
             name: "Bob".to_owned(),
             color: PERSON,
             selections: selections
@@ -3109,6 +3157,23 @@ mod tests {
 
         assert_eq!(without, 0);
         assert!(with > 0);
+    }
+
+    #[test]
+    fn the_name_of_a_person_hides_until_the_next_move() {
+        let mut state = State::default();
+        let start = Instant::now();
+        let mut cursors = [bob(&[(23, 23)])];
+        assert!(state.shows_name_of(&cursors[0]));
+
+        assert_eq!(state.note_moves(&cursors, start), Some(start + LABEL_SHOWN));
+        assert!(state.shows_name_of(&cursors[0]));
+        assert_eq!(state.note_moves(&cursors, start + LABEL_SHOWN), None);
+        assert!(!state.shows_name_of(&cursors[0]));
+
+        cursors[0].moves = 2;
+        state.note_moves(&cursors, start + LABEL_SHOWN);
+        assert!(state.shows_name_of(&cursors[0]));
     }
 
     #[test]

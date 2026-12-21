@@ -35,7 +35,8 @@ const PAPERS: [&str; 14] = [
 ];
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 7] = [
+pub(crate) const TEXT_IDS: [&str; 8] = [
+    "design-apply",
     "design-title",
     "design-hint",
     "design-code",
@@ -49,6 +50,7 @@ pub(crate) const TEXT_IDS: [&str; 7] = [
 pub(crate) enum Message {
     Set(DesignField, String),
     Step { from: Id, back: bool },
+    Apply,
     Save,
     Cancel,
 }
@@ -140,7 +142,7 @@ impl DesignDialog {
                     return operation::focus(field_id(next));
                 }
             }
-            Message::Save | Message::Cancel => {}
+            Message::Apply | Message::Save | Message::Cancel => {}
         }
         Task::none()
     }
@@ -189,6 +191,8 @@ impl DesignDialog {
             space::horizontal(),
             dialog_button(localizer.text("design-cancel"), style::secondary)
                 .on_press(Message::Cancel),
+            dialog_button(localizer.text("design-apply"), style::secondary)
+                .on_press_maybe(self.is_correct().then_some(Message::Apply)),
             dialog_button(localizer.text("design-save"), style::primary)
                 .on_press_maybe(self.is_correct().then_some(Message::Save)),
         ]
@@ -209,7 +213,7 @@ impl DesignDialog {
         .padding(gap::L)
         .width(DIALOG_WIDTH)
         .style(style::popup);
-        opaque(container(card).center(Fill).style(style::scrim))
+        opaque(container(card).padding(gap::XL).width(Fill).center_y(Fill))
     }
 
     fn line<'a>(&'a self, entry: &'a Entry, localizer: &Localizer) -> Element<'a, Message> {
@@ -479,6 +483,7 @@ mod tests {
 
         set(&mut dialog, DesignField::TextSize, "11");
         assert!(clicked(&dialog, "Save").is_empty());
+        assert!(clicked(&dialog, "Apply").is_empty());
         set(&mut dialog, DesignField::TextSize, "11pt");
 
         assert!(matches!(clicked(&dialog, "Save")[..], [Message::Save]));

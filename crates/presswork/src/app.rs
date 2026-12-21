@@ -1698,7 +1698,13 @@ impl App {
         self.pages_map = SourceMap::default();
     }
 
-    fn load_library(&self) -> Task<Message> {
+    fn load_library(&mut self) -> Task<Message> {
+        if self.library.is_none() && self.live.is_some() {
+            self.library = self
+                .server_dialog
+                .first_organization()
+                .map(|(id, name)| LibraryView::new(id, name));
+        }
         match (&self.library, &self.live) {
             (Some(library), Some(live)) => library.load(live.connection()).map(Message::Library),
             _ => Task::none(),
@@ -1731,7 +1737,14 @@ impl App {
         task
     }
 
+    fn has_server_document(&self) -> bool {
+        self.live.as_ref().and_then(LiveSession::document).is_some()
+    }
+
     fn give_bibliography(&mut self) -> Task<Message> {
+        if !self.has_server_document() {
+            return Task::none();
+        }
         let Some(works) = self.library.as_ref().and_then(LibraryView::works) else {
             return Task::none();
         };
@@ -1748,6 +1761,10 @@ impl App {
     }
 
     fn cite(&mut self, citation: &str) -> Task<Message> {
+        if !self.has_server_document() {
+            self.notice = Some(self.localizer.text("library-cite-needs-document"));
+            return Task::none();
+        }
         self.workspace = Workspace::Write;
         let mut tasks = Vec::new();
         if !self
@@ -2937,6 +2954,7 @@ impl App {
         self.live = None;
         self.admin = None;
         self.tasks = None;
+        self.library = None;
         self.your_tasks = YourTasks::default();
         Task::batch([forget, closed])
     }
@@ -2967,7 +2985,11 @@ impl App {
             server_dialog::Message::Open(document) => Some(document.clone()),
             _ => None,
         };
+        let listed = matches!(message, server_dialog::Message::Loaded(Ok(_)));
         let dialog = self.server_dialog.update(message).map(Message::Server);
+        if listed && self.workspace == Workspace::Research {
+            kept = Task::batch([kept, self.load_library()]);
+        }
         match opened {
             Some(document) => {
                 Task::batch([kept, dialog, self.after_question(Pending::Server(document))])
@@ -4671,8 +4693,9 @@ impl App {
         let Some(design) = &mut self.design else {
             return Task::none();
         };
+        let applies = matches!(message, design_dialog::Message::Apply);
         let edited = match message {
-            design_dialog::Message::Save => {
+            design_dialog::Message::Save | design_dialog::Message::Apply => {
                 let text = self.editor.document().buffer().to_string();
                 match design.change(&text) {
                     Some((range, text)) => {
@@ -4689,6 +4712,11 @@ impl App {
             design_dialog::Message::Cancel => Task::none(),
             message => return design.update(message).map(Message::Design),
         };
+        if applies {
+            let text = self.editor.document().buffer().to_string();
+            self.design = Some(DesignDialog::open(&text, compiler::font_families()));
+            return edited;
+        }
         self.design = None;
         Task::batch([edited, operation::focus(EDITOR)])
     }
@@ -10871,6 +10899,9 @@ mod tests {
 
         let columns = design_dialog::Message::Set(DesignField::Columns, "2".to_owned());
         send(&mut app, Message::Design(columns));
+        send(&mut app, Message::Design(design_dialog::Message::Apply));
+        assert!(text_of(&app).contains("columns: 2"));
+        assert!(simulator(app.view()).find("Page design").is_ok());
         send(&mut app, Message::Design(design_dialog::Message::Save));
 
         assert!(text_of(&app).contains("columns: 2"));
@@ -11882,6 +11913,17 @@ mod tests {
         send(&mut app, Message::SelectWorkspace(Workspace::Research));
 
         assert!(simulator(app.view()).find("Library · Field Press").is_ok());
+    }
+
+    #[test]
+    fn a_citation_needs_a_server_document() {
+        let mut app = app();
+        let before = text_of(&app);
+
+        let _ = app.cite("@field-notes");
+
+        assert_eq!(text_of(&app), before);
+        assert!(app.notice.is_some());
     }
 
     #[test]

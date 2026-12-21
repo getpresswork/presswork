@@ -5,7 +5,7 @@
 When other persons have the same server document open, you edit the text together.
 
 - Each change goes to the other persons at once. Your cursor stays at its place in the text.
-- The status bar shows the name of each other person in their color. Their cursors and selections show in the editor in the same color, with the name above the cursor.
+- The status bar shows the name of each other person in their color. Their cursors and selections show in the editor in the same color. The name shows at the cursor for a moment when the person moves.
 - Each person has the same color on each computer.
 - Undo changes only your own edits, also after other persons changed the text.
 

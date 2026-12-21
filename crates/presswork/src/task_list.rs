@@ -1,6 +1,7 @@
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space, text, text_input};
 use iced::{Element, Fill, Task};
+use jiff::ToSpan;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use presswork_api::{Comment, Member, NewTask, Patch, Task as ProjectTask, TaskChange, TaskState};
@@ -16,12 +17,17 @@ use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
 use crate::offline_queue::{self, Change, Sent};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
+use crate::your_tasks::due_text;
 
 pub(crate) const LIST_WIDTH: f32 = 640.0;
 const DATE_WIDTH: f32 = 120.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 23] = [
+pub(crate) const TEXT_IDS: [&str; 27] = [
+    "tasks-due-today",
+    "tasks-due-tomorrow",
+    "tasks-due-week",
+    "tasks-due-remove",
     "tasks-comments",
     "tasks-comments-loading",
     "tasks-comments-old-server",
@@ -57,6 +63,7 @@ pub(crate) enum Message {
     SetState(Uuid, TaskState),
     DueDraft(String),
     SetDue,
+    SetDueTo(Option<Date>),
     Changed(Result<ProjectTask, Problem>),
     Draft(String),
     Add,
@@ -94,6 +101,7 @@ pub(crate) struct TaskList {
     comments: Comments,
     comment_draft: String,
     zone: TimeZone,
+    today: Date,
 }
 
 fn patch<T>(value: &mut Option<T>, change: Patch<T>) {
@@ -121,6 +129,7 @@ impl TaskList {
             comments: Comments::default(),
             comment_draft: String::new(),
             zone: TimeZone::system(),
+            today: jiff::Zoned::now().date(),
         }
     }
 
@@ -162,6 +171,7 @@ impl TaskList {
     pub(crate) fn update(&mut self, message: Message, connection: &Connection) -> Task<Message> {
         match message {
             Message::Loaded(Ok(tasks)) => {
+                self.today = jiff::Zoned::now().date();
                 self.tasks = Some(tasks);
                 if let Some(task) = self.wanted.take() {
                     return self.open(task, connection);
@@ -194,6 +204,10 @@ impl TaskList {
                 self.due_invalid = false;
             }
             Message::SetDue => return self.set_due(connection),
+            Message::SetDueTo(date) => {
+                self.due_draft = date.map_or_default(|date| date.to_string());
+                return self.set_due(connection);
+            }
             Message::Changed(Ok(task)) => self.replace(task),
             Message::Changed(Err(problem)) => {
                 self.problem = Some(problem);
@@ -443,11 +457,9 @@ impl TaskList {
             Some(tasks) if tasks.is_empty() => text(localizer.text("tasks-empty"))
                 .style(style::muted)
                 .into(),
-            Some(tasks) => scrollable(
-                column(tasks.iter().map(|task| self.entry(task, localizer))).spacing(gap::XXS),
-            )
-            .height(Fill)
-            .into(),
+            Some(tasks) => scrollable(self.entries(tasks, localizer))
+                .height(Fill)
+                .into(),
         };
         container(content.push(list).width(LIST_WIDTH))
             .center_x(Fill)
@@ -455,6 +467,31 @@ impl TaskList {
             .height(Fill)
             .style(style::page)
             .into()
+    }
+
+    fn entries<'a>(
+        &'a self,
+        tasks: &'a [ProjectTask],
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let (done, open): (Vec<&ProjectTask>, Vec<&ProjectTask>) =
+            tasks.iter().partition(|task| task.state == TaskState::Done);
+        let mut list =
+            column(open.into_iter().map(|task| self.entry(task, localizer))).spacing(gap::XXS);
+        if !done.is_empty() {
+            list = list
+                .push(
+                    container(
+                        text(localizer.text("tasks-done"))
+                            .font(font::UI_SEMIBOLD)
+                            .size(font_size::SMALL)
+                            .style(style::muted),
+                    )
+                    .padding([gap::S, gap::S]),
+                )
+                .extend(done.into_iter().map(|task| self.entry(task, localizer)));
+        }
+        list.into()
     }
 
     fn entry<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
@@ -510,12 +547,8 @@ impl TaskList {
                     .font(font::UI_MEDIUM),
             );
         }
-        if let Some(due) = task.due_date {
-            line = line.push(
-                text(due.to_string())
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            );
+        if let Some((words, tone)) = due_text(task, self.today, localizer) {
+            line = line.push(text(words).size(font_size::SMALL).style(style::tone(tone)));
         }
         let label = if self.editing == Some(id) {
             "tasks-close"
@@ -565,19 +598,6 @@ impl TaskList {
             .iter()
             .find(|choice| choice.value == task.state)
             .cloned();
-        let due = row![
-            text_input(&localizer.text("tasks-due-placeholder"), &self.due_draft)
-                .on_input(Message::DueDraft)
-                .on_submit(Message::SetDue)
-                .size(font_size::SMALL)
-                .width(DATE_WIDTH)
-                .padding([gap::XS, gap::S])
-                .style(style::field),
-            small_button(localizer.text("tasks-due-set"), style::secondary)
-                .on_press(Message::SetDue),
-        ]
-        .spacing(gap::XS)
-        .align_y(Vertical::Center);
         let fields = row![
             field(
                 localizer.text("tasks-assign"),
@@ -591,7 +611,7 @@ impl TaskList {
                     Message::SetState(id, choice.value)
                 }),
             ),
-            field(localizer.text("tasks-due"), due.into()),
+            field(localizer.text("tasks-due"), self.due_field(localizer)),
         ]
         .spacing(gap::L);
         let mut details = column![fields].spacing(gap::XS);
@@ -610,6 +630,37 @@ impl TaskList {
             ));
         }
         details.push(self.discussion(localizer)).into()
+    }
+
+    fn due_field<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        let typed = row![
+            text_input(&localizer.text("tasks-due-placeholder"), &self.due_draft)
+                .on_input(Message::DueDraft)
+                .on_submit(Message::SetDue)
+                .size(font_size::SMALL)
+                .width(DATE_WIDTH)
+                .padding([gap::XS, gap::S])
+                .style(style::field),
+            small_button(localizer.text("tasks-due-set"), style::secondary)
+                .on_press(Message::SetDue),
+        ]
+        .spacing(gap::XS)
+        .align_y(Vertical::Center);
+        let after = |days: i64| self.today.checked_add(days.days()).ok();
+        let shortcuts = [
+            ("tasks-due-today", Some(self.today)),
+            ("tasks-due-tomorrow", after(1)),
+            ("tasks-due-week", after(7)),
+            ("tasks-due-remove", None),
+        ]
+        .map(|(label, date)| {
+            button(text(localizer.text(label)).size(font_size::SMALL))
+                .padding([gap::XXS, gap::XS])
+                .style(style::link)
+                .on_press(Message::SetDueTo(date))
+                .into()
+        });
+        column![typed, row(shortcuts)].spacing(gap::XXS).into()
     }
 
     fn discussion<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
@@ -756,6 +807,7 @@ mod tests {
             ])),
             &connection(),
         );
+        list.today = date(2026, 11, 20);
         list
     }
 
@@ -788,9 +840,53 @@ mod tests {
             "Tasks · Field Notes",
             "Proof the cover",
             "Order the paper",
-            "2026-11-23",
+            "Due 2026-11-23",
+            "Done",
         ] {
             assert!(shows(&list, words), "{words} is not in the list");
+        }
+    }
+
+    #[test]
+    fn a_late_task_shows_it_and_a_done_task_does_not() {
+        let mut list = loaded();
+        list.today = date(2026, 11, 24);
+        assert!(shows(&list, "Late · 2026-11-23"));
+
+        let _ = list.update(Message::Toggle(COVER), &connection());
+
+        assert!(!shows(&list, "Late · 2026-11-23"));
+    }
+
+    #[test]
+    fn the_done_tasks_are_below_the_open_tasks() {
+        let mut list = loaded();
+        let _ = list.update(Message::Toggle(COVER), &connection());
+        let _ = list.update(Message::Toggle(PAPER), &connection());
+        let localizer = Localizer::english();
+        let mut ui = simulator(list.view(&localizer));
+
+        let open = ui.find("Order the paper").unwrap().bounds();
+        let done = ui.find("Proof the cover").unwrap().bounds();
+
+        assert!(open.y < done.y);
+    }
+
+    #[test]
+    fn a_shortcut_sets_the_due_date() {
+        let mut list = loaded();
+        let _ = list.update(Message::Edit(COVER), &connection());
+
+        for (label, due) in [
+            ("Today", Some(date(2026, 11, 20))),
+            ("Tomorrow", Some(date(2026, 11, 21))),
+            ("In a week", Some(date(2026, 11, 27))),
+            ("Remove", None),
+        ] {
+            for message in clicks(&list, label) {
+                let _ = list.update(message, &connection());
+            }
+            assert_eq!(list.task(COVER).unwrap().due_date, due, "{label}");
         }
     }
 

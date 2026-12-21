@@ -23,7 +23,7 @@ A language without a region uses the first dictionary of that language, for exam
 - Push Ctrl+. on the word to see the suggestions of the dictionary. Select one and push Enter.
 - **Add "word" to the word list** adds the word to `presswork-words.txt` in the project folder. Your team shares this list.
 - **Add "word" to the personal dictionary** adds the word to your personal dictionary. The word is then correct in all your projects.
-- To change your personal dictionary, select **Personal dictionary** in the Presswork menu. It opens in the text editor of your system.
+- To change your personal dictionary, select **Settings…** in the Presswork menu, then **Open personal dictionary**. It opens in the text editor of your system.
 
 The word list has one word on each line. Lines that start with `#` are comments. A word in small letters also permits the same word with capital letters.
 

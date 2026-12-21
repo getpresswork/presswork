@@ -101,6 +101,8 @@ impl People {
             .persons
             .iter()
             .map(|person| RemoteCursor {
+                id: person.connection,
+                moves: person.moves,
                 name: person.name.clone(),
                 color: color_of(person.user, colors),
                 selections: person.selections.clone(),

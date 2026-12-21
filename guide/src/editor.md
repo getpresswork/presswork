@@ -64,7 +64,7 @@ The math builder shows an equation while you make it.
 1. Open the file that sets the design of your book. Usually, this is the main file.
 2. Click **Page design…** above the editor.
 3. Change the values. A length has a unit, for example `11pt`, `2.5cm`, or `0.8em`. An empty field uses the value of Typst.
-4. Click **Save**.
+4. Click **Apply** to see the result in the preview, or **Save** to also close the form.
 
 In a book with different inside and outside margins, the inside margin is at the spine.
 
