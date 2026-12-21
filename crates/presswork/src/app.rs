@@ -33,6 +33,7 @@ use presswork_ui::theme::{self as ui_theme, Mode};
 use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::admin_panel::{self, AdminPanel};
+use crate::appearance::{self, Appearance};
 use crate::assist;
 use crate::chat_files;
 use crate::chat_panel::{self, ChatPanel};
@@ -99,6 +100,7 @@ pub(crate) struct App {
     logs: LogPanel,
     toolchains: ToolchainPanel,
     mode: Mode,
+    appearance: Appearance,
     editor: Editor,
     compiler: Compiler,
     preview: Preview,
@@ -362,6 +364,7 @@ impl App {
         app.open_link = links::open;
         app.sessions = saved_session::system();
         app.recent = RecentProjects::load(crate::recent::recent_projects_file());
+        app.appearance = Appearance::load(appearance::appearance_file());
         app.offline = OfflineQueue::load(offline_queue::offline_queue_file());
         app.log_folder = crate::logging::log_directory();
         app.check_crash();
@@ -390,6 +393,7 @@ impl App {
             logs: LogPanel::new(store),
             toolchains: ToolchainPanel::new(toolchains, embedded),
             mode: Mode::None,
+            appearance: Appearance::default(),
             saved: editor.revision(),
             editor,
             compiler: Compiler::new(),
@@ -3905,7 +3909,7 @@ impl App {
     }
 
     pub(crate) fn theme(&self) -> Theme {
-        ui_theme::for_mode(self.mode)
+        self.appearance.scheme().theme(self.mode)
     }
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
@@ -4445,6 +4449,10 @@ impl App {
                 self.open_personal_words();
                 Task::none()
             }
+            menu::Item::Scheme(scheme) => {
+                self.appearance.choose(scheme);
+                Task::none()
+            }
             menu::Item::Logs => self.update(Message::Logs(log_panel::Message::Toggle)),
             menu::Item::SupportBundle => {
                 self.open_support();
@@ -4498,6 +4506,7 @@ impl App {
                 self.project.is_some(),
                 self.live.is_some(),
                 self.can_administer(),
+                self.appearance.scheme(),
                 Controls::CURRENT,
             ));
         }
@@ -5473,6 +5482,7 @@ mod tests {
     use presswork_sync::TextDocument;
     use presswork_text::{ChangeSet, Edit};
     use presswork_typst::Diagnostic;
+    use presswork_ui::theme::Scheme;
 
     fn insert(text: &str) -> Message {
         Message::Editor(presswork_editor::Action::Insert(text.to_owned()))
@@ -9055,6 +9065,21 @@ mod tests {
 
         send(&mut app, Message::SystemTheme(Mode::Light));
         assert!(!app.theme().extended_palette().is_dark);
+    }
+
+    #[test]
+    fn the_menu_changes_the_color_scheme_in_both_modes() {
+        let mut app = app();
+
+        send(
+            &mut app,
+            Message::MenuItem(menu::Item::Scheme(Scheme::Adwaita)),
+        );
+
+        for mode in [Mode::Light, Mode::Dark] {
+            send(&mut app, Message::SystemTheme(mode));
+            assert_eq!(app.theme(), Scheme::Adwaita.theme(mode));
+        }
     }
 
     #[test]

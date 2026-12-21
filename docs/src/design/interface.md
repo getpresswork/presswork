@@ -76,6 +76,7 @@ The window of the detached preview has its own top bar. It shows the title of th
 | Personal dictionary | | Opens your personal dictionary in the text editor of the system (D212). |
 | Logs | | Opens or closes the log panel. |
 | Make a support bundle… | | Shows a summary of the versions and the last log files, without personal paths and email addresses. Saves them as a compressed archive (ZIP) file (D235). |
+| Islands colors, Adwaita colors | | Selects the color scheme (D275). A check mark shows the scheme in use. Presswork remembers it on this computer. |
 | Quit | Ctrl+Q | Closes Presswork. |
 
 On macOS, the keys use Cmd. To close the menu, push Escape or click outside of the menu.

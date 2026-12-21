@@ -55,11 +55,6 @@ pub fn dark() -> Theme {
 }
 
 #[must_use]
-pub fn for_mode(mode: Mode) -> Theme {
-    Scheme::default().theme(mode)
-}
-
-#[must_use]
 pub fn colors(theme: &Theme) -> &'static Colors {
     let palette = theme.palette();
     let is_adwaita = |colors: &Colors| palette == palette_of(colors);
@@ -116,8 +111,8 @@ mod tests {
 
     #[test]
     fn islands_is_the_theme_without_a_choice() {
-        assert_eq!(for_mode(Mode::Dark), dark());
-        assert_eq!(for_mode(Mode::Light), light());
+        assert_eq!(Scheme::default().theme(Mode::Dark), dark());
+        assert_eq!(Scheme::default().theme(Mode::None), light());
         assert_eq!(light().to_string(), "Islands Light");
     }
 

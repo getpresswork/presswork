@@ -5,6 +5,7 @@ use iced::widget::{
 };
 use iced::{Element, Event, Fill, event, window};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::theme::Scheme;
 use presswork_ui::{font_size, size, space as gap, style};
 
 use crate::app::Message;
@@ -25,6 +26,7 @@ pub(crate) enum Item {
     Documentation,
     Packages,
     PersonalWords,
+    Scheme(Scheme),
     Logs,
     SupportBundle,
     Quit,
@@ -43,6 +45,8 @@ impl Item {
             Self::Documentation => "menu-docs",
             Self::Packages => "menu-packages",
             Self::PersonalWords => "menu-personal-words",
+            Self::Scheme(Scheme::Islands) => "menu-scheme-islands",
+            Self::Scheme(Scheme::Adwaita) => "menu-scheme-adwaita",
             Self::Logs => "menu-logs",
             Self::SupportBundle => "menu-support-bundle",
             Self::Quit => "menu-quit",
@@ -61,6 +65,7 @@ impl Item {
             Self::Documentation => Icon::BookOpen,
             Self::Packages => Icon::PackageSearch,
             Self::PersonalWords => Icon::SpellCheck,
+            Self::Scheme(_) => Icon::Palette,
             Self::Logs => Icon::ScrollText,
             Self::SupportBundle => Icon::LifeBuoy,
             Self::Quit => Icon::Power,
@@ -80,6 +85,7 @@ impl Item {
             | Self::Documentation
             | Self::Packages
             | Self::PersonalWords
+            | Self::Scheme(_)
             | Self::Logs
             | Self::SupportBundle => None,
         }
@@ -91,6 +97,7 @@ pub(crate) fn view<'a>(
     can_save: bool,
     connected: bool,
     can_manage: bool,
+    scheme: Scheme,
     controls: Controls,
 ) -> Element<'a, Message> {
     let mut items = column![
@@ -115,8 +122,18 @@ pub(crate) fn view<'a>(
         entry(localizer, Item::Logs, true),
         entry(localizer, Item::SupportBundle, true),
         separator(),
-        entry(localizer, Item::Quit, true),
     ]);
+    let items = items
+        .extend(Scheme::ALL.map(|choice| {
+            let item = Item::Scheme(choice);
+            let symbol = if choice == scheme {
+                Icon::Check
+            } else {
+                item.icon()
+            };
+            line(localizer, item, symbol, true)
+        }))
+        .extend([separator(), entry(localizer, Item::Quit, true)]);
     let card = container(items)
         .id(MENU)
         .padding(gap::XS)
@@ -145,8 +162,17 @@ pub(crate) fn menu_key(
 }
 
 fn entry<'a>(localizer: &Localizer, item: Item, enabled: bool) -> Element<'a, Message> {
+    line(localizer, item, item.icon(), enabled)
+}
+
+fn line<'a>(
+    localizer: &Localizer,
+    item: Item,
+    symbol: Icon,
+    enabled: bool,
+) -> Element<'a, Message> {
     let mut content = row![
-        icon(item.icon()).size(size::ICON_SMALL),
+        icon(symbol).size(size::ICON_SMALL),
         text(localizer.text(item.text_id())),
         space::horizontal(),
     ]
@@ -188,7 +214,7 @@ mod tests {
     use crate::i18n::Localizer;
     use crate::testing::key_press;
 
-    const LABELS: [(&str, Item); 11] = [
+    const LABELS: [(&str, Item); 13] = [
         ("New project…", Item::NewProject),
         ("Open folder…", Item::OpenFolder),
         ("Save", Item::Save),
@@ -197,22 +223,51 @@ mod tests {
         ("Typst documentation", Item::Documentation),
         ("Typst packages", Item::Packages),
         ("Personal dictionary", Item::PersonalWords),
+        ("Islands colors", Item::Scheme(Scheme::Islands)),
+        ("Adwaita colors", Item::Scheme(Scheme::Adwaita)),
         ("Logs", Item::Logs),
         ("Make a support bundle…", Item::SupportBundle),
         ("Quit", Item::Quit),
     ];
 
     fn menu(can_save: bool, controls: Controls) -> Element<'static, Message> {
-        view(&Localizer::english(), can_save, false, false, controls)
+        with_server(can_save, false, false, controls)
+    }
+
+    fn with_server(
+        can_save: bool,
+        connected: bool,
+        can_manage: bool,
+        controls: Controls,
+    ) -> Element<'static, Message> {
+        view(
+            &Localizer::english(),
+            can_save,
+            connected,
+            can_manage,
+            Scheme::Islands,
+            controls,
+        )
+    }
+
+    #[test]
+    fn the_menu_marks_the_color_scheme_in_use() {
+        let mut ui = simulator(menu(true, Controls::Custom));
+
+        let mark = ui.find(Icon::Check.unicode().to_string()).unwrap().bounds();
+        let islands = ui.find("Islands colors").unwrap().bounds();
+        let adwaita = ui.find("Adwaita colors").unwrap().bounds();
+
+        assert!((mark.center_y() - islands.center_y()).abs() < 2.0);
+        assert!((mark.center_y() - adwaita.center_y()).abs() > 10.0);
     }
 
     #[test]
     fn administration_is_in_the_menu_only_for_administrators() {
-        let localizer = Localizer::english();
-        let mut without = simulator(view(&localizer, true, true, false, Controls::Custom));
+        let mut without = simulator(with_server(true, true, false, Controls::Custom));
         assert!(without.find("Administration…").is_err());
 
-        let mut ui = simulator(view(&localizer, true, true, true, Controls::Custom));
+        let mut ui = simulator(with_server(true, true, true, Controls::Custom));
         ui.click("Administration…").unwrap();
 
         let messages: Vec<Message> = ui.into_messages().collect();
@@ -224,11 +279,10 @@ mod tests {
 
     #[test]
     fn account_is_in_the_menu_only_with_a_server_connection() {
-        let localizer = Localizer::english();
-        let mut without = simulator(view(&localizer, true, false, false, Controls::Custom));
+        let mut without = simulator(with_server(true, false, false, Controls::Custom));
         assert!(without.find("Account…").is_err());
 
-        let mut ui = simulator(view(&localizer, true, true, false, Controls::Custom));
+        let mut ui = simulator(with_server(true, true, false, Controls::Custom));
         ui.click("Account…").unwrap();
 
         let messages: Vec<Message> = ui.into_messages().collect();
