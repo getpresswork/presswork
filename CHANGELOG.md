@@ -1,4 +1,26 @@
 # Changelog
+## 0.4.4 (2026-12-21)
+
+### Performance
+- **app:** keep less of the old compilations in memory
+
+
+### Documentation
+- add D272 and tell what the performance job measures
+
+
+### Tests
+- measure search, the preview, and memory with large books in CI
+- measure the preview with a book of 300 pages
+
+
+### Build and CI
+- fail the coverage job when the coverage is below its floor
+- update install-action and upload-pages-artifact
+- keep resvg on the version that Typst uses
+- run mutation tests for the core crates each week
+- fail the performance job when a result is above its limit
+
 ## 0.4.3 (2026-12-21)
 
 ### New functions
@@ -16,6 +38,10 @@
 
 ### Tests
 - use a fixed closed port for a server that does not answer
+
+
+### Other changes
+- **release:** 0.4.3
 
 ## 0.4.2 (2026-12-18)
 
