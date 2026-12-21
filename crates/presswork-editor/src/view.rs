@@ -1964,13 +1964,13 @@ mod tests {
             snapshot_pixels(view)
         };
 
-        let (width, without) = pixels(false);
-        let (_, with) = pixels(true);
-        let columns: BTreeSet<usize> = without
+        let (width, plain) = pixels(false);
+        let (_, focused) = pixels(true);
+        let columns: BTreeSet<usize> = plain
             .iter()
-            .zip(&with)
+            .zip(&focused)
             .enumerate()
-            .filter(|(_, (without, with))| without != with)
+            .filter(|(_, (plain, focused))| plain != focused)
             .map(|(index, _)| index % width)
             .collect();
 
