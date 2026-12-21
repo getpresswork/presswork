@@ -1,11 +1,15 @@
 "use strict";
 
-const LATEST = "https://api.github.com/repos/getpresswork/presswork/releases/latest";
+const RELEASES = "https://api.github.com/repos/getpresswork/presswork/releases?per_page=10";
 
 function assetUrl(assets, suffix) {
   const pattern = /^presswork-v[^-]+-/;
   const asset = assets.find((a) => pattern.test(a.name) && a.name.endsWith(`-${suffix}`));
   return asset ? asset.browser_download_url : null;
+}
+
+function newest(releases) {
+  return releases.find((release) => /^v\d/.test(release.tag_name) && release.assets.length > 0) ?? null;
 }
 
 function suggestion(userAgent) {
@@ -27,11 +31,14 @@ function suggestion(userAgent) {
 }
 
 async function showDownloads() {
-  const response = await fetch(LATEST, { headers: { Accept: "application/vnd.github+json" } });
+  const response = await fetch(RELEASES, { headers: { Accept: "application/vnd.github+json" } });
   if (!response.ok) {
     return;
   }
-  const release = await response.json();
+  const release = newest(await response.json());
+  if (!release) {
+    return;
+  }
   for (const link of document.querySelectorAll("a[data-asset]")) {
     const url = assetUrl(release.assets, link.dataset.asset);
     if (url) {
@@ -40,7 +47,7 @@ async function showDownloads() {
   }
   const version = document.getElementById("download-version");
   if (version) {
-    version.textContent = `Newest version: ${release.tag_name.replace(/^v/, "")}`;
+    version.textContent = `The newest version is ${release.tag_name.replace(/^v/, "")}.`;
     version.hidden = false;
   }
   const choice = suggestion(navigator.userAgent);
@@ -54,7 +61,7 @@ async function showDownloads() {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { assetUrl, suggestion };
+  module.exports = { assetUrl, newest, suggestion };
 } else {
   showDownloads().catch(() => {});
 }

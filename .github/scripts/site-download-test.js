@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { assetUrl, suggestion } = require(path.join(__dirname, "../../site/download.js"));
+const { assetUrl, newest, suggestion } = require(path.join(__dirname, "../../site/download.js"));
 
 const names = [
   "presswork-server-v0.4.0-x86_64-unknown-linux-gnu.tar.gz",
@@ -21,6 +21,17 @@ assert.equal(
   "the server archive is not the desktop archive",
 );
 assert.equal(assetUrl(assets, "aarch64-pc-windows-msvc.msi"), null);
+
+assert.equal(
+  newest([
+    { tag_name: "v0.5.0", prerelease: true, assets: [] },
+    { tag_name: "v0.4.5", prerelease: true, assets },
+    { tag_name: "v0.4.4", prerelease: true, assets },
+  ]).tag_name,
+  "v0.4.5",
+  "a release with files counts, also when it is a pre-release",
+);
+assert.equal(newest([]), null);
 
 const windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
 const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
