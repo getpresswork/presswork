@@ -2458,3 +2458,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Where a color of a source has a contrast below 4.5:1 for text, Presswork uses a color near it that has sufficient contrast.
 - **Reason:** The project owner wants this look. The color values of Islands come from a source with the Apache License 2.0, which is also the license of Presswork.
 - **Other options:** The Islands colors without the layout. The JetBrains icons also, which could make Presswork look like a JetBrains product. The old colors as a third scheme.
+
+## D276. The table builder
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The table builder is a dialog with a grid of text fields. **Table…** in the Presswork menu opens it.
+  - It reads a table from the syntax tree of the source, and it opens only a table that it can write again without a loss.
+  - Merged cells and column widths come later. The builder keeps the widths that are in the source.
+- **Reason:** A person who writes a book types each table by hand now, and one missing comma moves all cells. Most tables in books are a header and rows of text.
+- **Other options:** Read the compiled table, which gives merged cells but not the source of each cell. A grid in the preview, which needs much more work. A separate file for each table, which other Typst tools do not know.

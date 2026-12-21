@@ -51,6 +51,7 @@ mod source_map;
 mod start;
 mod strip;
 mod support_bundle;
+mod table_builder;
 mod task_list;
 #[cfg(test)]
 mod testing;

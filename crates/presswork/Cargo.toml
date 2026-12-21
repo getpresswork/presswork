@@ -30,7 +30,7 @@ presswork-ui.workspace = true
 directories.workspace = true
 fluent-bundle.workspace = true
 futures.workspace = true
-iced = { workspace = true, features = ["image-without-codecs", "markdown", "tokio"] }
+iced = { workspace = true, features = ["advanced", "image-without-codecs", "markdown", "tokio"] }
 jiff.workspace = true
 keyring-core.workspace = true
 png.workspace = true

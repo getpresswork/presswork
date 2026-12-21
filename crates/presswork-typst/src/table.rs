@@ -127,7 +127,7 @@ impl Table {
         }
         let lines: String = lines
             .iter()
-            .map(|line| format!("{indent}{INDENT}{line},\n"))
+            .flat_map(|line| [indent, INDENT, line.as_str(), ",\n"])
             .collect();
         format!("table(\n{lines}{indent})")
     }
@@ -199,6 +199,36 @@ pub fn table_at(text: &str, offset: usize) -> Option<TableSource> {
     })
 }
 
+#[must_use]
+pub fn is_code(text: &str, offset: usize) -> bool {
+    let root = parse(text);
+    let mut node = LinkedNode::new(&root);
+    let mut code = false;
+    loop {
+        match node.kind() {
+            SyntaxKind::Markup
+            | SyntaxKind::Math
+            | SyntaxKind::ContentBlock
+            | SyntaxKind::Equation => code = false,
+            SyntaxKind::Code
+            | SyntaxKind::CodeBlock
+            | SyntaxKind::Args
+            | SyntaxKind::Array
+            | SyntaxKind::Dict
+            | SyntaxKind::Parenthesized => code = true,
+            _ => {}
+        }
+        let inside = node.children().find(|child| {
+            let range = child.range();
+            range.start < offset && offset < range.end
+        });
+        match inside {
+            Some(child) => node = child,
+            None => return code,
+        }
+    }
+}
+
 fn innermost<'a>(node: &LinkedNode<'a>, text: &str, offset: usize) -> Option<LinkedNode<'a>> {
     node.children()
         .filter(|child| {
@@ -229,7 +259,7 @@ fn read(node: &LinkedNode<'_>, text: &str) -> Option<Table> {
         match part.kind() {
             SyntaxKind::Named => {
                 let name = part.children().next()?;
-                let value = part.children().last()?;
+                let value = part.children().next_back()?;
                 match &text[name.range()] {
                     "columns" => widths = read_widths(&value, text)?,
                     "align" => aligns = read_aligns(&value, text)?,
@@ -399,6 +429,20 @@ mod tests {
         assert_eq!(outer.table.unwrap().columns().len(), 2);
         assert_eq!(table_at(text, text.len()), None);
         assert_eq!(table_at("#grid(columns: 1, [A])", 3), None);
+    }
+
+    #[test]
+    fn arguments_are_code_and_their_content_is_markup() {
+        let text = "Text #figure(\n  [A caption],\n) and $x + y$ #{ 1 }.";
+        let at = |words: &str| is_code(text, text.find(words).unwrap() + 1);
+
+        assert!(!at("Text"));
+        assert!(at("(\n"));
+        assert!(!at("[A"));
+        assert!(!at(") and"));
+        assert!(!at("x +"));
+        assert!(at(" 1 "));
+        assert!(!is_code("", 0));
     }
 
     #[test]

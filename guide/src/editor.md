@@ -34,6 +34,18 @@ Push F12, or Ctrl+click a name, to go to its definition. For a function of the T
 - Ctrl+D selects the word at the cursor. Push it again to add the next place of the same text. Ctrl+Shift+L selects all places.
 - Escape keeps only the last cursor.
 
+## Tables
+
+The table builder shows a Typst table as a grid.
+
+1. Put the cursor at the place for the table. To change a table, put the cursor in it.
+2. Select **Table…** in the Presswork menu.
+3. Type the text of the cells. A cell can contain Typst markup, for example `*bold*` or `$x^2$`. Tab goes to the next cell, and Enter goes to the cell below. After the last cell, they add a row.
+4. The buttons above a column align its text or remove the column. **The first row is the header** makes a header that Typst repeats on each page of a long table.
+5. Click **Insert** or **Save**.
+
+The builder keeps the column widths and the other options of the table, for example `stroke`. It cannot change a table with merged cells, comments, or code. Change such a table in the source.
+
 ## Folding
 
 Move the pointer over the line numbers to see an arrow next to each heading and each block that can fold. Click the arrow to fold or unfold. Ctrl+Shift+[ folds the part at the cursor, and Ctrl+Shift+] unfolds it.

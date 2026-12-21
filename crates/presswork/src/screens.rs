@@ -326,6 +326,12 @@ fn render_home() {
     app.compile_now();
     send(&mut app, Message::SelectWorkspace(Workspace::Home));
     render(&mut app, "home");
+
+    send(&mut app, Message::SelectWorkspace(Workspace::Write));
+    let table = BOOK.find("columns: 3").unwrap();
+    select(&mut app, table, table);
+    send(&mut app, Message::MenuItem(menu::Item::Table));
+    render(&mut app, "table-builder");
 }
 
 fn render_files(app: &mut App) {

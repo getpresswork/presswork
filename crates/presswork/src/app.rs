@@ -74,6 +74,7 @@ use crate::source_map::SourceMap;
 use crate::start::Start;
 use crate::strip::{self, Side, Tool};
 use crate::support_bundle::{self, SupportDialog};
+use crate::table_builder::{self, TableBuilder};
 use crate::task_list::{self, TaskList};
 use crate::ticket_panel::{self, TicketPanel};
 use crate::toolchain_panel::{self, Choice, ToolchainPanel, sentence, toolchain_directory};
@@ -155,6 +156,7 @@ pub(crate) struct App {
     server_dialog: ServerDialog,
     admin: Option<AdminPanel>,
     support: Option<SupportDialog>,
+    table: Option<TableBuilder>,
     log_folder: Option<PathBuf>,
     live: Option<LiveSession>,
     chat: ChatPanel,
@@ -352,6 +354,7 @@ pub(crate) enum Message {
     Escape,
     Admin(admin_panel::Message),
     Support(support_bundle::Message),
+    Table(table_builder::Message),
     Live(live_session::Event),
     Chat(chat_panel::Message),
     ChannelsLoaded(
@@ -467,6 +470,7 @@ impl App {
             server_dialog: ServerDialog::default(),
             admin: None,
             support: None,
+            table: None,
             log_folder: None,
             live: None,
             chat: ChatPanel::default(),
@@ -1790,6 +1794,9 @@ impl App {
             }
             return Task::none();
         };
+        if key == keyboard::Key::Named(keyboard::key::Named::Tab) && self.table.is_some() {
+            return TableBuilder::step(modifiers.shift()).map(Message::Table);
+        }
         if key == keyboard::Key::Named(keyboard::key::Named::F1) {
             return self.open_pane(Pane::Docs);
         }
@@ -3127,6 +3134,7 @@ impl App {
             Message::QueueSent(id, result) => return self.queue_sent(id, result),
             Message::Admin(message) => return self.admin_message(message),
             Message::Support(message) => return self.support_message(message),
+            Message::Table(message) => return self.table_message(message),
             _ => {}
         }
         Task::none()
@@ -4227,7 +4235,11 @@ impl App {
         };
         let dialog = if self.pending.is_some() {
             event::listen_with(unsaved::dialog_key)
-        } else if self.server_dialog.is_open() || self.admin.is_some() || self.support.is_some() {
+        } else if self.server_dialog.is_open()
+            || self.admin.is_some()
+            || self.support.is_some()
+            || self.table.is_some()
+        {
             event::listen_with(escape_key)
         } else if self.file_panel.is_busy() {
             event::listen_with(file_panel::panel_key).map(Message::Files)
@@ -4255,6 +4267,8 @@ impl App {
             Message::Server(server_dialog::Message::Close)
         } else if self.support.is_some() {
             Message::Support(support_bundle::Message::Cancel)
+        } else if self.table.is_some() {
+            Message::Table(table_builder::Message::Cancel)
         } else if self.admin.is_some() {
             Message::Admin(admin_panel::Message::Close)
         } else if self.find.is_open() {
@@ -4440,6 +4454,45 @@ impl App {
         }
     }
 
+    fn open_table(&mut self) -> Task<Message> {
+        let workspace = self.select_workspace(Workspace::Write);
+        let text = self.editor.document().buffer().to_string();
+        self.table = TableBuilder::open(&text, self.cursor().offset());
+        if self.table.is_none() {
+            self.notice = Some(self.localizer.text("table-not-editable"));
+            return workspace;
+        }
+        Task::batch([workspace, TableBuilder::focus_first().map(Message::Table)])
+    }
+
+    fn table_message(&mut self, message: table_builder::Message) -> Task<Message> {
+        let Some(table) = &mut self.table else {
+            return Task::none();
+        };
+        let edited = match message {
+            table_builder::Message::Save => {
+                let text = self.editor.document().buffer().to_string();
+                let cursor = self.editor.document().selection().primary().head.offset();
+                match table.outcome(&text, cursor) {
+                    table_builder::Outcome::Same => Task::none(),
+                    table_builder::Outcome::Changed => return Task::none(),
+                    table_builder::Outcome::Replace(range, text) => {
+                        let length = text.len();
+                        self.edit(presswork_editor::Action::Replace {
+                            range: Position::new(range.start)..Position::new(range.end),
+                            text,
+                            select: length..length,
+                        })
+                    }
+                }
+            }
+            table_builder::Message::Cancel => Task::none(),
+            message => return table.update(message).map(Message::Table),
+        };
+        self.table = None;
+        Task::batch([edited, operation::focus(EDITOR)])
+    }
+
     fn choose(&mut self, item: menu::Item) -> Task<Message> {
         match item {
             menu::Item::NewProject => {
@@ -4460,6 +4513,7 @@ impl App {
             menu::Item::Typst => self.update(Message::Toolchains(toolchain_panel::Message::Toggle)),
             menu::Item::Documentation => self.open_pane(Pane::Docs),
             menu::Item::Packages => self.open_pane(Pane::Packages),
+            menu::Item::Table => self.open_table(),
             menu::Item::PersonalWords => {
                 self.open_personal_words();
                 Task::none()
@@ -4542,6 +4596,9 @@ impl App {
         }
         if let Some(support) = &self.support {
             layers = layers.push(support.view(&self.localizer).map(Message::Support));
+        }
+        if let Some(table) = &self.table {
+            layers = layers.push(table.view(&self.localizer).map(Message::Table));
         }
         if self.project.is_some() && self.pending.is_some() {
             let files: Vec<String> = self
@@ -10242,6 +10299,40 @@ mod tests {
         send(&mut app, Message::MenuItem(menu::Item::Connect));
 
         assert!(simulator(app.view()).find("Connect to a server").is_ok());
+    }
+
+    #[test]
+    fn the_table_builder_writes_a_table_and_opens_it_again() {
+        let mut app = app();
+        send(&mut app, Message::MenuItem(menu::Item::Table));
+        assert!(simulator(app.view()).find("Insert a table").is_ok());
+
+        let cell = |row, column, words: &str| {
+            Message::Table(table_builder::Message::Cell(row, column, words.to_owned()))
+        };
+        send(&mut app, cell(0, 0, "Use"));
+        send(&mut app, Message::Table(table_builder::Message::Save));
+        assert!(text_of(&app).contains("table.header([Use], [], []),"));
+        assert!(simulator(app.view()).find("Insert a table").is_err());
+
+        send(&mut app, Message::MenuItem(menu::Item::Table));
+        assert!(simulator(app.view()).find("Edit the table").is_ok());
+        send(&mut app, cell(0, 0, "Weight"));
+        send(&mut app, Message::Table(table_builder::Message::Save));
+        assert!(text_of(&app).contains("table.header([Weight], [], []),"));
+        assert_eq!(text_of(&app).matches("#table(").count(), 1);
+    }
+
+    #[test]
+    fn escape_closes_the_table_builder_without_a_change() {
+        let mut app = app();
+        let before = text_of(&app);
+        send(&mut app, Message::MenuItem(menu::Item::Table));
+
+        send(&mut app, Message::Escape);
+
+        assert!(simulator(app.view()).find("Insert a table").is_err());
+        assert_eq!(text_of(&app), before);
     }
 
     #[test]
