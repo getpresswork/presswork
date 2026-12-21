@@ -35,6 +35,14 @@ const PDF: &str = "application/pdf";
 const CONNECT_TIME: Duration = Duration::from_secs(15);
 const READ_TIME: Duration = Duration::from_secs(30);
 
+pub(crate) fn http_client() -> Result<reqwest::Client, ClientError> {
+    Ok(reqwest::Client::builder()
+        .user_agent(USER_AGENT)
+        .connect_timeout(CONNECT_TIME)
+        .read_timeout(READ_TIME)
+        .build()?)
+}
+
 #[derive(Debug, Clone)]
 pub struct Api {
     http: reqwest::Client,
@@ -44,12 +52,10 @@ pub struct Api {
 impl Api {
     pub fn new(server: &str) -> Result<Self, ClientError> {
         let server = server_base(server)?.to_owned();
-        let http = reqwest::Client::builder()
-            .user_agent(USER_AGENT)
-            .connect_timeout(CONNECT_TIME)
-            .read_timeout(READ_TIME)
-            .build()?;
-        Ok(Self { http, server })
+        Ok(Self {
+            http: http_client()?,
+            server,
+        })
     }
 
     #[must_use]

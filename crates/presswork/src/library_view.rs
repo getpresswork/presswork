@@ -1,13 +1,15 @@
 use std::sync::Arc;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, space, text, text_input};
+use iced::widget::{button, column, container, operation, row, space, text, text_input};
 use iced::{Element, Fill, Task};
 use presswork_api::{
     Edition, FileState, LabelStyle, NewEdition, NewWork, PageRange, SearchHit, Work,
 };
 use presswork_client::ClientError;
-use presswork_library::{Import, ImportFormat, import, page_labels, parse_key, propose_key};
+use presswork_library::{
+    Identifier, Import, ImportFormat, import, page_labels, parse_key, propose_key,
+};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, space as gap};
@@ -21,9 +23,18 @@ const SHOWN_KEYS: usize = 10;
 const LIST_WIDTH: f32 = 720.0;
 const YEAR_WIDTH: f32 = 96.0;
 const LANGUAGE_WIDTH: f32 = 120.0;
+const LOOKUP_INPUT: &str = "library-lookup-input";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 54] = [
+pub(crate) const TEXT_IDS: [&str; 62] = [
+    "library-lookup",
+    "library-lookup-placeholder",
+    "library-lookup-note",
+    "library-lookup-add",
+    "library-lookup-wait",
+    "library-lookup-invalid",
+    "library-lookup-missing",
+    "library-lookup-failed",
     "library-results",
     "library-works",
     "library-import-unread",
@@ -146,6 +157,23 @@ pub(crate) enum Message {
     PickImport,
     ImportRead(Option<Result<Import, String>>),
     Imported(Imported),
+    OpenLookup,
+    LookupText(String),
+    LookUp,
+    LookedUp(Result<Box<NewWork>, LookupProblem>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LookupProblem {
+    Invalid,
+    Missing,
+    Failed,
+}
+
+#[derive(Debug, Default)]
+struct Lookup {
+    text: String,
+    sending: bool,
 }
 
 #[derive(Debug)]
@@ -183,6 +211,7 @@ enum Trouble {
     Server(Problem),
     TooLarge,
     Import(String),
+    Lookup(LookupProblem),
 }
 
 #[derive(Debug)]
@@ -288,6 +317,7 @@ pub(crate) struct LibraryView {
     hits: Option<Vec<SearchHit>>,
     draft: Option<Draft>,
     page_form: Option<PageForm>,
+    lookup: Option<Lookup>,
     importing: bool,
     imported: Option<(usize, usize)>,
     unread: Vec<String>,
@@ -304,6 +334,7 @@ impl LibraryView {
             hits: None,
             draft: None,
             page_form: None,
+            lookup: None,
             importing: false,
             imported: None,
             unread: Vec::new(),
@@ -312,7 +343,7 @@ impl LibraryView {
     }
 
     fn free(&self) -> bool {
-        self.draft.is_none() && self.page_form.is_none() && !self.importing
+        self.draft.is_none() && self.page_form.is_none() && self.lookup.is_none() && !self.importing
     }
 
     pub(crate) fn works(&self) -> Option<&[Work]> {
@@ -372,6 +403,10 @@ impl LibraryView {
                 self.trouble = Some(Trouble::Import(reason));
             }
             Message::Imported(outcome) => self.end_import(outcome),
+            Message::OpenLookup
+            | Message::LookupText(_)
+            | Message::LookUp
+            | Message::LookedUp(_) => return self.lookup_message(message, connection),
             Message::Upload => return self.upload(connection),
             Message::Created(Ok(work)) => {
                 if let Some(draft) = &mut self.draft {
@@ -419,6 +454,7 @@ impl LibraryView {
             Message::Cancel => {
                 self.draft = None;
                 self.page_form = None;
+                self.lookup = None;
                 self.trouble = None;
             }
             Message::CorrectionPage(_)
@@ -429,6 +465,114 @@ impl LibraryView {
             field => self.edit_draft(field),
         }
         Task::none()
+    }
+
+    fn lookup_message(&mut self, message: Message, connection: &Connection) -> Task<Message> {
+        match message {
+            Message::OpenLookup => {
+                self.lookup = Some(Lookup::default());
+                self.trouble = None;
+                return operation::focus(LOOKUP_INPUT);
+            }
+            Message::LookupText(text) => {
+                if let Some(lookup) = &mut self.lookup {
+                    lookup.text = text;
+                }
+            }
+            Message::LookUp => return self.look_up(),
+            Message::LookedUp(Ok(work)) if self.lookup.is_some() => {
+                self.lookup = None;
+                let read = Import {
+                    works: vec![self.with_free_key(*work)],
+                    unread: Vec::new(),
+                };
+                return self.send_import(read, connection);
+            }
+            Message::LookedUp(Err(problem)) => {
+                if let Some(lookup) = &mut self.lookup {
+                    lookup.sending = false;
+                    self.trouble = Some(Trouble::Lookup(problem));
+                }
+            }
+            _ => {}
+        }
+        Task::none()
+    }
+
+    fn look_up(&mut self) -> Task<Message> {
+        let Some(lookup) = self.lookup.as_mut().filter(|lookup| !lookup.sending) else {
+            return Task::none();
+        };
+        let Some(identifier) = Identifier::parse(&lookup.text) else {
+            self.trouble = Some(Trouble::Lookup(LookupProblem::Invalid));
+            return Task::none();
+        };
+        lookup.sending = true;
+        self.trouble = None;
+        Task::perform(
+            async move {
+                match presswork_client::look_up(&identifier.url(), identifier.accept()).await {
+                    Ok(answer) => read_lookup(&identifier, answer.as_deref()),
+                    Err(error) => {
+                        tracing::warn!(%error, "The lookup of a work failed");
+                        Err(LookupProblem::Failed)
+                    }
+                }
+            },
+            Message::LookedUp,
+        )
+    }
+
+    fn with_free_key(&self, mut work: NewWork) -> NewWork {
+        let known = self.works.as_deref().unwrap_or_default();
+        let first = work.key.clone();
+        let mut number = 2;
+        while known
+            .iter()
+            .any(|other| other.key == work.key && other.title != work.title)
+        {
+            work.key = propose_key(&format!("{first} {number}"));
+            number += 1;
+        }
+        work
+    }
+
+    fn lookup_form<'a>(&'a self, localizer: &Localizer) -> Option<Element<'a, Message>> {
+        let lookup = self.lookup.as_ref()?;
+        let ready = !lookup.sending && !lookup.text.trim().is_empty();
+        let input = text_input(&localizer.text("library-lookup-placeholder"), &lookup.text)
+            .id(LOOKUP_INPUT)
+            .on_input(Message::LookupText)
+            .on_submit(Message::LookUp)
+            .padding([gap::XS + gap::XXS, gap::S])
+            .style(style::field);
+        let note = if lookup.sending {
+            "library-lookup-wait"
+        } else {
+            "library-lookup-note"
+        };
+        Some(
+            column![
+                row![
+                    input,
+                    button(text(localizer.text("library-lookup-add")))
+                        .padding([gap::XS + gap::XXS, gap::M])
+                        .style(style::primary)
+                        .on_press_maybe(ready.then_some(Message::LookUp)),
+                    button(text(localizer.text("library-form-cancel")))
+                        .padding([gap::XS + gap::XXS, gap::M])
+                        .style(style::secondary)
+                        .on_press(Message::Cancel),
+                ]
+                .spacing(gap::S)
+                .align_y(Vertical::Center),
+                text(localizer.text(note))
+                    .size(font_size::SMALL)
+                    .style(style::muted),
+            ]
+            .spacing(gap::XS)
+            .into(),
+        )
     }
 
     fn send_import(&mut self, read: Import, connection: &Connection) -> Task<Message> {
@@ -703,6 +847,10 @@ impl LibraryView {
                 .font(font::UI_SEMIBOLD)
                 .size(font_size::TITLE),
             space::horizontal(),
+            button(text(localizer.text("library-lookup")))
+                .padding([gap::XS + gap::XXS, gap::M])
+                .style(style::secondary)
+                .on_press_maybe(self.free().then_some(Message::OpenLookup)),
             button(text(localizer.text("library-import")))
                 .padding([gap::XS + gap::XXS, gap::M])
                 .style(style::secondary)
@@ -729,20 +877,12 @@ impl LibraryView {
         .spacing(gap::S)
         .align_y(Vertical::Center);
         let mut content = column![header, search].spacing(gap::M);
+        content = content.push(self.lookup_form(localizer));
         content = content.push(self.import_state(localizer));
         content = content.push(self.unread_entries(localizer));
         if let Some(trouble) = &self.trouble {
-            let words = match trouble {
-                Trouble::Server(problem) => problem_text(problem, localizer),
-                Trouble::TooLarge => localizer.text("library-too-large"),
-                Trouble::Import(reason) => {
-                    let mut args = FluentArgs::new();
-                    args.set("reason", reason.clone());
-                    localizer.format("library-import-problem", &args)
-                }
-            };
             content = content.push(
-                text(words)
+                text(trouble_text(trouble, localizer))
                     .size(font_size::SMALL)
                     .style(style::tone(Tone::Danger)),
             );
@@ -934,6 +1074,40 @@ fn form_actions<'a>(draft: &Draft, localizer: &Localizer) -> Element<'a, Message
     ]
     .spacing(gap::S)
     .into()
+}
+
+fn trouble_text(trouble: &Trouble, localizer: &Localizer) -> String {
+    match trouble {
+        Trouble::Server(problem) => problem_text(problem, localizer),
+        Trouble::TooLarge => localizer.text("library-too-large"),
+        Trouble::Import(reason) => {
+            let mut args = FluentArgs::new();
+            args.set("reason", reason.clone());
+            localizer.format("library-import-problem", &args)
+        }
+        Trouble::Lookup(problem) => localizer.text(match problem {
+            LookupProblem::Invalid => "library-lookup-invalid",
+            LookupProblem::Missing => "library-lookup-missing",
+            LookupProblem::Failed => "library-lookup-failed",
+        }),
+    }
+}
+
+fn read_lookup(
+    identifier: &Identifier,
+    answer: Option<&str>,
+) -> Result<Box<NewWork>, LookupProblem> {
+    let Some(answer) = answer else {
+        return Err(LookupProblem::Missing);
+    };
+    match identifier.read(answer) {
+        Ok(Some(work)) => Ok(Box::new(work)),
+        Ok(None) => Err(LookupProblem::Missing),
+        Err(error) => {
+            tracing::warn!(%error, "The answer of a lookup was not read");
+            Err(LookupProblem::Failed)
+        }
+    }
 }
 
 fn read_import(name: &str, bytes: &[u8]) -> Result<Import, String> {
@@ -1643,6 +1817,100 @@ mod tests {
             &view,
             "Entries that Presswork cannot read: 1 (bad key)."
         ));
+    }
+
+    #[test]
+    fn a_number_that_is_not_valid_is_not_sent() {
+        let mut view = loaded();
+        assert!(matches!(
+            clicks(&view, "Add by DOI or ISBN…").as_slice(),
+            [Message::OpenLookup]
+        ));
+        let _ = view.update(Message::OpenLookup, &connection());
+        let _ = view.update(
+            Message::LookupText("978-0-88179-206-6".to_owned()),
+            &connection(),
+        );
+
+        let task = view.update(Message::LookUp, &connection());
+
+        assert_eq!(task.units(), 0);
+        assert!(shows(
+            &view,
+            "This is not a valid DOI or ISBN. Examine the number, then try again."
+        ));
+        let _ = view.update(Message::Cancel, &connection());
+        assert!(view.free());
+    }
+
+    #[test]
+    fn a_found_work_goes_into_the_library_with_a_free_key() {
+        let mut view = loaded();
+        let known = view.works().unwrap()[0].clone();
+        let identifier = Identifier::parse("0881792063").unwrap();
+        let answer = r#"{"ISBN:0881792063": {"title": "A different book"}}"#;
+        let mut found = read_lookup(&identifier, Some(answer)).unwrap();
+        found.key.clone_from(&known.key);
+        let _ = view.update(Message::OpenLookup, &connection());
+
+        let free = view.with_free_key(*found.clone());
+        let task = view.update(Message::LookedUp(Ok(found)), &connection());
+
+        assert_eq!(free.key, format!("{}-2", known.key));
+        assert!(task.units() > 0);
+        assert!(shows(&view, "Presswork adds the works to the library."));
+    }
+
+    #[test]
+    fn a_lookup_tells_why_it_found_no_work() {
+        let identifier = Identifier::parse("0881792063").unwrap();
+        assert_eq!(
+            read_lookup(&identifier, None).unwrap_err(),
+            LookupProblem::Missing
+        );
+        assert_eq!(
+            read_lookup(&identifier, Some("{}")).unwrap_err(),
+            LookupProblem::Missing
+        );
+        assert_eq!(
+            read_lookup(&identifier, Some("<html>")).unwrap_err(),
+            LookupProblem::Failed
+        );
+        let mut view = loaded();
+        let _ = view.update(Message::OpenLookup, &connection());
+
+        let _ = view.update(
+            Message::LookedUp(Err(LookupProblem::Missing)),
+            &connection(),
+        );
+
+        assert!(shows(
+            &view,
+            "The service does not know this number. Examine the number, or add the work yourself."
+        ));
+    }
+
+    #[test]
+    fn a_lookup_asks_the_service_and_reads_its_answer() {
+        let base = crate::testing::serve(vec![
+            crate::testing::Route::new("GET /book", "found"),
+            crate::testing::Route::new("GET /broken", "").status(500),
+        ]);
+        let ask = |path: &str| {
+            let url = format!("{base}{path}");
+            crate::testing::run_task(Task::perform(
+                async move {
+                    presswork_client::look_up(&url, "application/json")
+                        .await
+                        .ok()
+                },
+                std::convert::identity,
+            ))
+        };
+
+        assert_eq!(ask("/book"), [Some(Some("found".to_owned()))]);
+        assert_eq!(ask("/none"), [Some(None)]);
+        assert_eq!(ask("/broken"), [None]);
     }
 
     #[test]

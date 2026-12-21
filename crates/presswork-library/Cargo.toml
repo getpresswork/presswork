@@ -15,6 +15,7 @@ workspace = true
 [dependencies]
 hayagriva.workspace = true
 presswork-api.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

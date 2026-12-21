@@ -70,6 +70,16 @@ When you are signed in to a server, the **Research** workspace shows the library
 
 To add a different edition of the same work, for example a translation, select **Add edition…** next to the work. Select **Make standard** to make an edition the standard edition for citations.
 
+### Add a source by its number
+
+Most articles have a digital object identifier (DOI), and most books have an International Standard Book Number (ISBN).
+
+1. In the **Research** workspace, select **Add by DOI or ISBN…**.
+2. Type the DOI of an article or the ISBN of a book. The ISBN is above the bar code on the cover.
+3. Click **Find and add**. Presswork gets the title, the authors, and the edition, and makes a citation key such as `bringhurst-2004`.
+
+Presswork sends only this number, to `doi.org` for a DOI or to `openlibrary.org` for an ISBN.
+
 ### Import a bibliography
 
 If you have your sources in Zotero or in a BibTeX file, you can add all of them at once.

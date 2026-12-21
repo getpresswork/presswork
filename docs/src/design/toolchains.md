@@ -91,6 +91,7 @@ Presswork connects to these servers only for the actions in the table:
 | --- | --- |
 | `api.github.com` and `github.com` | You open the Toolchains panel, click **Try again** in it, install a version, or download a dictionary. Presswork reads the release list from `api.github.com` and downloads the release files from `github.com`. |
 | `api.github.com` | Presswork starts. It reads the release list of Presswork for the update check (D244). `PRESSWORK_UPDATE_CHECK=off` stops it. |
+| `doi.org` and `openlibrary.org` | You add a work to the library by its digital object identifier (DOI) or International Standard Book Number (ISBN) (D294). `doi.org` sends the request to the registration agency of the DOI, for example Crossref or DataCite. |
 | `packages.typst.org` | A document imports a `@preview` package that is not on this computer (D206). You open the Packages tab for the first time, or click **Try again** in it. You select a package that is not on this computer, and Presswork reads its README from the package archive. |
 
 The requests contain no personal data. They identify the application as "Presswork" with its version.

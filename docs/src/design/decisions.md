@@ -2647,3 +2647,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The open tickets show as icons at the right edge of the pages, only while the button is on.
 - **Reason:** Proofreaders read the typeset page. They see a wrong hyphen or a wide space only there.
 - **Other options:** A comment at a place of the page. It loses its place after each change of the layout. Boxes around the text of each ticket, which hide the page.
+
+## D294. Add a work by its number
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The desktop asks `doi.org` for the BibTeX data of a digital object identifier (DOI). The registration agency answers, for example Crossref or DataCite. For an International Standard Book Number (ISBN), the desktop asks Open Library.
+  - The data goes through the import of D280. The citation key is the name of the first author and the year, for example `shi-2010`. If a different work has that key, the new key gets a number.
+  - Presswork examines the check digit of an ISBN before it sends the number.
+  - The form tells which service gets the number. There is no other question, because the person types the number and clicks the button for this purpose. The request has no key and no personal data.
+- **Reason:** Authors have the DOI of an article or the ISBN of a book at hand. To type all fields takes minutes and causes errors in the bibliography.
+- **Other options:** A lookup through the server of the team, which hides the address of the person but needs one more service on the server. Google Books, which needs a key for regular use.

@@ -134,7 +134,7 @@ Semantic search finds passages by meaning. It is available when AI assistance is
 
 - BibTeX and BibLaTeX files, for example an export from Zotero, and Hayagriva YAML files (D280).
 - CSL JSON files, and the attached files of a Zotero export. These come later.
-- Later: lookup by International Standard Book Number (ISBN) through Open Library, and by digital object identifier (DOI) through Crossref. A lookup sends the identifier to the external service. So Presswork asks for approval before the first lookup.
+- Lookup by International Standard Book Number (ISBN) through Open Library, and by digital object identifier (DOI) through `doi.org` (D294). A lookup sends only the identifier to the external service. The form tells this before the person clicks the button.
 
 ## Access and rights
 

@@ -1223,6 +1223,9 @@ fn render_library(app: &mut App) {
 
 fn render_import(app: &mut App) {
     send(app, Message::Library(LibraryMessage::Cancel));
+    send(app, Message::Library(LibraryMessage::OpenLookup));
+    render(app, "server-library-lookup");
+    send(app, Message::Library(LibraryMessage::Cancel));
     let article = Work {
         id: Uuid::from_u128(13),
         organization_id: Uuid::from_u128(1),

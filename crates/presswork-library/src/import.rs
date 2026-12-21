@@ -30,7 +30,7 @@ impl ImportFormat {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
-pub struct ImportError(String);
+pub struct ImportError(pub(crate) String);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Import {
