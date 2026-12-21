@@ -609,7 +609,6 @@ pane-preview = Preview
 pane-docs = Docs
 pane-packages = Packages
 pane-history = History
-history-title = History
 history-placeholder = Describe this revision, for example "First proofs".
 history-save = Save revision
 history-loading = Presswork gets the revisions.

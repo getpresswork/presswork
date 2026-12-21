@@ -23,8 +23,7 @@ const CONTEXT: usize = 2;
 const CHANGE_TINT: f32 = 0.16;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 17] = [
-    "history-title",
+pub(crate) const TEXT_IDS: [&str; 16] = [
     "history-placeholder",
     "history-save",
     "history-loading",
@@ -362,12 +361,7 @@ impl HistoryView {
         localizer: &Localizer,
         colors: &Colors,
     ) -> Element<'a, Message> {
-        let mut content = column![
-            text(localizer.text("history-title"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE)
-        ]
-        .spacing(gap::M);
+        let mut content = column![].spacing(gap::M);
         if let Some(problem) = &self.problem {
             content = content.push(
                 text(problem_text(problem, localizer))
@@ -760,6 +754,14 @@ mod tests {
         );
         view.refresh(&Editor::new(now));
         view
+    }
+
+    #[test]
+    fn the_history_does_not_repeat_the_title_of_its_pane() {
+        let view = loaded();
+
+        assert!(shows(&view, "First proofs"));
+        assert!(!shows(&view, "History"));
     }
 
     #[test]
