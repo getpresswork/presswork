@@ -354,6 +354,9 @@ fn render_home() {
     send(&mut app, Message::MenuItem(menu::Item::Design));
     render(&mut app, "page-design");
     send(&mut app, Message::Design(DesignMessage::Cancel));
+    send(&mut app, Message::MenuItem(menu::Item::NewProject));
+    render(&mut app, "new-project");
+    send(&mut app, Message::Escape);
     let formula = BOOK.find("area").unwrap();
     select(&mut app, formula, formula);
     send(&mut app, Message::MenuItem(menu::Item::Math));

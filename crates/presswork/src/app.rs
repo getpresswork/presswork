@@ -21,7 +21,9 @@ use presswork_editor::{
 };
 use presswork_log::{Level, LogStore};
 use presswork_preview::{Preview, ProblemMark};
-use presswork_project::{ExportFormat, ExportProfile, Project, ProjectError, TypesetSettings};
+use presswork_project::{
+    ExportFormat, ExportProfile, Project, ProjectError, Template, TypesetSettings,
+};
 use presswork_text::{ChangeSet, Position, Unit, line_replacements};
 use presswork_toolchain::{Engine, Packages, Version, VersionReq, choose, parse_pin};
 use presswork_typst::{
@@ -59,6 +61,7 @@ use crate::live_session::{self, Chat, LiveSession};
 use crate::log_panel::{self, LogPanel};
 use crate::math_builder::{self, MathBuilder};
 use crate::menu;
+use crate::new_project::{self, NewProject};
 use crate::number_links::{self, NumberLinks};
 use crate::offline_queue::{self, OfflineQueue};
 use crate::outline_panel::{self, OutlinePanel};
@@ -170,6 +173,7 @@ pub(crate) struct App {
     support: Option<SupportDialog>,
     table: Option<TableBuilder>,
     design: Option<DesignDialog>,
+    new_project: Option<NewProject>,
     math: Option<MathBuilder>,
     vim: Option<Vim>,
     log_folder: Option<PathBuf>,
@@ -198,7 +202,7 @@ pub(crate) enum PlanList {
 enum Pending {
     Quit,
     Project(PathBuf),
-    NewProject(PathBuf),
+    NewProject(PathBuf, Template),
     Server(Document),
     Scratchpad,
     Start(Start),
@@ -373,6 +377,7 @@ pub(crate) enum Message {
     Support(support_bundle::Message),
     Table(table_builder::Message),
     Design(design_dialog::Message),
+    NewProject(new_project::Message),
     Math(math_builder::Message),
     Vim(VimKey),
     Live(live_session::Event),
@@ -496,6 +501,7 @@ impl App {
             support: None,
             table: None,
             design: None,
+            new_project: None,
             math: None,
             vim: None,
             log_folder: None,
@@ -3334,6 +3340,7 @@ impl App {
             Message::Support(message) => return self.support_message(message),
             Message::Table(message) => return self.table_message(message),
             Message::Design(message) => return self.design_message(message),
+            Message::NewProject(message) => return self.new_project_message(&message),
             Message::Math(message) => return self.math_message(message),
             _ => {}
         }
@@ -4382,6 +4389,7 @@ impl App {
             | Message::Support(_)
             | Message::Table(_)
             | Message::Design(_)
+            | Message::NewProject(_)
             | Message::Math(_)) => return self.team_message(message),
             Message::Tasks(message) => return self.task_message(message),
             Message::Library(message) => return self.library_message(message),
@@ -4429,9 +4437,7 @@ impl App {
             }
             Message::Save => self.save(),
             Message::Key(event) => return self.key(event),
-            Message::NewProjectPicked(Some(root)) => {
-                return self.after_question(Pending::NewProject(root));
-            }
+            Message::NewProjectPicked(Some(root)) => return self.make_project(root),
             Message::FolderPicked(None) | Message::NewProjectPicked(None) => {}
             Message::OpenRecent(folder) => return self.open_recent(folder),
             Message::ForgetRecent(folder) => self.recent.remove(&folder),
@@ -4488,6 +4494,7 @@ impl App {
             || self.support.is_some()
             || self.table.is_some()
             || self.design.is_some()
+            || self.new_project.is_some()
             || self.math.is_some()
         {
             event::listen_with(escape_key)
@@ -4529,6 +4536,8 @@ impl App {
             Message::Table(table_builder::Message::Cancel)
         } else if self.design.is_some() {
             Message::Design(design_dialog::Message::Cancel)
+        } else if self.new_project.is_some() {
+            Message::NewProject(new_project::Message::Cancel)
         } else if self.math.is_some() {
             Message::Math(math_builder::Message::Cancel)
         } else if self.admin.is_some() {
@@ -4566,7 +4575,7 @@ impl App {
         match pending {
             Pending::Quit => iced::exit(),
             Pending::Project(root) => self.open_project(&root),
-            Pending::NewProject(root) => match Project::create(&root) {
+            Pending::NewProject(root, template) => match Project::create(&root, template) {
                 Ok(_) => self.open_project(&root),
                 Err(error) => {
                     tracing::warn!(%error, "The new project was not made");
@@ -4794,6 +4803,27 @@ impl App {
         Task::batch([edited, operation::focus(EDITOR)])
     }
 
+    fn new_project_message(&mut self, message: &new_project::Message) -> Task<Message> {
+        match message {
+            new_project::Message::Choose(template) => {
+                if let Some(dialog) = &mut self.new_project {
+                    dialog.template = *template;
+                }
+            }
+            new_project::Message::SelectFolder => {
+                let title = self.localizer.text("new-project-title");
+                return Task::perform(files::pick_folder(title), Message::NewProjectPicked);
+            }
+            new_project::Message::Cancel => self.new_project = None,
+        }
+        Task::none()
+    }
+
+    fn make_project(&mut self, root: PathBuf) -> Task<Message> {
+        let template = self.new_project.take().unwrap_or_default().template;
+        self.after_question(Pending::NewProject(root, template))
+    }
+
     fn open_table(&mut self) -> Task<Message> {
         let workspace = self.select_workspace(Workspace::Write);
         let text = self.editor.document().buffer().to_string();
@@ -4836,8 +4866,8 @@ impl App {
     fn choose(&mut self, item: menu::Item) -> Task<Message> {
         match item {
             menu::Item::NewProject => {
-                let title = self.localizer.text("new-project-title");
-                Task::perform(files::pick_folder(title), Message::NewProjectPicked)
+                self.new_project = Some(NewProject::default());
+                Task::none()
             }
             menu::Item::OpenFolder => self.open_folder(),
             menu::Item::Save => {
@@ -4973,6 +5003,9 @@ impl App {
         }
         if let Some(design) = &self.design {
             layers = layers.push(design.view(&self.localizer).map(Message::Design));
+        }
+        if let Some(dialog) = &self.new_project {
+            layers = layers.push(dialog.view(&self.localizer).map(Message::NewProject));
         }
         if let Some(math) = &self.math {
             layers = layers.push(math.view(&self.localizer).map(Message::Math));
@@ -7699,6 +7732,25 @@ mod tests {
 
         assert_eq!(editor_text(&app), "= Field Notes\n");
         assert!(root.join("presswork.toml").is_file());
+    }
+
+    #[test]
+    fn a_new_project_uses_the_template_of_the_dialog() {
+        let parent = tempfile::tempdir().unwrap();
+        let root = parent.path().join("Field Notes");
+        fs::create_dir(&root).unwrap();
+        let mut app = app();
+        send(&mut app, Message::MenuItem(menu::Item::NewProject));
+        let book = new_project::Message::Choose(Template::Book);
+        send(&mut app, Message::NewProject(book));
+
+        send(&mut app, Message::NewProjectPicked(None));
+        assert!(app.new_project.is_some());
+        send(&mut app, Message::NewProjectPicked(Some(root.clone())));
+
+        assert!(app.new_project.is_none());
+        assert!(editor_text(&app).contains("chapters/one.typ"));
+        assert!(root.join("chapters/two.typ").is_file());
     }
 
     #[test]

@@ -5,6 +5,7 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::error::ProjectError;
 use crate::manifest::{MANIFEST, Manifest, with_pin};
+use crate::template::{TITLE, Template};
 
 #[derive(Debug, Clone)]
 pub struct Project {
@@ -42,16 +43,15 @@ impl Project {
         })
     }
 
-    pub fn create(root: &Path) -> Result<Self, ProjectError> {
+    pub fn create(root: &Path, template: Template) -> Result<Self, ProjectError> {
         let manifest = root.join(MANIFEST);
         if !manifest.exists() {
             let name = root.file_name().map_or_else(
                 || "Project".to_owned(),
                 |name| name.to_string_lossy().into_owned(),
             );
-            let main = root.join("main.typ");
-            if !main.exists() {
-                write_new(&main, &format!("= {}\n", markup_text(&name)))?;
+            if !root.join("main.typ").exists() {
+                write_template(root, template, &markup_text(&name))?;
             }
             write_new(&manifest, &manifest_text(name))?;
         }
@@ -171,6 +171,23 @@ impl Project {
 fn manifest_text(name: String) -> String {
     let quoted = toml::Value::String(name).to_string();
     format!("[project]\nname = {quoted}\n")
+}
+
+fn write_template(root: &Path, template: Template, title: &str) -> Result<(), ProjectError> {
+    for (name, text) in template.files() {
+        let path = root.join(name);
+        if path.exists() {
+            continue;
+        }
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder).map_err(|source| ProjectError::Io {
+                path: folder.to_path_buf(),
+                source,
+            })?;
+        }
+        write_new(&path, &text.replace(TITLE, title))?;
+    }
+    Ok(())
 }
 
 fn write_new(path: &Path, text: &str) -> Result<(), ProjectError> {
@@ -321,7 +338,7 @@ mod tests {
         let root = parent.path().join("Field Notes");
         fs::create_dir(&root).unwrap();
 
-        let project = Project::create(&root).unwrap();
+        let project = Project::create(&root, Template::Empty).unwrap();
 
         assert_eq!(project.manifest().name, "Field Notes");
         assert_eq!(
@@ -332,13 +349,33 @@ mod tests {
     }
 
     #[test]
+    fn a_book_has_a_file_for_each_chapter_and_keeps_the_files_that_are_there() {
+        let parent = folder(&[("My_Book/chapters/one.typ", "Old.")]);
+        let root = parent.path().join("My_Book");
+
+        let project = Project::create(&root, Template::Book).unwrap();
+
+        assert_eq!(
+            project.files(),
+            ["chapters/one.typ", "chapters/two.typ", "main.typ", MANIFEST].map(PathBuf::from)
+        );
+        let main = fs::read_to_string(root.join("main.typ")).unwrap();
+        assert!(main.contains("[My\\_Book]"));
+        assert!(!main.contains(TITLE));
+        assert_eq!(
+            fs::read_to_string(root.join("chapters/one.typ")).unwrap(),
+            "Old."
+        );
+    }
+
+    #[test]
     fn create_keeps_an_existing_project() {
         let folder = folder(&[
             (MANIFEST, "[project]\nname = \"Kept\"\n"),
             ("main.typ", "Old."),
         ]);
 
-        let project = Project::create(folder.path()).unwrap();
+        let project = Project::create(folder.path(), Template::Empty).unwrap();
 
         assert_eq!(project.manifest().name, "Kept");
         assert_eq!(
@@ -351,7 +388,7 @@ mod tests {
     fn create_keeps_an_existing_main_file() {
         let folder = folder(&[("main.typ", "Old.")]);
 
-        let project = Project::create(folder.path()).unwrap();
+        let project = Project::create(folder.path(), Template::Empty).unwrap();
 
         assert_eq!(
             project.files(),
@@ -369,7 +406,7 @@ mod tests {
         let root = parent.path().join("My_Book #2");
         fs::create_dir(&root).unwrap();
 
-        Project::create(&root).unwrap();
+        Project::create(&root, Template::Empty).unwrap();
 
         assert_eq!(
             fs::read_to_string(root.join("main.typ")).unwrap(),

@@ -2616,3 +2616,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The home page of the website looks like a printed sheet. It has one blue, crop marks, and a color bar. Its typeface is Libertinus Serif, the default typeface of Typst. Its pictures are close views of one function each.
 - **Reason:** The user asked to remove the marks of generated design. Examples are grids of cards, small colored labels, and large icons above short slogans. A list of counts is also faster to read than nine boxes.
 - **Other options:** A home page with text only, which was too plain. Drawn pictures, which show less than the real application.
+
+## D291. Templates for a new project
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - **New project…** shows a dialog with the templates **Empty**, **Book**, **Article**, and **Report**. Then it asks for the folder. The name of the folder is the title.
+  - The templates are Typst files in the application, in `crates/presswork-project/templates`. They use only the fonts and the functions of Typst. A test compiles each template without a warning.
+  - If the folder has a `main.typ`, Presswork uses no template. It does not replace a file.
+- **Reason:** A person who opens Presswork the first time got an empty page. A template also shows the usual parts of Typst: a file for each chapter, a citation, and a reference to a table.
+- **Other options:** Templates from Typst Universe, which need the network and change without notice. The search for packages has them. Templates of a team, which come with the brand kits.

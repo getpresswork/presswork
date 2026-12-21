@@ -2,6 +2,7 @@ mod error;
 mod manifest;
 mod measure;
 mod project;
+mod template;
 
 pub use error::ProjectError;
 pub use manifest::{
@@ -10,3 +11,4 @@ pub use manifest::{
 };
 pub use measure::{Length, LengthUnit, PageSize};
 pub use project::Project;
+pub use template::Template;

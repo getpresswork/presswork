@@ -217,7 +217,7 @@ A project is a folder with a `presswork.toml` manifest. The manifest has a `[pro
 Presswork ignores the keys that it does not know. So an older Presswork release can open a project from a newer release.
 
 - To open a project, click **Open folder** in the top bar, select **Open folder…** in the Presswork menu, or push Ctrl+O. Then select the project folder.
-- To make a project, select **New project…** in the Presswork menu. Then select or make a folder. Presswork writes `presswork.toml` and `main.typ` if the folder does not have them, and opens the project (D205).
+- To make a project, select **New project…** in the Presswork menu. Select a template (D291). Then select or make a folder. Presswork writes `presswork.toml` and the files of the template if the folder does not have them, and opens the project (D205).
 - The Write workspace shows the main file in the editor and its pages in the preview. To edit another file, click it in the files panel. The files panel also makes, renames, and deletes files. Refer to [Editor and preview](editor.md#files).
 - To save the file in the editor, push Ctrl+S.
 - If the folder is not a project, a notice tells the problem.

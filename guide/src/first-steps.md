@@ -31,8 +31,11 @@ The scratchpad is a Typst document outside of projects. Use it to try an idea. P
 ## Make a project
 
 1. Select **New project…** on the Home tab or in the Presswork menu.
-2. Select an empty folder, or make a new folder.
-3. Presswork writes `presswork.toml` and `main.typ` in the folder and opens the project.
+2. Select a template: **Empty**, **Book**, **Article**, or **Report**.
+3. Click **Select a folder…**. Select an empty folder, or make a new folder. Its name is the title of the project.
+4. Presswork writes `presswork.toml` and the files of the template in the folder. Then it opens the project.
+
+The templates are normal Typst files, and you can change each line. **Book** has one file for each chapter in the `chapters` folder. **Article** has a list of works in `works.bib`.
 
 The Write workspace shows `main.typ` in the editor and its pages in the preview.
 
