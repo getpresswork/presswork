@@ -12,6 +12,7 @@ mod crash;
 mod design_dialog;
 mod dictionary_list;
 mod docs_view;
+mod editor_tabs;
 mod examples;
 mod export_form;
 mod file_panel;

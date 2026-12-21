@@ -48,6 +48,7 @@ use crate::chrome::{self, Controls, Frame};
 use crate::compiler::{self, Backend, Compiler, Sources};
 use crate::design_dialog::{self, DesignDialog};
 use crate::docs_view::{self, DocsView};
+use crate::editor_tabs::{self, EditorTabs};
 use crate::file_panel::{self, FilePanel};
 use crate::files;
 use crate::files::OpenFile;
@@ -108,6 +109,7 @@ use crate::your_tasks::{self, YourTasks};
 mod organizations;
 mod search;
 mod server_projects;
+mod tabs;
 
 const MARK_SIZE: f32 = 16.0;
 const BRAND: &str = "presswork-menu";
@@ -159,6 +161,7 @@ pub(crate) struct App {
     recent: RecentProjects,
     recovery: Recovery,
     search: Option<SearchEverywhere>,
+    tabs: EditorTabs,
     last_shift: Option<Instant>,
     autosave: Autosave,
     scratchpad: Scratchpad,
@@ -399,6 +402,7 @@ pub(crate) enum Message {
     CloseMenu,
     MenuItem(menu::Item),
     Search(search_everywhere::Message),
+    Tabs(editor_tabs::Message),
     Unsaved(unsaved::Answer),
     Server(server_dialog::Message),
     Escape,
@@ -505,6 +509,7 @@ impl App {
             recent: RecentProjects::default(),
             recovery: Recovery::default(),
             search: None,
+            tabs: EditorTabs::default(),
             last_shift: None,
             autosave: Autosave::default(),
             scratchpad: Scratchpad::default(),
@@ -1218,6 +1223,7 @@ impl App {
         self.editor = editor;
         self.file = Some(main.clone());
         self.others.clear();
+        self.tabs.clear();
         self.removed_files.clear();
         self.file_panel.cancel();
         self.file_panel.unselect();
@@ -1949,8 +1955,10 @@ impl App {
             saved: std::mem::replace(&mut self.saved, next.saved),
         };
         if let Some(old) = self.file.replace(path.to_path_buf()) {
+            self.tabs.add(&old);
             self.others.insert(old, previous);
         }
+        self.tabs.add(path);
         self.apply_suggesting();
         self.hovered = None;
         self.tooltip = None;
@@ -5112,6 +5120,7 @@ impl App {
             Message::CloseMenu => self.menu_open = false,
             Message::MenuItem(item) => return self.menu_item(item),
             Message::Search(message) => return self.search_message(message),
+            Message::Tabs(message) => return self.tab_message(message),
             Message::Unsaved(answer) => return self.answer(answer),
             message @ (Message::Window(..)
             | Message::WindowResized(..)
@@ -6257,12 +6266,9 @@ impl App {
     }
 
     fn editor_tools(&self, compact: bool) -> Element<'_, Message> {
-        let mut tools = row![
-            text(self.editor_title()).font(font::UI_SEMIBOLD),
-            space::horizontal(),
-        ]
-        .spacing(gap::XXS)
-        .align_y(Vertical::Center);
+        let mut tools = row![self.tab_strip()]
+            .spacing(gap::XXS)
+            .align_y(Vertical::Center);
         if self.edits_typst() {
             for item in [menu::Item::Table, menu::Item::Math, menu::Item::Design] {
                 let words = self.localizer.text(item.text_id());

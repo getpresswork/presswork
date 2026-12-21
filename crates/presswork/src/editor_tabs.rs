@@ -1,0 +1,260 @@
+use std::path::{Path, PathBuf};
+
+use iced::alignment::Vertical;
+use iced::widget::scrollable::{Direction, Scrollbar};
+use iced::widget::{button, row, scrollable, text, tooltip};
+use iced::{Element, Fill};
+use presswork_ui::icon::{Icon, icon};
+use presswork_ui::style::{self, Tone};
+use presswork_ui::{font_size, size, space as gap};
+
+use crate::chrome;
+use crate::files;
+use crate::i18n::Localizer;
+
+#[cfg(test)]
+pub(crate) const TEXT_IDS: [&str; 1] = ["tab-close"];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Message {
+    Select(PathBuf),
+    Close(PathBuf),
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct EditorTabs {
+    open: Vec<PathBuf>,
+}
+
+impl EditorTabs {
+    pub(crate) fn add(&mut self, path: &Path) {
+        if !self.open.iter().any(|open| open == path) {
+            self.open.push(path.to_path_buf());
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.open.clear();
+    }
+
+    pub(crate) fn shown(&self, active: Option<&Path>, files: &[PathBuf]) -> Vec<PathBuf> {
+        let mut shown: Vec<PathBuf> = self
+            .open
+            .iter()
+            .filter(|open| files.contains(open))
+            .cloned()
+            .collect();
+        if let Some(active) = active
+            && !shown.iter().any(|open| open == active)
+        {
+            shown.push(active.to_path_buf());
+        }
+        shown
+    }
+
+    pub(crate) fn close(
+        &mut self,
+        path: &Path,
+        active: Option<&Path>,
+        files: &[PathBuf],
+    ) -> Option<PathBuf> {
+        let shown = self.shown(active, files);
+        let position = shown.iter().position(|open| open == path)?;
+        if shown.len() < 2 {
+            return None;
+        }
+        self.open.retain(|open| open != path);
+        if active != Some(path) {
+            return None;
+        }
+        let next = shown
+            .get(position + 1)
+            .or_else(|| position.checked_sub(1).and_then(|before| shown.get(before)));
+        next.cloned()
+    }
+}
+
+pub(crate) fn view<'a>(
+    shown: Vec<PathBuf>,
+    active: Option<&Path>,
+    unsaved: &[PathBuf],
+    localizer: &Localizer,
+) -> Element<'a, Message> {
+    let closable = shown.len() > 1;
+    let tabs = shown.into_iter().map(|path| {
+        let selected = active == Some(path.as_path());
+        let marked = unsaved.contains(&path);
+        tab(path, selected, marked, closable, localizer)
+    });
+    scrollable(row(tabs).spacing(gap::XXS).align_y(Vertical::Center))
+        .direction(Direction::Horizontal(
+            Scrollbar::new().width(0).scroller_width(0),
+        ))
+        .width(Fill)
+        .into()
+}
+
+fn tab<'a>(
+    path: PathBuf,
+    selected: bool,
+    marked: bool,
+    closable: bool,
+    localizer: &Localizer,
+) -> Element<'a, Message> {
+    let name = path.file_name().map_or_else(
+        || files::display_path(&path),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    let mut label = row![
+        icon(Icon::FileText)
+            .size(size::ICON_SMALL)
+            .style(style::muted),
+        text(name).size(font_size::SMALL),
+    ]
+    .spacing(gap::XS)
+    .align_y(Vertical::Center);
+    if marked {
+        label = label.push(
+            text("\u{2022}")
+                .size(font_size::SMALL)
+                .style(style::tone(Tone::Accent)),
+        );
+    }
+    if closable {
+        let close = button(icon(Icon::X).size(size::ICON_SMALL))
+            .padding(0)
+            .style(style::ghost)
+            .on_press(Message::Close(path.clone()));
+        label = label.push(chrome::tip(
+            close,
+            localizer.text("tab-close"),
+            tooltip::Position::Bottom,
+        ));
+    }
+    let words = files::display_path(&path);
+    chrome::tip(
+        button(label)
+            .padding([gap::XXS, gap::S])
+            .style(style::tab(selected))
+            .on_press(Message::Select(path)),
+        words,
+        tooltip::Position::Bottom,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use iced_test::simulator;
+
+    use super::*;
+
+    fn paths(names: &[&str]) -> Vec<PathBuf> {
+        names.iter().map(PathBuf::from).collect()
+    }
+
+    fn files() -> Vec<PathBuf> {
+        paths(&[
+            "main.typ",
+            "chapters/one.typ",
+            "chapters/two.typ",
+            "notes.md",
+        ])
+    }
+
+    fn tabs(names: &[&str]) -> EditorTabs {
+        let mut tabs = EditorTabs::default();
+        for name in names {
+            tabs.add(Path::new(name));
+        }
+        tabs
+    }
+
+    #[test]
+    fn each_text_of_the_tabs_is_in_the_english_messages() {
+        let localizer = Localizer::english();
+
+        for id in TEXT_IDS {
+            assert_ne!(localizer.text(id), id, "{id} has no English text");
+        }
+    }
+
+    #[test]
+    fn the_tabs_keep_the_order_of_opening_and_show_the_active_file() {
+        let tabs = tabs(&["chapters/two.typ", "main.typ", "chapters/two.typ"]);
+
+        assert_eq!(
+            tabs.shown(Some(Path::new("notes.md")), &files()),
+            paths(&["chapters/two.typ", "main.typ", "notes.md"])
+        );
+    }
+
+    #[test]
+    fn a_deleted_file_has_no_tab() {
+        let tabs = tabs(&["main.typ", "gone.typ"]);
+
+        assert_eq!(
+            tabs.shown(Some(Path::new("main.typ")), &files()),
+            paths(&["main.typ"])
+        );
+    }
+
+    #[test]
+    fn closing_the_active_tab_shows_the_next_tab_or_the_one_before() {
+        let mut middle = tabs(&["main.typ", "chapters/one.typ", "notes.md"]);
+        let mut last = tabs(&["main.typ", "chapters/one.typ", "notes.md"]);
+
+        assert_eq!(
+            middle.close(
+                Path::new("chapters/one.typ"),
+                Some(Path::new("chapters/one.typ")),
+                &files()
+            ),
+            Some(PathBuf::from("notes.md"))
+        );
+        assert_eq!(
+            last.close(Path::new("notes.md"), Some(Path::new("notes.md")), &files()),
+            Some(PathBuf::from("chapters/one.typ"))
+        );
+        assert_eq!(
+            middle.shown(Some(Path::new("notes.md")), &files()),
+            paths(&["main.typ", "notes.md"])
+        );
+    }
+
+    #[test]
+    fn closing_another_tab_keeps_the_active_file_and_the_last_tab_stays() {
+        let mut tabs = tabs(&["main.typ", "notes.md"]);
+
+        assert_eq!(
+            tabs.close(Path::new("notes.md"), Some(Path::new("main.typ")), &files()),
+            None
+        );
+        assert_eq!(
+            tabs.close(Path::new("main.typ"), Some(Path::new("main.typ")), &files()),
+            None
+        );
+        assert_eq!(
+            tabs.shown(Some(Path::new("main.typ")), &files()),
+            paths(&["main.typ"])
+        );
+    }
+
+    #[test]
+    fn a_click_selects_or_closes_a_tab() {
+        let localizer = Localizer::english();
+        let shown = paths(&["main.typ", "notes.md"]);
+        let mut ui = simulator(view(
+            shown,
+            Some(Path::new("main.typ")),
+            &[PathBuf::from("notes.md")],
+            &localizer,
+        ));
+
+        ui.click("notes.md").unwrap();
+
+        assert_eq!(
+            ui.into_messages().collect::<Vec<_>>(),
+            [Message::Select(PathBuf::from("notes.md"))]
+        );
+    }
+}

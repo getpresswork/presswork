@@ -1141,3 +1141,4 @@ search-commands = Commands
 search-projects = Recent projects
 search-nothing = Nothing found
 search-workspace = Workspace
+tab-close = Close the tab

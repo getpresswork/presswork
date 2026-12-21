@@ -4,7 +4,7 @@ The Write workspace shows the editor in the middle. The editor knows Typst: it c
 
 ## Files and outline
 
-- The **Files** icon at the left edge of the window opens the files panel. Click a file to open it. The changes in each file stay when you open a different file. The preview always uses the changes of all open files, also before you save them.
+- The **Files** icon at the left edge of the window opens the files panel. Click a file to open it. The file also gets a tab above the editor. Click a tab to go back to its file, or click the X on the tab to close it. The changes in each file stay when you open a different file or close its tab. The preview always uses the changes of all open files, also before you save them.
 - To make a file, click the plus icon in the header of the files panel, type a path such as `chapters/two.typ`, and push Enter.
 - The open file has a **Rename** button and a **Delete** button. After a rename, Presswork changes the paths to the file in `#include`, `#import`, and `image` in the other Typst files. Delete moves the file to the trash of your system.
 - The **Outline** button opens the outline. The outline shows the headings of the document with their numbers and pages. Click a heading to go to it in the editor and in the preview.

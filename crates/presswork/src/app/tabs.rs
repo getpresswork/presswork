@@ -1,0 +1,125 @@
+use iced::widget::text;
+use iced::{Element, Task};
+use presswork_ui::font;
+
+use super::{App, Message};
+use crate::editor_tabs;
+use crate::file_panel;
+
+impl App {
+    pub(super) fn tab_message(&mut self, message: editor_tabs::Message) -> Task<Message> {
+        let next = match message {
+            editor_tabs::Message::Select(path) => Some(path),
+            editor_tabs::Message::Close(path) => {
+                let files = self
+                    .project
+                    .as_ref()
+                    .map_or_default(|project| project.files());
+                self.tabs.close(&path, self.file.as_deref(), files)
+            }
+        };
+        next.map_or_else(Task::none, |path| {
+            self.file_message(file_panel::Message::Open(path))
+        })
+    }
+
+    pub(super) fn tab_strip(&self) -> Element<'_, Message> {
+        let Some(project) = &self.project else {
+            return text(self.editor_title()).font(font::UI_SEMIBOLD).into();
+        };
+        let shown = self.tabs.shown(self.file.as_deref(), project.files());
+        editor_tabs::view(
+            shown,
+            self.file.as_deref(),
+            &self.marked_files(),
+            &self.localizer,
+        )
+        .map(Message::Tabs)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    use super::super::send;
+    use super::*;
+
+    fn opened() -> (App, tempfile::TempDir) {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(
+            folder.path().join("presswork.toml"),
+            "[project]\nname = \"The Book\"\n",
+        )
+        .unwrap();
+        fs::write(folder.path().join("main.typ"), "= Book\n").unwrap();
+        fs::write(folder.path().join("notes.typ"), "Notes.\n").unwrap();
+        let mut app = App::with_toolchains(presswork_log::LogStore::with_capacity(10), None);
+        send(
+            &mut app,
+            Message::FolderPicked(Some(folder.path().to_path_buf())),
+        );
+        (app, folder)
+    }
+
+    fn shown(app: &App) -> Vec<PathBuf> {
+        app.tabs
+            .shown(app.file.as_deref(), app.project.as_ref().unwrap().files())
+    }
+
+    #[test]
+    fn an_opened_file_gets_a_tab_and_a_click_on_a_tab_opens_its_file() {
+        let (mut app, _folder) = opened();
+
+        send(
+            &mut app,
+            Message::Files(file_panel::Message::Open(PathBuf::from("notes.typ"))),
+        );
+        assert_eq!(
+            shown(&app),
+            [PathBuf::from("main.typ"), PathBuf::from("notes.typ")]
+        );
+
+        send(
+            &mut app,
+            Message::Tabs(editor_tabs::Message::Select(PathBuf::from("main.typ"))),
+        );
+
+        assert_eq!(app.file.as_deref(), Some(Path::new("main.typ")));
+    }
+
+    #[test]
+    fn closing_the_active_tab_opens_the_other_file() {
+        let (mut app, _folder) = opened();
+        send(
+            &mut app,
+            Message::Files(file_panel::Message::Open(PathBuf::from("notes.typ"))),
+        );
+
+        send(
+            &mut app,
+            Message::Tabs(editor_tabs::Message::Close(PathBuf::from("notes.typ"))),
+        );
+
+        assert_eq!(app.file.as_deref(), Some(Path::new("main.typ")));
+        assert_eq!(shown(&app), [PathBuf::from("main.typ")]);
+    }
+
+    #[test]
+    fn another_project_starts_with_its_own_tabs() {
+        let (mut app, _folder) = opened();
+        send(
+            &mut app,
+            Message::Files(file_panel::Message::Open(PathBuf::from("notes.typ"))),
+        );
+        let (_, other) = opened();
+
+        send(
+            &mut app,
+            Message::FolderPicked(Some(other.path().to_path_buf())),
+        );
+
+        assert_eq!(shown(&app), [PathBuf::from("main.typ")]);
+    }
+}

@@ -94,7 +94,11 @@ The settings change at once, and Presswork remembers them on this computer (D285
 
 ### Editor bar
 
-The bar above the editor shows the name of the open file. For a Typst file, it also has these buttons:
+The bar above the editor shows a tab for each file that you opened in the project, in the sequence of opening (D307). The tab of the file in the editor is selected. A dot shows a file with changes that are not saved. Click a tab to open its file.
+
+The X on a tab closes the tab, and the next tab opens. The last tab cannot close. The text of a file with a closed tab stays until the project closes. When a different project opens, only the tab of its main file shows.
+
+For a Typst file, the bar also has these buttons:
 
 - **Table…** opens the table at the cursor in the table builder, or a new table (D276).
 - **Equation…** opens the equation at the cursor in the math builder, or a new equation (D278).

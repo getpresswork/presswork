@@ -2815,3 +2815,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Some letters of a name find a file or a command faster than a menu or a tree. Users of the JetBrains IDEs know the key.
 - **Not in this version:** Text in the files, symbols such as headings and labels, and settings are not in the results. Project search (Ctrl+Shift+F) finds text.
 - **Other options:** Ctrl+Shift+P, as in editors such as VS Code. A command list without files.
+
+## D307. Editor tabs
+
+- **Status:** Default, 2026-12-21. The project owner asked for an interface closer to the JetBrains IDEs.
+- **Decision:**
+  - The editor bar shows a tab for each file that opened in the project, in the sequence of opening. The tab of the file in the editor is selected, and a dot shows changes that are not saved.
+  - A click on a tab opens its file. The X closes the tab and opens the next tab, or the tab before it. The last tab stays.
+  - A closed tab does not remove the text of its file. Automatic saving and the question about changes that are not saved operate as before.
+  - A different project starts with one tab for its main file.
+- **Reason:** A book has a file for each chapter, often 10 or more. With tabs, a person goes back to a chapter with one click and does not look for it in the files panel.
+- **Not in this version:** Tabs cannot move, and a tab cannot go into a different window. The tabs are not kept when Presswork closes.
+- **Other options:** A list of recent files in a popup, as Ctrl+E in the JetBrains IDEs. No tabs, with the files panel only.
