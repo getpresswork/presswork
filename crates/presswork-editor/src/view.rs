@@ -295,7 +295,7 @@ impl<'a, Message> EditorView<'a, Message> {
                     },
                     Point::new(label.x + LABEL_PADDING, label.y + LABEL_PADDING),
                     self.colors.page,
-                    bounds,
+                    label,
                 );
             });
         }
@@ -653,14 +653,15 @@ impl<'a, Message> EditorView<'a, Message> {
             } else {
                 Icon::ChevronDown
             };
+            let corner = Point::new(
+                bounds.x + state.gutter - GUTTER_GAP + (GUTTER_GAP - FOLD_ICON_SIZE) / 2.0,
+                origin.y + line.top + (row_height() - FOLD_ICON_SIZE) / 2.0,
+            );
             renderer.fill_text(
                 icon_text(symbol),
-                Point::new(
-                    bounds.x + state.gutter - GUTTER_GAP + (GUTTER_GAP - FOLD_ICON_SIZE) / 2.0,
-                    origin.y + line.top + (row_height() - FOLD_ICON_SIZE) / 2.0,
-                ),
+                corner,
                 self.colors.editor.line_number,
-                bounds,
+                Rectangle::new(corner, Size::new(FOLD_ICON_SIZE, FOLD_ICON_SIZE)),
             );
             if let Some(mark) = is_folded.then(|| fold_mark(state, origin, index)).flatten() {
                 renderer.fill_quad(
@@ -681,7 +682,7 @@ impl<'a, Message> EditorView<'a, Message> {
                         mark.y + (mark.height - FOLD_ICON_SIZE) / 2.0,
                     ),
                     self.colors.ink_muted,
-                    bounds,
+                    mark,
                 );
             }
         }
@@ -1464,7 +1465,10 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                     number_text((index + 1).to_string(), state.gutter - GUTTER_GAP),
                     Point::new(origin.x - GUTTER_GAP, origin.y + line.top),
                     number_color,
-                    bounds,
+                    Rectangle::new(
+                        Point::new(bounds.x, origin.y + line.top),
+                        Size::new(state.gutter, row_height()),
+                    ),
                 );
             }
             self.draw_folds(state, renderer, bounds, &visible);
@@ -1989,7 +1993,7 @@ mod tests {
         pixels.iter().filter(|pixel| **pixel == wanted).count()
     }
 
-    fn dark_rows(view: EditorView<'_, Action>, limit: u8) -> BTreeSet<usize> {
+    fn dark_rows<'a>(view: impl Into<Element<'a, Action>>, limit: u8) -> BTreeSet<usize> {
         let (width, pixels) = snapshot_pixels(view);
         pixels
             .chunks(width)
@@ -2002,7 +2006,7 @@ mod tests {
             .collect()
     }
 
-    fn snapshot_pixels(view: EditorView<'_, Action>) -> (usize, Vec<[u8; 4]>) {
+    fn snapshot_pixels<'a>(view: impl Into<Element<'a, Action>>) -> (usize, Vec<[u8; 4]>) {
         let mut ui = simulator(view);
         let folder = tempfile::tempdir().unwrap();
         ui.snapshot(&presswork_ui::theme::light())
@@ -2027,6 +2031,24 @@ mod tests {
 
     fn blank() -> Editor {
         Editor::new(&"        \n".repeat(20))
+    }
+
+    #[test]
+    fn a_line_number_stays_in_the_editor() {
+        load_fonts();
+        let editor = blank();
+        let area = |height: f32| {
+            iced::widget::container(view(&editor, &LIGHT, |action| action)).height(height)
+        };
+
+        let rows = dark_rows(area(40.0), 0xE0);
+        let with_more_lines = dark_rows(area(80.0), 0xE0);
+        let (width, _) = snapshot_pixels(area(40.0));
+        let end = 40 * width / 1024;
+
+        assert!(!rows.is_empty());
+        assert!(rows.iter().all(|row| *row < end), "{rows:?} after {end}");
+        assert!(with_more_lines.iter().any(|row| *row >= end));
     }
 
     #[test]
