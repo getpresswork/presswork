@@ -334,7 +334,7 @@ impl ProofsView {
             "date",
             proof
                 .expires_at
-                .to_zoned(self.zone.clone())
+                .to_zoned_datetime(self.zone.clone())
                 .strftime("%-d %B %Y")
                 .to_string(),
         );

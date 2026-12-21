@@ -1,7 +1,6 @@
 use std::fmt::Write as _;
 
 use jiff::Timestamp;
-use jiff::tz::TimeZone;
 use presswork_api::ProofComment;
 
 use crate::proofs::{SharedPage, SharedProof};
@@ -25,9 +24,7 @@ fn escape(text: &str) -> String {
 }
 
 fn day(time: Timestamp) -> String {
-    time.to_zoned(TimeZone::UTC)
-        .strftime("%-d %B %Y")
-        .to_string()
+    time.strftime("%-d %B %Y").to_string()
 }
 
 fn counted(count: usize, one: &str, more: &str) -> String {
