@@ -520,7 +520,7 @@ mod tests {
     fn the_preview_shows_the_equation_and_tells_when_it_cannot() {
         let mut builder = builder(TEXT, 7);
         let example = builder.example().unwrap();
-        builder.examples.render_now(&[example.clone()]);
+        builder.examples.render_now(std::slice::from_ref(&example));
 
         let _ = builder.render();
         assert_eq!(builder.shown, Some(example.id));
