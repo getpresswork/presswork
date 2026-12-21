@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{button, column, container, row, space, text};
+use iced::widget::{button, column, container, row, rule, space, text};
 use iced::{Element, Fill};
 use presswork_project::{ExportFormat, ExportProfile};
 use presswork_typst::Problem;
@@ -107,10 +107,14 @@ impl PublishView {
                     .style(style::muted),
             );
         }
-        let rows = profiles
-            .iter()
-            .enumerate()
-            .map(|(index, profile)| self.profile_view(index, profile, main, localizer));
+        let rows = profiles.iter().enumerate().map(|(index, profile)| {
+            column![
+                rule::horizontal(1).style(style::hairline),
+                self.profile_view(index, profile, main, localizer),
+            ]
+            .spacing(gap::M)
+            .into()
+        });
         container(
             content
                 .push(scrollable(column(rows).spacing(gap::L)).height(Fill))
@@ -211,11 +215,7 @@ impl PublishView {
                 }
             }
         }
-        container(lines)
-            .padding(gap::M)
-            .width(Fill)
-            .style(style::card)
-            .into()
+        lines.width(Fill).into()
     }
 }
 

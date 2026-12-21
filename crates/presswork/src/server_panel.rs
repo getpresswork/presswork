@@ -11,7 +11,7 @@ use presswork_ui::widget::small_button;
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
-use crate::admin_panel::{bytes_text, card_grid};
+use crate::admin_panel::{bytes_text, figure_list};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
 
@@ -251,7 +251,7 @@ impl ServerPanel {
         overview: &ServerOverview,
         localizer: &Localizer,
     ) -> iced::widget::Column<'a, Message> {
-        let cards = vec![
+        let figures = vec![
             (overview.version.clone(), "server-stat-version"),
             (
                 overview.database_version.to_string(),
@@ -271,11 +271,11 @@ impl ServerPanel {
             (overview.jobs.running.to_string(), "server-stat-running"),
             (overview.jobs.failed.to_string(), "server-stat-failed"),
         ];
-        let cards: Vec<(String, String)> = cards
+        let figures: Vec<(String, String)> = figures
             .into_iter()
             .map(|(value, id)| (value, localizer.text(id)))
             .collect();
-        let grid = card_grid(&cards);
+        let list = figure_list(&figures);
         let mut backups = column![
             text(localizer.text("server-backups-title"))
                 .font(font::UI_SEMIBOLD)
@@ -312,7 +312,7 @@ impl ServerPanel {
                 backups = self.offsite_view(state.offsite.as_ref(), backups, localizer);
             }
         }
-        grid.push(backups)
+        list.push(backups)
     }
 
     fn offsite_view<'a>(

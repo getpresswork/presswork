@@ -24,7 +24,7 @@ use crate::server_panel::{self, Page, ServerPanel};
 
 const SIDEBAR_WIDTH: f32 = 240.0;
 const CONTENT_WIDTH: f32 = 860.0;
-const CARDS_PER_ROW: usize = 3;
+const FIGURE_LABEL: f32 = 200.0;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 44] = [
@@ -771,41 +771,21 @@ impl AdminPanel {
     }
 }
 
-pub(crate) fn card_grid<'a, M: 'a>(cards: &[(String, String)]) -> iced::widget::Column<'a, M> {
-    let mut grid = column![].spacing(gap::S);
-    for chunk in cards.chunks(CARDS_PER_ROW) {
-        let mut line = row![].spacing(gap::S);
-        for (value, label) in chunk {
-            line = line.push(
-                container(
-                    column![
-                        text(value.clone())
-                            .font(font::UI_SEMIBOLD)
-                            .size(font_size::LARGE),
-                        text(label.clone())
-                            .size(font_size::SMALL)
-                            .style(style::muted),
-                    ]
-                    .spacing(gap::XXS),
-                )
-                .width(Fill)
-                .padding(gap::M)
-                .style(style::card),
-            );
-        }
-        for _ in chunk.len()..CARDS_PER_ROW {
-            line = line.push(space::horizontal());
-        }
-        grid = grid.push(line);
+pub(crate) fn figure_list<'a, M: 'a>(figures: &[(String, String)]) -> iced::widget::Column<'a, M> {
+    let mut list = column![].spacing(gap::XS);
+    for (value, label) in figures {
+        list = list.push(row![
+            text(label.clone()).style(style::muted).width(FIGURE_LABEL),
+            text(value.clone()),
+        ]);
     }
-    grid
+    column![list].spacing(gap::M)
 }
-
 fn overview_view<'a>(
     overview: &OrganizationOverview,
     localizer: &Localizer,
 ) -> Element<'a, Message> {
-    let cards = [
+    let figures = [
         ("admin-stat-members", overview.members.to_string()),
         (
             "admin-stat-administrators",
@@ -819,11 +799,11 @@ fn overview_view<'a>(
         ("admin-stat-files", overview.files.to_string()),
         ("admin-stat-storage", bytes_text(overview.file_bytes)),
     ];
-    let cards: Vec<(String, String)> = cards
+    let figures: Vec<(String, String)> = figures
         .iter()
         .map(|(id, value)| (value.clone(), localizer.text(id)))
         .collect();
-    let mut grid = card_grid(&cards);
+    let mut list = figure_list(&figures);
     for (count, id, tone) in [
         (
             overview.files_in_progress,
@@ -835,14 +815,14 @@ fn overview_view<'a>(
         if count > 0 {
             let mut args = FluentArgs::new();
             args.set("count", count);
-            grid = grid.push(
+            list = list.push(
                 text(localizer.format(id, &args))
                     .size(font_size::SMALL)
                     .style(style::tone(tone)),
             );
         }
     }
-    grid.into()
+    list.into()
 }
 
 pub(crate) fn bytes_text(bytes: i64) -> String {

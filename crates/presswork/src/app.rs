@@ -5335,20 +5335,18 @@ impl App {
                 .into();
         }
         let content = column![
-            icon(workspace.icon())
-                .size(size::ICON_LARGE)
-                .style(style::muted),
             text(self.localizer.text(workspace.text_id()))
                 .font(font::UI_SEMIBOLD)
                 .size(font_size::TITLE),
-            text(self.localizer.text(workspace.description_id()))
-                .style(style::muted)
-                .width(DESCRIPTION_WIDTH)
-                .align_x(Horizontal::Center),
+            text(self.localizer.text(workspace.description_id())),
+            presswork_ui::widget::small_button(
+                self.localizer.text("menu-connect"),
+                style::secondary
+            )
+            .on_press(Message::MenuItem(menu::Item::Connect)),
         ]
-        .spacing(gap::S)
-        .align_x(Horizontal::Center);
-        island(container(content).center(Fill))
+        .spacing(gap::M);
+        island(container(content).padding(gap::XL).width(Fill).height(Fill))
     }
 
     fn editor_title(&self) -> String {
@@ -9932,6 +9930,11 @@ mod tests {
 
         let description = app.localizer.text(Workspace::Plan.description_id());
         assert!(ui.find(description).is_ok());
+        ui.click("Connect to a server\u{2026}").unwrap();
+        assert!(
+            ui.into_messages()
+                .any(|message| matches!(message, Message::MenuItem(menu::Item::Connect)))
+        );
     }
 
     #[test]

@@ -3,7 +3,7 @@ use iced::widget::{button, column, container, markdown, row, rule, text, text_in
 use iced::{Element, Fill, Task, Theme};
 use presswork_typst::{DOCS_LINK, DocExample, DocKind, DocPage, DocParam, ParamFlag, reference};
 use presswork_ui::icon::{Icon, icon};
-use presswork_ui::style::{self, Tone};
+use presswork_ui::style;
 use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap};
 
@@ -220,9 +220,9 @@ fn contents<'a>(localizer: &Localizer) -> Element<'a, Message> {
         let links = row(pages
             .into_iter()
             .map(|page| link_button(&page.title, &page.path)))
-        .spacing(gap::XS)
+        .spacing(gap::M)
         .wrap()
-        .vertical_spacing(gap::XS);
+        .vertical_spacing(gap::XXS);
         sections = sections.push(
             column![
                 text(localizer.text(&format!("docs-category-{category}"))).font(font::UI_SEMIBOLD),
@@ -253,7 +253,7 @@ fn page_view<'a>(
             text(&page.title)
                 .font(font::UI_SEMIBOLD)
                 .size(font_size::TITLE),
-            badge(localizer.text(kind))
+            note(localizer.text(kind))
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center),
@@ -291,9 +291,9 @@ fn page_view<'a>(
                 .members
                 .iter()
                 .map(|member| link_button(member.rsplit('.').next().unwrap_or(member), member)))
-            .spacing(gap::XS)
+            .spacing(gap::M)
             .wrap()
-            .vertical_spacing(gap::XS),
+            .vertical_spacing(gap::XXS),
         );
     }
     content.into()
@@ -322,7 +322,7 @@ fn param_view<'a>(
             ParamFlag::Variadic => "docs-variadic",
             ParamFlag::Settable => "docs-settable",
         };
-        title = title.push(badge(localizer.text(id)));
+        title = title.push(note(localizer.text(id)));
     }
     let mut block = column![title].spacing(gap::XS);
     if let Some(default) = &param.default {
@@ -347,8 +347,8 @@ fn param_view<'a>(
 
 fn link_button<'a>(title: &'a str, path: &str) -> Element<'a, Message> {
     button(text(title).size(font_size::SMALL))
-        .padding([gap::XXS, gap::S])
-        .style(style::secondary)
+        .padding([gap::XXS, 0.0])
+        .style(style::link)
         .on_press(Message::Open(path.to_owned()))
         .into()
 }
@@ -362,13 +362,6 @@ fn nav_button<'a>(shape: Icon, words: String, message: Option<Message>) -> Eleme
         words,
         tooltip::Position::Bottom,
     )
-}
-
-fn badge<'a>(words: String) -> Element<'a, Message> {
-    container(text(words).size(font_size::CAPTION))
-        .padding([0.0, gap::XS])
-        .style(style::badge(Tone::Neutral))
-        .into()
 }
 
 fn heading<'a>(words: String) -> Element<'a, Message> {

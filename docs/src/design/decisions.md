@@ -2027,7 +2027,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-29. **Origin:** Default, from a requirement of the project owner.
 - **Decision:**
   - **Administration…** in the Presswork menu replaces **Members…**. It shows a panel in the main area in place of the workspace, with a side bar. The side bar has the organization, as a list when the user administers more than one. It also has the sections **Overview**, **Members**, **Invites**, and **Activity**, and **Close**. A workspace tab or Escape also closes it. While it is open, no workspace tab shows as selected.
-  - **Overview** shows cards with the counts of the organization from `GET /organizations/{id}/overview` (`ManageMembers`): members, administrators, waiting invites, projects, documents, open tickets, library works, library files, and library storage. A note tells the number of files that wait for OCR or that failed. One SQL query with subqueries makes the counts.
+  - **Overview** shows the counts of the organization from `GET /organizations/{id}/overview` (`ManageMembers`): members, administrators, waiting invites, projects, documents, open tickets, library works, library files, and library storage. A note tells the number of files that wait for OCR or that failed. One SQL query with subqueries makes the counts.
   - The panel loads the overview, the members, the invites, and the activity together. After each change, it updates its list at once and loads all four again, so the counts and the activity stay correct.
   - The text and the logic of the members, the invites, and the activity are those of D234 and D237.
   - Server-wide pages need a server administrator role, which does not exist yet. These pages show all organizations, all users, the server health, the job queues, and the backups. They come later.
@@ -2605,3 +2605,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - When a project opens and the file is there, the unsaved text is in the editor again. A note names the files. The button **Use the saved files** goes back to the text on the disk, after the usual question.
 - **Reason:** A crash or a power failure lost the work since the last save. The text comes back without a question, because a person can then see it before the decision.
 - **Other options:** Save each change to the Typst file, which changes files that a person did not save. A dialog before the project opens, which asks about a text that the person cannot see.
+
+## D290. Plain lists in the application, a printed sheet on the home page
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The counts in **Overview** and **Server** are a list with a label and a value. They do not use cards. The export profiles are rows with a line between them.
+  - The log levels, the kinds of a documentation page, and the states of a Typst version are text without a colored box. The contents of the documentation are links.
+  - A workspace without content tells what to do and has the button for it. It has no large icon.
+  - The home page of the website looks like a printed sheet. It has one blue, crop marks, and a color bar. Its typeface is Libertinus Serif, the default typeface of Typst. Its pictures are close views of one function each.
+- **Reason:** The user asked to remove the marks of generated design. Examples are grids of cards, small colored labels, and large icons above short slogans. A list of counts is also faster to read than nine boxes.
+- **Other options:** A home page with text only, which was too plain. Drawn pictures, which show less than the real application.

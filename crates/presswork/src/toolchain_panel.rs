@@ -538,11 +538,15 @@ fn version_row<'a>(
     .height(ROW_HEIGHT)
     .align_y(Vertical::Center);
     if built_in {
-        content = content.push(badge(localizer.text("toolchains-built-in"), Tone::Neutral));
+        content = content.push(muted(localizer.text("toolchains-built-in")));
     }
     content = content.push(space().width(Fill));
     if in_use {
-        content = content.push(badge(localizer.text("toolchains-in-use"), Tone::Success));
+        content = content.push(
+            text(localizer.text("toolchains-in-use"))
+                .size(font_size::SMALL)
+                .style(style::tone(Tone::Success)),
+        );
     } else if project_open {
         content = content.push(action(
             Icon::Pin,
@@ -572,13 +576,6 @@ fn muted<'a>(content: String) -> Element<'a, Message> {
     text(content)
         .size(font_size::SMALL)
         .style(style::muted)
-        .into()
-}
-
-fn badge<'a>(content: String, tone: Tone) -> Element<'a, Message> {
-    container(text(content).size(font_size::CAPTION))
-        .padding([0.0, gap::XS])
-        .style(style::badge(tone))
         .into()
 }
 

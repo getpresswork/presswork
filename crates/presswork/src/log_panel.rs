@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use iced::alignment::{Horizontal, Vertical};
+use iced::alignment::Vertical;
 use iced::futures::StreamExt;
 use iced::widget::{button, column, container, row, space, text, text_input};
 use iced::{Element, Fill, Subscription};
@@ -231,21 +231,18 @@ fn entry_row<'a>(entry: &'a LogEntry, time_zone: &TimeZone) -> Element<'a, Messa
         .map(|(name, value)| format!("{name}={value}"))
         .collect::<Vec<_>>()
         .join(" ");
-    let badge = container(
-        text(entry.level.as_str())
-            .font(font::MONO)
-            .size(font_size::CAPTION),
-    )
-    .width(LEVEL_WIDTH)
-    .align_x(Horizontal::Center)
-    .style(style::badge(level_tone(entry.level)));
+    let level = text(entry.level.as_str())
+        .font(font::MONO)
+        .size(font_size::SMALL)
+        .style(style::tone(level_tone(entry.level)))
+        .width(LEVEL_WIDTH);
     row![
         text(time)
             .font(font::MONO)
             .size(font_size::SMALL)
             .style(style::muted)
             .width(TIME_WIDTH),
-        badge,
+        level,
         text(entry.area())
             .font(font::MONO)
             .size(font_size::SMALL)
