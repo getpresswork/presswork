@@ -1094,31 +1094,34 @@ fn edition_line<'a>(
             .on_press(Message::MakeStandard(edition.id))
             .into()
     };
-    let ready = edition
-        .file
-        .as_ref()
-        .is_some_and(|file| matches!(file.state, FileState::Ready | FileState::Recognizing));
-    let mut line = row![details.width(Fill)]
+    row![details.width(Fill)]
+        .push(edition_action(edition, free, localizer))
+        .push(mark)
         .spacing(gap::M)
         .align_y(Vertical::Center)
-        .padding([0.0, gap::M]);
-    if ready {
-        line = line.push(
-            button(text(localizer.text("library-page-numbers")).size(font_size::SMALL))
-                .padding([gap::XXS, gap::S])
-                .style(style::ghost)
-                .on_press_maybe(free.then_some(Message::EditPageMap(edition.id))),
-        );
-    }
-    if edition.file.is_none() {
-        line = line.push(
-            button(text(localizer.text("library-add-file")).size(font_size::SMALL))
-                .padding([gap::XXS, gap::S])
-                .style(style::ghost)
-                .on_press_maybe(free.then_some(Message::Pick(Target::File(edition.id)))),
-        );
-    }
-    line.push(mark).into()
+        .padding([0.0, gap::M])
+        .into()
+}
+
+fn edition_action<'a>(
+    edition: &Edition,
+    free: bool,
+    localizer: &Localizer,
+) -> Option<Element<'a, Message>> {
+    let (label, message) = match &edition.file {
+        None => ("library-add-file", Message::Pick(Target::File(edition.id))),
+        Some(file) if matches!(file.state, FileState::Ready | FileState::Recognizing) => {
+            ("library-page-numbers", Message::EditPageMap(edition.id))
+        }
+        Some(_) => return None,
+    };
+    Some(
+        button(text(localizer.text(label)).size(font_size::SMALL))
+            .padding([gap::XXS, gap::S])
+            .style(style::ghost)
+            .on_press_maybe(free.then_some(message))
+            .into(),
+    )
 }
 
 fn page_form<'a>(form: &'a PageForm, localizer: &Localizer) -> Element<'a, Message> {

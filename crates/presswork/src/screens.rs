@@ -34,7 +34,7 @@ use crate::docs_view::Message as DocsMessage;
 use crate::find_bar::Message as FindMessage;
 use crate::history_view::Message as HistoryMessage;
 use crate::inbox_panel::Message as InboxMessage;
-use crate::library_view::{Message as LibraryMessage, PickedFile, Target};
+use crate::library_view::{Imported, Message as LibraryMessage, PickedFile, Target};
 use crate::live_session::Event as LiveEvent;
 use crate::math_builder::Message as MathMessage;
 use crate::packages_view::Message as PackagesMessage;
@@ -1191,6 +1191,36 @@ fn render_library(app: &mut App) {
     render(app, "server-library");
     render_page_map(app);
     render_new_work(app);
+    render_import(app);
+}
+
+fn render_import(app: &mut App) {
+    send(app, Message::Library(LibraryMessage::Cancel));
+    let article = Work {
+        id: Uuid::from_u128(13),
+        organization_id: Uuid::from_u128(1),
+        key: "knuth-1984".to_owned(),
+        title: "Literate Programming".to_owned(),
+        creators: vec!["Knuth, Donald E.".to_owned()],
+        entry: String::new(),
+        editions: vec![Edition {
+            id: Uuid::from_u128(24),
+            year: Some(1984),
+            publisher: String::new(),
+            language: String::new(),
+            translators: Vec::new(),
+            standard: true,
+            corrections: Vec::new(),
+            file: None,
+        }],
+    };
+    let outcome = Imported {
+        added: vec![article],
+        skipped: 2,
+        problem: None,
+    };
+    send(app, Message::Library(LibraryMessage::Imported(outcome)));
+    render(app, "server-library-import");
 }
 
 fn render_new_work(app: &mut App) {
