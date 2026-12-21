@@ -626,6 +626,35 @@ impl<'a, Message> EditorView<'a, Message> {
         fold::region_at(&state.regions, line).map(|region| Action::Fold(region.positions()))
     }
 
+    fn draw_line_numbers(
+        &self,
+        state: &State,
+        renderer: &mut Renderer,
+        bounds: Rectangle,
+        visible: &std::ops::Range<f32>,
+    ) {
+        let origin = state.origin(bounds);
+        let head = self.editor.document().selection().primary().head;
+        let current = state.layout.line_index(head);
+        for (index, line) in state.layout.visible(visible.clone()) {
+            let color = if index == current {
+                self.colors.ink
+            } else {
+                self.colors.editor.line_number
+            };
+            let top = origin.y + line.top;
+            renderer.fill_text(
+                number_text((index + 1).to_string(), state.gutter - GUTTER_GAP),
+                Point::new(origin.x - GUTTER_GAP, top),
+                color,
+                Rectangle::new(
+                    Point::new(bounds.x, top),
+                    Size::new(state.gutter, row_height()),
+                ),
+            );
+        }
+    }
+
     fn draw_folds(
         &self,
         state: &State,
@@ -1449,28 +1478,15 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                     );
                 }
             }
-            for (index, line) in state.layout.visible(visible.clone()) {
+            for (_, line) in state.layout.visible(visible.clone()) {
                 renderer.fill_paragraph(
                     &line.paragraph,
                     Point::new(origin.x, origin.y + line.top),
                     colors.ink,
                     bounds,
                 );
-                let number_color = if index == current {
-                    colors.ink
-                } else {
-                    colors.editor.line_number
-                };
-                renderer.fill_text(
-                    number_text((index + 1).to_string(), state.gutter - GUTTER_GAP),
-                    Point::new(origin.x - GUTTER_GAP, origin.y + line.top),
-                    number_color,
-                    Rectangle::new(
-                        Point::new(bounds.x, origin.y + line.top),
-                        Size::new(state.gutter, row_height()),
-                    ),
-                );
             }
+            self.draw_line_numbers(state, renderer, bounds, &visible);
             self.draw_folds(state, renderer, bounds, &visible);
             self.draw_marks(state, renderer, origin, &visible);
             renderer.with_layer(bounds, |renderer| {
