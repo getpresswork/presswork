@@ -1206,6 +1206,33 @@ fn render_find(app: &mut App) {
     send(app, Message::Editor(EditorAction::Fold(section.clone())));
     render(app, "folding");
     send(app, Message::Editor(EditorAction::Unfold(section)));
+    render_search_and_tabs(app);
+}
+
+fn render_search_and_tabs(app: &mut App) {
+    send(app, Message::MenuItem(menu::Item::Search));
+    send(
+        app,
+        Message::Search(crate::search_everywhere::Message::Query("pa".to_owned())),
+    );
+    render(app, "search-everywhere");
+    send(
+        app,
+        Message::Search(crate::search_everywhere::Message::Close),
+    );
+    send(
+        app,
+        Message::Files(crate::file_panel::Message::Open(PathBuf::from(
+            "presswork.toml",
+        ))),
+    );
+    render(app, "editor-tabs");
+    send(
+        app,
+        Message::Tabs(crate::editor_tabs::Message::Select(PathBuf::from(
+            "main.typ",
+        ))),
+    );
 }
 
 fn render_library(app: &mut App) {
