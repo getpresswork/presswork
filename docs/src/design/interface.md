@@ -200,7 +200,7 @@ A strip of icons at each edge of the window opens and closes the panels (D275). 
 - The right pane shows one item at a time. Click the icon of the open item to close the pane. The editor then uses the full width.
 - If the preview is in its own window, **Preview** moves that window to the front.
 - If a strip has no icons, only a narrow gap shows at that edge.
-- Alt and a number opens or closes a tool window, and Shift+Escape closes the open tool windows (D311). Refer to [the shortcuts of the guide](../../../guide/src/shortcuts.md).
+- Alt and a number opens or closes a tool window, and Shift+Escape closes the open tool windows (D311). The user guide lists the numbers.
 
 ### Notifications
 
