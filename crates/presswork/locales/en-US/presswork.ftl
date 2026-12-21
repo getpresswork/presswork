@@ -373,6 +373,12 @@ tasks-due-invalid = Write the date as year-month-day, for example 2026-12-24. Le
 
 library-title = Library · { $organization }
 library-add = Add PDF…
+library-add-file = Add its PDF…
+library-cite-work = Cite work
+library-import = Import…
+library-importing = Presswork adds the works to the library.
+library-imported = Works added: { $added }. Works that the library already has: { $skipped }.
+library-import-problem = Presswork cannot read the file. { $reason }
 library-search-placeholder = Find words in the library
 library-search = Find
 library-loading = Presswork gets the works of the library.

@@ -68,6 +68,17 @@ When a server document is open, the **Research** workspace shows the library of 
 
 To add a different edition of the same work, for example a translation, select **Add edition…** next to the work. Select **Make standard** to make an edition the standard edition for citations.
 
+### Import a bibliography
+
+If you have your sources in Zotero or in a BibTeX file, you can add all of them at once.
+
+1. In Zotero, export the collection in the BibLaTeX or BibTeX format.
+2. In the **Research** workspace, select **Import…** and select the file. Presswork also reads Hayagriva files (`.yml`).
+
+Each entry becomes a work. It keeps all its fields, for example the journal and the volume. Presswork changes the citation keys to small letters, digits, and hyphens, so `Knuth:1984` becomes `knuth-1984`. It skips a work if the library already has its citation key.
+
+To search in the text of an imported work, select **Add its PDF…** next to its edition.
+
 ### Correct the page numbers
 
 If the printed page numbers do not agree with the PDF pages, select **Page numbers…** next to the edition. Add a correction, for example "PDF page 15 is printed page 1", with the number style. Select **Save**.
@@ -76,5 +87,7 @@ If the printed page numbers do not agree with the PDF pages, select **Page numbe
 
 1. Type words in the search field and push Enter. The results show each page with all the words, with its printed page number.
 2. Select **Cite** next to a result. Presswork opens the Write workspace and puts `@key[p. N]` at the cursor.
+
+To cite a work without a page, select **Cite work** next to the work.
 
 If the document has no bibliography, Presswork adds `#bibliography("library.yml")` at the end. The file `library.yml` has the standard editions of the works, so the citations compile in the preview.

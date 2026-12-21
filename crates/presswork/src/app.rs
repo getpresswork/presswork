@@ -13,8 +13,8 @@ use iced::{
     Element, Fill, FillPortion, Length, Size, Subscription, Task, Theme, event, keyboard, padding,
     system, window,
 };
+use presswork_api::Document;
 use presswork_api::live::ServerMessage;
-use presswork_api::{Document, SearchHit};
 use presswork_editor::{
     CompletionEvent, CompletionItem, CompletionList, Editor, Mark, MarkKind, Motion, Vim,
     VimEffect, VimKey, VimMode,
@@ -1667,13 +1667,17 @@ impl App {
 
     fn library_message(&mut self, message: library_view::Message) -> Task<Message> {
         if let library_view::Message::Cite(hit) = &message {
-            return self.cite(hit);
+            return self.cite(&format!("@{}[p. {}]", hit.key, hit.label));
+        }
+        if let library_view::Message::CiteWork(key) = &message {
+            return self.cite(&format!("@{key}"));
         }
         let works_changed = matches!(
             message,
             library_view::Message::Loaded(Ok(_))
                 | library_view::Message::Uploaded(Ok(_))
                 | library_view::Message::Changed(Ok(_))
+                | library_view::Message::Imported(_)
         );
         let task = match (&mut self.library, &self.live) {
             (Some(library), Some(live)) => library
@@ -1703,7 +1707,7 @@ impl App {
         }
     }
 
-    fn cite(&mut self, hit: &SearchHit) -> Task<Message> {
+    fn cite(&mut self, citation: &str) -> Task<Message> {
         self.workspace = Workspace::Write;
         let mut tasks = Vec::new();
         if !self
@@ -1727,10 +1731,7 @@ impl App {
                 goal: None,
             }));
         }
-        tasks.push(self.edit(presswork_editor::Action::Insert(format!(
-            "@{}[p. {}]",
-            hit.key, hit.label
-        ))));
+        tasks.push(self.edit(presswork_editor::Action::Insert(citation.to_owned())));
         Task::batch(tasks)
     }
 

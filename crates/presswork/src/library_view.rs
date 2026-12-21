@@ -6,7 +6,8 @@ use iced::{Element, Fill, Task};
 use presswork_api::{
     Edition, FileState, LabelStyle, NewEdition, NewWork, PageRange, SearchHit, Work,
 };
-use presswork_library::{page_labels, parse_key, propose_key};
+use presswork_client::ClientError;
+use presswork_library::{ImportFormat, import, page_labels, parse_key, propose_key};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, space as gap};
@@ -21,7 +22,13 @@ const YEAR_WIDTH: f32 = 96.0;
 const LANGUAGE_WIDTH: f32 = 120.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 45] = [
+pub(crate) const TEXT_IDS: [&str; 51] = [
+    "library-cite-work",
+    "library-import",
+    "library-importing",
+    "library-imported",
+    "library-import-problem",
+    "library-add-file",
     "library-page-numbers",
     "library-page-map-title",
     "library-page-map-empty",
@@ -89,6 +96,14 @@ impl PickedFile {
 pub(crate) enum Target {
     Work,
     Edition(Uuid),
+    File(Uuid),
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Imported {
+    pub(crate) added: Vec<Work>,
+    pub(crate) skipped: usize,
+    pub(crate) problem: Option<Problem>,
 }
 
 #[derive(Debug, Clone)]
@@ -122,6 +137,10 @@ pub(crate) enum Message {
     PageMapSaved(Result<Work, Problem>),
     Cancel,
     Cite(SearchHit),
+    CiteWork(String),
+    PickImport,
+    ImportRead(Option<Result<Vec<NewWork>, String>>),
+    Imported(Imported),
 }
 
 #[derive(Debug)]
@@ -158,6 +177,7 @@ fn printed(correction: &PageRange) -> String {
 enum Trouble {
     Server(Problem),
     TooLarge,
+    Import(String),
 }
 
 #[derive(Debug)]
@@ -179,6 +199,10 @@ struct Draft {
 impl Draft {
     fn new(target: Target, file: PickedFile) -> Self {
         let title = title_of(&file.name);
+        let edition = match target {
+            Target::File(edition) => Some(edition),
+            Target::Work | Target::Edition(_) => None,
+        };
         Self {
             target,
             key: propose_key(&title),
@@ -190,7 +214,7 @@ impl Draft {
             publisher: String::new(),
             language: String::new(),
             translators: String::new(),
-            edition: None,
+            edition,
             sending: false,
         }
     }
@@ -226,6 +250,7 @@ impl Draft {
         match self.target {
             Target::Work => self.new_work().is_some(),
             Target::Edition(_) => self.new_edition().is_some(),
+            Target::File(_) => true,
         }
     }
 }
@@ -258,6 +283,8 @@ pub(crate) struct LibraryView {
     hits: Option<Vec<SearchHit>>,
     draft: Option<Draft>,
     page_form: Option<PageForm>,
+    importing: bool,
+    imported: Option<(usize, usize)>,
     trouble: Option<Trouble>,
 }
 
@@ -271,12 +298,14 @@ impl LibraryView {
             hits: None,
             draft: None,
             page_form: None,
+            importing: false,
+            imported: None,
             trouble: None,
         }
     }
 
     fn free(&self) -> bool {
-        self.draft.is_none() && self.page_form.is_none()
+        self.draft.is_none() && self.page_form.is_none() && !self.importing
     }
 
     pub(crate) fn works(&self) -> Option<&[Work]> {
@@ -320,8 +349,22 @@ impl LibraryView {
             Message::Search => return self.search(connection),
             Message::Found(Ok(hits)) => self.hits = Some(hits),
             Message::Pick(target) => return pick(target),
-            Message::Picked(target, Some(file)) => self.take(target, file),
-            Message::Picked(_, None) | Message::Cite(_) => {}
+            Message::Picked(target, Some(file)) => {
+                self.take(target, file);
+                if matches!(target, Target::File(_)) {
+                    return self.send_file(connection);
+                }
+            }
+            Message::Picked(_, None)
+            | Message::ImportRead(None)
+            | Message::Cite(_)
+            | Message::CiteWork(_) => {}
+            Message::PickImport => return pick_import(),
+            Message::ImportRead(Some(Ok(works))) => return self.send_import(works, connection),
+            Message::ImportRead(Some(Err(reason))) => {
+                self.trouble = Some(Trouble::Import(reason));
+            }
+            Message::Imported(outcome) => self.end_import(outcome),
             Message::Upload => return self.upload(connection),
             Message::Created(Ok(work)) => {
                 if let Some(draft) = &mut self.draft {
@@ -379,6 +422,49 @@ impl LibraryView {
             field => self.edit_draft(field),
         }
         Task::none()
+    }
+
+    fn send_import(&mut self, works: Vec<NewWork>, connection: &Connection) -> Task<Message> {
+        self.importing = true;
+        self.imported = None;
+        self.trouble = None;
+        let known = self.works.as_deref().unwrap_or_default();
+        let (skipped, new): (Vec<NewWork>, Vec<NewWork>) = works
+            .into_iter()
+            .partition(|work| known.iter().any(|other| other.key == work.key));
+        let mut outcome = Imported {
+            skipped: skipped.len(),
+            ..Imported::default()
+        };
+        let Connection { api, token, .. } = connection.clone();
+        let organization = self.organization;
+        Task::perform(
+            async move {
+                for work in new {
+                    match api.create_work(&token, organization, &work).await {
+                        Ok(work) => outcome.added.push(work),
+                        Err(ClientError::Refused { code, .. }) if code == "conflict" => {
+                            outcome.skipped += 1;
+                        }
+                        Err(error) => {
+                            outcome.problem = Some(problem(error));
+                            break;
+                        }
+                    }
+                }
+                outcome
+            },
+            Message::Imported,
+        )
+    }
+
+    fn end_import(&mut self, outcome: Imported) {
+        self.importing = false;
+        self.imported = Some((outcome.added.len(), outcome.skipped));
+        self.trouble = outcome.problem.map(Trouble::Server);
+        for work in outcome.added {
+            self.keep(work);
+        }
     }
 
     fn open_page_form(&mut self, edition: Uuid) {
@@ -552,6 +638,7 @@ impl LibraryView {
                     Message::Created,
                 )
             }
+            Target::File(_) => return Task::none(),
             Target::Edition(work) => {
                 let Some(new) = draft.new_edition() else {
                     return Task::none();
@@ -605,11 +692,16 @@ impl LibraryView {
                 .font(font::UI_SEMIBOLD)
                 .size(font_size::TITLE),
             space::horizontal(),
+            button(text(localizer.text("library-import")))
+                .padding([gap::XS + gap::XXS, gap::M])
+                .style(style::secondary)
+                .on_press_maybe(self.free().then_some(Message::PickImport)),
             button(text(localizer.text("library-add")))
                 .padding([gap::XS + gap::XXS, gap::M])
                 .style(style::secondary)
                 .on_press_maybe(self.free().then_some(Message::Pick(Target::Work))),
         ]
+        .spacing(gap::S)
         .align_y(Vertical::Center);
         let ready = !self.query.trim().is_empty();
         let search = row![
@@ -626,10 +718,16 @@ impl LibraryView {
         .spacing(gap::S)
         .align_y(Vertical::Center);
         let mut content = column![header, search].spacing(gap::M);
+        content = content.push(self.import_state(localizer));
         if let Some(trouble) = &self.trouble {
             let words = match trouble {
                 Trouble::Server(problem) => problem_text(problem, localizer),
                 Trouble::TooLarge => localizer.text("library-too-large"),
+                Trouble::Import(reason) => {
+                    let mut args = FluentArgs::new();
+                    args.set("reason", reason.clone());
+                    localizer.format("library-import-problem", &args)
+                }
             };
             content = content.push(
                 text(words)
@@ -658,6 +756,24 @@ impl LibraryView {
         .height(Fill)
         .style(style::page)
         .into()
+    }
+
+    fn import_state<'a>(&self, localizer: &Localizer) -> Option<Element<'a, Message>> {
+        let words = if self.importing {
+            localizer.text("library-importing")
+        } else {
+            let (added, skipped) = self.imported?;
+            let mut args = FluentArgs::new();
+            args.set("added", added);
+            args.set("skipped", skipped);
+            localizer.format("library-imported", &args)
+        };
+        Some(
+            text(words)
+                .size(font_size::SMALL)
+                .style(style::muted)
+                .into(),
+        )
     }
 
     fn work_list<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
@@ -695,7 +811,7 @@ impl LibraryView {
         let creators_example = localizer.text("library-form-creators-example");
         let translators_example = localizer.text("library-form-translators-example");
         let heading = match draft.target {
-            Target::Work => draft.file.name.clone(),
+            Target::Work | Target::File(_) => draft.file.name.clone(),
             Target::Edition(work) => {
                 let mut args = FluentArgs::new();
                 let title = self
@@ -709,6 +825,12 @@ impl LibraryView {
             }
         };
         let mut form = column![text(heading).font(font::UI_SEMIBOLD)].spacing(gap::S);
+        if matches!(draft.target, Target::File(_)) {
+            return container(form.push(form_actions(draft, localizer)))
+                .padding(gap::M)
+                .style(style::outline)
+                .into();
+        }
         if draft.target == Target::Work {
             form = form
                 .push(field(
@@ -753,29 +875,50 @@ impl LibraryView {
         if draft.target == Target::Work {
             form = form.push(field("library-form-key", "", &draft.key, Message::Key));
         }
-        let actions: Element<'a, Message> = if draft.sending {
-            text(localizer.text("library-uploading"))
-                .style(style::muted)
-                .into()
-        } else {
-            row![
-                button(text(localizer.text("library-form-add")))
-                    .padding([gap::XS + gap::XXS, gap::M])
-                    .style(style::primary)
-                    .on_press_maybe(draft.ready().then_some(Message::Upload)),
-                button(text(localizer.text("library-form-cancel")))
-                    .padding([gap::XS + gap::XXS, gap::M])
-                    .style(style::secondary)
-                    .on_press(Message::Cancel),
-            ]
-            .spacing(gap::S)
-            .into()
-        };
-        container(form.push(actions))
+        container(form.push(form_actions(draft, localizer)))
             .padding(gap::M)
             .style(style::outline)
             .into()
     }
+}
+
+fn form_actions<'a>(draft: &Draft, localizer: &Localizer) -> Element<'a, Message> {
+    if draft.sending {
+        return text(localizer.text("library-uploading"))
+            .style(style::muted)
+            .into();
+    }
+    row![
+        button(text(localizer.text("library-form-add")))
+            .padding([gap::XS + gap::XXS, gap::M])
+            .style(style::primary)
+            .on_press_maybe(draft.ready().then_some(Message::Upload)),
+        button(text(localizer.text("library-form-cancel")))
+            .padding([gap::XS + gap::XXS, gap::M])
+            .style(style::secondary)
+            .on_press(Message::Cancel),
+    ]
+    .spacing(gap::S)
+    .into()
+}
+
+fn read_import(name: &str, bytes: &[u8]) -> Result<Vec<NewWork>, String> {
+    let format = ImportFormat::of(name).unwrap_or(ImportFormat::BibLatex);
+    import(&String::from_utf8_lossy(bytes), format).map_err(|error| error.to_string())
+}
+
+fn pick_import() -> Task<Message> {
+    Task::perform(
+        async {
+            let file = rfd::AsyncFileDialog::new()
+                .add_filter("BibTeX, Hayagriva", &["bib", "yml", "yaml"])
+                .pick_file()
+                .await?;
+            let bytes = file.read().await;
+            Some(read_import(&file.file_name(), &bytes))
+        },
+        Message::ImportRead,
+    )
 }
 
 fn pick(target: Target) -> Task<Message> {
@@ -842,6 +985,10 @@ fn work_entry<'a>(work: &'a Work, free: bool, localizer: &Localizer) -> Element<
     let header = row![
         text(work.title.as_str()).font(font::UI_SEMIBOLD),
         space::horizontal(),
+        button(text(localizer.text("library-cite-work")).size(font_size::SMALL))
+            .padding([gap::XXS, gap::S])
+            .style(style::ghost)
+            .on_press(Message::CiteWork(work.key.clone())),
         button(text(localizer.text("library-add-edition")).size(font_size::SMALL))
             .padding([gap::XXS, gap::S])
             .style(style::ghost)
@@ -961,6 +1108,14 @@ fn edition_line<'a>(
                 .padding([gap::XXS, gap::S])
                 .style(style::ghost)
                 .on_press_maybe(free.then_some(Message::EditPageMap(edition.id))),
+        );
+    }
+    if edition.file.is_none() {
+        line = line.push(
+            button(text(localizer.text("library-add-file")).size(font_size::SMALL))
+                .padding([gap::XXS, gap::S])
+                .style(style::ghost)
+                .on_press_maybe(free.then_some(Message::Pick(Target::File(edition.id)))),
         );
     }
     line.push(mark).into()
@@ -1414,6 +1569,68 @@ mod tests {
         assert!(!shows(&view, "Cite"));
         let _ = view.update(Message::Found(Ok(Vec::new())), &connection());
         assert!(shows(&view, "No page has all these words."));
+    }
+
+    #[test]
+    fn an_import_reads_a_file_and_adds_its_works() {
+        let mut view = loaded();
+        assert!(matches!(
+            clicks(&view, "Import…").as_slice(),
+            [Message::PickImport]
+        ));
+        let read = read_import("sources.bib", b"@book{atlas, title = {Atlas of Presses}}");
+        assert_eq!(read.as_ref().unwrap()[0].key, "atlas");
+
+        let _ = view.update(Message::ImportRead(Some(read)), &connection());
+        assert!(shows(&view, "Presswork adds the works to the library."));
+        assert!(clicks(&view, "Import…").is_empty());
+
+        let outcome = Imported {
+            added: vec![work(Uuid::from_u128(12), "atlas", "Atlas of Presses")],
+            skipped: 1,
+            problem: None,
+        };
+        let _ = view.update(Message::Imported(outcome), &connection());
+        assert_eq!(view.works().unwrap().len(), 2);
+        assert!(shows(
+            &view,
+            "Works added: 1. Works that the library already has: 1."
+        ));
+    }
+
+    #[test]
+    fn an_import_shows_the_problem_of_a_file() {
+        let mut view = loaded();
+        let read = read_import("sources.bib", b"@book{atlas, title = {Atlas");
+
+        let _ = view.update(Message::ImportRead(Some(read)), &connection());
+
+        assert!(view.free());
+        assert!(matches!(view.trouble, Some(Trouble::Import(_))));
+    }
+
+    #[test]
+    fn a_work_without_a_file_gets_a_citation_and_a_file() {
+        let mut view = LibraryView::new(PRESS, "Field Press".to_owned());
+        let mut imported = work(NOTES, "field-notes", "Field Notes");
+        imported.editions[0].file = None;
+        let _ = view.update(Message::Loaded(Ok(vec![imported])), &connection());
+
+        assert!(matches!(
+            clicks(&view, "Cite work").as_slice(),
+            [Message::CiteWork(key)] if key == "field-notes"
+        ));
+        let target = Target::File(NOTES_1455);
+        assert!(matches!(
+            clicks(&view, "Add its PDF…").as_slice(),
+            [Message::Pick(found)] if *found == target
+        ));
+        let _ = view.update(picked(target, "notes.pdf", 10), &connection());
+        assert!(shows(&view, "notes.pdf"));
+        assert!(shows(
+            &view,
+            "Presswork uploads the file and reads its pages."
+        ));
     }
 
     #[test]
