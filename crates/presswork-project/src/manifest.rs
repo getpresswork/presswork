@@ -125,7 +125,7 @@ impl ExportProfile {
             unit: size.unit,
         };
         let micrometers = one.points() * MICROMETERS_PER_POINT;
-        let side = |length: u32| {
+        let length_text = |length: u32| {
             (0..=5_usize)
                 .map(|decimals| format!("{:.decimals$}{unit}", f64::from(length) / micrometers))
                 .find(|text| {
@@ -134,7 +134,11 @@ impl ExportProfile {
                 })
                 .unwrap_or_else(|| format!("{}{unit}", size.unit.format(length)))
         };
-        Some(format!("{} x {}", side(size.width), side(size.height)))
+        Some(format!(
+            "{} x {}",
+            length_text(size.width),
+            length_text(size.height)
+        ))
     }
 
     #[must_use]

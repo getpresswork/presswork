@@ -496,7 +496,7 @@ fn render_server_suggestions(app: &mut App) {
         project_id: Uuid::from_u128(2),
         path: "chapters/paper.typ".to_owned(),
     };
-    send(app, Message::Server(ServerMessage::Open(document)));
+    send(app, Message::Server(ServerMessage::Made(Ok(document))));
     send(app, Message::Unsaved(unsaved::Answer::Discard));
     let (sender, _receiver) = futures::channel::mpsc::unbounded();
     send(app, Message::Live(LiveEvent::Ready(sender)));
@@ -1535,12 +1535,10 @@ fn render_server(app: &mut App) {
     render(app, "server-new-project");
     send(app, Message::Escape);
 
-    let document = Document {
-        id: Uuid::from_u128(201),
-        project_id: Uuid::from_u128(2),
-        path: "main.typ".to_owned(),
-    };
-    send(app, Message::Server(ServerMessage::Open(document)));
+    send(
+        app,
+        Message::Server(ServerMessage::OpenProject(Uuid::from_u128(2))),
+    );
     send(app, Message::Unsaved(unsaved::Answer::Discard));
     let (sender, _receiver) = futures::channel::mpsc::unbounded();
     send(app, Message::Live(LiveEvent::Ready(sender)));

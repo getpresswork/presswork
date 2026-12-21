@@ -765,7 +765,7 @@ mod tests {
         );
         send(
             &mut app,
-            Message::Server(server_dialog::Message::Open(document(MAIN, "main.typ"))),
+            Message::Server(server_dialog::Message::OpenProject(PROJECT)),
         );
         let (sender, mut receiver) = mpsc::unbounded();
         send(&mut app, Message::Live(live_session::Event::Ready(sender)));

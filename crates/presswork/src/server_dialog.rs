@@ -153,7 +153,6 @@ pub(crate) enum Message {
     Loaded(Result<Listed, Problem>),
     OpenProject(Uuid),
     Made(Result<Document, Problem>),
-    Open(Document),
     Choose(Organization),
     SignOut,
     Close,
@@ -426,7 +425,7 @@ impl ServerDialog {
             Message::Made(Ok(document)) => self.add(document),
             Message::Made(Err(problem)) => self.problem = Some(problem),
             Message::SignOut => return self.sign_out(),
-            Message::Open(_) | Message::Close => self.close(),
+            Message::Close => self.close(),
             Message::Choose(_) => {}
         }
         Task::none()
@@ -1375,7 +1374,7 @@ mod tests {
             ),
             Route::json(
                 &format!("GET /api/v1/projects/{NOTES}/documents"),
-                &json([main_document(NOTES)]),
+                &json([main_file(NOTES)]),
             ),
             Route::json(
                 &format!("GET /api/v1/projects/{ATLAS}/documents"),
@@ -1383,7 +1382,7 @@ mod tests {
             ),
             Route::json(
                 &format!("POST /api/v1/projects/{ATLAS}/documents"),
-                &json(main_document(ATLAS)),
+                &json(main_file(ATLAS)),
             ),
         ])
     }

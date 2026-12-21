@@ -16,8 +16,8 @@ use iced::{
 use presswork_api::Document;
 use presswork_api::live::ServerMessage;
 use presswork_editor::{
-    CompletionEvent, CompletionItem, CompletionList, Editor, Mark, MarkKind, Motion, Vim,
-    VimEffect, VimKey, VimMode,
+    CompletionEvent, CompletionItem, CompletionList, Editor, Mark, MarkKind, Vim, VimEffect,
+    VimKey, VimMode,
 };
 use presswork_log::{Level, LogStore};
 use presswork_preview::{CommentMark, Preview, ProblemMark};
@@ -3645,9 +3645,7 @@ impl App {
             kept = self.end_session();
         }
         let opened = match &message {
-            server_dialog::Message::Open(document) | server_dialog::Message::Made(Ok(document)) => {
-                Some(document.clone())
-            }
+            server_dialog::Message::Made(Ok(document)) => Some(document.clone()),
             server_dialog::Message::OpenProject(project) => {
                 self.server_dialog.main_document(*project)
             }
@@ -11700,7 +11698,10 @@ mod tests {
             project_id: uuid::Uuid::from_u128(2),
             path: "main.typ".to_owned(),
         };
-        send(app, Message::Server(server_dialog::Message::Open(document)));
+        send(
+            app,
+            Message::Server(server_dialog::Message::Made(Ok(document))),
+        );
         let (sender, receiver) = futures::channel::mpsc::unbounded();
         send(app, Message::Live(live_session::Event::Ready(sender)));
         send(app, Message::Live(live_session::Event::Connected(7)));
@@ -13249,7 +13250,10 @@ mod tests {
             app,
             Message::Server(server_dialog::Message::Loaded(Ok(listed))),
         );
-        send(app, Message::Server(server_dialog::Message::Open(document)));
+        send(
+            app,
+            Message::Server(server_dialog::Message::OpenProject(project)),
+        );
         let (sender, receiver) = futures::channel::mpsc::unbounded();
         send(app, Message::Live(live_session::Event::Ready(sender)));
         send(app, Message::Live(live_session::Event::Connected(7)));
