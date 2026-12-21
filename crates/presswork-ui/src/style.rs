@@ -381,7 +381,6 @@ pub fn field(theme: &Theme, status: text_input::Status) -> text_input::Style {
     }
 }
 
-#[must_use]
 pub fn field_or_error(correct: bool) -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
     move |theme, status| {
         let mut style = field(theme, status);
