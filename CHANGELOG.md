@@ -1,4 +1,78 @@
 # Changelog
+## 0.4.5 (2026-12-21)
+
+### New functions
+- **ui:** use the Islands colors and add the Adwaita colors
+- **app:** draw the icon in the blue of the Islands colors
+- **app:** choose the color scheme in the Presswork menu
+- **app:** show the panels as islands
+- **ui:** show the selected tab with an accent line
+- **app:** open the panels from icon strips at the window edges
+- **preview:** show the toolbar in two rows in a narrow pane
+- **ui:** show slim scrollbars without a track
+- **typst:** read a table from the source and write it back
+- **app:** add a table builder
+- **app:** set the column widths in the table builder
+- **app:** merge cells in the table builder
+- **typst:** read and write the set rules of a page design
+- **app:** add a page design dialog
+- **app:** add a math builder
+- **app:** set the title and the running head in the page design
+- **app:** add the Vim keys to the editor
+- **ui:** keep the block cursor of the Vim keys steady
+- **app:** set the styles of lists in the page design
+- **library:** read bibliographies and keep their entries
+- **app:** import bibliographies into the library
+- **app:** open numbers and web links from chat, tasks, and tickets
+- notify people about replies in chat threads
+- **library:** import the good entries of a BibTeX file
+- make actions clearer and hide the empty workspaces
+- add a narrow layout and an install button for Typst
+
+
+### Corrections
+- **ui:** make the text of badges readable in the Islands colors
+- **app:** give the macOS icon the pixels of its own renderer
+- **app:** open and close the right pane with one message
+- **app:** show only the strip icons that apply in administration
+- **app:** show the title of the History panel one time
+- **app:** show the full frame of each compared page
+- **editor:** keep the line numbers in the editor
+- **ui:** draw the cards in a panel without a shadow
+- **app:** send the messages of the table builder to their function
+- **ui:** give the checkboxes a clear border
+- **ui:** remove an attribute that the lints refuse
+- **app:** make the hint for merged cells shorter
+- **app:** correct the lints and a test of the page design
+- **editor:** correct the lints of the Vim keys
+- **library:** put the translators in the bibliography
+- **library:** correct the lints and the tests of the import
+- **app:** give the links of messages their own function
+
+
+### Code structure
+- **editor:** draw the line numbers in their own function
+- **app:** put the rendered pages in their own function
+- **app:** split the line of an edition in the library
+- **library:** simplify the reader of single entries
+
+
+### Documentation
+- add D275, the look of JetBrains Islands
+- tell when the icons at the top of the strips hide
+- show sample projects in the picture of the Home tab
+- split a long sentence about the import
+
+
+### Tests
+- cover undo groups, comparisons, and suggestions more fully
+- **preview:** load the icon font for the toolbar widths
+- **app:** render two screens with the Adwaita colors
+- **app:** render the Home tab with projects that are there
+- **app:** borrow the example of the math builder
+- **editor:** use clear names in the test of the block cursor
+- **server:** let a chat answer come after a notification
+
 ## 0.4.4 (2026-12-21)
 
 ### Performance
@@ -20,6 +94,10 @@
 - keep resvg on the version that Typst uses
 - run mutation tests for the core crates each week
 - fail the performance job when a result is above its limit
+
+
+### Other changes
+- **release:** 0.4.4
 
 ## 0.4.3 (2026-12-21)
 
