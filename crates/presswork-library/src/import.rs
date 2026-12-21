@@ -91,17 +91,16 @@ fn read_each_entry(text: &str) -> (Library, Vec<String>) {
         match kind.trim().to_ascii_lowercase().as_str() {
             "@string" => strings.push_str(source),
             "@comment" | "@preamble" => {}
-            _ => match from_biblatex_str(&format!("{strings}{source}")) {
-                Ok(read) => {
+            _ => {
+                if let Ok(read) = from_biblatex_str(&format!("{strings}{source}")) {
                     for entry in read.iter() {
                         library.push(entry);
                     }
-                }
-                Err(_) => {
+                } else {
                     let key = rest.split([',', '\n']).next().unwrap_or_default();
                     unread.push(key.trim().to_owned());
                 }
-            },
+            }
         }
     }
     (library, unread)
