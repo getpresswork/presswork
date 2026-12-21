@@ -129,7 +129,7 @@ The web portal is a web site on the Presswork server. It is for persons who do n
 
 - An invitation link gives a person access to some objects only, for a limited time.
 - In the portal, a person can answer queries, examine proofs, add comments to pages, approve a revision, and upload files.
-- The server renders the proof pages. So the browser does not run Typst.
+- The desktop makes the images of the proof pages, and the server shows them. So the browser and the server do not run Typst.
 - The portal uses HTML that the server renders, with small scripts. It follows Web Content Accessibility Guidelines (WCAG) 2.2 at level AA.
 - The portal is not available for encrypted projects.
 - Members can also use the portal on a phone for the inbox, approvals, tasks, and chat. Typesetting stays on the desktop.
@@ -138,7 +138,7 @@ The web portal is a web site on the Presswork server. It is for persons who do n
 ## Watermarked proofs
 
 - Each proof PDF that a person downloads or gets has a watermark with their name and the date.
-- A share link for proofs has an expiry date. You can close a link at any time.
+- A share link for proofs has an expiry date. You can close a link at any time. The first version of these links is in decision D296. It has no watermark.
 - The audit log records each download.
 
 ## Submissions

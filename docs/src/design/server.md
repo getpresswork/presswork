@@ -121,6 +121,13 @@ The `presswork-domain` crate contains the permission check (D114). Administrator
 | `DELETE /api/v1/tasks/{id}` | Delete a task. | Administrator, or the member who made the task |
 | `GET /api/v1/tasks/{id}/comments` | List the comments on a task, the oldest first (D270). | Member |
 | `POST /api/v1/tasks/{id}/comments` | Add a comment of 1 to 10,000 characters. The persons of the task and the mentioned members get a notification (D270). | Member |
+| `GET /api/v1/projects/{id}/proofs` | List the proof links of a project, the newest first (D296). | Member |
+| `POST /api/v1/projects/{id}/proofs` | Make a proof link with a title, the days that it stays open, and the text of each page. The answer has the token of the link. | Member |
+| `PUT /api/v1/proofs/{id}/pages/{page}` | Upload the PNG image of a page, 16 MiB or less. | Member |
+| `GET /api/v1/proofs/{id}/comments` | List the comments of the readers, in the order of the pages. | Member |
+| `DELETE /api/v1/proofs/{id}` | Close the link and delete the page images. The comments stay. | Member |
+| `GET /proofs/{token}` | The web page of a proof. | Each person with the link |
+| `POST /proofs/{token}/comments` | Send a comment with the form of the web page. | Each person with the link |
 
 ### Revisions in milestone 3
 

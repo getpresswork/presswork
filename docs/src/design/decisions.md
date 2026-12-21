@@ -2668,3 +2668,16 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The week starts on Monday. A day shows three tasks and the number of the others.
 - **Reason:** A production manager must see which work is not started, and which week has too much work. A list of titles does not show this.
 - **Other options:** A board with columns that the user defines, which comes with workflows. A timeline, which needs start dates.
+
+## D296. Proof links
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - A member makes a proof link in the **Publish** workspace of a server project. A reader without an account opens it in a browser, reads the pages, and comments on a page or on a place of a page.
+  - The desktop makes the page images with its Typst engine and sends them to the server. This changes D50 for proofs, where the server makes the images. The server also gets the text of each page for screen readers.
+  - The address contains a random token. The server keeps only its hash, so the desktop shows the link only one time. The page sends no address to other sites, and search engines must not index it.
+  - A link stays open for 1 to 365 days, and 30 days is the default. A closed link loses its page images and keeps its comments.
+  - One network can send 60 comments in 15 minutes. A proof has at most 2000 pages and 2000 comments.
+  - The page works without scripts. A script adds only the selection of a place and the name of the reader.
+- **Reason:** Authors and clients read a proof one or two times. They do not install an application for this. Without a link, the team sends PDF files by email and copies the comments by hand.
+- **Other options:** Typst on the server, which needs the fonts and packages of each project there. A PDF file in the page, which gives no place for comments. An account for each reader, which comes with the full portal. A ticket for each comment, which needs a place in the source.

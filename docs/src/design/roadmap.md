@@ -47,7 +47,7 @@ Milestone 1 makes a small version of each part, from end to end. The goal is to 
 - The email bridge.
 - The offline queue and conflict messages.
 - Two-factor sign-in, sessions and devices, and encryption at rest.
-- The web portal for queries and proofs, also on phones, with watermarked proofs.
+- The web portal for queries and proofs, also on phones, with watermarked proofs. Proof links for readers without an account are complete.
 - Proof collation.
 - The admin console, backups and restore, and the support bundle.
 - The Git bridge.

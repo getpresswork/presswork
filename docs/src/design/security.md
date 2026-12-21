@@ -10,6 +10,7 @@ This chapter tells how Presswork protects documents, accounts, and computers.
 ## Server
 
 - The server keeps password hashes with Argon2id, and token hashes with SHA-256.
+- A proof link is open to each person who has it (D296). Its token has 256 random bits and an expiry date. The page has a strict content security policy, sends no address to other sites, and shows all text from persons as plain text.
 - The server limits the failed sign-ins for each email address and for each client address (D148). Refer to [Server](server.md).
 - Each request handler checks the permission before it does the operation. The default is no access.
 - Put the server behind a reverse proxy that uses Transport Layer Security (TLS). Do not let clients connect to the server with plain HTTP.

@@ -289,6 +289,16 @@ The export uses the text in the editor, also the changes that you did not save. 
 
 Each export also writes a build report, `<profile name>.report.json`, in the folder of the export files. Refer to [Logs and diagnostics](logs.md) (D184).
 
+### Proof links
+
+For a document on a server, the Publish workspace shows the proof links of the project (D296). A reader opens the link in a web browser and does not need an account.
+
+1. Type a name for the proof, and select how long the link stays open.
+2. Click **Make a link**. Presswork sends an image of each page to the server.
+3. Click **Copy the link**. Presswork shows the link only one time.
+
+The list below shows each link with its state. The number of comments opens the comments of the readers, and a click on a comment opens its page in the Typeset workspace. **Close the link** deletes the page images and keeps the comments.
+
 ## Server documents
 
 In milestone 1, you can edit one text document of a server project with other persons at the same time (D130, D132).
