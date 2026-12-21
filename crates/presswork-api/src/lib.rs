@@ -7,6 +7,7 @@ mod library;
 pub mod live;
 mod notification;
 mod organization;
+mod proof;
 mod reference;
 mod revision;
 mod server;
@@ -28,6 +29,7 @@ pub use organization::{
     AcceptInvite, CreatedInvite, Joined, NewInvite, NewPassword, OrganizationMember,
     OrganizationOverview, PendingInvite, ResetRequest, Role, RoleChange,
 };
+pub use proof::{CreatedProof, NewProof, PROOF_DAYS, Proof, ProofComment};
 pub use reference::{Backlink, Reference, ReferenceTarget, numbers_in};
 pub use revision::{EditStep, EditText, NewRevision, Revision, RevisionText};
 pub use server::{

@@ -12,6 +12,7 @@ const LOCK: Duration = Duration::from_mins(15);
 const BUSY: Duration = Duration::from_mins(1);
 const EMAIL_FAILURES: u32 = 5;
 const ADDRESS_FAILURES: u32 = 20;
+const COMMENTS: u32 = 60;
 const PRUNE_SIZE: usize = 10_000;
 const MAX_ENTRIES: usize = 100_000;
 const FORWARDED_FOR: &str = "x-forwarded-for";
@@ -173,6 +174,29 @@ impl SignInLimits {
 }
 
 #[derive(Debug)]
+pub(crate) struct CommentLimits(Mutex<Counters<IpAddr>>);
+
+impl Default for CommentLimits {
+    fn default() -> Self {
+        Self(Mutex::new(Counters::new(COMMENTS)))
+    }
+}
+
+impl CommentLimits {
+    pub(crate) fn take(&self, address: Option<IpAddr>, now: Instant) -> Result<(), Duration> {
+        let Some(address) = address.map(network) else {
+            return Ok(());
+        };
+        let mut addresses = lock(&self.0);
+        addresses.check(&address, now)?;
+        if addresses.start(address, now) {
+            addresses.finish(&address, true, now);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
 pub(crate) struct Attempt {
     limits: Arc<SignInLimits>,
     email: Option<EmailKey>,
@@ -256,6 +280,20 @@ mod tests {
     use super::*;
 
     const ANN: &str = "ann@example.com";
+
+    #[test]
+    fn one_address_can_send_sixty_comments_in_fifteen_minutes() {
+        let limits = CommentLimits::default();
+        let start = Instant::now();
+        for _ in 0..COMMENTS {
+            assert_eq!(limits.take(Some(ip("192.0.2.1")), start), Ok(()));
+        }
+
+        assert!(limits.take(Some(ip("192.0.2.1")), start).is_err());
+        assert_eq!(limits.take(Some(ip("192.0.2.2")), start), Ok(()));
+        assert_eq!(limits.take(None, start), Ok(()));
+        assert_eq!(limits.take(Some(ip("192.0.2.1")), start + LOCK), Ok(()));
+    }
 
     fn ip(text: &str) -> IpAddr {
         text.parse().unwrap()

@@ -25,7 +25,9 @@ use presswork_api::{
     ReferenceTarget, ResetLink, RoleChange, ServerOrganization, ServerOverview, ServerRoleChange,
     ServerUser, SummaryEmail,
 };
-use presswork_api::{RecoveryCodes, TwoFactorCode, TwoFactorSetup};
+use presswork_api::{
+    CreatedProof, NewProof, Proof, ProofComment, RecoveryCodes, TwoFactorCode, TwoFactorSetup,
+};
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
@@ -39,9 +41,10 @@ use crate::http::{Caller, ClientAddress, HttpError};
 use crate::hub::Hub;
 use crate::jobs::Jobs;
 use crate::library::{self, Library};
-use crate::limits::SignInLimits;
+use crate::limits::{CommentLimits, SignInLimits};
 use crate::mail::{Mail, Mailer, invite_mail, reset_mail};
 use crate::notifications::InboxQuery;
+use crate::proof_routes;
 use crate::tickets::TicketError;
 use crate::{
     access_tokens, accounts, admin, audit, chat, chat_files, database, documents, links,
@@ -102,6 +105,11 @@ const MAX_READ: usize = 200;
         delete_task,
         list_task_comments,
         add_task_comment,
+        proof_routes::list_proofs,
+        proof_routes::create_proof,
+        proof_routes::put_proof_page,
+        proof_routes::close_proof,
+        proof_routes::list_proof_comments,
         list_revisions,
         create_revision,
         revision_text,
@@ -183,6 +191,10 @@ const MAX_READ: usize = 200;
         TaskState,
         NewTask,
         TaskChange,
+        Proof,
+        NewProof,
+        CreatedProof,
+        ProofComment,
         Revision,
         NewRevision,
         RevisionText,
@@ -251,6 +263,7 @@ pub struct AppState {
     pub(crate) mailer: Option<Arc<dyn Mailer>>,
     pub(crate) public_url: Option<String>,
     pub(crate) reset_limits: Arc<SignInLimits>,
+    pub(crate) comment_limits: Arc<CommentLimits>,
 }
 
 impl AppState {
@@ -268,6 +281,7 @@ impl AppState {
             mailer: None,
             public_url: None,
             reset_limits: Arc::default(),
+            comment_limits: Arc::default(),
         }
     }
 
@@ -415,6 +429,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/projects/{id}", patch(rename_project))
         .merge(task_routes())
+        .merge(proof_routes::routes())
         .route(
             "/api/v1/documents/{id}/tickets",
             get(list_tickets).post(create_ticket),
@@ -462,7 +477,7 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
-async fn authorize(
+pub(crate) async fn authorize(
     state: &AppState,
     organization_id: Uuid,
     user_id: Uuid,
@@ -475,7 +490,10 @@ async fn authorize(
     }
 }
 
-async fn project_organization(state: &AppState, project_id: Uuid) -> Result<Uuid, HttpError> {
+pub(crate) async fn project_organization(
+    state: &AppState,
+    project_id: Uuid,
+) -> Result<Uuid, HttpError> {
     work::project_organization(&state.database, project_id)
         .await?
         .ok_or(HttpError::NotFound)
@@ -4062,6 +4080,177 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::CREATED);
         body["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn open_page(router: Router, request: Request<Body>) -> (StatusCode, HeaderMap, Bytes) {
+        let response = router.oneshot(request).await.unwrap();
+        let (status, headers) = (response.status(), response.headers().clone());
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, headers, bytes)
+    }
+
+    fn read(path: &str) -> Request<Body> {
+        Request::get(path).body(Body::empty()).unwrap()
+    }
+
+    fn put_page(proof: &str, page: i32, token: &str, image: Vec<u8>) -> Request<Body> {
+        Request::put(format!("/api/v1/proofs/{proof}/pages/{page}"))
+            .header("authorization", format!("Bearer {token}"))
+            .header("content-type", "image/png")
+            .body(Body::from(image))
+            .unwrap()
+    }
+
+    fn comment_form(link: &str, body: &'static str) -> Request<Body> {
+        Request::post(format!("{link}/comments"))
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(body))
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_reader_without_an_account_reads_a_proof_and_comments_on_it() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let library = Library::in_memory().unwrap();
+        let app = || router(AppState::new(pool.clone(), library.clone()));
+        let proofs = format!("/api/v1/projects/{project}/proofs");
+        let new = json!({ "title": "First proof", "pages": ["Paper", "Ink"] });
+
+        let (status, made) = send(app(), "POST", &proofs, Some(&team.member), Some(new)).await;
+        assert_eq!(status, StatusCode::CREATED);
+        let id = made["proof"]["id"].as_str().unwrap().to_owned();
+        let link = format!("/proofs/{}", made["token"].as_str().unwrap());
+        let image = crate::proofs::tiny_png();
+        let first = put_page(&id, 1, &team.member, image.clone());
+        assert_eq!(open_page(app(), first).await.0, StatusCode::NO_CONTENT);
+        let (status, ..) = open_page(app(), read(&link)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "page 2 has no image");
+        let second = put_page(&id, 2, &team.member, image.clone());
+        assert_eq!(open_page(app(), second).await.0, StatusCode::NO_CONTENT);
+
+        let (status, headers, page) = open_page(app(), read(&link)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers["referrer-policy"], "no-referrer");
+        assert!(String::from_utf8_lossy(&page).contains("First proof"));
+        let (status, headers, bytes) = open_page(app(), read(&format!("{link}/pages/2"))).await;
+        assert_eq!((status, bytes.to_vec()), (StatusCode::OK, image));
+        assert_eq!(headers["content-type"], "image/png");
+
+        let form = comment_form(&link, "page=2&x=0.25&y=0.5&name=Cleo&text=A+wide+space.");
+        let (status, headers, _) = open_page(app(), form).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert_eq!(headers["location"], format!("{link}#page-2"));
+        for (wrong, status) in [
+            ("page=2&name=&text=Hello", StatusCode::BAD_REQUEST),
+            ("page=2&name=Cleo&text=+", StatusCode::BAD_REQUEST),
+            ("name=Cleo", StatusCode::BAD_REQUEST),
+            ("page=3&name=Cleo&text=Hello", StatusCode::NOT_FOUND),
+        ] {
+            let form = comment_form(&link, wrong);
+            assert_eq!(open_page(app(), form).await.0, status, "{wrong}");
+        }
+        let comments = format!("/api/v1/proofs/{id}/comments");
+        let (_, found) = send(app(), "GET", &comments, Some(&team.administrator), None).await;
+        assert_eq!(found.as_array().unwrap().len(), 1);
+        assert_eq!(found[0]["page"], 2);
+        assert_eq!(found[0]["x"], 0.25);
+        assert_eq!(found[0]["author_name"], "Cleo");
+        assert_eq!(found[0]["text"], "A wide space.");
+    }
+
+    #[tokio::test]
+    async fn a_closed_or_old_proof_does_not_open_and_keeps_its_comments() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let library = Library::in_memory().unwrap();
+        let app = || router(AppState::new(pool.clone(), library.clone()));
+        let proofs = format!("/api/v1/projects/{project}/proofs");
+        let mut made = Vec::new();
+        for title in ["First proof", "Second proof"] {
+            let new = json!({ "title": title, "days": 7, "pages": [""] });
+            let (_, proof) = send(app(), "POST", &proofs, Some(&team.member), Some(new)).await;
+            let id = proof["proof"]["id"].as_str().unwrap().to_owned();
+            let page = put_page(&id, 1, &team.member, crate::proofs::tiny_png());
+            assert_eq!(open_page(app(), page).await.0, StatusCode::NO_CONTENT);
+            made.push((id, format!("/proofs/{}", proof["token"].as_str().unwrap())));
+        }
+        let (closed, closed_link) = &made[0];
+        let form = comment_form(closed_link, "page=1&name=Cleo&text=Good.");
+        assert_eq!(open_page(app(), form).await.0, StatusCode::SEE_OTHER);
+        let path = format!("/api/v1/proofs/{closed}");
+
+        let (outsider, _) = send(app(), "DELETE", &path, Some(&team.outsider), None).await;
+        assert_eq!(outsider, StatusCode::NOT_FOUND);
+        let (status, _) = send(app(), "DELETE", &path, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        sqlx::query("UPDATE proofs SET expires_at = now() WHERE title = 'Second proof'")
+            .execute(pool)
+            .await
+            .unwrap();
+
+        for (_, link) in &made {
+            for path in [link.clone(), format!("{link}/pages/1")] {
+                let (status, ..) = open_page(app(), read(&path)).await;
+                assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+            }
+        }
+        let new = json!({ "title": "Third proof", "pages": [""] });
+        send(app(), "POST", &proofs, Some(&team.member), Some(new)).await;
+        let (_, list) = send(app(), "GET", &proofs, Some(&team.member), None).await;
+        let titles: Vec<&str> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|proof| proof["title"].as_str().unwrap())
+            .collect();
+        assert_eq!(titles, ["Third proof", "First proof"]);
+        assert_eq!(list[1]["open"], false);
+        assert_eq!(list[1]["comment_count"], 1);
+    }
+
+    #[tokio::test]
+    async fn a_proof_needs_a_title_pages_and_a_time_in_the_limits() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let proofs = format!("/api/v1/projects/{project}/proofs");
+
+        for wrong in [
+            json!({ "title": " ", "pages": [""] }),
+            json!({ "title": "Proof", "pages": [] }),
+            json!({ "title": "Proof", "pages": [""], "days": 0 }),
+            json!({ "title": "Proof", "pages": [""], "days": 366 }),
+        ] {
+            let (status, _) =
+                send(app(pool), "POST", &proofs, Some(&team.member), Some(wrong)).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+        }
+        let new = json!({ "title": "Proof", "pages": [""] });
+        let (status, _) = send(
+            app(pool),
+            "POST",
+            &proofs,
+            Some(&team.outsider),
+            Some(new.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (_, made) = send(app(pool), "POST", &proofs, Some(&team.member), Some(new)).await;
+        let id = made["proof"]["id"].as_str().unwrap();
+        let page = put_page(id, 1, &team.member, b"%PDF-1.7".to_vec());
+        assert_eq!(open_page(app(pool), page).await.0, StatusCode::BAD_REQUEST);
     }
 
     async fn task(pool: &PgPool, project: &str, token: &str) -> String {

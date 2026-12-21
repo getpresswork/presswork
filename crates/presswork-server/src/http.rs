@@ -20,6 +20,7 @@ use crate::documents::DocumentError;
 use crate::library::LibraryError;
 use crate::limits;
 use crate::links::LinkError;
+use crate::proofs::ProofError;
 use crate::revisions::RevisionError;
 use crate::routes::AppState;
 use crate::server_admin::ServerAdminError;
@@ -234,6 +235,23 @@ impl From<ChatFileError> for HttpError {
             ChatFileError::InvalidName => Self::Invalid(sentence(&error.to_string())),
             ChatFileError::Chat(error) => error.into(),
             ChatFileError::Store(_) => Self::Internal(error.to_string()),
+        }
+    }
+}
+
+impl From<ProofError> for HttpError {
+    fn from(error: ProofError) -> Self {
+        match error {
+            ProofError::InvalidTitle
+            | ProofError::InvalidDays
+            | ProofError::InvalidPages
+            | ProofError::NotPng
+            | ProofError::InvalidName
+            | ProofError::InvalidText => Self::Invalid(sentence(&error.to_string())),
+            ProofError::TooManyComments => Self::Conflict(sentence(&error.to_string())),
+            ProofError::NotFound => Self::NotFound,
+            ProofError::Token(error) => error.into(),
+            ProofError::Store(_) | ProofError::Database(_) => Self::Internal(error.to_string()),
         }
     }
 }
