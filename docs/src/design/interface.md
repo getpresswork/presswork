@@ -88,6 +88,7 @@ The settings change at once, and Presswork remembers them on this computer (D285
 - **Colors** selects the color scheme, Islands or Adwaita (D275).
 - **Light or dark** follows the system, or keeps the light or the dark colors.
 - **Animate panels and dialogs** sets the short animations on or off (D298).
+- **Save text automatically** saves the changed files of a local project 1 second after the last change (D301). It also saves them before a different file or project opens, and before Presswork closes. It is on at the first start. If a file is not saved, the dot in the files panel and "Not saved" in the status bar show it.
 - **Use Vim keys** sets the Vim keys on or off (D279).
 - **Open personal dictionary** opens your personal dictionary in the text editor of the system (D212).
 

@@ -6,7 +6,7 @@
 
 The bar at the top of the window has these items:
 
-- **Presswork** opens the Presswork menu. It has new project, open folder, save, and connect to a server. It also has the Typst versions, the Typst documentation, Typst packages, the settings, logs, and quit. Select **Settings…** to change the colors, to keep the light or the dark mode, to stop the animations, or to use the Vim keys. At first, Presswork uses the light or dark mode of your system.
+- **Presswork** opens the Presswork menu. It has new project, open folder, save, and connect to a server. It also has the Typst versions, the Typst documentation, Typst packages, the settings, logs, and quit. Select **Settings…** to change the colors, or to keep the light or the dark mode. There you can also stop the animations or the automatic saving, and start the Vim keys. At first, Presswork uses the light or dark mode of your system.
 - The workspace tabs: **Home**, **Plan**, **Research**, **Write**, **Typeset**, and **Publish**. Each workspace is a layout for one activity.
 - **Open folder** opens a project folder.
 
@@ -70,9 +70,19 @@ Only one Presswork runs at a time. If Presswork runs already, it brings its wind
 
 ## Save your work
 
-- Push Ctrl+S (Cmd+S on macOS) to save the file in the editor.
-- When a file has changes that are not saved, a dot shows after its name in the files panel. The status bar then shows **Not saved**. Click **Not saved** to save.
-- Before Presswork closes or opens a different project, a dialog names each file with changes. **Save** saves all of them. **Do not save** removes the changes. **Cancel** keeps the open project.
+Presswork saves each changed file of the project about 1 second after your last change. It also saves before it opens a different file or project, and before it closes. You can still undo your changes after a save. To save at once, push Ctrl+S (Cmd+S on macOS).
+
+To save only with Ctrl+S, select **Settings…** in the Presswork menu, then clear **Save text automatically**.
+
+In these conditions, Presswork does not save a file automatically:
+
+- Presswork cannot write the file, for example because the disk is full. A note tells you.
+- Another program changed the file after Presswork read it. A note tells you, and the file on the disk stays as it is. To replace that file with your text, push Ctrl+S.
+- Presswork stopped before it saved, and the note about the unsaved text is open. Close the note to keep that text, or select **Use the saved files**.
+
+When a file is not saved, a dot shows after its name in the files panel. The status bar then shows **Not saved**. Click **Not saved** to save.
+
+If a file is not saved when Presswork closes or opens a different project, a dialog names the file. **Save** saves all changed files. **Do not save** removes the changes. **Cancel** keeps the open project.
 
 ## Help
 
