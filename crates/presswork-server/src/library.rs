@@ -807,6 +807,22 @@ impl Library {
         work(pool, work_id).await?.ok_or(LibraryError::NotFound)
     }
 
+    pub async fn file(&self, pool: &PgPool, edition: Uuid) -> Result<Option<Bytes>, LibraryError> {
+        let id: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM library_files WHERE edition_id = $1")
+                .bind(edition)
+                .fetch_optional(pool)
+                .await?;
+        let Some(id) = id else {
+            return Ok(None);
+        };
+        let found = match self.blobs.get(&ocr_path(id)).await {
+            Err(object_store::Error::NotFound { .. }) => self.blobs.get(&blob_path(id)).await?,
+            found => found?,
+        };
+        Ok(Some(found.bytes().await?))
+    }
+
     pub(crate) async fn read_text(
         &self,
         pool: &PgPool,

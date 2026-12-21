@@ -139,6 +139,7 @@ const MAX_READ: usize = 200;
         set_standard_edition,
         put_page_map,
         upload_file,
+        download_file,
         search_library
     ),
     components(schemas(
@@ -466,7 +467,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/editions/{id}/standard", post(set_standard_edition))
         .route(
             "/api/v1/editions/{id}/file",
-            put(upload_file).layer(DefaultBodyLimit::max(library::MAX_FILE_BYTES)),
+            get(download_file)
+                .put(upload_file)
+                .layer(DefaultBodyLimit::max(library::MAX_FILE_BYTES)),
         )
         .route("/api/v1/editions/{id}/page-map", put(put_page_map))
         .route(
@@ -799,6 +802,40 @@ async fn upload_file(
         .await?;
     state.jobs.wake();
     Ok((StatusCode::ACCEPTED, Json(work)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/editions/{id}/file",
+    tag = "library",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the edition.")),
+    responses(
+        (status = 200, description = "The PDF file of the edition. If the server found text with OCR, this is the copy with that text.", content_type = "application/pdf"),
+        (status = 404, description = "The edition does not exist for this user, or it has no file.", body = ApiError)
+    )
+)]
+async fn download_file(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+) -> Result<impl IntoResponse, HttpError> {
+    let (organization, _) = library::edition_owner(&state.database, id)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    authorize(&state, organization, signed.user_id, Action::ReadLibrary).await?;
+    let file = state
+        .library
+        .file(&state.database, id)
+        .await?
+        .ok_or(HttpError::NotFound)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/pdf"),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        file,
+    ))
 }
 
 pub(crate) async fn tell_chat(state: &AppState, message: &ChatMessage) {
@@ -5344,6 +5381,41 @@ mod tests {
         router.oneshot(request).await.unwrap().status()
     }
 
+    async fn download(router: Router, edition: &str, token: &str) -> (StatusCode, Bytes) {
+        let request = Request::get(format!("/api/v1/editions/{edition}/file"))
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap();
+        let response = router.oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, bytes)
+    }
+
+    #[tokio::test]
+    async fn members_get_the_file_of_an_edition_and_outsiders_do_not() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let library = Library::in_memory().unwrap();
+        let app = || router(AppState::new(pool.clone(), library.clone()));
+        let works = format!("/api/v1/organizations/{}/works", team.organization);
+        let new = json!({ "key": "field-notes", "title": "Field Notes" });
+        let (_, work) = send(app(), "POST", &works, Some(&team.member), Some(new)).await;
+        let edition = work["editions"][0]["id"].as_str().unwrap();
+
+        let (status, _) = download(app(), edition, &team.member).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "the edition has no file");
+        upload(app(), edition, &team.member, PDF).await;
+        let (status, bytes) = download(app(), edition, &team.member).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(bytes.as_ref(), PDF);
+        let (status, _) = download(app(), edition, &team.outsider).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
     #[tokio::test]
     async fn members_add_works_and_find_the_pages_of_their_files() {
         let Some(database) = test_database().await else {
@@ -5560,6 +5632,7 @@ mod tests {
             ("/api/v1/works/{id}/editions", "post"),
             ("/api/v1/editions/{id}/standard", "post"),
             ("/api/v1/editions/{id}/file", "put"),
+            ("/api/v1/editions/{id}/file", "get"),
             ("/api/v1/editions/{id}/page-map", "put"),
             ("/api/v1/organizations/{id}/library/search", "get"),
         ] {

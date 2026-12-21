@@ -785,11 +785,20 @@ impl Api {
         .await
     }
 
+    pub async fn library_file(&self, token: &str, edition: Uuid) -> Result<Vec<u8>, ClientError> {
+        self.download(token, &format!("/api/v1/editions/{edition}/file"))
+            .await
+    }
+
     pub async fn chat_file(&self, token: &str, file: Uuid) -> Result<Vec<u8>, ClientError> {
-        let path = format!("/api/v1/chat-files/{file}");
+        self.download(token, &format!("/api/v1/chat-files/{file}"))
+            .await
+    }
+
+    async fn download(&self, token: &str, path: &str) -> Result<Vec<u8>, ClientError> {
         let response = self
             .http
-            .get(self.url(&path))
+            .get(self.url(path))
             .bearer_auth(token)
             .send()
             .await?;
@@ -2623,7 +2632,13 @@ mod tests {
             )
             .route(
                 "/api/v1/editions/{id}/file",
-                put(
+                get(|headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(b"%PDF-1.7".to_vec())
+                })
+                .put(
                     |headers: HeaderMap, Path(id): Path<Uuid>, body: Bytes| async move {
                         if !signed_in(&headers) {
                             return Err(refused());
@@ -2701,6 +2716,12 @@ mod tests {
             .await
             .unwrap();
 
+        let edition = new.editions[0].id;
+        assert_eq!(
+            api.library_file("pws_ann", edition).await.unwrap(),
+            b"%PDF-1.7"
+        );
+        assert!(api.library_file("pws_bob", edition).await.is_err());
         assert_eq!(works[0].key, "field-notes");
         assert_eq!((new.key.as_str(), new.title.as_str()), ("atlas", "Atlas"));
         assert_eq!(
