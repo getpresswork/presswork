@@ -71,7 +71,7 @@ pub fn paper(theme: &Theme) -> container::Style {
 #[must_use]
 pub fn mark(theme: &Theme) -> container::Style {
     container::Style {
-        background: Some(colors(theme).accent.into()),
+        background: Some(colors(theme).accent_fill.into()),
         border: Border {
             radius: radius::SMALL.into(),
             ..Border::default()
@@ -240,7 +240,7 @@ pub fn primary(theme: &Theme, status: button::Status) -> button::Style {
         button::Status::Hovered | button::Status::Pressed => {
             (colors.accent_strong, colors.on_accent)
         }
-        button::Status::Active => (colors.accent, colors.on_accent),
+        button::Status::Active => (colors.accent_fill, colors.on_accent),
         button::Status::Disabled => (colors.hover, colors.ink_faint),
     };
     button::Style {
@@ -407,12 +407,12 @@ pub fn choices(theme: &Theme) -> menu::Style {
 pub fn slider(theme: &Theme, status: bar::Status) -> bar::Style {
     let colors = colors(theme);
     let handle = match status {
-        bar::Status::Active => colors.accent,
+        bar::Status::Active => colors.accent_fill,
         bar::Status::Hovered | bar::Status::Dragged => colors.accent_strong,
     };
     bar::Style {
         rail: bar::Rail {
-            backgrounds: (colors.accent.into(), colors.rule.into()),
+            backgrounds: (colors.accent_fill.into(), colors.rule.into()),
             width: 4.0,
             border: Border {
                 radius: radius::SMALL.into(),
@@ -500,9 +500,15 @@ mod tests {
         let style = slider(&light(), bar::Status::Active);
         let dragged = slider(&dark(), bar::Status::Dragged);
 
-        assert_eq!(style.rail.backgrounds.0, Background::Color(LIGHT.accent));
+        assert_eq!(
+            style.rail.backgrounds.0,
+            Background::Color(LIGHT.accent_fill)
+        );
         assert_eq!(style.rail.backgrounds.1, Background::Color(LIGHT.rule));
-        assert_eq!(style.handle.background, Background::Color(LIGHT.accent));
+        assert_eq!(
+            style.handle.background,
+            Background::Color(LIGHT.accent_fill)
+        );
         assert_eq!(
             dragged.handle.background,
             Background::Color(DARK.accent_strong)
@@ -589,7 +595,7 @@ mod tests {
         let quiet = primary(&light(), button::Status::Active);
         let hovered = primary(&light(), button::Status::Hovered);
 
-        assert_eq!(quiet.background, Some(Background::Color(LIGHT.accent)));
+        assert_eq!(quiet.background, Some(Background::Color(LIGHT.accent_fill)));
         assert_eq!(quiet.text_color, LIGHT.on_accent);
         assert_eq!(
             hovered.background,
@@ -717,7 +723,7 @@ mod tests {
         assert_eq!(page.text_color, Some(DARK.ink));
         assert_eq!(code.background, Some(Background::Color(DARK.chrome)));
         assert_eq!(code.border.color, DARK.rule);
-        assert_eq!(mark.background, Some(Background::Color(DARK.accent)));
+        assert_eq!(mark.background, Some(Background::Color(DARK.accent_fill)));
         assert_eq!(line.color, DARK.rule);
     }
 
