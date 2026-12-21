@@ -8,6 +8,7 @@ A Presswork project is a folder with these files. All of them are optional, exce
 | `main.typ` | The main Typst file. The manifest can give a different name. |
 | `presswork-words.txt` | The word list of the team for the spell checker. Refer to [Spelling and house style](spelling.md). |
 | `presswork-style.toml` | The house style rules. Refer to [Spelling and house style](spelling.md#house-style). |
+| `library.yml` | The works of the library that you cited in the project. Refer to [Citations](#citations). |
 | `.presswork/` | Local data, for example the open suggestions. Do not add it to version control. |
 
 ## presswork.toml
@@ -36,6 +37,20 @@ output = "out/field-notes.pdf"
 | `[[export]]` | | One export profile. Refer to [Export and preflight](export.md#export-profiles). |
 
 Presswork ignores the keys that it does not know. So an older release can open a project from a newer release.
+
+## Citations
+
+When you cite a work of the library in a project on your computer, Presswork adds the work to `library.yml` in the project folder. The other entries of the file stay. If the file already has the work, Presswork changes that entry. So the project also typesets without Presswork and without the server.
+
+Presswork also adds the file to the `#bibliography` call of the project:
+
+- If the project has no such call, Presswork adds `#bibliography("library.yml")` at the end of the main file.
+- If the call has other files, Presswork adds `library.yml` to them. For example, `#bibliography("refs.bib")` becomes `#bibliography(("refs.bib", "library.yml"))`.
+- If the call gets its files from a variable or a function, a note tells you to add the file yourself.
+
+If Presswork cannot read `library.yml`, it changes nothing and shows a note.
+
+Keep `library.yml` in version control, because the citations need it.
 
 ## Version control
 
