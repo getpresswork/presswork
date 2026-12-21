@@ -289,7 +289,7 @@ fn flat(background: Option<Color>, text_color: Color) -> button::Style {
 }
 
 #[must_use]
-pub fn popup(theme: &Theme) -> container::Style {
+pub fn card(theme: &Theme) -> container::Style {
     let colors = colors(theme);
     container::Style {
         text_color: Some(colors.ink),
@@ -299,6 +299,13 @@ pub fn popup(theme: &Theme) -> container::Style {
             width: 1.0,
             radius: radius::MEDIUM.into(),
         },
+        ..container::Style::default()
+    }
+}
+
+#[must_use]
+pub fn popup(theme: &Theme) -> container::Style {
+    container::Style {
         shadow: Shadow {
             color: Color {
                 a: POPUP_SHADOW,
@@ -307,7 +314,7 @@ pub fn popup(theme: &Theme) -> container::Style {
             offset: iced::Vector::new(0.0, 4.0),
             blur_radius: 16.0,
         },
-        ..container::Style::default()
+        ..card(theme)
     }
 }
 
@@ -646,6 +653,15 @@ mod tests {
         assert_eq!(style.border.color, LIGHT.rule);
         assert_eq!(style.border.width, 1.0);
         assert!(style.shadow.blur_radius > 0.0);
+    }
+
+    #[test]
+    fn a_card_is_a_popup_without_a_shadow() {
+        let style = card(&light());
+
+        assert_eq!(style.shadow, Shadow::default());
+        assert_eq!(style.background, popup(&light()).background);
+        assert_eq!(style.border, popup(&light()).border);
     }
 
     #[test]

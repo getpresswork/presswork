@@ -557,7 +557,7 @@ impl TicketPanel {
         container(thread)
             .padding([gap::XS, gap::S])
             .width(Fill)
-            .style(style::popup)
+            .style(style::card)
             .into()
     }
 }

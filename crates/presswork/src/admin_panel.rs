@@ -790,7 +790,7 @@ pub(crate) fn card_grid<'a, M: 'a>(cards: &[(String, String)]) -> iced::widget::
                 )
                 .width(Fill)
                 .padding(gap::M)
-                .style(style::popup),
+                .style(style::card),
             );
         }
         for _ in chunk.len()..CARDS_PER_ROW {

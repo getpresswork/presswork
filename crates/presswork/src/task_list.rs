@@ -462,7 +462,7 @@ impl TaskList {
         }
         container(column![line, self.details(task, localizer)].spacing(gap::S))
             .padding([gap::XS, gap::S])
-            .style(style::popup)
+            .style(style::card)
             .into()
     }
 
