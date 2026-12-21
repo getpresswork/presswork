@@ -2587,3 +2587,10 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A list that is longer than its area makes room for its scrollbar.
 - **Reason:** A blue button to delete a file looked the same as a button to save. The gray words looked like labels. The comparison joined the old and the new word of a suggestion into one word.
 - **Other options:** A solid red button, which has too little contrast in the dark theme. Marks for the suggestions in the comparison, which show already in the editor.
+
+## D288. The macOS build for Intel computers has its own runner
+
+- **Status:** Default, 2026-12-21.
+- **Decision:** The build workflow makes the macOS package for Intel computers on the runner `macos-26-intel`. The package for Apple silicon stays on `macos-latest`.
+- **Reason:** The two macOS builds waited for the same Apple silicon runners. GitHub had too few of them on 2026-12-21. It canceled the Intel build of version 0.4.5 three times before the build started. One missing package stops the full release.
+- **Other options:** One job for the two macOS packages, which needs one runner but takes twice as long. A release without the missing package, which gives a reader an incomplete list of downloads.
