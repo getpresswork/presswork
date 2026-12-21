@@ -62,6 +62,7 @@ use crate::library_view::{self, LibraryView};
 use crate::linked_text::TextLink;
 use crate::links;
 use crate::live_session::{self, Chat, LiveSession};
+use crate::local_bibliography::{self, Call};
 use crate::log_panel::{self, LogPanel};
 use crate::math_builder::{self, MathBuilder};
 use crate::menu;
@@ -118,7 +119,7 @@ const PREVIEW_WINDOW: Size = Size::new(720.0, 900.0);
 const ROOMY_STATUS_BAR: f32 = 1800.0;
 const NARROW_STATUS_BAR: f32 = 1350.0;
 const COMPACT_STATUS_BAR: f32 = 900.0;
-const BIBLIOGRAPHY_FILE: &str = "library.yml";
+const BIBLIOGRAPHY_FILE: &str = local_bibliography::FILE;
 
 pub(crate) struct App {
     localizer: Localizer,
@@ -2079,6 +2080,13 @@ impl App {
 
     fn cite(&mut self, citation: &str) -> Task<Message> {
         if !self.has_server_document() {
+            let root = self
+                .project
+                .as_ref()
+                .map(|project| project.root().to_path_buf());
+            if let Some(root) = root {
+                return self.cite_in_project(&root, citation);
+            }
             self.notice = Some(self.localizer.text("library-cite-needs-document"));
             return Task::none();
         }
@@ -2107,6 +2115,149 @@ impl App {
         }
         tasks.push(self.edit(presswork_editor::Action::Insert(citation.to_owned())));
         Task::batch(tasks)
+    }
+
+    fn cite_in_project(&mut self, root: &Path, citation: &str) -> Task<Message> {
+        if !self.edits_typst() {
+            self.notice = Some(self.localizer.text("design-needs-typst"));
+            return Task::none();
+        }
+        if let Err(problem) = self.add_to_project_library(root, citation) {
+            self.notice = Some(problem);
+            return Task::none();
+        }
+        self.workspace = Workspace::Write;
+        let cited = self.edit(presswork_editor::Action::Insert(citation.to_owned()));
+        let called = self.add_bibliography_call(root);
+        Task::batch([cited, called, self.request_compile()])
+    }
+
+    fn add_to_project_library(&mut self, root: &Path, citation: &str) -> Result<(), String> {
+        let key = presswork_typst::citation_keys(citation)
+            .pop()
+            .map(|(_, key)| key);
+        let work = self
+            .library
+            .as_ref()
+            .and_then(LibraryView::works)
+            .unwrap_or_default()
+            .iter()
+            .find(|work| Some(&work.key) == key.as_ref());
+        let Some(work) = work else {
+            return Err(self.localizer.text("library-cite-no-work"));
+        };
+        let file = Path::new(BIBLIOGRAPHY_FILE);
+        let is_new = !root.join(file).exists();
+        let text = if is_new {
+            String::new()
+        } else {
+            self.project_text(root, file)
+                .ok_or_else(|| self.localizer.text("library-cite-unreadable"))?
+        };
+        let merged = presswork_library::with_work(&text, work).map_err(|error| {
+            tracing::warn!(%error, "The work did not go into the bibliography of the project");
+            self.localizer.text("library-cite-unreadable")
+        })?;
+        if !is_new && merged == text {
+            return Ok(());
+        }
+        if !is_new {
+            let problem = self.edit_project_file(root, file, 0..text.len(), merged);
+            return problem.map_or(Ok(()), Err);
+        }
+        if let Err(error) = fs::write(root.join(file), merged) {
+            tracing::error!(%error, "The bibliography of the project was not written");
+            return Err(SaveError(file.to_path_buf()).text(&self.localizer));
+        }
+        self.refresh_files();
+        Ok(())
+    }
+
+    fn add_bibliography_call(&mut self, root: &Path) -> Task<Message> {
+        let Some(project) = &self.project else {
+            return Task::none();
+        };
+        let main = project.manifest().main.clone();
+        let sources = project
+            .files()
+            .iter()
+            .filter(|file| **file != main)
+            .filter(|file| file.extension().is_some_and(|extension| extension == "typ"));
+        let found = std::iter::once(&main).chain(sources).find_map(|file| {
+            let text = self.project_text(root, file)?;
+            let call = local_bibliography::call_in(&text, file);
+            (call != Call::Missing).then(|| (file.clone(), call))
+        });
+        let (file, range, words) = match found {
+            Some((_, Call::Complete)) => return Task::none(),
+            Some((file, Call::Add(range, words))) => (file, range, words),
+            Some((file, Call::Unknown | Call::Missing)) => {
+                let mut args = FluentArgs::new();
+                args.set("file", files::display_path(&file));
+                self.notice = Some(self.localizer.format("library-cite-add-file", &args));
+                return Task::none();
+            }
+            None => {
+                let end = self.project_text(root, &main).map_or(0, |text| text.len());
+                let words = local_bibliography::new_call(&main);
+                (main, end..end, words)
+            }
+        };
+        let cursor = self.cursor();
+        let stays = self.file.as_ref() == Some(&file) && cursor.offset() <= range.start;
+        if let Some(problem) = self.edit_project_file(root, &file, range, words) {
+            self.notice = Some(problem);
+        }
+        if !stays {
+            return Task::none();
+        }
+        self.edit(presswork_editor::Action::MoveTo {
+            position: cursor,
+            extend: false,
+            goal: None,
+        })
+    }
+
+    fn project_text(&self, root: &Path, file: &Path) -> Option<String> {
+        if self.file.as_deref() == Some(file) {
+            return Some(self.editor.document().buffer().to_string());
+        }
+        if let Some(open) = self.others.get(file) {
+            return Some(open.editor.document().buffer().to_string());
+        }
+        let text = files::read_text(&root.join(file)).ok()?;
+        Some(sidecar::whole_text(root, file, text))
+    }
+
+    fn edit_project_file(
+        &mut self,
+        root: &Path,
+        file: &Path,
+        range: std::ops::Range<usize>,
+        words: String,
+    ) -> Option<String> {
+        let edits = vec![(Position::new(range.start)..Position::new(range.end), words)];
+        if self.file.as_deref() == Some(file) {
+            let (editor, saved) = (&mut self.editor, &mut self.saved);
+            let problem = change_editor(root, file, editor, saved, edits, &self.localizer).1;
+            self.autosave.follow(&self.editor, self.saved);
+            return problem;
+        }
+        if let Some(open) = self.others.get_mut(file) {
+            let (editor, saved) = (&mut open.editor, &mut open.saved);
+            let problem = change_editor(root, file, editor, saved, edits, &self.localizer).1;
+            self.autosave.follow(&open.editor, open.saved);
+            return problem;
+        }
+        let Ok(text) = files::read_text(&root.join(file)) else {
+            return Some(SaveError(file.to_path_buf()).text(&self.localizer));
+        };
+        let (mut editor, notice) = self.restored_editor(root, file, &text);
+        if notice.is_some() {
+            self.notice = notice;
+        }
+        let mut saved = editor.revision();
+        change_editor(root, file, &mut editor, &mut saved, edits, &self.localizer).1
     }
 
     fn editor_action(&mut self, action: presswork_editor::Action) -> Task<Message> {
@@ -6521,16 +6672,27 @@ fn change_editor_paths(
             )
         })
         .collect();
-    let author = editor.suggesting().map(str::to_owned);
-    editor.set_suggesting(None);
-    let result = replace_in_editor(
+    change_editor(
         change.root,
         change.file,
         editor,
         saved,
         replacements,
         localizer,
-    );
+    )
+}
+
+fn change_editor(
+    root: &Path,
+    file: &Path,
+    editor: &mut Editor,
+    saved: &mut u64,
+    replacements: Vec<(std::ops::Range<Position>, String)>,
+    localizer: &Localizer,
+) -> (bool, Option<String>) {
+    let author = editor.suggesting().map(str::to_owned);
+    editor.set_suggesting(None);
+    let result = replace_in_editor(root, file, editor, saved, replacements, localizer);
     editor.set_suggesting(author);
     result
 }
@@ -13392,6 +13554,185 @@ mod tests {
 
         assert_eq!(text_of(&app), before);
         assert!(app.notice.is_some());
+    }
+
+    fn cited_in(folder: &tempfile::TempDir, file: &str) -> App {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        open(&mut app, folder);
+        open_file(&mut app, file);
+        cite_field_notes(&mut app);
+        app
+    }
+
+    fn cite_field_notes(app: &mut App) {
+        send(app, Message::SelectWorkspace(Workspace::Research));
+        send(
+            app,
+            Message::Library(library_view::Message::Loaded(Ok(vec![field_notes_work()]))),
+        );
+        send(
+            app,
+            Message::Library(library_view::Message::Cite(field_notes_hit())),
+        );
+    }
+
+    fn titled(main: &str) -> tempfile::TempDir {
+        project_folder(&[
+            ("presswork.toml", "[project]\nname = \"Field Notes\"\n"),
+            ("main.typ", main),
+            (
+                "refs.bib",
+                "@book{plato, title={Republic}, author={Plato}, year={1900}}\n",
+            ),
+        ])
+    }
+
+    #[test]
+    fn cite_in_a_local_project_makes_the_bibliography_file() {
+        let folder = titled("Paper matters.");
+
+        let mut app = cited_in(&folder, "main.typ");
+
+        assert_eq!(app.workspace, Workspace::Write);
+        assert_eq!(
+            text_of(&app),
+            "@field-notes[p. iii]Paper matters.\n#bibliography(\"library.yml\")\n"
+        );
+        assert!(disk_text(&folder, "library.yml").starts_with("field-notes:\n"));
+        assert_eq!(app.cursor().offset(), "@field-notes[p. iii]".len());
+        assert_eq!(app.notice, None);
+        assert!(
+            app.project
+                .as_ref()
+                .unwrap()
+                .files()
+                .contains(&PathBuf::from("library.yml"))
+        );
+        app.compile_now();
+        assert_eq!(error_count(&app), 0);
+
+        cite_field_notes(&mut app);
+        assert_eq!(text_of(&app).matches("#bibliography").count(), 1);
+    }
+
+    #[test]
+    fn cite_adds_the_library_to_the_bibliography_call_of_the_project() {
+        let folder = titled("Paper matters.\n#bibliography(\"refs.bib\", title: none)\n@plato\n");
+
+        let mut app = cited_in(&folder, "main.typ");
+
+        assert_eq!(
+            text_of(&app),
+            "@field-notes[p. iii]Paper matters.\n#bibliography((\"refs.bib\", \"library.yml\"), title: none)\n@plato\n"
+        );
+        app.compile_now();
+        assert_eq!(error_count(&app), 0);
+    }
+
+    #[test]
+    fn cite_in_a_chapter_changes_the_bibliography_call_in_another_file() {
+        let folder = chaptered();
+        let main = format!("{CHAPTERED_MAIN}#include \"back.typ\"\n");
+        fs::write(folder.path().join("main.typ"), &main).unwrap();
+        fs::write(
+            folder.path().join("back.typ"),
+            "#bibliography((\"refs.bib\",))",
+        )
+        .unwrap();
+
+        let app = cited_in(&folder, "chapters/one.typ");
+
+        assert_eq!(text_of(&app), format!("@field-notes[p. iii]{CHAPTER}"));
+        assert_eq!(disk_text(&folder, "main.typ"), main);
+        assert_eq!(
+            disk_text(&folder, "back.typ"),
+            "#bibliography((\"refs.bib\", \"library.yml\",))"
+        );
+    }
+
+    #[test]
+    fn cite_in_a_chapter_adds_the_bibliography_to_the_main_file() {
+        let folder = chaptered();
+
+        let mut app = cited_in(&folder, "chapters/one.typ");
+
+        assert_eq!(text_of(&app), format!("@field-notes[p. iii]{CHAPTER}"));
+        open_file(&mut app, "main.typ");
+        assert_eq!(
+            text_of(&app),
+            format!("{CHAPTERED_MAIN}\n#bibliography(\"library.yml\")\n")
+        );
+        app.compile_now();
+        assert_eq!(error_count(&app), 0);
+    }
+
+    #[test]
+    fn cite_keeps_the_other_entries_and_changes_its_own_entry() {
+        let folder = titled("Paper matters.");
+        let other = "# Mine\nplato:\n  type: Book\n  title: Republic\n";
+        fs::write(
+            folder.path().join("library.yml"),
+            format!("{other}field-notes:\n  type: Book\n  title: Old notes\n"),
+        )
+        .unwrap();
+
+        let app = cited_in(&folder, "main.typ");
+
+        let library = disk_text(&folder, "library.yml");
+        assert!(library.starts_with(other), "{library}");
+        assert!(library.contains("title: Field Notes"), "{library}");
+        assert!(!library.contains("Old notes"), "{library}");
+        assert_eq!(app.notice, None);
+    }
+
+    #[test]
+    fn cite_changes_nothing_if_presswork_cannot_read_the_bibliography_file() {
+        let folder = titled("Paper matters.");
+        fs::write(folder.path().join("library.yml"), "- not a library\n").unwrap();
+
+        let app = cited_in(&folder, "main.typ");
+
+        assert_eq!(text_of(&app), "Paper matters.");
+        assert_eq!(disk_text(&folder, "library.yml"), "- not a library\n");
+        assert!(app.notice.is_some());
+    }
+
+    #[test]
+    fn cite_tells_a_person_to_change_a_bibliography_call_with_code() {
+        let main = "#let files = \"refs.bib\"\n#bibliography(files)\n";
+        let folder = titled(main);
+
+        let app = cited_in(&folder, "main.typ");
+
+        assert_eq!(text_of(&app), format!("@field-notes[p. iii]{main}"));
+        assert!(
+            app.notice
+                .as_deref()
+                .is_some_and(|notice| notice.contains("main.typ"))
+        );
+        assert!(folder.path().join("library.yml").is_file());
+    }
+
+    #[test]
+    fn cite_changes_an_open_bibliography_file_in_its_editor() {
+        let folder = titled("Paper matters.");
+        fs::write(folder.path().join("library.yml"), "# Mine\n").unwrap();
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        open(&mut app, &folder);
+        open_file(&mut app, "library.yml");
+        send(&mut app, insert("# New\n"));
+        open_file(&mut app, "main.typ");
+
+        cite_field_notes(&mut app);
+
+        assert_eq!(disk_text(&folder, "library.yml"), "# Mine\n");
+        open_file(&mut app, "library.yml");
+        assert!(text_of(&app).starts_with("# New\n# Mine\nfield-notes:\n"));
+        cite_field_notes(&mut app);
+        assert!(app.notice.is_some());
+        assert!(!text_of(&app).contains('@'));
     }
 
     #[test]

@@ -182,6 +182,14 @@ pub(crate) fn load(root: &Path, file: &Path, file_text: &str) -> io::Result<Load
     }
 }
 
+pub(crate) fn whole_text(root: &Path, file: &Path, file_text: String) -> String {
+    fs::read_to_string(path(root, file))
+        .ok()
+        .and_then(|data| restored(&data))
+        .filter(|(text, suggestions)| self::file_text(text, suggestions) == file_text)
+        .map_or(file_text, |(text, _)| text)
+}
+
 fn restored(data: &str) -> Option<(String, Vec<Suggestion>)> {
     serde_json::from_str::<Sidecar>(data).ok()?.open()
 }
@@ -310,5 +318,22 @@ mod tests {
             Loaded::Nothing
         );
         assert!(fs::read_dir(folder.path()).is_ok());
+    }
+
+    #[test]
+    fn the_whole_text_has_the_suggestions_and_moves_no_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = Path::new("main.typ");
+        let suggestions = replaced();
+        let on_disk = file_text(TEXT, &suggestions);
+        assert_eq!(whole_text(folder.path(), file, on_disk.clone()), on_disk);
+        save(folder.path(), file, TEXT, &suggestions).unwrap();
+
+        assert_eq!(whole_text(folder.path(), file, on_disk), TEXT);
+        assert_eq!(
+            whole_text(folder.path(), file, "Other.".to_owned()),
+            "Other."
+        );
+        assert!(path(folder.path(), file).is_file());
     }
 }

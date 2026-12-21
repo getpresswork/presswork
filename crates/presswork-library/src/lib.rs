@@ -4,7 +4,7 @@ mod key;
 mod lookup;
 mod page_map;
 
-pub use bibliography::{BibliographyError, bibliography};
+pub use bibliography::{BibliographyError, MergeError, bibliography, with_work};
 pub use import::{Import, ImportError, ImportFormat, import, read_entry};
 pub use key::{KeyError, parse_key, propose_key};
 pub use lookup::Identifier;

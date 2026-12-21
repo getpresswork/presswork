@@ -32,6 +32,7 @@ mod library_view;
 mod linked_text;
 mod links;
 mod live_session;
+mod local_bibliography;
 mod log_panel;
 mod logging;
 mod markdown;

@@ -1,3 +1,6 @@
+use std::ops::Range;
+
+use hayagriva::io::from_yaml_str;
 use hayagriva::types::{
     Date, EntryType, FormatString, Person, PersonRole, PersonsWithRoles, Publisher,
 };
@@ -9,6 +12,82 @@ use crate::import::{read_entry, work_of};
 #[derive(Debug, thiserror::Error)]
 #[error("the bibliography cannot be written: {0}")]
 pub struct BibliographyError(String);
+
+#[derive(Debug, thiserror::Error)]
+pub enum MergeError {
+    #[error("the bibliography cannot be read: {0}")]
+    Read(String),
+    #[error(transparent)]
+    Write(#[from] BibliographyError),
+}
+
+pub fn with_work(text: &str, work: &Work) -> Result<String, MergeError> {
+    let written = bibliography(std::slice::from_ref(work))?;
+    let own = read(&written)?;
+    let Some(entry) = own.get(&work.key) else {
+        return Err(MergeError::Read(work.key.clone()));
+    };
+    let has_entries = text.lines().any(|line| {
+        let line = line.trim();
+        !line.is_empty() && !line.starts_with('#')
+    });
+    let mut library = if has_entries {
+        read(text)?
+    } else {
+        Library::new()
+    };
+    if library.get(&work.key) == Some(entry) {
+        return Ok(text.to_owned());
+    }
+    library.push(entry);
+    let mut merged = text.to_owned();
+    if let Some(range) = entry_range(text, &work.key) {
+        merged.replace_range(range, &written);
+    } else {
+        if !merged.is_empty() && !merged.ends_with('\n') {
+            merged.push('\n');
+        }
+        merged.push_str(&written);
+    }
+    if from_yaml_str(&merged).is_ok_and(|read| read == library) {
+        return Ok(merged);
+    }
+    hayagriva::io::to_yaml_str(&library)
+        .map_err(|error| BibliographyError(error.to_string()).into())
+}
+
+fn read(text: &str) -> Result<Library, MergeError> {
+    from_yaml_str(text).map_err(|error| MergeError::Read(error.to_string()))
+}
+
+fn entry_range(text: &str, key: &str) -> Option<Range<usize>> {
+    let mut found: Option<Range<usize>> = None;
+    let mut end = 0;
+    for line in text.split_inclusive('\n') {
+        let start = end;
+        end += line.len();
+        if line.trim().is_empty() {
+            continue;
+        }
+        let indented = line.starts_with([' ', '\t']);
+        if let Some(range) = &mut found {
+            if !indented {
+                break;
+            }
+            range.end = end;
+        } else if !indented && has_key(line, key) {
+            found = Some(start..end);
+        }
+    }
+    found
+}
+
+fn has_key(line: &str, key: &str) -> bool {
+    [key.to_owned(), format!("\"{key}\""), format!("'{key}'")]
+        .iter()
+        .filter_map(|name| line.strip_prefix(name.as_str()))
+        .any(|rest| rest.trim_start().starts_with(':'))
+}
 
 pub fn bibliography(works: &[Work]) -> Result<String, BibliographyError> {
     let mut library = Library::new();
@@ -48,7 +127,6 @@ fn persons(names: &[String]) -> Vec<Person> {
 
 #[cfg(test)]
 mod tests {
-    use hayagriva::io::from_yaml_str;
     use presswork_api::Edition;
     use uuid::Uuid;
 
@@ -132,6 +210,75 @@ mod tests {
             .filter_map(|person| person.given_name.as_deref())
             .collect();
         assert_eq!(names, ["Louise", "Aylmer"]);
+    }
+
+    const FILE: &str = "# My sources\nplato:\n  type: Book\n  title: Republic # the old one\n  author: Plato\n\natlas:\n  type: Book\n  title: Old Atlas\n  note: |\n    First line\n\n    Last line\n\n# The end\nzeno:\n  type: Misc\n  title: Letters\n";
+
+    #[test]
+    fn a_new_work_goes_to_the_end_of_the_file_and_the_file_stays_the_same() {
+        let press = work("press", "On Presses", &["Plato"], Some(1984));
+
+        let merged = with_work(FILE, &press).unwrap();
+
+        assert!(merged.starts_with(FILE), "{merged}");
+        let library = from_yaml_str(&merged).unwrap();
+        assert_eq!(library.len(), 4);
+        assert_eq!(library.get("press").unwrap().date().unwrap().year, 1984);
+        assert_eq!(with_work(&merged, &press).unwrap(), merged);
+    }
+
+    #[test]
+    fn the_entry_of_a_work_changes_in_its_place() {
+        let atlas = work("atlas", "Atlas of Presses", &[], None);
+
+        let merged = with_work(FILE, &atlas).unwrap();
+
+        assert!(merged.starts_with("# My sources\nplato:\n  type: Book\n  title: Republic # the old one\n  author: Plato\n\natlas:\n"), "{merged}");
+        assert!(
+            merged.ends_with("\n\n# The end\nzeno:\n  type: Misc\n  title: Letters\n"),
+            "{merged}"
+        );
+        let library = from_yaml_str(&merged).unwrap();
+        assert_eq!(library.len(), 3);
+        let entry = library.get("atlas").unwrap();
+        assert_eq!(entry.title().unwrap().to_string(), "Atlas of Presses");
+        assert!(entry.note().is_none());
+    }
+
+    #[test]
+    fn a_file_without_entries_gets_the_work() {
+        let atlas = work("atlas", "Atlas of Presses", &[], None);
+        for text in ["", "\n", "# My sources", "{}\n"] {
+            let merged = with_work(text, &atlas).unwrap();
+
+            let library = from_yaml_str(&merged).unwrap();
+            assert_eq!(library.len(), 1, "{merged}");
+            assert!(library.get("atlas").is_some());
+        }
+    }
+
+    #[test]
+    fn a_file_in_a_different_form_keeps_its_entries() {
+        let text = "{plato: {type: Book, title: Republic}, atlas: {type: Book, title: Old}}\n";
+        let atlas = work("atlas", "Atlas of Presses", &[], None);
+
+        let library = from_yaml_str(&with_work(text, &atlas).unwrap()).unwrap();
+
+        assert_eq!(library.len(), 2);
+        let title = |key: &str| library.get(key).unwrap().title().unwrap().to_string();
+        assert_eq!(title("plato"), "Republic");
+        assert_eq!(title("atlas"), "Atlas of Presses");
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_bibliography_is_an_error() {
+        let atlas = work("atlas", "Atlas of Presses", &[], None);
+        for text in ["- 1\n", "atlas: [\n", "atlas:\n  title: No type\n"] {
+            assert!(
+                matches!(with_work(text, &atlas), Err(MergeError::Read(_))),
+                "{text}"
+            );
+        }
     }
 
     #[test]
