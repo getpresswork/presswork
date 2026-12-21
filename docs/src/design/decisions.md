@@ -2416,3 +2416,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - When a new Typst version changes to a new resvg version, Presswork changes in the same pull request.
 - **Reason:** Presswork uses resvg only in the test that draws its icons. Version 0.51 adds a second copy of the crate to the build and has a different function to read an SVG file.
 - **Other options:** Upgrade to resvg 0.51 now, with two copies in the build.
+
+## D272. Measure the performance limits in CI
+
+- **Status:** Accepted, 2026-12-20. **Origin:** Default.
+- **Decision:**
+  - The CI job "Performance" measures four of the six limits in [Quality](quality.md#performance-limits). These are the open book, the new preview after an edit, the search, and the memory.
+  - The measurements are tests with the name `limits` in `presswork-typst` and `presswork-search`. They do not run with the other tests, because a debug build is much slower.
+  - The tests make a book of 300 pages and 10,000 library pages from a fixed sequence of numbers. So each run has the same data.
+  - For a repeated operation, the test compares a slow result with the limit. This is the 90th percentile of 20 edits and the 95th percentile of 200 searches. An average hides the slow results.
+- **Reason:** The design book had limits from the start, but nothing measured them. The project asks for the speed of a commercial product, so a slower release must be visible before the users see it.
+- **Other options:** The crate `criterion`, which adds a dependency and compares with an earlier run on the same computer. The runners of CI are different computers each time. A limit for each crate, which tells less about what a person sees.

@@ -85,7 +85,20 @@ The reference computer has four processor cores and 16 GB of memory.
 | Search in 10,000 library pages | 100 ms |
 | Memory for a 300-page book with its preview | 1 GB |
 
-These limits are goals. CI does not measure them yet, so a slower operation does not stop a change.
+The CI job "Performance" measures a part of these limits in a release build (D272). Its runner has the same number of cores and the same memory as the reference computer.
+
+| Limit | What the job measures |
+| --- | --- |
+| Start to an open 300-page book | The fonts, the compilation, and the first two pages. It does not measure the window. |
+| Edit to the new preview | The compilation after a new word in the middle of the book, and the two pages at that place. |
+| Search in 10,000 library pages | The search index of the server in a folder, without the network. |
+| Memory for a 300-page book | The highest memory of the test process on Linux. |
+
+CI does not measure the start to an open window and the time from a keystroke to the screen. To run the measurements on your computer, use this command:
+
+```sh
+cargo test --release --package presswork-search --package presswork-typst --test limits -- --ignored --nocapture
+```
 
 ### Complete views
 
