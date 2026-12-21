@@ -23,7 +23,7 @@ use presswork_log::{Level, LogStore};
 use presswork_preview::{Preview, ProblemMark};
 use presswork_project::{ExportFormat, ExportProfile, Project, ProjectError, TypesetSettings};
 use presswork_text::{ChangeSet, Position, Unit, line_replacements};
-use presswork_toolchain::{Engine, Packages, Version, choose, parse_pin};
+use presswork_toolchain::{Engine, Packages, Version, VersionReq, choose, parse_pin};
 use presswork_typst::{
     Analysis, Diagnostic, Downloader, Jump, LabelKind, LabelTarget, Output, PagePoint, Problem,
     Program, Severity, SourceRange,
@@ -70,6 +70,7 @@ use crate::proofreading::{self, Correction, Proofreader};
 use crate::publish_view::{self, PublishView};
 use crate::recent::RecentProjects;
 use crate::related_panel::{self, RelatedPanel};
+use crate::room::Room;
 use crate::saved_session::{self, SavedSession, SessionStore};
 use crate::scratchpad::{self, Scratchpad};
 use crate::server_dialog::{self, ServerDialog};
@@ -121,6 +122,7 @@ pub(crate) struct App {
     file_panel: FilePanel,
     pane: Pane,
     closed_pane: Option<Pane>,
+    room: Room,
     docs_view: DocsView,
     packages_view: PackagesView,
     packages: Option<Packages>,
@@ -385,7 +387,7 @@ pub(crate) enum Message {
     ShowPlan(PlanList),
     Library(library_view::Message),
     Window(window::Id, chrome::Action),
-    WindowResized(window::Id),
+    WindowResized(window::Id, Size),
     Maximized(window::Id, bool),
     WindowClosed(window::Id),
     Instance(instance::Request),
@@ -443,6 +445,7 @@ impl App {
             file_panel: FilePanel::default(),
             pane: Pane::default(),
             closed_pane: None,
+            room: Room::default(),
             docs_view: DocsView::default(),
             packages_view: PackagesView::default(),
             packages: None,
@@ -547,9 +550,7 @@ impl App {
             ];
             let content = column![
                 chrome::bar(frame, &self.localizer, title),
-                surface(island(
-                    self.preview.view(self.preview_text(), Message::Preview)
-                ))
+                surface(island(self.preview_area()))
             ];
             return chrome::window(frame, content);
         }
@@ -832,6 +833,11 @@ impl App {
         }
         if let ticket_panel::Message::OpenBacklink(link) = message {
             return self.open_ticket(link.document_id, link.project_id, link.path, link.ticket_id);
+        }
+        if matches!(message, ticket_panel::Message::Toggle)
+            && !self.side_toggles(self.tickets.is_open())
+        {
+            return Task::none();
         }
         let Some(connection) = self.live.as_ref().map(|live| live.connection().clone()) else {
             return Task::none();
@@ -1248,7 +1254,11 @@ impl App {
 
     fn file_message(&mut self, message: file_panel::Message) -> Task<Message> {
         match message {
-            file_panel::Message::Toggle => self.file_panel.toggle(),
+            file_panel::Message::Toggle => {
+                if self.side_toggles(self.file_panel.is_open()) {
+                    self.file_panel.toggle();
+                }
+            }
             file_panel::Message::Open(path) => {
                 if self.open_file(&path) {
                     return operation::focus(EDITOR);
@@ -1297,6 +1307,9 @@ impl App {
         }
         self.pane = pane;
         self.closed_pane = None;
+        if self.room == Room::NarrowWithSide {
+            self.room = Room::NarrowWithPane;
+        }
         let workspace = self.select_workspace(Workspace::Write);
         let shown = match pane {
             Pane::Preview | Pane::Docs | Pane::History => Task::none(),
@@ -1310,7 +1323,25 @@ impl App {
 
     fn shows_pane(&self, pane: Pane) -> bool {
         let in_window = pane == Pane::Preview && self.preview_window.is_some();
-        self.pane == pane && self.closed_pane != Some(pane) && !in_window
+        self.pane == pane
+            && self.closed_pane != Some(pane)
+            && !in_window
+            && self.room.shows_pane(self.has_side_panel())
+    }
+
+    fn has_side_panel(&self) -> bool {
+        self.tickets.is_open()
+            || self.outline.is_open()
+            || (self.related.is_open() && self.tickets.document().is_some())
+            || (self.file_panel.is_open() && self.project.is_some())
+    }
+
+    fn side_toggles(&mut self, open: bool) -> bool {
+        if self.room.shows_side() {
+            return true;
+        }
+        self.room = Room::NarrowWithSide;
+        !open
     }
 
     fn toggle_pane(&mut self, pane: Pane) -> Task<Message> {
@@ -2012,7 +2043,9 @@ impl App {
     fn outline_message(&mut self, message: outline_panel::Message) -> Task<Message> {
         match message {
             outline_panel::Message::Toggle => {
-                self.outline.toggle();
+                if self.side_toggles(self.outline.is_open()) {
+                    self.outline.toggle();
+                }
                 Task::none()
             }
             outline_panel::Message::Select(index) => self.go_to_heading(index),
@@ -3348,6 +3381,7 @@ impl App {
         ticket_id: uuid::Uuid,
     ) -> Task<Message> {
         self.workspace = Workspace::Write;
+        self.side_toggles(true);
         self.tickets.reveal(document_id, ticket_id);
         let open = self
             .live
@@ -3647,14 +3681,42 @@ impl App {
             return self.localizer.text("preview-empty");
         }
         match self.choice() {
-            Some(Choice::Engine(Engine::Missing(pin))) => {
-                let mut args = FluentArgs::new();
-                args.set("pin", pin.to_string());
-                self.localizer.format("preview-needs-typst", &args)
-            }
             Some(Choice::InvalidPin(_)) => self.localizer.text("preview-invalid-pin"),
             _ => self.localizer.text("preview-empty"),
         }
+    }
+
+    fn preview_area(&self) -> Element<'_, Message> {
+        if self.compiler.backend() == &Backend::Unavailable
+            && let Some(Choice::Engine(Engine::Missing(pin))) = self.choice()
+        {
+            return self.missing_typst(pin);
+        }
+        self.preview.view(self.preview_text(), Message::Preview)
+    }
+
+    fn missing_typst(&self, pin: VersionReq) -> Element<'_, Message> {
+        let mut args = FluentArgs::new();
+        args.set("pin", pin_text(&pin));
+        let install = toolchain_panel::Message::InstallPinned(pin);
+        let content = column![
+            icon(Icon::Package)
+                .size(size::ICON_LARGE)
+                .style(style::muted),
+            text(self.localizer.format("preview-needs-typst", &args))
+                .style(style::muted)
+                .width(DESCRIPTION_WIDTH)
+                .align_x(Horizontal::Center),
+            button(text(self.localizer.text("toolchains-install")))
+                .padding([gap::XS + gap::XXS, gap::M])
+                .style(style::primary)
+                .on_press_maybe(
+                    (!self.toolchains.is_busy()).then_some(Message::Toolchains(install))
+                ),
+        ]
+        .spacing(gap::M)
+        .align_x(Horizontal::Center);
+        container(content).center(Fill).style(style::page).into()
     }
 
     fn open_personal_words(&mut self) {
@@ -3858,7 +3920,10 @@ impl App {
             self.use_typst(version);
             return self.sync_backend();
         }
-        let toggled = matches!(message, toolchain_panel::Message::Toggle);
+        let toggled = matches!(
+            message,
+            toolchain_panel::Message::Toggle | toolchain_panel::Message::InstallPinned(_)
+        );
         let dictionaries = matches!(
             &message,
             toolchain_panel::Message::Dictionaries(message) if message.changes_dictionaries()
@@ -4155,7 +4220,9 @@ impl App {
     fn related_message(&mut self, message: &related_panel::Message) -> Task<Message> {
         match message {
             related_panel::Message::Toggle => {
-                self.related.toggle();
+                if self.side_toggles(self.related.is_open()) {
+                    self.related.toggle();
+                }
                 Task::none()
             }
             related_panel::Message::Ticket(id) => {
@@ -4265,7 +4332,7 @@ impl App {
             }
             Message::Unsaved(answer) => return self.answer(answer),
             message @ (Message::Window(..)
-            | Message::WindowResized(_)
+            | Message::WindowResized(..)
             | Message::Maximized(..)
             | Message::WindowClosed(_)) => return self.window_message(&message),
             Message::OpenFolder => return self.open_folder(),
@@ -4299,7 +4366,10 @@ impl App {
         match *message {
             Message::Window(id, chrome::Action::Close) => return self.close_window(id),
             Message::Window(id, action) => return chrome::perform(id, action),
-            Message::WindowResized(id) => {
+            Message::WindowResized(id, size) => {
+                if id == self.main_window {
+                    self.room = self.room.resized(size.width);
+                }
                 return window::is_maximized(id)
                     .map(move |maximized| Message::Maximized(id, maximized));
             }
@@ -4808,6 +4878,7 @@ impl App {
 
     fn left_strip(&self) -> Element<'_, Message> {
         let mut top = Vec::new();
+        let shows_side = self.room.shows_side();
         let tickets = match self.tickets.open_tickets().count() {
             0 => self.localizer.text("tickets-toggle"),
             count => format!("{} {count}", self.localizer.text("tickets-toggle")),
@@ -4819,7 +4890,7 @@ impl App {
                     symbol: Icon::Files,
                     words: self.localizer.text("files-toggle"),
                     unread: 0,
-                    open: self.file_panel.is_open(),
+                    open: shows_side && self.file_panel.is_open(),
                     message: Message::Files(file_panel::Message::Toggle),
                 });
             }
@@ -4828,7 +4899,7 @@ impl App {
                 symbol: Icon::TableOfContents,
                 words: self.localizer.text("outline-toggle"),
                 unread: 0,
-                open: self.outline.is_open(),
+                open: shows_side && self.outline.is_open(),
                 message: Message::Outline(outline_panel::Message::Toggle),
             });
             if self.tickets.document().is_some() {
@@ -4837,7 +4908,7 @@ impl App {
                     symbol: Icon::MessageSquareText,
                     words: tickets,
                     unread: 0,
-                    open: self.tickets.is_open(),
+                    open: shows_side && self.tickets.is_open(),
                     message: Message::Tickets(ticket_panel::Message::Toggle),
                 });
                 top.push(Tool {
@@ -4845,7 +4916,7 @@ impl App {
                     symbol: Icon::Link,
                     words: self.localizer.text("related-toggle"),
                     unread: 0,
-                    open: self.related.is_open(),
+                    open: shows_side && self.related.is_open(),
                     message: Message::Related(related_panel::Message::Toggle),
                 });
             }
@@ -5017,6 +5088,9 @@ impl App {
     }
 
     fn side_panels(&self) -> Option<Element<'_, Message>> {
+        if !self.room.shows_side() {
+            return None;
+        }
         let mut side = Vec::new();
         if self.tickets.is_open() {
             side.push(
@@ -5162,7 +5236,7 @@ impl App {
                     .center(Fill)
                     .into()
             }
-            Pane::Preview => self.preview.view(self.preview_text(), Message::Preview),
+            Pane::Preview => self.preview_area(),
             Pane::Docs => self
                 .docs_view
                 .view(&self.localizer, &self.theme())
@@ -5175,7 +5249,7 @@ impl App {
                 Some(history) => history
                     .view(&self.localizer, ui_theme::colors(&self.theme()))
                     .map(Message::History),
-                None => self.preview.view(self.preview_text(), Message::Preview),
+                None => self.preview_area(),
             },
         };
         column![header, hairline(), body].into()
@@ -5202,11 +5276,7 @@ impl App {
         }
         row![
             island(problems),
-            island(
-                container(self.preview.view(self.preview_text(), Message::Preview))
-                    .width(Fill)
-                    .height(Fill)
-            )
+            island(container(self.preview_area()).width(Fill).height(Fill))
         ]
         .spacing(size::ISLAND_GAP)
         .into()
@@ -5279,7 +5349,7 @@ impl App {
                 ("status-typst", None)
             }
             Some(Choice::Engine(Engine::Missing(pin))) => {
-                args.set("pin", pin.to_string());
+                args.set("pin", pin_text(&pin));
                 ("status-typst-missing", Some(Tone::Warning))
             }
             Some(Choice::InvalidPin(_)) => ("status-typst-invalid", Some(Tone::Danger)),
@@ -5692,14 +5762,24 @@ fn window_event((id, event): (window::Id, window::Event)) -> Option<Message> {
     match event {
         window::Event::Closed => Some(Message::WindowClosed(id)),
         window::Event::CloseRequested => Some(Message::Window(id, chrome::Action::Close)),
-        window::Event::Resized(_) => Some(Message::WindowResized(id)),
+        window::Event::Resized(size) => Some(Message::WindowResized(id, size)),
         _ => None,
     }
+}
+
+fn pin_text(pin: &VersionReq) -> String {
+    pin.to_string().trim_start_matches('=').to_owned()
 }
 
 fn export_profiles(project: &Project) -> (Vec<ExportProfile>, bool) {
     let manifest = project.manifest();
     (manifest.export_profiles(), !manifest.exports.is_empty())
+}
+
+#[cfg(test)]
+pub(crate) fn resize(app: &mut App, width: f32) {
+    let message = Message::WindowResized(app.main_window, Size::new(width, 560.0));
+    send(app, message);
 }
 
 #[cfg(test)]
@@ -9127,7 +9207,7 @@ mod tests {
 
         let mut ui = simulator(app.view());
 
-        assert!(ui.find("Typst =0.13.1 is not installed").is_ok());
+        assert!(ui.find("Typst 0.13.1 is not installed").is_ok());
     }
 
     #[test]
@@ -9194,9 +9274,58 @@ mod tests {
         assert!(!app.compiler.is_running());
         let mut ui = simulator(app.view());
         assert!(
-            ui.find("This project needs Typst =0.13.1. Install it from the Typst item in the status bar.")
+            ui.find("This project needs Typst 0.13.1, which is not installed.")
                 .is_ok()
         );
+        ui.click("Install").unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert!(messages.iter().any(|message| matches!(
+            message,
+            Message::Toolchains(toolchain_panel::Message::InstallPinned(pin))
+                if pin.to_string() == "=0.13.1"
+        )));
+    }
+
+    #[test]
+    fn a_narrow_window_shows_the_pane_or_the_side_panels() {
+        let mut app = app();
+        let main = app.main_window;
+        assert!(app.outline.is_open() && app.shows_pane(Pane::Preview));
+
+        send(
+            &mut app,
+            Message::WindowResized(main, Size::new(760.0, 560.0)),
+        );
+        assert!(app.side_panels().is_none());
+        assert!(app.shows_pane(Pane::Preview));
+
+        send(&mut app, Message::Outline(outline_panel::Message::Toggle));
+        assert!(app.side_panels().is_some());
+        assert!(!app.shows_pane(Pane::Preview));
+
+        send(&mut app, Message::Pane(Pane::Preview));
+        assert!(app.side_panels().is_none());
+        assert!(app.shows_pane(Pane::Preview));
+
+        send(
+            &mut app,
+            Message::WindowResized(main, Size::new(1280.0, 800.0)),
+        );
+        assert!(app.side_panels().is_some());
+        assert!(app.shows_pane(Pane::Preview));
+    }
+
+    #[test]
+    fn the_size_of_the_preview_window_does_not_change_the_main_window() {
+        let mut app = app();
+        let preview = detach(&mut app);
+
+        send(
+            &mut app,
+            Message::WindowResized(preview, Size::new(500.0, 500.0)),
+        );
+
+        assert!(app.side_panels().is_some());
     }
 
     #[test]
@@ -9706,7 +9835,7 @@ mod tests {
         ));
         assert!(matches!(
             window_event((id, window::Event::Resized(Size::new(900.0, 600.0)))),
-            Some(Message::WindowResized(target)) if target == id
+            Some(Message::WindowResized(target, size)) if target == id && size.width > 899.0
         ));
         assert!(window_event((id, window::Event::Focused)).is_none());
     }

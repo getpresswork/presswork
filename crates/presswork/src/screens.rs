@@ -27,7 +27,7 @@ use presswork_toolchain::{
 use uuid::Uuid;
 
 use crate::admin_panel::{Message as AdminMessage, Section, Team};
-use crate::app::{App, Message, Pane, PlanList, send};
+use crate::app::{App, Message, Pane, PlanList, resize, send};
 use crate::chat_panel::Message as ChatPanelMessage;
 use crate::design_dialog::Message as DesignMessage;
 use crate::docs_view::Message as DocsMessage;
@@ -206,7 +206,9 @@ fn render_screens() {
     render(&mut app, "menu");
     send(&mut app, Message::CloseMenu);
 
+    resize(&mut app, NARROW.0);
     render_window(&mut app, "narrow", None, NARROW);
+    resize(&mut app, 1280.0);
 
     send(
         &mut app,

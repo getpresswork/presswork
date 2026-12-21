@@ -170,6 +170,7 @@ A strip of icons at each edge of the window opens and closes the panels (D275). 
 - The right pane shows one item at a time. Click the icon of the open item to close the pane. The editor then uses the full width.
 - If the preview is in its own window, **Preview** moves that window to the front.
 - If a strip has no icons, only a narrow gap shows at that edge.
+- If the window is narrower than 1000 pixels, the right pane or the side panels show next to the editor, but not both (D284). The side panels hide first. Click an icon on the left strip to see them, and click an icon on the right strip to see the right pane again. In a wider window, all of them show again.
 
 ## Status bar
 
@@ -180,7 +181,7 @@ In milestone 1, the status bar shows these items:
 - The project name and the open file, or "No project open". For a server document, the path of the document and the state of the connection.
 - "Not saved" if the open file has changes that are not saved. Click it to save the file.
 - The duration of the last compilation and the position of the cursor, in the Write workspace.
-- The Typst version that the project uses. If no installed version agrees with the pin of the project, the item shows a warning. Click it to open the Toolchains panel.
+- The Typst version that the project uses. If no installed version agrees with the pin of the project, the item shows a warning. Click it to open the Toolchains panel. The preview then shows the version with an **Install** button. The button opens the panel and installs the newest version that agrees with the pin (D284).
 - The number of log errors and warnings.
 
 The **Suggest** button starts or stops suggestion mode. While suggestion mode is on, the button stays pressed. Refer to [Editorial tools](editorial.md#suggestion-mode).

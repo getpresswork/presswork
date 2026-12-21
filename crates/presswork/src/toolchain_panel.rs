@@ -87,6 +87,7 @@ pub(crate) struct ToolchainPanel {
     installed: Vec<Version>,
     releases: Releases,
     installing: BTreeMap<Version, u8>,
+    wanted: Option<VersionReq>,
     problem: Option<Problem>,
     dictionaries: DictionaryList,
 }
@@ -98,6 +99,7 @@ pub(crate) enum Message {
     Reload,
     Loaded(Result<Vec<Release>, String>),
     Install(Version),
+    InstallPinned(VersionReq),
     Progress(Version, u8),
     Installed(Version, Result<(), String>),
     Remove(Version),
@@ -119,6 +121,7 @@ impl ToolchainPanel {
             installed: Vec::new(),
             releases: Releases::NotLoaded,
             installing: BTreeMap::new(),
+            wanted: None,
             problem: None,
             dictionaries: DictionaryList::new(dictionaries),
         };
@@ -189,12 +192,25 @@ impl ToolchainPanel {
             }
             Message::Close => self.open = false,
             Message::Reload => return self.load(),
-            Message::Loaded(Ok(releases)) => self.releases = Releases::Loaded(releases),
+            Message::Loaded(Ok(releases)) => {
+                self.releases = Releases::Loaded(releases);
+                return self.install_wanted();
+            }
             Message::Loaded(Err(error)) => {
                 tracing::warn!(%error, "The list of Typst versions is not available");
                 self.releases = Releases::Failed(error);
+                self.wanted = None;
             }
             Message::Install(version) => return self.install(version),
+            Message::InstallPinned(pin) => {
+                self.open = true;
+                self.wanted = Some(pin);
+                match self.releases {
+                    Releases::Loaded(_) => return self.install_wanted(),
+                    Releases::Loading => {}
+                    Releases::NotLoaded | Releases::Failed(_) => return self.load(),
+                }
+            }
             Message::Progress(version, percent) => {
                 self.installing.insert(version, percent);
             }
@@ -240,6 +256,23 @@ impl ToolchainPanel {
         let client = Client::new(&user_agent()).map_err(|error| error.to_string())?;
         self.client = Some(client.clone());
         Ok(client)
+    }
+
+    pub(crate) fn is_busy(&self) -> bool {
+        self.wanted.is_some() || !self.installing.is_empty()
+    }
+
+    fn install_wanted(&mut self) -> Task<Message> {
+        let Some(pin) = self.wanted.take() else {
+            return Task::none();
+        };
+        let newest = self
+            .available(Some(&pin))
+            .into_iter()
+            .map(|release| release.version.clone())
+            .filter(|version| pin.matches(version))
+            .max();
+        newest.map_or_else(Task::none, |version| self.install(version))
     }
 
     fn install(&mut self, version: Version) -> Task<Message> {
@@ -717,6 +750,38 @@ mod tests {
         assert!(panel.is_open());
         let mut ui = simulator(panel.view(&Localizer::english(), None));
         assert!(ui.find("Presswork gets the list of versions.").is_ok());
+    }
+
+    #[test]
+    fn install_pinned_waits_for_the_list_and_takes_the_newest_version_that_agrees() {
+        let root = tempfile::tempdir().unwrap();
+        let mut panel = panel(root.path());
+        let pin = VersionReq::parse("~0.14").unwrap();
+
+        let _ = panel.update(Message::InstallPinned(pin));
+        assert!(panel.is_open());
+        assert!(panel.is_busy());
+        assert!(panel.installing.is_empty());
+
+        load(
+            &mut panel,
+            ["0.15.0", "0.14.2", "0.14.1"].map(release).to_vec(),
+        );
+
+        let installing: Vec<String> = panel.installing.keys().map(ToString::to_string).collect();
+        assert_eq!(installing, ["0.14.2"]);
+    }
+
+    #[test]
+    fn a_list_that_does_not_load_ends_the_wait() {
+        let root = tempfile::tempdir().unwrap();
+        let mut panel = panel(root.path());
+        let pin = VersionReq::parse("=0.14.1").unwrap();
+
+        let _ = panel.update(Message::InstallPinned(pin));
+        let _ = panel.update(Message::Loaded(Err("offline".to_owned())));
+
+        assert!(!panel.is_busy());
     }
 
     #[test]

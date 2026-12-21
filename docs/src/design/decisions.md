@@ -2539,9 +2539,18 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Default, 2026-12-21.
 - **Decision:**
   - A workspace without functions has no tab. Translate and Review get their tabs with their first functions.
-  - An action in a list has the accent color, so it does not look like a caption. A problem in Publish that has a place in the source shows an edit icon.
+  - An action in a list has the accent color. Before, it had the color of a caption. A problem in Publish that has a place in the source shows an edit icon.
   - The button of an open panel has the soft accent color, not the solid accent color. This is different from the JetBrains Islands theme.
   - A chat message from another day shows its date.
   - The documentation has its own icon. The open book is only for the two-page view.
 - **Reason:** A review of the rendered screens found these problems. A new user selects an empty tab and thinks that the application does not work.
 - **Other options:** Empty tabs with a text about later versions, which is how it was.
+
+## D284. A narrow window and a missing Typst version
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - If the main window is narrower than 1000 pixels, the right pane or the side panels show next to the editor. Both do not show at the same time. The side panels hide first. An icon on a strip changes the neighbor. Each panel keeps its state, so a wider window shows all of them again.
+  - If the project pins a Typst version that is not installed, the preview has an **Install** button. It opens the Toolchains panel and installs the newest version that agrees with the pin.
+- **Reason:** At 760 pixels, the outline was wider than the editor, and the preview had a zoom of 23%. The text about the missing version told the user to find a different control.
+- **Other options:** Panels that lie on top of the editor and hide its text. An installation without a click, which downloads a program that the user did not ask for.
