@@ -142,7 +142,7 @@ fn rest_on(ui: &mut Simulator<'_, Message>, target: &str) {
     let _ = ui.simulate([moved]);
 }
 
-fn open_folder(app: &mut App, folder: &std::path::Path) {
+pub(crate) fn open_folder(app: &mut App, folder: &std::path::Path) {
     send(app, Message::FolderPicked(Some(folder.to_path_buf())));
     send(app, Message::Unsaved(unsaved::Answer::Discard));
 }
@@ -2131,7 +2131,7 @@ The ink must dry before you fold the sheets. @paper tells why the paper comes fi
 $ "coverage" = "ink area" / "page area" $
 "#;
 
-fn folder(files: &[(&str, &str)]) -> tempfile::TempDir {
+pub(crate) fn folder(files: &[(&str, &str)]) -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
     for (path, text) in files {
         std::fs::write(folder.path().join(path), text).unwrap();
@@ -2139,7 +2139,7 @@ fn folder(files: &[(&str, &str)]) -> tempfile::TempDir {
     folder
 }
 
-fn select(app: &mut App, start: usize, end: usize) {
+pub(crate) fn select(app: &mut App, start: usize, end: usize) {
     for (offset, extend) in [(start, false), (end, true)] {
         send(
             app,

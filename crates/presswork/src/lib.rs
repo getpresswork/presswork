@@ -16,6 +16,12 @@ mod examples;
 mod export_form;
 mod file_panel;
 mod files;
+#[cfg(test)]
+mod film;
+#[cfg(test)]
+mod film_colleague;
+#[cfg(test)]
+mod film_scenes;
 mod find_bar;
 mod history_view;
 mod home_view;
