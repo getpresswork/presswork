@@ -217,7 +217,7 @@ pub async fn text_after(
     Ok(EditText {
         document_id,
         sequence,
-        text: TextDocument::load_all(&updates)?.text(),
+        text: TextDocument::load_all(&updates)?.text_without_deletions(),
     })
 }
 

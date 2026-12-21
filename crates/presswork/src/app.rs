@@ -801,10 +801,13 @@ impl App {
     }
 
     fn restore_as_suggestions(&mut self, text: &str) -> Task<Message> {
-        let current = self.editor.document().buffer().to_string();
+        let (current, map) = self.compile_text();
         let replacements = line_replacements(&current, text)
             .into_iter()
-            .map(|(range, words)| (Position::new(range.start)..Position::new(range.end), words))
+            .map(|(range, words)| {
+                let range = map.range_to_editor(range);
+                (Position::new(range.start)..Position::new(range.end), words)
+            })
             .collect();
         let mode = self.edit_mode;
         self.edit_mode = EditMode::Suggest;
@@ -10798,6 +10801,17 @@ mod tests {
         assert!(ui.find("Page 2").is_ok());
         assert!(ui.find("Revision").is_ok());
         assert!(ui.find("Now").is_ok());
+    }
+
+    #[test]
+    fn the_same_text_comes_back_without_new_suggestions() {
+        let mut app = app();
+        app.editor = Editor::with_suggestions("Old new text", vec![deletion(0..4)]);
+
+        let _ = app.restore_as_suggestions("new text");
+
+        assert_eq!(text_of(&app), "Old new text");
+        assert_eq!(app.editor.document().suggestions(), [deletion(0..4)]);
     }
 
     #[test]

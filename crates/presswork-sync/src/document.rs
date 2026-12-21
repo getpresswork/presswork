@@ -83,6 +83,11 @@ impl TextDocument {
     }
 
     #[must_use]
+    pub fn text_without_deletions(&self) -> String {
+        without_deletions(&self.text)
+    }
+
+    #[must_use]
     pub fn version(&self) -> Vec<u8> {
         self.doc.oplog_vv().encode()
     }
@@ -206,7 +211,7 @@ impl TextDocument {
             .doc
             .fork_at(&frontiers)
             .map_err(|_| SyncError::Version)?;
-        Ok(earlier.get_text(TEXT).to_string())
+        Ok(without_deletions(&earlier.get_text(TEXT)))
     }
 
     #[must_use]
@@ -298,6 +303,23 @@ fn mark_value(suggestion: &Suggestion) -> LoroValue {
         ("author", LoroValue::from(suggestion.author.as_str())),
         ("time", LoroValue::from(suggestion.time)),
     ]))
+}
+
+fn without_deletions(text: &LoroText) -> String {
+    let mut kept = String::new();
+    for item in text.to_delta() {
+        if let TextDelta::Insert { insert, attributes } = item {
+            let deleted = attributes
+                .as_ref()
+                .and_then(|attributes| attributes.get(SUGGESTION))
+                .and_then(|value| marked(value, 0..insert.len()))
+                .is_some_and(|suggestion| suggestion.kind == SuggestionKind::Deletion);
+            if !deleted {
+                kept.push_str(&insert);
+            }
+        }
+    }
+    kept
 }
 
 fn marked(value: &LoroValue, range: Range<usize>) -> Option<Suggestion> {
@@ -704,6 +726,26 @@ mod tests {
 
         assert_eq!(bob.text(), "The old press stopped.");
         assert_eq!(bob.suggestions, [insertion(4..8)]);
+    }
+
+    #[test]
+    fn an_earlier_text_leaves_out_the_suggested_deletions() {
+        let (mut ann, _) = shared("Prints four sheets.");
+        ann.suggest(
+            &insert(&ann.document, 11, "twelve"),
+            vec![deletion(7..11), insertion(11..17)],
+        );
+        let point = ann.document.frontiers();
+
+        assert_eq!(ann.document.text(), "Prints fourtwelve sheets.");
+        assert_eq!(
+            ann.document.text_without_deletions(),
+            "Prints twelve sheets."
+        );
+        assert_eq!(
+            ann.document.text_at(&point).unwrap(),
+            "Prints twelve sheets."
+        );
     }
 
     #[test]

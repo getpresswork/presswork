@@ -821,7 +821,10 @@ fn render_edits(app: &mut App, id: Uuid) {
         ]))),
     );
     send(app, text(9, LIVE_SUGGESTED.replace("fourtwelve", "four")));
-    send(app, text(12, LIVE_SUGGESTED.to_owned()));
+    send(
+        app,
+        text(12, LIVE_SUGGESTED.replace("fourtwelve", "twelve")),
+    );
     render(app, "history-edits");
     send(app, Message::History(HistoryMessage::Back));
 }
