@@ -373,24 +373,33 @@ When a server document is open, the Plan workspace shows the tasks of its projec
 
 ### Library
 
-When a server document is open, the Research workspace shows the library of its organization (D141). Refer to [Library](library.md). Each work shows its title, creators, and citation key. Below the work, each edition shows its year, publisher, language, translators, and number of pages with text. The standard edition shows "Standard edition".
+When a server document is open, the Research workspace shows the library of its organization (D141). Refer to [Library](library.md). The library has a list of the works and a panel with the details of the selected work (D299).
 
-- To add a work, select **Add PDF…** and select a PDF file. Presswork proposes a title from the file name and a citation key from the title. Type the data of the edition, change the values if necessary, then select **Add**. Presswork uploads the file. The limit for one file is 64 MiB.
-- To add a work by its digital object identifier (DOI) or International Standard Book Number (ISBN), select **Add by DOI or ISBN…**. Type the number, and click **Find and add** (D294). Presswork gets the title, the authors, and the edition from the service.
-- To add the works of a bibliography, select **Import…** and select a BibTeX, BibLaTeX, or Hayagriva file (D280). Presswork skips the works that have a citation key of the library. It shows the number of works that it added and skipped. If an entry of a BibTeX file has an error, Presswork adds the others. Then it shows the key of each entry that it did not read. If it can read no entry, it shows the reason.
-- An imported work has no file. To add one, select **Add its PDF…** next to its edition.
-- To add an edition, for example a translation, select **Add edition…** next to the work and select its PDF file.
-- To change the standard edition, select **Make standard** next to an edition (D146).
+- The header of the list has the name of the library, a sort button, and a button with a plus sign. The plus button opens a menu with the three ways to add a source.
+- Each work has a row with its title, year, creators, and a sign for the state of its file. The list builds only the rows that show, so it stays fast with hundreds of works.
+- The field above the list filters the works by title, creator, year, and citation key. The number of the shown works is above the field. The sort is by title, by creator, or by year, with the newest year first.
+- The details show the creators, the citation key with a copy button, and the editions. Each edition shows its year, publisher, language, translators, and number of pages with text. The standard edition shows "Standard edition". The actions of an edition show when the user selects the edition.
+- **Read** is the only button with the accent color. It opens the standard edition. If the standard edition has no file, it opens the first edition that has one. If no edition has a file, **Add its PDF…** takes its place.
+- If the library is narrower than 720 pixels, the details take the place of the list. **All works** goes back to the list.
+- A form opens in the place of the details, so the list stays in view in a wide window.
+- After a click in the library, the keyboard also operates it. The arrow keys, Page Up, and Page Down select a work, and Enter reads it. A letter goes into the filter. Escape closes one thing at a time, in the sequence menu, form, details, search in the pages, and filter.
+- To add a work, select **Add PDF…** in the plus menu and select a PDF file. Presswork proposes a title from the file name and a citation key from the title. Type the data of the edition, change the values if necessary, then select **Add**. Presswork uploads the file. The limit for one file is 64 MiB.
+- A work can come from its digital object identifier (DOI) or International Standard Book Number (ISBN). Select **Add by DOI or ISBN…** in the plus menu, type the number, and click **Find and add** (D294). Presswork gets the title, the authors, and the edition from the service.
+- To add the works of a bibliography, select **Import…** in the plus menu. Then select a BibTeX, BibLaTeX, or Hayagriva file (D280). Presswork skips the works that have a citation key of the library. It shows the number of works that it added and skipped. If an entry of a BibTeX file has an error, Presswork adds the others. Then it shows the key of each entry that it did not read. If it can read no entry, it shows the reason.
+- An imported work has no file. To add one, select the work, then **Add its PDF…**.
+- To add an edition, for example a translation, select **Add edition…** in the details of the work and select its PDF file.
+- To change the standard edition, click an edition, then select **Make standard** (D146).
 - After the upload, the edition shows "The server reads the text of the pages." When the server is ready, the list changes at once and shows the number of pages with text. If the server cannot read the file, the edition shows the reason.
-- To correct the printed page numbers of an edition, select **Page numbers…** next to the edition (D147). Each correction shows its first PDF page and its first printed page, for example "PDF page 15 is printed page 1". To add a correction, type the PDF page and the printed page. Select the style (Arabic numbers, small Roman numbers, or capital Roman numbers), then select **Add correction**. Select **Save** to send the corrections to the server.
-- To find a passage, type words in the search field. Then select **Find** or push Enter. The results show each page that has all the words, with its printed page number and the text around the words.
-- To read the file of an edition, select **Read** next to the edition, or **Open the page** next to a result (D297). The reader takes the place of the library until you select **Library** or push Escape.
+- To correct the printed page numbers of an edition, click the edition, then select **Page numbers…** (D147). Each correction shows its first PDF page and its first printed page, for example "PDF page 15 is printed page 1". To add a correction, type the PDF page and the printed page. Select the style (Arabic numbers, small Roman numbers, or capital Roman numbers), then select **Add correction**. Select **Save** to send the corrections to the server.
+- To find a passage, open **Find in the pages**, type words, and push Enter. This is a search on the server, so it is in its own tab. The results show each page that has all the words, with its printed page number and the text around the words.
+- To read the file of an edition, select **Read** in the details, or **Open the page** below a result (D297). The reader takes the place of the library until you select **Library** or push Escape.
+  - The pages have the resolution of the display, so the letters are sharp on a display with a high scale.
   - The page field shows the printed page number. Type a printed page number and push Enter to go to that page.
   - Type words in **Find in the file** and push Enter. Push Enter again to go to the next place.
   - Drag across the text to select it, or double-click a word. Select **Copy**, or push Ctrl+C (Cmd+C on macOS).
   - **Cite this page** puts the citation of the page at the cursor of the document. With a selection, **Cite the quotation** also puts the selected text there.
-- To cite a page, select **Cite** next to a result. Presswork opens the Write workspace and puts `@key[p. N]` at the cursor, with the printed page number. If the document has no `#bibliography`, Presswork adds `#bibliography("library.yml")` at the end. A result from an edition that is not the standard edition shows "Not the standard edition" and has no **Cite**.
-- To cite a work without a page, select **Cite work** next to the work. Presswork puts `@key` at the cursor.
+- To cite a page, select **Cite** below a result. Presswork opens the Write workspace and puts `@key[p. N]` at the cursor, with the printed page number. If the document has no `#bibliography`, Presswork adds `#bibliography("library.yml")` at the end. A result from an edition that is not the standard edition shows "Not the standard edition" and has no **Cite**.
+- To cite a work without a page, select **Cite work** in the details of the work. Presswork puts `@key` at the cursor.
 - Presswork gives the Typst engine the file `library.yml` with the standard editions of the works. So the citations compile in the preview.
 
 ## Home dashboard

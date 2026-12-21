@@ -17,6 +17,7 @@ Milestone 1 has a small library of the organization (D136 to D147, D152 to D156)
 - In milestone 1, OCR gives a copy of the file with a text layer, and the text of each page. The positions of the words and a proposed page map come later.
 - The job also reads the page labels of the PDF file, for example `xii` or `412`. These labels are the page map of the edition (D147). A page without a label uses its PDF page number.
 - If the page labels are incorrect or missing, a member can correct them with **Page numbers…**. A correction starts at a PDF page, for example "PDF page 15 is printed page 1", with Arabic or Roman numbers. A correction replaces the labels from its page to the next correction.
+- The list of the works has a filter and a sort. Both operate on the desktop, without a request to the server (D299).
 - The search finds the pages of all editions of all works of the organization. Each result shows the printed page number and tells if its edition is the standard edition.
 - **Cite** puts `@key[p. N]` in the document, with the printed page number. Only the pages of the standard edition can be cited, because the key refers to the standard edition.
 - The desktop application makes the bibliography file `library.yml` from the standard editions.
@@ -85,7 +86,7 @@ Presswork uses Tantivy for full-text search, on the desktop and on the server. T
 
 ## Reader
 
-The first part of the reader shows the PDF file of an edition in the Research workspace (D297). It draws the pages, finds words in the file, and selects text. A selection goes into the document as a quotation with its citation and its printed page number. Annotations come later.
+The first part of the reader shows the PDF file of an edition in the Research workspace (D297). It draws the pages, finds words in the file, and selects text. A selection goes into the document as a quotation with its citation and its printed page number. The reader draws each page at the scale of the display. Annotations come later.
 
 ## Annotations
 

@@ -71,19 +71,29 @@ A number such as `#12` in a message is a link to that ticket or task. A web addr
 
 When you are signed in to a server, the **Research** workspace shows the library of your organization. To cite a work, open a server document first. The library keeps the PDF files of your sources. The server reads the text of each page, also of scanned pages.
 
+The works are in a list at the left. Click a work to see its details at the right. They show the creators, the citation key, and the editions. In a narrow window, the details take the place of the list. Click **All works** to go back.
+
+### Find a work
+
+- Type words in the field above the list. The list shows only the works that have all the words in the title, the creators, the years, or the citation key.
+- Click the sort button at the top of the list to sort the works by title, by creator, or by year.
+- Click one time in the library to use the keyboard. Then push the arrow keys to select a work, and push Enter to read it. If you type a letter, it goes into the filter. Push Escape to go one step back.
+
+A small sign in the list shows that a work has a PDF file, or that the server reads the file.
+
 ### Add a source
 
-1. Select **Add PDF…** and select a PDF file of 64 MiB or less.
+1. Click the plus button at the top of the list. Select **Add PDF…**, then select a PDF file of 64 MiB or less.
 2. Presswork proposes a title and a citation key. Type the data of the edition, and change the values if necessary.
 3. Select **Add**. The server reads the text of the pages. When it is ready, the edition shows the number of pages with text.
 
-To add a different edition of the same work, for example a translation, select **Add edition…** next to the work. Select **Make standard** to make an edition the standard edition for citations.
+To add a different edition of the same work, for example a translation, select the work, then **Add edition…**. To make an edition the standard edition for citations, click the edition, then select **Make standard**.
 
 ### Add a source by its number
 
 Most articles have a digital object identifier (DOI), and most books have an International Standard Book Number (ISBN).
 
-1. In the **Research** workspace, select **Add by DOI or ISBN…**.
+1. In the **Research** workspace, click the plus button and select **Add by DOI or ISBN…**.
 2. Type the DOI of an article or the ISBN of a book. The ISBN is above the bar code on the cover.
 3. Click **Find and add**. Presswork gets the title, the authors, and the edition, and makes a citation key such as `bringhurst-2004`.
 
@@ -94,28 +104,28 @@ Presswork sends only this number, to `doi.org` for a DOI or to `openlibrary.org`
 If you have your sources in Zotero or in a BibTeX file, you can add all of them at once.
 
 1. In Zotero, export the collection in the BibLaTeX or BibTeX format.
-2. In the **Research** workspace, select **Import…** and select the file. Presswork also reads Hayagriva files (`.yml`).
+2. In the **Research** workspace, click the plus button. Select **Import…**, then select the file. Presswork also reads Hayagriva files (`.yml`).
 
 Each entry becomes a work. It keeps all its fields, for example the journal and the volume. Presswork changes the citation keys to small letters, digits, and hyphens, so `Knuth:1984` becomes `knuth-1984`. It skips a work if the library already has its citation key.
 
 If an entry of a BibTeX file has an error, Presswork imports the others and shows the key of that entry. Correct it, then import the file again.
 
-To search in the text of an imported work, select **Add its PDF…** next to its edition.
+To search in the text of an imported work, select the work, then **Add its PDF…**.
 
 ### Correct the page numbers
 
-If the printed page numbers do not agree with the PDF pages, select **Page numbers…** next to the edition. Add a correction, for example "PDF page 15 is printed page 1", with the number style. Select **Save**.
+If the printed page numbers do not agree with the PDF pages, click the edition and select **Page numbers…**. Add a correction, for example "PDF page 15 is printed page 1", with the number style. Select **Save**.
 
 ### Find and cite
 
-1. Type words in the search field and push Enter. The results show each page with all the words, with its printed page number.
-2. Select **Cite** next to a result. Presswork opens the Write workspace and puts `@key[p. N]` at the cursor.
+1. Click **Find in the pages**, type words, and push Enter. The results show each page with all the words, with its printed page number.
+2. Select **Cite** below a result. Presswork opens the Write workspace and puts `@key[p. N]` at the cursor.
 
-To cite a work without a page, select **Cite work** next to the work.
+To cite a work without a page, select the work, then **Cite work**.
 
 ### Read a source
 
-Select **Read** next to an edition to open its PDF file. From a search result, select **Open the page** to read the text around the words that you found.
+Select a work, then **Read**, to open its PDF file. If the work has more than one edition, **Read** opens the standard edition. To read a different edition, click it, then select **Read** below it. From a search result, select **Open the page** to read the text around the words that you found.
 
 - To go to a page, type its printed page number in the field at the top and push Enter.
 - To find words in the file, type them in **Find in the file** and push Enter. Push Enter again for the next place.
