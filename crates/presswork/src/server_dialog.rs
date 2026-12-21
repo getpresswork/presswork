@@ -96,6 +96,18 @@ pub(crate) struct Shelf {
     pub(crate) documents: Vec<Document>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Organization {
+    pub(crate) id: Uuid,
+    pub(crate) name: String,
+}
+
+impl fmt::Display for Organization {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.name)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Listed {
     pub(crate) memberships: Vec<Membership>,
@@ -142,6 +154,7 @@ pub(crate) enum Message {
     OpenProject(Uuid),
     Made(Result<Document, Problem>),
     Open(Document),
+    Choose(Organization),
     SignOut,
     Close,
 }
@@ -277,6 +290,24 @@ impl ServerDialog {
             .map(|shelf| (shelf.project.organization_id, shelf.organization.clone()))
     }
 
+    pub(crate) fn organizations(&self) -> Vec<Organization> {
+        let Some(Browse {
+            listing: Listing::Loaded(listed),
+            ..
+        }) = &self.browse
+        else {
+            return Vec::new();
+        };
+        listed
+            .memberships
+            .iter()
+            .map(|membership| Organization {
+                id: membership.organization_id,
+                name: membership.name.clone(),
+            })
+            .collect()
+    }
+
     pub(crate) fn first_organization(&self) -> Option<(Uuid, String)> {
         let Some(Browse {
             listing: Listing::Loaded(listed),
@@ -396,6 +427,7 @@ impl ServerDialog {
             Message::Made(Err(problem)) => self.problem = Some(problem),
             Message::SignOut => return self.sign_out(),
             Message::Open(_) | Message::Close => self.close(),
+            Message::Choose(_) => {}
         }
         Task::none()
     }

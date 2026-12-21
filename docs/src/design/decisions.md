@@ -2777,3 +2777,13 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A book is a project with chapters, images, and settings. A dialog with one list of documents did not show the project, and the preview of one file did not have the other files. A person looks for a project first, and then for the place that keeps it.
 - **Not in this version:** Presswork cannot open the kept copy without a connection to the server. A project cannot go back from the server to a local folder with one command.
 - **Other options:** A folder that the user selects and that Presswork synchronizes, which gives two originals and conflicts between them. A second window for server documents (D132). A project on the server for each local folder, without a question.
+
+## D305. Chat and library without a project, and a list of organizations
+
+- **Status:** Accepted, 2026-12-21. It is one of the eight changes of D304 that the project owner approved.
+- **Decision:**
+  - After the sign-in, the chat and the library open for the first organization of the user, also without a project.
+  - If the user is a member of more organizations, a list in the status bar selects the organization of the chat and the library. The list is next to the connection.
+  - A server project that opens selects its own organization. A new list of the projects keeps the selected organization.
+- **Reason:** The chat and the library showed only with an open server document, and the library showed only the first organization. A member of two organizations could not read the chat of the second organization.
+- **Other options:** A list in the chat panel and a second list in the library, which can show two different organizations. An organization for each window, which waits for more windows.

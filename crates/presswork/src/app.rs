@@ -104,6 +104,7 @@ use crate::update_check;
 use crate::workspace::Workspace;
 use crate::your_tasks::{self, YourTasks};
 
+mod organizations;
 mod server_projects;
 
 const MARK_SIZE: f32 = 16.0;
@@ -3653,9 +3654,16 @@ impl App {
             _ => None,
         };
         let listed = matches!(message, server_dialog::Message::Loaded(Ok(_)));
+        let chosen = match &message {
+            server_dialog::Message::Choose(organization) => Some(organization.clone()),
+            _ => None,
+        };
         let dialog = self.server_dialog.update(message).map(Message::Server);
-        if listed && self.workspace == Workspace::Research {
-            kept = Task::batch([kept, self.load_library()]);
+        if let Some(organization) = chosen {
+            kept = Task::batch([kept, self.choose_organization(organization)]);
+        }
+        if listed {
+            kept = Task::batch([kept, self.organizations_listed()]);
         }
         match opened {
             Some(document) => {
@@ -6541,14 +6549,13 @@ impl App {
             ));
         }
         container(
-            row![
-                self.server_button(width < COMPACT_STATUS_BAR),
-                self.location_view(),
-                space().width(Fill),
-                indicators
-            ]
-            .spacing(gap::XS)
-            .align_y(Vertical::Center),
+            row![self.server_button(width < COMPACT_STATUS_BAR)]
+                .push(self.organization_picker())
+                .push(self.location_view())
+                .push(space().width(Fill))
+                .push(indicators)
+                .spacing(gap::XS)
+                .align_y(Vertical::Center),
         )
         .padding(padding::left(gap::S).right(gap::S))
         .width(Fill)

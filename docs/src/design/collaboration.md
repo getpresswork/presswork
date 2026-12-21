@@ -57,7 +57,7 @@ The protocol version is 9. Each version added messages:
 | 8 | Proof notifications in `Notified` (D296). The kind for a new comment on a proof link is new. |
 | 9 | `FilesChanged`. The server tells each connection of an organization when a file or a document of a project is new, changed, renamed, or deleted (D304). |
 
-The server also accepts versions 2 to 8. A client of version 2 gets no presence. A client of version 3 or earlier gets no notifications. A client of version 4 or earlier gets no `ChannelAdded`, and a client of version 5 or earlier gets no replies. A client of version 6 or earlier gets no task notifications, a client of version 7 or earlier gets no proof notifications, and a client of version 8 or earlier gets no `FilesChanged`. A server refuses a version that is newer than its own, so update the server before the desktop application.
+The server also accepts versions 2 to 8. A client of version 2 gets no presence. A client of version 3 or earlier gets no notifications. A client of version 4 or earlier gets no `ChannelAdded`, and a client of version 5 or earlier gets no replies. A client of version 6 or earlier gets no task notifications. A client of version 7 or earlier gets no proof notifications, and a client of version 8 or earlier gets no `FilesChanged`. A server refuses a version that is newer than its own, so update the server before the desktop application.
 
 A version vector tells which changes a peer has. So the protocol sends each change only one time. This is also true after a long time offline.
 

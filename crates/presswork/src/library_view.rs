@@ -294,6 +294,10 @@ impl LibraryView {
         !self.form_is_open() && !self.importing
     }
 
+    pub(crate) fn organization(&self) -> Uuid {
+        self.organization
+    }
+
     pub(crate) fn works(&self) -> Option<&[Work]> {
         self.works.as_deref()
     }

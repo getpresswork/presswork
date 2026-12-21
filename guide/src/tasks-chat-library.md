@@ -50,7 +50,7 @@ Use comments to ask a question about a task or to tell how the work goes.
 
 ![The chat panel with the channels at the left and the messages of general](../images/chat.png)
 
-When a server document is open, the **Chat** icon at the right edge of the window opens the chat of its organization. The chat shows at the bottom.
+When you are signed in to a server, the **Chat** icon at the right edge of the window opens the chat of your organization. The chat shows at the bottom. If you are a member of more organizations, select the organization in the list in the status bar, next to the connection. The chat and the library then show that organization. When you open a server project, they show the organization of the project.
 
 - The list at the left shows the channels of the organization. Each organization has **general**. A channel with new messages shows the number of unread messages. The **Chat** icon has a mark when there are unread messages. Point at it to see the number for all channels. The server keeps these numbers, so they stay when you close Presswork and are the same on each of your computers.
 - Click a channel to read and write its messages. A message has 4000 characters or fewer.
@@ -69,7 +69,7 @@ A number such as `#12` in a message is a link to that ticket or task. A web addr
 
 ![The library of an organization with works and editions](../images/library.png)
 
-When you are signed in to a server, the **Research** workspace shows the library of your organization. To cite a work, open a project first. Presswork writes the entry of the work into the file `library.yml` of the project. In a server project without its own `library.yml`, the library of the organization is the bibliography. The library keeps the PDF files of your sources. The server reads the text of each page, also of scanned pages.
+When you are signed in to a server, the **Research** workspace shows the library of the organization in the status bar. To cite a work, open a project first. Presswork writes the entry of the work into the file `library.yml` of the project. In a server project without its own `library.yml`, the library of the organization is the bibliography. The library keeps the PDF files of your sources. The server reads the text of each page, also of scanned pages.
 
 The works are in a list at the left. Click a work to see its details at the right. They show the creators, the citation key, and the editions. In a narrow window, the details take the place of the list. Click **All works** to go back.
 
