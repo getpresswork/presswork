@@ -683,7 +683,7 @@ mod tests {
         ]
     }
 
-    fn server_messages() -> [ServerMessage; 10] {
+    fn server_messages() -> [ServerMessage; 11] {
         [
             ServerMessage::Welcome {
                 user: document(),

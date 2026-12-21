@@ -3,6 +3,8 @@ use iced::{Element, Task};
 use presswork_ui::font;
 
 use super::{App, Message};
+use presswork_project::Project;
+
 use crate::editor_tabs;
 use crate::file_panel;
 
@@ -11,10 +13,7 @@ impl App {
         let next = match message {
             editor_tabs::Message::Select(path) => Some(path),
             editor_tabs::Message::Close(path) => {
-                let files = self
-                    .project
-                    .as_ref()
-                    .map_or_default(|project| project.files());
+                let files = self.project.as_ref().map_or_default(Project::files);
                 self.tabs.close(&path, self.file.as_deref(), files)
             }
         };

@@ -347,7 +347,7 @@ mod tests {
         assert_eq!(labels(&entries(), "press"), ["press.typ"]);
         assert_eq!(labels(&entries(), "chap"), ["press.typ"]);
         assert_eq!(labels(&entries(), "STG"), ["Settings…"]);
-        assert!(labels(&entries(), "zzz").is_empty());
+        assert_eq!(labels(&entries(), "zzz"), Vec::<String>::new());
     }
 
     #[test]
