@@ -4,11 +4,12 @@ use iced::advanced::widget::operate;
 use iced::advanced::widget::operation::focusable::find_focused;
 use iced::alignment::Vertical;
 use iced::widget::scrollable::Direction;
+use iced::widget::text::Wrapping;
 use iced::widget::{
     Id, button, column, container, opaque, operation, row, space, text, text_input, tooltip,
 };
 use iced::{Element, Fill, Task};
-use presswork_typst::{CellAlign, Table, TableColumn, is_code, table_at};
+use presswork_typst::{CellAlign, Table, TableCell, TableColumn, is_code, table_at};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, dialog_button, scrollable, scrollbar, small_button};
@@ -24,7 +25,7 @@ const BUILDER_WIDTH: f32 = 720.0;
 const GRID_HEIGHT: f32 = 360.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 17] = [
+pub(crate) const TEXT_IDS: [&str; 19] = [
     "table-title-new",
     "table-title-edit",
     "table-hint",
@@ -33,6 +34,8 @@ pub(crate) const TEXT_IDS: [&str; 17] = [
     "table-row-remove",
     "table-column-remove",
     "table-header",
+    "table-merge",
+    "table-merge-hint",
     "table-align-left",
     "table-align-center",
     "table-align-right",
@@ -55,6 +58,8 @@ pub(crate) enum Message {
     AddColumn,
     RemoveColumn(usize),
     Below(usize, usize),
+    ToggleMerge,
+    Pick(usize, usize),
     Step { from: Id, back: bool },
     Save,
     Cancel,
@@ -79,6 +84,8 @@ pub(crate) struct TableBuilder {
     original: Option<Original>,
     indent: String,
     changed: bool,
+    merging: bool,
+    picked: Option<(usize, usize)>,
 }
 
 impl TableBuilder {
@@ -89,6 +96,8 @@ impl TableBuilder {
                 original: None,
                 indent: indent_at(text, cursor),
                 changed: false,
+                merging: false,
+                picked: None,
             });
         };
         let table = found.table?;
@@ -100,6 +109,8 @@ impl TableBuilder {
             table,
             indent: indent_at(text, found.range.start),
             changed: false,
+            merging: false,
+            picked: None,
         })
     }
 
@@ -150,16 +161,29 @@ impl TableBuilder {
                 self.table.insert_row(end);
                 return focus(end, 0);
             }
-            Message::RemoveRow(row) => self.table.remove_row(row),
+            Message::RemoveRow(row) => {
+                self.picked = None;
+                self.table.remove_row(row);
+            }
             Message::AddColumn => {
                 let end = self.table.columns().len();
                 self.table.insert_column(end);
                 return focus(0, end);
             }
-            Message::RemoveColumn(column) => self.table.remove_column(column),
+            Message::RemoveColumn(column) => {
+                self.picked = None;
+                self.table.remove_column(column);
+            }
+            Message::ToggleMerge => {
+                self.picked = None;
+                self.merging = !self.merging;
+            }
+            Message::Pick(row, column) => self.pick(row, column),
             Message::Below(row, column) => {
-                self.grow_to(row + 1);
-                return focus(row + 1, column);
+                let below = row + self.table.rows()[row][column].down();
+                self.grow_to(below);
+                let (row, column) = self.table.owner(below, column).unwrap_or((below, column));
+                return focus(row, column);
             }
             Message::Step { from, back } => {
                 let Some((line, column)) = self.next_field(&from, back) else {
@@ -176,6 +200,15 @@ impl TableBuilder {
         Task::none()
     }
 
+    fn pick(&mut self, row: usize, column: usize) {
+        match self.picked.take() {
+            None if self.table.rows()[row][column].is_merged() => self.table.split(row, column),
+            None => self.picked = Some((row, column)),
+            Some(first) if first == (row, column) => {}
+            Some(first) => self.table.merge(first, (row, column)),
+        }
+    }
+
     fn grow_to(&mut self, row: usize) {
         let end = self.table.rows().len();
         if row == end {
@@ -188,10 +221,20 @@ impl TableBuilder {
         let fields = columns * (self.table.rows().len() + 1);
         let current =
             (0..fields).find(|field| field_id(field / columns, field % columns) == *from)?;
+        let is_covered = |field: &usize| {
+            (field / columns)
+                .checked_sub(1)
+                .is_some_and(|row| self.table.rows()[row][field % columns].is_covered())
+        };
         let next = if back {
-            current.saturating_sub(1)
+            (0..current)
+                .rev()
+                .find(|field| !is_covered(field))
+                .unwrap_or(0)
         } else {
-            current + 1
+            (current + 1..fields)
+                .find(|field| !is_covered(field))
+                .unwrap_or(fields)
         };
         Some((next / columns, next % columns))
     }
@@ -202,11 +245,16 @@ impl TableBuilder {
         } else {
             ("table-title-new", "table-insert")
         };
+        let hint = if self.merging {
+            "table-merge-hint"
+        } else {
+            "table-hint"
+        };
         let mut content = column![
             text(localizer.text(title))
                 .font(font::UI_SEMIBOLD)
                 .size(font_size::LARGE),
-            text(localizer.text("table-hint"))
+            text(localizer.text(hint))
                 .size(font_size::SMALL)
                 .style(style::muted),
             container(self.grid(localizer)).max_height(GRID_HEIGHT),
@@ -307,26 +355,14 @@ impl TableBuilder {
     fn row<'a>(
         &'a self,
         index: usize,
-        cells: &'a [String],
+        cells: &'a [TableCell],
         localizer: &Localizer,
     ) -> Element<'a, Message> {
-        let is_header = self.table.header && index == 0;
         let removable = self.table.rows().len() > 1;
-        row(cells.iter().enumerate().map(|(column, words)| {
-            text_input("", words)
-                .id(cell_id(index, column))
-                .on_input(move |words| Message::Cell(index, column, words))
-                .on_submit(Message::Below(index, column))
-                .font(if is_header {
-                    font::UI_SEMIBOLD
-                } else {
-                    font::UI
-                })
-                .width(CELL_WIDTH)
-                .padding([gap::XS, gap::S])
-                .style(style::field)
-                .into()
-        }))
+        row(cells
+            .iter()
+            .enumerate()
+            .filter_map(|(column, cell)| self.cell(index, column, cell)))
         .push(remove_button(
             localizer.text("table-row-remove"),
             removable.then_some(Message::RemoveRow(index)),
@@ -336,16 +372,76 @@ impl TableBuilder {
         .into()
     }
 
+    fn cell<'a>(
+        &'a self,
+        row: usize,
+        column: usize,
+        cell: &'a TableCell,
+    ) -> Option<Element<'a, Message>> {
+        if cell.is_covered() {
+            let (top, left) = self.table.owner(row, column)?;
+            let owner = &self.table.rows()[top][left];
+            return (top < row && left == column).then(|| {
+                text_input(&owner.text, "")
+                    .width(cell_width(owner))
+                    .padding([gap::XS, gap::S])
+                    .style(style::field)
+                    .into()
+            });
+        }
+        if self.merging {
+            let look = if self.picked == Some((row, column)) {
+                style::primary
+            } else {
+                style::secondary
+            };
+            return Some(
+                button(text(&cell.text).wrapping(Wrapping::None))
+                    .width(cell_width(cell))
+                    .padding([gap::XS, gap::S])
+                    .clip(true)
+                    .style(look)
+                    .on_press(Message::Pick(row, column))
+                    .into(),
+            );
+        }
+        let is_header = self.table.header && row == 0;
+        Some(
+            text_input("", &cell.text)
+                .id(cell_id(row, column))
+                .on_input(move |words| Message::Cell(row, column, words))
+                .on_submit(Message::Below(row, column))
+                .font(if is_header {
+                    font::UI_SEMIBOLD
+                } else {
+                    font::UI
+                })
+                .width(cell_width(cell))
+                .padding([gap::XS, gap::S])
+                .style(style::field)
+                .into(),
+        )
+    }
+
     fn tools(&self, localizer: &Localizer) -> Element<'_, Message> {
         row![
             small_button(localizer.text("table-row-add"), style::secondary)
                 .on_press(Message::AddRow),
             small_button(localizer.text("table-column-add"), style::secondary)
                 .on_press(Message::AddColumn),
+            small_button(
+                localizer.text("table-merge"),
+                if self.merging {
+                    style::primary
+                } else {
+                    style::secondary
+                }
+            )
+            .on_press(Message::ToggleMerge),
             checkbox(self.table.header)
                 .label(localizer.text("table-header"))
                 .text_size(font_size::SMALL)
-                .on_toggle(Message::Header),
+                .on_toggle_maybe(self.table.can_have_header().then_some(Message::Header)),
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center)
@@ -362,6 +458,13 @@ fn remove_button<'a>(words: String, message: Option<Message>) -> Element<'a, Mes
         words,
         tooltip::Position::Top,
     )
+}
+
+fn cell_width(cell: &TableCell) -> f32 {
+    (0..cell.across())
+        .map(|_| CELL_WIDTH + gap::XS)
+        .sum::<f32>()
+        - gap::XS
 }
 
 fn field_id(line: usize, column: usize) -> Id {
@@ -488,8 +591,8 @@ mod tests {
     }
 
     #[test]
-    fn a_table_with_merged_cells_does_not_open() {
-        let text = "#table(columns: 2, table.cell(colspan: 2)[A])";
+    fn a_table_with_lines_of_its_own_does_not_open() {
+        let text = "#table(columns: 2, table.hline(), [A])";
 
         assert!(TableBuilder::open(text, 3).is_none());
     }
@@ -509,7 +612,11 @@ mod tests {
         assert!(builder.table.header);
         let _ = builder.update(Message::RemoveRow(0));
         let _ = builder.update(Message::RemoveColumn(0));
-        assert_eq!(builder.table.rows()[0], ["D", ""]);
+        let texts: Vec<_> = builder.table.rows()[0]
+            .iter()
+            .map(|cell| cell.text.as_str())
+            .collect();
+        assert_eq!(texts, ["D", ""]);
     }
 
     #[test]
@@ -521,6 +628,51 @@ mod tests {
         let _ = builder.update(Message::Width(0, "4cm".to_owned()));
 
         assert!(matches!(clicked(&builder, "Save")[..], [Message::Save]));
+    }
+
+    #[test]
+    fn two_clicks_merge_cells_and_one_click_divides_them_again() {
+        let mut builder = builder(TEXT, "A]");
+        for message in clicked(&builder, "Merge cells") {
+            let _ = builder.update(message);
+        }
+
+        for label in ["A", "C"] {
+            for message in clicked(&builder, label) {
+                let _ = builder.update(message);
+            }
+        }
+        assert_eq!(builder.table.rows()[0][0].text, "A C");
+        assert_eq!(builder.table.rows()[0][0].down(), 2);
+        assert_eq!(builder.table.owner(1, 0), Some((0, 0)));
+        for message in clicked(&builder, "A C") {
+            let _ = builder.update(message);
+        }
+
+        assert!(!builder.table.rows()[0][0].is_merged());
+        assert_eq!(builder.picked, None);
+    }
+
+    #[test]
+    fn a_second_click_on_the_same_cell_picks_nothing() {
+        let mut builder = builder(TEXT, "A]");
+
+        let _ = builder.update(Message::Pick(0, 0));
+        assert_eq!(builder.picked, Some((0, 0)));
+        let _ = builder.update(Message::Pick(0, 0));
+
+        assert_eq!(builder.picked, None);
+        assert!(!builder.table.rows()[0][0].is_merged());
+    }
+
+    #[test]
+    fn tab_does_not_stop_at_a_covered_cell() {
+        let mut builder = builder(TEXT, "A]");
+        builder.table.merge((0, 1), (1, 1));
+
+        assert_eq!(builder.next_field(&cell_id(1, 0), false), Some((3, 0)));
+        builder.table.merge((0, 0), (0, 1));
+        assert_eq!(builder.next_field(&cell_id(0, 0), true), Some((0, 1)));
     }
 
     #[test]

@@ -4,6 +4,7 @@ use typst::syntax::{LinkedNode, SyntaxKind, SyntaxNode, parse, parse_code};
 
 const INDENT: &str = "  ";
 const MOST_COLUMNS: usize = 64;
+const MOST_MERGED_ROWS: usize = 1000;
 const MARKUP: &str = "\\[]$#*_`<>@/";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,9 +33,68 @@ pub struct TableColumn {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TableCell {
+    pub text: String,
+    across: usize,
+    down: usize,
+    options: Vec<String>,
+    covered: bool,
+}
+
+impl Default for TableCell {
+    fn default() -> Self {
+        Self {
+            text: String::new(),
+            across: 1,
+            down: 1,
+            options: Vec::new(),
+            covered: false,
+        }
+    }
+}
+
+impl TableCell {
+    #[must_use]
+    pub fn across(&self) -> usize {
+        self.across
+    }
+
+    #[must_use]
+    pub fn down(&self) -> usize {
+        self.down
+    }
+
+    #[must_use]
+    pub fn is_covered(&self) -> bool {
+        self.covered
+    }
+
+    #[must_use]
+    pub fn is_merged(&self) -> bool {
+        self.across > 1 || self.down > 1
+    }
+
+    fn to_typst(&self) -> String {
+        let mut arguments = Vec::new();
+        if self.across > 1 {
+            arguments.push(format!("colspan: {}", self.across));
+        }
+        if self.down > 1 {
+            arguments.push(format!("rowspan: {}", self.down));
+        }
+        arguments.extend(self.options.iter().cloned());
+        let block = cell(&self.text);
+        if arguments.is_empty() {
+            return block;
+        }
+        format!("table.cell({}){block}", arguments.join(", "))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Table {
     columns: Vec<TableColumn>,
-    rows: Vec<Vec<String>>,
+    rows: Vec<Vec<TableCell>>,
     options: Vec<String>,
     pub header: bool,
 }
@@ -51,7 +111,7 @@ impl Table {
         let columns = columns.clamp(1, MOST_COLUMNS);
         Self {
             columns: vec![TableColumn::default(); columns],
-            rows: vec![vec![String::new(); columns]; rows.max(1)],
+            rows: vec![vec![TableCell::default(); columns]; rows.max(1)],
             options: Vec::new(),
             header: true,
         }
@@ -63,13 +123,105 @@ impl Table {
     }
 
     #[must_use]
-    pub fn rows(&self) -> &[Vec<String>] {
+    pub fn rows(&self) -> &[Vec<TableCell>] {
         &self.rows
     }
 
     pub fn set_cell(&mut self, row: usize, column: usize, text: String) {
         if let Some(cell) = self.rows.get_mut(row).and_then(|row| row.get_mut(column)) {
-            *cell = text;
+            cell.text = text;
+        }
+    }
+
+    #[must_use]
+    pub fn can_have_header(&self) -> bool {
+        self.rows[0].iter().all(|cell| cell.down == 1)
+    }
+
+    #[must_use]
+    pub fn owner(&self, row: usize, column: usize) -> Option<(usize, usize)> {
+        self.owners().find(|&(top, left)| {
+            let cell = &self.rows[top][left];
+            (top..top + cell.down).contains(&row) && (left..left + cell.across).contains(&column)
+        })
+    }
+
+    pub fn merge(&mut self, from: (usize, usize), to: (usize, usize)) {
+        let (mut top, mut left) = (from.0.min(to.0), from.1.min(to.1));
+        let (mut bottom, mut right) = (from.0.max(to.0) + 1, from.1.max(to.1) + 1);
+        if bottom > self.rows.len() || right > self.columns.len() {
+            return;
+        }
+        loop {
+            let before = (top, left, bottom, right);
+            for (row, column) in self.owners() {
+                let cell = &self.rows[row][column];
+                let (below, after) = (row + cell.down, column + cell.across);
+                if row < bottom && top < below && column < right && left < after {
+                    (top, left) = (top.min(row), left.min(column));
+                    (bottom, right) = (bottom.max(below), right.max(after));
+                }
+            }
+            if before == (top, left, bottom, right) {
+                break;
+            }
+        }
+        if self.header && top == 0 && bottom > 1 {
+            return;
+        }
+        let options = std::mem::take(&mut self.rows[top][left].options);
+        let mut texts = Vec::new();
+        for row in &mut self.rows[top..bottom] {
+            for cell in &mut row[left..right] {
+                texts.push(std::mem::take(cell).text);
+            }
+        }
+        texts.retain(|text| !text.is_empty());
+        self.rows[top][left] = TableCell {
+            text: texts.join(" "),
+            across: right - left,
+            down: bottom - top,
+            options,
+            covered: false,
+        };
+        self.cover();
+    }
+
+    pub fn split(&mut self, row: usize, column: usize) {
+        if let Some(cell) = self.rows.get_mut(row).and_then(|row| row.get_mut(column)) {
+            (cell.across, cell.down) = (1, 1);
+            self.cover();
+        }
+    }
+
+    fn owners(&self) -> impl Iterator<Item = (usize, usize)> {
+        self.rows.iter().enumerate().flat_map(|(row, cells)| {
+            cells
+                .iter()
+                .enumerate()
+                .filter(|(_, cell)| !cell.covered)
+                .map(move |(column, _)| (row, column))
+        })
+    }
+
+    fn cover(&mut self) {
+        for cell in self.rows.iter_mut().flatten() {
+            cell.covered = false;
+        }
+        for row in 0..self.rows.len() {
+            for column in 0..self.columns.len() {
+                let cell = &self.rows[row][column];
+                if cell.covered || !cell.is_merged() {
+                    continue;
+                }
+                let (below, after) = (row + cell.down, column + cell.across);
+                for covered in &mut self.rows[row..below] {
+                    for cell in &mut covered[column..after] {
+                        cell.covered = true;
+                    }
+                }
+                self.rows[row][column].covered = false;
+            }
         }
     }
 
@@ -87,14 +239,34 @@ impl Table {
     }
 
     pub fn insert_row(&mut self, at: usize) {
-        let row = vec![String::new(); self.columns.len()];
-        self.rows.insert(at.min(self.rows.len()), row);
+        let at = at.min(self.rows.len());
+        for (index, row) in self.rows[..at].iter_mut().enumerate() {
+            for cell in row.iter_mut().filter(|cell| index + cell.down > at) {
+                cell.down += 1;
+            }
+        }
+        self.rows
+            .insert(at, vec![TableCell::default(); self.columns.len()]);
+        self.cover();
     }
 
     pub fn remove_row(&mut self, at: usize) {
-        if self.rows.len() > 1 && at < self.rows.len() {
-            self.rows.remove(at);
+        if self.rows.len() == 1 || at >= self.rows.len() {
+            return;
         }
+        for (index, row) in self.rows[..at].iter_mut().enumerate() {
+            for cell in row.iter_mut().filter(|cell| index + cell.down > at) {
+                cell.down -= 1;
+            }
+        }
+        for (column, mut cell) in self.rows.remove(at).into_iter().enumerate() {
+            if cell.down > 1 {
+                cell.down -= 1;
+                self.rows[at][column] = cell;
+            }
+        }
+        self.cover();
+        self.header &= self.can_have_header();
     }
 
     pub fn insert_column(&mut self, at: usize) {
@@ -104,8 +276,14 @@ impl Table {
         let at = at.min(self.columns.len());
         self.columns.insert(at, TableColumn::default());
         for row in &mut self.rows {
-            row.insert(at, String::new());
+            for (index, cell) in row[..at].iter_mut().enumerate() {
+                if index + cell.across > at {
+                    cell.across += 1;
+                }
+            }
+            row.insert(at, TableCell::default());
         }
+        self.cover();
     }
 
     pub fn remove_column(&mut self, at: usize) {
@@ -114,8 +292,18 @@ impl Table {
         }
         self.columns.remove(at);
         for row in &mut self.rows {
-            row.remove(at);
+            for (index, cell) in row[..at].iter_mut().enumerate() {
+                if index + cell.across > at {
+                    cell.across -= 1;
+                }
+            }
+            let mut cell = row.remove(at);
+            if cell.across > 1 {
+                cell.across -= 1;
+                row[at] = cell;
+            }
         }
+        self.cover();
     }
 
     #[must_use]
@@ -124,7 +312,14 @@ impl Table {
         lines.extend(self.alignment().map(|align| format!("align: {align}")));
         lines.extend(self.options.iter().cloned());
         for (index, row) in self.rows.iter().enumerate() {
-            let cells: Vec<String> = row.iter().map(|text| cell(text)).collect();
+            let cells: Vec<String> = row
+                .iter()
+                .filter(|cell| !cell.covered)
+                .map(TableCell::to_typst)
+                .collect();
+            if cells.is_empty() {
+                continue;
+            }
             let cells = cells.join(", ");
             lines.push(if self.header && index == 0 {
                 format!("table.header({cells})")
@@ -285,7 +480,6 @@ fn read(node: &LinkedNode<'_>, text: &str) -> Option<Table> {
                     _ => options.push(text[part.range()].to_owned()),
                 }
             }
-            SyntaxKind::ContentBlock => cells.push(content(&part, text)),
             SyntaxKind::FuncCall
                 if header.is_none()
                     && cells.is_empty()
@@ -293,24 +487,20 @@ fn read(node: &LinkedNode<'_>, text: &str) -> Option<Table> {
             {
                 header = Some(read_header(&part, text)?);
             }
-            _ => return None,
+            _ => cells.push(read_cell(&part, text)?),
         }
     }
     let count = widths.len();
-    let mut rows = Vec::new();
+    let has_header = header.is_some();
     if let Some(header) = &header {
-        if header.len() != count {
+        let across: usize = header.iter().map(|cell| cell.across).sum();
+        if across != count || header.iter().any(|cell| cell.down > 1) {
             return None;
         }
-        rows.push(header.clone());
     }
-    rows.extend(cells.chunks(count).map(|row| {
-        let mut row = row.to_vec();
-        row.resize(count, String::new());
-        row
-    }));
+    let mut rows = place(header.unwrap_or_default().into_iter().chain(cells), count)?;
     if rows.is_empty() {
-        rows.push(vec![String::new(); count]);
+        rows.push(vec![TableCell::default(); count]);
     }
     let columns = widths
         .into_iter()
@@ -321,7 +511,7 @@ fn read(node: &LinkedNode<'_>, text: &str) -> Option<Table> {
         columns,
         rows,
         options,
-        header: header.is_some(),
+        header: has_header,
     })
 }
 
@@ -351,11 +541,86 @@ fn content(block: &LinkedNode<'_>, text: &str) -> String {
     text[range.start + 1..range.end - 1].to_owned()
 }
 
-fn read_header(call: &LinkedNode<'_>, text: &str) -> Option<Vec<String>> {
+fn read_header(call: &LinkedNode<'_>, text: &str) -> Option<Vec<TableCell>> {
     arguments(call)?
         .iter()
-        .map(|part| (part.kind() == SyntaxKind::ContentBlock).then(|| content(part, text)))
+        .map(|part| read_cell(part, text))
         .collect()
+}
+
+fn read_cell(node: &LinkedNode<'_>, text: &str) -> Option<TableCell> {
+    if node.kind() == SyntaxKind::ContentBlock {
+        return Some(TableCell {
+            text: content(node, text),
+            ..TableCell::default()
+        });
+    }
+    if callee(node, text) != Some("table.cell") {
+        return None;
+    }
+    let mut cell = TableCell::default();
+    let mut body = None;
+    for part in arguments(node)? {
+        match part.kind() {
+            SyntaxKind::ContentBlock if body.is_none() => body = Some(content(&part, text)),
+            SyntaxKind::Named => {
+                let name = part.children().next()?;
+                let value = part.children().next_back()?;
+                match &text[name.range()] {
+                    "colspan" => cell.across = read_span(&value, text, MOST_COLUMNS)?,
+                    "rowspan" => cell.down = read_span(&value, text, MOST_MERGED_ROWS)?,
+                    "x" | "y" => return None,
+                    _ => cell.options.push(text[part.range()].to_owned()),
+                }
+            }
+            _ => return None,
+        }
+    }
+    cell.text = body?;
+    Some(cell)
+}
+
+fn read_span(value: &LinkedNode<'_>, text: &str, most: usize) -> Option<usize> {
+    let count = text[value.range()].parse().ok()?;
+    (1..=most).contains(&count).then_some(count)
+}
+
+fn place(cells: impl Iterator<Item = TableCell>, count: usize) -> Option<Vec<Vec<TableCell>>> {
+    let mut grid: Vec<Vec<Option<TableCell>>> = Vec::new();
+    let mut index = 0;
+    for cell in cells {
+        while grid
+            .get(index / count)
+            .is_some_and(|row| row[index % count].is_some())
+        {
+            index += 1;
+        }
+        let (top, left) = (index / count, index % count);
+        let (below, after) = (top + cell.down, left + cell.across);
+        if after > count {
+            return None;
+        }
+        if grid.len() < below {
+            grid.resize(below, vec![None; count]);
+        }
+        for row in &mut grid[top..below] {
+            for place in &mut row[left..after] {
+                if place.is_some() {
+                    return None;
+                }
+                *place = Some(TableCell {
+                    covered: true,
+                    ..TableCell::default()
+                });
+            }
+        }
+        grid[top][left] = Some(cell);
+    }
+    let rows = grid
+        .into_iter()
+        .map(|row| row.into_iter().map(Option::unwrap_or_default).collect())
+        .collect();
+    Some(rows)
 }
 
 fn read_widths(value: &LinkedNode<'_>, text: &str) -> Option<Vec<Option<String>>> {
@@ -411,7 +676,7 @@ mod tests {
         table
             .rows()
             .iter()
-            .map(|row| row.iter().map(String::as_str).collect())
+            .map(|row| row.iter().map(|cell| cell.text.as_str()).collect())
             .collect()
     }
 
@@ -502,7 +767,14 @@ mod tests {
     #[test]
     fn a_table_with_parts_that_the_builder_cannot_edit_is_not_read() {
         for arguments in [
-            "columns: 2, table.cell(colspan: 2)[A]",
+            "columns: 2, table.cell(colspan: 3)[A]",
+            "columns: 2, [A], table.cell(colspan: 2)[B]",
+            "columns: 2, table.cell(colspan: 0)[A]",
+            "columns: 2, table.cell(rowspan: 9999999999)[A]",
+            "columns: 2, table.cell(x: 1)[A]",
+            "columns: 2, table.cell(colspan: wide)[A]",
+            "columns: 1, table.header(table.cell(rowspan: 2)[A]), [B]",
+            "columns: 3, [A], table.cell(rowspan: 2)[B], [C], table.cell(colspan: 2)[D]",
             "columns: 2, [A], table.hline(), [B]",
             "columns: 2, ..rows",
             "columns: (1fr,) * 2, [A]",
@@ -521,6 +793,92 @@ mod tests {
 
             assert_eq!(source.table, None, "{arguments}");
         }
+    }
+
+    const MERGED: &str = "table(\n  columns: 3,\n  table.header(table.cell(colspan: 2)[Paper], [Feel]),\n  table.cell(rowspan: 2, fill: red)[Text], [90], [Soft],\n  [100], [Firm],\n)";
+
+    #[test]
+    fn merged_cells_keep_their_source_after_a_read_and_a_write() {
+        let table = table(&format!("#{MERGED}"));
+
+        assert_eq!(
+            cells(&table),
+            [
+                ["Paper", "", "Feel"],
+                ["Text", "90", "Soft"],
+                ["", "100", "Firm"]
+            ]
+        );
+        assert_eq!(table.owner(0, 1), Some((0, 0)));
+        assert_eq!(table.owner(2, 0), Some((1, 0)));
+        assert_eq!(table.owner(9, 0), None);
+        assert_eq!(table.to_typst(""), MERGED);
+    }
+
+    #[test]
+    fn merged_cells_become_one_cell_with_all_the_text() {
+        let mut table = table("#table(columns: 3, [A], [B], [C], [D], [], [F])");
+
+        table.merge((1, 1), (0, 0));
+        assert_eq!(
+            table.to_typst(""),
+            "table(\n  columns: 3,\n  table.cell(colspan: 2, rowspan: 2)[A B D], [C],\n  [F],\n)"
+        );
+        table.merge((1, 2), (1, 1));
+        assert_eq!(table.rows()[0][0].across(), 3);
+        assert_eq!(table.rows()[0][0].text, "A B D C F");
+        assert!(!table.can_have_header());
+
+        let source = table.to_typst("");
+        assert_eq!(super::tests::table(&format!("#{source}")), table);
+        table.split(0, 0);
+        assert_eq!(cells(&table), [["A B D C F", "", ""], ["", "", ""]]);
+        assert!(table.rows().iter().flatten().all(|cell| !cell.is_covered()));
+    }
+
+    #[test]
+    fn a_header_cell_does_not_merge_with_a_cell_below_it() {
+        let mut table = Table::new(2, 2);
+        let before = table.clone();
+
+        table.merge((0, 0), (1, 0));
+        table.merge((0, 0), (5, 5));
+
+        assert_eq!(table, before);
+    }
+
+    #[test]
+    fn a_row_or_a_column_that_goes_makes_a_merged_cell_smaller() {
+        let mut table = table(&format!("#{MERGED}"));
+
+        table.remove_row(1);
+        assert_eq!(cells(&table)[1], ["Text", "100", "Firm"]);
+        assert!(!table.rows()[1][0].is_merged());
+        table.remove_column(0);
+        assert_eq!(cells(&table)[0], ["Paper", "Feel"]);
+        assert!(!table.rows()[0][0].is_merged());
+    }
+
+    #[test]
+    fn a_row_or_a_column_in_a_merged_cell_makes_it_larger() {
+        let mut table = table(&format!("#{MERGED}"));
+
+        table.insert_row(2);
+        table.insert_column(1);
+
+        assert_eq!(table.rows()[1][0].down(), 3);
+        assert_eq!(table.rows()[0][0].across(), 3);
+        assert_eq!(table.owner(2, 0), Some((1, 0)));
+        assert_eq!(table.owner(0, 1), Some((0, 0)));
+    }
+
+    #[test]
+    fn a_merged_cell_in_a_new_first_row_removes_the_header() {
+        let mut table = table(&format!("#{MERGED}"));
+
+        table.remove_row(0);
+
+        assert!(!table.header);
     }
 
     #[test]

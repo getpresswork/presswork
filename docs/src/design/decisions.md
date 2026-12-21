@@ -2465,6 +2465,6 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - The table builder is a dialog with a grid of text fields. **Table…** in the Presswork menu opens it.
   - It reads a table from the syntax tree of the source, and it opens only a table that it can write again without a loss.
-  - The builder sets the text, the alignment, and the width of each column. Merged cells come later.
+  - The builder sets the text, the alignment, and the width of each column. It can also merge cells.
 - **Reason:** A person who writes a book types each table by hand now, and one missing comma moves all cells. Most tables in books are a header and rows of text.
 - **Other options:** Read the compiled table, which gives merged cells but not the source of each cell. A grid in the preview, which needs much more work. A separate file for each table, which other Typst tools do not know.

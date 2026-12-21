@@ -23,13 +23,14 @@ Each builder writes normal Typst code. You can open the code again in the builde
 In milestone 2, the table builder does these things (D276):
 
 - **Table…** in the Presswork menu opens the table at the cursor. Without a table at the cursor, it starts a new one with three columns, a header row, and two more rows.
-- The builder reads the `columns` and `align` arguments, `table.header`, and the cells in square brackets. It keeps the text of all other named arguments.
-- It does not open a table with other parts, for example `table.cell`, `table.hline`, comments, or a loop. A notice tells this. So the builder never removes a part that it does not know.
+- The builder reads the `columns` and `align` arguments, `table.header`, `table.cell`, and the cells in square brackets. It keeps the text of all other named arguments.
+- It does not open a table with other parts, for example `table.hline`, a cell with its own position, comments, or a loop. A notice tells this. So the builder never removes a part that it does not know.
 - The changes go into the source in one undo step. If the table did not change in the builder, the source stays as it is.
 - If a different person changes the table while the builder is open, the builder does not write. It shows a message.
 - Text that is not correct markup, for example one `*`, gets a backslash. So a cell cannot break the source after it.
 - The width of a column is a length, a ratio, or a fraction. With a different text in a width field, the field has a red border, and the table cannot be saved.
-- Merged cells come later.
+- **Merge cells** starts a mode in which two clicks merge a block of cells. A click on a merged cell divides it. The merged cell keeps the text of all its cells.
+- The builder places the cells as Typst does. A merged cell that goes over the edge of the table, or over a different cell, makes the table not editable.
 
 ## Lift from PDF
 

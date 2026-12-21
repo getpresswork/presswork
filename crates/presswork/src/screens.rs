@@ -41,6 +41,7 @@ use crate::publish_view::Message as PublishMessage;
 use crate::server_dialog::{Connection, Listed, Message as ServerMessage, Shelf};
 use crate::server_panel::Message as ServerPanelMessage;
 use crate::support_bundle::Message as SupportMessage;
+use crate::table_builder::Message as TableMessage;
 use crate::task_list::Message as TaskListMessage;
 use crate::ticket_panel::Message as TicketMessage;
 use crate::toolchain_panel::Message as ToolchainMessage;
@@ -332,6 +333,12 @@ fn render_home() {
     select(&mut app, table, table);
     send(&mut app, Message::MenuItem(menu::Item::Table));
     render(&mut app, "table-builder");
+    send(&mut app, Message::Table(TableMessage::ToggleMerge));
+    for (row, column) in [(1, 0), (2, 0), (3, 1), (3, 2), (1, 1)] {
+        let pick = TableMessage::Pick(row, column);
+        send(&mut app, Message::Table(pick));
+    }
+    render(&mut app, "table-merge");
 }
 
 fn render_files(app: &mut App) {
