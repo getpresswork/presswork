@@ -23,7 +23,7 @@ grep -q 'url=book/introduction.html' "${work}/site/introduction.html" ||
   fail "an old page at the root goes to its new place"
 grep -q 'presswork[-0-9a-f]*\.css' "${work}/site/guide/install.html" || fail "the guide uses the shared style"
 grep -q 'presswork[-0-9a-f]*\.css' "${work}/site/book/design/server.html" || fail "the design book uses the shared style"
-grep -q 'workbench for Typst</h1>' "${work}/site/index.html" || fail "the landing page is at the root"
+grep -q 'workbench for Typst</title>' "${work}/site/index.html" || fail "the landing page is at the root"
 
 node "${folder}/site-download-test.js" > /dev/null || fail "the download links find the files of a release"
 grep -q 'src="download.js"' "${work}/site/index.html" || fail "the landing page loads the download script"
