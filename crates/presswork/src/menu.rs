@@ -27,6 +27,7 @@ pub(crate) enum Item {
     Packages,
     PersonalWords,
     Table,
+    Design,
     Scheme(Scheme),
     Logs,
     SupportBundle,
@@ -47,6 +48,7 @@ impl Item {
             Self::Packages => "menu-packages",
             Self::PersonalWords => "menu-personal-words",
             Self::Table => "menu-table",
+            Self::Design => "menu-design",
             Self::Scheme(Scheme::Islands) => "menu-scheme-islands",
             Self::Scheme(Scheme::Adwaita) => "menu-scheme-adwaita",
             Self::Logs => "menu-logs",
@@ -68,6 +70,7 @@ impl Item {
             Self::Packages => Icon::PackageSearch,
             Self::PersonalWords => Icon::SpellCheck,
             Self::Table => Icon::Table,
+            Self::Design => Icon::Ruler,
             Self::Scheme(_) => Icon::Palette,
             Self::Logs => Icon::ScrollText,
             Self::SupportBundle => Icon::LifeBuoy,
@@ -89,6 +92,7 @@ impl Item {
             | Self::Packages
             | Self::PersonalWords
             | Self::Table
+            | Self::Design
             | Self::Scheme(_)
             | Self::Logs
             | Self::SupportBundle => None,
@@ -120,6 +124,7 @@ pub(crate) fn view<'a>(
     let items = items.extend([
         separator(),
         entry(localizer, Item::Table, true),
+        entry(localizer, Item::Design, true),
         entry(localizer, Item::Typst, true),
         entry(localizer, Item::Documentation, true),
         entry(localizer, Item::Packages, true),
@@ -219,12 +224,13 @@ mod tests {
     use crate::i18n::Localizer;
     use crate::testing::key_press;
 
-    const LABELS: [(&str, Item); 14] = [
+    const LABELS: [(&str, Item); 15] = [
         ("New project…", Item::NewProject),
         ("Open folder…", Item::OpenFolder),
         ("Save", Item::Save),
         ("Connect to a server…", Item::Connect),
         ("Table…", Item::Table),
+        ("Page design…", Item::Design),
         ("Typst versions", Item::Typst),
         ("Typst documentation", Item::Documentation),
         ("Typst packages", Item::Packages),

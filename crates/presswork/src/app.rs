@@ -40,6 +40,7 @@ use crate::chat_files;
 use crate::chat_panel::{self, ChatPanel};
 use crate::chrome::{self, Controls, Frame};
 use crate::compiler::{self, Backend, Compiler, Sources};
+use crate::design_dialog::{self, DesignDialog};
 use crate::docs_view::{self, DocsView};
 use crate::file_panel::{self, FilePanel};
 use crate::files;
@@ -157,6 +158,7 @@ pub(crate) struct App {
     admin: Option<AdminPanel>,
     support: Option<SupportDialog>,
     table: Option<TableBuilder>,
+    design: Option<DesignDialog>,
     log_folder: Option<PathBuf>,
     live: Option<LiveSession>,
     chat: ChatPanel,
@@ -355,6 +357,7 @@ pub(crate) enum Message {
     Admin(admin_panel::Message),
     Support(support_bundle::Message),
     Table(table_builder::Message),
+    Design(design_dialog::Message),
     Live(live_session::Event),
     Chat(chat_panel::Message),
     ChannelsLoaded(
@@ -471,6 +474,7 @@ impl App {
             admin: None,
             support: None,
             table: None,
+            design: None,
             log_folder: None,
             live: None,
             chat: ChatPanel::default(),
@@ -1796,6 +1800,9 @@ impl App {
         };
         if key == keyboard::Key::Named(keyboard::key::Named::Tab) && self.table.is_some() {
             return TableBuilder::step(modifiers.shift()).map(Message::Table);
+        }
+        if key == keyboard::Key::Named(keyboard::key::Named::Tab) && self.design.is_some() {
+            return DesignDialog::step(modifiers.shift()).map(Message::Design);
         }
         if key == keyboard::Key::Named(keyboard::key::Named::F1) {
             return self.open_pane(Pane::Docs);
@@ -3135,6 +3142,7 @@ impl App {
             Message::Admin(message) => return self.admin_message(message),
             Message::Support(message) => return self.support_message(message),
             Message::Table(message) => return self.table_message(message),
+            Message::Design(message) => return self.design_message(message),
             _ => {}
         }
         Task::none()
@@ -4142,7 +4150,8 @@ impl App {
             | Message::QueueSent(..)
             | Message::Admin(_)
             | Message::Support(_)
-            | Message::Table(_)) => return self.team_message(message),
+            | Message::Table(_)
+            | Message::Design(_)) => return self.team_message(message),
             Message::Tasks(message) => return self.task_message(message),
             Message::Library(message) => return self.library_message(message),
             Message::Compiled {
@@ -4242,6 +4251,7 @@ impl App {
             || self.admin.is_some()
             || self.support.is_some()
             || self.table.is_some()
+            || self.design.is_some()
         {
             event::listen_with(escape_key)
         } else if self.file_panel.is_busy() {
@@ -4272,6 +4282,8 @@ impl App {
             Message::Support(support_bundle::Message::Cancel)
         } else if self.table.is_some() {
             Message::Table(table_builder::Message::Cancel)
+        } else if self.design.is_some() {
+            Message::Design(design_dialog::Message::Cancel)
         } else if self.admin.is_some() {
             Message::Admin(admin_panel::Message::Close)
         } else if self.find.is_open() {
@@ -4457,6 +4469,37 @@ impl App {
         }
     }
 
+    fn edits_typst(&self) -> bool {
+        self.active_file()
+            .is_none_or(|file| file.extension().is_some_and(|extension| extension == "typ"))
+    }
+
+    fn design_message(&mut self, message: design_dialog::Message) -> Task<Message> {
+        let Some(design) = &mut self.design else {
+            return Task::none();
+        };
+        let edited = match message {
+            design_dialog::Message::Save => {
+                let text = self.editor.document().buffer().to_string();
+                match design.change(&text) {
+                    Some((range, text)) => {
+                        let length = text.len();
+                        self.edit(presswork_editor::Action::Replace {
+                            range: Position::new(range.start)..Position::new(range.end),
+                            text,
+                            select: length..length,
+                        })
+                    }
+                    None => Task::none(),
+                }
+            }
+            design_dialog::Message::Cancel => Task::none(),
+            message => return design.update(message).map(Message::Design),
+        };
+        self.design = None;
+        Task::batch([edited, operation::focus(EDITOR)])
+    }
+
     fn open_table(&mut self) -> Task<Message> {
         let workspace = self.select_workspace(Workspace::Write);
         let text = self.editor.document().buffer().to_string();
@@ -4516,7 +4559,16 @@ impl App {
             menu::Item::Typst => self.update(Message::Toolchains(toolchain_panel::Message::Toggle)),
             menu::Item::Documentation => self.open_pane(Pane::Docs),
             menu::Item::Packages => self.open_pane(Pane::Packages),
+            menu::Item::Table | menu::Item::Design if !self.edits_typst() => {
+                self.notice = Some(self.localizer.text("design-needs-typst"));
+                Task::none()
+            }
             menu::Item::Table => self.open_table(),
+            menu::Item::Design => {
+                let text = self.editor.document().buffer().to_string();
+                self.design = Some(DesignDialog::open(&text, compiler::font_families()));
+                self.select_workspace(Workspace::Write)
+            }
             menu::Item::PersonalWords => {
                 self.open_personal_words();
                 Task::none()
@@ -4602,6 +4654,9 @@ impl App {
         }
         if let Some(table) = &self.table {
             layers = layers.push(table.view(&self.localizer).map(Message::Table));
+        }
+        if let Some(design) = &self.design {
+            layers = layers.push(design.view(&self.localizer).map(Message::Design));
         }
         if self.project.is_some() && self.pending.is_some() {
             let files: Vec<String> = self
@@ -5613,7 +5668,7 @@ mod tests {
     use presswork_log::LogEntry;
     use presswork_sync::TextDocument;
     use presswork_text::{ChangeSet, Edit};
-    use presswork_typst::Diagnostic;
+    use presswork_typst::{DesignField, Diagnostic};
     use presswork_ui::theme::Scheme;
 
     fn insert(text: &str) -> Message {
@@ -7376,6 +7431,24 @@ mod tests {
 
         assert!(ui.find("chapters").is_ok());
         assert!(ui.find("one.typ").is_ok());
+    }
+
+    #[test]
+    fn the_page_design_and_the_table_builder_need_a_typst_file() {
+        let folder = chaptered();
+        let mut app = app();
+        open(&mut app, &folder);
+        open_file(&mut app, "presswork.toml");
+
+        for item in [menu::Item::Design, menu::Item::Table] {
+            send(&mut app, Message::MenuItem(item));
+
+            assert!(app.design.is_none() && app.table.is_none());
+            assert!(app.notice.is_some());
+        }
+        open_file(&mut app, "chapters/one.typ");
+        send(&mut app, Message::MenuItem(menu::Item::Design));
+        assert!(app.design.is_some());
     }
 
     #[test]
@@ -10324,6 +10397,23 @@ mod tests {
         send(&mut app, Message::Table(table_builder::Message::Save));
         assert!(text_of(&app).contains("table.header([Weight], [], []),"));
         assert_eq!(text_of(&app).matches("#table(").count(), 1);
+    }
+
+    #[test]
+    fn the_page_design_changes_the_set_rules_of_the_open_file() {
+        let mut app = app();
+        send(&mut app, Message::MenuItem(menu::Item::Design));
+        assert!(simulator(app.view()).find("Page design").is_ok());
+
+        let columns = design_dialog::Message::Set(DesignField::Columns, "2".to_owned());
+        send(&mut app, Message::Design(columns));
+        send(&mut app, Message::Design(design_dialog::Message::Save));
+
+        assert!(text_of(&app).contains("columns: 2"));
+        assert!(simulator(app.view()).find("Page design").is_err());
+        send(&mut app, Message::MenuItem(menu::Item::Design));
+        send(&mut app, Message::Escape);
+        assert!(simulator(app.view()).find("Page design").is_err());
     }
 
     #[test]

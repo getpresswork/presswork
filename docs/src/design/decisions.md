@@ -2468,3 +2468,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The builder sets the text, the alignment, and the width of each column. It can also merge cells.
 - **Reason:** A person who writes a book types each table by hand now, and one missing comma moves all cells. Most tables in books are a header and rows of text.
 - **Other options:** Read the compiled table, which gives merged cells but not the source of each cell. A grid in the preview, which needs much more work. A separate file for each table, which other Typst tools do not know.
+
+## D277. The page design dialog
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The first version of the style panel is a dialog. **Page design…** in the Presswork menu opens it.
+  - It changes the `set` rules at the start of the open file. The project gets no separate style file.
+  - It writes a change into the source at that time, so the changes of a different person stay.
+- **Reason:** Each book starts with the page size, the margins, and the font. A person must know the names of these rules in Typst now. Most Typst documents have these rules at the start of the main file, so a separate style file does not help them.
+- **Other options:** A panel next to the editor, which needs space all the time for a task that a person does at the start of a book. A separate style file, which changes the structure of the project.

@@ -8,6 +8,7 @@ mod chat_panel;
 mod chrome;
 mod compiler;
 mod crash;
+mod design_dialog;
 mod dictionary_list;
 mod docs_view;
 mod examples;

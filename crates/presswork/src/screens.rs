@@ -339,6 +339,9 @@ fn render_home() {
         send(&mut app, Message::Table(pick));
     }
     render(&mut app, "table-merge");
+    send(&mut app, Message::Table(TableMessage::Cancel));
+    send(&mut app, Message::MenuItem(menu::Item::Design));
+    render(&mut app, "page-design");
 }
 
 fn render_files(app: &mut App) {

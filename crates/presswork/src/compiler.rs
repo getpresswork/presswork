@@ -15,6 +15,10 @@ const EXPORT_TIME_LIMIT: Duration = Duration::from_secs(600);
 
 static FONTS: LazyLock<Arc<Fonts>> = LazyLock::new(|| Arc::new(Fonts::embedded()));
 
+pub(crate) fn font_families() -> Vec<String> {
+    FONTS.families()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ExportFailure {
     NeedsEngine,

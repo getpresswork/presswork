@@ -47,6 +47,19 @@ The table builder shows a Typst table as a grid.
 
 The builder keeps the other options of the table, for example `stroke`. A cell of the header cannot merge with a cell below the header. The builder cannot change a table with separate lines, comments, or code. Change such a table in the source.
 
+## Page design
+
+**Page design…** in the Presswork menu shows the size of the pages, the margins, the font, and more in one form.
+
+1. Open the file that sets the design of your book. Usually, this is the main file.
+2. Select **Page design…** in the Presswork menu.
+3. Change the values. A length has a unit, for example `11pt`, `2.5cm`, or `0.8em`. An empty field uses the value of Typst.
+4. Click **Save**.
+
+In a book with different inside and outside margins, the inside margin is at the spine.
+
+Presswork writes the values as `#set` rules at the start of the file, and one undo restores the old values. If code sets a value, for example a variable, the form does not change it.
+
 ## Folding
 
 Move the pointer over the line numbers to see an arrow next to each heading and each block that can fold. Click the arrow to fold or unfold. Ctrl+Shift+[ folds the part at the cursor, and Ctrl+Shift+] unfolds it.
