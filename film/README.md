@@ -38,6 +38,72 @@ A film of 60 seconds shows a book from the first line to the proof. Captions and
 - Each message of a different tool comes from a real run. The film makes fun of no tool.
 - The pictures and the files contain no real name, account, address, or folder.
 
+## Recorded scenes
+
+The recorder makes the raw pictures of the scenes that need Presswork itself. Each scene has a desktop version and a phone version.
+
+| Bars | Scene | Length | Phone window |
+| --- | --- | --- | --- |
+| 5 to 7 | `typing` | 6 seconds | Editor and page |
+| 8 | `click` | 3 seconds | Editor and page |
+| 9 to 10 | `table` | 4 seconds | Editor and page |
+| 9 to 10 | `equation` | 4 seconds | Editor and page |
+| 15 to 17 | `together` | 6 seconds | Editor only |
+| 18 to 19 | `board` | 4 seconds | Plan |
+| 20 to 22 | `typeset` | 6 seconds | Typesetting report |
+| 23 to 26 | `inbox` | 4 seconds | Editor only |
+
+- Each scene is a little longer than its bars, so the cut has some space.
+- The recorder does not make the proof link on the phone of the reader. That page comes from the server of the team.
+- The recorder does not make the windows of the different tools or the icon. The film makes them in a different way.
+
+## Write a scene
+
+The scenes are in `crates/presswork/src/film_scenes.rs`. The recorder is in `crates/presswork/src/film.rs`. Both files are only for tests.
+
+A scene has these parts:
+
+- `name`: the name of the folder and of the test.
+- `length`: the time of the scene.
+- `phone`: the window for the phone version. `PHONE` shows the editor and the page. `PHONE_EDITOR` closes the page and makes the text larger.
+- `stage`: a function that makes the application before the first picture. It can open a project folder, or it can connect to an invented server with a colleague.
+- `script`: a function that gives the steps on a clock.
+
+A script is a list of steps. Each step has a time from the start of the scene:
+
+- `at(ms)` sets the time of the next step. `wait(ms)` adds time.
+- `tell(message)` sends a message to the application.
+- `focus(id)` and `unfocus()` move the keyboard focus.
+- `types(text, pace)` types text. The pace is the mean time between two keys in milliseconds. A fixed pattern changes the time of each key, so the rhythm is natural and the same in each recording.
+- `moves(target, ms)` moves the pointer on a soft curve. A target is a place in the window, a place on the page, a widget id, or the words on a button.
+- `press()`, `release()` and `click()` use the left button.
+- `colleague_stands_after(words)` and `colleague_types(text, pace)` let the colleague Bob write in the shared chapter.
+
+The recorder uses a fixed clock. A slow computer gives the same pictures as a fast computer. The window shows no tooltip, and the caret does not blink.
+
+## Record a scene
+
+Each scene is an ignored test. This command records the scene `typing`:
+
+```
+cargo test --package presswork film_scenes::record_typing -- --ignored --exact
+```
+
+This command records all scenes:
+
+```
+cargo test --package presswork film_scenes::record_ -- --ignored
+```
+
+The workflow `Film` records the scenes on GitHub. Start it by hand, and select one scene or all scenes. It makes a preview video of each scene, and it keeps the previews and the pictures for some days.
+
+The pictures go to `target/film`, or to the folder in the environment variable `PRESSWORK_FILM`. Each version of a scene has its own folder, for example `typing-desktop` and `typing-phone`. The folder contains:
+
+- `00001.png`, `00002.png`, and the other pictures. The desktop pictures are 1920 by 1080, with 60 pictures for each second. The phone pictures are 1080 by 1230, with 30 pictures for each second. The arrangement puts them in the phone picture of 1080 by 1920, together with the caption.
+- `pointer.json` with the size, the number of pictures for each second, the place of the pointer in each picture, and the pictures where a click starts. The place is in pixels of the picture. `held` is true while the button is down. If the scene has no pointer at that time, the place is `null`.
+
+The pictures contain no caption, no music, and no pointer.
+
 ## Order of the work
 
 1. Agree on the story and the music.
