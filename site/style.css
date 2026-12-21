@@ -1,18 +1,20 @@
 :root {
-    --page: #fbfaf7;
-    --chrome: #f3f0e9;
+    --page: #ffffff;
+    --chrome: #e9eaee;
     --raised: #ffffff;
-    --rule: #e2ddd3;
-    --rule-strong: #cec7b9;
-    --ink: #1f1d1a;
-    --ink-muted: #5f5950;
-    --accent: #8c2f39;
-    --accent-strong: #74252e;
-    --accent-soft: #f2e3e4;
+    --rule: #d1d3d9;
+    --rule-strong: #c3c5cb;
+    --ink: #000000;
+    --ink-muted: #5f6269;
+    --accent: #2f5eb9;
+    --accent-strong: #2f5eb9;
+    --accent-soft: #e3ebfe;
+    --accent-fill: #3871e1;
+    --accent-fill-hover: #2f5eb9;
     --on-accent: #ffffff;
-    --warning: #865000;
-    --success: #2c664a;
-    --shadow: 0 4px 14px rgba(31, 29, 26, 0.08);
+    --warning: #875817;
+    --success: #2a6e47;
+    --shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
     --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
     --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
     --mono: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, monospace;
@@ -21,19 +23,18 @@
 
 @media (prefers-color-scheme: dark) {
     :root {
-        --page: #1a1917;
-        --chrome: #211f1d;
-        --raised: #2a2825;
-        --rule: #3a3632;
-        --rule-strong: #4a4540;
-        --ink: #ece7df;
-        --ink-muted: #a9a196;
-        --accent: #e07a84;
-        --accent-strong: #ea97a0;
-        --accent-soft: #3b2528;
-        --on-accent: #1a1917;
-        --warning: #e3ae5e;
-        --success: #7fc2a0;
+        --page: #191a1c;
+        --chrome: #26282c;
+        --raised: #33353b;
+        --rule: #40434a;
+        --rule-strong: #4c4f56;
+        --ink: #d1d3d9;
+        --ink-muted: #9fa2a8;
+        --accent: #71a1fe;
+        --accent-strong: #92b7ff;
+        --accent-soft: #233558;
+        --warning: #d59637;
+        --success: #6db083;
         --shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
     }
 }
@@ -166,12 +167,12 @@ code {
 }
 
 .button.primary {
-    background: var(--accent);
+    background: var(--accent-fill);
     color: var(--on-accent);
 }
 
 .button.primary:hover {
-    background: var(--accent-strong);
+    background: var(--accent-fill-hover);
     color: var(--on-accent);
 }
 

@@ -2453,6 +2453,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - Presswork gets the look and the layout of the Islands theme of the JetBrains development tools. Panels are rounded islands with gaps between them. The tabs are the same. A strip of icons on each side opens the panels.
   - Islands Light and Islands Dark replace the paper colors and the oxblood accent of D79. The old colors go away.
+  - The home page, the user guide, and the design book also use the Islands colors.
   - Adwaita Light and Adwaita Dark are a second color scheme, with the colors of the Linux desktop theme of that name. They change only the colors.
   - The Lucide icons of D80 stay.
   - Where a color of a source has a contrast below 4.5:1 for text, Presswork uses a color near it that has sufficient contrast.
