@@ -9,7 +9,7 @@ use presswork_typst::{
 const CHAPTERS: usize = 30;
 const PARAGRAPHS: usize = 30;
 const WORDS: usize = 95;
-const EDITS: usize = 20;
+const EDITS: usize = 50;
 const OPEN_LIMIT: Duration = Duration::from_secs(2);
 const EDIT_LIMIT: Duration = Duration::from_millis(150);
 const MEMORY_LIMIT: u64 = 1024;

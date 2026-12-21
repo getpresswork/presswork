@@ -89,7 +89,7 @@ The reference computer has four processor cores and 16 GB of memory.
 | Search in 10,000 library pages | 100 ms |
 | Memory for a 300-page book with its preview | 1 GB |
 
-The CI job "Performance" measures a part of these limits in a release build (D272). Its runner has the same number of cores and the same memory as the reference computer.
+The CI job "Performance" measures a part of these limits in a release build (D272). Its runner has the same number of cores and the same memory as the reference computer. If a result is above its limit, the job fails.
 
 | Limit | What the job measures |
 | --- | --- |
