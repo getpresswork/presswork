@@ -13,7 +13,7 @@ fail() {
 
 bash "${folder}/build-site.sh" "${work}/site" > /dev/null
 
-for page in index.html style.css images/write.png fonts/LibertinusSerif-Regular.otf guide/index.html guide/install.html book/index.html book/design/server.html; do
+for page in index.html style.css images/write.png fonts/LibertinusSerif-Semibold.otf guide/index.html guide/install.html book/index.html book/design/server.html; do
   [[ -f "${work}/site/${page}" ]] || fail "the site has ${page}"
 done
 [[ ! -e "${work}/site/presswork.css" ]] || fail "the shared book style stays out of the site root"
