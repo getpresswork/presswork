@@ -1006,6 +1006,31 @@ impl<'a, Message> EditorView<'a, Message> {
         }
     }
 
+    fn redraw(
+        &self,
+        state: &mut State,
+        bounds: Rectangle,
+        now: Instant,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        if let Some(focus) = &mut state.focus
+            && focus.window_focused
+        {
+            focus.now = now;
+            let elapsed = now.saturating_duration_since(focus.since);
+            let blinks = elapsed.as_millis() / BLINK.as_millis() + 1;
+            let next = BLINK * u32::try_from(blinks).unwrap_or(u32::MAX);
+            shell.request_redraw_at(focus.since + next);
+            if !self.takes_commands() {
+                shell.request_input_method(&self.input_method(state, bounds));
+            }
+        }
+        self.report_hover(state, now, shell);
+        if let Some(next) = state.note_moves(self.remote_cursors, now) {
+            shell.request_redraw_at(next);
+        }
+    }
+
     fn report_hover(&self, state: &mut State, now: Instant, shell: &mut Shell<'_, Message>) {
         let Some(on_hover) = &self.on_hover else {
             return;
@@ -1732,22 +1757,7 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                 }
             }
             Event::Window(window::Event::RedrawRequested(now)) => {
-                if let Some(focus) = &mut state.focus
-                    && focus.window_focused
-                {
-                    focus.now = *now;
-                    let elapsed = now.saturating_duration_since(focus.since);
-                    let blinks = elapsed.as_millis() / BLINK.as_millis() + 1;
-                    let next = BLINK * u32::try_from(blinks).unwrap_or(u32::MAX);
-                    shell.request_redraw_at(focus.since + next);
-                    if !self.takes_commands() {
-                        shell.request_input_method(&self.input_method(state, bounds));
-                    }
-                }
-                self.report_hover(state, *now, shell);
-                if let Some(next) = state.note_moves(self.remote_cursors, *now) {
-                    shell.request_redraw_at(next);
-                }
+                self.redraw(state, bounds, *now, shell);
             }
             Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
                 state.modifiers = *modifiers;
