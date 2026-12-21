@@ -1,17 +1,18 @@
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::page::Page;
+use hayro::vello_cpu::Pixmap;
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{RenderCache, RenderSettings};
 
+#[cfg(any(test, feature = "ocrs"))]
 pub(crate) struct GrayImage {
     pub(crate) columns: u32,
     pub(crate) rows: u32,
     pub(crate) pixels: Vec<u8>,
 }
 
-pub(crate) fn page_image<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>, dpi: f32) -> GrayImage {
-    let scale = dpi / 72.0;
-    let pixmap = hayro::render(
+pub(crate) fn draw_page<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>, scale: f32) -> Pixmap {
+    hayro::render(
         page,
         cache,
         &InterpreterSettings::default(),
@@ -21,7 +22,12 @@ pub(crate) fn page_image<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>, dpi: f
             bg_color: WHITE,
             ..RenderSettings::default()
         },
-    );
+    )
+}
+
+#[cfg(any(test, feature = "ocrs"))]
+pub(crate) fn page_image<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>, dpi: f32) -> GrayImage {
+    let pixmap = draw_page(page, cache, dpi / 72.0);
     GrayImage {
         columns: u32::from(pixmap.width()),
         rows: u32::from(pixmap.height()),
@@ -33,6 +39,7 @@ pub(crate) fn page_image<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>, dpi: f
     }
 }
 
+#[cfg(any(test, feature = "ocrs"))]
 fn luma(red: u8, green: u8, blue: u8) -> u8 {
     let value = (299 * u32::from(red) + 587 * u32::from(green) + 114 * u32::from(blue)) / 1000;
     u8::try_from(value).unwrap_or(u8::MAX)

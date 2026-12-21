@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use hayro_interpret::font::Glyph;
 use hayro_interpret::hayro_cmap::BfString;
+use hayro_interpret::hayro_syntax::page::Page;
 use hayro_interpret::hayro_syntax::{LoadPdfError, Pdf};
 use hayro_interpret::{
     BlendMode, ClipPath, Context, Device, GlyphDrawMode, Image, InterpreterCache,
@@ -11,11 +12,14 @@ use kurbo::{Affine, BezPath, Point, Rect};
 use presswork_api::PageRange;
 
 use crate::labels::label_ranges;
+use crate::reader::{Area, Letter, PageText};
 
 const GLYPH_UNITS: f64 = 1000.0;
 const NEW_LINE: f64 = 0.5;
 const WORD_GAP: f64 = 0.2;
 const SAME_PLACE: f64 = 0.05;
+const ASCENT: f64 = 0.8;
+const NO_WIDTH: f64 = 0.5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ReadError {
@@ -57,26 +61,32 @@ pub fn text_layer(pdf: impl AsRef<[u8]> + Send + Sync + 'static) -> Result<Vec<S
 
 pub(crate) fn texts(pdf: &Pdf) -> Vec<String> {
     let cache = InterpreterCache::new();
-    let settings = InterpreterSettings {
-        render_annotations: false,
-        ..InterpreterSettings::default()
-    };
     pdf.pages()
         .iter()
-        .map(|page| {
-            let (width, height) = page.render_dimensions();
-            let mut context = Context::new(
-                page.initial_transform(true).to_kurbo(),
-                Rect::new(0.0, 0.0, f64::from(width), f64::from(height)),
-                &cache,
-                page.xref(),
-                settings.clone(),
-            );
-            let mut device = TextDevice::default();
-            interpret_page(page, &mut context, &mut device);
-            device.text.trim_end().to_owned()
-        })
+        .map(|page| read_with(page, &cache).text.trim_end().to_owned())
         .collect()
+}
+
+pub(crate) fn read_page<'a>(page: &Page<'a>, cache: &InterpreterCache<'a>) -> PageText {
+    let device = read_with(page, cache);
+    PageText::new(device.text, device.letters)
+}
+
+fn read_with<'a>(page: &Page<'a>, cache: &InterpreterCache<'a>) -> TextDevice {
+    let (width, height) = page.render_dimensions();
+    let mut context = Context::new(
+        page.initial_transform(true).to_kurbo(),
+        Rect::new(0.0, 0.0, f64::from(width), f64::from(height)),
+        cache,
+        page.xref(),
+        InterpreterSettings {
+            render_annotations: false,
+            ..InterpreterSettings::default()
+        },
+    );
+    let mut device = TextDevice::default();
+    interpret_page(page, &mut context, &mut device);
+    device
 }
 
 #[derive(Clone, Copy)]
@@ -86,12 +96,37 @@ struct Placed {
     size: f64,
 }
 
+impl Placed {
+    fn area(self) -> Area {
+        let width = (self.end.x - self.origin.x).abs();
+        let width = if width > 0.0 {
+            width
+        } else {
+            NO_WIDTH * self.size
+        };
+        Area {
+            x: small(self.origin.x.min(self.end.x)),
+            y: small(self.origin.y - ASCENT * self.size),
+            width: small(width),
+            height: small(self.size),
+        }
+    }
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a place on a page needs no more than the precision of f32"
+)]
+fn small(value: f64) -> f32 {
+    value as f32
+}
+
 #[derive(Default)]
 struct TextDevice {
     text: String,
+    letters: Vec<Letter>,
     last: Option<Placed>,
 }
-
 impl TextDevice {
     fn add(&mut self, text: &str, placed: Placed) {
         if let Some(last) = self.last {
@@ -106,7 +141,14 @@ impl TextDevice {
                 self.space();
             }
         }
+        let start = self.text.len();
         self.text.push_str(text);
+        if !text.trim().is_empty() {
+            self.letters.push(Letter {
+                range: start..self.text.len(),
+                area: placed.area(),
+            });
+        }
         self.last = Some(placed);
     }
 

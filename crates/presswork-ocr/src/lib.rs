@@ -4,7 +4,7 @@ mod languages;
 mod ocrmypdf;
 #[cfg(feature = "ocrs")]
 mod ocrs_engine;
-#[cfg(any(test, feature = "ocrs"))]
+mod reader;
 mod render;
 mod text_layer;
 
@@ -16,4 +16,5 @@ pub use languages::{languages_for, tesseract_language};
 pub use ocrmypdf::OcrMyPdf;
 #[cfg(feature = "ocrs")]
 pub use ocrs_engine::{DETECTION_MODEL, ModelFile, Ocrs, RECOGNITION_MODEL};
+pub use reader::{Area, PageImage, PageText, PdfReader};
 pub use text_layer::{PdfPages, ReadError, page_count, read_pages, text_layer};
