@@ -730,6 +730,22 @@ fn render_inbox(app: &mut App, document: Uuid, stamp: jiff::Timestamp) {
         proof: None,
     };
     let notifications = vec![
+        presswork_api::Notification {
+            proof: Some(presswork_api::ProofNotice {
+                project_name: "Field Notes".to_owned(),
+                proof: Uuid::from_u128(70),
+                title: "Second proof".to_owned(),
+                page: 3,
+            }),
+            ..notification(
+                83,
+                presswork_api::NotificationKind::Replied,
+                "Dev Rao",
+                "The caption is too near the table.",
+                2,
+                false,
+            )
+        },
         notification(
             82,
             presswork_api::NotificationKind::Replied,

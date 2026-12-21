@@ -479,6 +479,26 @@ mod tests {
     }
 
     #[test]
+    fn a_comment_on_a_proof_shows_the_reader_and_the_page() {
+        let mut panel = InboxPanel::new(TimeZone::UTC);
+        let told = Notification {
+            proof: Some(presswork_api::ProofNotice {
+                project_name: "Field Notes".to_owned(),
+                proof: Uuid::from_u128(5),
+                title: "First proof".to_owned(),
+                page: 3,
+            }),
+            ..notification(9, NotificationKind::Replied, "A wide space.")
+        };
+
+        let _ = panel.update(Message::Loaded(Ok(vec![told])), &connection());
+
+        assert!(shows(&panel, "Bob wrote a comment on a proof"));
+        assert!(shows(&panel, "Field Notes · First proof, page 3"));
+        assert!(shows(&panel, "A wide space."));
+    }
+
+    #[test]
     fn an_empty_inbox_says_so_and_a_new_inbox_waits() {
         let mut panel = InboxPanel::new(TimeZone::UTC);
         assert!(shows(&panel, "Presswork gets the notifications."));

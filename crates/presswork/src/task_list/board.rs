@@ -1,12 +1,12 @@
 use iced::alignment::Vertical;
-use iced::widget::{column, container, mouse_area, row, space, text};
+use iced::widget::{column, container, mouse_area, responsive, row, space, text};
 use iced::{Element, Fill, Length, Shrink, Task, Theme, mouse};
 use jiff::ToSpan;
 use jiff::civil::Date;
 use presswork_api::{Patch, Task as ProjectTask, TaskChange, TaskState};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, small_button};
-use presswork_ui::{font, font_size, radius, space as gap};
+use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
 use super::{Message, TaskList};
@@ -15,8 +15,9 @@ use crate::server_dialog::Connection;
 use crate::your_tasks::due_text;
 
 const DETAILS_WIDTH: f32 = 360.0;
-const NO_DATE_HEIGHT: f32 = 110.0;
-const TASKS_IN_A_DAY: usize = 3;
+const NO_DATE_HEIGHT: f32 = 72.0;
+const DAY_LINE: f32 = font_size::SMALL * 1.3;
+const DAY_ITEM: f32 = DAY_LINE + 2.0 * gap::XXS;
 const DAYS_IN_A_WEEK: usize = 7;
 const DAYS_IN_VIEW: usize = 42;
 
@@ -52,10 +53,14 @@ pub(super) fn weeks(month: Date) -> Vec<Vec<Date>> {
         .collect()
 }
 
-fn frame(theme: &Theme) -> container::Style {
-    let mut frame = style::outline(theme);
-    frame.border.radius = radius::SMALL.into();
-    frame
+fn tasks_that_fit(height: f32, count: usize) -> usize {
+    let first = DAY_LINE + gap::XXS + DAY_ITEM;
+    std::iter::successors(Some(first), |used| Some(used + gap::XXS + DAY_ITEM))
+        .take(count)
+        .take_while(|used| *used <= height)
+        .count()
+        .max(1)
+        .min(count)
 }
 
 impl TaskList {
@@ -231,34 +236,43 @@ impl TaskList {
         tasks: &'a [ProjectTask],
         localizer: &Localizer,
     ) -> Element<'a, Message> {
-        let number = text(date.day().to_string()).size(font_size::SMALL);
-        let number = if date == self.today {
-            number
-                .font(font::UI_SEMIBOLD)
-                .style(style::tone(Tone::Accent))
-        } else if date.first_of_month() == month {
-            number
-        } else {
-            number.style(style::muted)
-        };
         let due: Vec<&ProjectTask> = tasks
             .iter()
             .filter(|task| task.due_date == Some(date))
             .collect();
-        let hidden = due.len().saturating_sub(TASKS_IN_A_DAY);
-        let mut content = column![number].spacing(gap::XXS);
-        for task in due.into_iter().take(TASKS_IN_A_DAY) {
-            content = content.push(self.day_item(task, Fill));
-        }
-        if hidden > 0 {
-            let mut args = FluentArgs::new();
-            args.set("count", hidden);
-            content = content.push(
-                text(localizer.format("tasks-more", &args))
-                    .size(font_size::CAPTION)
-                    .style(style::muted),
-            );
-        }
+        let more: Vec<String> = (1..due.len())
+            .map(|hidden| {
+                let mut args = FluentArgs::new();
+                args.set("count", hidden);
+                localizer.format("tasks-more", &args)
+            })
+            .collect();
+        let content = responsive(move |size| {
+            let number = text(date.day().to_string()).size(font_size::SMALL);
+            let number = if date == self.today {
+                number
+                    .font(font::UI_SEMIBOLD)
+                    .style(style::tone(Tone::Accent))
+            } else if date.first_of_month() == month {
+                number
+            } else {
+                number.style(style::muted)
+            };
+            let shown = tasks_that_fit(size.height, due.len());
+            let hidden = (due.len() - shown)
+                .checked_sub(1)
+                .and_then(|last| more.get(last))
+                .map(|words| {
+                    text(words.clone())
+                        .size(font_size::CAPTION)
+                        .style(style::muted)
+                });
+            let heading = row![number, space::horizontal()]
+                .push(hidden)
+                .align_y(Vertical::Center);
+            let items = due.iter().take(shown).map(|task| self.day_item(task, Fill));
+            column![heading].extend(items).spacing(gap::XXS).into()
+        });
         self.target(Place::Day(Some(date)), content.into(), Fill)
     }
 
@@ -335,7 +349,7 @@ impl TaskList {
                     if chosen {
                         style::code_block(theme)
                     } else {
-                        frame(theme)
+                        style::frame(theme)
                     }
                 }),
         )
@@ -368,7 +382,7 @@ impl TaskList {
                 .width(DETAILS_WIDTH)
                 .height(Fill)
                 .padding(gap::M)
-                .style(frame),
+                .style(style::frame),
         ]
         .spacing(gap::S)
         .into()

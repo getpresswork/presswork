@@ -335,7 +335,7 @@ impl ProofsView {
         )
         .padding(gap::M)
         .width(Fill)
-        .style(style::outline)
+        .style(style::frame)
         .into()
     }
 

@@ -1393,7 +1393,18 @@ mod tests {
         }
         let _ = list.update(Message::Show(Layout::Calendar), &connection());
 
-        assert!(shows(&list, "3 more"));
+        let localizer = Localizer::english();
+        let find = |height: f32, words: &str| {
+            let size = iced::Size::new(1200.0, height);
+            iced_test::Simulator::with_size(iced::Settings::default(), size, list.view(&localizer))
+                .find(words)
+                .is_ok()
+        };
+        assert!(find(400.0, "5 more"));
+        assert!(find(3000.0, "Fold"));
+        for hidden in 1..6 {
+            assert!(!find(3000.0, &format!("{hidden} more")));
+        }
     }
 
     #[test]

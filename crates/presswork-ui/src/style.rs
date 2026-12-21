@@ -378,6 +378,13 @@ pub fn outline(theme: &Theme) -> container::Style {
 }
 
 #[must_use]
+pub fn frame(theme: &Theme) -> container::Style {
+    let mut frame = outline(theme);
+    frame.border.radius = radius::SMALL.into();
+    frame
+}
+
+#[must_use]
 pub fn code_block(theme: &Theme) -> container::Style {
     let colors = colors(theme);
     container::Style {
