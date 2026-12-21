@@ -1,6 +1,7 @@
 use jiff_sqlx::{Date as SqlDate, Timestamp as SqlTimestamp, ToSqlx};
 use presswork_api::{
-    AssignedTask, Member, Membership, NewTask, Patch, Project, Role, Task, TaskChange, TaskState,
+    AssignedTask, Member, Membership, NewTask, Patch, Project, ProjectStage, Role, Stage,
+    StageChange, Task, TaskChange, TaskState,
 };
 use sqlx::{FromRow as _, PgPool, Row as _};
 use uuid::Uuid;
@@ -230,6 +231,50 @@ pub async fn projects(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Projec
         .collect())
 }
 
+pub async fn stages(pool: &PgPool, organization_id: Uuid) -> Result<Vec<ProjectStage>, WorkError> {
+    let rows: Vec<(Uuid, String, Option<SqlDate>, SqlTimestamp)> = sqlx::query_as(
+        "SELECT project_stages.project_id, project_stages.stage, project_stages.due_date, \
+         project_stages.updated_at FROM project_stages \
+         JOIN projects ON projects.id = project_stages.project_id \
+         WHERE projects.organization_id = $1 ORDER BY projects.name, projects.id",
+    )
+    .bind(organization_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(project_id, stage, due_date, updated)| ProjectStage {
+            project_id,
+            stage: Stage::parse(&stage).unwrap_or_default(),
+            due_date: due_date.map(SqlDate::to_jiff),
+            updated_at: updated.to_jiff(),
+        })
+        .collect())
+}
+
+pub async fn set_stage(
+    pool: &PgPool,
+    project_id: Uuid,
+    change: &StageChange,
+) -> Result<ProjectStage, WorkError> {
+    let updated: SqlTimestamp = sqlx::query_scalar(
+        "INSERT INTO project_stages (project_id, stage, due_date) VALUES ($1, $2, $3) \
+         ON CONFLICT (project_id) DO UPDATE SET stage = EXCLUDED.stage, \
+         due_date = EXCLUDED.due_date, updated_at = now() RETURNING updated_at",
+    )
+    .bind(project_id)
+    .bind(change.stage.as_str())
+    .bind(change.due_date.map(ToSqlx::to_sqlx))
+    .fetch_one(pool)
+    .await?;
+    Ok(ProjectStage {
+        project_id,
+        stage: change.stage,
+        due_date: change.due_date,
+        updated_at: updated.to_jiff(),
+    })
+}
+
 pub async fn project_organization(
     pool: &PgPool,
     project_id: Uuid,
@@ -429,6 +474,64 @@ mod tests {
             title: title.to_owned(),
             ..NewTask::default()
         }
+    }
+
+    #[test]
+    fn each_stage_has_its_name() {
+        for stage in Stage::ALL {
+            assert_eq!(Stage::parse(stage.as_str()), Some(stage));
+        }
+        assert_eq!(Stage::parse("lost"), None);
+    }
+
+    #[tokio::test]
+    async fn the_stage_of_a_project_changes_and_shows_in_the_organization() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let press = create_organization(&database.pool, "Field Press")
+            .await
+            .unwrap();
+        let other = create_organization(&database.pool, "Binders Guild")
+            .await
+            .unwrap();
+        let atlas = create_project(&database.pool, press.id, "Atlas")
+            .await
+            .unwrap();
+        let notes = create_project(&database.pool, press.id, "Notes")
+            .await
+            .unwrap();
+        let hidden = create_project(&database.pool, other.id, "Hidden")
+            .await
+            .unwrap();
+        for project in [atlas.id, hidden.id] {
+            set_stage(
+                &database.pool,
+                project,
+                &StageChange {
+                    stage: Stage::Editing,
+                    due_date: None,
+                },
+            )
+            .await
+            .unwrap();
+        }
+
+        let changed = set_stage(
+            &database.pool,
+            atlas.id,
+            &StageChange {
+                stage: Stage::Proofs,
+                due_date: Some(date(2027, 3, 1)),
+            },
+        )
+        .await
+        .unwrap();
+        let listed = stages(&database.pool, press.id).await.unwrap();
+
+        assert_eq!(changed.stage, Stage::Proofs);
+        assert_eq!(listed, [changed]);
+        assert!(listed.iter().all(|stage| stage.project_id != notes.id));
     }
 
     #[test]

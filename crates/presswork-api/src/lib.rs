@@ -47,6 +47,6 @@ pub use ticket::{
     Anchor, Comment, Member, NewComment, NewTicket, Ticket, TicketChange, TicketState,
 };
 pub use work::{
-    AssignedTask, Membership, NewProject, NewTask, Patch, Project, ProjectChange, Task, TaskChange,
-    TaskState,
+    AssignedTask, Membership, NewProject, NewTask, Patch, Project, ProjectChange, ProjectStage,
+    Stage, StageChange, Task, TaskChange, TaskState,
 };

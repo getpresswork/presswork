@@ -49,6 +49,76 @@ pub struct Project {
     pub name: String,
 }
 
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    Default,
+    Serialize,
+    Deserialize,
+    ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Stage {
+    #[default]
+    Manuscript,
+    Editing,
+    Typesetting,
+    Proofs,
+    Printing,
+    Published,
+}
+
+impl Stage {
+    pub const ALL: [Self; 6] = [
+        Self::Manuscript,
+        Self::Editing,
+        Self::Typesetting,
+        Self::Proofs,
+        Self::Printing,
+        Self::Published,
+    ];
+
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Manuscript => "manuscript",
+            Self::Editing => "editing",
+            Self::Typesetting => "typesetting",
+            Self::Proofs => "proofs",
+            Self::Printing => "printing",
+            Self::Published => "published",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|stage| stage.as_str() == text)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ProjectStage {
+    pub project_id: Uuid,
+    pub stage: Stage,
+    #[schema(value_type = Option<String>, format = Date)]
+    pub due_date: Option<Date>,
+    #[schema(value_type = String, format = DateTime)]
+    pub updated_at: Timestamp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct StageChange {
+    pub stage: Stage,
+    #[schema(value_type = Option<String>, format = Date)]
+    pub due_date: Option<Date>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct NewProject {
     pub name: String,

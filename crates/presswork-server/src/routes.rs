@@ -13,9 +13,9 @@ use presswork_api::{
     CreatedInvite, Document, EditStep, EditText, Edition, FileState, Health, Joined, LabelStyle,
     LibraryFile, Membership, NewAccessToken, NewComment, NewDocument, NewEdition, NewInvite,
     NewPassword, NewProject, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange,
-    PasswordChange, Project, ProjectChange, ResetRequest, Revision, RevisionText, Role, SearchHit,
-    Session, SignIn, SignedIn, Status, Task, TaskChange, TaskState, Ticket, TicketChange,
-    TicketState, Work,
+    PasswordChange, Project, ProjectChange, ProjectStage, ResetRequest, Revision, RevisionText,
+    Role, SearchHit, Session, SignIn, SignedIn, Stage, StageChange, Status, Task, TaskChange,
+    TaskState, Ticket, TicketChange, TicketState, Work,
 };
 use presswork_api::{
     AuditAction, AuditEvent, Backlink, BackupFile, BackupState, Channel, CreatedOrganization,
@@ -100,6 +100,8 @@ const MAX_READ: usize = 200;
         list_projects,
         create_project,
         rename_project,
+        list_stages,
+        set_stage,
         list_tasks,
         list_assigned_tasks,
         create_task,
@@ -197,6 +199,9 @@ const MAX_READ: usize = 200;
         Project,
         NewProject,
         ProjectChange,
+        ProjectStage,
+        Stage,
+        StageChange,
         Task,
         TaskState,
         NewTask,
@@ -440,6 +445,8 @@ pub fn router(state: AppState) -> Router {
             get(list_projects).post(create_project),
         )
         .route("/api/v1/projects/{id}", patch(rename_project))
+        .route("/api/v1/organizations/{id}/stages", get(list_stages))
+        .route("/api/v1/projects/{id}/stage", put(set_stage))
         .merge(task_routes())
         .merge(proof_routes::routes())
         .merge(project_file_routes::routes())
@@ -604,6 +611,50 @@ async fn rename_project(
     Ok(Json(
         work::rename_project(&state.database, id, &request.name).await?,
     ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/organizations/{id}/stages",
+    tag = "projects",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the organization.")),
+    responses(
+        (status = 200, description = "The stage of each project that has one. A project without a stage is at the manuscript stage.", body = [ProjectStage]),
+        (status = 404, description = "The user is not a member of the organization.", body = ApiError)
+    )
+)]
+async fn list_stages(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<ProjectStage>>, HttpError> {
+    authorize(&state, id, signed.user_id, Action::ReadProjects).await?;
+    Ok(Json(work::stages(&state.database, id).await?))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/projects/{id}/stage",
+    tag = "projects",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the project.")),
+    request_body = StageChange,
+    responses(
+        (status = 200, description = "The new stage of the project.", body = ProjectStage),
+        (status = 400, description = "The request is not valid.", body = ApiError),
+        (status = 404, description = "The project does not exist for this user.", body = ApiError)
+    )
+)]
+async fn set_stage(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+    Json(request): Json<StageChange>,
+) -> Result<Json<ProjectStage>, HttpError> {
+    let organization = project_organization(&state, id).await?;
+    authorize(&state, organization, signed.user_id, Action::WriteTasks).await?;
+    Ok(Json(work::set_stage(&state.database, id, &request).await?))
 }
 
 #[utoipa::path(
@@ -4501,6 +4552,8 @@ mod tests {
             ("/api/v1/organizations/{id}/projects", "get"),
             ("/api/v1/organizations/{id}/projects", "post"),
             ("/api/v1/projects/{id}", "patch"),
+            ("/api/v1/organizations/{id}/stages", "get"),
+            ("/api/v1/projects/{id}/stage", "put"),
             ("/api/v1/projects/{id}/tasks", "get"),
             ("/api/v1/projects/{id}/tasks", "post"),
             ("/api/v1/tasks", "get"),

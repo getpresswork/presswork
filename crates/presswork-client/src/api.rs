@@ -24,6 +24,7 @@ use presswork_api::{
     CreatedProof, NewProof, PathChange, ProjectFile, Proof, ProofComment, RecoveryCodes,
     TwoFactorCode, TwoFactorSetup,
 };
+use presswork_api::{ProjectStage, StageChange};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
 use serde::de::DeserializeOwned;
@@ -342,6 +343,31 @@ impl Api {
     ) -> Result<Vec<Project>, ClientError> {
         let path = format!("/api/v1/organizations/{organization}/projects");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn stages(
+        &self,
+        token: &str,
+        organization: Uuid,
+    ) -> Result<Vec<ProjectStage>, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/stages");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn set_stage(
+        &self,
+        token: &str,
+        project: Uuid,
+        change: &StageChange,
+    ) -> Result<ProjectStage, ClientError> {
+        let path = format!("/api/v1/projects/{project}/stage");
+        answer(
+            self.http
+                .put(self.url(&path))
+                .bearer_auth(token)
+                .json(change),
+        )
+        .await
     }
 
     pub async fn create_project(
@@ -1093,6 +1119,8 @@ mod tests {
     use tokio::net::TcpListener;
     use uuid::Uuid;
 
+    use presswork_api::Stage;
+
     use super::*;
 
     const PRESS: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0001);
@@ -1486,6 +1514,36 @@ mod tests {
                                 name: new.name,
                             }),
                         ))
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/organizations/{id}/stages",
+                get(|headers: HeaderMap, Path(_): Path<Uuid>| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![ProjectStage {
+                        project_id: NOTES,
+                        stage: Stage::Proofs,
+                        due_date: None,
+                        updated_at: Timestamp::UNIX_EPOCH,
+                    }]))
+                }),
+            )
+            .route(
+                "/api/v1/projects/{id}/stage",
+                put(
+                    |headers: HeaderMap, Path(id): Path<Uuid>, Json(change): Json<StageChange>| async move {
+                        if !signed_in(&headers) {
+                            return Err(refused());
+                        }
+                        Ok(Json(ProjectStage {
+                            project_id: id,
+                            stage: change.stage,
+                            due_date: change.due_date,
+                            updated_at: Timestamp::UNIX_EPOCH,
+                        }))
                     },
                 ),
             )
@@ -3156,6 +3214,28 @@ mod tests {
         assert_eq!(organizations[0].name, "Field Press");
         assert_eq!(projects[0].organization_id, PRESS);
         assert_eq!(documents, [main_document()]);
+    }
+
+    #[tokio::test]
+    async fn the_stages_of_the_books_come_and_change_on_the_server() {
+        let api = Api::new(&serve(press()).await).unwrap();
+
+        let stages = api.stages("pws_ann", PRESS).await.unwrap();
+        let changed = api
+            .set_stage(
+                "pws_ann",
+                NOTES,
+                &StageChange {
+                    stage: Stage::Printing,
+                    due_date: Some(jiff::civil::date(2027, 1, 5)),
+                },
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(stages[0].stage, Stage::Proofs);
+        assert_eq!(changed.stage, Stage::Printing);
+        assert_eq!(changed.due_date, Some(jiff::civil::date(2027, 1, 5)));
     }
 
     #[tokio::test]
