@@ -1319,7 +1319,10 @@ mod tests {
 
         for width in [200.0, 280.0, 300.0, 600.0] {
             let mut ui = iced_test::Simulator::with_size(
-                iced::Settings::default(),
+                iced::Settings {
+                    fonts: vec![font::LUCIDE.into(), font::JETBRAINS_MONO.into()],
+                    ..iced::Settings::default()
+                },
                 (width, 400.0),
                 preview.view(EMPTY.to_owned(), |action| action),
             );
