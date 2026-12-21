@@ -27,7 +27,7 @@ With one document for each text file, the server can give permissions for each f
 
 A local folder can link to a server project. Then the folder is a working copy:
 
-- The `.presswork` folder in the project root keeps the Loro documents and the sync state.
+- The `.presswork` folder in the project root keeps the Loro documents and the sync state. It also keeps the unsaved text of a local project (D289).
 - Presswork writes each text file to disk after each change. So other tools always see the current text.
 - A file watcher finds the changes that other tools make. Presswork calculates the difference and applies it to the Loro document as a normal edit.
 

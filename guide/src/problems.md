@@ -16,6 +16,7 @@ To get more details, start Presswork with the environment variable `PRESSWORK_LO
 | macOS does not open Presswork. | Open **System Settings** > **Privacy & Security**, and select **Open Anyway**. |
 | The AppImage does not start on Linux. | Make it executable with `chmod +x`. The Linux packages need glibc 2.35 or later. |
 | The folder does not open as a project. | If the folder has Typst files, select **Make it a project** in the note. Presswork adds `presswork.toml` and picks the main file. Without Typst files, use **New project…**. |
+| The computer or Presswork stopped before you saved. | Open the project again. Presswork brings back the text and shows a note. Save the files to keep it, or select **Use the saved files**. |
 | Presswork stopped because of an error. | At the next start, a note offers **Make a support bundle**. The bundle contains the crash report. Add it to an issue. |
 | The status bar shows a warning on the Typst version. | The project pins a version that is not installed. Select **Install** in the preview, or install it in the Toolchains panel. |
 | Completion, the outline, or the exports are not available. | The project uses a Typst version that is not built in. Refer to [Typst versions](typst-versions.md). |

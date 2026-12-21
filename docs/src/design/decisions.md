@@ -2595,3 +2595,13 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** The build workflow makes the macOS package for Intel computers on the runner `macos-26-intel`. The package for Apple silicon stays on `macos-latest`.
 - **Reason:** The two macOS builds waited for the same Apple silicon runners. GitHub had too few of them on 2026-12-21. It canceled the Intel build of version 0.4.5 three times before the build started. One missing package stops the full release.
 - **Other options:** One job for the two macOS packages, which needs one runner but takes twice as long. A release without the missing package, which gives a reader an incomplete list of downloads.
+
+## D289. Unsaved text comes back
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - In a local project, Presswork writes the unsaved text of each changed file to `.presswork/recovery.json`. It does this at most one time each 3 seconds, and only after a change. The suggestions are in the file too.
+  - The file goes away when all files are saved, and when the user selects **Do not save**.
+  - When a project opens and the file is there, the unsaved text is in the editor again. A note names the files. The button **Use the saved files** goes back to the text on the disk, after the usual question.
+- **Reason:** A crash or a power failure lost the work since the last save. The text comes back without a question, because a person can then see it before the decision.
+- **Other options:** Save each change to the Typst file, which changes files that a person did not save. A dialog before the project opens, which asks about a text that the person cannot see.

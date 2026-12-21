@@ -1,0 +1,200 @@
+use std::fs;
+use std::io;
+use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
+
+use presswork_editor::Editor;
+use presswork_text::Suggestion;
+use serde::{Deserialize, Serialize};
+
+use crate::sidecar::Sidecar;
+
+const FILE: &str = ".presswork/recovery.json";
+pub(crate) const PAUSE: Duration = Duration::from_secs(3);
+
+#[derive(Debug, Default)]
+pub(crate) struct Recovery {
+    kept: Vec<(PathBuf, u64, u64)>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Unsaved {
+    pub(crate) file: PathBuf,
+    pub(crate) text: String,
+    pub(crate) suggestions: Vec<Suggestion>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Record {
+    file: PathBuf,
+    content: Sidecar,
+}
+
+impl Recovery {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.kept.is_empty()
+    }
+
+    pub(crate) fn keep(&mut self, root: &Path, files: &[(&Path, &Editor)]) {
+        let marks: Vec<_> = files
+            .iter()
+            .map(|(file, editor)| (file.to_path_buf(), editor.id(), editor.revision()))
+            .collect();
+        if self.kept == marks {
+            return;
+        }
+        self.kept = marks;
+        let written = if files.is_empty() {
+            remove(root)
+        } else {
+            write(root, files)
+        };
+        if let Err(error) = written {
+            tracing::warn!(%error, "The unsaved text was not kept for a recovery");
+        }
+    }
+
+    pub(crate) fn forget(&mut self, root: &Path) {
+        self.kept.clear();
+        if let Err(error) = remove(root) {
+            tracing::warn!(%error, "The recovery file was not deleted");
+        }
+    }
+}
+
+pub(crate) fn load(root: &Path) -> Vec<Unsaved> {
+    let Ok(data) = fs::read_to_string(root.join(FILE)) else {
+        return Vec::new();
+    };
+    let records: Vec<Record> = match serde_json::from_str(&data) {
+        Ok(records) => records,
+        Err(error) => {
+            tracing::warn!(%error, "The recovery file was not read");
+            return Vec::new();
+        }
+    };
+    records
+        .into_iter()
+        .filter(|record| is_inside(&record.file))
+        .filter_map(|record| {
+            let (text, suggestions) = record.content.open()?;
+            Some(Unsaved {
+                file: record.file,
+                text,
+                suggestions,
+            })
+        })
+        .collect()
+}
+
+fn is_inside(file: &Path) -> bool {
+    file.components()
+        .all(|part| matches!(part, Component::Normal(_)))
+}
+
+fn write(root: &Path, files: &[(&Path, &Editor)]) -> io::Result<()> {
+    let records: Vec<Record> = files
+        .iter()
+        .map(|(file, editor)| {
+            let document = editor.document();
+            Record {
+                file: file.to_path_buf(),
+                content: Sidecar::new(&document.buffer().to_string(), document.suggestions()),
+            }
+        })
+        .collect();
+    let path = root.join(FILE);
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let draft = path.with_extension("tmp");
+    fs::write(&draft, serde_json::to_string(&records)?)?;
+    fs::rename(draft, path)
+}
+
+fn remove(root: &Path) -> io::Result<()> {
+    match fs::remove_file(root.join(FILE)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use presswork_text::{Position, SuggestionKind};
+
+    use super::*;
+
+    fn unsaved(file: &str, text: &str) -> Unsaved {
+        Unsaved {
+            file: PathBuf::from(file),
+            text: text.to_owned(),
+            suggestions: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_unsaved_texts_come_back_with_their_suggestions() {
+        let folder = tempfile::tempdir().unwrap();
+        let suggestion = Suggestion {
+            kind: SuggestionKind::Insertion,
+            range: Position::new(0)..Position::new(5),
+            author: "Ann".to_owned(),
+            time: 1_763_700_000,
+        };
+        let main = Editor::with_suggestions("Late. = Book", vec![suggestion.clone()]);
+        let chapter = Editor::new("= One");
+
+        Recovery::default().keep(
+            folder.path(),
+            &[
+                (Path::new("main.typ"), &main),
+                (Path::new("chapters/one.typ"), &chapter),
+            ],
+        );
+
+        assert_eq!(
+            load(folder.path()),
+            [
+                Unsaved {
+                    suggestions: vec![suggestion],
+                    ..unsaved("main.typ", "Late. = Book")
+                },
+                unsaved("chapters/one.typ", "= One"),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_file_is_written_only_after_a_change_and_goes_away_without_unsaved_text() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join(FILE);
+        let editor = Editor::new("= Book");
+        let files = [(Path::new("main.typ"), &editor)];
+        let mut recovery = Recovery::default();
+        recovery.keep(folder.path(), &files);
+        fs::remove_file(&file).unwrap();
+
+        recovery.keep(folder.path(), &files);
+        assert!(!file.exists());
+
+        recovery.forget(folder.path());
+        recovery.keep(folder.path(), &files);
+        assert!(file.exists());
+        recovery.keep(folder.path(), &[]);
+        assert!(!file.exists());
+        assert!(recovery.is_empty());
+    }
+
+    #[test]
+    fn a_damaged_file_and_a_path_out_of_the_project_give_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        let editor = Editor::new("= Book");
+        Recovery::default().keep(folder.path(), &[(Path::new("../main.typ"), &editor)]);
+        assert_eq!(load(folder.path()), []);
+
+        fs::write(folder.path().join(FILE), "{").unwrap();
+
+        assert_eq!(load(folder.path()), []);
+    }
+}

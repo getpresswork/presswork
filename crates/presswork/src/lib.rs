@@ -42,6 +42,7 @@ mod problems;
 mod proofreading;
 mod publish_view;
 mod recent;
+mod recovery;
 mod related_panel;
 mod room;
 mod saved_session;

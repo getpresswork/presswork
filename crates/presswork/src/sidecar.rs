@@ -19,7 +19,7 @@ pub(crate) enum Loaded {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Sidecar {
+pub(crate) struct Sidecar {
     version: u32,
     text: String,
     suggestions: Vec<Record>,
@@ -39,6 +39,54 @@ struct Record {
     end: usize,
     author: String,
     time: i64,
+}
+
+impl Sidecar {
+    pub(crate) fn new(text: &str, suggestions: &[Suggestion]) -> Self {
+        Self {
+            version: VERSION,
+            text: text.to_owned(),
+            suggestions: suggestions
+                .iter()
+                .map(|suggestion| Record {
+                    kind: match suggestion.kind {
+                        SuggestionKind::Insertion => Kind::Insertion,
+                        SuggestionKind::Deletion => Kind::Deletion,
+                    },
+                    start: suggestion.range.start.offset(),
+                    end: suggestion.range.end.offset(),
+                    author: suggestion.author.clone(),
+                    time: suggestion.time,
+                })
+                .collect(),
+        }
+    }
+
+    pub(crate) fn open(self) -> Option<(String, Vec<Suggestion>)> {
+        if self.version != VERSION {
+            return None;
+        }
+        let text = self.text;
+        let suggestions = self
+            .suggestions
+            .into_iter()
+            .map(|record| {
+                let valid = record.start < record.end
+                    && text.is_char_boundary(record.start)
+                    && text.is_char_boundary(record.end);
+                valid.then(|| Suggestion {
+                    kind: match record.kind {
+                        Kind::Insertion => SuggestionKind::Insertion,
+                        Kind::Deletion => SuggestionKind::Deletion,
+                    },
+                    range: Position::new(record.start)..Position::new(record.end),
+                    author: record.author,
+                    time: record.time,
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some((text, suggestions))
+    }
 }
 
 pub(crate) fn path(root: &Path, file: &Path) -> PathBuf {
@@ -88,24 +136,10 @@ pub(crate) fn save(
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
-    let sidecar = Sidecar {
-        version: VERSION,
-        text: text.to_owned(),
-        suggestions: suggestions
-            .iter()
-            .map(|suggestion| Record {
-                kind: match suggestion.kind {
-                    SuggestionKind::Insertion => Kind::Insertion,
-                    SuggestionKind::Deletion => Kind::Deletion,
-                },
-                start: suggestion.range.start.offset(),
-                end: suggestion.range.end.offset(),
-                author: suggestion.author.clone(),
-                time: suggestion.time,
-            })
-            .collect(),
-    };
-    fs::write(&path, serde_json::to_string_pretty(&sidecar)?)
+    fs::write(
+        &path,
+        serde_json::to_string_pretty(&Sidecar::new(text, suggestions))?,
+    )
 }
 
 pub(crate) fn rename(root: &Path, old: &Path, new: &Path) -> io::Result<()> {
@@ -149,30 +183,7 @@ pub(crate) fn load(root: &Path, file: &Path, file_text: &str) -> io::Result<Load
 }
 
 fn restored(data: &str) -> Option<(String, Vec<Suggestion>)> {
-    let sidecar: Sidecar = serde_json::from_str(data).ok()?;
-    if sidecar.version != VERSION {
-        return None;
-    }
-    let text = sidecar.text;
-    let suggestions = sidecar
-        .suggestions
-        .into_iter()
-        .map(|record| {
-            let valid = record.start < record.end
-                && text.is_char_boundary(record.start)
-                && text.is_char_boundary(record.end);
-            valid.then(|| Suggestion {
-                kind: match record.kind {
-                    Kind::Insertion => SuggestionKind::Insertion,
-                    Kind::Deletion => SuggestionKind::Deletion,
-                },
-                range: Position::new(record.start)..Position::new(record.end),
-                author: record.author,
-                time: record.time,
-            })
-        })
-        .collect::<Option<Vec<_>>>()?;
-    Some((text, suggestions))
+    serde_json::from_str::<Sidecar>(data).ok()?.open()
 }
 
 #[cfg(test)]

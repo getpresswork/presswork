@@ -69,6 +69,7 @@ use crate::problems::problem_sentence;
 use crate::proofreading::{self, Correction, Proofreader};
 use crate::publish_view::{self, PublishView};
 use crate::recent::RecentProjects;
+use crate::recovery::{self, Recovery};
 use crate::related_panel::{self, RelatedPanel};
 use crate::room::Room;
 use crate::saved_session::{self, SavedSession, SessionStore};
@@ -137,6 +138,7 @@ pub(crate) struct App {
     open_link: fn(&str) -> bool,
     sessions: saved_session::Sessions,
     recent: RecentProjects,
+    recovery: Recovery,
     scratchpad: Scratchpad,
     find: FindBar,
     publish: PublishView,
@@ -279,6 +281,7 @@ enum NoticeAction {
     Adopt(PathBuf),
     SupportBundle,
     OpenPage(String),
+    UseSaved(PathBuf),
 }
 
 #[derive(Debug, Clone)]
@@ -357,6 +360,7 @@ pub(crate) enum Message {
     Key(keyboard::Event),
     DismissNotice,
     NoticeAction,
+    KeepUnsaved,
     UpdateFound(Option<update_check::Update>),
     SessionLoaded(Option<saved_session::SavedSession>),
     ToggleMenu,
@@ -461,6 +465,7 @@ impl App {
             open_link: |_| false,
             sessions: saved_session::nowhere(),
             recent: RecentProjects::default(),
+            recovery: Recovery::default(),
             scratchpad: Scratchpad::default(),
             find: FindBar::default(),
             publish: PublishView::default(),
@@ -1085,6 +1090,7 @@ impl App {
                 (self.open_link)(&page);
                 Task::none()
             }
+            Some(NoticeAction::UseSaved(root)) => self.after_question(Pending::Project(root)),
             None => Task::none(),
         }
     }
@@ -1131,7 +1137,8 @@ impl App {
                 self.compiler.open(&root, &main, backend);
                 self.clear_pages();
                 self.publish.clear();
-                self.notice = suggestions_notice.or_else(|| {
+                let recovered = self.restore_unsaved(&root);
+                self.notice = recovered.or(suggestions_notice).or_else(|| {
                     style_error.map(|error| proofreading::style_error_text(&self.localizer, &error))
                 });
                 self.workspace = Workspace::Write;
@@ -1154,6 +1161,57 @@ impl App {
                 Task::none()
             }
         }
+    }
+
+    fn restore_unsaved(&mut self, root: &Path) -> Option<String> {
+        self.recovery = Recovery::default();
+        let mut names = Vec::new();
+        for unsaved in recovery::load(root) {
+            let is_saved = unsaved.suggestions.is_empty()
+                && files::read_text(&root.join(&unsaved.file))
+                    .is_ok_and(|text| text == unsaved.text);
+            if is_saved {
+                continue;
+            }
+            names.push(files::display_path(&unsaved.file));
+            let editor = Editor::with_suggestions(&unsaved.text, unsaved.suggestions);
+            if self.file.as_ref() == Some(&unsaved.file) {
+                self.editor = editor;
+                self.saved = u64::MAX;
+            } else {
+                let saved = u64::MAX;
+                self.others.insert(unsaved.file, OpenFile { editor, saved });
+            }
+        }
+        if names.is_empty() {
+            self.recovery.forget(root);
+            return None;
+        }
+        tracing::info!(files = names.len(), "Unsaved text came back");
+        self.apply_suggesting();
+        self.keep_unsaved();
+        self.notice_action = Some(NoticeAction::UseSaved(root.to_path_buf()));
+        let mut args = FluentArgs::new();
+        args.set("files", names.join(", "));
+        Some(self.localizer.format("recovery-notice", &args))
+    }
+
+    fn keep_unsaved(&mut self) {
+        let Some(project) = &self.project else {
+            return;
+        };
+        let mut files: Vec<(&Path, &Editor)> = self
+            .others
+            .iter()
+            .filter(|(_, open)| open.editor.revision() != open.saved)
+            .map(|(path, open)| (path.as_path(), &open.editor))
+            .collect();
+        if self.editor.revision() != self.saved
+            && let Some(file) = &self.file
+        {
+            files.push((file, &self.editor));
+        }
+        self.recovery.keep(project.root(), &files);
     }
 
     fn restored_editor(&self, root: &Path, main: &Path, text: &str) -> (Editor, Option<String>) {
@@ -3621,6 +3679,7 @@ impl App {
             Ok(()) => self.saved = self.editor.revision(),
             Err(notice) => self.notice = Some(notice.text(&self.localizer)),
         }
+        self.keep_unsaved();
     }
 
     fn save_all(&mut self) {
@@ -3639,6 +3698,7 @@ impl App {
                 Err(notice) => self.notice = Some(notice.text(&self.localizer)),
             }
         }
+        self.keep_unsaved();
     }
 
     fn is_saved(&self) -> bool {
@@ -4294,10 +4354,7 @@ impl App {
             Message::ShowPlan(list) => return self.show_plan(list),
             Message::Related(message) => return self.related_message(&message),
             Message::Toolchains(message) => return self.toolchain_message(message),
-            Message::SystemTheme(mode) => {
-                tracing::debug!(?mode, "System theme changed");
-                self.mode = mode;
-            }
+            Message::SystemTheme(mode) => self.mode = mode,
             Message::Editor(action) => return self.editor_action(action),
             Message::Vim(key) => return self.vim_key(key),
             Message::ToggleSuggesting => self.toggle_suggesting(),
@@ -4381,6 +4438,7 @@ impl App {
             Message::OpenScratchpad => return self.after_question(Pending::Scratchpad),
             Message::DismissNotice => self.dismiss_notice(),
             Message::NoticeAction => return self.notice_action(),
+            Message::KeepUnsaved => self.keep_unsaved(),
             Message::UpdateFound(update) => self.update_found(update),
             Message::SessionLoaded(saved) => return self.session_loaded(saved),
             Message::Instance(request) => return self.instance_request(request),
@@ -4443,6 +4501,11 @@ impl App {
         let live = self.live.as_ref().map_or_else(Subscription::none, |live| {
             live.subscription().map(Message::Live)
         });
+        let unsaved = if self.is_saved() && self.recovery.is_empty() {
+            Subscription::none()
+        } else {
+            iced::time::every(recovery::PAUSE).map(|_| Message::KeepUnsaved)
+        };
         Subscription::batch([
             self.logs.subscription().map(Message::Logs),
             system::theme_changes().map(Message::SystemTheme),
@@ -4451,6 +4514,7 @@ impl App {
             menu,
             dialog,
             live,
+            unsaved,
         ])
     }
 
@@ -4491,6 +4555,7 @@ impl App {
 
     fn after_question(&mut self, pending: Pending) -> Task<Message> {
         if self.is_saved() {
+            self.keep_unsaved();
             return self.continue_with(pending);
         }
         self.pending = Some(pending);
@@ -4528,7 +4593,12 @@ impl App {
                     Task::none()
                 }
             }
-            unsaved::Answer::Discard => self.continue_with(pending),
+            unsaved::Answer::Discard => {
+                if let Some(project) = &self.project {
+                    self.recovery.forget(project.root());
+                }
+                self.continue_with(pending)
+            }
             unsaved::Answer::Cancel => Task::none(),
         }
     }
@@ -5128,6 +5198,7 @@ impl App {
                         NoticeAction::Adopt(_) => "project-adopt-button",
                         NoticeAction::SupportBundle => "crash-support-bundle",
                         NoticeAction::OpenPage(_) => "update-open-page",
+                        NoticeAction::UseSaved(_) => "recovery-use-saved",
                     })
                 });
                 column![notice_bar(notice, action), self.workspace_area()]
@@ -7711,6 +7782,54 @@ mod tests {
             "{:?}",
             app.notice
         );
+    }
+
+    const RECOVERY: &str = ".presswork/recovery.json";
+
+    fn stopped_with_changes(folder: &tempfile::TempDir) {
+        let mut app = app();
+        open(&mut app, folder);
+        assert!(app.open_file(Path::new("chapters/one.typ")));
+        send(&mut app, insert("New. "));
+        assert!(app.open_file(Path::new("main.typ")));
+        send(&mut app, insert("Late. "));
+        send(&mut app, Message::KeepUnsaved);
+    }
+
+    #[test]
+    fn unsaved_text_comes_back_after_presswork_stopped() {
+        let folder = chaptered();
+        stopped_with_changes(&folder);
+        let mut app = app();
+
+        open(&mut app, &folder);
+
+        assert_eq!(editor_text(&app), format!("Late. {CHAPTERED_MAIN}"));
+        assert_eq!(app.changed_files().len(), 2);
+        assert!(simulator(app.view()).find("Use the saved files").is_ok());
+        assert!(app.open_file(Path::new("chapters/one.typ")));
+        assert!(editor_text(&app).starts_with("New. "));
+
+        app.save_all();
+
+        assert!(app.is_saved());
+        assert!(!folder.path().join(RECOVERY).exists());
+    }
+
+    #[test]
+    fn the_saved_files_replace_the_unsaved_text_after_a_question() {
+        let folder = chaptered();
+        stopped_with_changes(&folder);
+        let mut app = app();
+        open(&mut app, &folder);
+
+        send(&mut app, Message::NoticeAction);
+        assert_eq!(editor_text(&app), format!("Late. {CHAPTERED_MAIN}"));
+        send(&mut app, Message::Unsaved(unsaved::Answer::Discard));
+
+        assert_eq!(editor_text(&app), CHAPTERED_MAIN);
+        assert!(app.is_saved());
+        assert!(!folder.path().join(RECOVERY).exists());
     }
 
     #[test]
