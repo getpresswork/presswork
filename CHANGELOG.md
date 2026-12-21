@@ -1,4 +1,22 @@
 # Changelog
+## 0.4.3 (2026-12-21)
+
+### New functions
+- **server:** list the open tasks of a person in all projects
+- **app:** show your tasks from all projects in the Plan workspace
+- add comments to tasks
+
+
+### Documentation
+- add D269 and the list of your tasks to the guide
+- tell that CI does not measure the performance limits yet
+- add D270 and comments on tasks to the guide
+- make the sentences of the design book and the guide shorter
+
+
+### Tests
+- use a fixed closed port for a server that does not answer
+
 ## 0.4.2 (2026-12-18)
 
 ### New functions
@@ -34,6 +52,10 @@
 - update the Ubuntu image of the server
 - **deps:** update tokio, rustls, loro, and other crates
 - update install-action to 2.91.2
+
+
+### Other changes
+- **release:** 0.4.2
 
 ## 0.4.1 (2026-12-07)
 
