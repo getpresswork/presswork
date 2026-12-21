@@ -2918,3 +2918,18 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The breadcrumbs above the editor still show only headings.
 - **Reason:** In a book, the figures and tables are the items that an editor looks for most after the chapters. Users of the JetBrains IDEs know the Structure tool window.
 - **Not in this version:** Figure numbers. A book can reset the figure counter for each chapter, and only a counter query gives the correct number.
+
+## D317. Kept places of project windows
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - Presswork keeps the size, the position, and the maximized state of the project window for each project folder. The file `window-places.json` in the data folder keeps them for the last 50 projects.
+  - When a project opens, its window gets the kept size and position. If the window was maximized, it becomes maximized again. A project without a kept place does not change the window.
+  - A change of the size, the position, or the maximized state writes the file one time. If the values do not change, Presswork does not write the file.
+  - A maximized window keeps the size and the position from before. A minimized window does not change the kept place.
+  - Presswork reads the file again before each write, so that two windows do not remove the places of each other.
+  - When Presswork starts with a project, the window opens at the kept place of that project.
+  - Server projects do not keep a place.
+- **Reason:** The JetBrains IDEs open a project in its last window place. Users with a second screen put each book on a known screen.
+- **Not in this version:** The layout of the panels for each project. A check that the kept position is on a connected screen.
+- **Other options:** One place for all windows. Then all windows open at the same place. Keep the place only when the window closes. Then a crash loses the place.

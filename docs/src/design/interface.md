@@ -45,10 +45,11 @@ The workspace bar at the top shows the workspaces in the sequence of a publicati
 - The keys go only to the window that has the focus.
 - X at the top right closes only its window. **Quit** and Ctrl+Q close all windows. Each window first asks about its changes that are not saved.
 - Each window has its own server connection, with the same kept sign-in.
+- Presswork keeps the size, the position, and the maximized state of the window for each project folder (D317). When the project opens again, its window gets them again.
 
 These items are for a later version:
 
-- Presswork remembers the position, the size, and the layout of the windows of each project.
+- Presswork keeps the layout of the panels for each project.
 - The chat and the inbox can open in their own window, outside of a project.
 - Detach other panes than the preview.
 
