@@ -26,6 +26,10 @@ A change in behavior must come with tests for that behavior.
 | Package checks | The installers and the server packages, in the build workflow | `msiexec`, `hdiutil`, `dpkg`, `rpm`, the AppImage runtime, `systemd-analyze`, and Docker Compose |
 | End-to-end tests | Two clients and one server in one process | All of the above |
 
+## Mutation tests
+
+Each Saturday, the workflow "Mutation tests" runs `cargo-mutants` on the core crates (D273). It changes one part of the code at a time and runs the tests. The summary of the run lists the changes that no test found. Add a test for each of them that can harm the work of a user.
+
 ## OCR tests
 
 The OCR tests run the real engines on an image of a page (D155). They run only when these variables are set. Without a variable, its tests stop at once and write a note.

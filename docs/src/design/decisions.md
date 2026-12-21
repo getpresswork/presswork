@@ -2427,3 +2427,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - For a repeated operation, the test compares a slow result with the limit. This is the 90th percentile of 20 edits and the 95th percentile of 200 searches. An average hides the slow results.
 - **Reason:** The design book had limits from the start, but nothing measured them. The project asks for the speed of a commercial product, so a slower release must be visible before the users see it.
 - **Other options:** The crate `criterion`, which adds a dependency and compares with an earlier run on the same computer. The runners of CI are different computers each time. A limit for each crate, which tells less about what a person sees.
+
+## D273. Mutation tests for the core crates each week
+
+- **Status:** Accepted, 2026-12-20. **Origin:** Default.
+- **Decision:**
+  - The workflow "Mutation tests" runs `cargo-mutants` each Saturday, and at any time by hand. It changes one part of the code at a time and runs the tests of the crate. If no test fails, the change is a missed mutant.
+  - It examines the crates without an interface or a server: `presswork-domain`, `presswork-project`, `presswork-search`, `presswork-sync`, and `presswork-text`.
+  - The summary of each run lists the missed mutants. A missed mutant does not stop a change or a release.
+- **Reason:** The line coverage (D216) tells that a test runs a line. It does not tell that a test examines the result. An error in the permission check or in the text model can damage the work of a team.
+- **Other options:** Mutation tests for each change, which take too long. Mutation tests for the interface crate, where most missed mutants are small details of a view. A limit that stops a change, which can come when the results are stable.
