@@ -203,6 +203,39 @@ mod tests {
     }
 
     #[test]
+    fn each_state_of_the_window_listens_to_the_keys() {
+        let mut app = app();
+        let _ = app.start_window();
+        let _ = app.input_subscription();
+        for item in [Item::Settings, Item::Settings] {
+            send(&mut app, Message::MenuItem(item));
+            let _ = app.input_subscription();
+        }
+        send(&mut app, Message::ToggleMenu);
+        let _ = app.input_subscription();
+        send(&mut app, Message::CloseMenu);
+        send(&mut app, Message::MenuItem(Item::Search));
+        let _ = app.input_subscription();
+
+        assert!(app.search.is_some());
+    }
+
+    #[test]
+    fn a_window_with_the_scratchpad_file_gives_it_back_with_its_text() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("scratchpad.typ");
+        std::fs::write(&file, "Kept text").unwrap();
+        let mut app = app();
+
+        let _ = app.take_scratchpad(Some(file.clone()));
+
+        assert_eq!(app.holds(), [Opened::Scratchpad]);
+        assert_eq!(app.editor.document().buffer().to_string(), "Kept text");
+        assert_eq!(app.release_scratchpad(), Some(file));
+        assert_eq!(app.holds(), Vec::<Opened>::new());
+    }
+
+    #[test]
     fn a_window_owns_its_main_window_and_its_preview() {
         let app = app();
 

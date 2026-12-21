@@ -394,4 +394,101 @@ mod tests {
         assert!(windows.owner(second).is_some_and(|slot| slot.key == 1));
         assert!(windows.owner(window::Id::unique()).is_none());
     }
+
+    fn with_scratchpad(windows: &mut Windows, folder: &tempfile::TempDir) {
+        let file = folder.path().join("scratchpad.typ");
+        fs::write(&file, "Kept text").unwrap();
+        let _ = windows.slots[0].app.take_scratchpad(Some(file));
+    }
+
+    #[test]
+    fn the_scratchpad_opens_in_the_window_that_shows_it() {
+        let data = tempfile::tempdir().unwrap();
+        let mut windows = windows();
+        with_scratchpad(&mut windows, &data);
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+
+        send(&mut windows, 1, app::Message::OpenScratchpad);
+
+        assert_eq!(windows.app(0).holds(), [Opened::Scratchpad]);
+        assert_eq!(windows.app(1).holds(), Vec::<Opened>::new());
+    }
+
+    #[test]
+    fn the_scratchpad_moves_to_a_window_when_its_holder_shows_a_project() {
+        let data = tempfile::tempdir().unwrap();
+        let folder = book();
+        let mut windows = windows();
+        with_scratchpad(&mut windows, &data);
+        send(
+            &mut windows,
+            0,
+            app::Message::FolderPicked(Some(folder.path().to_path_buf())),
+        );
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+
+        send(&mut windows, 1, app::Message::OpenScratchpad);
+
+        assert!(!windows.app(0).holds().contains(&Opened::Scratchpad));
+        assert_eq!(windows.app(1).holds(), [Opened::Scratchpad]);
+    }
+
+    #[test]
+    fn a_closed_window_gives_its_scratchpad_to_a_window_that_stays() {
+        let data = tempfile::tempdir().unwrap();
+        let mut windows = windows();
+        with_scratchpad(&mut windows, &data);
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+        let first = windows.app(0).main_window();
+
+        send(
+            &mut windows,
+            0,
+            app::Message::Window(first, chrome::Action::Close),
+        );
+
+        assert_eq!(windows.keys(), [1]);
+        assert_eq!(windows.app(1).holds(), [Opened::Scratchpad]);
+    }
+
+    #[test]
+    fn a_request_of_another_start_goes_to_the_active_window() {
+        let mut windows = windows();
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+
+        let _ = windows.update(Message::Instance(instance::Request::Show));
+
+        assert_eq!(windows.keys(), [0, 1]);
+        assert_eq!(windows.active(), Some(1));
+    }
+
+    #[test]
+    fn an_unknown_window_gets_an_empty_view_and_the_first_theme() {
+        let mut windows = windows();
+        send(
+            &mut windows,
+            0,
+            app::Message::MenuItem(Item::Brightness(Brightness::Dark)),
+        );
+        let unknown = window::Id::unique();
+        let main = windows.app(0).main_window();
+
+        assert_eq!(windows.title(unknown), "");
+        assert_eq!(windows.title(main), windows.app(0).window_title(main));
+        assert_eq!(windows.theme(unknown), windows.app(0).window_theme(main));
+        let _ = windows.view(unknown);
+        let _ = windows.view(main);
+        let _ = windows.subscription();
+    }
+
+    #[test]
+    fn a_project_path_matches_the_same_folder_only() {
+        let folder = book();
+        let other = book();
+        let open = Opened::Project(folder.path().to_path_buf());
+
+        assert!(open.is_project(folder.path()));
+        assert!(!open.is_project(other.path()));
+        assert!(!Opened::Scratchpad.is_project(folder.path()));
+    }
 }
