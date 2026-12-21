@@ -20,7 +20,7 @@ use presswork_editor::{
     VimEffect, VimKey, VimMode,
 };
 use presswork_log::{Level, LogStore};
-use presswork_preview::{Preview, ProblemMark};
+use presswork_preview::{CommentMark, Preview, ProblemMark};
 use presswork_project::{
     ExportFormat, ExportProfile, Project, ProjectError, Template, TypesetSettings,
 };
@@ -66,6 +66,7 @@ use crate::number_links::{self, NumberLinks};
 use crate::offline_queue::{self, OfflineQueue};
 use crate::outline_panel::{self, OutlinePanel};
 use crate::packages_view::{self, PackagesView};
+use crate::page_comments;
 use crate::page_compare_view;
 use crate::people::{self, People};
 use crate::problems::problem_sentence;
@@ -124,6 +125,7 @@ pub(crate) struct App {
     compiled: Option<Arc<Output>>,
     compiled_revision: Option<u64>,
     pages_analysis: Option<Analysis>,
+    page_comments: Option<Vec<uuid::Uuid>>,
     outline: OutlinePanel,
     people: People,
     tickets: TicketPanel,
@@ -455,6 +457,7 @@ impl App {
             compiled: None,
             compiled_revision: None,
             pages_analysis: None,
+            page_comments: None,
             outline: OutlinePanel::default(),
             people: People::default(),
             tickets: TicketPanel::default(),
@@ -866,10 +869,7 @@ impl App {
             return Task::none();
         };
         let select = match &message {
-            ticket_panel::Message::Start => {
-                self.start_ticket();
-                return Task::none();
-            }
+            ticket_panel::Message::Start => return self.start_ticket(),
             ticket_panel::Message::Select(id) => self
                 .tickets
                 .ticket(*id)
@@ -891,12 +891,12 @@ impl App {
         }
     }
 
-    fn start_ticket(&mut self) {
+    fn start_ticket(&mut self) -> Task<Message> {
         let selection = self.editor.document().selection().primary();
         let range = selection.start()..selection.end();
         if range.is_empty() {
             self.notice = Some(self.localizer.text("tickets-select-text"));
-            return;
+            return Task::none();
         }
         let quote = self.editor.document().buffer().slice(range.clone());
         if let Some(anchor) = self
@@ -906,6 +906,66 @@ impl App {
         {
             self.tickets.begin(anchor);
         }
+        operation::focus(ticket_panel::DRAFT_INPUT)
+    }
+
+    fn comment_on_page(&mut self, point: PagePoint) -> Task<Message> {
+        let offset = match self.source_at(point) {
+            Ok(offset) => offset,
+            Err(task) => return task,
+        };
+        let text = self.editor.document().buffer().to_string();
+        let range = page_comments::words_at(&text, self.snapped(offset).offset());
+        let select = self.select_range(range.start, range.end);
+        self.side_toggles(false);
+        Task::batch([select, self.start_ticket()])
+    }
+
+    fn refresh_page_comments(&mut self) {
+        let available = self.tickets.document().is_some();
+        if available != self.preview.has_comment_tool() {
+            let words = available.then(|| self.localizer.text("preview-comment"));
+            self.preview.set_comment_tool(words);
+            self.page_comments = None;
+        }
+        if !self.preview.is_commenting() {
+            return;
+        }
+        let open: Vec<uuid::Uuid> = self
+            .tickets
+            .open_tickets()
+            .map(|ticket| ticket.id)
+            .collect();
+        if self.page_comments.as_ref() != Some(&open) {
+            self.preview.set_comment_marks(self.comment_marks());
+            self.page_comments = Some(open);
+        }
+    }
+
+    fn comment_marks(&self) -> Vec<CommentMark> {
+        let (Some(analysis), Some(live)) = (&self.pages_analysis, &self.live) else {
+            return Vec::new();
+        };
+        let map = self.pages_map_of_active();
+        self.tickets
+            .open_tickets()
+            .filter_map(|ticket| {
+                let range = live
+                    .place(&ticket.anchor)
+                    .filter(|range| !range.is_empty())?;
+                let first = ticket.anchor.quote.chars().next().map_or(0, char::len_utf8);
+                let offset = map.to_compiled(range.start.offset() + first);
+                let point = analysis
+                    .jump_from_cursor(self.active_file(), offset)
+                    .first()
+                    .copied()?;
+                Some(CommentMark {
+                    id: ticket.id.as_u128(),
+                    point,
+                    text: page_comments::summary(ticket),
+                })
+            })
+            .collect()
     }
 
     fn diagnostic_marks(&self) -> Vec<Mark> {
@@ -1957,7 +2017,16 @@ impl App {
                 self.show_problem();
                 Task::none()
             }
+            presswork_preview::Action::Click(point) if self.preview.is_commenting() => {
+                return self.comment_on_page(point);
+            }
             presswork_preview::Action::Click(point) => self.jump_to_source(point),
+            presswork_preview::Action::OpenComment(id) => {
+                self.tickets.show();
+                self.side_toggles(false);
+                let select = ticket_panel::Message::Select(uuid::Uuid::from_u128(id));
+                self.ticket_message(select)
+            }
             presswork_preview::Action::GoToPage(page) => self.preview.go_to_page(page),
             presswork_preview::Action::Scrolled(viewport) => {
                 self.preview.scrolled(viewport, Instant::now())
@@ -2015,7 +2084,7 @@ impl App {
             Some('f') => return self.open_find(cfg!(target_os = "macos") && modifiers.alt()),
             Some('h') if !cfg!(target_os = "macos") => return self.open_find(true),
             Some('m') if modifiers.alt() && self.tickets.document().is_some() => {
-                self.start_ticket();
+                return self.start_ticket();
             }
             _ => {}
         }
@@ -3055,31 +3124,41 @@ impl App {
     }
 
     fn jump_to_source(&mut self, point: PagePoint) -> Task<Message> {
+        match self.source_at(point) {
+            Ok(offset) => {
+                self.move_cursor(offset);
+                Task::batch([operation::focus(EDITOR), self.follow_cursor()])
+            }
+            Err(task) => task,
+        }
+    }
+
+    fn source_at(&mut self, point: PagePoint) -> Result<usize, Task<Message>> {
         if matches!(self.compiler.backend(), Backend::Program(_)) {
             self.notice = Some(self.localizer.text("preview-jump-needs-engine"));
-            return Task::none();
+            return Err(Task::none());
         }
         let Some(jump) = self
             .pages_analysis
             .as_ref()
             .map(|analysis| analysis.jump_from_click(point))
         else {
-            return Task::none();
+            return Err(Task::none());
         };
         let (file, offset) = match jump {
             Some(Jump::Main(offset)) => (None, offset),
             Some(Jump::File(path, offset)) => (Some(path), offset),
-            Some(Jump::Page(target)) => return self.preview.show_point(target, Instant::now()),
-            None => return Task::none(),
+            Some(Jump::Page(target)) => {
+                return Err(self.preview.show_point(target, Instant::now()));
+            }
+            None => return Err(Task::none()),
         };
         if !self.open_source(file.as_deref()) {
-            return Task::none();
+            return Err(Task::none());
         }
-        let offset = self
+        Ok(self
             .positions_map(Positions::Preview, file.is_none())
-            .to_editor(offset, true);
-        self.move_cursor(offset);
-        Task::batch([operation::focus(EDITOR), self.follow_cursor()])
+            .to_editor(offset, true))
     }
 
     fn snapped(&self, offset: usize) -> Position {
@@ -4058,6 +4137,7 @@ impl App {
         if output.has_pages() {
             self.pages_analysis.clone_from(&output.analysis);
             self.pages_map.clone_from(&self.compiled_map);
+            self.page_comments = None;
             self.outline.set_headings(
                 self.pages_analysis
                     .as_ref()
@@ -4330,6 +4410,7 @@ impl App {
         }
         self.numbers.refresh(&self.editor);
         self.related.refresh(&self.editor);
+        self.refresh_page_comments();
         if self.project_search.needs_search(self.project.as_ref()) {
             self.search_project();
         }
@@ -5626,19 +5707,26 @@ impl App {
     fn typeset_area(&self) -> Element<'_, Message> {
         let available = self.compiler.backend() == &Backend::Embedded;
         let detached = self.preview_window.is_some();
+        let tickets = self.preview.is_commenting().then(|| {
+            self.tickets
+                .view(&self.localizer, &self.detached_tickets())
+                .map(Message::Tickets)
+        });
         let width = if detached {
             Length::Fill
         } else {
             Length::Fixed(typeset_view::PANEL_WIDTH)
         };
-        let problems = typeset_view::view(
-            &self.localizer,
-            &self.quality,
-            available,
-            self.shown_problem,
-            width,
-        )
-        .map(Message::Typeset);
+        let problems = tickets.unwrap_or_else(|| {
+            typeset_view::view(
+                &self.localizer,
+                &self.quality,
+                available,
+                self.shown_problem,
+                width,
+            )
+            .map(Message::Typeset)
+        });
         if detached {
             return island(problems);
         }
@@ -10931,6 +11019,73 @@ mod tests {
         );
         assert_eq!(ticket_marks(&app), [Position::new(17)..Position::new(21)]);
         assert!(simulator(app.view()).find("Four or twelve?").is_ok());
+    }
+
+    #[test]
+    fn a_click_on_the_page_in_comment_mode_starts_a_ticket_on_the_word() {
+        let text = "The press prints twelve sheets.";
+        let mut app = app();
+        let _receiver = open_server_document(&mut app);
+        subscribed(&mut app, &server_with(text));
+        app.compile_now();
+        send(
+            &mut app,
+            Message::Preview(presswork_preview::Action::Comments),
+        );
+        let point = page_point(&app, text.find("ints").unwrap());
+
+        send(&mut app, click(point));
+
+        assert_eq!(app.editor.selected_text(), "prints");
+        assert!(app.tickets.is_open());
+        assert!(simulator(app.view()).find("\u{201c}prints\u{201d}").is_ok());
+        send(&mut app, Message::SelectWorkspace(Workspace::Typeset));
+        assert!(simulator(app.view()).find("\u{201c}prints\u{201d}").is_ok());
+    }
+
+    #[test]
+    fn an_open_ticket_shows_on_the_page_in_comment_mode() {
+        let mut app = app();
+        let _receiver = open_server_document(&mut app);
+        let server = server_with("The press prints twelve sheets.");
+        subscribed(&mut app, &server);
+        app.compile_now();
+        let anchor = presswork_api::Anchor {
+            start: server.cursor(Position::new(17)).unwrap(),
+            end: server.end_cursor(Position::new(23)).unwrap(),
+            quote: "twelve".to_owned(),
+        };
+        let ticket = ticket_with(anchor, "Which number?");
+        let id = ticket.id.as_u128();
+        send(
+            &mut app,
+            Message::Tickets(ticket_panel::Message::Loaded(Ok(vec![ticket.clone()]))),
+        );
+        assert!(app.preview.comment_marks().is_empty());
+
+        send(
+            &mut app,
+            Message::Preview(presswork_preview::Action::Comments),
+        );
+        let marks = app.preview.comment_marks();
+        assert_eq!(marks.len(), 1);
+        assert_eq!((marks[0].id, marks[0].point.page), (id, 0));
+        assert_eq!(marks[0].text, "Bob: Which number?");
+
+        let open = presswork_preview::Action::OpenComment(id);
+        send(&mut app, Message::Preview(open));
+        assert!(app.tickets.is_open());
+        assert_eq!(app.editor.selected_text(), "twelve");
+
+        let resolved = presswork_api::Ticket {
+            state: presswork_api::TicketState::Resolved,
+            ..ticket
+        };
+        send(
+            &mut app,
+            Message::Tickets(ticket_panel::Message::Changed(Ok(resolved))),
+        );
+        assert!(app.preview.comment_marks().is_empty());
     }
 
     #[test]

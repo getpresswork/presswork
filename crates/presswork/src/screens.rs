@@ -652,6 +652,10 @@ fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
         Message::Tickets(TicketMessage::ReplyDraft("Thanks. @d".to_owned())),
     );
     render(app, "tickets");
+    app.compile_now();
+    send(app, Message::Preview(PreviewAction::Comments));
+    render(app, "page-comments");
+    send(app, Message::Preview(PreviewAction::Comments));
     send(app, Message::Related(crate::related_panel::Message::Toggle));
     render(app, "related");
     send(app, Message::Related(crate::related_panel::Message::Toggle));

@@ -2637,3 +2637,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The list shows the first 300 results. The count and the replacement use all of them.
 - **Reason:** A book has one file for each chapter. An author who changes a name or a term must change it in all of them.
 - **Other options:** A question before each replacement, which is slow for a long book. No save of the files, which leaves changed files that are easy to miss.
+
+## D293. Comments on the typeset page
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The preview has a **Comment on the page** button for a document on a server. While it is on, a click on a word starts a ticket on that word in the source.
+  - The comment is a normal ticket with a text anchor (D222). It stays at its words when the pages change.
+  - The open tickets show as icons at the right edge of the pages, only while the button is on.
+- **Reason:** Proofreaders read the typeset page. They see a wrong hyphen or a wide space only there.
+- **Other options:** A comment at a place of the page. It loses its place after each change of the layout. Boxes around the text of each ticket, which hide the page.

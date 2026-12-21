@@ -969,3 +969,5 @@ search-replaced = Presswork replaced { $total ->
     [one] 1 file
    *[other] { $files } files
 }. You can undo the change in each file.
+
+preview-comment = Comment on the page

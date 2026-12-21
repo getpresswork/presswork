@@ -37,6 +37,7 @@ mod number_links;
 mod offline_queue;
 mod outline_panel;
 mod packages_view;
+mod page_comments;
 mod page_compare_view;
 mod people;
 mod problems;

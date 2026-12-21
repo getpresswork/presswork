@@ -18,6 +18,8 @@ use crate::mentions;
 use crate::offline_queue::{self, Change, Sent};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
+pub(crate) const DRAFT_INPUT: &str = "ticket-draft";
+
 const QUOTE_CHARACTERS: usize = 80;
 
 #[cfg(test)]
@@ -164,6 +166,10 @@ impl TicketPanel {
 
     pub(crate) fn is_open(&self) -> bool {
         self.open && self.document.is_some()
+    }
+
+    pub(crate) fn show(&mut self) {
+        self.open = true;
     }
 
     pub(crate) fn begin(&mut self, anchor: Anchor) {
@@ -435,6 +441,7 @@ impl TicketPanel {
         column![
             quote(&anchor.quote, false, localizer),
             text_input(&localizer.text("tickets-placeholder"), &self.draft)
+                .id(DRAFT_INPUT)
                 .on_input(Message::Draft)
                 .on_submit(Message::Submit)
                 .size(font_size::SMALL)

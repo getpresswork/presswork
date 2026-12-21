@@ -35,6 +35,8 @@ const SCROLLBAR_SPACE: f32 = 12.0;
 const EMPTY_WIDTH: f32 = 320.0;
 const PERCENT_WIDTH: f32 = 48.0;
 const ONE_ROW_TOOLBAR: f32 = 290.0;
+const COMMENT_TOOL: f32 = 32.0;
+const COMMENT_SIZE: f32 = 24.0;
 const THUMBNAIL_WIDTH: f32 = 72.0;
 const THUMBNAIL_STRIP: f32 = 120.0;
 const PROBLEM_PADDING: f32 = 2.0;
@@ -57,6 +59,20 @@ pub struct ProblemMark {
     pub area: presswork_typst::Area,
     pub text: String,
     pub severity: Severity,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CommentMark {
+    pub id: u128,
+    pub point: PagePoint,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Pointer {
+    #[default]
+    Read,
+    Comment,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -91,6 +107,8 @@ pub enum Action {
     GoToPage(usize),
     ShowProblem,
     ProblemMarks,
+    Comments,
+    OpenComment(u128),
     Detach,
     Attach,
     Click(PagePoint),
@@ -165,6 +183,9 @@ pub struct Preview {
     mark: Option<(PagePoint, Instant)>,
     problem_marks: Vec<ProblemMark>,
     problem_marks_visibility: Visibility,
+    comment_tool: Option<String>,
+    pointer: Pointer,
+    comment_marks: Vec<CommentMark>,
     anchor: Option<Anchor>,
     keep_until: Option<Instant>,
     baseline_grid: Option<Grid>,
@@ -290,6 +311,57 @@ impl Preview {
     #[must_use]
     pub fn shows_problem_marks(&self) -> bool {
         self.problem_marks_visibility == Visibility::Shown
+    }
+
+    pub fn set_comment_tool(&mut self, words: Option<String>) {
+        if words.is_none() {
+            self.pointer = Pointer::Read;
+            self.comment_marks.clear();
+        }
+        self.comment_tool = words;
+    }
+
+    #[must_use]
+    pub fn has_comment_tool(&self) -> bool {
+        self.comment_tool.is_some()
+    }
+
+    #[must_use]
+    pub fn is_commenting(&self) -> bool {
+        self.pointer == Pointer::Comment
+    }
+
+    pub fn set_comment_marks(&mut self, marks: Vec<CommentMark>) {
+        self.comment_marks = marks;
+    }
+
+    #[must_use]
+    pub fn comment_marks(&self) -> &[CommentMark] {
+        &self.comment_marks
+    }
+
+    fn comment_marks_on(&self, page: usize, scale: f32) -> Vec<(Point, &CommentMark)> {
+        let Some(shown) = self.pages.get(page).filter(|_| self.is_commenting()) else {
+            return Vec::new();
+        };
+        let ratio = PX_PER_PT * scale;
+        let mut marks: Vec<&CommentMark> = self
+            .comment_marks
+            .iter()
+            .filter(|mark| mark.point.page == page)
+            .collect();
+        marks.sort_by(|one, other| one.point.y.total_cmp(&other.point.y));
+        let x = (shown.width * ratio - COMMENT_SIZE - gap::XS).max(0.0);
+        let mut free = 0.0_f32;
+        marks
+            .into_iter()
+            .map(|mark| {
+                let line = (to_f32(mark.point.y) + shown.bleed.top) * ratio;
+                let y = (line - COMMENT_SIZE * 0.75).max(free);
+                free = y + COMMENT_SIZE + gap::XXS;
+                (Point::new(x, y), mark)
+            })
+            .collect()
     }
 
     fn problem_marks_on(&self, page: usize, scale: f32) -> Vec<(Rectangle, &ProblemMark)> {
@@ -663,7 +735,15 @@ impl Preview {
                 };
                 return;
             }
+            Action::Comments => {
+                self.pointer = match self.pointer {
+                    Pointer::Read if self.has_comment_tool() => Pointer::Comment,
+                    Pointer::Read | Pointer::Comment => Pointer::Read,
+                };
+                return;
+            }
             Action::GoToPage(_)
+            | Action::OpenComment(_)
             | Action::ShowProblem
             | Action::Detach
             | Action::Attach
@@ -779,7 +859,7 @@ impl Preview {
             self.thumbnails,
             on_action(Action::Thumbnails),
         );
-        let marks = row![
+        let mut marks = row![
             tool(
                 Icon::BookOpen,
                 self.arrangement == Arrangement::Spreads,
@@ -793,6 +873,22 @@ impl Preview {
             ),
         ]
         .spacing(gap::XXS);
+        let mut one_row = ONE_ROW_TOOLBAR;
+        if let Some(words) = &self.comment_tool {
+            one_row += COMMENT_TOOL;
+            marks = marks.push(
+                tooltip(
+                    tool(
+                        Icon::MessageSquarePlus,
+                        self.is_commenting(),
+                        on_action(Action::Comments),
+                    ),
+                    tip(words.clone()),
+                    tooltip::Position::Bottom,
+                )
+                .gap(gap::XS),
+            );
+        }
         let window = if self.detached {
             tool(Icon::Columns2, false, on_action(Action::Attach))
         } else {
@@ -818,7 +914,7 @@ impl Preview {
         .spacing(gap::XXS)
         .align_y(Vertical::Center);
         let first = row![thumbnails, space().width(Fill), marks].align_y(Vertical::Center);
-        if width < ONE_ROW_TOOLBAR {
+        if width < one_row {
             let second = row![space().width(Fill), zoom];
             column![first, second]
                 .spacing(gap::XXS)
@@ -976,6 +1072,15 @@ impl Preview {
                 })
                 .into()
         };
+        let content = self.comment_marks_on(index, scale).into_iter().fold(
+            stack![content],
+            |layers, (position, mark)| {
+                layers.push(
+                    pin(comment_view(mark, on_action(Action::OpenComment(mark.id))))
+                        .position(position),
+                )
+            },
+        );
         page_area(content, move |point| {
             on_action(Action::Click(PagePoint {
                 page: index,
@@ -1059,16 +1164,35 @@ fn problem_view<'a, Message: 'a>(
             },
             ..container::Style::default()
         });
-    let card = container(text(mark.text.as_str()).size(font_size::CAPTION))
-        .max_width(TIP_WIDTH)
-        .padding([gap::XXS, gap::S])
-        .style(style::popup);
-    tooltip(area, card, tooltip::Position::Top)
+    tooltip(area, tip(mark.text.as_str()), tooltip::Position::Top)
         .gap(gap::XS)
         .delay(TIP_DELAY)
         .into()
 }
 
+fn comment_view<'a, Message: Clone + 'a>(
+    mark: &'a CommentMark,
+    on_press: Message,
+) -> Element<'a, Message> {
+    let symbol =
+        button(container(icon(Icon::MessageSquareText).size(size::ICON_SMALL)).center(Fill))
+            .width(COMMENT_SIZE)
+            .height(COMMENT_SIZE)
+            .padding(0)
+            .style(style::primary)
+            .on_press(on_press);
+    container(tooltip(symbol, tip(mark.text.as_str()), tooltip::Position::Left).gap(gap::XS))
+        .id(format!("comment-{}", mark.id))
+        .into()
+}
+
+fn tip<'a, Message: 'a>(words: impl text::IntoFragment<'a>) -> Element<'a, Message> {
+    container(text(words).size(font_size::CAPTION))
+        .max_width(TIP_WIDTH)
+        .padding([gap::XXS, gap::S])
+        .style(style::popup)
+        .into()
+}
 fn tool<'a, Message: Clone + 'a>(
     symbol: Icon,
     selected: bool,
@@ -1793,6 +1917,72 @@ mod tests {
         assert_eq!(preview.problem_marks_on(0, 1.0), []);
         preview.perform(Action::ProblemMarks);
         assert_eq!(preview.problem_marks_on(0, 1.0).len(), 1);
+    }
+
+    fn comment(id: u128, page: usize, y: f64) -> CommentMark {
+        CommentMark {
+            id,
+            point: point(page, 100.0, y),
+            text: "Bob: Which number?".to_owned(),
+        }
+    }
+
+    fn commented(marks: Vec<CommentMark>) -> Preview {
+        let mut preview = Preview::default();
+        preview.show(&a5_pages(1), 2.0);
+        preview.set_comment_tool(Some("Comment on the page".to_owned()));
+        preview.set_comment_marks(marks);
+        preview
+    }
+
+    #[test]
+    fn the_comment_tool_is_in_the_toolbar_only_with_a_server_document() {
+        let mut preview = commented(Vec::new());
+        assert_eq!(
+            clicked(&preview, Icon::MessageSquarePlus),
+            [Action::Comments]
+        );
+
+        preview.perform(Action::Comments);
+        assert!(preview.is_commenting());
+        preview.set_comment_tool(None);
+        assert!(!preview.is_commenting());
+        preview.perform(Action::Comments);
+
+        assert!(!preview.is_commenting());
+        let symbol = Icon::MessageSquarePlus.unicode().to_string();
+        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        assert!(ui.find(symbol).is_err());
+    }
+
+    #[test]
+    fn a_click_on_a_comment_of_the_page_opens_it() {
+        let mut preview = commented(vec![comment(40, 0, 100.0)]);
+        assert!(preview.comment_marks_on(0, 1.0).is_empty());
+        preview.perform(Action::Comments);
+
+        assert_eq!(
+            clicked(&preview, Icon::MessageSquareText),
+            [Action::OpenComment(40)]
+        );
+    }
+
+    #[test]
+    fn comments_on_one_line_do_not_cover_each_other() {
+        let mut preview = commented(vec![
+            comment(2, 0, 100.0),
+            comment(1, 0, 90.0),
+            comment(3, 1, 90.0),
+        ]);
+        preview.perform(Action::Comments);
+
+        let shown = preview.comment_marks_on(0, 1.0);
+
+        assert_eq!(
+            shown.iter().map(|(_, mark)| mark.id).collect::<Vec<_>>(),
+            [1, 2]
+        );
+        assert!(shown[1].0.y >= shown[0].0.y + COMMENT_SIZE);
     }
 
     #[test]

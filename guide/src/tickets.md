@@ -14,6 +14,14 @@ The **Tickets** icon at the left edge of the window opens the tickets panel. Poi
 2. Click **Add** in the panel, or push Ctrl+Alt+M (Cmd+Option+M on macOS).
 3. Write the problem or the question, and click **Send**.
 
+You can also add a ticket on the typeset page:
+
+1. Click the **Comment on the page** button above the preview.
+2. Click a word on the page, and write the ticket.
+3. Click the button again when you are done.
+
+While the button is on, each open ticket has an icon at the edge of its page. Click the icon to open the ticket.
+
 The text of each open ticket has a tint in the editor. The ticket stays on its text when persons edit the document. If a person deletes all of the text, the panel shows the deleted text.
 
 ### Answer and resolve
