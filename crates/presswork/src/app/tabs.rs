@@ -10,16 +10,23 @@ use crate::file_panel;
 
 impl App {
     pub(super) fn tab_message(&mut self, message: editor_tabs::Message) -> Task<Message> {
-        let next = match message {
-            editor_tabs::Message::Select(path) => Some(path),
+        let (next, closed) = match message {
+            editor_tabs::Message::Select(path) => (Some(path), None),
             editor_tabs::Message::Close(path) => {
                 let files = self.project.as_ref().map_or_default(Project::files);
-                self.tabs.close(&path, self.file.as_deref(), files)
+                (
+                    self.tabs.close(&path, self.file.as_deref(), files),
+                    Some(path),
+                )
             }
         };
-        next.map_or_else(Task::none, |path| {
+        let opened = next.map_or_else(Task::none, |path| {
             self.file_message(file_panel::Message::Open(path))
-        })
+        });
+        if let Some(closed) = closed {
+            self.tabs.remove(&closed);
+        }
+        opened
     }
 
     pub(super) fn tab_strip(&self) -> Element<'_, Message> {

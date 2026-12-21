@@ -36,6 +36,10 @@ impl EditorTabs {
         self.used.insert(0, path.to_path_buf());
     }
 
+    pub(crate) fn remove(&mut self, path: &Path) {
+        self.open.retain(|open| open != path);
+    }
+
     pub(crate) fn clear(&mut self) {
         self.open.clear();
         self.used.clear();

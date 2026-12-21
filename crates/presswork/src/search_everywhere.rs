@@ -29,7 +29,7 @@ pub(crate) const TEXT_IDS: [&str; 10] = [
     "search-recent-placeholder",
     "search-workspace",
     "search-everywhere-tip",
-    "search-placeholder",
+    "search-everywhere-placeholder",
     "search-files",
     "search-commands",
     "search-projects",
@@ -133,7 +133,7 @@ impl SearchEverywhere {
         if self.recent {
             "search-recent-placeholder"
         } else {
-            "search-placeholder"
+            "search-everywhere-placeholder"
         }
     }
 
