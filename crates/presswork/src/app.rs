@@ -7644,11 +7644,12 @@ mod tests {
     fn the_outline_button_closes_and_opens_the_outline() {
         let mut app = compiled_app(CHAPTERS);
 
+        let title = app.localizer.text("outline-title");
         click_in(&mut app, iced_test::selector::id(strip::OUTLINE));
-        assert!(simulator(app.view()).find("One").is_err());
+        assert!(simulator(app.view()).find(title.as_str()).is_err());
 
         click_in(&mut app, iced_test::selector::id(strip::OUTLINE));
-        assert!(simulator(app.view()).find("One").is_ok());
+        assert!(simulator(app.view()).find(title.as_str()).is_ok());
     }
 
     #[test]
@@ -11356,11 +11357,11 @@ mod tests {
     fn the_settings_open_from_the_menu_and_close_with_escape() {
         let mut app = app();
         send(&mut app, Message::MenuItem(menu::Item::Settings));
-        assert!(simulator(app.view()).find("Use Vim keys").is_ok());
+        assert!(simulator(app.view()).find("Light or dark").is_ok());
 
         send(&mut app, Message::Escape);
 
-        assert!(simulator(app.view()).find("Use Vim keys").is_err());
+        assert!(simulator(app.view()).find("Light or dark").is_err());
     }
 
     #[test]
