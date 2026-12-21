@@ -5478,7 +5478,8 @@ impl App {
             return None;
         }
         let mut side = Vec::new();
-        if self.project.is_some() && self.project_search.is_open() {
+        let searches = self.project.is_some() && self.project_search.is_open();
+        if searches {
             side.push(
                 self.project_search
                     .view(&self.localizer)
@@ -5523,7 +5524,11 @@ impl App {
             );
         }
         (!side.is_empty()).then(|| {
-            column(side.into_iter().map(island))
+            let panels = side.into_iter().enumerate().map(|(index, panel)| {
+                let share = if searches && index == 0 { 2 } else { 1 };
+                container(island(panel)).height(FillPortion(share)).into()
+            });
+            column(panels)
                 .spacing(size::ISLAND_GAP)
                 .width(size::PANEL)
                 .into()

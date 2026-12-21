@@ -1786,6 +1786,7 @@ fn render_tasks(app: &mut App) {
         )),
     );
     render(app, "server-tasks");
+    send(app, Message::Tasks(TaskListMessage::Month(Some(-1))));
     for (layout, name) in [
         (TaskLayout::Board, "server-tasks-board"),
         (TaskLayout::Calendar, "server-tasks-calendar"),

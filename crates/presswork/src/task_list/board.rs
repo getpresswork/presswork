@@ -6,7 +6,7 @@ use jiff::civil::Date;
 use presswork_api::{Patch, Task as ProjectTask, TaskChange, TaskState};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, small_button};
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::{font, font_size, radius, space as gap};
 use uuid::Uuid;
 
 use super::{Message, TaskList};
@@ -50,6 +50,12 @@ pub(super) fn weeks(month: Date) -> Vec<Vec<Date>> {
         .take_while(|week| week[0] <= month.last_of_month())
         .map(<[Date]>::to_vec)
         .collect()
+}
+
+fn frame(theme: &Theme) -> container::Style {
+    let mut frame = style::outline(theme);
+    frame.border.radius = radius::SMALL.into();
+    frame
 }
 
 impl TaskList {
@@ -176,20 +182,23 @@ impl TaskList {
         .spacing(gap::XS)
         .align_y(Vertical::Center);
         let names = weeks.first().into_iter().flatten().map(|date| {
-            text(date.strftime("%a").to_string())
-                .size(font_size::SMALL)
-                .style(style::muted)
-                .width(Fill)
-                .into()
+            container(
+                text(date.strftime("%a").to_string())
+                    .size(font_size::SMALL)
+                    .style(style::muted),
+            )
+            .padding([0.0, gap::S])
+            .width(Fill)
+            .into()
         });
-        let mut grid = column![row(names).padding([0.0, gap::S])];
+        let mut grid = column![row(names).spacing(gap::XS)];
         for week in weeks {
             let days = week
                 .into_iter()
                 .map(|date| self.day(date, month, tasks, localizer));
-            grid = grid.push(row(days).height(Fill));
+            grid = grid.push(row(days).spacing(gap::XS).height(Fill));
         }
-        let mut main = column![header, grid.spacing(gap::XXS).height(Fill)].spacing(gap::S);
+        let mut main = column![header, grid.spacing(gap::XS).height(Fill)].spacing(gap::S);
         let undated: Vec<&ProjectTask> = tasks
             .iter()
             .filter(|task| task.due_date.is_none())
@@ -326,7 +335,7 @@ impl TaskList {
                     if chosen {
                         style::code_block(theme)
                     } else {
-                        style::outline(theme)
+                        frame(theme)
                     }
                 }),
         )
@@ -359,7 +368,7 @@ impl TaskList {
                 .width(DETAILS_WIDTH)
                 .height(Fill)
                 .padding(gap::M)
-                .style(style::outline),
+                .style(frame),
         ]
         .spacing(gap::S)
         .into()
