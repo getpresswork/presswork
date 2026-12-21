@@ -2763,6 +2763,22 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** An author with a local project uses the same library as the team. With a real file, the project also typesets without Presswork and without the server.
 - **Other options:** All works of the library in the file, which puts sources into the project that it does not use. A virtual file as for server text (D146), which other programs cannot read. A second `#bibliography` call, which is an error in Typst.
 
+## D303. Recorder of the film scenes
+
+- **Status:** Default, 2026-12-21. The owner has not chosen the story and the music yet.
+- **Decision:**
+  - The module `film.rs` records the scenes of the film about Presswork. It is only for tests, as `screens.rs` is.
+  - A scene is a stage and a script. The stage makes the application. The script is a list of steps on a fixed clock: messages, keys, focus, pointer moves, button presses, and the steps of an invented colleague.
+  - The recorder draws each picture with the headless renderer of the screenshots. The time of each picture comes only from its number.
+  - The clock of the scene is 60 seconds behind the clock of the computer. So the caret does not blink, and no hover starts.
+  - Before each picture, the recorder moves the pointer out of the window and back. So no tooltip shows.
+  - Each scene has a desktop version of 1920 by 1080 at 60 pictures for each second. Each scene also has a phone version of 1080 by 1230 at 30 pictures for each second, with a narrow window and larger text.
+  - The pointer is data in `pointer.json`. The film draws it later.
+  - Each scene is an ignored test. The workflow `Film` records the scenes when a person starts it, and makes one preview video of each scene.
+  - Eight scenes are recorded now: typing, click, table, equation, together, board, typeset, and inbox.
+- **Reason:** A change of the story must cost little. A scene is a short list of steps, and the recorder gives the same pictures on each computer. Captions, music and the pointer stay out of the pictures, so the arrangement can change them later.
+- **Other options:** A screen recorder of the real window. It loses pictures on a slow computer, and it records the real pointer and the real clock. A recorder that changes the widgets to read a virtual clock. It needs changes in the editor, the page view and iced.
+
 ## D304. Server projects open as whole projects
 
 - **Status:** Accepted, 2026-12-21. The project owner said that "open a server document" is not the correct way to use server projects, and approved the eight changes for it.

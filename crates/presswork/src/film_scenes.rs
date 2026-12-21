@@ -425,7 +425,7 @@ fn sign_in(app: &mut App) {
     for message in [
         ServerMessage::SignedIn(Ok(connection)),
         ServerMessage::Loaded(Ok(listed)),
-        ServerMessage::Open(chapter()),
+        ServerMessage::OpenProject(HANDBOOK),
     ] {
         send(app, Message::Server(message));
     }
