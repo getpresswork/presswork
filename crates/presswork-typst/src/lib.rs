@@ -44,7 +44,7 @@ pub use export::{ExportError, ExportSettings, Format, export};
 pub use fonts::{Fonts, MATH_FAMILY, math_font};
 pub use ide::{Analysis, Jump, PagePoint};
 pub use job::{Output, analyze, source_analysis};
-pub use outline::{Heading, LabelKind, LabelTarget, SourceRange};
+pub use outline::{Figure, Heading, LabelKind, LabelTarget, SourceRange};
 pub use package::{DownloadError, Downloader, PackageName, package_cache};
 pub use page_compare::{PageChange, PageDifference, compare_pages, mark_differences};
 pub use page_design::{DesignField, DesignValue, RUNNING_HEADS, page_design, with_page_design};

@@ -2907,3 +2907,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Authors and editors work on more than one book at the same time. The JetBrains IDEs open one window for each project, and their users expect this.
 - **Not in this version:** Remembered positions and sizes of the windows. One server connection for all windows.
 - **Other options:** Tabs of projects in one window. This makes the side panels and the tool windows change each time that the project changes.
+
+## D315. The Structure tool window
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The outline panel gets the name Structure, as in the JetBrains IDEs.
+  - It also shows the figures, tables, and code listings of the document. Each one shows after the last heading before its position on the pages, one step to the right of that heading.
+  - The row of a figure shows an icon for its kind, the caption, and the page. A figure without a caption shows the name of its kind.
+  - The breadcrumbs above the editor still show only headings.
+- **Reason:** In a book, the figures and tables are the items that an editor looks for most after the chapters. Users of the JetBrains IDEs know the Structure tool window.
+- **Not in this version:** Figure numbers. A book can reset the figure counter for each chapter, and only a counter query gives the correct number.

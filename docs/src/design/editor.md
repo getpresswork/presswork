@@ -242,15 +242,16 @@ The embedded engine connects the points on the pages to the source, and the sour
 - The positions come from the last compilation that gave pages. If you changed the text after that compilation, a position can be some characters away from the correct position.
 - With the managed toolchain, the jumps are not available. A click on the pages shows a message with the reason.
 
-## Outline
+## Structure
 
-The outline panel shows the headings of the document at the left of the editor (D175).
+The Structure tool window shows the headings of the document at the left of the editor (D175). It was the outline panel before D315.
 
 - Each heading shows its number, text, and page. The indent shows the level of the heading.
 - The page is the printed page number. If the page has no numbering, it is the position of the page in the document.
 - The heading that contains the cursor has the accent color.
 - Click a heading to open its file and to move the cursor to the start of the heading. The editor gets the keyboard focus, and the preview shows and marks the heading.
-- The **Outline** icon at the left edge of the window opens or closes the panel. In a narrow window, close the panel to give more space to the editor.
+- The figures, tables, and code listings show after the heading of their page, one step to the right (D315). Each has an icon for its kind and shows its caption. A figure without a caption shows its kind, for example "Table". Click it to go to it.
+- The **Structure** icon at the left edge of the window opens or closes the panel. In a narrow window, close the panel to give more space to the editor.
 - The outline comes from the last compilation that gave pages. With the managed toolchain, the outline is not available, and a note tells why.
 
 ## Files

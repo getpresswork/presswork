@@ -10,7 +10,7 @@ The interface has one pane system. A workspace is a saved layout of panes for on
 | --- | --- | --- |
 | Plan | Production managers | Tasks, timeline, calendar, workflow board, budget, reports |
 | Research | Authors, editors, and researchers | Library, file reader with annotations, research notes, quote checker |
-| Write | Authors and editors | Outline, editor, preview |
+| Write | Authors and editors | Structure, editor, preview |
 | Translate | Translators | Source text, target text, translation memory, termbase |
 | Review | Editors, proofreaders, and reviewers | Preview, comments, tickets, suggestions, revision compare |
 | Typeset | Typesetters | Files, editor, preview with guides, styles, fonts, assets, preflight |
@@ -18,7 +18,7 @@ The interface has one pane system. A workspace is a saved layout of panes for on
 
 ```text
 + Plan | Research | Write | Review | Typeset | Publish ----- Ctrl+K +
-| Outline  | chapter-03.typ         | Preview                       |
+| Structure| chapter-03.typ         | Preview                       |
 |  Part I  | = The Long Night       |  +-------------------------+  |
 |   Ch. 1  |                        |  |         Page 41         |  |
 |   Ch. 2  | It was late when the   |  |                         |  |
@@ -198,7 +198,7 @@ A strip of icons at each edge of the window opens and closes the panels (D275). 
 
 | Strip | Icons at the top | Icons at the bottom |
 | --- | --- | --- |
-| Left | **Files**, **Outline**, **Tickets**, and **Related** | **Logs** |
+| Left | **Files**, **Structure**, **Tickets**, and **Related** | **Logs** |
 | Right | **Preview**, **Docs**, **Packages**, and **History** | **Chat**, **Inbox**, and **Notifications** |
 
 - The icons at the top show only in the Write workspace. They hide during administration.

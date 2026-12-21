@@ -25,7 +25,7 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Alt+3 | Search in the project |
 | Alt+4 | Logs |
 | Alt+6 | Tickets |
-| Alt+7 | Outline |
+| Alt+7 | Structure |
 | Alt+8 | Related |
 | Alt+9 | Chat |
 | Alt+0 | Inbox |

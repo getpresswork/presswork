@@ -3,7 +3,8 @@ use std::path::Path;
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, text};
 use iced::{Element, Fill, padding};
-use presswork_typst::{Heading, SourceRange};
+use presswork_typst::{Analysis, Figure, Heading, LabelKind, PagePoint, SourceRange};
+use presswork_ui::icon::{Icon, icon};
 use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap, style};
 
@@ -15,12 +16,19 @@ const MAX_INDENT_LEVEL: u16 = 6;
 pub(crate) enum Message {
     Toggle,
     Select(usize),
+    SelectFigure(usize),
+}
+
+enum Row {
+    Heading(usize),
+    Figure(usize, usize),
 }
 
 #[derive(Debug)]
 pub(crate) struct OutlinePanel {
     open: bool,
     headings: Vec<Heading>,
+    figures: Vec<Figure>,
 }
 
 impl Default for OutlinePanel {
@@ -28,6 +36,7 @@ impl Default for OutlinePanel {
         Self {
             open: true,
             headings: Vec::new(),
+            figures: Vec::new(),
         }
     }
 }
@@ -45,8 +54,37 @@ impl OutlinePanel {
         self.headings = headings;
     }
 
+    pub(crate) fn set_analysis(&mut self, analysis: Option<&Analysis>) {
+        self.set_headings(analysis.map_or_else(Vec::new, Analysis::outline));
+        self.figures = analysis.map_or_else(Vec::new, Analysis::figures);
+    }
+
     pub(crate) fn heading(&self, index: usize) -> Option<&Heading> {
         self.headings.get(index)
+    }
+
+    pub(crate) fn figure(&self, index: usize) -> Option<&Figure> {
+        self.figures.get(index)
+    }
+
+    fn rows(&self) -> Vec<Row> {
+        let mut rows = Vec::new();
+        let mut next = 0;
+        let mut level = 0;
+        for (index, heading) in self.headings.iter().enumerate() {
+            while self
+                .figures
+                .get(next)
+                .is_some_and(|figure| comes_before(figure.point, heading.point))
+            {
+                rows.push(Row::Figure(next, level));
+                next += 1;
+            }
+            rows.push(Row::Heading(index));
+            level = heading.level;
+        }
+        rows.extend((next..self.figures.len()).map(|index| Row::Figure(index, level)));
+        rows
     }
 
     pub(crate) fn current(&self, cursor: usize) -> Option<usize> {
@@ -111,19 +149,21 @@ impl OutlinePanel {
         note: Option<String>,
     ) -> Element<'_, Message> {
         let note = note.or_else(|| {
-            self.headings
-                .is_empty()
+            (self.headings.is_empty() && self.figures.is_empty())
                 .then(|| localizer.text("outline-empty"))
         });
         let body: Element<'_, Message> = if let Some(note) = note {
             text(note).size(font_size::SMALL).style(style::muted).into()
         } else {
             let current = cursor.and_then(|cursor| self.current(cursor));
-            let rows = self
-                .headings
-                .iter()
-                .enumerate()
-                .map(|(index, heading)| heading_row(index, heading, current == Some(index)));
+            let rows = self.rows().into_iter().map(|row| match row {
+                Row::Heading(index) => {
+                    heading_row(index, &self.headings[index], current == Some(index))
+                }
+                Row::Figure(index, level) => {
+                    figure_row(index, &self.figures[index], level, localizer)
+                }
+            });
             scrollable(column(rows).spacing(gap::XXS))
                 .height(Fill)
                 .into()
@@ -141,6 +181,66 @@ impl OutlinePanel {
         .style(style::page)
         .into()
     }
+}
+
+fn comes_before(figure: Option<PagePoint>, heading: Option<PagePoint>) -> bool {
+    match (figure, heading) {
+        (Some(figure), Some(heading)) => {
+            figure.page < heading.page || (figure.page == heading.page && figure.y < heading.y)
+        }
+        _ => false,
+    }
+}
+
+fn figure_row<'a>(
+    index: usize,
+    figure: &'a Figure,
+    level: usize,
+    localizer: &Localizer,
+) -> Element<'a, Message> {
+    let (symbol, kind) = match figure.kind {
+        LabelKind::Table => (Icon::Table, "outline-table"),
+        LabelKind::Listing => (Icon::Code, "outline-listing"),
+        LabelKind::Equation => (Icon::Sigma, "outline-equation"),
+        LabelKind::Heading | LabelKind::Figure | LabelKind::Other => {
+            (Icon::Image, "outline-figure")
+        }
+    };
+    let title = if figure.caption.is_empty() {
+        localizer.text(kind)
+    } else {
+        figure.caption.clone()
+    };
+    let depth = u16::try_from(level)
+        .unwrap_or(MAX_INDENT_LEVEL)
+        .min(MAX_INDENT_LEVEL);
+    let content = row![
+        icon(symbol).size(size::ICON_SMALL).style(style::muted),
+        container(
+            text(title)
+                .size(font_size::BODY)
+                .wrapping(text::Wrapping::None)
+        )
+        .width(Fill)
+        .clip(true),
+        text(figure.page.clone().unwrap_or_default())
+            .font(font::MONO)
+            .size(font_size::SMALL)
+            .style(style::muted)
+    ]
+    .spacing(gap::S)
+    .align_y(Vertical::Center);
+    button(content)
+        .padding(
+            padding::left(gap::S + f32::from(depth) * gap::M)
+                .right(gap::S)
+                .top(gap::XS)
+                .bottom(gap::XS),
+        )
+        .width(Fill)
+        .style(style::list_item(false))
+        .on_press(Message::SelectFigure(index))
+        .into()
 }
 
 fn heading_row(index: usize, heading: &Heading, current: bool) -> Element<'_, Message> {
@@ -254,6 +354,58 @@ mod tests {
         assert_eq!(ui.into_messages().collect::<Vec<_>>(), [Message::Select(1)]);
     }
 
+    fn figure(kind: LabelKind, caption: &str, page: usize) -> Figure {
+        Figure {
+            kind,
+            caption: caption.to_owned(),
+            source: Some(SourceRange::Main(0..1)),
+            point: Some(PagePoint {
+                page,
+                x: 0.0,
+                y: 0.0,
+            }),
+            page: Some((page + 1).to_string()),
+        }
+    }
+
+    #[test]
+    fn each_figure_shows_after_the_heading_of_its_page() {
+        let at = |title: &str, page| Heading {
+            point: Some(PagePoint {
+                page,
+                x: 0.0,
+                y: 10.0,
+            }),
+            ..heading(title, None)
+        };
+        let mut panel = OutlinePanel::default();
+        panel.set_headings(vec![at("One", 0), at("Two", 2)]);
+        panel.figures = vec![
+            figure(LabelKind::Table, "Prices", 1),
+            figure(LabelKind::Figure, "", 3),
+        ];
+
+        let order: Vec<String> = panel
+            .rows()
+            .into_iter()
+            .map(|row| match row {
+                Row::Heading(index) => format!("h{index}"),
+                Row::Figure(index, level) => format!("f{index}@{level}"),
+            })
+            .collect();
+        assert_eq!(order, ["h0", "f0@1", "h1", "f1@1"]);
+
+        let localizer = Localizer::english();
+        let mut ui = simulator(panel.view(&localizer, None, None));
+        assert!(ui.find("Prices").is_ok());
+        assert!(ui.find("Figure").is_ok());
+        ui.click("Prices").unwrap();
+        assert_eq!(
+            ui.into_messages().collect::<Vec<_>>(),
+            [Message::SelectFigure(0)]
+        );
+    }
+
     #[test]
     fn starts_open() {
         assert!(OutlinePanel::default().is_open());
@@ -321,7 +473,10 @@ mod tests {
 
         let mut ui = simulator(panel.view(&localizer, Some(0), None));
 
-        assert!(ui.find("The document has no headings.").is_ok());
+        assert!(
+            ui.find("The document has no headings and no figures.")
+                .is_ok()
+        );
     }
 
     #[test]
@@ -344,6 +499,10 @@ mod tests {
             "outline-toggle",
             "outline-empty",
             "outline-needs-engine",
+            "outline-figure",
+            "outline-table",
+            "outline-listing",
+            "outline-equation",
         ] {
             assert_ne!(localizer.text(id), id);
         }

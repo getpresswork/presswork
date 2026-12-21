@@ -2035,7 +2035,7 @@ impl App {
         self.compiled = None;
         self.compiled_revision = None;
         self.pages_analysis = None;
-        self.outline.set_headings(Vec::new());
+        self.outline.set_analysis(None);
         self.quality.clear();
         self.shown_problem = None;
         self.compiled_map = SourceMap::default();
@@ -2711,7 +2711,16 @@ impl App {
                 }
                 Task::none()
             }
-            outline_panel::Message::Select(index) => self.go_to_heading(index),
+            outline_panel::Message::Select(index) => {
+                let heading = self.outline.heading(index).cloned();
+                heading.map_or_else(Task::none, |heading| {
+                    self.go_to(heading.point, heading.source)
+                })
+            }
+            outline_panel::Message::SelectFigure(index) => {
+                let figure = self.outline.figure(index).cloned();
+                figure.map_or_else(Task::none, |figure| self.go_to(figure.point, figure.source))
+            }
         }
     }
 
@@ -2897,15 +2906,12 @@ impl App {
         self.notice = Some(self.localizer.format("preview-jump-other-file", &args));
     }
 
-    fn go_to_heading(&mut self, index: usize) -> Task<Message> {
-        let Some(heading) = self.outline.heading(index).cloned() else {
-            return Task::none();
-        };
-        let preview = match heading.point {
+    fn go_to(&mut self, point: Option<PagePoint>, source: Option<SourceRange>) -> Task<Message> {
+        let preview = match point {
             Some(point) => self.preview.show_point(point, Instant::now()),
             None => Task::none(),
         };
-        let (file, start) = match heading.source {
+        let (file, start) = match source {
             Some(SourceRange::Main(range)) => (None, range.start),
             Some(SourceRange::File(path, range)) => (Some(path), range.start),
             None => return preview,
@@ -4655,11 +4661,7 @@ impl App {
             self.pages_analysis.clone_from(&output.analysis);
             self.pages_map.clone_from(&self.compiled_map);
             self.page_comments = None;
-            self.outline.set_headings(
-                self.pages_analysis
-                    .as_ref()
-                    .map_or_else(Vec::new, Analysis::outline),
-            );
+            self.outline.set_analysis(self.pages_analysis.as_ref());
             checks = self.start_checks(Arc::clone(&output));
         }
         let proofread = if output.has_pages() {
@@ -7660,7 +7662,7 @@ mod tests {
         let mut ui = simulator(app.view());
 
         assert!(
-            ui.find("The outline is available only with the built-in Typst engine.")
+            ui.find("The structure is available only with the built-in Typst engine.")
                 .is_ok()
         );
     }

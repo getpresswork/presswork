@@ -30,6 +30,15 @@ pub struct Heading {
     pub page: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct Figure {
+    pub kind: LabelKind,
+    pub caption: String,
+    pub source: Option<SourceRange>,
+    pub point: Option<PagePoint>,
+    pub page: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LabelKind {
     Heading,
@@ -65,6 +74,35 @@ impl Analysis {
                     level: heading.resolve_level(StyleChain::default()).get(),
                     number: heading.numbers.as_ref().map(ToString::to_string),
                     title: heading.body.plain_text().trim().to_owned(),
+                    source: self.source_range(element.span()),
+                    point,
+                    page: point.and_then(|point| page_label(document, point.page)),
+                })
+            })
+            .collect()
+    }
+
+    #[must_use]
+    pub fn figures(&self) -> Vec<Figure> {
+        let Some(document) = self.document() else {
+            return Vec::new();
+        };
+        document
+            .introspector()
+            .query(&FigureElem::ELEM.select())
+            .iter()
+            .filter_map(|element| {
+                let figure = element.to_packed::<FigureElem>()?;
+                let caption = figure
+                    .caption
+                    .get_ref(StyleChain::default())
+                    .as_ref()
+                    .map(|caption| caption.body.plain_text().trim().to_owned())
+                    .unwrap_or_default();
+                let point = point_of(document, element);
+                Some(Figure {
+                    kind: kind_of(element),
+                    caption,
                     source: self.source_range(element.span()),
                     point,
                     page: point.and_then(|point| page_label(document, point.page)),
@@ -205,6 +243,28 @@ mod tests {
     fn analysis(text: &str) -> Analysis {
         let world = Mutex::new(World::new(Arc::new(Fonts::embedded()), today()));
         analyze(&world, text).analysis.unwrap()
+    }
+
+    #[test]
+    fn the_figures_give_their_kind_and_caption_in_order() {
+        let figures = analysis(
+            "= One\n#figure(table(columns: 1)[A], caption: [Prices])\n#figure(rect())\n#figure(raw(\"x\"), caption: [Code])",
+        )
+        .figures();
+
+        let found: Vec<(LabelKind, &str, Option<&str>)> = figures
+            .iter()
+            .map(|figure| (figure.kind, figure.caption.as_str(), figure.page.as_deref()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (LabelKind::Table, "Prices", Some("1")),
+                (LabelKind::Figure, "", Some("1")),
+                (LabelKind::Listing, "Code", Some("1")),
+            ]
+        );
+        assert!(figures.iter().all(|figure| figure.source.is_some()));
     }
 
     #[test]

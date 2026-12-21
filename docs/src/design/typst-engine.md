@@ -107,7 +107,8 @@ The engine uses `typst-ide` for these functions:
 | Definition | The location of the definition of a function, a variable, or a label. |
 | Jump from pages | The source location of a point that you click in the preview. |
 | Jump from source | The position of the cursor in the pages. |
-| Outline | The headings of the document with their numbers and pages, for the outline panel. |
+| Outline | The headings of the document with their numbers and pages, for the Structure tool window. |
+| Figures | The kind, the caption, and the page of each figure, for the Structure tool window. |
 | Labels | All labels with the kind, the text, and the page of their elements, for the completion of references. |
 
 These functions use the result of the last compilation. Each compilation keeps a copy of the world and of the document. So the functions do not wait for a compilation that runs (D169).

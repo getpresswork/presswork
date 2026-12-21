@@ -894,10 +894,14 @@ docs-category-svg = SVG
 docs-category-png = PNG
 docs-category-bundle = Bundle
 
-outline-title = Outline
-outline-toggle = Outline
-outline-empty = The document has no headings.
-outline-needs-engine = The outline is available only with the built-in Typst engine.
+outline-title = Structure
+outline-toggle = Structure
+outline-empty = The document has no headings and no figures.
+outline-needs-engine = The structure is available only with the built-in Typst engine.
+outline-figure = Figure
+outline-table = Table
+outline-listing = Listing
+outline-equation = Equation
 
 proofs-title = Proof links
 proofs-of-project = Project: { $name }
