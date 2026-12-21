@@ -8,7 +8,7 @@ use crate::radius;
 use crate::theme::colors;
 
 const BADGE_TINT: f32 = 0.14;
-const NOTICE_HOVER_TINT: f32 = 0.22;
+const NOTICE_HOVER_TINT: f32 = 0.2;
 const PRESSED_CLOSE: f32 = 0.9;
 const POPUP_SHADOW: f32 = 0.16;
 const SCRIM: f32 = 0.32;
@@ -86,7 +86,7 @@ pub fn badge(tone: Tone) -> impl Fn(&Theme) -> container::Style {
         let color = tone.color(colors);
         container::Style {
             text_color: Some(color),
-            background: Some(mix(colors.chrome, color, BADGE_TINT).into()),
+            background: Some(mix(colors.page, color, BADGE_TINT).into()),
             border: Border {
                 radius: radius::SMALL.into(),
                 ..Border::default()
@@ -105,7 +105,7 @@ pub fn notice(tone: Tone) -> impl Fn(&Theme, button::Status) -> button::Style {
             button::Status::Active | button::Status::Disabled => BADGE_TINT,
         };
         button::Style {
-            background: Some(mix(colors.chrome, color, tint).into()),
+            background: Some(mix(colors.page, color, tint).into()),
             text_color: color,
             border: Border {
                 radius: radius::SMALL.into(),
@@ -441,7 +441,7 @@ mod tests {
     use super::*;
     use crate::color::tests::assert_readable;
     use crate::color::{DARK, LIGHT};
-    use crate::theme::{dark, light};
+    use crate::theme::{Mode, Scheme, dark, light};
 
     #[test]
     fn a_selected_tab_uses_the_accent_on_the_soft_accent() {
@@ -651,7 +651,7 @@ mod tests {
     }
 
     #[test]
-    fn badge_text_is_readable_in_each_tone() {
+    fn badge_and_notice_text_is_readable_in_each_tone() {
         let tones = [
             Tone::Neutral,
             Tone::Accent,
@@ -660,15 +660,20 @@ mod tests {
             Tone::Success,
             Tone::Info,
         ];
-        for (name, theme) in [("light", light()), ("dark", dark())] {
-            for tone in tones {
-                let style = badge(tone)(&theme);
-                let (Some(text), Some(Background::Color(background))) =
-                    (style.text_color, style.background)
-                else {
-                    panic!("the {name} {tone:?} badge has no text color or background color");
+        let themes = Scheme::ALL
+            .into_iter()
+            .flat_map(|scheme| [Mode::Light, Mode::Dark].map(|mode| scheme.theme(mode)));
+        for (theme, tone) in themes.flat_map(|theme| tones.map(|tone| (theme.clone(), tone))) {
+            let badge = badge(tone)(&theme);
+            let notice = notice(tone)(&theme, button::Status::Hovered);
+            for (part, text, background) in [
+                ("badge", badge.text_color, badge.background),
+                ("notice", Some(notice.text_color), notice.background),
+            ] {
+                let (Some(text), Some(Background::Color(background))) = (text, background) else {
+                    panic!("the {theme} {tone:?} {part} has no text color or background color");
                 };
-                assert_readable(&format!("{name} {tone:?} badge"), text, background);
+                assert_readable(&format!("{theme} {tone:?} {part}"), text, background);
             }
         }
     }
