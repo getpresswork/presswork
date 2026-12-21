@@ -2707,6 +2707,62 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A short movement shows where a new panel came from. A longer movement, or a movement of the text, makes the work slower.
 - **Other options:** Panels that grow to their width, which lays out the text again for each picture. The setting for less motion of the operating system, which iced does not give.
 
+## D299. List and details in the library
+
+- **Status:** Default, 2026-12-21. The project owner asked for a better library, closer to the tool windows of JetBrains.
+- **Decision:**
+  - The library has a list of works and a panel with the details of the selected work. If the library is narrower than 720 pixels, the details take the place of the list.
+  - The filter and the sort operate on the desktop. The filter looks at the title, the creators, the years, and the citation key.
+  - The search in the pages is on the server. It has its own tab, so the user does not confuse its results with the filter.
+  - A plus button opens a menu with the three ways to add a source. A form opens in the place of the details.
+  - Only **Read** has the accent color. The actions of an edition show when the user selects the edition.
+  - The arrow keys, Enter, Escape, and letters operate the library after a click in it. So a letter that the user types in the chat does not change the filter.
+  - The list builds only the rows that show. Each row has the same height.
+  - The reader draws the pages at the scale of the display, from 1.5 to 3 pixels for each logical pixel. The first drawing uses 2 pixels. The reader keeps the pictures of two pages before and after the near pages, because each picture is larger.
+- **Reason:** An author with hundreds of sources must find a work, read it, and cite it quickly. The earlier screen was one long column. Its search results, forms, and editions moved the works away.
+- **Other options:** A table with columns, which needs more width than the panel has. One field for the filter and the search in the pages, which mixes fast results with slow results. A fixed resolution of 2 pixels as in the preview, which is not sharp on a display with a scale of 3.
+
+## D300. Export and proof links together, and a form for export profiles
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The **Publish** workspace shows the export profiles of the open project. The proof links show below them, if they are available. Without an open project, only the proof links show.
+  - The proof links of a server project stay when the project is open. A project that is not on the server clears them. A proof from the inbox can belong to a different project, so the name of its project shows above its links.
+  - **Add profile** and **Edit** open a form with each setting that the manifest knows. A problem shows below its field, and Presswork does not write a profile that has a problem.
+  - Presswork writes only the values that changed. The comments, the sequence, and the line ends of the manifest stay. A new profile goes to the end of the file.
+  - If the manifest has no profiles, the first new profile also writes the built-in PDF profile. An edit of the built-in profile writes one table.
+  - **Remove** needs a second click on a button with the name of the profile. A comment directly above the profile goes away with it.
+  - Presswork changes nothing while the editor has unsaved changes of the manifest. If the profile in the file is different from the profile on the screen, Presswork shows the profiles of the file and writes nothing.
+  - The note about the built-in profile tells the user to click a button. This replaces the note of D182.
+- **Reason:** A person who makes books does not know the keys of the manifest. The export and the proofs of a book are two steps of the same work, so one screen must show them.
+- **Other options:** A list on the left with the form next to it, which needs more space than the workspace has. An undo message after a removal, which the workspace does not have. A new file from the settings, which loses the comments of the user.
+
+## D301. Automatic saving of local projects
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - Presswork saves each changed file of a local project 1 second after the last change. It also saves before it opens a different file or project, and before it closes. Ctrl+S saves at once. Undo, the cursor, and the suggestions stay as they are.
+  - **Save text automatically** in the settings stops it. It is on at the first start.
+  - Before each save, Presswork writes the recovery copy of D289. If it cannot write that copy, it does not change the file. So the text has a complete copy when the disk becomes full.
+  - If a save fails, one note tells it. The file stays marked as not saved, the recovery copy stays, and the question comes before Presswork closes.
+  - Presswork remembers a hash of the content that it last read or wrote for each open file. If the file on the disk is different, or is not there, the automatic saving of that file stops. A note tells it, and the **Save** command writes the text of the editor.
+  - After a stop of Presswork, the automatic saving waits while the note with **Use the saved files** is open. If the user closes the note, the recovered text goes into the files.
+  - The marks for "not saved" show only the files that the automatic saving cannot save. So they do not change at each key.
+- **Reason:** Server text is always stored, but local text needed a command. Two rules for the same editor cause lost work.
+- **Other options:** A save after each key, which writes too much. The modification time of the file, which changes also when the content does not. A comparison of the two texts when another program changed a file, which can come later.
+
+## D302. Citations from the library in local projects
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - **Cite** in the library also operates in a local project while the user is signed in. Before, it needed a server document. The scratchpad has no citations.
+  - Presswork writes the entry of the cited work into `library.yml` in the project folder. Only cited works go into the file. The other entries, their sequence, and the comments stay. If the file already has the work, its entry changes.
+  - If the project has no `#bibliography` call, Presswork adds one at the end of the main file. If the call has other files, Presswork adds `library.yml` to them and keeps the other arguments. The syntax parser of Typst finds the call.
+  - Presswork looks for the call in the main file first, then in the other Typst files of the project.
+  - If the call gets its files from code, Presswork inserts the citation, and a note tells the user to add the file. If `library.yml` is not readable, Presswork changes nothing.
+- **Reason:** An author with a local project uses the same library as the team. With a real file, the project also typesets without Presswork and without the server.
+- **Other options:** All works of the library in the file, which puts sources into the project that it does not use. A virtual file as for server text (D146), which other programs cannot read. A second `#bibliography` call, which is an error in Typst.
+
 ## D304. Server projects open as whole projects
 
 - **Status:** Accepted, 2026-12-21. The project owner said that "open a server document" is not the correct way to use server projects, and approved the eight changes for it.

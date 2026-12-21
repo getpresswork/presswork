@@ -69,7 +69,7 @@ A number such as `#12` in a message is a link to that ticket or task. A web addr
 
 ![The library of an organization with works and editions](../images/library.png)
 
-When you are signed in to a server, the **Research** workspace shows the library of your organization. To cite a work, open a server document first. The library keeps the PDF files of your sources. The server reads the text of each page, also of scanned pages.
+When you are signed in to a server, the **Research** workspace shows the library of your organization. To cite a work, open a project first. Presswork writes the entry of the work into the file `library.yml` of the project. In a server project without its own `library.yml`, the library of the organization is the bibliography. The library keeps the PDF files of your sources. The server reads the text of each page, also of scanned pages.
 
 The works are in a list at the left. Click a work to see its details at the right. They show the creators, the citation key, and the editions. In a narrow window, the details take the place of the list. Click **All works** to go back.
 

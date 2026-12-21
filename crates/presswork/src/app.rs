@@ -2046,10 +2046,6 @@ impl App {
         task
     }
 
-    fn has_server_document(&self) -> bool {
-        self.live.as_ref().and_then(LiveSession::document).is_some()
-    }
-
     fn give_bibliography(&mut self) -> Task<Message> {
         let Some(root) = self
             .server_project
@@ -2079,56 +2075,29 @@ impl App {
     }
 
     fn cite(&mut self, citation: &str) -> Task<Message> {
-        if !self.has_server_document() {
-            let root = self
-                .project
-                .as_ref()
-                .map(|project| project.root().to_path_buf());
-            if let Some(root) = root {
-                return self.cite_in_project(&root, citation);
-            }
+        let Some(root) = self
+            .project
+            .as_ref()
+            .map(|project| project.root().to_path_buf())
+        else {
             self.notice = Some(self.localizer.text("library-cite-needs-document"));
             return Task::none();
-        }
-        self.workspace = Workspace::Write;
-        let mut tasks = Vec::new();
-        if !self
-            .editor
-            .document()
-            .buffer()
-            .to_string()
-            .contains("#bibliography(")
-        {
-            let cursor = self.editor.document().selection().primary().head;
-            tasks.push(self.edit(presswork_editor::Action::Move {
-                motion: Motion::DocumentEnd,
-                extend: false,
-            }));
-            tasks.push(self.edit(presswork_editor::Action::Insert(format!(
-                "\n#bibliography(\"{BIBLIOGRAPHY_FILE}\")\n"
-            ))));
-            tasks.push(self.edit(presswork_editor::Action::MoveTo {
-                position: cursor,
-                extend: false,
-                goal: None,
-            }));
-        }
-        tasks.push(self.edit(presswork_editor::Action::Insert(citation.to_owned())));
-        Task::batch(tasks)
-    }
-
-    fn cite_in_project(&mut self, root: &Path, citation: &str) -> Task<Message> {
+        };
         if !self.edits_typst() {
             self.notice = Some(self.localizer.text("design-needs-typst"));
             return Task::none();
         }
-        if let Err(problem) = self.add_to_project_library(root, citation) {
+        let from_server = self
+            .server_project
+            .as_ref()
+            .is_some_and(|server| server.document(Path::new(BIBLIOGRAPHY_FILE)).is_none());
+        if !from_server && let Err(problem) = self.add_to_project_library(&root, citation) {
             self.notice = Some(problem);
             return Task::none();
         }
         self.workspace = Workspace::Write;
         let cited = self.edit(presswork_editor::Action::Insert(citation.to_owned()));
-        let called = self.add_bibliography_call(root);
+        let called = self.add_bibliography_call(&root);
         Task::batch([cited, called, self.request_compile()])
     }
 
@@ -2239,15 +2208,21 @@ impl App {
         let edits = vec![(Position::new(range.start)..Position::new(range.end), words)];
         if self.file.as_deref() == Some(file) {
             let (editor, saved) = (&mut self.editor, &mut self.saved);
-            let problem = change_editor(root, file, editor, saved, edits, &self.localizer).1;
+            let replaced = change_editor(root, file, editor, saved, edits, &self.localizer);
             self.autosave.follow(&self.editor, self.saved);
-            return problem;
+            if let Some(changes) = &replaced.changes {
+                self.share_in(file, changes);
+            }
+            return replaced.problem;
         }
         if let Some(open) = self.others.get_mut(file) {
             let (editor, saved) = (&mut open.editor, &mut open.saved);
-            let problem = change_editor(root, file, editor, saved, edits, &self.localizer).1;
+            let replaced = change_editor(root, file, editor, saved, edits, &self.localizer);
             self.autosave.follow(&open.editor, open.saved);
-            return problem;
+            if let Some(changes) = &replaced.changes {
+                self.share_in(file, changes);
+            }
+            return replaced.problem;
         }
         let Ok(text) = files::read_text(&root.join(file)) else {
             return Some(SaveError(file.to_path_buf()).text(&self.localizer));
@@ -2257,7 +2232,7 @@ impl App {
             self.notice = notice;
         }
         let mut saved = editor.revision();
-        change_editor(root, file, &mut editor, &mut saved, edits, &self.localizer).1
+        change_editor(root, file, &mut editor, &mut saved, edits, &self.localizer).problem
     }
 
     fn editor_action(&mut self, action: presswork_editor::Action) -> Task<Message> {
@@ -6689,7 +6664,7 @@ fn change_editor(
     saved: &mut u64,
     replacements: Vec<(std::ops::Range<Position>, String)>,
     localizer: &Localizer,
-) -> (bool, Option<String>) {
+) -> Replaced {
     let author = editor.suggesting().map(str::to_owned);
     editor.set_suggesting(None);
     let result = replace_in_editor(root, file, editor, saved, replacements, localizer);
