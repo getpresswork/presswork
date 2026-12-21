@@ -2,13 +2,11 @@ use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, scrollable, text};
 use iced::{Element, Fill, padding};
 use presswork_typst::{Heading, SourceRange};
-use presswork_ui::icon::{Icon, icon};
 use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::i18n::Localizer;
 
 const MAX_INDENT_LEVEL: u16 = 6;
-pub(crate) const TOGGLE: &str = "outline-toggle";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Message {
@@ -57,23 +55,6 @@ impl OutlinePanel {
                 Some(SourceRange::Main(range)) if range.start <= cursor => Some(index),
                 _ => None,
             })
-    }
-
-    pub(crate) fn toggle_button(&self, localizer: &Localizer) -> Element<'_, Message> {
-        let content = row![
-            icon(Icon::TableOfContents).size(size::ICON_SMALL),
-            text(localizer.text("outline-toggle")).size(font_size::SMALL)
-        ]
-        .spacing(gap::XS)
-        .align_y(Vertical::Center);
-        container(
-            button(content)
-                .padding([gap::XXS, gap::S])
-                .style(style::tab(self.open))
-                .on_press(Message::Toggle),
-        )
-        .id(TOGGLE)
-        .into()
     }
 
     pub(crate) fn view(

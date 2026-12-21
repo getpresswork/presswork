@@ -125,8 +125,8 @@ In a suggestion, Ctrl+. shows "Accept the suggestion" and "Reject the suggestion
 Push F12 or Ctrl+click a name to go to the definition of the item (D173).
 
 - The editor opens the file of the definition and selects the name in the definition. For a reference, the editor selects the element with the label. Without a project, a definition in another file gives a note with the name of the file.
-- If the item is part of the Typst library, for example `text` or `calc.pow`, the Docs tab opens at its page (D208). If the documentation has no page for it, a note tells that it is part of the Typst library.
-- If the item comes from a package of Typst Universe, for example the path in `#import "@preview/cetz:0.3.4"`, the Packages tab opens at the package. A package on this computer, for example `@local/name:1.0.0`, gives a note.
+- If the item is part of the Typst library, for example `text` or `calc.pow`, **Docs** opens at its page (D208). If the documentation has no page for it, a note tells that it is part of the Typst library.
+- If the item comes from a package of Typst Universe, for example the path in `#import "@preview/cetz:0.3.4"`, **Packages** opens at the package. A package on this computer, for example `@local/name:1.0.0`, gives a note.
 
 ### Find and replace
 
@@ -232,7 +232,7 @@ The outline panel shows the headings of the document at the left of the editor (
 - The page is the printed page number. If the page has no numbering, it is the position of the page in the document.
 - The heading that contains the cursor has the accent color.
 - Click a heading to open its file and to move the cursor to the start of the heading. The editor gets the keyboard focus, and the preview shows and marks the heading.
-- The **Outline** button in the status bar opens or closes the panel. In a narrow window, close the panel to give more space to the editor.
+- The **Outline** icon at the left edge of the window opens or closes the panel. In a narrow window, close the panel to give more space to the editor.
 - The outline comes from the last compilation that gave pages. With the managed toolchain, the outline is not available, and a note tells why.
 
 ## Files
@@ -246,7 +246,7 @@ The files panel shows the files of the project above the outline (D204).
 - Ctrl+S saves the file in the editor. Before Presswork closes, the dialog names all files with changes, and **Save** saves all of them.
 - The editor marks the errors and the warnings of the file that it shows. Tooltips, completion, Go to definition, the spelling and house style marks, the corrections, and the preview mark of the cursor operate in each file.
 - A click on the pages, a heading, a definition, or a problem opens the file of that place.
-- The **Files** button in the status bar opens or closes the panel.
+- The **Files** icon at the left edge of the window opens or closes the panel.
 - To make a file, click **New file** (the plus icon) in the header of the panel. Type a path in the project folder, for example `chapters/two.typ`, and push Enter. Presswork makes an empty file and opens it. The field starts with the folder of the open file. Escape stops (D205).
 - The row of the open file or of the selected file has a **Rename** button and a **Delete** button. Rename moves the file to the path that you type, with its changes that are not saved and its suggestions. Delete asks first, then moves the file and its suggestions to the trash of the system, where you can restore them (D213). If the file was open, the editor shows the main file, and its changes that are not saved are lost. If the trash does not take the file, the file stays and a note tells the problem.
 - The main file and `presswork.toml` have no Rename or Delete button.
@@ -258,7 +258,7 @@ Three tabs above the right pane of the Write workspace select what the pane show
 
 ### Typst documentation
 
-The Docs tab shows the reference of the Typst version in Presswork (D207). Presswork makes the reference from the embedded engine, so it agrees with the engine and does not need the network.
+**Docs** in the right pane shows the reference of the Typst version in Presswork (D207). Presswork makes the reference from the embedded engine, so it agrees with the engine and does not need the network.
 
 - To open the documentation, click **Docs**, push F1, or select **Typst documentation** in the Presswork menu.
 - The contents show the functions, the types, and the modules of each category, for example Text and Layout.
@@ -270,7 +270,7 @@ The Docs tab shows the reference of the Typst version in Presswork (D207). Press
 
 ### Packages
 
-The Packages tab finds packages of Typst Universe (D208).
+**Packages** in the right pane finds packages of Typst Universe (D208).
 
 - When the tab opens for the first time, Presswork gets the list of packages from Typst Universe. If this fails, a note tells the problem, and **Try again** gets the list again.
 - Type in the search field to find packages by their name, their keywords and categories, and their description. Packages with the words in their name come first.

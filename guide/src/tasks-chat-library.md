@@ -41,9 +41,9 @@ Use comments to ask a question about a task or to tell how the work goes.
 
 ![The chat panel with the channels at the left and the messages of general](../images/chat.png)
 
-When a server document is open, the **Chat** button in the status bar opens the chat of its organization at the bottom of the window.
+When a server document is open, the **Chat** icon at the right edge of the window opens the chat of its organization. The chat shows at the bottom.
 
-- The list at the left shows the channels of the organization. Each organization has **general**. A channel with new messages shows the number of unread messages. The **Chat** button in the status bar shows the number for all channels. The server keeps these numbers, so they stay when you close Presswork and are the same on each of your computers.
+- The list at the left shows the channels of the organization. Each organization has **general**. A channel with new messages shows the number of unread messages. The **Chat** icon has a mark when there are unread messages. Point at it to see the number for all channels. The server keeps these numbers, so they stay when you close Presswork and are the same on each of your computers.
 - Click a channel to read and write its messages. A message has 4000 characters or fewer.
 - To make a channel, type its name below the list and click **Add channel**. All members of the organization can read and write each channel.
 - To make a channel for some persons only, select **Private** before you click **Add channel**. A private channel has a lock. At first, you are its only member. The members show below the name of the channel. To add a member, select a person in **Add a person**. The channel then shows in the list of that person at once. Other persons do not see the channel.

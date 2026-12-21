@@ -9,7 +9,6 @@ use iced::{Element, Fill, Task};
 use presswork_api::{
     Anchor, Backlink, Member, NewTicket, Patch, Ticket, TicketChange, TicketState,
 };
-use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
@@ -363,26 +362,6 @@ impl TicketPanel {
             label: member.name.clone(),
         }))
         .collect()
-    }
-
-    pub(crate) fn toggle_button(&self, localizer: &Localizer) -> Element<'_, Message> {
-        let count = self.open_tickets().count();
-        let mut label = localizer.text("tickets-toggle");
-        if count > 0 {
-            label = format!("{label} {count}");
-        }
-        button(
-            row![
-                icon(Icon::MessageSquareText).size(size::ICON_SMALL),
-                text(label).size(font_size::SMALL)
-            ]
-            .spacing(gap::XS)
-            .align_y(Vertical::Center),
-        )
-        .padding([gap::XXS, gap::S])
-        .style(style::tab(self.open))
-        .on_press(Message::Toggle)
-        .into()
     }
 
     pub(crate) fn view<'a>(

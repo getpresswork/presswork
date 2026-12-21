@@ -1,11 +1,9 @@
 use std::ops::Range;
 
-use iced::alignment::Vertical;
 use iced::widget::{button, column, container, scrollable, text};
 use iced::{Element, Fill};
 use presswork_editor::Editor;
 use presswork_typst::citation_keys;
-use presswork_ui::icon::{Icon, icon};
 use presswork_ui::{font, font_size, size, space as gap, style};
 use uuid::Uuid;
 
@@ -137,21 +135,6 @@ impl RelatedPanel {
             }
         }
         keys
-    }
-
-    pub(crate) fn toggle_button(&self, localizer: &Localizer) -> Element<'_, Message> {
-        button(
-            iced::widget::row![
-                icon(Icon::Link).size(size::ICON_SMALL),
-                text(localizer.text("related-toggle")).size(font_size::SMALL)
-            ]
-            .spacing(gap::XS)
-            .align_y(Vertical::Center),
-        )
-        .padding([gap::XXS, gap::S])
-        .style(style::tab(self.open))
-        .on_press(Message::Toggle)
-        .into()
     }
 
     pub(crate) fn view<'a>(related: Related, localizer: &Localizer) -> Element<'a, Message> {

@@ -72,6 +72,7 @@ use crate::server_dialog::{self, ServerDialog};
 use crate::sidecar;
 use crate::source_map::SourceMap;
 use crate::start::Start;
+use crate::strip::{self, Side, Tool};
 use crate::support_bundle::{self, SupportDialog};
 use crate::task_list::{self, TaskList};
 use crate::ticket_panel::{self, TicketPanel};
@@ -114,6 +115,7 @@ pub(crate) struct App {
     history: Option<HistoryView>,
     file_panel: FilePanel,
     pane: Pane,
+    pane_closed: bool,
     docs_view: DocsView,
     packages_view: PackagesView,
     packages: Option<Packages>,
@@ -203,6 +205,24 @@ impl Pane {
             Self::Docs => "pane-docs",
             Self::Packages => "pane-packages",
             Self::History => "pane-history",
+        }
+    }
+
+    fn strip_id(self) -> &'static str {
+        match self {
+            Self::Preview => strip::PREVIEW,
+            Self::Docs => strip::DOCS,
+            Self::Packages => strip::PACKAGES,
+            Self::History => strip::HISTORY,
+        }
+    }
+
+    fn icon(self) -> Icon {
+        match self {
+            Self::Preview => Icon::Eye,
+            Self::Docs => Icon::BookOpen,
+            Self::Packages => Icon::PackageSearch,
+            Self::History => Icon::History,
         }
     }
 }
@@ -305,6 +325,7 @@ pub(crate) enum Message {
     History(history_view::Message),
     Files(file_panel::Message),
     Pane(Pane),
+    TogglePane(Pane),
     Docs(docs_view::Message),
     Packages(packages_view::Message),
     Find(find_bar::Message),
@@ -408,6 +429,7 @@ impl App {
             history: None,
             file_panel: FilePanel::default(),
             pane: Pane::default(),
+            pane_closed: false,
             docs_view: DocsView::default(),
             packages_view: PackagesView::default(),
             packages: None,
@@ -1254,6 +1276,7 @@ impl App {
             self.preview.keep_position(Instant::now());
         }
         self.pane = pane;
+        self.pane_closed = false;
         let workspace = self.select_workspace(Workspace::Write);
         let shown = match pane {
             Pane::Preview | Pane::Docs | Pane::History => Task::none(),
@@ -1263,6 +1286,25 @@ impl App {
                 .map(Message::Packages),
         };
         Task::batch([workspace, shown])
+    }
+
+    fn shows_pane(&self, pane: Pane) -> bool {
+        let in_window = pane == Pane::Preview && self.preview_window.is_some();
+        self.pane == pane && !self.pane_closed && !in_window
+    }
+
+    fn toggle_pane(&mut self, pane: Pane) -> Task<Message> {
+        if pane == Pane::Preview
+            && let Some(id) = self.preview_window
+        {
+            return window::gain_focus(id);
+        }
+        if !self.shows_pane(pane) {
+            return self.open_pane(pane);
+        }
+        self.preview.keep_position(Instant::now());
+        self.pane_closed = true;
+        Task::none()
     }
 
     fn open_pane(&mut self, pane: Pane) -> Task<Message> {
@@ -3351,33 +3393,6 @@ impl App {
         }
     }
 
-    fn chat_button(&self) -> Element<'_, Message> {
-        let unread = self
-            .live
-            .as_ref()
-            .and_then(LiveSession::chat)
-            .map_or(0, Chat::total_unread);
-        let mut label = row![
-            icon(Icon::MessagesSquare).size(size::ICON_SMALL),
-            text(self.localizer.text("chat-toggle")).size(font_size::SMALL)
-        ]
-        .spacing(gap::XS)
-        .align_y(Vertical::Center);
-        if unread > 0 {
-            label = label.push(
-                text(unread.to_string())
-                    .size(font_size::CAPTION)
-                    .font(font::UI_SEMIBOLD)
-                    .style(style::tone(Tone::Accent)),
-            );
-        }
-        button(label)
-            .padding([gap::XXS, gap::S])
-            .style(style::tab(self.chat.is_open()))
-            .on_press(Message::Chat(chat_panel::Message::Toggle))
-            .into()
-    }
-
     fn share(&mut self, changes: &ChangeSet) {
         if let Some(live) = &mut self.live
             && let Err(error) = live.local(changes, self.editor.document().suggestions())
@@ -4146,6 +4161,7 @@ impl App {
             Message::History(message) => return self.history_message(message),
             Message::Files(message) => return self.file_message(message),
             Message::Pane(pane) => return self.open_pane(pane),
+            Message::TogglePane(pane) => return self.toggle_pane(pane),
             Message::Docs(message) => return self.docs_message(message),
             Message::Packages(message) => return self.packages_message(message),
             Message::Find(message) => return self.find_message(message),
@@ -4495,7 +4511,19 @@ impl App {
                     .map(Message::Offline),
             ));
         }
-        let content = column![self.top_bar(), surface(islands), self.status_bar()];
+        let middle = row![
+            self.left_strip(),
+            container(islands)
+                .padding([size::ISLAND_GAP, 0.0])
+                .width(Fill)
+                .height(Fill),
+            self.right_strip()
+        ];
+        let content = column![
+            self.top_bar(),
+            container(middle).style(style::chrome),
+            self.status_bar()
+        ];
         let mut layers = stack![content];
         if self.menu_open {
             layers = layers.push(menu::view(
@@ -4530,6 +4558,102 @@ impl App {
                 layers.push(file_panel::delete_view(&self.localizer, path).map(Message::Files));
         }
         chrome::window(self.frame(self.main_window), layers)
+    }
+
+    fn left_strip(&self) -> Element<'_, Message> {
+        let mut top = Vec::new();
+        let tickets = match self.tickets.open_tickets().count() {
+            0 => self.localizer.text("tickets-toggle"),
+            count => format!("{} {count}", self.localizer.text("tickets-toggle")),
+        };
+        if self.workspace == Workspace::Write {
+            if self.project.is_some() {
+                top.push(Tool {
+                    id: strip::FILES,
+                    symbol: Icon::Files,
+                    words: self.localizer.text("files-toggle"),
+                    unread: 0,
+                    open: self.file_panel.is_open(),
+                    message: Message::Files(file_panel::Message::Toggle),
+                });
+            }
+            top.push(Tool {
+                id: strip::OUTLINE,
+                symbol: Icon::TableOfContents,
+                words: self.localizer.text("outline-toggle"),
+                unread: 0,
+                open: self.outline.is_open(),
+                message: Message::Outline(outline_panel::Message::Toggle),
+            });
+            if self.tickets.document().is_some() {
+                top.push(Tool {
+                    id: strip::TICKETS,
+                    symbol: Icon::MessageSquareText,
+                    words: tickets,
+                    unread: 0,
+                    open: self.tickets.is_open(),
+                    message: Message::Tickets(ticket_panel::Message::Toggle),
+                });
+                top.push(Tool {
+                    id: strip::RELATED,
+                    symbol: Icon::Link,
+                    words: self.localizer.text("related-toggle"),
+                    unread: 0,
+                    open: self.related.is_open(),
+                    message: Message::Related(related_panel::Message::Toggle),
+                });
+            }
+        }
+        let logs = Tool {
+            id: strip::LOGS,
+            symbol: Icon::ScrollText,
+            words: self.localizer.text("logs-toggle"),
+            unread: 0,
+            open: self.logs.is_open(),
+            message: Message::Logs(log_panel::Message::Toggle),
+        };
+        strip::view(Side::Left, top, vec![logs])
+    }
+
+    fn right_strip(&self) -> Element<'_, Message> {
+        let mut top = Vec::new();
+        if self.workspace == Workspace::Write {
+            top.extend(
+                Pane::ALL
+                    .into_iter()
+                    .filter(|pane| *pane != Pane::History || self.history.is_some())
+                    .map(|pane| Tool {
+                        id: pane.strip_id(),
+                        symbol: pane.icon(),
+                        words: self.localizer.text(pane.text_id()),
+                        unread: 0,
+                        open: self.shows_pane(pane),
+                        message: Message::TogglePane(pane),
+                    }),
+            );
+        }
+        let mut bottom = Vec::new();
+        if let Some(live) = &self.live {
+            if let Some(chat) = live.chat() {
+                bottom.push(Tool {
+                    id: strip::CHAT,
+                    symbol: Icon::MessagesSquare,
+                    words: self.localizer.text("chat-toggle"),
+                    unread: chat.total_unread(),
+                    open: self.chat.is_open(),
+                    message: Message::Chat(chat_panel::Message::Toggle),
+                });
+            }
+            bottom.push(Tool {
+                id: strip::INBOX,
+                symbol: Icon::Inbox,
+                words: self.localizer.text("inbox-toggle"),
+                unread: self.inbox.unread(),
+                open: self.inbox.is_open(),
+                message: Message::Inbox(inbox_panel::Message::Toggle),
+            });
+        }
+        strip::view(Side::Right, top, bottom)
     }
 
     fn top_bar(&self) -> Element<'_, Message> {
@@ -4754,7 +4878,7 @@ impl App {
             if let Some(side) = self.side_panels() {
                 panes = panes.push(side);
             }
-            if self.preview_window.is_some() && self.pane == Pane::Preview {
+            if !self.shows_pane(self.pane) {
                 return panes
                     .push(island(container(editor).width(Fill).height(Fill)))
                     .into();
@@ -4786,18 +4910,8 @@ impl App {
     }
 
     fn right_pane(&self) -> Element<'_, Message> {
-        let tabs = row(Pane::ALL
-            .into_iter()
-            .filter(|pane| *pane != Pane::History || self.history.is_some())
-            .map(|pane| {
-                button(text(self.localizer.text(pane.text_id())).size(font_size::SMALL))
-                    .padding([gap::XXS, gap::S])
-                    .style(style::tab(pane == self.pane))
-                    .on_press(Message::Pane(pane))
-                    .into()
-            }))
-        .spacing(gap::XXS);
-        let header = container(tabs).padding([gap::XXS, gap::S]).width(Fill);
+        let title = text(self.localizer.text(self.pane.text_id())).font(font::UI_SEMIBOLD);
+        let header = container(title).padding([gap::S, gap::M]).width(Fill);
         let body = match self.pane {
             Pane::Preview if self.preview_window.is_some() => {
                 container(text(self.localizer.text("pane-preview-in-window")).style(style::muted))
@@ -5018,29 +5132,6 @@ impl App {
         )
     }
 
-    fn team_indicators<'a>(
-        &'a self,
-        mut indicators: iced::widget::Row<'a, Message>,
-    ) -> iced::widget::Row<'a, Message> {
-        if self.live.as_ref().and_then(LiveSession::chat).is_some() {
-            indicators = indicators.push(self.chat_button());
-        }
-        if let Some(live) = &self.live {
-            indicators = indicators.push(
-                self.inbox
-                    .toggle_button(&self.localizer)
-                    .map(Message::Inbox),
-            );
-            if let Some(waiting) = self
-                .offline
-                .toggle_button(live.connection(), &self.localizer)
-            {
-                indicators = indicators.push(waiting.map(Message::Offline));
-            }
-        }
-        indicators
-    }
-
     fn status_bar(&self) -> Element<'_, Message> {
         responsive(move |available| self.status_bar_content(available.width))
             .height(size::STATUS_BAR)
@@ -5068,31 +5159,7 @@ impl App {
             if !busy || width >= NARROW_STATUS_BAR {
                 indicators = indicators.push(status_text(self.cursor_position()));
             }
-            if self.project.is_some() {
-                indicators = indicators.push(
-                    self.file_panel
-                        .toggle_button(&self.localizer)
-                        .map(Message::Files),
-                );
-            }
-            indicators = indicators.push(
-                self.outline
-                    .toggle_button(&self.localizer)
-                    .map(Message::Outline),
-            );
             indicators = indicators.push(self.suggest_button());
-        }
-        if self.workspace == Workspace::Write && self.tickets.document().is_some() {
-            indicators = indicators.push(
-                self.tickets
-                    .toggle_button(&self.localizer)
-                    .map(Message::Tickets),
-            );
-            indicators = indicators.push(
-                self.related
-                    .toggle_button(&self.localizer)
-                    .map(Message::Related),
-            );
         }
         if self.workspace == Workspace::Write
             && let Some(chips) = self
@@ -5101,7 +5168,13 @@ impl App {
         {
             indicators = indicators.push(chips.map(Message::People));
         }
-        indicators = self.team_indicators(indicators);
+        if let Some(live) = &self.live
+            && let Some(waiting) = self
+                .offline
+                .toggle_button(live.connection(), &self.localizer)
+        {
+            indicators = indicators.push(waiting.map(Message::Offline));
+        }
         indicators = indicators.push(self.typst_button());
 
         if errors > 0 {
@@ -5120,7 +5193,6 @@ impl App {
                 Level::Warn,
             ));
         }
-        indicators = indicators.push(self.logs.toggle_button(&self.localizer).map(Message::Logs));
         container(
             row![
                 self.server_button(width < COMPACT_STATUS_BAR),
@@ -6013,10 +6085,10 @@ mod tests {
     fn the_outline_button_closes_and_opens_the_outline() {
         let mut app = compiled_app(CHAPTERS);
 
-        click_in(&mut app, iced_test::selector::id(outline_panel::TOGGLE));
+        click_in(&mut app, iced_test::selector::id(strip::OUTLINE));
         assert!(simulator(app.view()).find("One").is_err());
 
-        click_in(&mut app, iced_test::selector::id(outline_panel::TOGGLE));
+        click_in(&mut app, iced_test::selector::id(strip::OUTLINE));
         assert!(simulator(app.view()).find("One").is_ok());
     }
 
@@ -6858,15 +6930,30 @@ mod tests {
     }
 
     #[test]
-    fn the_preview_shows_first_and_the_packages_tab_opens_the_packages() {
+    fn the_icon_of_the_shown_pane_closes_it_and_opens_it_again() {
+        let mut app = app();
+        let width = |app: &App| {
+            simulator(app.view())
+                .find(iced::widget::Id::from(EDITOR))
+                .unwrap()
+                .bounds()
+                .width
+        };
+        let narrow = width(&app);
+
+        click_in(&mut app, iced_test::selector::id(strip::PREVIEW));
+        assert!(width(&app) > 1.5 * narrow);
+
+        click_in(&mut app, iced_test::selector::id(strip::PREVIEW));
+        assert!((width(&app) - narrow).abs() < 1.0);
+    }
+
+    #[test]
+    fn the_preview_shows_first_and_the_packages_icon_opens_the_packages() {
         let mut app = app();
         assert_eq!(app.pane, Pane::Preview);
-        let mut ui = simulator(app.view());
 
-        ui.click("Packages").unwrap();
-        for message in ui.into_messages().collect::<Vec<_>>() {
-            send(&mut app, message);
-        }
+        click_in(&mut app, iced_test::selector::id(strip::PACKAGES));
 
         assert_eq!(app.pane, Pane::Packages);
         let mut ui = simulator(app.view());
@@ -7657,7 +7744,7 @@ mod tests {
             .unwrap()
             .bounds();
 
-        let expected = size::PANEL + 2.0 * size::ISLAND_GAP;
+        let expected = size::STRIP + size::PANEL + size::ISLAND_GAP;
         assert!((editor.x - expected).abs() < 1.0, "{editor:?}");
     }
 
@@ -9180,22 +9267,10 @@ mod tests {
     }
 
     #[test]
-    fn status_bar_shows_the_logs_button() {
-        let app = app();
-        let mut ui = simulator(app.view());
-
-        assert!(ui.find("Logs").is_ok());
-    }
-
-    #[test]
     fn click_on_logs_opens_the_log_panel() {
         let mut app = app();
-        let mut ui = simulator(app.view());
 
-        ui.click("Logs").expect("Logs is in the view");
-        for message in ui.into_messages() {
-            send(&mut app, message);
-        }
+        click_in(&mut app, iced_test::selector::id(strip::LOGS));
 
         assert!(app.logs.is_open());
     }
@@ -9830,7 +9905,8 @@ mod tests {
                 anchor, "Which?",
             )]))),
         );
-        assert!(simulator(app.view()).find("Inbox").is_ok());
+        let unread = || iced_test::selector::id(strip::mark_id(strip::INBOX));
+        assert!(simulator(app.view()).find(unread()).is_err());
 
         send(
             &mut app,
@@ -9853,7 +9929,7 @@ mod tests {
                 }),
             })),
         );
-        assert!(simulator(app.view()).find("Inbox 1").is_ok());
+        assert!(simulator(app.view()).find(unread()).is_ok());
         send(&mut app, Message::Inbox(inbox_panel::Message::Toggle));
         assert!(
             simulator(app.view())
@@ -9946,7 +10022,11 @@ mod tests {
             &mut app,
             Message::Library(library_view::Message::Loaded(Ok(vec![field_notes_work()]))),
         );
-        assert!(simulator(app.view()).find("Related").is_ok());
+        assert!(
+            simulator(app.view())
+                .find(iced_test::selector::id(strip::RELATED))
+                .is_ok()
+        );
 
         send(&mut app, Message::Related(related_panel::Message::Toggle));
         select(&mut app, four + 1, four + 1);
@@ -9990,11 +10070,12 @@ mod tests {
     #[test]
     fn the_history_of_a_server_document_compares_a_revision_with_the_editor() {
         let mut app = app();
-        assert!(simulator(app.view()).find("History").is_err());
+        let history = || iced_test::selector::id(strip::HISTORY);
+        assert!(simulator(app.view()).find(history()).is_err());
         let _receiver = open_server_document(&mut app);
         let server = server_with("The press prints twelve sheets.");
         subscribed(&mut app, &server);
-        assert!(simulator(app.view()).find("History").is_ok());
+        assert!(simulator(app.view()).find(history()).is_ok());
         let proofs = uuid::Uuid::from_u128(60);
 
         send(&mut app, Message::Pane(Pane::History));
@@ -10882,7 +10963,7 @@ mod tests {
     }
 
     #[test]
-    fn the_chat_of_the_organization_opens_from_the_status_bar() {
+    fn the_chat_of_the_organization_opens_from_the_strip() {
         let mut app = app();
         let mut receiver = open_with_chat(&mut app);
         assert!(drained(&mut receiver).contains(&ClientMessage::Join {
@@ -10911,19 +10992,15 @@ mod tests {
             })),
         );
 
-        let mut ui = simulator(app.view());
-        ui.click("Chat")
-            .expect("the status bar has the chat button");
-        for message in ui.into_messages() {
-            send(&mut app, message);
-        }
+        click_in(&mut app, iced_test::selector::id(strip::CHAT));
 
         assert!(simulator(app.view()).find("Are the proofs ready?").is_ok());
     }
 
     #[test]
-    fn the_chat_button_shows_the_unread_count_until_the_chat_opens() {
+    fn the_chat_icon_has_a_mark_for_unread_messages_until_the_chat_opens() {
         let mut app = app();
+        let unread = || iced_test::selector::id(strip::mark_id(strip::CHAT));
         let mut receiver = open_with_chat(&mut app);
         send(
             &mut app,
@@ -10935,7 +11012,7 @@ mod tests {
             })),
         );
         drained(&mut receiver);
-        assert!(simulator(app.view()).find("37").is_ok());
+        assert!(simulator(app.view()).find(unread()).is_ok());
 
         send(&mut app, Message::Chat(chat_panel::Message::Toggle));
 
@@ -10943,7 +11020,7 @@ mod tests {
             organization: PRESS_ORGANIZATION,
             channel: GENERAL_CHANNEL,
         }));
-        assert!(simulator(app.view()).find("37").is_err());
+        assert!(simulator(app.view()).find(unread()).is_err());
     }
 
     #[test]

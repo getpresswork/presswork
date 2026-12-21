@@ -6,7 +6,7 @@
 
 A ticket is a question or a problem about a part of the text, for example a query to the author. Tickets are available in server documents.
 
-The **Tickets** button in the status bar opens the tickets panel at the left of the editor. The button shows the number of open tickets.
+The **Tickets** icon at the left edge of the window opens the tickets panel. Point at the icon to see the number of open tickets.
 
 ### Add a ticket
 
@@ -45,7 +45,7 @@ Each ticket and each task has a number in its organization, for example `#12`. T
 
 ## The Related panel
 
-The **Related** button in the status bar opens the Related panel below the tickets panel. It shows what relates to the section of the cursor. The section starts at the heading above the cursor. It stops at the next heading of the same level or a higher level.
+The **Related** icon at the left edge of the window opens the Related panel below the tickets panel. It shows what relates to the section of the cursor. The section starts at the heading above the cursor. It stops at the next heading of the same level or a higher level.
 
 - **Tickets on this text** shows the open tickets in the section. Click a ticket to select it and its text.
 - **Tasks and tickets in comments**: each reference such as `// #12` in the section, with its state. Click it to open it.
@@ -57,7 +57,7 @@ When you move the cursor to a different section, the panel changes.
 
 ![The inbox with unread notifications](../images/inbox.png)
 
-When you are signed in to a server, the **Inbox** button in the status bar shows the number of unread notifications. Click it to open the inbox at the bottom of the window.
+When you are signed in to a server, the **Inbox** icon shows at the right edge of the window. It has a mark when there are unread notifications. Click it to open the inbox at the bottom of the window.
 
 You get a notification when:
 

@@ -56,7 +56,7 @@ The Related panel shows the objects that relate to the current selection:
 
 The first part of the Related panel is for text in a server document (D229):
 
-- The **Related** button in the status bar opens the panel at the left of the editor, below the tickets panel. The button shows in the Write workspace when a server document is open.
+- The **Related** icon at the left edge of the window opens the panel at the left of the editor, below the tickets panel. The icon shows in the Write workspace when a server document is open.
 - The panel shows the section of the cursor. The section starts at the heading above the cursor. It stops at the next heading of the same level or a higher level. A heading is a line that starts with `=` and a space. The text before the first heading is one section.
 - **Tickets on this text** lists the open tickets whose text is in the section, with the number, the quoted text, and the first comment. Click a ticket to select it and its text.
 - **Tasks and tickets in comments** lists each reference in a comment of the section, for example `// #12`, with the first two lines of its hover card. Click it to open it, as with F12.

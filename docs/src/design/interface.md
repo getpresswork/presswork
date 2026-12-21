@@ -122,8 +122,8 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 | Type sizes | 11, 12, 13, 15, 18, and 24 pixels. Body text is 13 pixels. |
 | Spacing | 2, 4, 8, 12, 16, 24, and 32 pixels |
 | Radii | 4, 6, and 10 pixels. The corners of the islands have a radius of 10 pixels. |
-| Icon sizes | 12, 14, and 28 pixels |
-| Bars | Top bar: 32 pixels. Status bar: 28 pixels. Window buttons: 46 pixels wide. Resize edges: 6 pixels. |
+| Icon sizes | 12, 14, 16, and 28 pixels |
+| Bars | Top bar: 32 pixels. Status bar: 28 pixels. Icon strips: 40 pixels wide, with buttons of 28 pixels. Window buttons: 46 pixels wide. Resize edges: 6 pixels. |
 
 ### Color roles
 
@@ -151,6 +151,22 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 - Show times, areas, file names, and data in JetBrains Mono.
 - Each workspace and each command has a Lucide icon.
 
+## Icon strips
+
+A strip of icons at each edge of the window opens and closes the panels (D275). The icon of an open panel has the accent color. Point at an icon to see its name. An icon with a mark has unread items, and its name then shows their number.
+
+| Strip | Icons at the top | Icons at the bottom |
+| --- | --- | --- |
+| Left | **Files**, **Outline**, **Tickets**, and **Related** | **Logs** |
+| Right | **Preview**, **Docs**, **Packages**, and **History** | **Chat** and **Inbox** |
+
+- The icons at the top show only in the Write workspace.
+- **Files** shows only with a project. **Tickets**, **Related**, and **History** show only with a server document.
+- **Chat** shows only with an organization, and **Inbox** shows only when you are signed in to a server.
+- The right pane shows one item at a time. Click the icon of the open item to close the pane. The editor then uses the full width.
+- If the preview is in its own window, **Preview** moves that window to the front.
+- If a strip has no icons, only a narrow gap shows at that edge.
+
 ## Status bar
 
 The status bar shows the workflow stage, the open tasks and queries, and the diagnostics. It also shows the sync status, the team members in the document, and the Typst version.
@@ -161,15 +177,13 @@ In milestone 1, the status bar shows these items:
 - "Not saved" if the open file has changes that are not saved. Click it to save the file.
 - The duration of the last compilation and the position of the cursor, in the Write workspace.
 - The Typst version that the project uses. If no installed version agrees with the pin of the project, the item shows a warning. Click it to open the Toolchains panel.
-- The number of log errors and warnings, and the Logs button.
-
-In milestone 2, the status bar of the Write workspace also shows the **Outline** button. It opens or closes the outline panel at the left of the editor. Refer to [Editor and preview](editor.md#outline). With a project, the **Files** button opens or closes the files panel above the outline. Refer to [Editor and preview](editor.md#files).
+- The number of log errors and warnings.
 
 The **Suggest** button starts or stops suggestion mode. While suggestion mode is on, the button stays pressed. Refer to [Editorial tools](editorial.md#suggestion-mode).
 
 The Toolchains panel, the log panel, and the chat panel open at the bottom of the window. Only one of them is open at a time.
 
-With a server document, the status bar has more buttons. If the window is narrower than 1800 pixels, the status bar does not show the duration of the compilation. If it is narrower than 1350 pixels, it also does not show the cursor position (D232).
+With a server document, the status bar shows more items. If the window is narrower than 1800 pixels, the status bar does not show the duration of the compilation. If it is narrower than 1350 pixels, it also does not show the cursor position (D232).
 
 ## Projects
 
@@ -281,9 +295,9 @@ The other persons in the document show in the status bar, each with the name in 
 - Click a name to follow the view of that person. An eye icon shows in the name. Click the name again, or type or click in the editor, to stop.
 - When a person follows your view, a second icon shows in their name, and the tooltip tells it.
 
-The **History** tab of the right pane lists the revisions of the project. Save a revision with a message, or click a revision to see the changes of the document since then (D223). Click **Pages** to compare the typeset pages of the revision with the current pages (D227). Click **Edit history** to move through the edit steps of the document with a slider. There you can restore the text after a step as suggestions (D224).
+**History** in the right pane lists the revisions of the project. Save a revision with a message, or click a revision to see the changes of the document since then (D223). Click **Pages** to compare the typeset pages of the revision with the current pages (D227). Click **Edit history** to move through the edit steps of the document with a slider. There you can restore the text after a step as suggestions (D224).
 
-The **Tickets** button in the status bar opens the tickets panel at the left of the editor. The button shows the number of open tickets (D222).
+The **Tickets** icon at the left edge opens the tickets panel at the left of the editor. Its name shows the number of open tickets (D222).
 
 - To add a ticket, select text, then click **Add** in the panel or push Ctrl+Alt+M (Cmd+Option+M on macOS). Write the problem or the question, then click **Send**.
 - The text of each open ticket has a tint in the editor.
@@ -295,11 +309,11 @@ The **Tickets** button in the status bar opens the tickets panel at the left of 
 - Each ticket shows its number, for example `#12`. Write `#12` in a ticket, in a reply, or in a Typst comment to refer to ticket or task 12. The selected ticket shows **Mentioned in** with the tickets that refer to it. Refer to [Connections](connections.md#numbers-in-milestone-3) (D228).
 - To tell a member about a ticket, write `@` and their name in the ticket or in a reply. After `@`, the panel shows at most five members whose name, or a word of their name, starts with the letters that you typed. Click a member to complete the name (D226).
 
-The **Related** button in the status bar opens the Related panel. It shows the tickets, the references in comments, and the citations of the section at the cursor. Refer to [Connections](connections.md#related-panel-in-milestone-3) (D229).
+The **Related** icon at the left edge opens the Related panel. It shows the tickets, the references in comments, and the citations of the section at the cursor. Refer to [Connections](connections.md#related-panel-in-milestone-3) (D229).
 
-When a server document is open, the **Chat** button in the status bar opens the chat of its organization. Refer to [Communication](communication.md).
+When a server document is open, the **Chat** icon at the right edge opens the chat of its organization. Refer to [Communication](communication.md).
 
-When you are signed in to a server, the **Inbox** button in the status bar shows the number of unread notifications. Click a notification to open its ticket, its task, or its chat channel. Refer to [Communication](communication.md#inbox-in-milestone-3).
+When you are signed in to a server, the **Inbox** icon at the right edge has a mark when there are unread notifications. Click a notification to open its ticket, its task, or its chat channel. Refer to [Communication](communication.md#inbox-in-milestone-3).
 
 If you open a local project, it takes the place of the server document. The connection and the chat stay open.
 

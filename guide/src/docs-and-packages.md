@@ -4,7 +4,7 @@
 
 ![The Typst reference next to the editor, with a typeset example](../images/docs.png)
 
-The **Docs** tab shows the Typst reference for the Typst version in Presswork. It does not need the network.
+**Docs** in the right pane shows the Typst reference for the Typst version in Presswork. It does not need the network.
 
 - Click **Docs**, push F1, or select **Typst documentation** in the Presswork menu.
 - Type in the search field to find a function, a type, or a module.
@@ -16,7 +16,7 @@ The **Docs** tab shows the Typst reference for the Typst version in Presswork. I
 
 ![The Packages tab with a package and its README](../images/packages.png)
 
-The **Packages** tab finds packages of [Typst Universe](https://typst.app/universe).
+**Packages** in the right pane finds packages of [Typst Universe](https://typst.app/universe).
 
 1. Click **Packages**, or select **Typst packages** in the Presswork menu.
 2. Type words in the search field. Packages with the words in their name come first.

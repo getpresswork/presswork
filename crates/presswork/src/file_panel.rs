@@ -16,7 +16,6 @@ use crate::files::display_path;
 use crate::i18n::{FluentArgs, Localizer};
 use presswork_ui::widget::Look;
 
-pub(crate) const TOGGLE: &str = "files-toggle";
 pub(crate) const NAME_INPUT: &str = "files-name";
 const NEW: &str = "files-new-button";
 pub(crate) const RENAME: &str = "files-rename-button";
@@ -146,23 +145,6 @@ impl FilePanel {
 
     pub(crate) fn unselect(&mut self) {
         self.selected = None;
-    }
-
-    pub(crate) fn toggle_button(&self, localizer: &Localizer) -> Element<'_, Message> {
-        let content = row![
-            icon(Icon::Files).size(size::ICON_SMALL),
-            text(localizer.text("files-toggle")).size(font_size::SMALL)
-        ]
-        .spacing(gap::XS)
-        .align_y(Vertical::Center);
-        container(
-            button(content)
-                .padding([gap::XXS, gap::S])
-                .style(style::tab(self.open))
-                .on_press(Message::Toggle),
-        )
-        .id(TOGGLE)
-        .into()
     }
 
     pub(crate) fn view<'a>(

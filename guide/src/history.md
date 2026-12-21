@@ -1,6 +1,6 @@
 # Revisions and history
 
-A revision is a named point in the history of a server project. The **History** tab above the right pane shows the revisions of the project, the newest first. The tab shows only for a server document.
+A revision is a named point in the history of a server project. The **History** icon at the right edge of the window shows the revisions of the project, the newest first. The icon shows only for a server document.
 
 ## Save a revision
 

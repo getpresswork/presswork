@@ -93,20 +93,6 @@ impl LogPanel {
         })
     }
 
-    pub(crate) fn toggle_button(&self, localizer: &Localizer) -> Element<'_, Message> {
-        let content = row![
-            icon(Icon::ScrollText).size(size::ICON_SMALL),
-            text(localizer.text("logs-toggle")).size(font_size::SMALL)
-        ]
-        .spacing(gap::XS)
-        .align_y(Vertical::Center);
-        button(content)
-            .padding([gap::XXS, gap::S])
-            .style(style::tab(self.open))
-            .on_press(Message::Toggle)
-            .into()
-    }
-
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
         let rows: Vec<Element<'_, Message>> = self
             .visible()

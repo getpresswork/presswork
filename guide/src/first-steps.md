@@ -10,7 +10,9 @@ The bar at the top of the window has these items:
 - The workspace tabs: **Home**, **Plan**, **Research**, **Write**, **Translate**, **Review**, **Typeset**, and **Publish**. Each workspace is a layout for one activity. Some workspaces, for example Translate, have no functions yet.
 - **Open folder** opens a project folder.
 
-The status bar at the bottom shows the open file, the time of the last compilation, and the cursor position. It also shows buttons for panels, the Typst version, and the number of log errors and warnings.
+The status bar at the bottom shows the open file, the time of the last compilation, and the cursor position. It also shows the Typst version and the number of log errors and warnings.
+
+The icons at the left and right edges of the window open and close the panels. Point at an icon to see its name. An icon with a mark has unread items.
 
 On Windows and Linux, Presswork draws its own title bar. Drag an empty area of the top bar to move the window. Double-click it to maximize the window.
 

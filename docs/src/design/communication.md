@@ -25,7 +25,7 @@ The chat uses the live WebSocket (D134):
 
 A message can arrive in `Joined` and in `Said`. The client keeps each message one time, by its ID.
 
-In the desktop application, the **Chat** button in the status bar opens the chat of the organization of the open server document. The chat panel opens at the bottom of the window. Only one of the log panel, the Toolchains panel, and the chat panel is open at a time.
+In the desktop application, the **Chat** icon at the right edge of the window opens the chat of the organization of the open server document. The chat panel opens at the bottom of the window. Only one of the log panel, the Toolchains panel, and the chat panel is open at a time.
 
 ### Channels in milestone 3
 
@@ -92,7 +92,7 @@ The first part of the inbox is for tickets (D225). The server makes a notificati
 - The server sends `Notified` with the notification to each live connection of the person. This message is in version 4 of the live protocol.
 - The desktop application loads the inbox each time that its live connection starts. So it also gets the notifications that came while it was offline.
 
-In the desktop application, the **Inbox** button in the status bar shows the number of unread notifications. It opens the inbox panel at the bottom of the window:
+In the desktop application, the **Inbox** icon at the right edge of the window has a mark when there are unread notifications. It opens the inbox panel at the bottom of the window:
 
 - Each notification shows who did what, the file, the quoted text, the time, and the start of the comment. Unread notifications have a tint.
 - Click a notification to open its document in the Write workspace. The Tickets panel opens and selects the ticket. The notification becomes read.

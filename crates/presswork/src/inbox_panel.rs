@@ -164,33 +164,6 @@ impl InboxPanel {
         (Task::none(), None)
     }
 
-    pub(crate) fn toggle_button(&self, localizer: &Localizer) -> Element<'_, Message> {
-        let unread = self.unread();
-        let mut label = localizer.text("inbox-toggle");
-        if unread > 0 {
-            label = format!("{label} {unread}");
-        }
-        let tone = if unread > 0 {
-            Tone::Accent
-        } else {
-            Tone::Neutral
-        };
-        button(
-            row![
-                icon(Icon::Inbox)
-                    .size(size::ICON_SMALL)
-                    .style(style::tone(tone)),
-                text(label).size(font_size::SMALL)
-            ]
-            .spacing(gap::XS)
-            .align_y(Vertical::Center),
-        )
-        .padding([gap::XXS, gap::S])
-        .style(style::tab(self.open))
-        .on_press(Message::Toggle)
-        .into()
-    }
-
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
         let mut header = row![text(localizer.text("inbox-title")).font(font::UI_SEMIBOLD)]
             .spacing(gap::S)
@@ -544,20 +517,9 @@ mod tests {
     }
 
     #[test]
-    fn the_button_shows_the_unread_count() {
-        let localizer = Localizer::english();
-        let panel = loaded();
-
-        assert!(
-            simulator(panel.toggle_button(&localizer))
-                .find("Inbox 2")
-                .is_ok()
-        );
-        assert!(
-            simulator(InboxPanel::new(TimeZone::UTC).toggle_button(&localizer))
-                .find("Inbox")
-                .is_ok()
-        );
+    fn the_panel_counts_the_unread_notifications() {
+        assert_eq!(loaded().unread(), 2);
+        assert_eq!(InboxPanel::new(TimeZone::UTC).unread(), 0);
     }
 
     #[test]

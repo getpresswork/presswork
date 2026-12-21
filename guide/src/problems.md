@@ -2,7 +2,7 @@
 
 ## The log panel
 
-The status bar shows the number of log errors and warnings. Click a number, or click **Logs**, to open the log panel at the bottom of the window. The panel shows the entries live, with the time, the level, the area, and the message.
+The status bar shows the number of log errors and warnings. Click a number to open the log panel at the bottom of the window. The **Logs** icon at the left edge of the window also opens it. The panel shows the entries live, with the time, the level, the area, and the message.
 
 Presswork also writes its logs to files in the `logs` folder of its data folder. It starts a new file each day and keeps the files of the last 14 days. Refer to [Folders and network access](folders.md). The logs never contain your document text, passwords, or tokens.
 

@@ -22,9 +22,9 @@ If the text has an error, the preview keeps the last good pages. A bar above the
 - Click a link to a label in the pages to go to its target.
 - Move the cursor in the editor. The preview marks the place on the pages for a short time, and scrolls to it if necessary.
 
-## Right pane tabs
+## Right pane
 
-Above the preview, the tabs **Preview**, **Docs**, and **Packages** select what the right pane shows. Refer to [Typst documentation and packages](docs-and-packages.md). With a server document, the **History** tab also shows. Refer to [Revisions and history](history.md).
+At the right edge of the window, the icons **Preview**, **Docs**, and **Packages** select what the right pane shows. Click the icon of the open item to close the pane and give more space to the editor. Refer to [Typst documentation and packages](docs-and-packages.md). With a server document, the **History** icon also shows. Refer to [Revisions and history](history.md).
 
 ## Limits
 

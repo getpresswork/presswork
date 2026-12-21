@@ -89,7 +89,7 @@ In follow mode, your view follows the view of a different member, for example wh
 The history slider shows the edit history of a server document (D224):
 
 - The server groups the stored updates of a document into steps. A step is a sequence of updates of one author with 5 minutes or less between them. The slider has the newest 1000 steps.
-- Click **Edit history** in the **History** tab. The slider starts at the newest step. Move it, or click **Earlier** or **Later**, to see a different step.
+- Click **Edit history** in **History**. The slider starts at the newest step. Move it, or click **Earlier** or **Later**, to see a different step.
 - For each step, Presswork shows the author, the time, and the lines that the step changed.
 - Click **Restore this text as suggestions** to change the document to the text after the step. The changes become suggestions, so the team can accept or reject them.
 - Steps that arrive after you open the slider do not show. Open it again to see them.
@@ -108,7 +108,7 @@ The first part of revisions is for server projects (D223):
 
 - A revision keeps a message, the author, the time, and the Loro frontiers of each document of the project. The frontiers come from the stored updates of each document. The digests of binary files and the workflow stage come later.
 - The server gives the text of a document at a revision. It loads the stored updates and forks the document at the frontiers.
-- The **History** tab of the right pane lists the revisions of the project, the newest first. Write a message and click **Save revision** to save the current state.
+- **History** in the right pane lists the revisions of the project, the newest first. Write a message and click **Save revision** to save the current state.
 - Click a revision to see the changes of the open document since that revision. Presswork compares the lines of the two texts. Changed lines show with two lines of context, and a gap mark replaces the other lines.
 - The comparison follows the editor. When you or another person edit the document, it changes at once.
 - Click **Pages** to compare the typeset pages (D227). Presswork typesets the text of the revision with the built-in engine and compares it with the current pages. The list shows each different page. A page can be changed, new, or removed. Click a page to see the revision page and the current page side by side. A red tint marks the changed areas on the revision page, and a green tint marks them on the current page.
