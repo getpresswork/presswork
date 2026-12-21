@@ -3807,8 +3807,10 @@ impl App {
     }
 
     fn can_make_proofs(&self) -> bool {
-        let shown = self.live.as_ref().and_then(LiveSession::document);
-        self.proofs.as_ref().map(ProofsView::project) == shown.map(|document| document.project_id)
+        let shown = self.proofs.as_ref().map(ProofsView::project);
+        self.server_project
+            .as_ref()
+            .is_some_and(|server| shown == Some(server.id()))
     }
 
     fn open_task(
