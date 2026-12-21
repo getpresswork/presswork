@@ -136,7 +136,8 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 | Ink | Body text |
 | Muted ink | Labels, times, and secondary text |
 | Faint ink | Disabled items only |
-| Accent | The text of the selected item, links, and the focus |
+| Accent | Links, icons that need attention, and the focus |
+| Soft accent and accent line | The background of the selected tab or list item, and the line around the selected tab |
 | Accent fill | The background of the primary button, of badges, and of sliders |
 | Danger, warning, success, and info | Status only |
 | Close | The close button of the window when the pointer is on it, with a white symbol. It is #C42B1C in all themes, as on Windows 11. |

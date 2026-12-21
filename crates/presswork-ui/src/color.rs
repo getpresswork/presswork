@@ -14,6 +14,7 @@ pub struct Colors {
     pub accent: Color,
     pub accent_strong: Color,
     pub accent_soft: Color,
+    pub accent_line: Color,
     pub accent_fill: Color,
     pub on_accent: Color,
     pub danger: Color,
@@ -57,6 +58,7 @@ pub const ISLANDS_LIGHT: Colors = Colors {
     accent: rgb(0x2F, 0x5E, 0xB9),
     accent_strong: rgb(0x2F, 0x5E, 0xB9),
     accent_soft: rgb(0xE3, 0xEB, 0xFE),
+    accent_line: rgb(0xA7, 0xC5, 0xFF),
     accent_fill: rgb(0x38, 0x71, 0xE1),
     on_accent: rgb(0xFF, 0xFF, 0xFF),
     danger: rgb(0xA4, 0x41, 0x4A),
@@ -104,6 +106,7 @@ pub const ISLANDS_DARK: Colors = Colors {
     accent: rgb(0x71, 0xA1, 0xFE),
     accent_strong: rgb(0x2F, 0x5E, 0xB9),
     accent_soft: rgb(0x23, 0x35, 0x58),
+    accent_line: rgb(0x2E, 0x4D, 0x89),
     accent_fill: rgb(0x38, 0x71, 0xE1),
     on_accent: rgb(0xFF, 0xFF, 0xFF),
     danger: rgb(0xF5, 0x7E, 0x84),
@@ -151,6 +154,7 @@ pub const ADWAITA_LIGHT: Colors = Colors {
     accent: rgb(0x1A, 0x5F, 0xB4),
     accent_strong: rgb(0x1A, 0x5F, 0xB4),
     accent_soft: rgb(0xD3, 0xE3, 0xF8),
+    accent_line: rgb(0x99, 0xC1, 0xF1),
     accent_fill: rgb(0x1C, 0x71, 0xD8),
     on_accent: rgb(0xFF, 0xFF, 0xFF),
     danger: rgb(0xA5, 0x1D, 0x2D),
@@ -198,6 +202,7 @@ pub const ADWAITA_DARK: Colors = Colors {
     accent: rgb(0x99, 0xC1, 0xF1),
     accent_strong: rgb(0x1A, 0x5F, 0xB4),
     accent_soft: rgb(0x26, 0x40, 0x5F),
+    accent_line: rgb(0x1A, 0x5F, 0xB4),
     accent_fill: rgb(0x1C, 0x71, 0xD8),
     on_accent: rgb(0xFF, 0xFF, 0xFF),
     danger: rgb(0xFF, 0x93, 0x8C),
@@ -426,6 +431,11 @@ pub(crate) mod tests {
             assert_readable(
                 &format!("{theme} accent on accent_soft"),
                 colors.accent,
+                colors.accent_soft,
+            );
+            assert_readable(
+                &format!("{theme} ink on accent_soft"),
+                colors.ink,
                 colors.accent_soft,
             );
             assert_readable(

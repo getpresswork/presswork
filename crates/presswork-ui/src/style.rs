@@ -143,7 +143,7 @@ pub fn tab(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |theme, status| {
         let colors = colors(theme);
         let (background, text_color) = match (selected, status) {
-            (true, _) => (Some(colors.accent_soft), colors.accent),
+            (true, _) => (Some(colors.accent_soft), colors.ink),
             (false, button::Status::Hovered | button::Status::Pressed) => {
                 (Some(colors.hover), colors.ink)
             }
@@ -154,8 +154,9 @@ pub fn tab(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
             background: background.map(Background::Color),
             text_color,
             border: Border {
+                color: colors.accent_line,
+                width: if selected { 1.0 } else { 0.0 },
                 radius: radius::MEDIUM.into(),
-                ..Border::default()
             },
             shadow: Shadow::default(),
             snap: true,
@@ -168,11 +169,25 @@ pub fn ghost(theme: &Theme, status: button::Status) -> button::Style {
     tab(false)(theme, status)
 }
 
+pub fn strip(open: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |theme, status| {
+        let colors = colors(theme);
+        if !open {
+            return tab(false)(theme, status);
+        }
+        button::Style {
+            background: Some(colors.accent_fill.into()),
+            text_color: colors.on_accent,
+            ..tab(false)(theme, status)
+        }
+    }
+}
+
 pub fn list_item(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |theme, status| {
         let colors = colors(theme);
         let (background, text_color) = match (selected, status) {
-            (true, _) => (Some(colors.accent_soft), colors.accent),
+            (true, _) => (Some(colors.accent_soft), colors.ink),
             (false, button::Status::Hovered | button::Status::Pressed) => {
                 (Some(colors.hover), colors.ink)
             }
@@ -444,11 +459,13 @@ mod tests {
     use crate::theme::{Mode, Scheme, dark, light};
 
     #[test]
-    fn a_selected_tab_uses_the_accent_on_the_soft_accent() {
+    fn a_selected_tab_has_an_accent_line_around_the_soft_accent() {
         let style = tab(true)(&light(), button::Status::Active);
 
-        assert_eq!(style.text_color, LIGHT.accent);
+        assert_eq!(style.text_color, LIGHT.ink);
         assert_eq!(style.background, Some(Background::Color(LIGHT.accent_soft)));
+        assert_eq!(style.border.color, LIGHT.accent_line);
+        assert_eq!(style.border.width, 1.0);
     }
 
     #[test]
@@ -458,8 +475,22 @@ mod tests {
 
         assert_eq!(quiet.background, None);
         assert_eq!(quiet.text_color, LIGHT.ink_muted);
+        assert_eq!(quiet.border.width, 0.0);
         assert_eq!(hovered.background, Some(Background::Color(LIGHT.hover)));
         assert_eq!(hovered.text_color, LIGHT.ink);
+    }
+
+    #[test]
+    fn a_strip_button_of_an_open_panel_has_the_accent_fill() {
+        let open = strip(true)(&light(), button::Status::Active);
+        let closed = strip(false)(&light(), button::Status::Active);
+        let hovered = strip(false)(&light(), button::Status::Hovered);
+
+        assert_eq!(open.background, Some(Background::Color(LIGHT.accent_fill)));
+        assert_eq!(open.text_color, LIGHT.on_accent);
+        assert_eq!(closed.background, None);
+        assert_eq!(closed.text_color, LIGHT.ink_muted);
+        assert_eq!(hovered.background, Some(Background::Color(LIGHT.hover)));
     }
 
     #[test]
@@ -474,10 +505,10 @@ mod tests {
     }
 
     #[test]
-    fn a_selected_list_item_uses_the_accent_on_the_soft_accent() {
+    fn a_selected_list_item_uses_the_ink_on_the_soft_accent() {
         let style = list_item(true)(&dark(), button::Status::Hovered);
 
-        assert_eq!(style.text_color, DARK.accent);
+        assert_eq!(style.text_color, DARK.ink);
         assert_eq!(style.background, Some(Background::Color(DARK.accent_soft)));
     }
 
@@ -485,7 +516,7 @@ mod tests {
     fn styles_follow_the_theme() {
         let style = tab(true)(&dark(), button::Status::Active);
 
-        assert_eq!(style.text_color, DARK.accent);
+        assert_eq!(style.text_color, DARK.ink);
     }
 
     #[test]
