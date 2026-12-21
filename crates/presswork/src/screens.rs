@@ -1367,7 +1367,7 @@ fn render_page_map(app: &mut App) {
     send(app, Message::Library(LibraryMessage::Cancel));
 }
 
-fn render_server(app: &mut App) {
+fn render_sign_in(app: &mut App) {
     send(app, Message::MenuItem(menu::Item::Connect));
     for message in [
         ServerMessage::Mode(crate::server_dialog::Mode::Invite),
@@ -1391,7 +1391,10 @@ fn render_server(app: &mut App) {
         send(app, Message::Server(message));
     }
     render(app, "server-sign-in");
+}
 
+fn render_server(app: &mut App) {
+    render_sign_in(app);
     let connection = Connection {
         api: Api::new("https://press.example.com").unwrap(),
         token: "pws_ann".to_owned(),
@@ -1439,7 +1442,11 @@ fn render_server(app: &mut App) {
         }),
     };
     send(app, Message::Server(ServerMessage::Loaded(Ok(listed))));
-    render(app, "server-documents");
+    send(app, Message::SelectWorkspace(Workspace::Home));
+    render(app, "server-home");
+    send(app, Message::MenuItem(menu::Item::NewProject));
+    render(app, "server-new-project");
+    send(app, Message::Escape);
 
     let document = Document {
         id: Uuid::from_u128(201),

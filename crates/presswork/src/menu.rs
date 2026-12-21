@@ -21,6 +21,7 @@ pub(crate) enum Item {
     NewProject,
     OpenFolder,
     Save,
+    Share,
     Connect,
     Account,
     Admin,
@@ -47,6 +48,7 @@ impl Item {
             Self::NewProject => "menu-new-project",
             Self::OpenFolder => "menu-open-folder",
             Self::Save => "menu-save",
+            Self::Share => "menu-share",
             Self::Connect => "menu-connect",
             Self::Account => "menu-account",
             Self::Admin => "menu-admin",
@@ -76,6 +78,7 @@ impl Item {
             Self::NewProject => Icon::FolderPlus,
             Self::OpenFolder => Icon::FolderOpen,
             Self::Save => Icon::Save,
+            Self::Share => Icon::CloudUpload,
             Self::Connect => Icon::Server,
             Self::Account => Icon::CircleUserRound,
             Self::Admin => Icon::ShieldCheck,
@@ -102,6 +105,7 @@ impl Item {
             Self::Save => Some('S'),
             Self::Quit => Some('Q'),
             Self::NewProject
+            | Self::Share
             | Self::Connect
             | Self::Account
             | Self::Admin
@@ -126,24 +130,17 @@ impl Item {
 pub(crate) fn view<'a>(
     localizer: &Localizer,
     can_save: bool,
-    connected: bool,
-    can_manage: bool,
+    server: &[Item],
     controls: Controls,
 ) -> Element<'a, Message> {
-    let mut items = column![
+    let items = column![
         entry(localizer, Item::NewProject, true),
         entry(localizer, Item::OpenFolder, true),
         entry(localizer, Item::Save, can_save),
         separator(),
-        entry(localizer, Item::Connect, true),
-    ];
-    if connected {
-        items = items.push(entry(localizer, Item::Account, true));
-    }
-    if can_manage {
-        items = items.push(entry(localizer, Item::Admin, true));
-    }
-    let items = items.extend([
+    ]
+    .extend(server.iter().map(|item| entry(localizer, *item, true)))
+    .extend([
         separator(),
         entry(localizer, Item::Typst, true),
         entry(localizer, Item::Documentation, true),
@@ -241,52 +238,36 @@ mod tests {
     ];
 
     fn menu(can_save: bool, controls: Controls) -> Element<'static, Message> {
-        with_server(can_save, false, false, controls)
-    }
-
-    fn with_server(
-        can_save: bool,
-        connected: bool,
-        can_manage: bool,
-        controls: Controls,
-    ) -> Element<'static, Message> {
-        view(
-            &Localizer::english(),
-            can_save,
-            connected,
-            can_manage,
-            controls,
-        )
+        view(&Localizer::english(), can_save, &[Item::Connect], controls)
     }
 
     #[test]
-    fn administration_is_in_the_menu_only_for_administrators() {
-        let mut without = simulator(with_server(true, true, false, Controls::Custom));
-        assert!(without.find("Administration…").is_err());
+    fn the_menu_shows_only_the_server_commands_that_operate_now() {
+        let shown = [
+            ("Put on the server…", Item::Share),
+            ("Account…", Item::Account),
+            ("Administration…", Item::Admin),
+        ];
+        let mut without = simulator(menu(true, Controls::Custom));
+        for (label, _) in shown {
+            assert!(without.find(label).is_err(), "{label}");
+        }
 
-        let mut ui = simulator(with_server(true, true, true, Controls::Custom));
-        ui.click("Administration…").unwrap();
+        for (label, item) in shown {
+            let mut ui = simulator(view(
+                &Localizer::english(),
+                true,
+                &shown.map(|(_, item)| item),
+                Controls::Custom,
+            ));
+            ui.click(label).unwrap();
 
-        let messages: Vec<Message> = ui.into_messages().collect();
-        assert!(
-            matches!(messages.as_slice(), [Message::MenuItem(Item::Admin)]),
-            "{messages:?}"
-        );
-    }
-
-    #[test]
-    fn account_is_in_the_menu_only_with_a_server_connection() {
-        let mut without = simulator(with_server(true, false, false, Controls::Custom));
-        assert!(without.find("Account…").is_err());
-
-        let mut ui = simulator(with_server(true, true, false, Controls::Custom));
-        ui.click("Account…").unwrap();
-
-        let messages: Vec<Message> = ui.into_messages().collect();
-        assert!(
-            matches!(messages.as_slice(), [Message::MenuItem(Item::Account)]),
-            "{messages:?}"
-        );
+            let messages: Vec<Message> = ui.into_messages().collect();
+            assert!(
+                matches!(messages.as_slice(), [Message::MenuItem(sent)] if *sent == item),
+                "{label}: {messages:?}"
+            );
+        }
     }
 
     #[test]

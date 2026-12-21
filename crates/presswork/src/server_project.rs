@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::files;
-use crate::server_dialog::{Connection, Problem, problem};
+use crate::server_dialog::{Connection, Problem, Shelf, problem};
 
 const FOLDER: &str = "server-projects";
 const INDEX: &str = ".presswork/server.json";
@@ -29,6 +29,25 @@ pub(crate) enum Message {
     Made(Uuid, PathBuf, Result<Document, Problem>),
     Changed(Uuid, Result<(), Problem>),
     Picked(PathBuf, Vec<PathBuf>),
+    Put(Option<PathBuf>, Result<Put, Problem>),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum Source {
+    Folder(PathBuf),
+    Files(Vec<(PathBuf, String)>),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Put {
+    pub(crate) shelf: Shelf,
+    pub(crate) texts: Vec<(PathBuf, String)>,
+    pub(crate) refused: Vec<String>,
+}
+
+enum Content {
+    Text(String),
+    File(PathBuf),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -407,6 +426,112 @@ impl ServerProject {
     }
 }
 
+pub(crate) fn put(
+    connection: &Connection,
+    organization: (Uuid, String),
+    name: String,
+    source: Source,
+) -> Task<Message> {
+    let root = match &source {
+        Source::Folder(root) => Some(root.clone()),
+        Source::Files(_) => None,
+    };
+    Task::perform(
+        put_all(connection.clone(), organization, name, source),
+        move |result| Message::Put(root.clone(), result),
+    )
+}
+
+fn read_source(source: Source) -> io::Result<Vec<(PathBuf, Content)>> {
+    let root = match source {
+        Source::Files(files) => {
+            return Ok(files
+                .into_iter()
+                .map(|(path, text)| (path, Content::Text(text)))
+                .collect());
+        }
+        Source::Folder(root) => root,
+    };
+    let project = Project::open(&root).map_err(io::Error::other)?;
+    Ok(project
+        .files()
+        .iter()
+        .map(|path| {
+            let full = root.join(path);
+            let text = is_text(path)
+                .then(|| files::read_text(&full).ok())
+                .flatten();
+            (
+                path.clone(),
+                text.map_or(Content::File(full), Content::Text),
+            )
+        })
+        .collect())
+}
+
+async fn put_all(
+    connection: Connection,
+    (organization_id, organization): (Uuid, String),
+    name: String,
+    source: Source,
+) -> Result<Put, Problem> {
+    let Connection { api, token, .. } = connection;
+    let files = tokio::task::spawn_blocking(move || read_source(source))
+        .await
+        .map_err(io::Error::other)
+        .flatten()
+        .map_err(|error| Problem::Refused(error.to_string()))?;
+    let project = api
+        .create_project(&token, organization_id, &name)
+        .await
+        .map_err(problem)?;
+    let mut put = Put {
+        shelf: Shelf {
+            organization,
+            project,
+            documents: Vec::new(),
+        },
+        texts: Vec::new(),
+        refused: Vec::new(),
+    };
+    let mut last = None;
+    for (path, content) in files {
+        let shown = files::display_path(&path);
+        if last == Some(Problem::Unreachable) {
+            put.refused.push(shown);
+            continue;
+        }
+        let project = put.shelf.project.id;
+        let sent = match content {
+            Content::Text(text) => match api.create_document(&token, project, &shown).await {
+                Ok(document) => {
+                    put.shelf.documents.push(document);
+                    put.texts.push((path, text));
+                    Ok(())
+                }
+                Err(error) => Err(problem(error)),
+            },
+            Content::File(full) => match tokio::fs::read(full).await {
+                Ok(content) => api
+                    .put_project_file(&token, project, &shown, content)
+                    .await
+                    .map(drop)
+                    .map_err(problem),
+                Err(error) => Err(Problem::Refused(error.to_string())),
+            },
+        };
+        if let Err(problem) = sent {
+            tracing::warn!(?problem, path = %shown, "A file did not go to the server");
+            put.refused.push(shown);
+            last = Some(problem);
+        }
+    }
+    match last {
+        Some(problem) if put.shelf.documents.is_empty() => Err(problem),
+        _ => Ok(put),
+    }
+}
+
 fn local_path(path: &str) -> Option<PathBuf> {
     let local = files::project_path(path).ok();
     if local.is_none() {
@@ -697,5 +822,62 @@ mod tests {
         for name in ["press.png", "cover.svg", "Garamond.otf", "README"] {
             assert!(!is_text(Path::new(name)), "{name}");
         }
+    }
+
+    #[test]
+    fn a_folder_goes_to_a_new_project_and_the_refused_files_are_told() {
+        let project = Uuid::from_u128(9);
+        let press = Uuid::from_u128(1);
+        let made = presswork_api::Project {
+            id: project,
+            organization_id: press,
+            name: "Atlas".to_owned(),
+        };
+        let main = Document {
+            id: Uuid::from_u128(20),
+            project_id: project,
+            path: "main.typ".to_owned(),
+        };
+        let base = crate::testing::serve(vec![
+            crate::testing::Route::json(
+                &format!("POST /api/v1/organizations/{press}/projects"),
+                &serde_json::to_value(&made).unwrap(),
+            )
+            .status(201),
+            crate::testing::Route::json(
+                &format!("POST /api/v1/projects/{project}/documents"),
+                &serde_json::to_value(&main).unwrap(),
+            )
+            .status(201),
+        ]);
+        let connection = Connection {
+            api: presswork_client::Api::new(&base).unwrap(),
+            token: "pws_ann".to_owned(),
+            user_name: "Ann".to_owned(),
+        };
+        let folder = tempfile::tempdir().unwrap();
+        let settings = default_manifest("Atlas", Path::new(MAIN_FILE));
+        fs::write(folder.path().join(MANIFEST), settings).unwrap();
+        fs::write(folder.path().join(MAIN_FILE), "= Atlas").unwrap();
+        fs::write(folder.path().join("press.png"), b"png").unwrap();
+
+        let done = crate::testing::run_task(put(
+            &connection,
+            (press, "Field Press".to_owned()),
+            "Atlas".to_owned(),
+            Source::Folder(folder.path().to_path_buf()),
+        ));
+
+        let [Message::Put(Some(source), Ok(put))] = done.as_slice() else {
+            panic!("{done:?}");
+        };
+        assert_eq!(source, folder.path());
+        assert_eq!(put.shelf.project, made);
+        assert_eq!(put.shelf.documents.len(), 2);
+        assert_eq!(
+            put.texts[0],
+            (PathBuf::from(MAIN_FILE), "= Atlas".to_owned())
+        );
+        assert_eq!(put.refused, ["press.png"]);
     }
 }

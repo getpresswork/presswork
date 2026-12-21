@@ -4,11 +4,11 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use presswork_api::Document;
 use presswork_editor::Editor;
-use presswork_project::{MANIFEST, Project};
+use presswork_project::{MANIFEST, Project, template_files};
 use presswork_text::{ChangeSet, Edit, Position};
 use uuid::Uuid;
 
-use super::{App, Message, replace_in_editor, write_file};
+use super::{App, Message, Pending, replace_in_editor, write_file};
 use crate::files::{self, OpenFile};
 use crate::history_view::HistoryView;
 use crate::i18n::FluentArgs;
@@ -16,8 +16,8 @@ use crate::library_view::LibraryView;
 use crate::live_session::{Arrived, LiveSession};
 use crate::proofs_view::ProofsView;
 use crate::recovery::Recovery;
-use crate::server_dialog::{Connection, Problem, problem_text};
-use crate::server_project::{self, Listing, ServerProject, is_text};
+use crate::server_dialog::{Connection, Problem, main_document, problem_text};
+use crate::server_project::{self, Listing, Put, ServerProject, Source, is_text};
 use crate::task_list::TaskList;
 use crate::ticket_panel::TicketPanel;
 use crate::workspace::Workspace;
@@ -354,16 +354,23 @@ impl App {
                 .entry(path.clone())
                 .or_insert_with(|| new_file(""));
         }
-        let editor = match self.others.get(&path) {
-            Some(open) => &open.editor,
-            None => &self.editor,
+        self.share_whole(&path);
+    }
+
+    fn share_whole(&mut self, path: &Path) {
+        let editor = if self.file.as_deref() == Some(path) {
+            &self.editor
+        } else if let Some(open) = self.others.get(path) {
+            &open.editor
+        } else {
+            return;
         };
         let text = editor.document().buffer().to_string();
         if text.is_empty() {
             return;
         }
         match ChangeSet::new(0, [Edit::insert(Position::new(0), text)]) {
-            Ok(changes) => self.share_in(&path, &changes),
+            Ok(changes) => self.share_in(path, &changes),
             Err(error) => {
                 tracing::error!(%error, "The text of a new file did not go to the server")
             }
@@ -386,6 +393,9 @@ impl App {
     ) -> Task<Message> {
         if let server_project::Message::Picked(folder, picked) = message {
             return self.add_files(&folder, &picked);
+        }
+        if let server_project::Message::Put(source, result) = message {
+            return self.project_put(source.as_deref(), result);
         }
         let Some(server) = &self.server_project else {
             return Task::none();
@@ -425,6 +435,101 @@ impl App {
                 self.list_server_project(None)
             }
             _ => Task::none(),
+        }
+    }
+
+    pub(super) fn make_server_project(&mut self) -> Task<Message> {
+        let Some(dialog) = self.new_project.as_ref().filter(|dialog| dialog.is_ready()) else {
+            return Task::none();
+        };
+        if dialog.source().is_none() {
+            return self.after_question(Pending::PutOnServer);
+        }
+        self.save_all();
+        if self.is_saved() {
+            return self.put_on_server();
+        }
+        self.new_project = None;
+        Task::none()
+    }
+
+    pub(super) fn put_on_server(&mut self) -> Task<Message> {
+        let connection = self.connection();
+        let (Some(dialog), Some(connection)) = (&mut self.new_project, connection) else {
+            return Task::none();
+        };
+        let Some(organization) = dialog.organization().filter(|_| dialog.is_ready()) else {
+            return Task::none();
+        };
+        let name = dialog.name().to_owned();
+        let source = dialog.source().map_or_else(
+            || Source::Files(template_files(dialog.template, &name)),
+            |root| Source::Folder(root.to_path_buf()),
+        );
+        dialog.start();
+        server_project::put(&connection, organization, name, source).map(Message::ServerProject)
+    }
+
+    fn project_put(
+        &mut self,
+        source: Option<&Path>,
+        result: Result<Put, Problem>,
+    ) -> Task<Message> {
+        let put = match result {
+            Ok(put) => put,
+            Err(problem) => {
+                if let Some(dialog) = &mut self.new_project {
+                    dialog.refuse(problem_text(&problem, &self.localizer));
+                }
+                return Task::none();
+            }
+        };
+        self.new_project = None;
+        self.server_dialog.add_shelf(put.shelf.clone());
+        let documents = &put.shelf.documents;
+        let Some(document) = main_document(documents).or_else(|| documents.first()) else {
+            return Task::none();
+        };
+        let Some(opened) = self.open_server_project(document) else {
+            return Task::none();
+        };
+        self.give_texts(source, put.texts);
+        if !put.refused.is_empty() {
+            let mut args = FluentArgs::new();
+            args.set("files", put.refused.join(", "));
+            self.notice = Some(self.localizer.format("share-refused", &args));
+        }
+        Task::batch([opened, self.request_compile()])
+    }
+
+    fn give_texts(&mut self, source: Option<&Path>, texts: Vec<(PathBuf, String)>) {
+        let Some(root) = self
+            .server_project
+            .as_ref()
+            .map(|server| server.root().to_path_buf())
+        else {
+            return;
+        };
+        for (path, text) in texts {
+            let editor = match source {
+                Some(source) => self.restored_editor(source, &path, &text).0,
+                None => Editor::new(&text),
+            };
+            if let Err(error) = fs::write(root.join(&path), &text) {
+                tracing::warn!(%error, path = %path.display(), "The copy of a file was not written");
+            }
+            let saved = editor.revision();
+            if self.file.as_ref() == Some(&path) {
+                self.editor = editor;
+                self.saved = saved;
+            } else {
+                self.others.insert(path.clone(), OpenFile { editor, saved });
+            }
+            self.share_whole(&path);
+        }
+        self.apply_suggesting();
+        if let Some(server) = &mut self.server_project {
+            server.note_manifest_change();
         }
     }
 
@@ -603,6 +708,7 @@ mod tests {
     use crate::file_panel;
     use crate::live_session;
     use crate::server_dialog::{self, Listed, Shelf};
+    use crate::{menu, new_project};
 
     const PROJECT: Uuid = Uuid::from_u128(2);
     const PRESS: Uuid = Uuid::from_u128(1);
@@ -1005,6 +1111,172 @@ mod tests {
         assert!(app.server_project.is_none());
         assert!(app.project.is_none());
         assert_eq!(app.live.as_ref().unwrap().document(), None);
+    }
+
+    const ATLAS: Uuid = Uuid::from_u128(9);
+    const ATLAS_MAIN: Uuid = Uuid::from_u128(20);
+    const ATLAS_SETTINGS: Uuid = Uuid::from_u128(21);
+
+    fn administers(app: &mut App) {
+        let listed = Listed {
+            memberships: vec![Membership {
+                organization_id: PRESS,
+                name: "Field Press".to_owned(),
+                role: Role::Administrator,
+            }],
+            shelves: Vec::new(),
+            me: None,
+        };
+        send(
+            app,
+            Message::Server(server_dialog::Message::Loaded(Ok(listed))),
+        );
+    }
+
+    fn atlas(texts: Vec<(PathBuf, String)>, refused: Vec<String>) -> Put {
+        let document = |id, path: &str| Document {
+            id,
+            project_id: ATLAS,
+            path: path.to_owned(),
+        };
+        Put {
+            shelf: Shelf {
+                organization: "Field Press".to_owned(),
+                project: presswork_api::Project {
+                    id: ATLAS,
+                    organization_id: PRESS,
+                    name: "Atlas".to_owned(),
+                },
+                documents: vec![
+                    document(ATLAS_MAIN, "main.typ"),
+                    document(ATLAS_SETTINGS, MANIFEST),
+                ],
+            },
+            texts,
+            refused,
+        }
+    }
+
+    #[test]
+    fn a_local_project_goes_to_the_server_and_opens_there() {
+        let (mut app, mut receiver) = opened();
+        administers(&mut app);
+        let folder = tempfile::tempdir().unwrap();
+        let settings = "[project]\nname = \"Atlas\"\n";
+        fs::write(folder.path().join(MANIFEST), settings).unwrap();
+        fs::write(folder.path().join("main.typ"), "= Atlas").unwrap();
+        send(
+            &mut app,
+            Message::FolderPicked(Some(folder.path().to_path_buf())),
+        );
+        assert!(app.server_project.is_none());
+        assert!(app.server_items().contains(&menu::Item::Share));
+
+        send(&mut app, Message::MenuItem(menu::Item::Share));
+        assert_eq!(app.new_project.as_ref().unwrap().name(), "Atlas");
+        send(&mut app, Message::NewProject(new_project::Message::Make));
+        assert!(app.new_project.as_ref().unwrap().is_busy());
+        send(&mut app, Message::NewProject(new_project::Message::Cancel));
+        assert!(app.new_project.is_some());
+        sent(&mut receiver);
+        let texts = vec![
+            (PathBuf::from("main.typ"), "= Atlas".to_owned()),
+            (PathBuf::from(MANIFEST), settings.to_owned()),
+        ];
+        send(
+            &mut app,
+            Message::ServerProject(server_project::Message::Put(
+                Some(folder.path().to_path_buf()),
+                Ok(atlas(texts, vec!["cover.tiff".to_owned()])),
+            )),
+        );
+
+        assert!(app.new_project.is_none());
+        assert_eq!(app.server_project.as_ref().unwrap().id(), ATLAS);
+        assert_eq!(text_of(&app), "= Atlas");
+        assert!(
+            app.notice
+                .as_deref()
+                .is_some_and(|notice| notice.contains("cover.tiff"))
+        );
+        arrives(&mut app, ATLAS_MAIN, &TextDocument::new());
+        assert!(sent(&mut receiver).iter().any(|message| matches!(
+            message,
+            ClientMessage::Updates {
+                document: ATLAS_MAIN,
+                ..
+            }
+        )));
+        assert_eq!(text_of(&app), "= Atlas");
+        assert!(folder.path().join("main.typ").is_file());
+        assert!(!app.server_items().contains(&menu::Item::Share));
+    }
+
+    #[test]
+    fn a_refused_project_stays_in_the_dialog() {
+        let (mut app, _receiver) = opened();
+        administers(&mut app);
+        send(&mut app, Message::MenuItem(menu::Item::NewProject));
+        let place = app
+            .new_project
+            .as_ref()
+            .unwrap()
+            .places(&app.localizer)
+            .pop()
+            .unwrap();
+        send(
+            &mut app,
+            Message::NewProject(new_project::Message::Place(place)),
+        );
+        let name = new_project::Message::Name("Atlas".to_owned());
+        send(&mut app, Message::NewProject(name));
+        send(&mut app, Message::NewProject(new_project::Message::Make));
+        assert!(app.new_project.as_ref().unwrap().is_busy());
+
+        send(
+            &mut app,
+            Message::ServerProject(server_project::Message::Put(
+                None,
+                Err(Problem::Status(502)),
+            )),
+        );
+
+        assert!(app.new_project.as_ref().unwrap().is_ready());
+        assert_eq!(app.server_project.as_ref().unwrap().id(), PROJECT);
+    }
+
+    #[test]
+    fn a_member_cannot_put_a_project_on_the_server() {
+        let (mut app, _receiver) = opened();
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(
+            folder.path().join(MANIFEST),
+            "[project]\nname = \"Atlas\"\n",
+        )
+        .unwrap();
+        fs::write(folder.path().join("main.typ"), "= Atlas").unwrap();
+        send(
+            &mut app,
+            Message::FolderPicked(Some(folder.path().to_path_buf())),
+        );
+
+        assert_eq!(app.server_items(), [menu::Item::Account]);
+        send(&mut app, Message::MenuItem(menu::Item::Share));
+        assert!(app.new_project.is_none());
+    }
+
+    #[test]
+    fn a_click_on_a_project_opens_its_main_file() {
+        let (mut app, _receiver) = opened();
+        send(&mut app, Message::OpenScratchpad);
+
+        send(
+            &mut app,
+            Message::Server(server_dialog::Message::OpenProject(PROJECT)),
+        );
+
+        assert_eq!(app.server_project.as_ref().unwrap().id(), PROJECT);
+        assert_eq!(app.file.as_deref(), Some(Path::new("main.typ")));
     }
 
     #[test]

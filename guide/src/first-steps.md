@@ -20,9 +20,9 @@ On Windows and Linux, Presswork draws its own title bar. Drag an empty area of t
 
 Presswork starts with the **Home** tab. It has:
 
-- **Open folder…**, **New project…**, and **Connect to a server…**.
+- A search field for the projects, and the buttons **New project…**, **Open folder…**, and **Connect to a server…**.
 - **Scratchpad**, which opens the Typst scratchpad.
-- **Recent projects** shows the last 10 projects that you opened. Click a project to open it. The **X** button removes a project from the list. The folder stays on the disk.
+- **On this computer** shows the last 10 projects that you opened. Click a project to open it. The **X** button removes a project from the list. The folder stays on the disk.
 
 ## The scratchpad
 

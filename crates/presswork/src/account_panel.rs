@@ -20,7 +20,7 @@ const QR_SCALE: usize = 4;
 const QR_QUIET: usize = 4;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 54] = [
+pub(crate) const TEXT_IDS: [&str; 55] = [
     "menu-account",
     "account-title",
     "admin-group-account",
@@ -31,6 +31,7 @@ pub(crate) const TEXT_IDS: [&str; 54] = [
     "account-this-device",
     "account-session-line",
     "account-session-end",
+    "account-sign-out",
     "account-tokens-note",
     "account-token-name",
     "account-token-make",
@@ -176,6 +177,7 @@ pub(crate) enum Message {
     TurnedOff(Result<(), Problem>),
     CancelTwoFactor,
     CopyRecoveryCodes,
+    SignOut,
 }
 
 #[derive(Debug)]
@@ -330,6 +332,7 @@ impl AccountPanel {
             | Message::Ended(Err(problem))
             | Message::Made(Err(problem))
             | Message::Revoked(Err(problem)) => self.problem = Some(problem),
+            Message::SignOut => {}
         }
         Task::none()
     }
@@ -497,6 +500,9 @@ impl AccountPanel {
             if let Some(problem) = &self.problem {
                 waiting = waiting.push(problem_text(problem, localizer));
             }
+            if page == Page::Sessions {
+                waiting = waiting.push(sign_out_button(localizer));
+            }
             return waiting.spacing(gap::S).into();
         };
         let mut content = match page {
@@ -554,7 +560,7 @@ impl AccountPanel {
             }
             list = list.push(line);
         }
-        list
+        list.push(sign_out_button(localizer))
     }
 
     fn password_view<'a>(&self, localizer: &Localizer) -> iced::widget::Column<'a, Message> {
@@ -883,6 +889,12 @@ fn problem_text<'a>(problem: &Problem, localizer: &Localizer) -> Element<'a, Mes
         .into()
 }
 
+fn sign_out_button<'a>(localizer: &Localizer) -> Element<'a, Message> {
+    small_button(localizer.text("account-sign-out"), style::secondary)
+        .on_press(Message::SignOut)
+        .into()
+}
+
 #[cfg(test)]
 mod tests {
     use iced_test::simulator;
@@ -1133,6 +1145,24 @@ mod tests {
             matches!(messages.as_slice(), [Message::Loaded(Ok(found))] if *found == data),
             "{messages:?}"
         );
+    }
+
+    #[test]
+    fn this_device_can_sign_out_also_before_the_account_loads() {
+        let base = serve(Vec::new());
+        let (panel, _) = AccountPanel::open(connection(&base));
+
+        for panel in [panel, loaded(&base)] {
+            let localizer = Localizer::english();
+            let mut ui = simulator(panel.view(Page::Sessions, &localizer));
+            ui.click("Sign out on this device").unwrap();
+
+            let clicked: Vec<Message> = ui.into_messages().collect();
+            assert!(
+                matches!(clicked.as_slice(), [Message::SignOut]),
+                "{clicked:?}"
+            );
+        }
     }
 
     #[test]

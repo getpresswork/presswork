@@ -18,7 +18,7 @@ The Windows installer, the Debian package (DEB), and the Red Hat package (RPM) r
 
 You can paste the full invite message or only the invite link into the field of the token. Presswork then fills in the server address and the token.
 
-You are then signed in, and the dialog shows the projects of the organization. If you have an account on the server already, type the password of that account. The invite then adds the organization to your account, and your name stays.
+You are then signed in, and the Home tab shows the projects of the organization. If you have an account on the server already, type the password of that account. The invite then adds the organization to your account, and your name stays.
 
 ## Forgotten password
 
@@ -42,31 +42,41 @@ A new password ends all your sessions on other devices.
 
 ## Sign in
 
-![The server dialog with the projects and documents of an organization](../images/server-documents.png)
-
 1. Select **Connect to a server…** in the Presswork menu or on the Home tab.
 2. Type the server address, your email address, and your password. Select **Sign in**.
-3. The dialog shows the projects of your organizations and their documents. Select a document. If a project has no documents, select **Make main.typ**.
-
-If you are an administrator, the dialog also has **Name of a new project**. Type a name and select **Make project**. With more organizations, select the organization in the list next to the name. Members ask an administrator for a new project.
-
-The document opens in the Write workspace in place of the local project. The preview compiles it as one file.
+3. The dialog closes. The Home tab shows the projects of your organizations below the projects on this computer.
 
 Presswork keeps your session in the credential store of the system. On Windows, this is Windows Credential Manager. On macOS, it is the Keychain. On Linux, it is the Secret Service, for example KWallet or the keyring of your desktop.
 
 At the next start, Presswork connects again without a sign-in. A session ends 30 days after its last use. Then the server dialog asks you to sign in again.
 
-To end the session, open **Connect to a server…** and select **Sign out**. Presswork removes the session from the credential store and from the server. An open server document closes, and the scratchpad opens. On a computer that other persons use, sign out before you leave it.
+To end the session, select **Account…** in the Presswork menu, then **Sign out on this device**. Presswork removes the session from the credential store and from the server. An open server project closes, and the scratchpad opens. On a computer that other persons use, sign out before you leave it.
 
 If you use two-factor sign-in, the dialog then asks for a code. Type the 6-digit code from your authenticator app, or one of your recovery codes, and select **Sign in** again.
 
 After 5 wrong passwords or codes in 15 minutes, the server refuses sign-ins for your email address for 15 minutes.
 
+## Server projects
+
+Select a project on the Home tab. It opens with all its text files, images, and fonts, and with the settings in `presswork.toml`, as a project on this computer does. The files panel shows them, and the preview compiles all of them.
+
+- Your changes go to the server while you type. The changes of the other persons come to you, also in the files that you do not look at. You do not have to save.
+- Make, rename, and delete files in the files panel. The change is for all persons of the project.
+- **Add files…** in the files panel copies images, fonts, and other files from your computer into the project.
+- Presswork keeps a copy of the files on this computer for the preview and the exports. To open a server project, you need a connection to the server.
+
+An administrator of an organization can make a project:
+
+- **New project…** has the list **Place**. Select the organization, type the name, and select **Make project**. The project starts with the files of the template.
+- To move a project from this computer to the server, open it. Then select **Put on the server…** in the Presswork menu. Presswork copies the files to a new project on the server and opens it. The folder on this computer stays, but later changes do not go into it.
+
+Members ask an administrator for a new project.
+
 ## Your account
 
 Select **Account…** in the Presswork menu. The item shows while a server connection is open. The panel takes the place of the workspace. Select **Close** or a workspace to go back.
 
-- **Sessions** lists each device that signed in to your account, with the time of the sign-in and of the last use. **This device** marks the computer that you use now. Select **Sign out** to end the session of a different device, for example a lost laptop or a device that you do not know. To end the session of this device, use **Sign out** in the server dialog.
+- **Sessions** lists each device that signed in to your account, with the time of the sign-in and of the last use. **This device** marks the computer that you use now. Select **Sign out** to end the session of a different device, for example a lost laptop or a device that you do not know. **Sign out on this device** ends the session of this computer.
 - **Access tokens** are for scripts and CI systems that use the server API. Type a name, select how long the token is valid, and select **Make token**. Select **Copy** and keep the token in a safe place. The token shows only one time. A token has all your rights, so select **Revoke** for each token that you do not use.
 - **Password** changes your password. Type the current password, then the new password two times. A password must have 12 or more characters. Select **Change password**. The other devices are signed out and all your access tokens are revoked. This device stays signed in. If you do not know the current password, use a reset token (see [Forgotten password](#forgotten-password)).
 - **Two-factor sign-in** adds a code from an authenticator app on your phone to each sign-in. Then a person who knows your password cannot sign in without your phone. See [Two-factor sign-in](#two-factor-sign-in).
@@ -99,9 +109,9 @@ The left end of the status bar always shows the server connection, also on the H
 | Yellow arrows, **Connecting** | Presswork connects to the server. |
 | Red cloud with a line, **Offline** | You are signed in, but Presswork cannot connect to the server. Presswork tries again. |
 
-Select it to open the server dialog. In a narrow window, only the symbol shows. Move the pointer onto it to see the server and your name.
+Without a connection, select it to sign in. With a connection, select it to open your account. In a narrow window, only the symbol shows. Move the pointer onto it to see the server and your name.
 
-When a server document is open, the status bar also shows the path of the document and the state of its connection:
+When a server project is open, the status bar also shows the path of the open file and the state of its connection:
 
 | State | Meaning |
 | --- | --- |
@@ -109,11 +119,11 @@ When a server document is open, the status bar also shows the path of the docume
 | Live | Your changes go to the server at once, and the changes of the other persons come to you. |
 | Offline | The connection stopped. Presswork tries again every 3 seconds. Your changes stay in the document and go to the server when the connection is live again. |
 
-If you open a local project, it takes the place of the server document. The connection, the chat, and the inbox stay open.
+If you open a local project, it takes the place of the server project. The connection, the chat, and the inbox stay open.
 
 ## Administration
 
-If you are an administrator of an organization or of the server, select **Administration…** in the Presswork menu. The item shows when a server document is open. The panel takes the place of the workspace. Select **Close** or a workspace to go back.
+If you are an administrator of an organization or of the server, select **Administration…** in the Presswork menu. The item shows while a server connection is open. The panel takes the place of the workspace. Select **Close** or a workspace to go back.
 
 - **Overview** shows the numbers of members, administrators, waiting invites, projects, documents, open tickets, and library works and files, and the storage of the library files. It also tells if library files wait for optical character recognition (OCR) or failed.
 - **Members** lists the members with their email addresses. Select a role in the list of a member to change it. **Remove** asks again, then removes the person from the organization. The live connections of that person close. An organization keeps one administrator or more, so the server refuses to remove the last administrator or to change the role.

@@ -2706,3 +2706,18 @@ Do not change what an accepted decision says. You can correct its language. To c
   - **Animate panels and dialogs** in the settings stops all animations. They are on at the first start.
 - **Reason:** A short movement shows where a new panel came from. A longer movement, or a movement of the text, makes the work slower.
 - **Other options:** Panels that grow to their width, which lays out the text again for each picture. The setting for less motion of the operating system, which iced does not give.
+
+## D304. Server projects open as whole projects
+
+- **Status:** Accepted, 2026-12-21. The project owner said that "open a server document" is not the correct way to use server projects, and approved the eight changes for it.
+- **Decision:**
+  - A server project opens with all its files. Each text file is a live document. The server keeps the other files, for example images and fonts, and gives them to each person.
+  - Presswork keeps a copy of the project in the local data folder, in `server-projects`. The preview, the exports, and an external Typst program read this copy. The server has the project, and the copy follows it.
+  - The files panel makes, renames, deletes, and adds files on the server. The other persons see the change at once.
+  - The Home tab shows the projects on this computer and the projects of each organization in one list with a search field. A click opens a project.
+  - The server dialog only signs in. After the sign-in it closes. **Sign out on this device** is in the account.
+  - **New project…** can make the project on this computer or in an organization. **Put on the server…** copies the open local project, with its suggestions, to a new project. The folder stays on this computer. Only administrators can do this, because only they can make a project on the server (D135).
+  - If the server refuses some files, the project opens without them, and a note gives their names.
+- **Reason:** A book is a project with chapters, images, and settings. A dialog with one list of documents did not show the project, and the preview of one file did not have the other files. A person looks for a project first, and then for the place that keeps it.
+- **Not in this version:** Presswork cannot open the kept copy without a connection to the server. A project cannot go back from the server to a local folder with one command.
+- **Other options:** A folder that the user selects and that Presswork synchronizes, which gives two originals and conflicts between them. A second window for server documents (D132). A project on the server for each local folder, without a question.

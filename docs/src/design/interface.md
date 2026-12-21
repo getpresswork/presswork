@@ -67,7 +67,8 @@ The window of the detached preview has its own top bar. It shows the title of th
 | New project… | | Makes a project in a folder that you select, and opens it (D205). |
 | Open folder… | Ctrl+O | Opens a project folder. |
 | Save | Ctrl+S | Saves the file in the editor. This item is not available when no project is open. |
-| Connect to a server… | | Opens the server dialog. Refer to [Server documents](#server-documents). |
+| Put on the server… | | Copies the open local project to a new project on the server, and opens it there (D304). It shows for administrators with a connection. |
+| Connect to a server… | | Opens the sign-in dialog. It shows without a connection. Refer to [Server projects](#server-projects). |
 | Account… | | Shows the sessions and the personal access tokens of your account in the main area (D249). This item shows while a server connection is open. |
 | Administration… | | Shows the administration panel of an organization in the main area. It has an overview, the members, the invites, and the activity (D239). Server administrators also see the server, all organizations, all users, and the failed jobs (D240). This item shows only for administrators while a server connection is open. |
 | Typst versions | | Opens or closes the Toolchains panel. |
@@ -300,17 +301,19 @@ For a document on a server, the Publish workspace shows the proof links of the p
 
 The list below shows each link with its state. The number of comments opens the comments of the readers, and a click on a comment opens its page in the Typeset workspace. **Close the link** deletes the page images and keeps the comments.
 
-## Server documents
+## Server projects
 
-In milestone 1, you can edit one text document of a server project with other persons at the same time (D130, D132).
+A server project opens with all its files, as a local project does (D304).
 
-1. In the Presswork menu, select **Connect to a server…**.
+1. In the Presswork menu or on the Home tab, select **Connect to a server…**.
 2. Type the server address, your email address, and your password. Then select **Sign in**.
-3. The dialog shows the projects of your organizations and their documents. Select a document. If a project has no documents, select **Make main.typ**.
+3. The dialog closes. Select a project on the Home tab. A project without a Typst file gets `main.typ`.
 
-The document opens in the Write workspace instead of the local project. The preview compiles it as one file. Each change goes to the server at once, and the changes of the other persons appear in the editor. Your cursor stays at its place in the text.
+The project opens in the Write workspace instead of the local project. The files panel shows its files, and the preview compiles all of them. Each change goes to the server at once, and the changes of the other persons appear in the editor. Your cursor stays at its place in the text.
 
-The status bar shows the path of the document and the state of the connection:
+The files panel makes, renames, and deletes files for all persons. **Add files…** copies files from the computer into the project. **New project…** can make a project on the server, and **Put on the server…** copies the open local project to it.
+
+The status bar shows the path of the open file and the state of the connection:
 
 | State | Meaning |
 | --- | --- |
@@ -318,7 +321,7 @@ The status bar shows the path of the document and the state of the connection:
 | Live | Your changes go to the server, and the changes of the other persons come from the server. |
 | Offline | The connection stopped. Presswork tries again every 3 seconds. Your changes stay in the document. They go to the server when the connection is live again. |
 
-Presswork keeps the session in memory only (D131). After a restart, sign in again.
+Presswork keeps the session in the credential store of the system. **Account…** has **Sign out on this device**.
 
 The other persons in the document show in the status bar, each with the name in the color of the person (D221). Their cursors and selections show in the editor in the same colors. The name shows at the cursor for 3 seconds after each move (D286).
 
@@ -345,7 +348,7 @@ When a server document is open, the **Chat** icon at the right edge opens the ch
 
 When you are signed in to a server, the **Inbox** icon at the right edge has a mark when there are unread notifications. Click a notification to open its ticket, its task, or its chat channel. Refer to [Communication](communication.md#inbox-in-milestone-3).
 
-If you open a local project, it takes the place of the server document. The connection and the chat stay open.
+If you open a local project, it takes the place of the server project. The connection and the chat stay open.
 
 ### Tasks
 
@@ -409,8 +412,9 @@ From the home dashboard, you can also:
 In milestone 2, the home dashboard has these parts (D214):
 
 - **Home** is the first tab of the workspace bar. Presswork starts with it.
-- **Start** has the buttons **Open folder…**, **New project…**, and **Connect to a server…**. They do the same as the items of the Presswork menu. **Scratchpad** opens the Typst scratchpad (D215).
-- **Recent projects** shows the last 10 local projects that you opened, the newest first, with the name and the folder. A click opens the project and asks about the changes that are not saved, as **Open folder…** does. If the folder is not there, the row tells it, and a click gives a note. The **X** button removes a project from the list. The folder stays on the disk.
+- The first line has a search field and the buttons **New project…**, **Open folder…**, and **Connect to a server…**. They do the same as the items of the Presswork menu. **Scratchpad** opens the Typst scratchpad (D215).
+- Below it, each organization of the server has a group with its projects (D304).
+- **On this computer** shows the last 10 local projects that you opened, the newest first, with the name and the folder. A click opens the project and asks about the changes that are not saved, as **Open folder…** does. If the folder is not there, the row tells it, and a click gives a note. The **X** button removes a project from the list. The folder stays on the disk.
 - Presswork keeps the list in the file `recent-projects.json` in the local data folder, because the paths belong to the computer.
 
 ## Operating system integration

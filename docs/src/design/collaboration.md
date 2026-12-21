@@ -44,7 +44,7 @@ The client and the server send messages through one WebSocket at `/api/v1/live`.
 5. The server sends `Ack` with the ID of an update when it has stored the update. The client keeps each change until it gets the `Ack` for it.
 6. If the server cannot do a request, it sends `Error` with a code and a message. The codes are the codes of the HTTP API, and `unsupported_protocol`.
 
-The protocol version is 7. Each version added messages:
+The protocol version is 9. Each version added messages:
 
 | Version | Added |
 | --- | --- |
@@ -54,8 +54,10 @@ The protocol version is 7. Each version added messages:
 | 5 | `ChannelAdded`. The server sends each new direct conversation to its members (D231). |
 | 6 | Chat replies with `reply_to` in `Say`, and `Thread` for the replies of a message (D252). The read state of the chat with `Read`, and `unread` in `Joined` (D253). Also `ChannelRemoved` (D255). |
 | 7 | Task notifications in `Notified` (D268). The message is the same as before, but the kind `task_assigned` is new. |
+| 8 | Proof notifications in `Notified` (D296). The kind for a new comment on a proof link is new. |
+| 9 | `FilesChanged`. The server tells each connection of an organization when a file or a document of a project is new, changed, renamed, or deleted (D304). |
 
-The server also accepts versions 2 to 6. A client of version 2 gets no presence. A client of version 3 or earlier gets no notifications. A client of version 4 or earlier gets no `ChannelAdded`, and a client of version 5 or earlier gets no replies. A client of version 6 or earlier gets no task notifications. A server refuses a version that is newer than its own, so update the server before the desktop application.
+The server also accepts versions 2 to 8. A client of version 2 gets no presence. A client of version 3 or earlier gets no notifications. A client of version 4 or earlier gets no `ChannelAdded`, and a client of version 5 or earlier gets no replies. A client of version 6 or earlier gets no task notifications, a client of version 7 or earlier gets no proof notifications, and a client of version 8 or earlier gets no `FilesChanged`. A server refuses a version that is newer than its own, so update the server before the desktop application.
 
 A version vector tells which changes a peer has. So the protocol sends each change only one time. This is also true after a long time offline.
 

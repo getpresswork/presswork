@@ -37,6 +37,7 @@ use presswork_ui::style::{self, Tone};
 use presswork_ui::theme::{self as ui_theme, Mode};
 use presswork_ui::{font, font_size, size, space as gap};
 
+use crate::account_panel;
 use crate::admin_panel::{self, AdminPanel};
 use crate::appearance::{self, Appearance};
 use crate::assist;
@@ -51,6 +52,7 @@ use crate::files;
 use crate::files::OpenFile;
 use crate::find_bar::{self, FindBar};
 use crate::history_view::{self, HistoryView, PageWork};
+use crate::home_view;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::inbox_panel::{self, InboxPanel};
 use crate::instance;
@@ -82,7 +84,7 @@ use crate::related_panel::{self, RelatedPanel};
 use crate::room::Room;
 use crate::saved_session::{self, SavedSession, SessionStore};
 use crate::scratchpad::{self, Scratchpad};
-use crate::server_dialog::{self, ServerDialog};
+use crate::server_dialog::{self, ServerDialog, server_host};
 use crate::server_project::{self, ServerProject};
 use crate::settings_dialog::SettingsDialog;
 use crate::sidecar;
@@ -200,6 +202,7 @@ pub(crate) struct App {
     your_tasks: YourTasks,
     plan: PlanList,
     library: Option<LibraryView>,
+    home_search: String,
     server_project: Option<ServerProject>,
     server_folder: Option<PathBuf>,
     #[cfg(test)]
@@ -219,6 +222,7 @@ enum Pending {
     Project(PathBuf),
     NewProject(PathBuf, Template),
     Server(Document),
+    PutOnServer,
     Scratchpad,
     Start(Start),
 }
@@ -374,7 +378,7 @@ pub(crate) enum Message {
     NewProjectPicked(Option<PathBuf>),
     OpenRecent(PathBuf),
     OpenScratchpad,
-    ForgetRecent(PathBuf),
+    Home(home_view::Action),
     Save,
     ToggleSuggesting,
     Key(keyboard::Event),
@@ -539,6 +543,7 @@ impl App {
             your_tasks: YourTasks::default(),
             plan: PlanList::default(),
             library: None,
+            home_search: String::new(),
             server_project: None,
             server_folder: None,
             #[cfg(test)]
@@ -3281,7 +3286,7 @@ impl App {
 
     fn end_session(&mut self) -> Task<Message> {
         let forget = self.keep_session(|store| store.forget());
-        let closed = if self.live.as_ref().and_then(LiveSession::document).is_some() {
+        let closed = if self.server_project.is_some() {
             self.open_scratchpad()
         } else {
             Task::none()
@@ -3318,7 +3323,12 @@ impl App {
             kept = self.end_session();
         }
         let opened = match &message {
-            server_dialog::Message::Open(document) => Some(document.clone()),
+            server_dialog::Message::Open(document) | server_dialog::Message::Made(Ok(document)) => {
+                Some(document.clone())
+            }
+            server_dialog::Message::OpenProject(project) => {
+                self.server_dialog.main_document(*project)
+            }
             _ => None,
         };
         let listed = matches!(message, server_dialog::Message::Loaded(Ok(_)));
@@ -3812,6 +3822,7 @@ impl App {
         }
         self.workspace = workspace;
         match workspace {
+            Workspace::Home => self.server_dialog.refresh().map(Message::Server),
             Workspace::Plan => self.load_plan(),
             Workspace::Research => self.load_library(),
             Workspace::Publish => {
@@ -4766,7 +4777,7 @@ impl App {
             Message::NewProjectPicked(Some(root)) => return self.make_project(root),
             Message::FolderPicked(None) | Message::NewProjectPicked(None) => {}
             Message::OpenRecent(folder) => return self.open_recent(folder),
-            Message::ForgetRecent(folder) => self.recent.remove(&folder),
+            Message::Home(action) => self.home_action(action),
             Message::OpenScratchpad => return self.after_question(Pending::Scratchpad),
             Message::DismissNotice => self.dismiss_notice(),
             Message::NoticeAction => return self.notice_action(),
@@ -4916,6 +4927,7 @@ impl App {
                 }
             },
             Pending::Server(document) => self.open_server_document(document),
+            Pending::PutOnServer => self.put_on_server(),
             Pending::Scratchpad => self.open_scratchpad(),
             Pending::Start(start) => self.open_at_start(start),
         }
@@ -4997,6 +5009,12 @@ impl App {
     }
 
     fn admin_message(&mut self, message: admin_panel::Message) -> Task<Message> {
+        if matches!(
+            message,
+            admin_panel::Message::Account(account_panel::Message::SignOut)
+        ) {
+            return self.server(server_dialog::Message::SignOut);
+        }
         if matches!(message, admin_panel::Message::Close) {
             self.admin = None;
             return Task::none();
@@ -5135,18 +5153,61 @@ impl App {
         Task::batch([edited, operation::focus(EDITOR)])
     }
 
+    fn home_action(&mut self, action: home_view::Action) {
+        match action {
+            home_view::Action::Search(words) => self.home_search = words,
+            home_view::Action::Forget(folder) => self.recent.remove(&folder),
+        }
+    }
+
+    fn server_items(&self) -> Vec<menu::Item> {
+        if self.live.is_none() {
+            return vec![menu::Item::Connect];
+        }
+        let local = self.project.is_some() && self.server_project.is_none();
+        let can_share = local && !self.server_dialog.administered().is_empty();
+        [
+            (can_share, menu::Item::Share),
+            (true, menu::Item::Account),
+            (self.can_administer(), menu::Item::Admin),
+        ]
+        .into_iter()
+        .filter_map(|(shows, item)| shows.then_some(item))
+        .collect()
+    }
+
+    fn share_project(&mut self) {
+        let organizations = self.server_dialog.administered();
+        let Some(project) = &self.project else {
+            return;
+        };
+        if self.server_project.is_some() || organizations.is_empty() {
+            return;
+        }
+        self.new_project = Some(NewProject::share(
+            project.root().to_path_buf(),
+            project.manifest().name.clone(),
+            organizations,
+        ));
+    }
+
     fn new_project_message(&mut self, message: &new_project::Message) -> Task<Message> {
         match message {
-            new_project::Message::Choose(template) => {
-                if let Some(dialog) = &mut self.new_project {
-                    dialog.template = *template;
-                }
-            }
+            new_project::Message::Make => return self.make_server_project(),
             new_project::Message::SelectFolder => {
                 let title = self.localizer.text("new-project-title");
                 return Task::perform(files::pick_folder(title), Message::NewProjectPicked);
             }
-            new_project::Message::Cancel => self.new_project = None,
+            new_project::Message::Cancel => {
+                if !self.new_project.as_ref().is_some_and(NewProject::is_busy) {
+                    self.new_project = None;
+                }
+            }
+            message => {
+                if let Some(dialog) = &mut self.new_project {
+                    dialog.update(message);
+                }
+            }
         }
         Task::none()
     }
@@ -5198,7 +5259,7 @@ impl App {
     fn choose(&mut self, item: menu::Item) -> Task<Message> {
         match item {
             menu::Item::NewProject => {
-                self.new_project = Some(NewProject::default());
+                self.new_project = Some(NewProject::new(self.server_dialog.administered()));
                 Task::none()
             }
             menu::Item::OpenFolder => self.open_folder(),
@@ -5206,6 +5267,11 @@ impl App {
                 self.save();
                 Task::none()
             }
+            menu::Item::Share => {
+                self.share_project();
+                Task::none()
+            }
+            menu::Item::Connect if self.live.is_some() => self.open_account(),
             menu::Item::Connect => {
                 self.server_dialog.open();
                 Task::none()
@@ -5320,8 +5386,7 @@ impl App {
             layers = layers.push(menu::view(
                 &self.localizer,
                 self.project.is_some(),
-                self.live.is_some(),
-                self.can_administer(),
+                &self.server_items(),
                 Controls::CURRENT,
             ));
         }
@@ -5651,16 +5716,28 @@ impl App {
         })
     }
 
+    fn home_area(&self) -> Element<'_, Message> {
+        let server = self.server_dialog.host().map(|host| home_view::Server {
+            host,
+            shelves: self.server_dialog.shelves(),
+            problem: self.server_dialog.problem(),
+            administrator: !self.server_dialog.administered().is_empty(),
+        });
+        let home = home_view::Home {
+            recent: self.recent.projects(),
+            server,
+            search: &self.home_search,
+        };
+        home_view::view(&self.localizer, &home)
+    }
+
     fn workspace_area(&self) -> Element<'_, Message> {
         if let Some(admin) = &self.admin {
             return island(admin.view(&self.localizer).map(Message::Admin));
         }
         let workspace = self.workspace;
         if workspace == Workspace::Home {
-            return island(crate::home_view::view(
-                &self.localizer,
-                self.recent.projects(),
-            ));
+            return island(self.home_area());
         }
         if workspace == Workspace::Plan
             && let Some(plan) = self.plan_area()
@@ -6157,14 +6234,6 @@ fn run_checks(output: &Output, settings: &TypesetSettings, profiles: &[ExportPro
             .map(|(profile, problem)| (profile.name.clone(), problem))
             .collect(),
     }
-}
-
-fn server_host(server: &str) -> &str {
-    let host = server
-        .strip_prefix("https://")
-        .or_else(|| server.strip_prefix("http://"))
-        .unwrap_or(server);
-    host.trim_end_matches('/')
 }
 
 struct SaveError(PathBuf);
@@ -8772,7 +8841,7 @@ mod tests {
             "{:?}",
             app.notice
         );
-        send(&mut app, Message::ForgetRecent(missing));
+        send(&mut app, Message::Home(home_view::Action::Forget(missing)));
         assert_eq!(app.recent.projects().len(), 0);
     }
 
@@ -10579,15 +10648,6 @@ mod tests {
     }
 
     #[test]
-    fn the_server_name_has_no_scheme_and_no_end_slash() {
-        assert_eq!(
-            server_host("https://press.example.com/"),
-            "press.example.com"
-        );
-        assert_eq!(server_host("http://127.0.0.1:8080"), "127.0.0.1:8080");
-    }
-
-    #[test]
     fn click_on_logs_opens_the_log_panel() {
         let mut app = app();
 
@@ -10837,8 +10897,7 @@ mod tests {
         }
 
         assert!(app.live.is_some());
-        send(&mut app, Message::MenuItem(menu::Item::Connect));
-        assert!(simulator(app.view()).find("Open a server document").is_ok());
+        assert!(!app.server_dialog.is_open());
     }
 
     #[test]
@@ -10865,13 +10924,16 @@ mod tests {
         memory.save(&saved_at(&server));
         send(&mut app, Message::SessionLoaded(memory.load()));
         send(&mut app, Message::MenuItem(menu::Item::Connect));
+        assert!(app.admin.is_some());
+        assert!(!app.server_dialog.is_open());
 
-        let _ =
-            crate::testing::run_task(app.update(Message::Server(server_dialog::Message::SignOut)));
+        let _ = crate::testing::run_task(app.update(Message::Admin(
+            admin_panel::Message::Account(account_panel::Message::SignOut),
+        )));
 
         assert!(app.live.is_none());
         assert_eq!(memory.load(), None);
-        assert!(simulator(app.view()).find("Sign in").is_ok());
+        assert!(simulator(app.view()).find("Not connected").is_ok());
     }
 
     #[test]

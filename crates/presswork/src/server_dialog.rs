@@ -1,25 +1,22 @@
 use std::fmt;
 
-use iced::widget::{button, column, container, pick_list, row, space, text, text_input};
-use iced::{Element, Fill, Task};
+use iced::widget::{button, column, container, row, space, text, text_input};
+use iced::{Element, Task};
 use presswork_api::{Document, Me, Membership, Project, Role};
 use presswork_client::{Api, ClientError};
-use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
 use presswork_ui::widget::dialog_button;
-use presswork_ui::widget::scrollable;
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::invite_link::{InviteLink, Kind};
 
 const MAIN_FILE: &str = "main.typ";
-const LIST_HEIGHT: f32 = 360.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 46] = [
+pub(crate) const TEXT_IDS: [&str; 40] = [
     "menu-connect",
     "server-title",
     "server-address",
@@ -33,11 +30,8 @@ pub(crate) const TEXT_IDS: [&str; 46] = [
     "server-problem-address",
     "server-problem-unreachable",
     "server-problem-status",
-    "server-browse-title",
-    "server-loading",
-    "server-no-projects",
-    "server-project",
-    "server-make-main",
+    "server-signed-in-title",
+    "server-signed-in",
     "server-invite-title",
     "server-reset-title",
     "server-invite-token",
@@ -56,9 +50,6 @@ pub(crate) const TEXT_IDS: [&str; 46] = [
     "server-back",
     "server-password-changed",
     "server-problem-token",
-    "server-no-projects-admin",
-    "server-new-project",
-    "server-make-project",
     "server-sign-out",
     "server-problem-expired",
     "server-forgot",
@@ -112,16 +103,11 @@ pub(crate) struct Listed {
     pub(crate) me: Option<Me>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct OrganizationChoice {
-    id: Uuid,
-    name: String,
-}
-
-impl fmt::Display for OrganizationChoice {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.name)
-    }
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Shelves<'a> {
+    Loading,
+    Failed(&'a Problem),
+    Loaded(&'a [Shelf]),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -153,11 +139,7 @@ pub(crate) enum Message {
     ResetAsked(Result<(), Problem>),
     SignedIn(Result<Connection, Problem>),
     Loaded(Result<Listed, Problem>),
-    Make(Uuid),
-    ProjectName(String),
-    ProjectOrganization(OrganizationChoice),
-    MakeProject,
-    ProjectMade(Result<Shelf, Problem>),
+    OpenProject(Uuid),
     Made(Result<Document, Problem>),
     Open(Document),
     SignOut,
@@ -189,8 +171,6 @@ pub(crate) struct ServerDialog {
     token: String,
     name: String,
     note: Option<Note>,
-    project_name: String,
-    project_organization: Option<Uuid>,
     signing_in: bool,
     problem: Option<Problem>,
     browse: Option<Browse>,
@@ -221,6 +201,34 @@ impl ServerDialog {
     #[cfg(test)]
     pub(crate) fn is_signing_in(&self) -> bool {
         self.signing_in
+    }
+
+    pub(crate) fn host(&self) -> Option<&str> {
+        self.browse
+            .as_ref()
+            .map(|browse| server_host(browse.connection.api.server()))
+    }
+
+    pub(crate) fn shelves(&self) -> Shelves<'_> {
+        match self.browse.as_ref().map(|browse| &browse.listing) {
+            Some(Listing::Loaded(listed)) => Shelves::Loaded(&listed.shelves),
+            Some(Listing::Failed(problem)) => Shelves::Failed(problem),
+            Some(Listing::Loading) | None => Shelves::Loading,
+        }
+    }
+
+    pub(crate) fn problem(&self) -> Option<&Problem> {
+        self.problem.as_ref()
+    }
+
+    pub(crate) fn main_document(&self, project: Uuid) -> Option<Document> {
+        main_document(&self.documents_of(project)).cloned()
+    }
+
+    pub(crate) fn refresh(&self) -> Task<Message> {
+        self.browse.as_ref().map_or_else(Task::none, |browse| {
+            Task::perform(shelves(browse.connection.clone()), Message::Loaded)
+        })
     }
 
     pub(crate) fn project_name(&self, project: Uuid) -> Option<String> {
@@ -346,7 +354,7 @@ impl ServerDialog {
             }
             Message::SignedIn(Ok(connection)) => {
                 if self.open {
-                    self.token.clear();
+                    self.close();
                     return self.browse(connection);
                 }
             }
@@ -369,21 +377,23 @@ impl ServerDialog {
             Message::Loaded(Err(Problem::Expired)) => self.end(Some(Problem::Expired)),
             Message::Loaded(result) => {
                 if let Some(browse) = &mut self.browse {
-                    browse.listing = match result {
-                        Ok(listed) => Listing::Loaded(listed),
-                        Err(problem) => Listing::Failed(problem),
-                    };
+                    match result {
+                        Ok(listed) => browse.listing = Listing::Loaded(listed),
+                        Err(problem) if matches!(browse.listing, Listing::Loaded(_)) => {
+                            tracing::warn!(?problem, "The projects were not listed again");
+                        }
+                        Err(problem) => browse.listing = Listing::Failed(problem),
+                    }
                 }
             }
-            Message::Make(project) => return self.make(project),
-            Message::ProjectName(name) => self.project_name = name,
-            Message::ProjectOrganization(choice) => self.project_organization = Some(choice.id),
-            Message::MakeProject => return self.make_project(),
-            Message::ProjectMade(Ok(made)) => self.add_shelf(made),
-            Message::Made(Ok(document)) => self.add(document),
-            Message::Made(Err(problem)) | Message::ProjectMade(Err(problem)) => {
-                self.problem = Some(problem);
+            Message::OpenProject(project) => {
+                self.problem = None;
+                if self.main_document(project).is_none() {
+                    return self.make(project);
+                }
             }
+            Message::Made(Ok(document)) => self.add(document),
+            Message::Made(Err(problem)) => self.problem = Some(problem),
             Message::SignOut => return self.sign_out(),
             Message::Open(_) | Message::Close => self.close(),
         }
@@ -583,11 +593,10 @@ impl ServerDialog {
         Task::perform(shelves(connection), Message::Loaded)
     }
 
-    fn make(&mut self, project: Uuid) -> Task<Message> {
+    fn make(&self, project: Uuid) -> Task<Message> {
         let Some(browse) = &self.browse else {
             return Task::none();
         };
-        self.problem = None;
         let Connection { api, token, .. } = browse.connection.clone();
         Task::perform(
             async move {
@@ -621,7 +630,7 @@ impl ServerDialog {
 
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
         let content = match &self.browse {
-            Some(browse) => self.browse_view(browse, localizer),
+            Some(browse) => self.signed_in_view(browse, localizer),
             None => self.form_view(localizer),
         };
         let card = container(content)
@@ -787,34 +796,13 @@ impl ServerDialog {
         .into()
     }
 
-    fn browse_view<'a>(
-        &'a self,
-        browse: &'a Browse,
-        localizer: &Localizer,
-    ) -> Element<'a, Message> {
-        let mut list = column![].spacing(gap::XXS);
-        match &browse.listing {
-            Listing::Loading => {
-                list = list.push(text(localizer.text("server-loading")).style(style::muted));
-            }
-            Listing::Failed(problem) => {
-                list = list
-                    .push(text(problem_text(problem, localizer)).style(style::tone(Tone::Danger)));
-            }
-            Listing::Loaded(listed) if listed.shelves.is_empty() => {
-                let id = if self.administered().is_empty() {
-                    "server-no-projects"
-                } else {
-                    "server-no-projects-admin"
-                };
-                list = list.push(text(localizer.text(id)).style(style::muted));
-            }
-            Listing::Loaded(listed) => {
-                for shelf in &listed.shelves {
-                    list = list.push(shelf_view(shelf, localizer));
-                }
-            }
-        }
+    fn signed_in_view<'a>(&self, browse: &Browse, localizer: &Localizer) -> Element<'a, Message> {
+        let mut args = FluentArgs::new();
+        args.set(
+            "server",
+            server_host(browse.connection.api.server()).to_owned(),
+        );
+        args.set("user", browse.connection.user_name.clone());
         let buttons = row![
             dialog_button(localizer.text("server-sign-out"), style::secondary)
                 .on_press(Message::SignOut),
@@ -823,90 +811,16 @@ impl ServerDialog {
                 .on_press(Message::Close),
         ];
         column![
-            title(localizer.text("server-browse-title")),
-            container(scrollable(list)).max_height(LIST_HEIGHT),
+            title(localizer.text("server-signed-in-title")),
+            text(localizer.format("server-signed-in", &args)),
         ]
-        .push(self.project_form(localizer))
         .push(self.problem_view(localizer))
         .push(buttons)
         .spacing(gap::M)
         .into()
     }
 
-    fn project_form<'a>(&'a self, localizer: &Localizer) -> Option<Element<'a, Message>> {
-        let choices: Vec<OrganizationChoice> = self
-            .administered()
-            .into_iter()
-            .map(|(id, name)| OrganizationChoice { id, name })
-            .collect();
-        let first = choices.first()?.id;
-        let selected = self.project_organization.unwrap_or(first);
-        let mut form = row![
-            text_input(&localizer.text("server-new-project"), &self.project_name)
-                .on_input(Message::ProjectName)
-                .on_submit(Message::MakeProject)
-                .padding([gap::XS + gap::XXS, gap::S])
-                .style(style::field),
-        ]
-        .spacing(gap::S)
-        .align_y(iced::alignment::Vertical::Center);
-        if choices.len() > 1 {
-            let current = choices.iter().find(|choice| choice.id == selected).cloned();
-            form = form.push(
-                pick_list(choices, current, Message::ProjectOrganization)
-                    .text_size(font_size::SMALL)
-                    .padding([gap::XS, gap::S])
-                    .style(style::choice)
-                    .menu_style(style::choices),
-            );
-        }
-        let ready = !self.project_name.trim().is_empty();
-        Some(
-            form.push(
-                dialog_button(localizer.text("server-make-project"), style::secondary)
-                    .on_press_maybe(ready.then_some(Message::MakeProject)),
-            )
-            .into(),
-        )
-    }
-
-    fn make_project(&mut self) -> Task<Message> {
-        let name = self.project_name.trim().to_owned();
-        let administered = self.administered();
-        let Some(browse) = &self.browse else {
-            return Task::none();
-        };
-        let organization = self
-            .project_organization
-            .and_then(|id| administered.iter().find(|(known, _)| *known == id))
-            .or_else(|| administered.first())
-            .cloned();
-        let Some((organization, organization_name)) = organization else {
-            return Task::none();
-        };
-        if name.is_empty() {
-            return Task::none();
-        }
-        self.problem = None;
-        let Connection { api, token, .. } = browse.connection.clone();
-        Task::perform(
-            async move {
-                let project = api
-                    .create_project(&token, organization, &name)
-                    .await
-                    .map_err(problem)?;
-                Ok(Shelf {
-                    organization: organization_name,
-                    project,
-                    documents: Vec::new(),
-                })
-            },
-            Message::ProjectMade,
-        )
-    }
-
-    fn add_shelf(&mut self, made: Shelf) {
-        self.project_name.clear();
+    pub(crate) fn add_shelf(&mut self, made: Shelf) {
         if let Some(Browse {
             listing: Listing::Loaded(listed),
             ..
@@ -926,46 +840,23 @@ impl ServerDialog {
     }
 }
 
-fn shelf_view<'a>(shelf: &'a Shelf, localizer: &Localizer) -> Element<'a, Message> {
-    let mut args = FluentArgs::new();
-    args.set("organization", shelf.organization.clone());
-    args.set("project", shelf.project.name.clone());
-    let mut rows = column![
-        container(
-            text(localizer.format("server-project", &args))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::SMALL)
-        )
-        .padding([gap::XS, gap::XXS])
-    ];
-    for document in &shelf.documents {
-        rows = rows.push(entry(
-            Icon::FileText,
-            document.path.clone(),
-            Message::Open(document.clone()),
-        ));
-    }
-    if shelf.documents.is_empty() {
-        rows = rows.push(entry(
-            Icon::FilePlus,
-            localizer.text("server-make-main"),
-            Message::Make(shelf.project.id),
-        ));
-    }
-    rows.into()
+pub(crate) fn main_document(documents: &[Document]) -> Option<&Document> {
+    documents
+        .iter()
+        .find(|document| document.path == MAIN_FILE)
+        .or_else(|| {
+            documents
+                .iter()
+                .find(|document| document.path.ends_with(".typ"))
+        })
 }
 
-fn entry<'a>(symbol: Icon, words: String, message: Message) -> Element<'a, Message> {
-    button(
-        row![icon(symbol).size(size::ICON_SMALL), text(words)]
-            .spacing(gap::S)
-            .align_y(iced::alignment::Vertical::Center),
-    )
-    .width(Fill)
-    .padding([gap::XS + gap::XXS, gap::S])
-    .style(style::menu_item)
-    .on_press(message)
-    .into()
+pub(crate) fn server_host(server: &str) -> &str {
+    let host = server
+        .strip_prefix("https://")
+        .or_else(|| server.strip_prefix("http://"))
+        .unwrap_or(server);
+    host.trim_end_matches('/')
 }
 
 fn title<'a>(words: String) -> Element<'a, Message> {
@@ -1187,14 +1078,13 @@ mod tests {
     #[test]
     fn a_resumed_session_lists_the_projects_without_a_sign_in() {
         let mut dialog = ServerDialog::default();
+        assert_eq!(dialog.host(), None);
 
         let _ = dialog.resume(ann());
-        dialog.open();
 
-        assert!(shows(&dialog, "Open a server document"));
-        let _ = dialog.update(Message::Close);
-        dialog.open();
-        assert!(shows(&dialog, "Open a server document"));
+        assert!(!dialog.is_open());
+        assert_eq!(dialog.host(), Some("press.example.com"));
+        assert!(matches!(dialog.shelves(), Shelves::Loading));
     }
 
     #[test]
@@ -1268,7 +1158,7 @@ mod tests {
         }
     }
 
-    fn main_document(project: Uuid) -> Document {
+    fn main_file(project: Uuid) -> Document {
         Document {
             id: MAIN,
             project_id: project,
@@ -1286,7 +1176,7 @@ mod tests {
             Shelf {
                 organization: "Field Press".to_owned(),
                 project: project(NOTES, "Field Notes"),
-                documents: vec![main_document(NOTES)],
+                documents: vec![main_file(NOTES)],
             },
             Shelf {
                 organization: "Field Press".to_owned(),
@@ -1334,45 +1224,60 @@ mod tests {
     }
 
     #[test]
-    fn after_the_sign_in_the_dialog_lists_the_documents() {
+    fn after_the_sign_in_the_dialog_closes_and_has_the_projects() {
         let mut dialog = browsing();
-        assert!(dialog.is_open());
-        assert!(shows(&dialog, "Presswork gets the projects."));
-
-        let _ = dialog.update(Message::Loaded(Ok(listed())));
-
-        assert!(shows(&dialog, "Open a server document"));
-        assert!(shows(&dialog, "Field Press · Field Notes"));
-        assert!(shows(&dialog, "main.typ"));
-    }
-
-    #[test]
-    fn a_click_on_a_document_opens_it() {
-        let mut dialog = browsing();
-        let _ = dialog.update(Message::Loaded(Ok(listed())));
-
-        let messages = clicks(&dialog, "main.typ");
-
-        assert!(
-            matches!(messages.as_slice(), [Message::Open(document)] if document.id == MAIN),
-            "{messages:?}"
-        );
-        let _ = dialog.update(Message::Open(main_document(NOTES)));
         assert!(!dialog.is_open());
+        assert!(matches!(dialog.shelves(), Shelves::Loading));
+
+        let _ = dialog.update(Message::Loaded(Ok(listed())));
+
+        assert!(matches!(dialog.shelves(), Shelves::Loaded(found) if found == shelves()));
     }
 
     #[test]
-    fn a_project_without_documents_offers_a_main_file() {
+    fn a_project_opens_at_its_main_file() {
+        let mut dialog = browsing();
+        let _ = dialog.update(Message::Loaded(Ok(listed())));
+        let named = |path: &str| Document {
+            path: path.to_owned(),
+            ..main_file(NOTES)
+        };
+
+        assert_eq!(dialog.main_document(NOTES), Some(main_file(NOTES)));
+        assert_eq!(dialog.main_document(ATLAS), None);
+        let found = |paths: &[&str]| {
+            let documents: Vec<Document> = paths.iter().map(|path| named(path)).collect();
+            main_document(&documents).map(|document| document.path.clone())
+        };
+        assert_eq!(
+            found(&["chapters/one.typ", "main.typ"]),
+            Some("main.typ".to_owned())
+        );
+        assert_eq!(
+            found(&["notes.md", "paper.typ"]),
+            Some("paper.typ".to_owned())
+        );
+        assert_eq!(found(&["notes.md"]), None);
+    }
+
+    #[test]
+    fn a_new_main_file_goes_into_the_list() {
         let mut dialog = browsing();
         let _ = dialog.update(Message::Loaded(Ok(listed())));
 
-        assert!(matches!(
-            clicks(&dialog, "Make main.typ").as_slice(),
-            [Message::Make(ATLAS)]
-        ));
-        let _ = dialog.update(Message::Made(Ok(main_document(ATLAS))));
+        let _ = dialog.update(Message::Made(Ok(main_file(ATLAS))));
 
-        assert!(!shows(&dialog, "Make main.typ"));
+        assert_eq!(dialog.main_document(ATLAS), Some(main_file(ATLAS)));
+    }
+
+    #[test]
+    fn a_failed_new_list_keeps_the_projects() {
+        let mut dialog = browsing();
+        let _ = dialog.update(Message::Loaded(Ok(listed())));
+
+        let _ = dialog.update(Message::Loaded(Err(Problem::Unreachable)));
+
+        assert!(matches!(dialog.shelves(), Shelves::Loaded(found) if found == shelves()));
     }
 
     #[test]
@@ -1381,10 +1286,10 @@ mod tests {
         let _ = dialog.update(Message::Loaded(Ok(listed())));
 
         assert_eq!(
-            dialog.organization_of(&main_document(NOTES)),
+            dialog.organization_of(&main_file(NOTES)),
             Some((PRESS, "Field Press".to_owned()))
         );
-        assert_eq!(dialog.organization_of(&main_document(Uuid::nil())), None);
+        assert_eq!(dialog.organization_of(&main_file(Uuid::nil())), None);
     }
 
     #[test]
@@ -1393,9 +1298,9 @@ mod tests {
 
         let _ = dialog.update(Message::Loaded(Err(Problem::Unreachable)));
 
-        assert!(shows(
-            &dialog,
-            "Presswork cannot connect to the server. Make sure that the address is correct."
+        assert!(matches!(
+            dialog.shelves(),
+            Shelves::Failed(Problem::Unreachable)
         ));
     }
 
@@ -1481,7 +1386,7 @@ mod tests {
     }
 
     #[test]
-    fn make_main_typ_asks_the_server_for_the_file() {
+    fn an_empty_project_gets_a_main_file_before_it_opens() {
         let base = server();
         let mut dialog = on(&base);
         let signed = run_task(dialog.update(Message::SignIn));
@@ -1491,11 +1396,15 @@ mod tests {
         let _ = dialog.update(Message::SignedIn(Ok(connection.clone())));
         let _ = dialog.update(Message::Loaded(Ok(listed())));
 
-        let made = run_task(dialog.update(Message::Make(ATLAS)));
+        let made = run_task(dialog.update(Message::OpenProject(ATLAS)));
 
         assert!(
-            matches!(made.as_slice(), [Message::Made(Ok(document))] if *document == main_document(ATLAS)),
+            matches!(made.as_slice(), [Message::Made(Ok(document))] if *document == main_file(ATLAS)),
             "{made:?}"
+        );
+        assert_eq!(
+            run_task(dialog.update(Message::OpenProject(NOTES))).len(),
+            0
         );
     }
 
@@ -1589,7 +1498,10 @@ mod tests {
 
         dialog.open_link(link(Kind::Join, "pwi_abc123"));
 
-        assert!(shows(&dialog, "Open a server document"));
+        assert!(shows(
+            &dialog,
+            "You are signed in to press.example.com as Ann."
+        ));
         assert!(shows(
             &dialog,
             "You are signed in. To use the link, sign out."
@@ -1618,6 +1530,7 @@ mod tests {
         let _ = dialog.update(Message::SignedIn(Ok(connection())));
 
         let _ = dialog.update(Message::SignOut);
+        dialog.open();
 
         assert!(shows(&dialog, "Connect to a server"));
         assert!(!shows(&dialog, "pwi_used"));
@@ -1719,14 +1632,14 @@ mod tests {
 
         let _ = dialog.update(Message::Made(Err(Problem::Status(502))));
 
-        assert!(shows(&dialog, "The server answered with the status 502."));
+        assert_eq!(dialog.problem(), Some(&Problem::Status(502)));
     }
 
     #[test]
     fn make_without_a_list_does_nothing() {
         let mut dialog = filled();
 
-        let made = run_task(dialog.update(Message::Make(ATLAS)));
+        let made = run_task(dialog.update(Message::OpenProject(ATLAS)));
 
         assert_eq!(made.len(), 0);
     }
@@ -1749,76 +1662,29 @@ mod tests {
         assert_eq!(dialog.project_name(NOTES), None);
 
         let _ = dialog.update(Message::Loaded(Ok(listed())));
-        let _ = dialog.update(Message::Made(Ok(main_document(Uuid::nil()))));
+        let _ = dialog.update(Message::Made(Ok(main_file(Uuid::nil()))));
 
         assert_eq!(dialog.project_name(NOTES), Some("Field Notes".to_owned()));
         assert_eq!(dialog.project_name(Uuid::nil()), None);
     }
 
     #[test]
-    fn without_projects_a_member_asks_an_administrator() {
+    fn a_project_from_this_app_goes_into_the_list() {
         let mut dialog = browsing();
-
         let _ = dialog.update(Message::Loaded(Ok(Listed::default())));
 
-        assert!(shows(
-            &dialog,
-            "Your organizations have no projects. Ask an administrator of your organization to make one."
-        ));
-        assert!(!shows(&dialog, "Make project"));
-    }
+        dialog.add_shelf(shelves().remove(0));
 
-    fn administering() -> ServerDialog {
-        let mut dialog = browsing();
-        let _ = dialog.update(Message::Loaded(Ok(Listed {
-            memberships: vec![membership(Role::Administrator)],
-            shelves: Vec::new(),
-            me: None,
-        })));
-        dialog
+        assert_eq!(dialog.project_name(NOTES), Some("Field Notes".to_owned()));
     }
 
     #[test]
-    fn an_administrator_makes_the_first_project() {
-        let project = Project {
-            id: ATLAS,
-            organization_id: PRESS,
-            name: "Atlas".to_owned(),
-        };
-        let base = serve(vec![
-            Route::json(
-                &format!("POST /api/v1/organizations/{PRESS}/projects"),
-                &json(&project),
-            )
-            .status(201),
-        ]);
-        let mut dialog = administering();
-        assert!(shows(
-            &dialog,
-            "Your organizations have no projects yet. Make the first project below."
-        ));
-        assert!(clicks(&dialog, "Make project").is_empty());
-        let _ = dialog.update(Message::ProjectName("Atlas".to_owned()));
-        assert!(matches!(
-            clicks(&dialog, "Make project").as_slice(),
-            [Message::MakeProject]
-        ));
-        if let Some(browse) = &mut dialog.browse {
-            browse.connection = Connection {
-                api: Api::new(&base).unwrap(),
-                ..browse.connection.clone()
-            };
-        }
-
-        let made = run_task(dialog.update(Message::MakeProject));
-        let [Message::ProjectMade(Ok(shelf))] = made.as_slice() else {
-            panic!("{made:?}");
-        };
-        let _ = dialog.update(Message::ProjectMade(Ok(shelf.clone())));
-
-        assert!(shows(&dialog, "Field Press · Atlas"));
-        assert!(shows(&dialog, "Make main.typ"));
-        assert_eq!(dialog.project_name, "");
+    fn the_server_name_has_no_scheme_and_no_end_slash() {
+        assert_eq!(
+            server_host("https://press.example.com/"),
+            "press.example.com"
+        );
+        assert_eq!(server_host("http://127.0.0.1:8080"), "127.0.0.1:8080");
     }
 
     fn invited(base: &str, token: &str) -> ServerDialog {

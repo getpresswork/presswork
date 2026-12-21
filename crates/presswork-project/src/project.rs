@@ -173,6 +173,17 @@ pub fn default_manifest(name: &str, main: &Path) -> String {
     text
 }
 
+#[must_use]
+pub fn template_files(template: Template, name: &str) -> Vec<(PathBuf, String)> {
+    let title = markup_text(name);
+    template
+        .files()
+        .iter()
+        .map(|(path, text)| (PathBuf::from(path), text.replace(TITLE, &title)))
+        .chain([(PathBuf::from(MANIFEST), manifest_text(name.to_owned()))])
+        .collect()
+}
+
 fn manifest_text(name: String) -> String {
     let quoted = toml::Value::String(name).to_string();
     format!("[project]\nname = {quoted}\n")
@@ -522,6 +533,20 @@ mod tests {
         let manifest = Manifest::parse(&manifest_text(name.to_owned())).unwrap();
 
         assert_eq!(manifest.name, name);
+    }
+
+    #[test]
+    fn the_files_of_a_template_are_the_files_of_a_new_project() {
+        for template in Template::ALL {
+            let parent = tempfile::tempdir().unwrap();
+            let root = parent.path().join("Field #Notes");
+            fs::create_dir(&root).unwrap();
+            Project::create(&root, template).unwrap();
+
+            for (path, text) in template_files(template, "Field #Notes") {
+                assert_eq!(fs::read_to_string(root.join(&path)).unwrap(), text);
+            }
+        }
     }
 
     #[test]
