@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{
-    button, column, container, operation, responsive, row, rule, space, stack, text, tooltip,
+    button, column, container, image, operation, responsive, row, rule, space, stack, text, tooltip,
 };
 use iced::{
     Element, Fill, FillPortion, Length, Size, Subscription, Task, Theme, event, keyboard, padding,
@@ -90,7 +90,7 @@ use crate::update_check;
 use crate::workspace::Workspace;
 use crate::your_tasks::{self, YourTasks};
 
-const MARK_SIZE: f32 = 10.0;
+const MARK_SIZE: f32 = 16.0;
 const BRAND: &str = "presswork-menu";
 const EDITOR: &str = "editor";
 const LABEL_ADVANCE: f32 = 0.58;
@@ -5053,7 +5053,8 @@ impl App {
     }
 
     fn bar_content(&self, compact: bool) -> Element<'_, Message> {
-        let mark = container(space().width(MARK_SIZE).height(MARK_SIZE)).style(style::mark);
+        let mark =
+            crate::icons::bar_icon().map(|icon| image(icon).width(MARK_SIZE).height(MARK_SIZE));
         let brand = button(
             row![
                 mark,

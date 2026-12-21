@@ -47,7 +47,7 @@ The workspace bar at the top shows the workspaces in the sequence of a publicati
 
 ## Top bar
 
-Each window has a top bar of 32 pixels (D117). On Windows and Linux, Presswork draws the top bar and the window buttons, and the window has no system title bar (D116). On macOS, the traffic lights of the system are at the left of the top bar.
+Each window has a top bar of 32 pixels (D117). In the main window, the application icon is at the left, on the button of the menu. On Windows and Linux, Presswork draws the top bar and the window buttons, and the window has no system title bar (D116). On macOS, the traffic lights of the system are at the left of the top bar.
 
 The top bar of the project window shows these items, from left to right:
 

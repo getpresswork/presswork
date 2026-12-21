@@ -1,12 +1,24 @@
 use std::io::Cursor;
+use std::sync::LazyLock;
 
+use iced::widget::image;
 use iced::window;
 
 const WINDOW_ICON: &[u8] = include_bytes!("../icons/presswork-64.png");
+const BAR_ICON: &[u8] = include_bytes!("../icons/presswork-32.png");
+
+static BAR_IMAGE: LazyLock<Option<image::Handle>> = LazyLock::new(|| {
+    let (pixels, width, height) = decode(BAR_ICON).ok()?;
+    Some(image::Handle::from_rgba(width, height, pixels))
+});
 
 pub(crate) fn window_icon() -> Option<window::Icon> {
     let (pixels, width, height) = decode(WINDOW_ICON).ok()?;
     window::icon::from_rgba(pixels, width, height).ok()
+}
+
+pub(crate) fn bar_icon() -> Option<image::Handle> {
+    BAR_IMAGE.clone()
 }
 
 fn decode(data: &[u8]) -> Result<(Vec<u8>, u32, u32), png::DecodingError> {
@@ -25,7 +37,7 @@ mod tests {
     use resvg::tiny_skia::{Pixmap, Transform};
     use resvg::usvg::{Options, Tree};
 
-    use super::decode;
+    use super::{bar_icon, decode, image};
 
     const SVG: &str = include_str!("../icons/presswork.svg");
     const PNG_SIZES: [u32; 8] = [16, 24, 32, 48, 64, 128, 256, 512];
@@ -144,6 +156,21 @@ mod tests {
             difference <= Some(2),
             "{name} is not a render of presswork.svg. Run the render_icons test."
         );
+    }
+
+    #[test]
+    fn the_icon_of_the_top_bar_keeps_its_id_between_frames() {
+        let icon = bar_icon().unwrap();
+
+        assert_eq!(icon.id(), bar_icon().unwrap().id());
+        assert!(matches!(
+            icon,
+            image::Handle::Rgba {
+                width: 32,
+                height: 32,
+                ..
+            }
+        ));
     }
 
     #[test]
