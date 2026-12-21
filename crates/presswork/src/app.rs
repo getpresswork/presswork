@@ -112,6 +112,7 @@ mod organizations;
 mod search;
 mod server_projects;
 mod tabs;
+mod tool_windows;
 
 const MARK_SIZE: f32 = 16.0;
 const BRAND: &str = "presswork-menu";
@@ -2411,6 +2412,9 @@ impl App {
             } else {
                 find_bar::Message::Next
             });
+        }
+        if let Some(task) = self.tool_window_key(&key, physical_key, modifiers) {
+            return task;
         }
         if !modifiers.command() {
             return Task::none();
@@ -5874,6 +5878,26 @@ impl App {
     }
 
     fn left_strip(&self) -> Element<'_, Message> {
+        let (top, bottom) = self.left_tools();
+        strip::view(Side::Left, top, bottom)
+    }
+
+    fn right_strip(&self) -> Element<'_, Message> {
+        let (top, bottom) = self.right_tools();
+        strip::view(Side::Right, top, bottom)
+    }
+
+    fn tools(&self) -> Vec<Tool> {
+        let (left, logs) = self.left_tools();
+        let (panes, right) = self.right_tools();
+        left.into_iter()
+            .chain(logs)
+            .chain(panes)
+            .chain(right)
+            .collect()
+    }
+
+    fn left_tools(&self) -> (Vec<Tool>, Vec<Tool>) {
         let mut top = Vec::new();
         let shows_side = self.room.shows_side();
         let tickets = match self.tickets.open_tickets().count() {
@@ -5934,10 +5958,10 @@ impl App {
             open: self.logs.is_open(),
             message: Message::Logs(log_panel::Message::Toggle),
         };
-        strip::view(Side::Left, top, vec![logs])
+        (top, vec![logs])
     }
 
-    fn right_strip(&self) -> Element<'_, Message> {
+    fn right_tools(&self) -> (Vec<Tool>, Vec<Tool>) {
         let mut top = Vec::new();
         if self.shows_write() {
             top.extend(
@@ -5975,7 +5999,7 @@ impl App {
                 message: Message::Inbox(inbox_panel::Message::Toggle),
             });
         }
-        strip::view(Side::Right, top, bottom)
+        (top, bottom)
     }
 
     fn top_bar(&self) -> Element<'_, Message> {
@@ -6232,6 +6256,7 @@ impl App {
             } else {
                 column![self.editor_bar(), hairline(), editor].into()
             };
+            let editor = self.with_breadcrumbs(editor);
             let mut panes = row![].spacing(size::ISLAND_GAP);
             if let Some(side) = self.side_panels() {
                 panes = panes.push(side);

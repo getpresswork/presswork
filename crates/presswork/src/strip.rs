@@ -22,6 +22,34 @@ pub(crate) const INBOX: &str = "strip-inbox";
 
 const MARK: f32 = 6.0;
 
+pub(crate) const KEYS: [(&str, char); 8] = [
+    (FILES, '1'),
+    (SEARCH, '3'),
+    (LOGS, '4'),
+    (TICKETS, '6'),
+    (OUTLINE, '7'),
+    (RELATED, '8'),
+    (CHAT, '9'),
+    (INBOX, '0'),
+];
+
+pub(crate) fn jumps(modifiers: iced::keyboard::Modifiers) -> bool {
+    if cfg!(target_os = "macos") {
+        modifiers.logo() && !modifiers.alt() && !modifiers.shift()
+    } else {
+        modifiers.alt() && !modifiers.control() && !modifiers.shift()
+    }
+}
+
+fn shortcut(id: &str) -> Option<String> {
+    let (_, key) = KEYS.into_iter().find(|(tool, _)| *tool == id)?;
+    Some(if cfg!(target_os = "macos") {
+        format!("⌘{key}")
+    } else {
+        format!("Alt+{key}")
+    })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Side {
     Left,
@@ -58,11 +86,14 @@ pub(crate) fn view<'a>(side: Side, top: Vec<Tool>, bottom: Vec<Tool>) -> Element
 }
 
 fn tool_button<'a>(side: Side, tool: Tool) -> Element<'a, Message> {
-    let words = if tool.unread > 0 {
+    let mut words = if tool.unread > 0 {
         format!("{} {}", tool.words, tool.unread)
     } else {
         tool.words
     };
+    if let Some(key) = shortcut(tool.id) {
+        words = format!("{words} ({key})");
+    }
     let control = button(container(icon(tool.symbol).size(size::ICON_STRIP)).center(Fill))
         .width(size::STRIP_BUTTON)
         .height(size::STRIP_BUTTON)
@@ -132,6 +163,20 @@ mod tests {
 
             assert_eq!(ui.find(id(mark_id(INBOX))).is_ok(), marked);
         }
+    }
+
+    #[test]
+    fn each_shortcut_names_its_key() {
+        let expected = if cfg!(target_os = "macos") {
+            "⌘0"
+        } else {
+            "Alt+0"
+        };
+
+        assert_eq!(shortcut(INBOX).as_deref(), Some(expected));
+        assert_eq!(shortcut(PREVIEW), None);
+        let numbers: std::collections::HashSet<char> = KEYS.iter().map(|(_, key)| *key).collect();
+        assert_eq!(numbers.len(), KEYS.len());
     }
 
     #[test]

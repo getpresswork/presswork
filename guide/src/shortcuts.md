@@ -14,6 +14,22 @@ On macOS, use Cmd in place of Ctrl, and Option in place of Alt, with the excepti
 | F1 | Open the Typst documentation. |
 | Escape | Close the Presswork menu or a dialog. |
 
+## Tool windows
+
+The numbers are the same as in the JetBrains IDEs. Each button on the side strips shows its keys when you put the pointer on it. Push the keys again to close the tool window.
+
+| Keys | Tool window |
+| --- | --- |
+| Alt+1 | Files |
+| Alt+3 | Search in the project |
+| Alt+4 | Logs |
+| Alt+6 | Tickets |
+| Alt+7 | Outline |
+| Alt+8 | Related |
+| Alt+9 | Chat |
+| Alt+0 | Inbox |
+| Shift+Escape | Close the open tool windows. The preview and the other panes on the right stay. |
+
 ## Move and select
 
 | Keys | Action |
@@ -78,3 +94,4 @@ On macOS, use Cmd in place of Ctrl, and Option in place of Alt, with the excepti
 | Cmd+Option+[ and Cmd+Option+] | Fold or unfold. |
 | Shift+Cmd+E | Start or stop suggestion mode. |
 | Cmd+Option+M | Add a ticket. |
+| Cmd+1 to Cmd+0 | Open or close a tool window, in place of Alt+1 to Alt+0. |

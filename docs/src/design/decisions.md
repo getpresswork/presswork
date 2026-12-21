@@ -2860,3 +2860,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A managing editor follows many books at the same time. Tasks are too small to show where a book is in production.
 - **Not in this version:** Local projects on the board, a due date for each stage, and notices when a book changes stage.
 - **Other options:** Stages as task labels. A book has exactly one stage, and labels do not make that rule.
+
+## D311. Tool window keys and breadcrumbs
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - Alt and a number opens or closes a tool window, with the numbers of the JetBrains IDEs: 1 Files, 3 Search, 4 Logs, 6 Tickets, 7 Outline, 8 Related, 9 Chat, and 0 Inbox. On macOS the keys are Cmd and a number.
+  - The editor does not type a number when Alt is down on Windows and Linux. Ctrl+Alt (AltGr) types as before.
+  - Shift+Escape closes the open tool windows. The panes on the right stay, because the preview is the result of the work and not a tool.
+  - The tooltip of each strip button shows its keys.
+  - A row of breadcrumbs below the editor shows the headings above the cursor in the open file. A click goes to the heading.
+- **Reason:** The tool windows and the outline were already on the strips (D275), but they had no keys. Users of the JetBrains IDEs expect the same numbers. The breadcrumbs show the place in a long chapter without the outline open.
+- **Other options:** Breadcrumbs above the editor. The bar above the editor already holds the tabs and the builders.

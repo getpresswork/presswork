@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, text};
 use iced::{Element, Fill, padding};
@@ -56,6 +58,50 @@ impl OutlinePanel {
                 Some(SourceRange::Main(range)) if range.start <= cursor => Some(index),
                 _ => None,
             })
+    }
+
+    pub(crate) fn trail(&self, file: Option<&Path>, cursor: usize) -> Vec<usize> {
+        let mut trail: Vec<usize> = Vec::new();
+        for (index, heading) in self.headings.iter().enumerate() {
+            let start = match (&heading.source, file) {
+                (Some(SourceRange::Main(range)), None) => range.start,
+                (Some(SourceRange::File(path, range)), Some(file)) if path == file => range.start,
+                _ => continue,
+            };
+            if start > cursor {
+                break;
+            }
+            while trail
+                .last()
+                .is_some_and(|last| self.headings[*last].level >= heading.level)
+            {
+                trail.pop();
+            }
+            trail.push(index);
+        }
+        trail
+    }
+
+    pub(crate) fn trail_view(&self, trail: &[usize]) -> Element<'_, Message> {
+        let mut crumbs = row![].spacing(gap::XXS).align_y(Vertical::Center);
+        for (position, index) in trail.iter().enumerate() {
+            let Some(heading) = self.headings.get(*index) else {
+                continue;
+            };
+            if position > 0 {
+                crumbs = crumbs.push(text("›").size(font_size::SMALL).style(style::muted));
+            }
+            crumbs = crumbs.push(
+                button(text(heading.title.as_str()).size(font_size::SMALL))
+                    .padding([0.0, gap::XS])
+                    .style(style::ghost)
+                    .on_press(Message::Select(*index)),
+            );
+        }
+        container(crumbs)
+            .padding([gap::XXS, gap::S])
+            .width(Fill)
+            .into()
     }
 
     pub(crate) fn view(
@@ -162,6 +208,47 @@ mod tests {
             heading("Two", Some(SourceRange::Main(20..25))),
         ]);
         panel
+    }
+
+    fn nested() -> OutlinePanel {
+        let level = |level, title: &str, start| Heading {
+            level,
+            ..heading(title, Some(SourceRange::Main(start..start + 3)))
+        };
+        let mut panel = OutlinePanel::default();
+        panel.set_headings(vec![
+            level(1, "Book", 0),
+            level(2, "Paper", 10),
+            heading(
+                "Away",
+                Some(SourceRange::File(PathBuf::from("a.typ"), 0..3)),
+            ),
+            level(3, "Weights", 20),
+            level(2, "Ink", 40),
+        ]);
+        panel
+    }
+
+    #[test]
+    fn the_trail_goes_from_the_top_heading_to_the_heading_of_the_cursor() {
+        let panel = nested();
+
+        assert_eq!(panel.trail(None, 25), [0, 1, 3]);
+        assert_eq!(panel.trail(None, 45), [0, 4]);
+        assert_eq!(panel.trail(None, 5), [0]);
+        assert_eq!(panel.trail(Some(Path::new("a.typ")), 1), [2]);
+        assert!(panel.trail(Some(Path::new("b.typ")), 1).is_empty());
+    }
+
+    #[test]
+    fn a_click_on_a_crumb_goes_to_its_heading() {
+        let panel = nested();
+        let mut ui = simulator(panel.trail_view(&[0, 1, 3]));
+
+        assert!(ui.find("›").is_ok());
+        ui.click("Paper").unwrap();
+
+        assert_eq!(ui.into_messages().collect::<Vec<_>>(), [Message::Select(1)]);
     }
 
     #[test]

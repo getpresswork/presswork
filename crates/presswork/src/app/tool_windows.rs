@@ -1,0 +1,176 @@
+use iced::widget::column;
+use iced::{Element, Task, keyboard};
+
+use super::{App, Message, hairline};
+use crate::strip;
+
+const HIDDEN: [&str; 8] = [
+    strip::FILES,
+    strip::SEARCH,
+    strip::OUTLINE,
+    strip::TICKETS,
+    strip::RELATED,
+    strip::LOGS,
+    strip::CHAT,
+    strip::INBOX,
+];
+
+impl App {
+    pub(super) fn tool_window_key(
+        &mut self,
+        key: &keyboard::Key,
+        physical: keyboard::key::Physical,
+        modifiers: keyboard::Modifiers,
+    ) -> Option<Task<Message>> {
+        if *key == keyboard::Key::Named(keyboard::key::Named::Escape) && modifiers.shift() {
+            return Some(self.hide_tool_windows());
+        }
+        if !strip::jumps(modifiers) {
+            return None;
+        }
+        let digit = key.to_latin(physical)?;
+        let (id, _) = strip::KEYS.into_iter().find(|(_, key)| *key == digit)?;
+        let tool = self.tools().into_iter().find(|tool| tool.id == id)?;
+        Some(self.update(tool.message))
+    }
+
+    fn hide_tool_windows(&mut self) -> Task<Message> {
+        let open: Vec<Message> = self
+            .tools()
+            .into_iter()
+            .filter(|tool| tool.open && HIDDEN.contains(&tool.id))
+            .map(|tool| tool.message)
+            .collect();
+        Task::batch(open.into_iter().map(|message| self.update(message)))
+    }
+
+    pub(super) fn with_breadcrumbs<'a>(
+        &'a self,
+        editor: Element<'a, Message>,
+    ) -> Element<'a, Message> {
+        let main = self.main_active();
+        let cursor = if main {
+            self.pages_map.to_compiled(self.cursor().offset())
+        } else {
+            self.cursor().offset()
+        };
+        let file = if main { None } else { self.file.as_deref() };
+        let trail = self.outline.trail(file, cursor);
+        if trail.is_empty() {
+            return editor;
+        }
+        column![
+            editor,
+            hairline(),
+            self.outline.trail_view(&trail).map(Message::Outline)
+        ]
+        .into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::super::send;
+    use super::*;
+    use crate::outline_panel;
+
+    fn opened() -> (App, tempfile::TempDir) {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(
+            folder.path().join("presswork.toml"),
+            "[project]\nname = \"The Book\"\n",
+        )
+        .unwrap();
+        fs::write(
+            folder.path().join("main.typ"),
+            "= Paper\n== Weights\nText.\n",
+        )
+        .unwrap();
+        let mut app = App::with_toolchains(presswork_log::LogStore::with_capacity(10), None);
+        send(
+            &mut app,
+            Message::FolderPicked(Some(folder.path().to_path_buf())),
+        );
+        (app, folder)
+    }
+
+    fn press(app: &mut App, character: &str, modifiers: keyboard::Modifiers) {
+        send(
+            app,
+            Message::Key(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Character(character.into()),
+                modified_key: keyboard::Key::Character(character.into()),
+                physical_key: keyboard::key::Physical::Unidentified(
+                    keyboard::key::NativeCode::Unidentified,
+                ),
+                location: keyboard::Location::Standard,
+                modifiers,
+                text: None,
+                repeat: false,
+            }),
+        );
+    }
+
+    fn jump() -> keyboard::Modifiers {
+        if cfg!(target_os = "macos") {
+            keyboard::Modifiers::COMMAND
+        } else {
+            keyboard::Modifiers::ALT
+        }
+    }
+
+    #[test]
+    fn a_number_key_opens_and_closes_its_tool_window() {
+        let (mut app, _folder) = opened();
+        let open = app.file_panel.is_open();
+
+        press(&mut app, "1", jump());
+        assert_ne!(app.file_panel.is_open(), open);
+        press(&mut app, "1", jump());
+        assert_eq!(app.file_panel.is_open(), open);
+
+        let outline = app.outline.is_open();
+        press(&mut app, "7", jump());
+        assert_ne!(app.outline.is_open(), outline);
+    }
+
+    #[test]
+    fn shift_escape_hides_the_open_tool_windows() {
+        let (mut app, _folder) = opened();
+        if !app.outline.is_open() {
+            send(&mut app, Message::Outline(outline_panel::Message::Toggle));
+        }
+        send(
+            &mut app,
+            Message::Key(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(keyboard::key::Named::Escape),
+                modified_key: keyboard::Key::Named(keyboard::key::Named::Escape),
+                physical_key: keyboard::key::Physical::Unidentified(
+                    keyboard::key::NativeCode::Unidentified,
+                ),
+                location: keyboard::Location::Standard,
+                modifiers: keyboard::Modifiers::SHIFT,
+                text: None,
+                repeat: false,
+            }),
+        );
+
+        assert!(!app.outline.is_open());
+        assert!(!app.file_panel.is_open());
+    }
+
+    #[test]
+    fn the_editor_shows_the_headings_above_the_cursor() {
+        let (mut app, _folder) = opened();
+        app.compile_now();
+        let end = "= Paper\n== Weights\nText.\n".len() - 2;
+        let _ = app.select_range(end, end);
+
+        let mut ui = iced_test::simulator(app.view());
+
+        assert!(ui.find("›").is_ok());
+        assert!(ui.find("Weights").is_ok());
+    }
+}

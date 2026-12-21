@@ -1283,7 +1283,12 @@ fn command(
         _ => {
             let text = text?;
             let shortcut_only = modifiers.command() && !modifiers.alt();
-            if shortcut_only || text.is_empty() || text.chars().any(char::is_control) {
+            let tool_window = !cfg!(target_os = "macos")
+                && modifiers.alt()
+                && !modifiers.control()
+                && text.chars().all(|character| character.is_ascii_digit());
+            if shortcut_only || tool_window || text.is_empty() || text.chars().any(char::is_control)
+            {
                 return None;
             }
             Some(Command::Act(Action::Insert(text.to_owned())))
@@ -3016,6 +3021,10 @@ mod tests {
         assert_eq!(
             key_command(&letter("q"), Modifiers::COMMAND, Some("q")),
             None
+        );
+        assert_eq!(
+            key_command(&letter("1"), Modifiers::ALT, Some("1")).is_some(),
+            cfg!(target_os = "macos")
         );
         assert_eq!(key_command(&letter("q"), none, Some("\u{1}")), None);
         assert_eq!(key_command(&letter("q"), none, Some("")), None);
