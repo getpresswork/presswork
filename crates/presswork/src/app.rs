@@ -10,8 +10,8 @@ use iced::widget::{
     button, column, container, image, operation, responsive, row, rule, space, stack, text, tooltip,
 };
 use iced::{
-    Element, Fill, FillPortion, Length, Size, Subscription, Task, Theme, event, keyboard, padding,
-    system, window,
+    Element, Fill, FillPortion, Length, Point, Size, Subscription, Task, Theme, event, keyboard,
+    padding, system, window,
 };
 use presswork_api::Document;
 use presswork_api::live::ServerMessage;
@@ -105,12 +105,14 @@ use crate::toolchain_panel::{self, Choice, ToolchainPanel, sentence, toolchain_d
 use crate::typeset_view;
 use crate::unsaved;
 use crate::update_check;
+use crate::window_places::{self, Tracker, WindowPlaces};
 use crate::windows::{Opened, Request};
 use crate::workspace::Workspace;
 use crate::your_tasks::{self, YourTasks};
 
 mod book_board;
 mod organizations;
+mod places;
 mod search;
 mod server_projects;
 mod tabs;
@@ -226,6 +228,8 @@ pub(crate) struct App {
     home_search: String,
     server_project: Option<ServerProject>,
     server_folder: Option<PathBuf>,
+    places: WindowPlaces,
+    window_place: Tracker,
     #[cfg(test)]
     test_folder: Option<tempfile::TempDir>,
 }
@@ -449,6 +453,7 @@ pub(crate) enum Message {
     Library(library_view::Message),
     Window(window::Id, chrome::Action),
     WindowResized(window::Id, Size),
+    WindowMoved(window::Id, Point),
     Maximized(window::Id, bool),
     WindowClosed(window::Id),
     Instance(instance::Request),
@@ -462,6 +467,7 @@ impl App {
         app.open_link = links::open;
         app.sessions = saved_session::system();
         app.recent = RecentProjects::load(crate::recent::recent_projects_file());
+        app.places = WindowPlaces::load(window_places::window_places_file());
         app.server_folder = server_project::projects_folder();
         app.appearance = Appearance::load(appearance::appearance_file());
         app.vim = app.appearance.vim().then(Vim::default);
@@ -485,13 +491,11 @@ impl App {
 
     pub(crate) fn with_toolchains(store: LogStore, toolchains: Option<PathBuf>) -> Self {
         let editor = Editor::new(scratchpad::SAMPLE);
-        let embedded =
-            Version::parse(presswork_typst::version()).unwrap_or_else(|_| Version::new(0, 0, 0));
         Self {
             localizer: Localizer::english(),
             workspace: Workspace::default(),
             logs: LogPanel::new(store),
-            toolchains: ToolchainPanel::new(toolchains, embedded),
+            toolchains: ToolchainPanel::new(toolchains, embedded_version()),
             mode: Mode::None,
             appearance: Appearance::default(),
             settings: SettingsDialog::default(),
@@ -581,16 +585,15 @@ impl App {
             home_search: String::new(),
             server_project: None,
             server_folder: None,
+            places: WindowPlaces::default(),
+            window_place: Tracker::default(),
             #[cfg(test)]
             test_folder: None,
         }
     }
 
     pub(crate) fn open_main_window(&mut self) -> Task<Message> {
-        let (id, opened) = window::open(window::Settings {
-            position: window::Position::Centered,
-            ..chrome::settings(MAIN_WINDOW, Controls::CURRENT)
-        });
+        let (id, opened) = window::open(self.main_window_settings());
         self.main_window = id;
         opened.discard()
     }
@@ -1164,6 +1167,10 @@ impl App {
         Task::perform(files::pick_folder(title), Message::FolderPicked)
     }
 
+    fn folder_picked(&mut self, root: PathBuf) -> Task<Message> {
+        self.after_question(Pending::Project(root))
+    }
+
     fn dismiss_notice(&mut self) {
         self.notice = None;
         self.notice_action = None;
@@ -1277,12 +1284,13 @@ impl App {
                 self.library = None;
                 let root = opened.project.root().to_path_buf();
                 self.recent.add(&opened.project.manifest().name, &root);
+                let place = self.restore_place(&root);
                 let main = opened.project.manifest().main.clone();
                 let (editor, suggestions_notice) = self.restored_editor(&root, &main, &opened.text);
                 let style_notice = self.install_project(opened.project, editor);
                 let recovered = self.restore_unsaved(&root);
                 self.notice = recovered.or(suggestions_notice).or(style_notice);
-                self.request_compile()
+                Task::batch([place, self.request_compile()])
             }
             Err(error) => {
                 tracing::warn!(%error, "The folder did not open as a project");
@@ -5187,12 +5195,11 @@ impl App {
             Message::Unsaved(answer) => return self.answer(answer),
             message @ (Message::Window(..)
             | Message::WindowResized(..)
+            | Message::WindowMoved(..)
             | Message::Maximized(..)
             | Message::WindowClosed(_)) => return self.window_message(&message),
             Message::OpenFolder => return self.open_folder(),
-            Message::FolderPicked(Some(root)) => {
-                return self.after_question(Pending::Project(root));
-            }
+            Message::FolderPicked(Some(root)) => return self.folder_picked(root),
             Message::Save => self.save(),
             Message::Key(event) => return self.key(event),
             Message::NewProjectPicked(Some(root)) => return self.make_project(root),
@@ -5223,15 +5230,19 @@ impl App {
             Message::WindowResized(id, size) => {
                 if id == self.main_window {
                     self.room = self.room.resized(size.width);
+                    self.window_place.resized(size);
                 }
                 return window::is_maximized(id)
                     .map(move |maximized| Message::Maximized(id, maximized));
             }
+            Message::WindowMoved(id, position) => return self.window_moved(id, position),
             Message::Maximized(id, true) => {
                 self.maximized.insert(id);
+                self.settle_place(id, true);
             }
             Message::Maximized(id, false) => {
                 self.maximized.remove(&id);
+                self.settle_place(id, false);
             }
             Message::WindowClosed(id) if self.window_closed(id) => self.close_this_window(),
             _ => {}
@@ -6960,8 +6971,13 @@ fn window_event((id, event): (window::Id, window::Event)) -> Option<Message> {
         window::Event::Closed => Some(Message::WindowClosed(id)),
         window::Event::CloseRequested => Some(Message::Window(id, chrome::Action::Close)),
         window::Event::Resized(size) => Some(Message::WindowResized(id, size)),
+        window::Event::Moved(position) => Some(Message::WindowMoved(id, position)),
         _ => None,
     }
+}
+
+fn embedded_version() -> Version {
+    Version::parse(presswork_typst::version()).unwrap_or_else(|_| Version::new(0, 0, 0))
 }
 
 pub(crate) fn pin_text(pin: &VersionReq) -> String {
@@ -11570,6 +11586,10 @@ mod tests {
         assert!(matches!(
             window_event((id, window::Event::Resized(Size::new(900.0, 600.0)))),
             Some(Message::WindowResized(target, size)) if target == id && size.width > 899.0
+        ));
+        assert!(matches!(
+            window_event((id, window::Event::Moved(Point::new(40.0, 30.0)))),
+            Some(Message::WindowMoved(target, position)) if target == id && position.x > 39.0
         ));
         assert!(window_event((id, window::Event::Focused)).is_none());
     }

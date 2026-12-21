@@ -1,0 +1,217 @@
+use std::path::{Path, PathBuf};
+
+use iced::{Point, Task, window};
+
+use super::{App, MAIN_WINDOW, Message};
+use crate::chrome::{self, Controls};
+
+impl App {
+    pub(super) fn main_window_settings(&self) -> window::Settings {
+        self.window_place.place().settings(window::Settings {
+            position: window::Position::Centered,
+            ..chrome::settings(MAIN_WINDOW, Controls::CURRENT)
+        })
+    }
+
+    pub(super) fn restore_place(&mut self, root: &Path) -> Task<Message> {
+        let Some(place) = self.places.place(root) else {
+            return Task::none();
+        };
+        self.window_place.restore(place);
+        place.restore(self.main_window)
+    }
+
+    pub(super) fn window_moved(&mut self, id: window::Id, position: Point) -> Task<Message> {
+        if id != self.main_window {
+            return Task::none();
+        }
+        self.window_place.moved(position);
+        window::is_maximized(id).map(move |maximized| Message::Maximized(id, maximized))
+    }
+
+    pub(super) fn settle_place(&mut self, id: window::Id, maximized: bool) {
+        if id != self.main_window || !self.window_place.settle(maximized) {
+            return;
+        }
+        if let Some(root) = self.place_folder() {
+            self.places.keep(&root, self.window_place.place());
+        }
+    }
+
+    fn place_folder(&self) -> Option<PathBuf> {
+        if self.server_project.is_some() {
+            return None;
+        }
+        self.project
+            .as_ref()
+            .map(|project| project.root().to_path_buf())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use iced::Size;
+    use presswork_log::LogStore;
+
+    use super::super::send;
+    use super::*;
+    use crate::window_places::{Place, WindowPlaces};
+
+    const KEPT: Place = Place {
+        size: Some([900.0, 700.0]),
+        position: Some([40.0, 30.0]),
+        maximized: false,
+    };
+
+    fn app(file: &Path) -> App {
+        let mut app = App::with_toolchains(LogStore::with_capacity(10), None);
+        app.places = WindowPlaces::load(Some(file.to_path_buf()));
+        app
+    }
+
+    fn book() -> tempfile::TempDir {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(
+            folder.path().join("presswork.toml"),
+            "[project]\nname = \"Book\"\n",
+        )
+        .unwrap();
+        fs::write(folder.path().join("main.typ"), "= Book").unwrap();
+        folder
+    }
+
+    fn open(app: &mut App, folder: &tempfile::TempDir) -> PathBuf {
+        send(
+            app,
+            Message::FolderPicked(Some(folder.path().to_path_buf())),
+        );
+        app.project.as_ref().unwrap().root().to_path_buf()
+    }
+
+    fn change_place(app: &mut App, size: Size, position: Point, maximized: bool) {
+        let main = app.main_window;
+        send(app, Message::WindowResized(main, size));
+        send(app, Message::WindowMoved(main, position));
+        send(app, Message::Maximized(main, maximized));
+    }
+
+    #[test]
+    fn a_project_with_a_kept_place_gives_it_back_to_the_window() {
+        let data = tempfile::tempdir().unwrap();
+        let file = data.path().join("places.json");
+        let folder = book();
+        let root = open(&mut app(&file), &folder);
+        WindowPlaces::load(Some(file.clone())).keep(&root, KEPT);
+        let mut app = app(&file);
+
+        open(&mut app, &folder);
+
+        assert_eq!(app.window_place.place(), KEPT);
+        assert_eq!(app.restore_place(&root).units(), 3);
+        let settings = app.main_window_settings();
+        assert_eq!(settings.size, Size::new(900.0, 700.0));
+        assert!(matches!(
+            settings.position,
+            window::Position::Specific(point) if point == Point::new(40.0, 30.0)
+        ));
+    }
+
+    #[test]
+    fn a_project_without_a_kept_place_leaves_the_window() {
+        let data = tempfile::tempdir().unwrap();
+        let mut app = app(&data.path().join("places.json"));
+
+        assert_eq!(app.restore_place(Path::new("/books/none")).units(), 0);
+        assert_eq!(app.window_place.place(), Place::default());
+        assert!(matches!(
+            app.main_window_settings().position,
+            window::Position::Centered
+        ));
+    }
+
+    #[test]
+    fn a_change_of_the_window_is_kept_for_the_open_project() {
+        let data = tempfile::tempdir().unwrap();
+        let file = data.path().join("places.json");
+        let folder = book();
+        let mut app = app(&file);
+        let root = open(&mut app, &folder);
+
+        change_place(
+            &mut app,
+            Size::new(900.0, 700.0),
+            Point::new(40.0, 30.0),
+            false,
+        );
+
+        assert_eq!(WindowPlaces::load(Some(file)).place(&root), Some(KEPT));
+    }
+
+    #[test]
+    fn a_maximized_window_keeps_the_normal_size_for_the_project() {
+        let data = tempfile::tempdir().unwrap();
+        let file = data.path().join("places.json");
+        let folder = book();
+        let mut app = app(&file);
+        let root = open(&mut app, &folder);
+        change_place(
+            &mut app,
+            Size::new(900.0, 700.0),
+            Point::new(40.0, 30.0),
+            false,
+        );
+
+        change_place(
+            &mut app,
+            Size::new(1920.0, 1080.0),
+            Point::new(-8.0, -8.0),
+            true,
+        );
+
+        let maximized = Place {
+            maximized: true,
+            ..KEPT
+        };
+        assert_eq!(WindowPlaces::load(Some(file)).place(&root), Some(maximized));
+    }
+
+    #[test]
+    fn without_a_project_the_place_is_not_written() {
+        let data = tempfile::tempdir().unwrap();
+        let file = data.path().join("places.json");
+        let mut app = app(&file);
+
+        change_place(
+            &mut app,
+            Size::new(900.0, 700.0),
+            Point::new(40.0, 30.0),
+            false,
+        );
+
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn the_preview_window_does_not_change_the_place_of_the_project() {
+        let data = tempfile::tempdir().unwrap();
+        let file = data.path().join("places.json");
+        let folder = book();
+        let mut app = app(&file);
+        open(&mut app, &folder);
+        let preview = window::Id::unique();
+
+        send(
+            &mut app,
+            Message::WindowResized(preview, Size::new(500.0, 500.0)),
+        );
+        send(
+            &mut app,
+            Message::WindowMoved(preview, Point::new(5.0, 5.0)),
+        );
+        send(&mut app, Message::Maximized(preview, false));
+
+        assert!(!file.exists());
+    }
+}

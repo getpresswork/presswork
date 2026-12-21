@@ -90,6 +90,7 @@ mod toolchain_panel;
 mod typeset_view;
 mod unsaved;
 mod update_check;
+mod window_places;
 mod windows;
 mod workspace;
 mod your_tasks;
@@ -142,11 +143,11 @@ pub fn run() -> iced::Result {
     let start = path.map(|path| start::target(&path, Path::new("")));
     let boot = move || {
         let mut app = App::new(store.clone());
-        let window = app.open_main_window();
         let compile = match start.clone() {
             Some(start) => app.open_at_start(start),
             None => app.request_compile(),
         };
+        let window = app.open_main_window();
         let linked = link
             .as_deref()
             .map_or_else(iced::Task::none, |link| app.open_link(link));
