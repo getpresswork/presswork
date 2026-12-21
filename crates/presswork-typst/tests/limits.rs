@@ -7,12 +7,12 @@ use presswork_typst::{
 };
 
 const CHAPTERS: usize = 30;
-const PARAGRAPHS: usize = 45;
+const PARAGRAPHS: usize = 30;
 const WORDS: usize = 95;
 const EDITS: usize = 20;
 const OPEN_LIMIT: Duration = Duration::from_secs(2);
 const EDIT_LIMIT: Duration = Duration::from_millis(150);
-const MEMORY_LIMIT: u64 = 1024 * 1024;
+const MEMORY_LIMIT: u64 = 1024;
 const SYLLABLES: [&str; 16] = [
     "pa", "per", "ink", "ma", "ter", "fo", "lio", "ble", "ra", "ton", "se", "ver", "li", "na",
     "dor", "mi",
@@ -81,10 +81,11 @@ fn show(output: &Output, first: usize) -> usize {
     page_sizes(document, false).len()
 }
 
-fn peak_memory_in_kib() -> Option<u64> {
+fn memory_in_mib(name: &str) -> Option<u64> {
     let status = std::fs::read_to_string("/proc/self/status").ok()?;
-    let line = status.lines().find(|line| line.starts_with("VmHWM:"))?;
-    line.split_whitespace().nth(1)?.parse().ok()
+    let line = status.lines().find(|line| line.starts_with(name))?;
+    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kib / 1024)
 }
 
 #[test]
@@ -100,17 +101,22 @@ fn a_book_of_three_hundred_pages_opens_and_changes_fast() {
     let open = start.elapsed();
     eprintln!("open a book of {pages} pages: {open:?} (limit {OPEN_LIMIT:?})");
     assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
-    assert!(pages >= 300, "the book has only {pages} pages");
+    assert!((300..330).contains(&pages), "the book has {pages} pages");
+    let opened = memory_in_mib("VmRSS:").unwrap_or(0);
+    eprintln!("memory with the book open: {opened} MiB (no limit)");
 
     let middle = text[..text.len() / 2].rfind(' ').unwrap();
     let mut numbers = Numbers(1922);
     let mut times: Vec<Duration> = (0..EDITS)
-        .map(|_| {
+        .map(|edit| {
             text.insert_str(middle, &format!(" {}", numbers.word()));
             let start = Instant::now();
             output = analyze(&world, &text);
             assert!(show(&output, pages / 2) >= 300);
-            start.elapsed()
+            let time = start.elapsed();
+            let memory = memory_in_mib("VmRSS:").unwrap_or(0);
+            eprintln!("edit {edit}: {time:?}, memory {memory} MiB (no limit)");
+            time
         })
         .collect();
     times.sort();
@@ -120,13 +126,9 @@ fn a_book_of_three_hundred_pages_opens_and_changes_fast() {
         times[times.len() / 2]
     );
 
-    let memory = peak_memory_in_kib();
+    let memory = memory_in_mib("VmHWM:");
     if let Some(memory) = memory {
-        eprintln!(
-            "peak memory: {} MiB (limit {} MiB)",
-            memory / 1024,
-            MEMORY_LIMIT / 1024
-        );
+        eprintln!("peak memory: {memory} MiB (limit {MEMORY_LIMIT} MiB)");
     }
 
     assert!(open <= OPEN_LIMIT, "the book opened in {open:?}");
