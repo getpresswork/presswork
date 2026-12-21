@@ -160,7 +160,7 @@ A strip of icons at each edge of the window opens and closes the panels (D275). 
 | Left | **Files**, **Outline**, **Tickets**, and **Related** | **Logs** |
 | Right | **Preview**, **Docs**, **Packages**, and **History** | **Chat** and **Inbox** |
 
-- The icons at the top show only in the Write workspace.
+- The icons at the top show only in the Write workspace, and not during administration.
 - **Files** shows only with a project. **Tickets**, **Related**, and **History** show only with a server document.
 - **Chat** shows only with an organization, and **Inbox** shows only when you are signed in to a server.
 - The right pane shows one item at a time. Click the icon of the open item to close the pane. The editor then uses the full width.

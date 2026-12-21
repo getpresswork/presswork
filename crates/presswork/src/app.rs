@@ -4558,13 +4558,17 @@ impl App {
         chrome::window(self.frame(self.main_window), layers)
     }
 
+    fn shows_write(&self) -> bool {
+        self.workspace == Workspace::Write && self.admin.is_none()
+    }
+
     fn left_strip(&self) -> Element<'_, Message> {
         let mut top = Vec::new();
         let tickets = match self.tickets.open_tickets().count() {
             0 => self.localizer.text("tickets-toggle"),
             count => format!("{} {count}", self.localizer.text("tickets-toggle")),
         };
-        if self.workspace == Workspace::Write {
+        if self.shows_write() {
             if self.project.is_some() {
                 top.push(Tool {
                     id: strip::FILES,
@@ -4615,7 +4619,7 @@ impl App {
 
     fn right_strip(&self) -> Element<'_, Message> {
         let mut top = Vec::new();
-        if self.workspace == Workspace::Write {
+        if self.shows_write() {
             top.extend(
                 Pane::ALL
                     .into_iter()
@@ -10330,6 +10334,23 @@ mod tests {
         send(&mut app, Message::MenuItem(menu::Item::Admin));
         send(&mut app, Message::SelectWorkspace(Workspace::Plan));
         assert!(simulator(app.view()).find("Administration").is_err());
+    }
+
+    #[test]
+    fn the_strips_hide_the_panels_of_the_editor_during_administration() {
+        let mut app = app();
+        open_with_chat(&mut app);
+        let shows = |app: &App, id: &'static str| {
+            simulator(app.view())
+                .find(iced_test::selector::id(id))
+                .is_ok()
+        };
+        assert!(shows(&app, strip::OUTLINE) && shows(&app, strip::PREVIEW));
+
+        send(&mut app, Message::MenuItem(menu::Item::Admin));
+
+        assert!(!shows(&app, strip::OUTLINE) && !shows(&app, strip::PREVIEW));
+        assert!(shows(&app, strip::LOGS) && shows(&app, strip::CHAT));
     }
 
     #[test]

@@ -56,14 +56,6 @@ pub fn paper(theme: &Theme) -> container::Style {
             width: 1.0,
             radius: 0.0.into(),
         },
-        shadow: Shadow {
-            color: Color {
-                a: 0.14,
-                ..Color::BLACK
-            },
-            offset: iced::Vector::new(0.0, 2.0),
-            blur_radius: 12.0,
-        },
         ..container::Style::default()
     }
 }
@@ -672,13 +664,12 @@ mod tests {
     }
 
     #[test]
-    fn paper_has_a_rule_and_a_soft_shadow() {
+    fn paper_has_a_rule_and_no_shadow() {
         let style = paper(&light());
 
         assert_eq!(style.border.color, LIGHT.rule);
         assert_eq!(style.border.width, 1.0);
-        assert!(style.shadow.blur_radius > 0.0);
-        assert!(style.shadow.color.a < 0.3);
+        assert_eq!(style.shadow, Shadow::default());
     }
 
     #[test]
