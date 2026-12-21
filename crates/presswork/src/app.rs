@@ -4158,10 +4158,7 @@ impl App {
                 error,
             } => return self.compile_failed(generation, revision, &error),
             Message::Preview(action) => return self.preview_action(action),
-            Message::PagesRendered(rendered) => {
-                self.preview.rendered(rendered);
-                return self.preview.render(Message::PagesRendered);
-            }
+            Message::PagesRendered(rendered) => return self.pages_rendered(rendered),
             Message::Checked { run, checks } => self.apply_checks(run, checks),
             Message::Outline(message) => return self.outline_message(message),
             Message::People(message) => self.people.update(message),
@@ -4206,6 +4203,11 @@ impl App {
             Message::Instance(request) => return self.instance_request(request),
         }
         Task::none()
+    }
+
+    fn pages_rendered(&mut self, rendered: presswork_preview::Rendered) -> Task<Message> {
+        self.preview.rendered(rendered);
+        self.preview.render(Message::PagesRendered)
     }
 
     fn window_message(&mut self, message: &Message) -> Task<Message> {
