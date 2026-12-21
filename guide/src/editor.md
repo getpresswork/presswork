@@ -27,6 +27,8 @@ Push F12, or Ctrl+click a name, to go to its definition. For a function of the T
 - Push Ctrl+H to show the replace row. **Replace** changes one result. **Replace all** changes all results in one step, and one undo restores them.
 - Escape closes the bar.
 
+To find text in all files of the project, push Ctrl+Shift+F. Click a result to open its file. **Replace all** changes the results in all files. To undo the change in a file, open the file and push Ctrl+Z.
+
 ## More cursors
 
 - Alt+click to add a cursor. Alt+click a cursor to remove it.

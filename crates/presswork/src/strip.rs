@@ -8,6 +8,7 @@ use crate::app::Message;
 use crate::chrome;
 
 pub(crate) const FILES: &str = "strip-files";
+pub(crate) const SEARCH: &str = "strip-search";
 pub(crate) const OUTLINE: &str = "strip-outline";
 pub(crate) const TICKETS: &str = "strip-tickets";
 pub(crate) const RELATED: &str = "strip-related";

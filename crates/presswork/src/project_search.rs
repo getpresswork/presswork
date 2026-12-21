@@ -1,0 +1,565 @@
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+
+use iced::widget::{button, column, container, rich_text, row, space, span, text, text_input};
+use iced::{Element, Fill, Font};
+use presswork_editor::Editor;
+use presswork_project::Project;
+use presswork_text::{Position, Query, Search};
+use presswork_ui::icon::Icon;
+use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::{scrollable, small_button};
+use presswork_ui::{font, font_size, size, space as gap};
+
+use crate::files::display_path;
+use crate::find_bar::toggle;
+use crate::i18n::{FluentArgs, Localizer};
+
+#[cfg(test)]
+pub(crate) const TEXT_IDS: [&str; 5] = [
+    "search-toggle",
+    "search-title",
+    "search-placeholder",
+    "search-replace-all",
+    "search-more",
+];
+
+pub(crate) const SEARCH_INPUT: &str = "project-search-input";
+
+const EXTENSIONS: [&str; 9] = [
+    "typ", "bib", "yml", "yaml", "toml", "json", "csv", "txt", "md",
+];
+const MANIFEST: &str = "presswork.toml";
+const SHOWN: usize = 300;
+const BEFORE: usize = 24;
+const AFTER: usize = 60;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Message {
+    Toggle,
+    Query(String),
+    Replacement(String),
+    MatchCase,
+    WholeWord,
+    Pattern,
+    Submit,
+    Open(PathBuf, Range<usize>),
+    ReplaceAll,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Line {
+    range: Range<usize>,
+    number: usize,
+    before: String,
+    found: String,
+    after: String,
+}
+
+#[derive(Debug)]
+struct FoundFile {
+    path: PathBuf,
+    name: String,
+    count: usize,
+    lines: Vec<Line>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct ProjectSearch {
+    open: bool,
+    query: Query,
+    replacement: String,
+    search: Option<Search>,
+    invalid: bool,
+    files: Vec<FoundFile>,
+    root: Option<PathBuf>,
+    stale: bool,
+    current: Option<(PathBuf, u64, u64)>,
+}
+
+impl ProjectSearch {
+    pub(crate) fn is_open(&self) -> bool {
+        self.open
+    }
+
+    pub(crate) fn toggle(&mut self) {
+        self.open = !self.open;
+        self.stale = true;
+    }
+
+    pub(crate) fn open(&mut self, selected: Option<String>) {
+        self.open = true;
+        self.stale = true;
+        if let Some(text) = selected {
+            self.query.text = text;
+            self.compile();
+        }
+    }
+
+    pub(crate) fn search_again(&mut self) {
+        self.stale = true;
+    }
+
+    pub(crate) fn update(&mut self, message: Message) {
+        match message {
+            Message::Query(text) => self.query.text = text,
+            Message::MatchCase => self.query.match_case = !self.query.match_case,
+            Message::WholeWord => self.query.whole_word = !self.query.whole_word,
+            Message::Pattern => self.query.pattern = !self.query.pattern,
+            Message::Submit => {}
+            Message::Replacement(text) => {
+                self.replacement = text;
+                return;
+            }
+            Message::Toggle | Message::Open(..) | Message::ReplaceAll => return,
+        }
+        self.compile();
+    }
+
+    fn compile(&mut self) {
+        (self.search, self.invalid) = match Search::new(&self.query) {
+            Ok(search) => (search, false),
+            Err(_) => (None, true),
+        };
+        self.stale = true;
+    }
+
+    pub(crate) fn needs_search(&self, project: Option<&Project>) -> bool {
+        self.open && (self.stale || self.root.as_deref() != project.map(Project::root))
+    }
+
+    pub(crate) fn start(&mut self, project: Option<&Project>) -> Vec<PathBuf> {
+        self.stale = false;
+        self.current = None;
+        self.files.clear();
+        self.root = project.map(|project| project.root().to_path_buf());
+        match project {
+            Some(project) if self.search.is_some() => project
+                .files()
+                .iter()
+                .filter(|path| is_searched(path))
+                .cloned()
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub(crate) fn set_text(&mut self, path: &Path, text: &str) {
+        let Some(search) = &self.search else {
+            return;
+        };
+        let found = search.find(text);
+        let place = self
+            .files
+            .binary_search_by(|file| file.path.as_path().cmp(path));
+        if found.is_empty() {
+            if let Ok(index) = place {
+                self.files.remove(index);
+            }
+            return;
+        }
+        let file = FoundFile {
+            path: path.to_path_buf(),
+            name: display_path(path),
+            count: found.len(),
+            lines: lines(text, &found),
+        };
+        match place {
+            Ok(index) => self.files[index] = file,
+            Err(index) => self.files.insert(index, file),
+        }
+    }
+
+    pub(crate) fn refresh(&mut self, path: Option<&Path>, editor: &Editor) {
+        let Some(path) = path.filter(|path| self.open && is_searched(path)) else {
+            return;
+        };
+        let current = (path.to_path_buf(), editor.id(), editor.revision());
+        if self.search.is_none() || self.current.as_ref() == Some(&current) {
+            return;
+        }
+        self.current = Some(current);
+        self.set_text(path, &editor.document().buffer().to_string());
+    }
+
+    pub(crate) fn found_files(&self) -> Vec<PathBuf> {
+        self.files.iter().map(|file| file.path.clone()).collect()
+    }
+
+    pub(crate) fn replacements(&self, text: &str) -> Vec<(Range<Position>, String)> {
+        let Some(search) = &self.search else {
+            return Vec::new();
+        };
+        search
+            .find(text)
+            .into_iter()
+            .map(|found| {
+                (
+                    Position::new(found.start)..Position::new(found.end),
+                    search.replacement(text, found, &self.replacement),
+                )
+            })
+            .collect()
+    }
+
+    fn total(&self) -> usize {
+        self.files.iter().map(|file| file.count).sum()
+    }
+
+    pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
+        let find = text_input(&localizer.text("search-placeholder"), &self.query.text)
+            .id(SEARCH_INPUT)
+            .on_input(Message::Query)
+            .on_submit(Message::Submit)
+            .size(font_size::SMALL)
+            .padding([gap::XS, gap::S])
+            .style(style::field);
+        let replace = text_input(&localizer.text("replace-placeholder"), &self.replacement)
+            .on_input(Message::Replacement)
+            .size(font_size::SMALL)
+            .padding([gap::XS, gap::S])
+            .style(style::field);
+        let options = row![
+            toggle(
+                Icon::CaseSensitive,
+                self.query.match_case,
+                Message::MatchCase,
+                localizer.text("find-match-case")
+            ),
+            toggle(
+                Icon::WholeWord,
+                self.query.whole_word,
+                Message::WholeWord,
+                localizer.text("find-whole-word")
+            ),
+            toggle(
+                Icon::Regex,
+                self.query.pattern,
+                Message::Pattern,
+                localizer.text("find-pattern")
+            ),
+            space::horizontal(),
+            small_button(localizer.text("search-replace-all"), style::secondary)
+                .on_press_maybe((!self.files.is_empty()).then_some(Message::ReplaceAll)),
+        ]
+        .spacing(gap::XS);
+        let content = column![
+            text(localizer.text("search-title")).font(font::UI_SEMIBOLD),
+            find,
+            replace,
+            options,
+            self.summary(localizer),
+            scrollable(self.results(localizer)).height(Fill),
+        ]
+        .spacing(gap::S);
+        container(content)
+            .padding(gap::S)
+            .width(size::PANEL)
+            .height(Fill)
+            .style(style::page)
+            .into()
+    }
+
+    fn summary(&self, localizer: &Localizer) -> Element<'_, Message> {
+        if self.invalid {
+            return text(localizer.text("find-invalid"))
+                .size(font_size::SMALL)
+                .style(style::tone(Tone::Danger))
+                .into();
+        }
+        let words = if self.query.text.is_empty() {
+            String::new()
+        } else if self.files.is_empty() {
+            localizer.text("find-none")
+        } else {
+            localizer.format("search-count", &self.counts())
+        };
+        text(words)
+            .size(font_size::SMALL)
+            .style(style::muted)
+            .into()
+    }
+
+    fn counts(&self) -> FluentArgs<'static> {
+        let mut args = FluentArgs::new();
+        args.set("total", self.total());
+        args.set("files", self.files.len());
+        args
+    }
+
+    fn results(&self, localizer: &Localizer) -> Element<'_, Message> {
+        let mut results = column![].spacing(gap::XXS).width(Fill);
+        let mut left = SHOWN;
+        for file in &self.files {
+            if left == 0 {
+                break;
+            }
+            results = results.push(
+                container(
+                    row![
+                        text(&file.name)
+                            .size(font_size::SMALL)
+                            .font(font::UI_SEMIBOLD)
+                            .width(Fill),
+                        text(file.count).size(font_size::SMALL).style(style::muted),
+                    ]
+                    .spacing(gap::S),
+                )
+                .padding([gap::XS, gap::S]),
+            );
+            for line in file.lines.iter().take(left) {
+                left -= 1;
+                results = results.push(line_view(&file.path, line));
+            }
+        }
+        if self
+            .files
+            .iter()
+            .map(|file| file.lines.len())
+            .sum::<usize>()
+            > SHOWN
+            || self.files.iter().any(|file| file.count > file.lines.len())
+        {
+            results = results.push(
+                text(localizer.text("search-more"))
+                    .size(font_size::SMALL)
+                    .style(style::muted),
+            );
+        }
+        results.into()
+    }
+}
+
+fn line_view<'a>(path: &Path, line: &'a Line) -> Element<'a, Message> {
+    let words: Vec<text::Span<'a, (), Font>> = vec![
+        span(line.before.as_str()),
+        span(line.found.as_str()).font(font::UI_SEMIBOLD),
+        span(line.after.as_str()),
+    ];
+    button(
+        row![
+            text(line.number)
+                .size(font_size::SMALL)
+                .style(style::muted)
+                .font(font::MONO),
+            rich_text(words).size(font_size::SMALL).width(Fill),
+        ]
+        .spacing(gap::S),
+    )
+    .padding([gap::XXS, gap::S])
+    .width(Fill)
+    .style(style::list_item(false))
+    .on_press(Message::Open(path.to_path_buf(), line.range.clone()))
+    .into()
+}
+
+fn is_searched(path: &Path) -> bool {
+    path != Path::new(MANIFEST)
+        && path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| {
+                EXTENSIONS
+                    .iter()
+                    .any(|known| extension.eq_ignore_ascii_case(known))
+            })
+}
+
+fn lines(text: &str, found: &[Range<usize>]) -> Vec<Line> {
+    let mut number = 1;
+    let mut counted = 0;
+    let mut lines = Vec::new();
+    for range in found.iter().take(SHOWN) {
+        number += text[counted..range.start].matches('\n').count();
+        counted = range.start;
+        let start = text[..range.start].rfind('\n').map_or(0, |at| at + 1);
+        let end = text[range.end..]
+            .find('\n')
+            .map_or(text.len(), |at| range.end + at);
+        let words = &text[range.clone()];
+        let first = words.lines().next().unwrap_or_default();
+        let after = if first.len() == words.len() {
+            text[range.end..end].trim_end()
+        } else {
+            ""
+        };
+        lines.push(Line {
+            range: range.clone(),
+            number,
+            before: last_part(text[start..range.start].trim_start()),
+            found: first.to_owned(),
+            after: first_part(after),
+        });
+    }
+    lines
+}
+
+fn last_part(words: &str) -> String {
+    match words.char_indices().rev().nth(BEFORE) {
+        Some((at, character)) => format!("\u{2026}{}", &words[at + character.len_utf8()..]),
+        None => words.to_owned(),
+    }
+}
+
+fn first_part(words: &str) -> String {
+    match words.char_indices().nth(AFTER) {
+        Some((at, _)) => format!("{}\u{2026}", &words[..at]),
+        None => words.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use iced_test::simulator;
+
+    use super::*;
+
+    const ONE: &str = "= One\n  The cat sat.\nA cat and a cat.\n";
+
+    fn search(query: &str) -> ProjectSearch {
+        let mut search = ProjectSearch::default();
+        search.open(Some(query.to_owned()));
+        search
+    }
+
+    #[test]
+    fn a_result_has_its_line_and_the_words_around_it() {
+        let mut search = search("cat");
+
+        search.set_text(Path::new("one.typ"), ONE);
+
+        let line = &search.files[0].lines[0];
+        assert_eq!(search.files[0].count, 3);
+        assert_eq!(line.number, 2);
+        assert_eq!(&ONE[line.range.clone()], "cat");
+        assert_eq!(
+            [line.before.as_str(), &line.found, &line.after],
+            ["The ", "cat", " sat."]
+        );
+        assert_eq!(search.files[0].lines[2].number, 3);
+    }
+
+    #[test]
+    fn long_lines_show_only_the_words_near_the_result() {
+        let text = format!("{} cat {}", "é".repeat(80), "ü".repeat(80));
+        let mut search = search("cat");
+
+        search.set_text(Path::new("one.typ"), &text);
+
+        let line = &search.files[0].lines[0];
+        assert_eq!(line.before.chars().count(), BEFORE + 1);
+        assert!(line.before.starts_with('\u{2026}'));
+        assert_eq!(line.after.chars().count(), AFTER + 1);
+        assert!(line.after.ends_with('\u{2026}'));
+    }
+
+    #[test]
+    fn a_result_on_more_lines_shows_its_first_line() {
+        let mut search = search("cat");
+        search.update(Message::Pattern);
+        search.update(Message::Query(r"sat\.\nA".to_owned()));
+
+        search.set_text(Path::new("one.typ"), ONE);
+
+        let line = &search.files[0].lines[0];
+        assert_eq!(
+            [line.before.as_str(), &line.found, &line.after],
+            ["The cat ", "sat.", ""]
+        );
+    }
+
+    #[test]
+    fn files_stay_in_order_and_a_file_without_a_result_goes_away() {
+        let mut search = search("cat");
+        for name in ["two.typ", "one.typ", "three.typ"] {
+            search.set_text(Path::new(name), "cat");
+        }
+
+        search.set_text(Path::new("three.typ"), "dog");
+
+        assert_eq!(
+            search.found_files(),
+            [PathBuf::from("one.typ"), PathBuf::from("two.typ")]
+        );
+    }
+
+    #[test]
+    fn the_editor_replaces_the_results_of_its_file() {
+        let mut search = search("cat");
+        let path = PathBuf::from("one.typ");
+        search.set_text(&path, ONE);
+
+        search.refresh(Some(&path), &Editor::new("One cat."));
+
+        assert_eq!(search.total(), 1);
+    }
+
+    #[test]
+    fn replacements_expand_the_groups_of_a_pattern() {
+        let mut search = search("cat");
+        search.update(Message::Pattern);
+        search.update(Message::Query(r"(\w+) cat".to_owned()));
+        search.update(Message::Replacement("$1 dog".to_owned()));
+
+        let replaced: Vec<String> = search
+            .replacements(ONE)
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect();
+
+        assert_eq!(replaced, ["The dog", "A dog", "a dog"]);
+    }
+
+    #[test]
+    fn only_the_text_files_of_the_book_are_searched() {
+        for (name, searched) in [
+            ("chapters/one.typ", true),
+            ("works.BIB", true),
+            ("cover.svg", false),
+            ("cover.png", false),
+            (MANIFEST, false),
+        ] {
+            assert_eq!(is_searched(Path::new(name)), searched, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_click_on_a_result_opens_its_place() {
+        let localizer = Localizer::english();
+        let mut search = search("sat");
+        search.set_text(Path::new("one.typ"), ONE);
+        let mut ui = simulator(search.view(&localizer));
+
+        assert!(ui.find("1 result in 1 file").is_ok());
+        ui.click("2").unwrap();
+
+        let start = ONE.find("sat").unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert_eq!(
+            messages,
+            [Message::Open(PathBuf::from("one.typ"), start..start + 3)]
+        );
+    }
+
+    #[test]
+    fn a_pattern_that_is_not_valid_gives_a_note() {
+        let localizer = Localizer::english();
+        let mut search = search("cat");
+        search.update(Message::Pattern);
+        search.update(Message::Query("(".to_owned()));
+
+        let mut ui = simulator(search.view(&localizer));
+
+        assert!(ui.find("The pattern is not valid").is_ok());
+    }
+
+    #[test]
+    fn each_text_of_the_panel_is_in_the_english_messages() {
+        let localizer = Localizer::english();
+        for id in TEXT_IDS {
+            assert_ne!(localizer.text(id), id, "{id} has no English text");
+        }
+        let args = search("cat").counts();
+        assert_ne!(localizer.format("search-count", &args), "search-count");
+    }
+}

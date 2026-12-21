@@ -73,6 +73,7 @@ Until the project model is ready, the Write workspace shows a scratch document. 
 | F1 | Open the Typst documentation next to the editor. |
 | Ctrl+F | Open the find bar. |
 | Ctrl+H | Open the find bar with the replace row. |
+| Ctrl+Shift+F | Find text in all files of the project. |
 | F3 and Shift+F3 | Go to the next or the previous result of the find bar. |
 | Ctrl+D | Select the word at the cursor. Then add the next place of the same text. |
 | Ctrl+Shift+L | Select all places of the selected text. |
@@ -138,6 +139,12 @@ Push Ctrl+F to find text in the document (D176, D177). The find bar opens above 
 - To replace text, push Ctrl+H or click the arrow at the left of the bar. **Replace** changes the selected result and selects the next result. **Replace all** changes all results in one step, and one undo restores them. With a regular expression, `$1` in the replacement gives the first group of the result.
 - The results follow all changes of the text, also the changes of other persons.
 - Escape closes the bar and gives the keyboard focus back to the editor.
+
+Push Ctrl+Shift+F to find text in all files of the project (D292). The **Find in the project** icon at the left edge does the same. The panel shows the results of each file with the line number and the words around the result. A click on a result opens the file and selects the text.
+
+- The panel searches the Typst files and the other text files, for example `works.bib`. It does not search images or `presswork.toml`. It finds the unsaved text of the open files.
+- **Replace all** changes all results in all files. Presswork saves a file if it had no unsaved changes before. The other files stay unsaved. You can open a file and undo the change there.
+- In suggestion mode, the replacements are suggestions.
 
 ### More cursors
 

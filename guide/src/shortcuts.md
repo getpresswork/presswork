@@ -46,6 +46,7 @@ On macOS, use Cmd in place of Ctrl, and Option in place of Alt, with the excepti
 | --- | --- |
 | Ctrl+F | Open the find bar. |
 | Ctrl+H | Open the find bar with the replace row. |
+| Ctrl+Shift+F | Find text in all files of the project. |
 | F3 and Shift+F3 | Go to the next or the previous result. |
 | Ctrl+D | Select the word, then add the next place of the same text. |
 | Ctrl+Shift+L | Select all places of the selected text. |

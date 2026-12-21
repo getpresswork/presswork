@@ -950,3 +950,22 @@ dictionary-pt-PT = Portuguese (Portugal)
 dictionary-pl-PL = Polish (Poland)
 dictionary-ru-RU = Russian (Russia)
 dictionary-da-DK = Danish (Denmark)
+search-toggle = Find in the project
+search-title = Find in the project
+search-placeholder = Find in all files
+search-replace-all = Replace all
+search-count = { $total ->
+    [one] 1 result
+   *[other] { $total } results
+} in { $files ->
+    [one] 1 file
+   *[other] { $files } files
+}
+search-more = The list shows only the first results. Replace all changes all of them.
+search-replaced = Presswork replaced { $total ->
+    [one] 1 result
+   *[other] { $total } results
+} in { $files ->
+    [one] 1 file
+   *[other] { $files } files
+}. You can undo the change in each file.

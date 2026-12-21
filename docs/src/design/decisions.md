@@ -2626,3 +2626,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - If the folder has a `main.typ`, Presswork uses no template. It does not replace a file.
 - **Reason:** A person who opens Presswork the first time got an empty page. A template also shows the usual parts of Typst: a file for each chapter, a citation, and a reference to a table.
 - **Other options:** Templates from Typst Universe, which need the network and change without notice. The search for packages has them. Templates of a team, which come with the brand kits.
+
+## D292. Find and replace in the whole project
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - Ctrl+Shift+F opens the panel **Find in the project** at the left edge. It has the same options as the find bar.
+  - It searches the files with the extensions `typ`, `bib`, `yml`, `yaml`, `toml`, `json`, `csv`, `txt`, and `md`, without `presswork.toml`. It uses the text of the open files, saved or not.
+  - **Replace all** has no question before it. Each file keeps its undo history. A file that had no unsaved changes is saved, because the other files of the project are not on the screen.
+  - The list shows the first 300 results. The count and the replacement use all of them.
+- **Reason:** A book has one file for each chapter. An author who changes a name or a term must change it in all of them.
+- **Other options:** A question before each replacement, which is slow for a long book. No save of the files, which leaves changed files that are easy to miss.

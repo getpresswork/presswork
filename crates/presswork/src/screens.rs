@@ -38,6 +38,7 @@ use crate::library_view::{Imported, Message as LibraryMessage, PickedFile, Targe
 use crate::live_session::Event as LiveEvent;
 use crate::math_builder::Message as MathMessage;
 use crate::packages_view::Message as PackagesMessage;
+use crate::project_search::Message as SearchMessage;
 use crate::proofreading::Message as ProofreadingMessage;
 use crate::publish_view::Message as PublishMessage;
 use crate::server_dialog::{Connection, Listed, Message as ServerMessage, Shelf};
@@ -1109,6 +1110,13 @@ fn render_find(app: &mut App) {
     send(app, Message::Editor(EditorAction::SelectEvery));
     render(app, "many-cursors");
     send(app, Message::Editor(EditorAction::SingleCursor));
+    send(app, Message::ProjectSearch(SearchMessage::Toggle));
+    send(
+        app,
+        Message::ProjectSearch(SearchMessage::Query("paper".to_owned())),
+    );
+    render(app, "project-search");
+    send(app, Message::ProjectSearch(SearchMessage::Toggle));
     let start = BOOK.find("== Weights\n").unwrap() + "== Weights\n".len();
     let end = BOOK.find(")\n\n== Ink").unwrap() + 2;
     let section = Position::new(start)..Position::new(end);

@@ -40,6 +40,7 @@ mod packages_view;
 mod page_compare_view;
 mod people;
 mod problems;
+mod project_search;
 mod proofreading;
 mod publish_view;
 mod recent;

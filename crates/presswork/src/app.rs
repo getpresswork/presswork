@@ -69,6 +69,7 @@ use crate::packages_view::{self, PackagesView};
 use crate::page_compare_view;
 use crate::people::{self, People};
 use crate::problems::problem_sentence;
+use crate::project_search::{self, ProjectSearch};
 use crate::proofreading::{self, Correction, Proofreader};
 use crate::publish_view::{self, PublishView};
 use crate::recent::RecentProjects;
@@ -183,6 +184,7 @@ pub(crate) struct App {
     numbers: NumberLinks,
     opening_number: Option<i64>,
     related: RelatedPanel,
+    project_search: ProjectSearch,
     offline: OfflineQueue,
     flushing: bool,
     tasks: Option<TaskList>,
@@ -395,6 +397,7 @@ pub(crate) enum Message {
     QueueSent(u64, Result<offline_queue::Sent, server_dialog::Problem>),
     Inbox(inbox_panel::Message),
     Related(related_panel::Message),
+    ProjectSearch(project_search::Message),
     Tasks(task_list::Message),
     YourTasks(your_tasks::Message),
     ShowPlan(PlanList),
@@ -511,6 +514,7 @@ impl App {
             numbers: NumberLinks::default(),
             opening_number: None,
             related: RelatedPanel::default(),
+            project_search: ProjectSearch::default(),
             offline: OfflineQueue::default(),
             flushing: false,
             tasks: None,
@@ -1405,7 +1409,8 @@ impl App {
         self.tickets.is_open()
             || self.outline.is_open()
             || (self.related.is_open() && self.tickets.document().is_some())
-            || (self.file_panel.is_open() && self.project.is_some())
+            || (self.project.is_some()
+                && (self.file_panel.is_open() || self.project_search.is_open()))
     }
 
     fn side_toggles(&mut self, open: bool) -> bool {
@@ -1652,6 +1657,7 @@ impl App {
     }
 
     fn refresh_files(&mut self) {
+        self.project_search.search_again();
         if let Some(project) = &mut self.project
             && let Err(error) = project.refresh_files()
         {
@@ -2005,6 +2011,7 @@ impl App {
             Some('s') => self.save(),
             Some('o') => return self.open_folder(),
             Some('q') => return self.quit(),
+            Some('f') if modifiers.shift() => return self.open_project_search(),
             Some('f') => return self.open_find(cfg!(target_os = "macos") && modifiers.alt()),
             Some('h') if !cfg!(target_os = "macos") => return self.open_find(true),
             Some('m') if modifiers.alt() && self.tickets.document().is_some() => {
@@ -2015,13 +2022,142 @@ impl App {
         Task::none()
     }
 
+    fn selected_words(&self) -> Option<String> {
+        let selected = self.editor.selected_text();
+        (!selected.is_empty() && !selected.contains(['\n', '\r'])).then_some(selected)
+    }
+
+    fn open_project_search(&mut self) -> Task<Message> {
+        if self.project.is_none() {
+            return self.open_find(false);
+        }
+        let workspace = self.select_workspace(Workspace::Write);
+        self.side_toggles(false);
+        self.project_search.open(self.selected_words());
+        Task::batch([workspace, focus_project_search()])
+    }
+
+    fn project_search_message(&mut self, message: project_search::Message) -> Task<Message> {
+        match message {
+            project_search::Message::Toggle => {
+                if self.side_toggles(self.project_search.is_open()) {
+                    self.project_search.toggle();
+                }
+                if self.project_search.is_open() {
+                    return focus_project_search();
+                }
+            }
+            project_search::Message::Open(path, range) => {
+                if !self.open_file(&path) {
+                    return Task::none();
+                }
+                let workspace = self.select_workspace(Workspace::Write);
+                let select = self.select_range(range.start, range.end);
+                return Task::batch([workspace, select, operation::focus(EDITOR)]);
+            }
+            project_search::Message::ReplaceAll => return self.replace_in_project(),
+            message => self.project_search.update(message),
+        }
+        Task::none()
+    }
+
+    fn search_project(&mut self) {
+        let paths = self.project_search.start(self.project.as_ref());
+        let Some(root) = self
+            .project
+            .as_ref()
+            .map(|project| project.root().to_path_buf())
+        else {
+            return;
+        };
+        for path in paths {
+            let text = if self.file.as_ref() == Some(&path) {
+                self.editor.document().buffer().to_string()
+            } else if let Some(open) = self.others.get(&path) {
+                open.editor.document().buffer().to_string()
+            } else {
+                let Ok(text) = files::read_text(&root.join(&path)) else {
+                    continue;
+                };
+                if sidecar::path(&root, &path).is_file() {
+                    let (editor, notice) = self.restored_editor(&root, &path, &text);
+                    self.notice = notice.or(self.notice.take());
+                    editor.document().buffer().to_string()
+                } else {
+                    text
+                }
+            };
+            self.project_search.set_text(&path, &text);
+        }
+    }
+
+    fn replace_in_project(&mut self) -> Task<Message> {
+        let Some(root) = self
+            .project
+            .as_ref()
+            .map(|project| project.root().to_path_buf())
+        else {
+            return Task::none();
+        };
+        let author = self.editor.suggesting().map(str::to_owned);
+        let (mut total, mut files, mut problem) = (0, 0, None);
+        for path in self.project_search.found_files() {
+            let (count, notice) = self.replace_in_file(&root, &path, author.clone());
+            total += count;
+            files += usize::from(count > 0);
+            problem = notice.or(problem);
+        }
+        tracing::info!(total, files, "Text replaced in the project");
+        self.project_search.search_again();
+        self.completions = None;
+        self.notice = problem.or_else(|| {
+            let mut args = FluentArgs::new();
+            args.set("total", total);
+            args.set("files", files);
+            Some(self.localizer.format("search-replaced", &args))
+        });
+        self.request_compile()
+    }
+
+    fn replace_in_file(
+        &mut self,
+        root: &Path,
+        file: &Path,
+        author: Option<String>,
+    ) -> (usize, Option<String>) {
+        let mut notice = None;
+        let (editor, saved) = if self.file.as_deref() == Some(file) {
+            (&mut self.editor, &mut self.saved)
+        } else {
+            if !self.others.contains_key(file) {
+                let Ok(text) = files::read_text(&root.join(file)) else {
+                    return (0, None);
+                };
+                let (editor, moved) = self.restored_editor(root, file, &text);
+                notice = moved;
+                let saved = editor.revision();
+                self.others
+                    .insert(file.to_path_buf(), OpenFile { editor, saved });
+            }
+            let Some(open) = self.others.get_mut(file) else {
+                return (0, notice);
+            };
+            (&mut open.editor, &mut open.saved)
+        };
+        let text = editor.document().buffer().to_string();
+        let replacements = self.project_search.replacements(&text);
+        let count = replacements.len();
+        editor.set_suggesting(author);
+        let (done, problem) =
+            replace_in_editor(root, file, editor, saved, replacements, &self.localizer);
+        (if done { count } else { 0 }, problem.or(notice))
+    }
+
     fn open_find(&mut self, replacing: bool) -> Task<Message> {
         if self.workspace != Workspace::Write {
             return Task::none();
         }
-        let selected = self.editor.selected_text();
-        let selected =
-            (!selected.is_empty() && !selected.contains(['\n', '\r'])).then_some(selected);
+        let selected = self.selected_words();
         self.find.open(replacing, selected);
         self.find.refresh(&self.editor);
         operation::focus(find_bar::FIND_INPUT).chain(operation::select_all(find_bar::FIND_INPUT))
@@ -4194,6 +4330,11 @@ impl App {
         }
         self.numbers.refresh(&self.editor);
         self.related.refresh(&self.editor);
+        if self.project_search.needs_search(self.project.as_ref()) {
+            self.search_project();
+        }
+        self.project_search
+            .refresh(self.file.as_deref(), &self.editor);
         if self.in_scratchpad() {
             self.scratchpad.keep(&self.editor);
         }
@@ -4360,6 +4501,7 @@ impl App {
             Message::YourTasks(message) => return self.your_tasks_message(message),
             Message::ShowPlan(list) => return self.show_plan(list),
             Message::Related(message) => return self.related_message(&message),
+            Message::ProjectSearch(message) => return self.project_search_message(message),
             Message::Toolchains(message) => return self.toolchain_message(message),
             Message::SystemTheme(mode) => self.mode = mode,
             Message::Editor(action) => return self.editor_action(action),
@@ -5046,6 +5188,14 @@ impl App {
                     open: shows_side && self.file_panel.is_open(),
                     message: Message::Files(file_panel::Message::Toggle),
                 });
+                top.push(Tool {
+                    id: strip::SEARCH,
+                    symbol: Icon::Search,
+                    words: self.localizer.text("search-toggle"),
+                    unread: 0,
+                    open: shows_side && self.project_search.is_open(),
+                    message: Message::ProjectSearch(project_search::Message::Toggle),
+                });
             }
             top.push(Tool {
                 id: strip::OUTLINE,
@@ -5247,6 +5397,13 @@ impl App {
             return None;
         }
         let mut side = Vec::new();
+        if self.project.is_some() && self.project_search.is_open() {
+            side.push(
+                self.project_search
+                    .view(&self.localizer)
+                    .map(Message::ProjectSearch),
+            );
+        }
         if self.tickets.is_open() {
             side.push(
                 self.tickets
@@ -5821,7 +5978,6 @@ fn change_editor_paths(
     if edits.is_empty() {
         return (false, None);
     }
-    let clean = editor.revision() == *saved;
     let replacements = edits
         .into_iter()
         .map(|(range, literal)| {
@@ -5833,19 +5989,47 @@ fn change_editor_paths(
         .collect();
     let author = editor.suggesting().map(str::to_owned);
     editor.set_suggesting(None);
+    let result = replace_in_editor(
+        change.root,
+        change.file,
+        editor,
+        saved,
+        replacements,
+        localizer,
+    );
+    editor.set_suggesting(author);
+    result
+}
+
+fn focus_project_search() -> Task<Message> {
+    operation::focus(project_search::SEARCH_INPUT)
+        .chain(operation::select_all(project_search::SEARCH_INPUT))
+}
+
+fn replace_in_editor(
+    root: &Path,
+    file: &Path,
+    editor: &mut Editor,
+    saved: &mut u64,
+    replacements: Vec<(std::ops::Range<Position>, String)>,
+    localizer: &Localizer,
+) -> (bool, Option<String>) {
+    if replacements.is_empty() {
+        return (false, None);
+    }
+    let clean = editor.revision() == *saved;
     let result = editor.perform(
         presswork_editor::Action::ReplaceAll(replacements),
         Instant::now(),
     );
-    editor.set_suggesting(author);
     if let Err(error) = result {
-        tracing::warn!(%error, path = %change.file.display(), "The paths did not change");
+        tracing::warn!(%error, path = %file.display(), "The text was not replaced");
         return (false, None);
     }
     if !clean {
         return (true, None);
     }
-    match write_file(change.root, change.file, editor) {
+    match write_file(root, file, editor) {
         Ok(()) => {
             *saved = editor.revision();
             (true, None)
@@ -7271,6 +7455,14 @@ mod tests {
         app.editor.document().buffer().to_string()
     }
 
+    fn project_search_shortcut() -> Message {
+        let mut message = control_key('f');
+        if let Message::Key(keyboard::Event::KeyPressed { modifiers, .. }) = &mut message {
+            *modifiers |= keyboard::Modifiers::SHIFT;
+        }
+        message
+    }
+
     fn replace_shortcut() -> Message {
         let Message::Key(keyboard::Event::KeyPressed {
             key,
@@ -7387,6 +7579,91 @@ mod tests {
         send(&mut app, insert(" cat"));
 
         assert_eq!(found_marks(&app), 3);
+    }
+
+    fn search_in_project(app: &mut App, query: &str, replacement: &str) {
+        for message in [
+            project_search::Message::Query(query.to_owned()),
+            project_search::Message::Replacement(replacement.to_owned()),
+        ] {
+            send(app, Message::ProjectSearch(message));
+        }
+    }
+
+    #[test]
+    fn a_result_of_the_project_search_opens_its_file() {
+        let folder = chaptered();
+        let mut app = app();
+        open(&mut app, &folder);
+        send(&mut app, project_search_shortcut());
+        search_in_project(&mut app, "press", "");
+        let start = CHAPTER.find("press").unwrap();
+        let path = PathBuf::from("chapters").join("one.typ");
+        assert_eq!(
+            app.project_search.found_files(),
+            std::slice::from_ref(&path)
+        );
+
+        let result = project_search::Message::Open(path.clone(), start..start + 5);
+        send(&mut app, Message::ProjectSearch(result));
+
+        assert_eq!(app.file, Some(path));
+        assert_eq!(app.editor.selected_text(), "press");
+    }
+
+    #[test]
+    fn replace_all_changes_the_open_and_the_closed_files() {
+        let folder = chaptered();
+        let chapter = folder.path().join("chapters").join("one.typ");
+        let mut app = app();
+        open(&mut app, &folder);
+        send(&mut app, insert("One more. "));
+        send(&mut app, project_search_shortcut());
+        search_in_project(&mut app, "One", "Two");
+
+        send(
+            &mut app,
+            Message::ProjectSearch(project_search::Message::ReplaceAll),
+        );
+
+        assert_eq!(
+            app.notice.as_deref(),
+            Some("Presswork replaced 3 results in 2 files. You can undo the change in each file.")
+        );
+        assert!(editor_text(&app).starts_with("Two more. "));
+        assert!(editor_text(&app).contains("chapters/Two.typ"));
+        assert_eq!(app.changed_files(), [PathBuf::from("main.typ")]);
+        assert_eq!(
+            fs::read_to_string(folder.path().join("main.typ")).unwrap(),
+            CHAPTERED_MAIN
+        );
+        assert_eq!(
+            fs::read_to_string(&chapter).unwrap(),
+            CHAPTER.replace("One", "Two")
+        );
+        assert!(app.project_search.found_files().is_empty());
+
+        open_file(&mut app, "chapters/one.typ");
+        send(&mut app, Message::Editor(presswork_editor::Action::Undo));
+        assert_eq!(editor_text(&app), CHAPTER);
+    }
+
+    #[test]
+    fn the_project_search_follows_the_files_of_the_project() {
+        let folder = chaptered();
+        let mut app = app();
+        open(&mut app, &folder);
+        send(&mut app, project_search_shortcut());
+        search_in_project(&mut app, "press", "");
+
+        rename(&mut app, "chapters/one.typ", "chapters/first.typ");
+        assert_eq!(
+            app.project_search.found_files(),
+            [PathBuf::from("chapters").join("first.typ")]
+        );
+        open(&mut app, &book());
+
+        assert!(app.project_search.found_files().is_empty());
     }
 
     #[test]

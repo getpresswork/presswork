@@ -87,7 +87,7 @@ fn text_ids(template: Template) -> (&'static str, &'static str) {
 mod tests {
     use std::sync::Arc;
 
-    use iced_test::simulator::simulator;
+    use iced_test::simulator;
     use presswork_project::Project;
     use presswork_typst::{Fonts, World, compile, today};
 

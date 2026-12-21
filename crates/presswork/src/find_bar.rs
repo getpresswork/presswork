@@ -281,7 +281,12 @@ impl FindBar {
     }
 }
 
-fn toggle<'a>(symbol: Icon, on: bool, message: Message, words: String) -> Element<'a, Message> {
+pub(crate) fn toggle<'a, M: Clone + 'a>(
+    symbol: Icon,
+    on: bool,
+    message: M,
+    words: String,
+) -> Element<'a, M> {
     chrome::tip(
         button(icon(symbol).size(size::ICON_SMALL))
             .padding(gap::XS)
