@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use iced::widget::{column, container, pick_list, row, space, text, text_input};
 use iced::{Element, Fill};
 use presswork_project::{
-    Colors, ExportFormat, ExportProfile, Manifest, PDF_ACCESSIBLE, PDF_ARCHIVES, PDF_VERSIONS,
-    PageSize, ProfileChange, ProfileProblem,
+    Colors, ExportFormat, ExportProfile, Length, Manifest, PDF_ACCESSIBLE, PDF_ARCHIVES,
+    PDF_VERSIONS, PageSize, ProfileChange, ProfileProblem,
 };
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, dialog, dialog_button, scrollable};
@@ -20,7 +20,7 @@ const LABEL_WIDTH: f32 = 180.0;
 const FORM_HEIGHT: f32 = 480.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 43] = [
+pub(crate) const TEXT_IDS: [&str; 46] = [
     "export-form-add-title",
     "export-form-edit-title",
     "export-form-cancel",
@@ -50,6 +50,9 @@ pub(crate) const TEXT_IDS: [&str; 43] = [
     "export-form-image-ppi-hint",
     "export-form-page-size",
     "export-form-page-size-hint",
+    "export-form-bleed",
+    "export-form-bleed-hint",
+    "export-form-bleed-problem",
     "export-form-colors",
     "export-form-colors-any",
     "export-form-colors-cmyk",
@@ -76,6 +79,7 @@ pub(crate) enum Field {
     Archive,
     ImagePpi,
     PageSize,
+    Bleed,
     Colors,
 }
 
@@ -102,6 +106,7 @@ pub(crate) struct ExportForm {
     accessible: bool,
     image_ppi: String,
     page_size: String,
+    bleed: String,
     colors: Option<Colors>,
     tried: bool,
 }
@@ -156,6 +161,10 @@ impl ExportForm {
             accessible: !among(&[PDF_ACCESSIBLE]).is_empty(),
             image_ppi: number(original.image_ppi),
             page_size: original.page_size_text().unwrap_or_default(),
+            bleed: original
+                .bleed
+                .map(|bleed| bleed.to_string())
+                .unwrap_or_default(),
             colors: original.colors,
             main: main.to_path_buf(),
             tried: false,
@@ -182,6 +191,7 @@ impl ExportForm {
             Field::Archive => self.archive = text,
             Field::ImagePpi => self.image_ppi = text,
             Field::PageSize => self.page_size = text,
+            Field::Bleed => self.bleed = text,
             Field::Colors => {
                 self.colors = COLORS
                     .into_iter()
@@ -270,6 +280,11 @@ impl ExportForm {
         if page_size.is_none() && !size.is_empty() {
             troubles.push((Field::PageSize, "export-form-page-size-problem"));
         }
+        let bleed_text = self.bleed.trim();
+        let bleed = Length::parse(bleed_text).ok();
+        if bleed.is_none() && !bleed_text.is_empty() {
+            troubles.push((Field::Bleed, "export-form-bleed-problem"));
+        }
         let output = self.output.trim();
         let profile = ExportProfile {
             name: self.name.trim().to_owned(),
@@ -280,6 +295,7 @@ impl ExportForm {
             image_ppi,
             page_size,
             colors: self.colors,
+            bleed,
         };
         let problems = profile.problems(&self.others, &self.main);
         troubles.extend(problems.into_iter().map(trouble));
@@ -466,6 +482,11 @@ impl ExportForm {
                 lines.input(Field::PageSize, "148mm x 210mm", &self.page_size),
             ),
             lines.line(
+                Field::Bleed,
+                Some("export-form-bleed-hint"),
+                lines.input(Field::Bleed, "3mm", &self.bleed),
+            ),
+            lines.line(
                 Field::ImagePpi,
                 Some("export-form-image-ppi-hint"),
                 lines.input(Field::ImagePpi, "300", &self.image_ppi),
@@ -616,6 +637,7 @@ fn label_id(field: Field) -> &'static str {
         Field::Archive => "export-form-archive",
         Field::ImagePpi => "export-form-image-ppi",
         Field::PageSize => "export-form-page-size",
+        Field::Bleed => "export-form-bleed",
         Field::Colors => "export-form-colors",
     }
 }
@@ -725,6 +747,11 @@ mod tests {
                 "a5",
                 "Write the width and the height with a unit, for example 148mm x 210mm.",
             ),
+            (
+                Field::Bleed,
+                "wide",
+                "Write a length with a unit, for example 3mm or 0.125in.",
+            ),
         ] {
             let mut form = edit(0);
             set(&mut form, field, text);
@@ -743,6 +770,7 @@ mod tests {
         set(&mut form, Field::Version, "1.7");
         set(&mut form, Field::ImagePpi, "");
         set(&mut form, Field::PageSize, "6in x 9in");
+        set(&mut form, Field::Bleed, "0.125in");
 
         let Some(ProfileChange::Edit(0, profile)) = form.change() else {
             panic!("no change");
@@ -751,6 +779,7 @@ mod tests {
         assert_eq!(profile.standards, ["1.7", "ua-1"]);
         assert_eq!(profile.image_ppi, None);
         assert_eq!(profile.page_size, PageSize::parse("6in x 9in").ok());
+        assert_eq!(profile.bleed, Length::parse("0.125in").ok());
     }
 
     #[test]

@@ -21,6 +21,7 @@ problem-glyphs = No font has these characters: { $characters }
 problem-page-size = The page is { $width } × { $height } { $unit }. The profile { $profile } needs { $needed_width } × { $needed_height } { $unit }.
 problem-color = The document uses the color { $color }. The profile { $profile } permits only { $permitted }.
 problem-gradient = A gradient uses the color space { $space }. The profile { $profile } permits only { $permitted }.
+problem-bleed = The page has a bleed of { $bleed } { $unit }. The profile { $profile } needs { $needed }.
 problem-widow = The last line of a paragraph is alone at the top of a page or column.
 problem-orphan = The first line of a paragraph is alone at the bottom of a page or column.
 problem-hyphens = { $lines } lines in sequence end with a hyphen.

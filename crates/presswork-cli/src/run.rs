@@ -345,6 +345,12 @@ impl Console<'_> {
                 args.set("permitted", self.localizer.text(colors_id(*permitted)));
                 "problem-gradient"
             }
+            ProblemKind::Bleed { bleed, needed } => {
+                args.set("bleed", needed.unit.format(*bleed));
+                args.set("needed", needed.to_string());
+                args.set("unit", needed.unit.name());
+                "problem-bleed"
+            }
             ProblemKind::Widow => "problem-widow",
             ProblemKind::Orphan => "problem-orphan",
             ProblemKind::StackedHyphens { lines } => {

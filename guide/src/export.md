@@ -68,13 +68,14 @@ output = "out/pages/page-{0p}.png"
 | `ppi` | The resolution of PNG files. | `144` |
 | `image-ppi` | Preflight: the lowest resolution of images. | No check |
 | `page-size` | Preflight: the trim size of each page, for example `"6in x 9in"`. | No check |
+| `bleed` | Preflight: the smallest bleed on each side of each page, for example `"3mm"`. Set the bleed of the pages with `#set page(bleed: 3mm)`. | No check |
 | `colors` | Preflight: `cmyk` permits cyan, magenta, yellow, and black (CMYK), gray, and spot colors. `gray` permits only gray. | No check |
 
 The standards are `1.4`, `1.5`, `1.6`, `1.7`, `2.0`, `a-1b`, `a-1a`, `a-2b`, `a-2u`, `a-2a`, `a-3b`, `a-3u`, `a-3a`, `a-4`, `a-4f`, `a-4e`, and `ua-1`.
 
 ## Preflight
 
-Preflight examines each export for the limits of its profile. It finds images with a lower resolution, pages with a different size, and colors that the profile does not permit. In the Write workspace, the preview puts a box in the error color around each preflight problem.
+Preflight examines each export for the limits of its profile. It finds images with a lower resolution, pages with a different size, pages with less bleed, and colors that the profile does not permit. It also finds fonts and characters that are missing. In the Write workspace, the preview puts a box in the error color around each preflight problem.
 
 ## Build reports
 

@@ -2828,3 +2828,13 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A book has a file for each chapter, often 10 or more. With tabs, a person goes back to a chapter with one click and does not look for it in the files panel.
 - **Not in this version:** Tabs cannot move, and a tab cannot go into a different window. The tabs are not kept when Presswork closes.
 - **Other options:** A list of recent files in a popup, as Ctrl+E in the JetBrains IDEs. No tabs, with the files panel only.
+
+## D308: Bleed in the preflight
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - An export profile can have `bleed`, a length such as `"3mm"`. The export form has a field for it.
+  - Preflight finds each page whose smallest bleed side is less than that length, with the same tolerance as the page size (0.1 mm).
+  - The application and the command line tool show the problem with the page number.
+- **Reason:** Printers refuse files without enough bleed. The other print checks (image resolution, page size, colors, fonts, and characters) were already in the preflight, so the bleed was the missing check.
+- **Other options:** A check on the content that goes into the bleed. Typst does not tell which content must touch the edge, so this check gives too many false problems.

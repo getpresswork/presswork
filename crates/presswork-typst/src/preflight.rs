@@ -1,9 +1,9 @@
 use std::collections::HashSet;
 
-use presswork_project::{Colors, ExportProfile, LengthUnit, PageSize};
+use presswork_project::{Colors, ExportProfile, Length, LengthUnit, PageSize};
 use serde::Serialize;
 use typst::foundations::Repr as _;
-use typst::layout::{Abs, Frame, FrameItem, Point, Rect, Size, Transform};
+use typst::layout::{Abs, Frame, FrameItem, Page, Point, Rect, Size, Transform};
 use typst::syntax::Span;
 use typst::text::TextItem;
 use typst::visualize::{Color, ColorSpace, Image, ImageKind, Paint, ProcessColorSpace};
@@ -24,6 +24,7 @@ pub struct Rules {
     pub minimum_ppi: Option<u32>,
     pub page_size: Option<PageSize>,
     pub colors: Option<Colors>,
+    pub bleed: Option<Length>,
 }
 
 impl Rules {
@@ -33,6 +34,7 @@ impl Rules {
             minimum_ppi: profile.image_ppi,
             page_size: profile.page_size,
             colors: profile.colors,
+            bleed: profile.bleed,
         }
     }
 }
@@ -66,6 +68,11 @@ pub enum ProblemKind {
         space: String,
         permitted: Colors,
     },
+    Bleed {
+        #[serde(rename = "bleed-um")]
+        bleed: u32,
+        needed: Length,
+    },
     Widow,
     Orphan,
     StackedHyphens {
@@ -93,6 +100,7 @@ impl ProblemKind {
                 | Self::PageSize { .. }
                 | Self::Color { .. }
                 | Self::GradientSpace { .. }
+                | Self::Bleed { .. }
         )
     }
 }
@@ -168,6 +176,7 @@ impl Analysis {
             for (page, content) in document.pages().iter().enumerate() {
                 check.page = page;
                 check.page_size(&content.frame);
+                check.bleed(content);
                 check.frame(&content.frame, Transform::identity());
                 check.missing_glyphs();
             }
@@ -217,6 +226,22 @@ impl Check<'_> {
                 None,
                 None,
             );
+        }
+    }
+
+    fn bleed(&mut self, page: &Page) {
+        let Some(needed) = self.rules.bleed else {
+            return;
+        };
+        let sides = [
+            page.bleed.left,
+            page.bleed.top,
+            page.bleed.right,
+            page.bleed.bottom,
+        ];
+        let bleed = sides.into_iter().map(micrometers).min().unwrap_or_default();
+        if f64::from(bleed + PAGE_SIZE_TOLERANCE) < needed.points() * MICROMETERS_PER_POINT {
+            self.push(ProblemKind::Bleed { bleed, needed }, None, None);
         }
     }
 
@@ -723,6 +748,32 @@ mod tests {
         );
         assert_eq!(found[0].area, None);
         assert_eq!(needed.unit, LengthUnit::Mm);
+    }
+
+    #[test]
+    fn a_page_with_less_bleed_than_the_profile_is_a_problem() {
+        let needed = Length::parse("3mm").unwrap();
+        let rules = Rules {
+            bleed: Some(needed),
+            ..Rules::default()
+        };
+
+        let found = problems(
+            "#set page(width: 100mm, height: 150mm, bleed: 3mm)\nFull.\n#pagebreak()\n#set page(bleed: 1mm)\nShort.",
+            rules,
+        );
+
+        assert_eq!(
+            kinds(&found),
+            [(
+                Some(1),
+                ProblemKind::Bleed {
+                    bleed: 1_000,
+                    needed
+                }
+            )]
+        );
+        assert!(problems("No bleed.", Rules::default()).is_empty());
     }
 
     #[test]

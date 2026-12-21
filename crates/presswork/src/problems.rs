@@ -53,6 +53,12 @@ pub(crate) fn problem_sentence(problem: &Problem, localizer: &Localizer) -> Stri
             args.set("permitted", localizer.text(colors_id(*permitted)));
             "problem-gradient"
         }
+        ProblemKind::Bleed { bleed, needed } => {
+            args.set("bleed", needed.unit.format(*bleed));
+            args.set("needed", needed.to_string());
+            args.set("unit", needed.unit.name());
+            "problem-bleed"
+        }
         ProblemKind::Widow => "problem-widow",
         ProblemKind::Orphan => "problem-orphan",
         ProblemKind::StackedHyphens { lines } => {
@@ -154,6 +160,20 @@ mod tests {
                 }
             ),
             "Page 2: A gradient uses the color space oklab. The profile permits only gray colors."
+        );
+    }
+
+    #[test]
+    fn a_short_bleed_has_a_sentence() {
+        assert_eq!(
+            problem(
+                Some(0),
+                ProblemKind::Bleed {
+                    bleed: 1_000,
+                    needed: presswork_project::Length::parse("3mm").unwrap()
+                }
+            ),
+            "Page 1: The page has a bleed of 1 mm. The profile needs 3mm."
         );
     }
 

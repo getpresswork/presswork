@@ -87,6 +87,8 @@ pub struct ExportProfile {
     pub image_ppi: Option<u32>,
     pub page_size: Option<PageSize>,
     pub colors: Option<Colors>,
+    #[serde(default)]
+    pub bleed: Option<Length>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -108,6 +110,7 @@ impl ExportProfile {
             image_ppi: None,
             page_size: None,
             colors: None,
+            bleed: None,
         }
     }
 
@@ -450,7 +453,7 @@ fn without_table(text: &str, index: usize) -> Result<String, ProjectError> {
     ))
 }
 
-fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>); 8] {
+fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>); 9] {
     let string = |text: &str| toml_edit::Value::from(text);
     let number = |number: u32| toml_edit::Value::from(i64::from(number));
     let format = profile.format;
@@ -478,6 +481,10 @@ fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>
         ("image-ppi", profile.image_ppi.map(number)),
         ("page-size", profile.page_size_text().as_deref().map(string)),
         ("colors", colors.map(string)),
+        (
+            "bleed",
+            profile.bleed.map(|bleed| string(&bleed.to_string())),
+        ),
     ]
 }
 
@@ -708,6 +715,7 @@ mod tests {
                     image_ppi: Some(300),
                     page_size: None,
                     colors: None,
+                    bleed: None,
                 },
                 ExportProfile {
                     name: "screen".to_owned(),
@@ -718,6 +726,7 @@ mod tests {
                     image_ppi: None,
                     page_size: None,
                     colors: None,
+                    bleed: None,
                 },
             ]
         );
@@ -1002,6 +1011,20 @@ mod tests {
                 PathBuf::from("chapters/book-1.png"),
                 PathBuf::from("chapters/book-2.png")
             ]
+        );
+    }
+
+    #[test]
+    fn export_tables_take_the_bleed() {
+        let profile = profile(
+            "[project]\nname = \"Book\"\n\n[[export]]\nname = \"print\"\nbleed = \"3mm\"\n",
+            0,
+        );
+
+        assert_eq!(profile.bleed, Some(Length::parse("3mm").unwrap()));
+        assert_eq!(
+            settings(&profile)[8],
+            ("bleed", Some(toml_edit::Value::from("3mm")))
         );
     }
 
