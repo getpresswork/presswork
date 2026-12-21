@@ -1,6 +1,6 @@
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space, text, text_input};
-use iced::{Element, Fill, Task};
+use iced::{Element, Fill, Length, Task};
 use jiff::ToSpan;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -19,11 +19,23 @@ use crate::offline_queue::{self, Change, Sent};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 use crate::your_tasks::due_text;
 
+mod board;
+
+pub(crate) use board::{Layout, Place};
+
 pub(crate) const LIST_WIDTH: f32 = 640.0;
 const DATE_WIDTH: f32 = 120.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 27] = [
+pub(crate) const TEXT_IDS: [&str; 35] = [
+    "tasks-list",
+    "tasks-board",
+    "tasks-calendar",
+    "tasks-month-before",
+    "tasks-month-now",
+    "tasks-month-after",
+    "tasks-no-date",
+    "tasks-more",
     "tasks-due-today",
     "tasks-due-tomorrow",
     "tasks-due-week",
@@ -75,6 +87,12 @@ pub(crate) enum Message {
     SendComment,
     Commented(Uuid, Result<Comment, Problem>),
     Link(TextLink),
+    Show(Layout),
+    Month(Option<i8>),
+    Grab(Uuid),
+    Over(Place),
+    Drop(Place),
+    LetGo,
 }
 
 #[derive(Debug, Default)]
@@ -102,6 +120,7 @@ pub(crate) struct TaskList {
     comment_draft: String,
     zone: TimeZone,
     today: Date,
+    board: board::Board,
 }
 
 fn patch<T>(value: &mut Option<T>, change: Patch<T>) {
@@ -130,6 +149,7 @@ impl TaskList {
             comment_draft: String::new(),
             zone: TimeZone::system(),
             today: jiff::ZonedDateTime::now().date(),
+            board: board::Board::default(),
         }
     }
 
@@ -230,6 +250,12 @@ impl TaskList {
                 }
             }
             Message::SendComment => return self.send_comment(connection),
+            Message::Show(_)
+            | Message::Month(_)
+            | Message::Grab(_)
+            | Message::Over(_)
+            | Message::Drop(_)
+            | Message::LetGo => return self.board_message(&message, connection),
             Message::Commented(id, Ok(comment)) => {
                 if self.is_open(id) {
                     self.comment_draft.clear();
@@ -437,9 +463,14 @@ impl TaskList {
         .spacing(gap::S)
         .align_y(Vertical::Center);
         let mut content = column![
-            text(localizer.format("tasks-title", &args))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE),
+            row![
+                text(localizer.format("tasks-title", &args))
+                    .font(font::UI_SEMIBOLD)
+                    .size(font_size::TITLE),
+                space::horizontal(),
+                self.layouts(localizer),
+            ]
+            .align_y(Vertical::Center),
             add,
         ]
         .spacing(gap::M);
@@ -457,11 +488,19 @@ impl TaskList {
             Some(tasks) if tasks.is_empty() => text(localizer.text("tasks-empty"))
                 .style(style::muted)
                 .into(),
-            Some(tasks) => scrollable(self.entries(tasks, localizer))
-                .height(Fill)
-                .into(),
+            Some(tasks) => match self.board.layout {
+                Layout::List => scrollable(self.entries(tasks, localizer))
+                    .height(Fill)
+                    .into(),
+                Layout::Board => self.board_view(tasks, localizer),
+                Layout::Calendar => self.calendar_view(tasks, localizer),
+            },
         };
-        container(content.push(list).width(LIST_WIDTH))
+        let width = match self.board.layout {
+            Layout::List => Length::Fixed(LIST_WIDTH),
+            Layout::Board | Layout::Calendar => Fill,
+        };
+        container(content.push(list).width(width))
             .center_x(Fill)
             .padding(gap::XL)
             .height(Fill)
@@ -613,7 +652,9 @@ impl TaskList {
             ),
             field(localizer.text("tasks-due"), self.due_field(localizer)),
         ]
-        .spacing(gap::L);
+        .spacing(gap::L)
+        .wrap()
+        .vertical_spacing(gap::S);
         let mut details = column![fields].spacing(gap::XS);
         if self.due_invalid {
             details = details.push(
@@ -1233,6 +1274,141 @@ mod tests {
         let _ = list.update(Message::Mention(BOB), &connection());
 
         assert_eq!(list.comment_draft, "Ask @Bob ");
+    }
+
+    fn send_all(list: &mut TaskList, messages: Vec<Message>) {
+        for message in messages {
+            let _ = list.update(message, &connection());
+        }
+    }
+
+    #[test]
+    fn the_board_shows_each_state_with_its_tasks() {
+        let mut list = with_members();
+        let _ = list.update(Message::Assign(COVER, Some(BOB)), &connection());
+        let messages = clicks(&list, "Board");
+        send_all(&mut list, messages);
+
+        for words in [
+            "To do",
+            "In progress",
+            "Done",
+            "Proof the cover",
+            "Order the paper",
+            "#3 · Bob",
+        ] {
+            assert!(shows(&list, words), "{words} is not on the board");
+        }
+        let localizer = Localizer::english();
+        let mut ui = simulator(list.view(&localizer));
+        let open = ui.find("Proof the cover").unwrap().bounds();
+        let done = ui.find("Order the paper").unwrap().bounds();
+        assert!(open.x < done.x);
+    }
+
+    #[test]
+    fn a_task_goes_to_the_column_where_the_user_releases_it() {
+        let mut list = loaded();
+        let place = Place::State(TaskState::InProgress);
+        send_all(
+            &mut list,
+            vec![
+                Message::Show(Layout::Board),
+                Message::Grab(COVER),
+                Message::Over(place),
+                Message::Drop(place),
+            ],
+        );
+        assert_eq!(list.state_of(COVER), Some(TaskState::InProgress));
+        assert!(!list.is_open(COVER));
+
+        let done = Place::State(TaskState::Done);
+        send_all(
+            &mut list,
+            vec![Message::Grab(COVER), Message::LetGo, Message::Drop(done)],
+        );
+        assert_eq!(list.state_of(COVER), Some(TaskState::InProgress));
+    }
+
+    #[test]
+    fn a_click_on_the_board_opens_the_details_of_the_task() {
+        let mut list = loaded();
+        let _ = list.update(Message::Show(Layout::Board), &connection());
+
+        let messages = clicks(&list, "Proof the cover");
+        send_all(&mut list, messages);
+
+        assert!(list.is_open(COVER));
+        assert_eq!(list.state_of(COVER), Some(TaskState::ToDo));
+        assert!(shows(&list, "Assign to"));
+        let messages = clicks(&list, "Close");
+        send_all(&mut list, messages);
+        assert!(!shows(&list, "Assign to"));
+    }
+
+    #[test]
+    fn the_calendar_shows_the_tasks_of_a_month() {
+        let mut list = loaded();
+        let _ = list.update(Message::Show(Layout::Calendar), &connection());
+        for words in ["November 2026", "Mon", "Sun", "Proof the cover"] {
+            assert!(shows(&list, words), "{words} is not in the calendar");
+        }
+
+        let messages = clicks(&list, "Next");
+        send_all(&mut list, messages);
+        assert!(shows(&list, "December 2026"));
+        assert!(!shows(&list, "Proof the cover"));
+
+        let messages = clicks(&list, "This month");
+        send_all(&mut list, messages);
+        assert!(shows(&list, "November 2026"));
+        let messages = clicks(&list, "Previous");
+        send_all(&mut list, messages);
+        assert!(shows(&list, "October 2026"));
+    }
+
+    #[test]
+    fn a_task_gets_the_date_of_the_day_where_the_user_releases_it() {
+        let mut list = loaded();
+        let _ = list.update(Message::Show(Layout::Calendar), &connection());
+        assert!(!shows(&list, "No due date"));
+
+        for due in [Some(date(2026, 11, 26)), None] {
+            send_all(
+                &mut list,
+                vec![Message::Grab(COVER), Message::Drop(Place::Day(due))],
+            );
+            assert_eq!(list.task(COVER).unwrap().due_date, due);
+        }
+
+        assert!(shows(&list, "No due date"));
+        assert!(shows(&list, "Proof the cover"));
+    }
+
+    #[test]
+    fn a_day_with_more_tasks_tells_how_many_it_does_not_show() {
+        let mut list = loaded();
+        for id in 20..24 {
+            list.changed(task(Uuid::from_u128(id), "Fold", TaskState::ToDo));
+        }
+        let _ = list.update(Message::Show(Layout::Calendar), &connection());
+
+        assert!(shows(&list, "3 more"));
+    }
+
+    #[test]
+    fn a_month_starts_on_a_monday_and_has_all_its_days() {
+        for (month, count, first) in [
+            (date(2026, 11, 1), 6, date(2026, 10, 26)),
+            (date(2026, 12, 1), 5, date(2026, 11, 30)),
+            (date(2027, 2, 1), 4, date(2027, 2, 1)),
+        ] {
+            let weeks = board::weeks(month);
+
+            assert_eq!(weeks.len(), count);
+            assert_eq!(weeks[0][0], first);
+            assert!(weeks[count - 1].contains(&month.last_of_month()));
+        }
     }
 
     #[test]

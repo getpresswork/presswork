@@ -2606,16 +2606,16 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A crash or a power failure lost the work since the last save. The text comes back without a question, because a person can then see it before the decision.
 - **Other options:** Save each change to the Typst file, which changes files that a person did not save. A dialog before the project opens, which asks about a text that the person cannot see.
 
-## D290. Plain lists in the application, a printed sheet on the home page
+## D290. Plain lists in the application, a calm home page
 
 - **Status:** Default, 2026-12-21.
 - **Decision:**
   - The counts in **Overview** and **Server** are a list with a label and a value. They do not use cards. The export profiles are rows with a line between them.
   - The log levels, the kinds of a documentation page, and the states of a Typst version are text without a colored box. The contents of the documentation are links.
   - A workspace without content tells what to do and has the button for it. It has no large icon.
-  - The home page of the website looks like a printed sheet. It has one blue, crop marks, and a color bar. Its typeface is Libertinus Serif, the default typeface of Typst. Its pictures are close views of one function each.
+  - The home page of the website keeps its layout. A large picture of the application follows the title, then come rows with one function each, and the downloads. It has no badges, no small labels above headings, and no boxes around short texts. Its pictures are close views that a reader can read.
 - **Reason:** The user asked to remove the marks of generated design. Examples are grids of cards, small colored labels, and large icons above short slogans. A list of counts is also faster to read than nine boxes.
-- **Other options:** A home page with text only, which was too plain. Drawn pictures, which show less than the real application.
+- **Other options:** A home page with text only, which was too plain. A home page in the form of a printed sheet, which the user did not like. Drawn pictures, which show less than the real application.
 
 ## D291. Templates for a new project
 
@@ -2658,3 +2658,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The form tells which service gets the number. There is no other question, because the person types the number and clicks the button for this purpose. The request has no key and no personal data.
 - **Reason:** Authors have the DOI of an article or the ISBN of a book at hand. To type all fields takes minutes and causes errors in the bibliography.
 - **Other options:** A lookup through the server of the team, which hides the address of the person but needs one more service on the server. Google Books, which needs a key for regular use.
+
+## D295. Board and calendar for tasks
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The tasks of a project have the views **List**, **Board**, and **Calendar**. All three show the same tasks and use the same changes, so they also work offline.
+  - The user drags a task to a column to set its state, or to a day to set its due date. A release in the same column or day is a click, and it opens the details. If the pointer leaves the view, the task stays where it was.
+  - The week starts on Monday. A day shows three tasks and the number of the others.
+- **Reason:** A production manager must see which work is not started, and which week has too much work. A list of titles does not show this.
+- **Other options:** A board with columns that the user defines, which comes with workflows. A timeline, which needs start dates.

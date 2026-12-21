@@ -13,6 +13,15 @@ When a server document is open, the **Plan** workspace shows the tasks of its pr
 - To set a due date, click **Edit**, then **Today**, **Tomorrow**, or **In a week**. For a different date, type it in **Due date**, for example `2026-12-24`, and click **Set**. To remove the date, click **Remove**.
 - Each task shows its number, person, and due date. A task in progress shows **In progress**, and an open task after its due date shows **Late**. The done tasks are at the end of the list. Refer to a task with its number, for example `#7`. Refer to [Tickets and the inbox](tickets.md#numbers-and-references).
 
+### Board and calendar
+
+Select **Board** or **Calendar** at the top of the project tasks to see the same tasks in a different form. **List** goes back to the list.
+
+- The board has the columns **To do**, **In progress**, and **Done**. Drag a task to a different column when its state changes.
+- The calendar shows the due dates of one month. **Previous** and **Next** show a different month, and **This month** goes back.
+- Drag a task to a different day to change its due date. The tasks without a due date are below the calendar. Drag a task there to remove its date.
+- Click a task to open its details.
+
 ### Comments on a task
 
 Use comments to ask a question about a task or to tell how the work goes.

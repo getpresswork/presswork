@@ -1,0 +1,367 @@
+use iced::alignment::Vertical;
+use iced::widget::{column, container, mouse_area, row, space, text};
+use iced::{Element, Fill, Length, Shrink, Task, Theme, mouse};
+use jiff::ToSpan;
+use jiff::civil::Date;
+use presswork_api::{Patch, Task as ProjectTask, TaskChange, TaskState};
+use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::{scrollable, small_button};
+use presswork_ui::{font, font_size, space as gap};
+use uuid::Uuid;
+
+use super::{Message, TaskList};
+use crate::i18n::{FluentArgs, Localizer};
+use crate::server_dialog::Connection;
+use crate::your_tasks::due_text;
+
+const DETAILS_WIDTH: f32 = 360.0;
+const NO_DATE_HEIGHT: f32 = 110.0;
+const TASKS_IN_A_DAY: usize = 3;
+const DAYS_IN_A_WEEK: usize = 7;
+const DAYS_IN_VIEW: usize = 42;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Layout {
+    #[default]
+    List,
+    Board,
+    Calendar,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Place {
+    State(TaskState),
+    Day(Option<Date>),
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Board {
+    pub(super) layout: Layout,
+    pub(super) month: Option<Date>,
+    pub(super) grabbed: Option<Uuid>,
+    pub(super) over: Option<Place>,
+}
+
+pub(super) fn weeks(month: Date) -> Vec<Vec<Date>> {
+    let offset = i64::from(month.weekday().to_monday_zero_offset());
+    let first = month.checked_sub(offset.days()).unwrap_or(month);
+    let days: Vec<Date> = first.series(1.day()).take(DAYS_IN_VIEW).collect();
+    days.chunks(DAYS_IN_A_WEEK)
+        .take_while(|week| week[0] <= month.last_of_month())
+        .map(<[Date]>::to_vec)
+        .collect()
+}
+
+impl TaskList {
+    fn month(&self) -> Date {
+        self.board.month.unwrap_or(self.today).first_of_month()
+    }
+
+    pub(super) fn board_message(
+        &mut self,
+        message: &Message,
+        connection: &Connection,
+    ) -> Task<Message> {
+        match message {
+            Message::Show(layout) => {
+                self.board = Board {
+                    layout: *layout,
+                    month: self.board.month,
+                    ..Board::default()
+                };
+            }
+            Message::Month(step) => {
+                self.board.month =
+                    step.and_then(|step| self.month().checked_add(step.months()).ok());
+            }
+            Message::Grab(id) => self.board.grabbed = Some(*id),
+            Message::Over(place) => self.board.over = Some(*place),
+            Message::LetGo => {
+                self.board.grabbed = None;
+                self.board.over = None;
+            }
+            Message::Drop(place) => return self.drop_on(*place, connection),
+            _ => {}
+        }
+        Task::none()
+    }
+
+    fn drop_on(&mut self, place: Place, connection: &Connection) -> Task<Message> {
+        self.board.over = None;
+        let Some(id) = self.board.grabbed.take() else {
+            return Task::none();
+        };
+        let Some((state, due)) = self.task(id).map(|task| (task.state, task.due_date)) else {
+            return Task::none();
+        };
+        let mut change = TaskChange::default();
+        match place {
+            Place::State(new) if new != state => change.state = Some(new),
+            Place::Day(new) if new != due => {
+                change.due_date = new.map_or(Patch::Clear, Patch::Set);
+                if self.is_open(id) {
+                    self.due_draft = new.map_or_default(|date| date.to_string());
+                    self.due_invalid = false;
+                }
+            }
+            _ => return self.update(Message::Edit(id), connection),
+        }
+        self.change(id, change, connection)
+    }
+
+    pub(super) fn layouts<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
+        row([
+            (Layout::List, "tasks-list"),
+            (Layout::Board, "tasks-board"),
+            (Layout::Calendar, "tasks-calendar"),
+        ]
+        .map(|(layout, name)| {
+            iced::widget::button(text(localizer.text(name)).size(font_size::SMALL))
+                .padding([gap::XXS, gap::S])
+                .style(style::tab(self.board.layout == layout))
+                .on_press(Message::Show(layout))
+                .into()
+        }))
+        .spacing(gap::XS)
+        .into()
+    }
+
+    pub(super) fn board_view<'a>(
+        &'a self,
+        tasks: &'a [ProjectTask],
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let columns = [
+            (TaskState::ToDo, "tasks-to-do"),
+            (TaskState::InProgress, "tasks-in-progress"),
+            (TaskState::Done, "tasks-done"),
+        ]
+        .map(|(state, name)| {
+            let found: Vec<&ProjectTask> =
+                tasks.iter().filter(|task| task.state == state).collect();
+            let title = row![
+                text(localizer.text(name))
+                    .font(font::UI_SEMIBOLD)
+                    .size(font_size::SMALL),
+                text(found.len().to_string())
+                    .size(font_size::SMALL)
+                    .style(style::muted),
+            ]
+            .spacing(gap::S);
+            let items =
+                column(found.into_iter().map(|task| self.item(task, localizer))).spacing(gap::XS);
+            let content = column![title, scrollable(items).height(Fill)].spacing(gap::S);
+            self.target(Place::State(state), content.into(), Fill)
+        });
+        self.with_details(row(columns).spacing(gap::S).height(Fill).into(), localizer)
+    }
+
+    pub(super) fn calendar_view<'a>(
+        &'a self,
+        tasks: &'a [ProjectTask],
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let month = self.month();
+        let weeks = weeks(month);
+        let header = row![
+            text(month.strftime("%B %Y").to_string()).font(font::UI_SEMIBOLD),
+            space::horizontal(),
+            small_button(localizer.text("tasks-month-before"), style::link)
+                .on_press(Message::Month(Some(-1))),
+            small_button(localizer.text("tasks-month-now"), style::link)
+                .on_press(Message::Month(None)),
+            small_button(localizer.text("tasks-month-after"), style::link)
+                .on_press(Message::Month(Some(1))),
+        ]
+        .spacing(gap::XS)
+        .align_y(Vertical::Center);
+        let names = weeks.first().into_iter().flatten().map(|date| {
+            text(date.strftime("%a").to_string())
+                .size(font_size::SMALL)
+                .style(style::muted)
+                .width(Fill)
+                .into()
+        });
+        let mut grid = column![row(names).padding([0.0, gap::S])];
+        for week in weeks {
+            let days = week
+                .into_iter()
+                .map(|date| self.day(date, month, tasks, localizer));
+            grid = grid.push(row(days).height(Fill));
+        }
+        let mut main = column![header, grid.spacing(gap::XXS).height(Fill)].spacing(gap::S);
+        let undated: Vec<&ProjectTask> = tasks
+            .iter()
+            .filter(|task| task.due_date.is_none())
+            .collect();
+        if !undated.is_empty() || self.board.grabbed.is_some() {
+            let items = row(undated.into_iter().map(|task| self.day_item(task, Shrink)))
+                .spacing(gap::XS)
+                .wrap()
+                .vertical_spacing(gap::XS);
+            let content = column![
+                text(localizer.text("tasks-no-date"))
+                    .size(font_size::SMALL)
+                    .style(style::muted),
+                scrollable(items).height(Fill),
+            ]
+            .spacing(gap::XS);
+            main = main.push(self.target(
+                Place::Day(None),
+                content.into(),
+                Length::Fixed(NO_DATE_HEIGHT),
+            ));
+        }
+        self.with_details(main.into(), localizer)
+    }
+
+    fn day<'a>(
+        &'a self,
+        date: Date,
+        month: Date,
+        tasks: &'a [ProjectTask],
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let number = text(date.day().to_string()).size(font_size::SMALL);
+        let number = if date == self.today {
+            number
+                .font(font::UI_SEMIBOLD)
+                .style(style::tone(Tone::Accent))
+        } else if date.first_of_month() == month {
+            number
+        } else {
+            number.style(style::muted)
+        };
+        let due: Vec<&ProjectTask> = tasks
+            .iter()
+            .filter(|task| task.due_date == Some(date))
+            .collect();
+        let hidden = due.len().saturating_sub(TASKS_IN_A_DAY);
+        let mut content = column![number].spacing(gap::XXS);
+        for task in due.into_iter().take(TASKS_IN_A_DAY) {
+            content = content.push(self.day_item(task, Fill));
+        }
+        if hidden > 0 {
+            let mut args = FluentArgs::new();
+            args.set("count", hidden);
+            content = content.push(
+                text(localizer.format("tasks-more", &args))
+                    .size(font_size::CAPTION)
+                    .style(style::muted),
+            );
+        }
+        self.target(Place::Day(Some(date)), content.into(), Fill)
+    }
+
+    fn day_item<'a>(&self, task: &'a ProjectTask, width: Length) -> Element<'a, Message> {
+        let done = task.state == TaskState::Done;
+        let title = text(task.title.as_str())
+            .size(font_size::SMALL)
+            .wrapping(text::Wrapping::None);
+        let title = if done {
+            title.style(style::muted)
+        } else if task.due_date.is_some_and(|date| date < self.today) {
+            title.style(style::tone(Tone::Danger))
+        } else {
+            title
+        };
+        mouse_area(
+            container(title)
+                .padding([gap::XXS, gap::XS])
+                .width(width)
+                .clip(true)
+                .style(style::code_block),
+        )
+        .on_press(Message::Grab(task.id))
+        .interaction(mouse::Interaction::Grab)
+        .into()
+    }
+
+    fn item<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
+        let mut about = Vec::new();
+        if task.number > 0 {
+            about.push(format!("#{}", task.number));
+        }
+        let person = self
+            .members
+            .iter()
+            .find(|member| Some(member.id) == task.assignee_id);
+        if let Some(person) = person {
+            about.push(person.name.clone());
+        }
+        let mut line = row![
+            text(about.join(" · "))
+                .size(font_size::SMALL)
+                .style(style::muted)
+        ]
+        .spacing(gap::S);
+        if let Some((words, tone)) = due_text(task, self.today, localizer) {
+            line = line.push(text(words).size(font_size::SMALL).style(style::tone(tone)));
+        }
+        mouse_area(
+            container(column![text(task.title.as_str()), line.wrap()].spacing(gap::XXS))
+                .padding([gap::XS, gap::S])
+                .width(Fill)
+                .style(style::card),
+        )
+        .on_press(Message::Grab(task.id))
+        .interaction(mouse::Interaction::Grab)
+        .into()
+    }
+
+    fn target<'a>(
+        &self,
+        place: Place,
+        content: Element<'a, Message>,
+        height: Length,
+    ) -> Element<'a, Message> {
+        let chosen = self.board.grabbed.is_some() && self.board.over == Some(place);
+        mouse_area(
+            container(content)
+                .width(Fill)
+                .height(height)
+                .padding(gap::S)
+                .clip(true)
+                .style(move |theme: &Theme| {
+                    if chosen {
+                        style::code_block(theme)
+                    } else {
+                        style::outline(theme)
+                    }
+                }),
+        )
+        .on_enter(Message::Over(place))
+        .on_release(Message::Drop(place))
+        .into()
+    }
+
+    fn with_details<'a>(
+        &'a self,
+        main: Element<'a, Message>,
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let main = mouse_area(main).on_exit(Message::LetGo);
+        let Some(task) = self.editing.and_then(|id| self.task(id)) else {
+            return main.into();
+        };
+        let title = row![
+            text(task.title.as_str())
+                .font(font::UI_SEMIBOLD)
+                .width(Fill),
+            small_button(localizer.text("tasks-close"), style::link)
+                .on_press(Message::Edit(task.id)),
+        ]
+        .spacing(gap::S);
+        let details = column![title, self.details(task, localizer)].spacing(gap::M);
+        row![
+            container(main).width(Fill),
+            container(scrollable(details).height(Fill))
+                .width(DETAILS_WIDTH)
+                .height(Fill)
+                .padding(gap::M)
+                .style(style::outline),
+        ]
+        .spacing(gap::S)
+        .into()
+    }
+}

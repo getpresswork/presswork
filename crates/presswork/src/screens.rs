@@ -45,7 +45,7 @@ use crate::server_dialog::{Connection, Listed, Message as ServerMessage, Shelf};
 use crate::server_panel::Message as ServerPanelMessage;
 use crate::support_bundle::Message as SupportMessage;
 use crate::table_builder::Message as TableMessage;
-use crate::task_list::Message as TaskListMessage;
+use crate::task_list::{Layout as TaskLayout, Message as TaskListMessage};
 use crate::ticket_panel::Message as TicketMessage;
 use crate::toolchain_panel::Message as ToolchainMessage;
 use crate::typeset_view::Message as TypesetMessage;
@@ -1786,6 +1786,14 @@ fn render_tasks(app: &mut App) {
         )),
     );
     render(app, "server-tasks");
+    for (layout, name) in [
+        (TaskLayout::Board, "server-tasks-board"),
+        (TaskLayout::Calendar, "server-tasks-calendar"),
+    ] {
+        send(app, Message::Tasks(TaskListMessage::Show(layout)));
+        render(app, name);
+    }
+    send(app, Message::Tasks(TaskListMessage::Show(TaskLayout::List)));
     render_your_tasks(app);
 }
 

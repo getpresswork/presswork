@@ -346,6 +346,9 @@ When a server document is open, the Plan workspace shows the tasks of its projec
 - To change the assignee, the state, or the due date of a task, select **Edit** (D268). The details open below the line of the task, for one task at a time. **Close** closes them. Each change goes to the server at once, or into the offline queue.
 - **Today**, **Tomorrow**, **In a week**, and **Remove** set the due date with one click (D286).
 - The due date is a calendar date, for example `2026-12-24`. An empty field removes the date. A date that is not valid changes nothing, and a message tells the correct form.
+- **List**, **Board**, and **Calendar** at the top select the view (D295). The board has a column for each state. Drag a task to a different column to change its state.
+- The calendar shows one month, with each task on its due date. Drag a task to a different day to change the date. A task without a due date is below the calendar.
+- A click on a task in the board or the calendar opens its details at the right.
 - The list and the members load again each time that you select the Plan workspace.
 
 **Your tasks** is a second list in the Plan workspace (D269). It shows the open tasks of the user from all projects. Each line shows the title, the project, the number, and the due date. A late task shows **Late**, and a task for today shows **Due today**. If the tasks come from more than one organization, each line also shows the organization.
