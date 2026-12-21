@@ -1,8 +1,10 @@
 use std::ops::Range;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc;
 
 use hayro::RenderCache;
 use hayro::hayro_syntax::Pdf;
+use hayro::hayro_syntax::page::Page;
 use hayro_interpret::InterpreterCache;
 use presswork_api::PageRange;
 
@@ -234,13 +236,10 @@ impl PdfReader {
             .name("pdf-reader".to_owned())
             .spawn(move || match open(file) {
                 Ok(pdf) => {
-                    let sizes: Vec<(f32, f32)> = pdf
-                        .pages()
-                        .iter()
-                        .map(|page| page.render_dimensions())
-                        .collect();
+                    let sizes: Vec<(f32, f32)> =
+                        pdf.pages().iter().map(Page::render_dimensions).collect();
                     if opened.send(Ok((sizes, label_ranges(&pdf)))).is_ok() {
-                        answer(&pdf, &received);
+                        while catch_unwind(AssertUnwindSafe(|| answer(&pdf, &received))).is_err() {}
                     }
                 }
                 Err(error) => {
@@ -397,8 +396,8 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(text.selected(found[0].0, found[0].1), "with good paper");
         assert_eq!(text.find("good paper").len(), 2);
-        assert!(text.find("ink").is_empty());
-        assert!(text.find("  ").is_empty());
+        assert_eq!(text.find("ink").len(), 0);
+        assert_eq!(text.find("  ").len(), 0);
     }
 
     #[test]
@@ -410,6 +409,15 @@ mod tests {
 
         assert_eq!(text.selected(word.0, word.1), "ink");
         assert_eq!(text.word_at(9999), None);
+    }
+
+    #[test]
+    fn a_page_that_fails_does_not_stop_the_reader() {
+        let reader = book();
+
+        reader.text(0, |_| panic!("a bad page"));
+
+        assert_eq!(text_of(&reader, 1).selected(0, 2), "The");
     }
 
     #[test]
