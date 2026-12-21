@@ -1170,3 +1170,7 @@ stage-typesetting = Typesetting
 stage-proofs = Proofs
 stage-printing = At the printer
 stage-published = Published
+notifications-title = Notifications
+notifications-toggle = Notifications
+notifications-empty = No notifications yet.
+notifications-clear = Clear

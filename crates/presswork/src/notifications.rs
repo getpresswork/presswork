@@ -1,0 +1,194 @@
+use iced::alignment::Vertical;
+use iced::widget::{column, container, row, space, text};
+use iced::{Element, Fill};
+use presswork_ui::widget::{scrollable, small_button};
+use presswork_ui::{font, font_size, space as gap, style};
+
+use crate::i18n::Localizer;
+
+const KEPT: usize = 100;
+const TIME_WIDTH: f32 = 48.0;
+
+#[cfg(test)]
+pub(crate) const TEXT_IDS: [&str; 4] = [
+    "notifications-title",
+    "notifications-empty",
+    "notifications-clear",
+    "notifications-toggle",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Message {
+    Toggle,
+    Clear,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Entry {
+    time: String,
+    text: String,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Notifications {
+    open: bool,
+    entries: Vec<Entry>,
+    last: Option<String>,
+}
+
+pub(crate) fn clock() -> String {
+    let now = jiff::ZonedDateTime::now();
+    format!("{:02}:{:02}", now.hour(), now.minute())
+}
+
+impl Notifications {
+    pub(crate) fn is_open(&self) -> bool {
+        self.open
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub(crate) fn update(&mut self, message: Message) {
+        match message {
+            Message::Toggle => self.open = !self.open,
+            Message::Clear => self.entries.clear(),
+        }
+    }
+
+    pub(crate) fn record(&mut self, notice: Option<&str>, time: impl FnOnce() -> String) {
+        if notice == self.last.as_deref() {
+            return;
+        }
+        self.last = notice.map(str::to_owned);
+        let Some(notice) = notice else {
+            return;
+        };
+        self.entries.insert(
+            0,
+            Entry {
+                time: time(),
+                text: notice.to_owned(),
+            },
+        );
+        self.entries.truncate(KEPT);
+    }
+
+    pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
+        let mut header = row![
+            text(localizer.text("notifications-title")).font(font::UI_SEMIBOLD),
+            space().width(Fill),
+        ]
+        .align_y(Vertical::Center);
+        if !self.entries.is_empty() {
+            header = header.push(
+                small_button(localizer.text("notifications-clear"), style::ghost)
+                    .on_press(Message::Clear),
+            );
+        }
+        let body: Element<'_, Message> = if self.entries.is_empty() {
+            text(localizer.text("notifications-empty"))
+                .size(font_size::SMALL)
+                .style(style::muted)
+                .into()
+        } else {
+            let rows = self.entries.iter().map(|entry| {
+                row![
+                    text(entry.time.as_str())
+                        .size(font_size::SMALL)
+                        .style(style::muted)
+                        .width(TIME_WIDTH),
+                    text(entry.text.as_str()).size(font_size::SMALL),
+                ]
+                .spacing(gap::S)
+                .into()
+            });
+            scrollable(column(rows).spacing(gap::XS)).into()
+        };
+        container(column![header, body].spacing(gap::S))
+            .padding([gap::S, gap::M])
+            .width(Fill)
+            .max_height(220.0)
+            .into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use iced_test::simulator;
+
+    use super::*;
+
+    fn at(time: &str) -> impl FnOnce() -> String + '_ {
+        move || time.to_owned()
+    }
+
+    #[test]
+    fn each_new_notice_goes_to_the_top_of_the_list_once() {
+        let mut notifications = Notifications::default();
+
+        notifications.record(Some("Saved."), at("09:00"));
+        notifications.record(Some("Saved."), at("09:01"));
+        notifications.record(None, at("09:02"));
+        notifications.record(Some("Update ready."), at("09:03"));
+        notifications.record(Some("Saved."), at("09:04"));
+
+        let texts: Vec<(&str, &str)> = notifications
+            .entries
+            .iter()
+            .map(|entry| (entry.time.as_str(), entry.text.as_str()))
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                ("09:04", "Saved."),
+                ("09:03", "Update ready."),
+                ("09:00", "Saved.")
+            ]
+        );
+    }
+
+    #[test]
+    fn the_list_keeps_the_newest_notices() {
+        let mut notifications = Notifications::default();
+        for index in 0..KEPT + 5 {
+            notifications.record(Some(&format!("Notice {index}")), at("10:00"));
+        }
+
+        assert_eq!(notifications.count(), KEPT);
+        assert_eq!(
+            notifications.entries[0].text,
+            format!("Notice {}", KEPT + 4)
+        );
+    }
+
+    #[test]
+    fn the_tool_window_shows_the_list_and_clears_it() {
+        let localizer = Localizer::english();
+        let mut notifications = Notifications::default();
+        assert!(
+            simulator(notifications.view(&localizer))
+                .find("No notifications yet.")
+                .is_ok()
+        );
+        notifications.record(Some("The export is ready."), at("11:30"));
+        let mut ui = simulator(notifications.view(&localizer));
+
+        assert!(ui.find("11:30").is_ok());
+        ui.click("Clear").unwrap();
+        for message in ui.into_messages() {
+            notifications.update(message);
+        }
+
+        assert_eq!(notifications.count(), 0);
+    }
+
+    #[test]
+    fn each_text_of_the_notifications_is_in_english() {
+        let localizer = Localizer::english();
+        for id in TEXT_IDS {
+            assert_ne!(localizer.text(id), id);
+        }
+    }
+}

@@ -192,7 +192,7 @@ A strip of icons at each edge of the window opens and closes the panels (D275). 
 | Strip | Icons at the top | Icons at the bottom |
 | --- | --- | --- |
 | Left | **Files**, **Outline**, **Tickets**, and **Related** | **Logs** |
-| Right | **Preview**, **Docs**, **Packages**, and **History** | **Chat** and **Inbox** |
+| Right | **Preview**, **Docs**, **Packages**, and **History** | **Chat**, **Inbox**, and **Notifications** |
 
 - The icons at the top show only in the Write workspace. They hide during administration.
 - **Files** shows only with a project. **Tickets**, **Related**, and **History** show only with a server document.
@@ -200,6 +200,13 @@ A strip of icons at each edge of the window opens and closes the panels (D275). 
 - The right pane shows one item at a time. Click the icon of the open item to close the pane. The editor then uses the full width.
 - If the preview is in its own window, **Preview** moves that window to the front.
 - If a strip has no icons, only a narrow gap shows at that edge.
+- Alt and a number opens or closes a tool window, and Shift+Escape closes the open tool windows (D311). Refer to [the shortcuts of the guide](../../../guide/src/shortcuts.md).
+
+### Notifications
+
+A notice, for example about a new release or a crash, shows in a small card at the bottom right of the window (D313). The card has a button for the action of the notice, if there is one, and an X to close it. It does not move the workspace.
+
+Each notice also goes to the top of the **Notifications** tool window, with the time. The tool window keeps the last 100 notices until Presswork closes. **Clear** removes them.
 - If the window is narrower than 1000 pixels, the right pane or the side panels show next to the editor, but not both (D284). The side panels hide first. Click an icon on the left strip to see them, and click an icon on the right strip to see the right pane again. In a wider window, all of them show again.
 
 ## Status bar
@@ -216,7 +223,7 @@ In milestone 1, the status bar shows these items:
 
 The **Suggest** button starts or stops suggestion mode. While suggestion mode is on, the button stays pressed. Refer to [Editorial tools](editorial.md#suggestion-mode).
 
-The Toolchains panel, the log panel, and the chat panel open at the bottom of the window. Only one of them is open at a time.
+The Toolchains panel, the log panel, the chat panel, the inbox, and the notifications open at the bottom of the window.
 
 With a server document, the status bar shows more items. If the window is narrower than 1800 pixels, the status bar does not show the duration of the compilation. If it is narrower than 1350 pixels, it also does not show the cursor position (D232).
 

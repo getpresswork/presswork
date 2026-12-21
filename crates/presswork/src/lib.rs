@@ -48,6 +48,7 @@ mod math_builder;
 mod mentions;
 mod menu;
 mod new_project;
+mod notifications;
 mod number_links;
 mod offline_queue;
 mod outline_panel;

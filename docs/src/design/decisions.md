@@ -2882,3 +2882,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The dialog forgets the search when it closes, but it keeps the section.
 - **Reason:** The JetBrains IDEs show the settings in this form, and their users look for it. One page gets long with each new setting.
 - **Other options:** A search that marks the found words on the page. Three sections are too few to need it.
+
+## D313. Notices in a card and a notification list
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - A notice shows in a card at the bottom right of the window, above the status bar. It does not push the workspace down. The card uses the popup style with a warning icon, because not all notices are errors.
+  - A Notifications tool window at the bottom of the right strip lists each notice with its time, the newest first. It keeps 100 notices in memory and does not save them.
+  - The same notice two times in a row is one entry.
+- **Reason:** The bar at the top moved the editor down each time a notice came and went. The JetBrains IDEs show notices as balloons and keep them in a tool window.
+- **Not in this version:** Notices that close by themselves after some seconds. Notices with an action, such as "Use the saved text", must stay until the user acts.

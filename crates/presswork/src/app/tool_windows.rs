@@ -4,7 +4,8 @@ use iced::{Element, Task, keyboard};
 use super::{App, Message, hairline};
 use crate::strip;
 
-const HIDDEN: [&str; 8] = [
+const HIDDEN: [&str; 9] = [
+    strip::NOTIFICATIONS,
     strip::FILES,
     strip::SEARCH,
     strip::OUTLINE,

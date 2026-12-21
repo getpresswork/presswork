@@ -69,6 +69,7 @@ use crate::log_panel::{self, LogPanel};
 use crate::math_builder::{self, MathBuilder};
 use crate::menu;
 use crate::new_project::{self, NewProject};
+use crate::notifications::{self, Notifications};
 use crate::number_links::{self, NumberLinks};
 use crate::offline_queue::{self, OfflineQueue};
 use crate::outline_panel::{self, OutlinePanel};
@@ -188,6 +189,7 @@ pub(crate) struct App {
     project: Option<Project>,
     saved: u64,
     notice: Option<String>,
+    notifications: Notifications,
     notice_action: Option<NoticeAction>,
     main_window: window::Id,
     preview_window: Option<window::Id>,
@@ -438,6 +440,7 @@ pub(crate) enum Message {
     YourTasks(your_tasks::Message),
     ShowPlan(PlanList),
     Settings(settings_dialog::Message),
+    Notifications(notifications::Message),
     Books(books::Message),
     Library(library_view::Message),
     Window(window::Id, chrome::Action),
@@ -539,6 +542,7 @@ impl App {
             edit_mode: EditMode::Change,
             project: None,
             notice: None,
+            notifications: Notifications::default(),
             notice_action: None,
             main_window: window::Id::unique(),
             preview_window: None,
@@ -4899,6 +4903,8 @@ impl App {
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         let task = self.handle(message);
+        self.notifications
+            .record(self.notice.as_deref(), notifications::clock);
         let task = Task::batch([task, self.follow_server_project()]);
         if let Some(live) = &mut self.live {
             live.watch_chat(self.chat.is_open());
@@ -5141,6 +5147,7 @@ impl App {
                 return self.compile_message(message);
             }
             Message::Settings(message) => self.settings.update(message),
+            Message::Notifications(message) => self.notifications.update(message),
             Message::Preview(action) => return self.preview_action(action),
             Message::PagesRendered(rendered) => return self.pages_rendered(rendered),
             Message::Checked { run, checks } => self.apply_checks(run, checks),
@@ -5794,6 +5801,10 @@ impl App {
             let inbox = self.inbox.view(&self.localizer).map(Message::Inbox);
             islands = islands.push(lower("inbox", inbox));
         }
+        if self.notifications.is_open() {
+            let list = self.notifications.view(&self.localizer);
+            islands = islands.push(lower("notifications", list.map(Message::Notifications)));
+        }
         if self.offline.is_open()
             && let Some(live) = &self.live
         {
@@ -5818,6 +5829,9 @@ impl App {
             self.status_bar()
         ];
         let mut layers = stack![content];
+        if let Some(balloon) = self.notice_balloon() {
+            layers = layers.push(balloon);
+        }
         if self.menu_open {
             layers = layers.push(menu::view(
                 &self.localizer,
@@ -6014,6 +6028,14 @@ impl App {
                 message: Message::Inbox(inbox_panel::Message::Toggle),
             });
         }
+        bottom.push(Tool {
+            id: strip::NOTIFICATIONS,
+            symbol: Icon::Bell,
+            words: self.localizer.text("notifications-toggle"),
+            unread: 0,
+            open: self.notifications.is_open(),
+            message: Message::Notifications(notifications::Message::Toggle),
+        });
         (top, bottom)
     }
 
@@ -6129,22 +6151,20 @@ impl App {
             std::mem::discriminant(&self.workspace),
             self.admin.is_some(),
         ));
-        match &self.notice {
-            Some(notice) => {
-                let action = self.notice_action.as_ref().map(|action| {
-                    self.localizer.text(match action {
-                        NoticeAction::Adopt(_) => "project-adopt-button",
-                        NoticeAction::SupportBundle => "crash-support-bundle",
-                        NoticeAction::OpenPage(_) => "update-open-page",
-                        NoticeAction::UseSaved(_) => "recovery-use-saved",
-                    })
-                });
-                column![notice_bar(notice, action), workspace]
-                    .spacing(size::ISLAND_GAP)
-                    .into()
-            }
-            None => workspace.into(),
-        }
+        workspace.into()
+    }
+
+    fn notice_balloon(&self) -> Option<Element<'_, Message>> {
+        let notice = self.notice.as_deref()?;
+        let action = self.notice_action.as_ref().map(|action| {
+            self.localizer.text(match action {
+                NoticeAction::Adopt(_) => "project-adopt-button",
+                NoticeAction::SupportBundle => "crash-support-bundle",
+                NoticeAction::OpenPage(_) => "update-open-page",
+                NoticeAction::UseSaved(_) => "recovery-use-saved",
+            })
+        });
+        Some(notice_bar(notice, action))
     }
 
     fn side_panels(&self) -> Option<Element<'_, Message>> {
@@ -7027,16 +7047,16 @@ fn surface<'a>(islands: impl Into<Element<'a, Message>>) -> Element<'a, Message>
         .into()
 }
 
+const BALLOON_WIDTH: f32 = 380.0;
+const BALLOON_BOTTOM: f32 = 40.0;
+
 fn notice_bar(notice: &str, action: Option<String>) -> Element<'_, Message> {
-    container(
+    let card = container(
         row![
             icon(Icon::CircleAlert)
                 .size(size::ICON_SMALL)
-                .style(style::tone(Tone::Danger)),
-            text(notice)
-                .size(font_size::SMALL)
-                .style(style::tone(Tone::Danger)),
-            space().width(Fill),
+                .style(style::tone(Tone::Warning)),
+            text(notice).size(font_size::SMALL).width(Fill),
         ]
         .push(action.map(|words| {
             presswork_ui::widget::small_button(words, style::primary)
@@ -7048,13 +7068,19 @@ fn notice_bar(notice: &str, action: Option<String>) -> Element<'_, Message> {
                 .style(style::ghost)
                 .on_press(Message::DismissNotice),
         )
-        .spacing(gap::XS)
+        .spacing(gap::S)
         .align_y(Vertical::Center),
     )
-    .padding([gap::XS, gap::L])
-    .width(Fill)
-    .style(style::badge(Tone::Danger))
-    .into()
+    .padding([gap::S, gap::M])
+    .max_width(BALLOON_WIDTH)
+    .style(style::popup);
+    container(entrance(card, Ground::Window))
+        .padding(padding::all(gap::L).bottom(BALLOON_BOTTOM))
+        .width(Fill)
+        .height(Fill)
+        .align_x(Horizontal::Right)
+        .align_y(Vertical::Bottom)
+        .into()
 }
 
 fn vim_mode_id(mode: VimMode) -> &'static str {
