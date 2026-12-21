@@ -7,7 +7,7 @@ use iced_test::Simulator;
 use jiff::Timestamp;
 use jiff::civil::{Date, date};
 use presswork_log::{Level, LogEntry, LogStore};
-use presswork_ui::theme::Mode;
+use presswork_ui::theme::{Mode, Scheme};
 use presswork_ui::{font, font_size};
 
 use presswork_api::live::{ChatMessage, ServerMessage as LiveMessage};
@@ -74,6 +74,12 @@ fn settings() -> Settings {
 
 fn render(app: &mut App, name: &str) {
     render_window(app, name, None, (WIDTH, HEIGHT));
+}
+
+fn render_adwaita(app: &mut App, name: &str) {
+    send(app, Message::MenuItem(menu::Item::Scheme(Scheme::Adwaita)));
+    render(app, name);
+    send(app, Message::MenuItem(menu::Item::Scheme(Scheme::Islands)));
 }
 
 fn render_window(app: &mut App, name: &str, window: Option<window::Id>, size: (f32, f32)) {
@@ -236,6 +242,7 @@ fn render_screens() {
     let start = BOOK.find(sentence).unwrap();
     select(&mut app, start, start + sentence.len());
     render(&mut app, "project");
+    render_adwaita(&mut app, "project-adwaita");
 
     render_find(&mut app);
 
@@ -1568,6 +1575,7 @@ fn render_chat(app: &mut App) {
         Message::Chat(ChatPanelMessage::Draft("Noon is fine.".to_owned())),
     );
     render(app, "server-chat");
+    render_adwaita(app, "server-chat-adwaita");
     send(app, Message::Chat(ChatPanelMessage::Toggle));
 }
 
