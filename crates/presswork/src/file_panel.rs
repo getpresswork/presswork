@@ -17,6 +17,7 @@ use presswork_ui::widget::scrollable;
 
 pub(crate) const NAME_INPUT: &str = "files-name";
 const NEW: &str = "files-new-button";
+const ADD: &str = "files-add-button";
 pub(crate) const RENAME: &str = "files-rename-button";
 pub(crate) const DELETE: &str = "files-delete-button";
 const INDENT: f32 = 12.0;
@@ -27,6 +28,7 @@ pub(crate) enum Message {
     Toggle,
     Open(PathBuf),
     New,
+    Add,
     Rename(PathBuf),
     Delete(PathBuf),
     Name(String),
@@ -173,6 +175,12 @@ impl FilePanel {
             text(localizer.text("files-title")).font(font::UI_SEMIBOLD),
             space::horizontal(),
             icon_button(
+                Icon::Paperclip,
+                localizer.text("files-add"),
+                Message::Add,
+                ADD
+            ),
+            icon_button(
                 Icon::FilePlus,
                 localizer.text("files-new"),
                 Message::New,
@@ -218,7 +226,16 @@ pub(crate) fn is_fixed(path: &Path, main: &Path) -> bool {
     path == main || path == Path::new(MANIFEST)
 }
 
-pub(crate) fn delete_view<'a>(localizer: &Localizer, path: &Path) -> Element<'a, Message> {
+pub(crate) fn delete_view<'a>(
+    localizer: &Localizer,
+    path: &Path,
+    shared: bool,
+) -> Element<'a, Message> {
+    let body = if shared {
+        "files-delete-body-shared"
+    } else {
+        "files-delete-body"
+    };
     let mut args = FluentArgs::new();
     args.set("file", display_path(path));
     let buttons = row![
@@ -240,7 +257,7 @@ pub(crate) fn delete_view<'a>(localizer: &Localizer, path: &Path) -> Element<'a,
             text(localizer.format("files-delete-title", &args))
                 .font(font::UI_SEMIBOLD)
                 .size(font_size::LARGE),
-            text(localizer.text("files-delete-body")).style(style::muted),
+            text(localizer.text(body)).style(style::muted),
             space().height(gap::XS),
             buttons,
         ]
@@ -598,6 +615,7 @@ mod tests {
             let mut ui = simulator::simulator(delete_view(
                 &Localizer::english(),
                 Path::new("chapters/one.typ"),
+                false,
             ));
 
             assert!(ui.find("Delete chapters/one.typ?").is_ok());
@@ -612,6 +630,20 @@ mod tests {
 
             assert_eq!(messages(ui), [message], "{label}");
         }
+    }
+
+    #[test]
+    fn the_delete_question_for_a_server_project_tells_that_the_file_goes_away_for_all() {
+        let mut ui = simulator::simulator(delete_view(
+            &Localizer::english(),
+            Path::new("chapters/one.typ"),
+            true,
+        ));
+
+        assert!(
+            ui.find("The file goes away for each person in the project.")
+                .is_ok()
+        );
     }
 
     #[test]

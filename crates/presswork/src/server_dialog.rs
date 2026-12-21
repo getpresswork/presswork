@@ -238,6 +238,22 @@ impl ServerDialog {
             .map(|shelf| shelf.project.name.clone())
     }
 
+    pub(crate) fn documents_of(&self, project: Uuid) -> Vec<Document> {
+        let Some(Browse {
+            listing: Listing::Loaded(listed),
+            ..
+        }) = &self.browse
+        else {
+            return Vec::new();
+        };
+        listed
+            .shelves
+            .iter()
+            .find(|shelf| shelf.project.id == project)
+            .map(|shelf| shelf.documents.clone())
+            .unwrap_or_default()
+    }
+
     pub(crate) fn organization_of(&self, document: &Document) -> Option<(Uuid, String)> {
         let Some(Browse {
             listing: Listing::Loaded(listed),

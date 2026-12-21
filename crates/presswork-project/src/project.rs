@@ -114,16 +114,7 @@ impl Project {
             || "Project".to_owned(),
             |name| name.to_string_lossy().into_owned(),
         );
-        let mut text = manifest_text(name);
-        if main != Path::new("main.typ") {
-            let path = main
-                .components()
-                .map(|part| part.as_os_str().to_string_lossy())
-                .collect::<Vec<_>>()
-                .join("/");
-            let _ = writeln!(text, "main = {}", toml::Value::String(path));
-        }
-        write_new(&root.join(MANIFEST), &text)?;
+        write_new(&root.join(MANIFEST), &default_manifest(&name, &main))?;
         Self::open(root)
     }
 
@@ -166,6 +157,20 @@ impl Project {
         self.manifest = manifest;
         Ok(())
     }
+}
+
+#[must_use]
+pub fn default_manifest(name: &str, main: &Path) -> String {
+    let mut text = manifest_text(name.to_owned());
+    if main != Path::new("main.typ") {
+        let path = main
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/");
+        let _ = writeln!(text, "main = {}", toml::Value::String(path));
+    }
+    text
 }
 
 fn manifest_text(name: String) -> String {

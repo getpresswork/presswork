@@ -83,6 +83,7 @@ use crate::room::Room;
 use crate::saved_session::{self, SavedSession, SessionStore};
 use crate::scratchpad::{self, Scratchpad};
 use crate::server_dialog::{self, ServerDialog};
+use crate::server_project::{self, ServerProject};
 use crate::settings_dialog::SettingsDialog;
 use crate::sidecar;
 use crate::source_map::SourceMap;
@@ -98,6 +99,8 @@ use crate::unsaved;
 use crate::update_check;
 use crate::workspace::Workspace;
 use crate::your_tasks::{self, YourTasks};
+
+mod server_projects;
 
 const MARK_SIZE: f32 = 16.0;
 const BRAND: &str = "presswork-menu";
@@ -197,6 +200,10 @@ pub(crate) struct App {
     your_tasks: YourTasks,
     plan: PlanList,
     library: Option<LibraryView>,
+    server_project: Option<ServerProject>,
+    server_folder: Option<PathBuf>,
+    #[cfg(test)]
+    test_folder: Option<tempfile::TempDir>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -414,6 +421,7 @@ pub(crate) enum Message {
     Maximized(window::Id, bool),
     WindowClosed(window::Id),
     Instance(instance::Request),
+    ServerProject(server_project::Message),
 }
 
 impl App {
@@ -423,6 +431,7 @@ impl App {
         app.open_link = links::open;
         app.sessions = saved_session::system();
         app.recent = RecentProjects::load(crate::recent::recent_projects_file());
+        app.server_folder = server_project::projects_folder();
         app.appearance = Appearance::load(appearance::appearance_file());
         app.vim = app.appearance.vim().then(Vim::default);
         app.offline = OfflineQueue::load(offline_queue::offline_queue_file());
@@ -530,6 +539,10 @@ impl App {
             your_tasks: YourTasks::default(),
             plan: PlanList::default(),
             library: None,
+            server_project: None,
+            server_folder: None,
+            #[cfg(test)]
+            test_folder: None,
         }
     }
 
@@ -1181,13 +1194,36 @@ impl App {
         self.open_project(root)
     }
 
+    fn install_project(&mut self, project: Project, editor: Editor) -> Option<String> {
+        let root = project.root().to_path_buf();
+        let main = project.manifest().main.clone();
+        self.server_project = None;
+        self.editor = editor;
+        self.file = Some(main.clone());
+        self.others.clear();
+        self.removed_files.clear();
+        self.file_panel.cancel();
+        self.file_panel.unselect();
+        self.apply_suggesting();
+        self.saved = self.editor.revision();
+        self.proofreader.close_project();
+        let style_error = self.proofreader.read_project(&root);
+        self.project = Some(project);
+        let backend = self.backend();
+        self.compiler.open(&root, &main, backend);
+        self.clear_pages();
+        self.publish.clear();
+        self.workspace = Workspace::Write;
+        style_error.map(|error| proofreading::style_error_text(&self.localizer, &error))
+    }
+
     fn open_project(&mut self, root: &Path) -> Task<Message> {
         self.notice_action = None;
         match files::open(root) {
             Ok(opened) => {
                 tracing::info!(root = %root.display(), "Project opened");
                 if let Some(live) = &mut self.live {
-                    live.close_document();
+                    live.close_documents();
                 }
                 self.tickets.close_document();
                 self.numbers.set_organization(None);
@@ -1199,26 +1235,9 @@ impl App {
                 self.recent.add(&opened.project.manifest().name, &root);
                 let main = opened.project.manifest().main.clone();
                 let (editor, suggestions_notice) = self.restored_editor(&root, &main, &opened.text);
-                self.editor = editor;
-                self.file = Some(main.clone());
-                self.others.clear();
-                self.removed_files.clear();
-                self.file_panel.cancel();
-                self.file_panel.unselect();
-                self.apply_suggesting();
-                self.saved = self.editor.revision();
-                self.proofreader.close_project();
-                let style_error = self.proofreader.read_project(&root);
-                self.project = Some(opened.project);
-                let backend = self.backend();
-                self.compiler.open(&root, &main, backend);
-                self.clear_pages();
-                self.publish.clear();
+                let style_notice = self.install_project(opened.project, editor);
                 let recovered = self.restore_unsaved(&root);
-                self.notice = recovered.or(suggestions_notice).or_else(|| {
-                    style_error.map(|error| proofreading::style_error_text(&self.localizer, &error))
-                });
-                self.workspace = Workspace::Write;
+                self.notice = recovered.or(suggestions_notice).or(style_notice);
                 self.request_compile()
             }
             Err(error) => {
@@ -1274,6 +1293,10 @@ impl App {
     }
 
     fn keep_unsaved(&mut self) {
+        if self.server_project.is_some() {
+            self.keep_server_files();
+            return;
+        }
         let Some(project) = &self.project else {
             return;
         };
@@ -1321,7 +1344,7 @@ impl App {
     fn open_scratchpad(&mut self) -> Task<Message> {
         tracing::info!("Scratchpad opened");
         if let Some(live) = &mut self.live {
-            live.close_document();
+            live.close_documents();
         }
         self.tickets.close_document();
         self.close_history();
@@ -1330,53 +1353,6 @@ impl App {
         self.library = None;
         self.leave_project(Editor::new(&self.scratchpad.text()));
         self.request_compile()
-    }
-
-    fn open_server_document(&mut self, document: Document) -> Task<Message> {
-        let organization = self.server_dialog.organization_of(&document);
-        let project = document.project_id;
-        let project_name = self.server_dialog.project_name(project).unwrap_or_default();
-        let Some(live) = &mut self.live else {
-            return Task::none();
-        };
-        self.proofs = Some(ProofsView::new(project, project_name.clone()));
-        self.tasks = Some(TaskList::new(
-            project,
-            project_name,
-            organization.as_ref().map(|(id, _)| *id),
-        ));
-        self.library = organization
-            .as_ref()
-            .map(|(id, name)| LibraryView::new(*id, name.clone()));
-        tracing::info!(path = %document.path, "Server document opened");
-        self.tickets.open_document(document.id);
-        let tickets = self.tickets.load(live.connection()).map(Message::Tickets);
-        let members = organization.as_ref().map_or_else(Task::none, |(id, _)| {
-            TicketPanel::load_members(live.connection(), *id).map(Message::Tickets)
-        });
-        let history = HistoryView::new(
-            document.project_id,
-            document.id,
-            jiff::tz::TimeZone::system(),
-        );
-        let revisions = history.load(live.connection()).map(Message::History);
-        live.open_document(document);
-        let organization_id = organization.as_ref().map(|(id, _)| *id);
-        if let Some((organization, name)) = organization {
-            live.join_chat(organization, name);
-        }
-        self.leave_project(Editor::new(""));
-        self.numbers.set_organization(organization_id);
-        self.tickets.set_organization(organization_id);
-        self.history = Some(history);
-        Task::batch([
-            self.request_compile(),
-            self.load_library(),
-            self.load_channels(),
-            tickets,
-            members,
-            revisions,
-        ])
     }
 
     fn leave_project(&mut self, editor: Editor) {
@@ -1389,6 +1365,7 @@ impl App {
         self.apply_suggesting();
         self.saved = self.editor.revision();
         self.project = None;
+        self.server_project = None;
         self.proofreader.close_project();
         self.compiler.scratch();
         self.clear_pages();
@@ -1420,6 +1397,10 @@ impl App {
                     });
                 self.file_panel.start(file_panel::Editing::New, folder);
                 return operation::focus(file_panel::NAME_INPUT);
+            }
+            file_panel::Message::Add => {
+                let folder = self.file.as_deref().and_then(Path::parent);
+                return self.pick_files(folder.map_or_else(PathBuf::new, Path::to_path_buf));
             }
             file_panel::Message::Rename(path) => {
                 if !self.is_fixed(&path) {
@@ -1600,19 +1581,30 @@ impl App {
         };
         self.file_panel.cancel();
         self.refresh_files();
-        match editing {
+        let shared = match editing {
             file_panel::Editing::New => {
                 tracing::info!(path = %path.display(), "File made");
+                let made = self.make_on_server(&path);
                 self.open_file(&path);
+                made
             }
-            file_panel::Editing::Rename(old) if old != path => self.renamed(&old, &path),
-            file_panel::Editing::Rename(_) => {}
-        }
-        Task::batch([self.request_compile(), operation::focus(EDITOR)])
+            file_panel::Editing::Rename(old) if old != path => {
+                let renamed = self.rename_on_server(&old, &path);
+                self.renamed(&old, &path);
+                renamed
+            }
+            file_panel::Editing::Rename(_) => Task::none(),
+        };
+        Task::batch([shared, self.request_compile(), operation::focus(EDITOR)])
     }
 
     fn renamed(&mut self, old: &Path, new: &Path) {
         tracing::info!(old = %old.display(), new = %new.display(), "File renamed");
+        self.move_open_file(old, new);
+        self.change_paths(old, new);
+    }
+
+    fn move_open_file(&mut self, old: &Path, new: &Path) {
         if self.file.as_deref() == Some(old) {
             self.file = Some(new.to_path_buf());
         } else if let Some(open) = self.others.remove(old) {
@@ -1622,7 +1614,6 @@ impl App {
             self.file_panel.select(new.to_path_buf());
         }
         self.removed_files.push(old.to_path_buf());
-        self.change_paths(old, new);
     }
 
     fn change_paths(&mut self, old: &Path, new: &Path) {
@@ -1663,11 +1654,19 @@ impl App {
     }
 
     fn change_paths_in(&mut self, change: &PathChange<'_>) -> (bool, Option<String>) {
-        if self.file.as_deref() == Some(change.file) {
-            return change_editor_paths(change, &mut self.editor, &mut self.saved, &self.localizer);
-        }
-        if let Some(open) = self.others.get_mut(change.file) {
-            return change_editor_paths(change, &mut open.editor, &mut open.saved, &self.localizer);
+        let open = if self.file.as_deref() == Some(change.file) {
+            Some((&mut self.editor, &mut self.saved))
+        } else {
+            self.others
+                .get_mut(change.file)
+                .map(|open| (&mut open.editor, &mut open.saved))
+        };
+        if let Some((editor, saved)) = open {
+            let replaced = change_editor_paths(change, editor, saved, &self.localizer);
+            if let Some(changes) = &replaced.changes {
+                self.share_in(change.file, changes);
+            }
+            return (replaced.done, replaced.problem);
         }
         let Ok(text) = files::read_text(&change.root.join(change.file)) else {
             return (false, None);
@@ -1675,9 +1674,8 @@ impl App {
         if sidecar::path(change.root, change.file).is_file() {
             let (mut editor, notice) = self.restored_editor(change.root, change.file, &text);
             let mut saved = editor.revision();
-            let (done, problem) =
-                change_editor_paths(change, &mut editor, &mut saved, &self.localizer);
-            return (done, problem.or(notice));
+            let replaced = change_editor_paths(change, &mut editor, &mut saved, &self.localizer);
+            return (replaced.done, replaced.problem.or(notice));
         }
         let edits = presswork_typst::renamed_paths(&text, change.before, change.old, change.new);
         if edits.is_empty() {
@@ -1722,7 +1720,8 @@ impl App {
         self.others.remove(path);
         self.removed_files.push(path.to_path_buf());
         self.refresh_files();
-        self.request_compile()
+        let shared = self.delete_on_server(path);
+        Task::batch([shared, self.request_compile()])
     }
 
     fn refresh_files(&mut self) {
@@ -1745,6 +1744,10 @@ impl App {
         if self.file.as_deref() == Some(path) {
             self.file_panel.unselect();
             return true;
+        }
+        if self.is_only_a_file(path) {
+            self.file_panel.select(path.to_path_buf());
+            return false;
         }
         let next = match self.others.remove(path) {
             Some(open) => open,
@@ -1888,15 +1891,24 @@ impl App {
     }
 
     fn give_bibliography(&mut self) -> Task<Message> {
-        if !self.has_server_document() {
+        let Some(root) = self
+            .server_project
+            .as_ref()
+            .filter(|server| server.document(Path::new(BIBLIOGRAPHY_FILE)).is_none())
+            .map(|server| server.root().to_path_buf())
+        else {
             return Task::none();
-        }
+        };
         let Some(works) = self.library.as_ref().and_then(LibraryView::works) else {
             return Task::none();
         };
         match presswork_library::bibliography(works) {
             Ok(yaml) => {
+                if let Err(error) = fs::write(root.join(BIBLIOGRAPHY_FILE), &yaml) {
+                    tracing::warn!(%error, "The bibliography of the library was not kept");
+                }
                 self.compiler.set_file(Path::new(BIBLIOGRAPHY_FILE), &yaml);
+                self.refresh_files();
                 self.request_compile()
             }
             Err(error) => {
@@ -2230,9 +2242,14 @@ impl App {
         let replacements = self.project_search.replacements(&text);
         let count = replacements.len();
         editor.set_suggesting(author);
-        let (done, problem) =
-            replace_in_editor(root, file, editor, saved, replacements, &self.localizer);
-        (if done { count } else { 0 }, problem.or(notice))
+        let replaced = replace_in_editor(root, file, editor, saved, replacements, &self.localizer);
+        if let Some(changes) = &replaced.changes {
+            self.share_in(file, changes);
+        }
+        (
+            if replaced.done { count } else { 0 },
+            replaced.problem.or(notice),
+        )
     }
 
     fn open_find(&mut self, replacing: bool) -> Task<Message> {
@@ -3727,7 +3744,7 @@ impl App {
     }
 
     fn show_own_proofs(&mut self) {
-        if self.project.is_some() {
+        if self.project.is_some() && self.server_project.is_none() {
             self.proofs = None;
         } else if let Some(document) = self.live.as_ref().and_then(LiveSession::document)
             && !self.can_make_proofs()
@@ -3909,10 +3926,10 @@ impl App {
     }
 
     fn share(&mut self, changes: &ChangeSet) {
-        if let Some(live) = &mut self.live
-            && let Err(error) = live.local(changes, self.editor.document().suggestions())
+        if self.server_project.is_some()
+            && let Some(file) = self.file.clone()
         {
-            tracing::warn!(%error, "A local change did not go into the live document");
+            self.share_in(&file, changes);
         }
     }
 
@@ -3920,6 +3937,9 @@ impl App {
         if let live_session::Event::Received(ServerMessage::TicketChanged { ticket }) = event {
             self.tickets.changed(*ticket);
             return Task::none();
+        }
+        if let live_session::Event::Received(ServerMessage::FilesChanged { project }) = event {
+            return self.list_server_project(Some(project));
         }
         if let live_session::Event::Received(ServerMessage::Notified { notification }) = event {
             let task = notification.task.as_ref().map(|notice| notice.task);
@@ -3934,7 +3954,7 @@ impl App {
         };
         let flush = if matches!(event, live_session::Event::Connected(_)) {
             self.flushing = false;
-            self.flush_queue()
+            Task::batch([self.flush_queue(), self.list_server_project(None)])
         } else {
             Task::none()
         };
@@ -3956,19 +3976,9 @@ impl App {
         let Some(live) = &mut self.live else {
             return Task::none();
         };
+        let waited = !live.is_complete();
         match live.event(event) {
-            Ok(Some(remote)) => {
-                let revision = self.editor.revision();
-                if let Err(error) = self
-                    .editor
-                    .apply_remote(&remote.changes, Some(remote.suggestions))
-                {
-                    tracing::error!(%error, "A remote change does not agree with the editor");
-                }
-                if self.editor.revision() != revision {
-                    return self.request_compile();
-                }
-            }
+            Ok(Some(arrived)) => return self.remote_text(arrived, waited),
             Ok(None) => {}
             Err(error) => tracing::warn!(%error, "A live change was not applied"),
         }
@@ -3976,6 +3986,10 @@ impl App {
     }
 
     fn save(&mut self) {
+        if self.server_project.is_some() {
+            self.keep_server_files();
+            return;
+        }
         let (Some(project), Some(file)) = (&self.project, &self.file) else {
             return;
         };
@@ -4007,6 +4021,7 @@ impl App {
 
     fn is_saved(&self) -> bool {
         self.project.is_none()
+            || self.server_project.is_some()
             || (self.editor.revision() == self.saved
                 && self
                     .others
@@ -4015,6 +4030,9 @@ impl App {
     }
 
     fn changed_files(&self) -> Vec<PathBuf> {
+        if self.server_project.is_some() {
+            return Vec::new();
+        }
         let mut changed: Vec<PathBuf> = self
             .others
             .iter()
@@ -4313,7 +4331,8 @@ impl App {
     fn toolchain_message(&mut self, message: toolchain_panel::Message) -> Task<Message> {
         if let toolchain_panel::Message::Use(version) = &message {
             self.use_typst(version);
-            return self.sync_backend();
+            let shared = self.send_manifest();
+            return Task::batch([shared, self.sync_backend()]);
         }
         let toggled = matches!(
             message,
@@ -4480,6 +4499,7 @@ impl App {
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         let task = self.handle(message);
+        let task = Task::batch([task, self.follow_server_project()]);
         if let Some(live) = &mut self.live {
             live.watch_chat(self.chat.is_open());
         }
@@ -4754,6 +4774,7 @@ impl App {
             Message::UpdateFound(update) => self.update_found(update),
             Message::SessionLoaded(saved) => return self.session_loaded(saved),
             Message::Instance(request) => return self.instance_request(request),
+            Message::ServerProject(message) => return self.server_project_message(message),
         }
         Task::none()
     }
@@ -4814,7 +4835,8 @@ impl App {
         let live = self.live.as_ref().map_or_else(Subscription::none, |live| {
             live.subscription().map(Message::Live)
         });
-        let unsaved = if self.is_saved() && self.recovery.is_empty() {
+        let kept = self.is_saved() && self.recovery.is_empty() && !self.server_files_wait();
+        let unsaved = if kept {
             Subscription::none()
         } else {
             iced::time::every(recovery::PAUSE).map(|_| Message::KeepUnsaved)
@@ -5337,8 +5359,10 @@ impl App {
             layers = layers.push(unsaved::view(&self.localizer, &files.join(", ")));
         }
         if let Some(path) = self.file_panel.deleting() {
-            layers =
-                layers.push(file_panel::delete_view(&self.localizer, path).map(Message::Files));
+            layers = layers.push(
+                file_panel::delete_view(&self.localizer, path, self.server_project.is_some())
+                    .map(Message::Files),
+            );
         }
         chrome::window(self.frame(self.main_window), layers)
     }
@@ -6153,6 +6177,13 @@ impl SaveError {
     }
 }
 
+#[derive(Default)]
+struct Replaced {
+    done: bool,
+    changes: Option<ChangeSet>,
+    problem: Option<String>,
+}
+
 struct PathChange<'a> {
     root: &'a Path,
     file: &'a Path,
@@ -6166,11 +6197,11 @@ fn change_editor_paths(
     editor: &mut Editor,
     saved: &mut u64,
     localizer: &Localizer,
-) -> (bool, Option<String>) {
+) -> Replaced {
     let text = editor.document().buffer().to_string();
     let edits = presswork_typst::renamed_paths(&text, change.before, change.old, change.new);
     if edits.is_empty() {
-        return (false, None);
+        return Replaced::default();
     }
     let replacements = edits
         .into_iter()
@@ -6207,29 +6238,33 @@ fn replace_in_editor(
     saved: &mut u64,
     replacements: Vec<(std::ops::Range<Position>, String)>,
     localizer: &Localizer,
-) -> (bool, Option<String>) {
+) -> Replaced {
     if replacements.is_empty() {
-        return (false, None);
+        return Replaced::default();
     }
     let clean = editor.revision() == *saved;
     let result = editor.perform(
         presswork_editor::Action::ReplaceAll(replacements),
         Instant::now(),
     );
-    if let Err(error) = result {
-        tracing::warn!(%error, path = %file.display(), "The text was not replaced");
-        return (false, None);
-    }
-    if !clean {
-        return (true, None);
-    }
-    match write_file(root, file, editor) {
-        Ok(()) => {
-            *saved = editor.revision();
-            (true, None)
+    let mut replaced = match result {
+        Ok(changes) => Replaced {
+            done: true,
+            changes,
+            problem: None,
+        },
+        Err(error) => {
+            tracing::warn!(%error, path = %file.display(), "The text was not replaced");
+            return Replaced::default();
         }
-        Err(failure) => (true, Some(failure.text(localizer))),
+    };
+    if clean {
+        match write_file(root, file, editor) {
+            Ok(()) => *saved = editor.revision(),
+            Err(failure) => replaced.problem = Some(failure.text(localizer)),
+        }
     }
+    replaced
 }
 
 fn write_file(root: &Path, file: &Path, editor: &Editor) -> Result<(), SaveError> {

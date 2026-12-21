@@ -1,0 +1,1033 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use iced::Task;
+use presswork_api::Document;
+use presswork_editor::Editor;
+use presswork_project::{MANIFEST, Project};
+use presswork_text::{ChangeSet, Edit, Position};
+use uuid::Uuid;
+
+use super::{App, Message, replace_in_editor, write_file};
+use crate::files::{self, OpenFile};
+use crate::history_view::HistoryView;
+use crate::i18n::FluentArgs;
+use crate::library_view::LibraryView;
+use crate::live_session::{Arrived, LiveSession};
+use crate::proofs_view::ProofsView;
+use crate::recovery::Recovery;
+use crate::server_dialog::{Connection, Problem, problem_text};
+use crate::server_project::{self, Listing, ServerProject, is_text};
+use crate::task_list::TaskList;
+use crate::ticket_panel::TicketPanel;
+use crate::workspace::Workspace;
+
+impl App {
+    pub(super) fn open_server_document(&mut self, document: Document) -> Task<Message> {
+        let path = self
+            .server_project
+            .as_ref()
+            .and_then(|open| open.path_of(document.id))
+            .map(Path::to_path_buf)
+            .or_else(|| files::project_path(&document.path).ok());
+        let same = self
+            .server_project
+            .as_ref()
+            .is_some_and(|open| open.id() == document.project_id);
+        let opened = if same {
+            if let Some(path) = path.clone() {
+                self.start_document(path, document);
+            }
+            Task::none()
+        } else {
+            let Some(opened) = self.open_server_project(&document) else {
+                return Task::none();
+            };
+            opened
+        };
+        self.workspace = Workspace::Write;
+        if let Some(path) = path {
+            self.open_file(&path);
+        }
+        opened
+    }
+
+    fn open_server_project(&mut self, document: &Document) -> Option<Task<Message>> {
+        let connection = self.connection()?;
+        let id = document.project_id;
+        let name = self.server_dialog.project_name(id).unwrap_or_default();
+        let organization = self.server_dialog.organization_of(document);
+        let mut documents = self.server_dialog.documents_of(id);
+        if !documents.iter().any(|known| known.id == document.id) {
+            documents.push(document.clone());
+        }
+        let Some(folder) = self.server_folder() else {
+            self.notice = Some(self.localizer.text("server-project-no-folder"));
+            return None;
+        };
+        let server = connection.api.server();
+        let (mut opened, project) =
+            match ServerProject::open(&folder, server, id, &name, &documents) {
+                Ok(opened) => opened,
+                Err(error) => {
+                    tracing::warn!(%error, "The server project did not open");
+                    self.notice = Some(files::error_text(&self.localizer, &error));
+                    return None;
+                }
+            };
+        tracing::info!(path = %document.path, "Server project opened");
+        opened.set_organization(organization.clone());
+        let organization_id = organization.as_ref().map(|(id, _)| *id);
+        self.close_history();
+        self.proofs = Some(ProofsView::new(id, name.clone()));
+        self.tasks = Some(TaskList::new(id, name, organization_id));
+        self.library = organization
+            .as_ref()
+            .map(|(id, name)| LibraryView::new(*id, name.clone()));
+        let members = organization_id.map_or_else(Task::none, |id| {
+            TicketPanel::load_members(&connection, id).map(Message::Tickets)
+        });
+        if let Some(live) = &mut self.live {
+            live.close_documents();
+            for (_, document) in opened.documents() {
+                live.add_document(document.clone());
+            }
+            if let Some((organization, name)) = organization {
+                live.join_chat(organization, name);
+            }
+        }
+        self.recovery = Recovery::default();
+        let main = project.manifest().main.clone();
+        self.notice_action = None;
+        self.notice = self.install_project(project, Editor::new(""));
+        for (path, _) in opened.documents().filter(|(path, _)| **path != main) {
+            self.others.insert(path.clone(), new_file(""));
+        }
+        let list = opened.list(&connection).map(Message::ServerProject);
+        self.server_project = Some(opened);
+        Some(Task::batch([
+            self.request_compile(),
+            self.load_library(),
+            self.load_channels(),
+            members,
+            list,
+        ]))
+    }
+
+    fn server_folder(&mut self) -> Option<PathBuf> {
+        #[cfg(test)]
+        if self.server_folder.is_none() {
+            let folder = tempfile::tempdir().unwrap();
+            self.server_folder = Some(folder.path().to_path_buf());
+            self.test_folder = Some(folder);
+        }
+        self.server_folder.clone()
+    }
+
+    fn connection(&self) -> Option<Connection> {
+        self.live.as_ref().map(|live| live.connection().clone())
+    }
+
+    pub(super) fn follow_server_project(&mut self) -> Task<Message> {
+        if self.server_project.is_none() {
+            return Task::none();
+        }
+        let manifest = self.read_server_manifest();
+        let (Some(server), Some(live)) = (&self.server_project, &mut self.live) else {
+            return manifest;
+        };
+        let document = self
+            .file
+            .as_deref()
+            .and_then(|file| server.document(file))
+            .cloned();
+        let id = document.as_ref().map(|document| document.id);
+        if live.document().map(|shown| shown.id) == id {
+            return manifest;
+        }
+        let organization = server.organization().map(|(id, _)| *id);
+        live.show_document(id);
+        let connection = live.connection().clone();
+        let Some(document) = document else {
+            self.tickets.close_document();
+            self.close_history();
+            return manifest;
+        };
+        self.tickets.open_document(document.id);
+        self.tickets.set_organization(organization);
+        self.numbers.set_organization(organization);
+        let tickets = self.tickets.load(&connection).map(Message::Tickets);
+        let history = HistoryView::new(
+            document.project_id,
+            document.id,
+            jiff::tz::TimeZone::system(),
+        );
+        let revisions = history.load(&connection).map(Message::History);
+        self.history = Some(history);
+        Task::batch([manifest, tickets, revisions])
+    }
+
+    fn read_server_manifest(&mut self) -> Task<Message> {
+        let changed = self
+            .server_project
+            .as_mut()
+            .is_some_and(ServerProject::take_manifest_change);
+        let (true, Some(server), Some(project)) = (changed, &self.server_project, &self.project)
+        else {
+            return Task::none();
+        };
+        let root = server.root().to_path_buf();
+        let next = match Project::open(&root) {
+            Ok(next) if server.document(&next.manifest().main).is_some() => next,
+            Ok(_) => {
+                tracing::warn!("The main file of the manifest is not on the server");
+                return Task::none();
+            }
+            Err(error) => {
+                tracing::warn!(%error, "The manifest of the server project was not read");
+                return Task::none();
+            }
+        };
+        if next.manifest() == project.manifest() {
+            return Task::none();
+        }
+        let before = project.manifest().main.clone();
+        let main = next.manifest().main.clone();
+        self.project = Some(next);
+        self.publish.clear();
+        let backend = self.backend();
+        self.compiler.open(&root, &main, backend);
+        if main != before && self.file.as_ref() == Some(&before) {
+            self.open_file(&main);
+        }
+        Task::batch([self.give_bibliography(), self.request_compile()])
+    }
+
+    pub(super) fn send_manifest(&mut self) -> Task<Message> {
+        let path = Path::new(MANIFEST);
+        let Some(server) = &self.server_project else {
+            return Task::none();
+        };
+        let root = server.root().to_path_buf();
+        let Ok(text) = files::read_text(&root.join(path)) else {
+            return Task::none();
+        };
+        if server.document(path).is_none() {
+            self.others.insert(path.to_path_buf(), new_file(&text));
+            return self.make_on_server(path);
+        }
+        let (editor, saved) = if self.file.as_deref() == Some(path) {
+            (&mut self.editor, &mut self.saved)
+        } else if let Some(open) = self.others.get_mut(path) {
+            (&mut open.editor, &mut open.saved)
+        } else {
+            return Task::none();
+        };
+        let before = editor.document().buffer().to_string();
+        if before == text {
+            return Task::none();
+        }
+        let author = editor.suggesting().map(str::to_owned);
+        editor.set_suggesting(None);
+        let all = Position::new(0)..Position::new(before.len());
+        let replaced = replace_in_editor(
+            &root,
+            path,
+            editor,
+            saved,
+            vec![(all, text)],
+            &self.localizer,
+        );
+        editor.set_suggesting(author);
+        if let Some(changes) = &replaced.changes {
+            self.share_in(path, changes);
+        }
+        Task::none()
+    }
+
+    pub(super) fn server_files_wait(&self) -> bool {
+        self.server_project.is_some()
+            && (self.editor.revision() != self.saved
+                || self
+                    .others
+                    .values()
+                    .any(|open| open.editor.revision() != open.saved))
+    }
+
+    pub(super) fn keep_server_files(&mut self) {
+        let (Some(server), Some(live)) = (&mut self.server_project, &self.live) else {
+            return;
+        };
+        let root = server.root().to_path_buf();
+        let mut manifest = false;
+        let current = self
+            .file
+            .as_ref()
+            .map(|file| (file, &self.editor, &mut self.saved));
+        let others = self
+            .others
+            .iter_mut()
+            .map(|(path, open)| (path, &open.editor, &mut open.saved));
+        for (path, editor, saved) in current.into_iter().chain(others) {
+            let arrived = server
+                .document(path)
+                .is_some_and(|document| live.has_text(document.id));
+            if !arrived || editor.revision() == *saved {
+                continue;
+            }
+            if write_file(&root, path, editor).is_ok() {
+                *saved = editor.revision();
+                manifest = manifest || path.as_path() == Path::new(MANIFEST);
+            }
+        }
+        if manifest {
+            server.note_manifest_change();
+        }
+    }
+
+    pub(super) fn remote_text(&mut self, arrived: Arrived, waited: bool) -> Task<Message> {
+        let path = self
+            .server_project
+            .as_ref()
+            .and_then(|server| server.path_of(arrived.document))
+            .map(Path::to_path_buf);
+        let Some(path) = path else {
+            return Task::none();
+        };
+        let editor = if self.file.as_ref() == Some(&path) {
+            &mut self.editor
+        } else if let Some(open) = self.others.get_mut(&path) {
+            &mut open.editor
+        } else {
+            return Task::none();
+        };
+        let revision = editor.revision();
+        if let Err(error) = editor.apply_remote(&arrived.changes, Some(arrived.suggestions)) {
+            tracing::error!(%error, "A remote change does not agree with the editor");
+        }
+        let changed = editor.revision() != revision;
+        if changed && path == Path::new(MANIFEST) {
+            self.keep_server_files();
+        }
+        let complete = self.live.as_ref().is_some_and(LiveSession::is_complete);
+        if complete && (changed || waited) {
+            return self.request_compile();
+        }
+        Task::none()
+    }
+
+    pub(super) fn share_in(&mut self, path: &Path, changes: &ChangeSet) {
+        let document = self
+            .server_project
+            .as_ref()
+            .and_then(|server| server.document(path))
+            .map(|document| document.id);
+        let (Some(document), Some(live)) = (document, &mut self.live) else {
+            return;
+        };
+        let editor = if self.file.as_deref() == Some(path) {
+            &self.editor
+        } else if let Some(open) = self.others.get(path) {
+            &open.editor
+        } else {
+            return;
+        };
+        if let Err(error) = live.local_in(document, changes, editor.document().suggestions()) {
+            tracing::warn!(%error, "A local change did not go into the live document");
+        }
+    }
+
+    fn start_document(&mut self, path: PathBuf, document: Document) {
+        let id = document.id;
+        let (Some(server), Some(live)) = (&mut self.server_project, &mut self.live) else {
+            return;
+        };
+        if server.document(&path).map(|known| known.id) != Some(id) {
+            server.add(document.clone());
+        }
+        if live.has_document(id) {
+            return;
+        }
+        live.add_document(document);
+        if self.file.as_ref() != Some(&path) {
+            self.others
+                .entry(path.clone())
+                .or_insert_with(|| new_file(""));
+        }
+        let editor = match self.others.get(&path) {
+            Some(open) => &open.editor,
+            None => &self.editor,
+        };
+        let text = editor.document().buffer().to_string();
+        if text.is_empty() {
+            return;
+        }
+        match ChangeSet::new(0, [Edit::insert(Position::new(0), text)]) {
+            Ok(changes) => self.share_in(&path, &changes),
+            Err(error) => {
+                tracing::error!(%error, "The text of a new file did not go to the server")
+            }
+        }
+    }
+
+    pub(super) fn list_server_project(&self, project: Option<Uuid>) -> Task<Message> {
+        let (Some(server), Some(live)) = (&self.server_project, &self.live) else {
+            return Task::none();
+        };
+        if project.is_some_and(|project| project != server.id()) {
+            return Task::none();
+        }
+        server.list(live.connection()).map(Message::ServerProject)
+    }
+
+    pub(super) fn server_project_message(
+        &mut self,
+        message: server_project::Message,
+    ) -> Task<Message> {
+        if let server_project::Message::Picked(folder, picked) = message {
+            return self.add_files(&folder, &picked);
+        }
+        let Some(server) = &self.server_project else {
+            return Task::none();
+        };
+        let (open, changes) = (server.id(), server.changes());
+        match message {
+            server_project::Message::Listed(project, asked, result)
+                if project == open && asked == changes =>
+            {
+                match result {
+                    Ok(listing) => self.server_listing(listing),
+                    Err(problem) => {
+                        tracing::warn!(?problem, "The files of the server project did not come");
+                        Task::none()
+                    }
+                }
+            }
+            server_project::Message::Kept(project, Ok(kept)) if project == open && kept > 0 => {
+                self.refresh_files();
+                self.request_compile()
+            }
+            server_project::Message::Made(project, path, result) if project == open => {
+                match result {
+                    Ok(document) => self.start_document(path, document),
+                    Err(problem) => {
+                        self.drop_file(&path);
+                        self.server_refused(&problem);
+                    }
+                }
+                Task::none()
+            }
+            server_project::Message::Changed(project, Err(problem))
+            | server_project::Message::Kept(project, Err(problem))
+                if project == open =>
+            {
+                self.server_refused(&problem);
+                self.list_server_project(None)
+            }
+            _ => Task::none(),
+        }
+    }
+
+    fn server_refused(&mut self, problem: &Problem) {
+        let mut args = FluentArgs::new();
+        args.set("problem", problem_text(problem, &self.localizer));
+        self.notice = Some(self.localizer.format("server-project-problem", &args));
+    }
+
+    fn drop_file(&mut self, path: &Path) {
+        let Some((root, main)) = self.project.as_ref().map(|project| {
+            (
+                project.root().to_path_buf(),
+                project.manifest().main.clone(),
+            )
+        }) else {
+            return;
+        };
+        if self.file.as_deref() == Some(path) {
+            self.open_file(&main);
+        }
+        self.others.remove(path);
+        self.removed_files.push(path.to_path_buf());
+        if let Err(error) = fs::remove_file(root.join(path)) {
+            tracing::warn!(%error, path = %path.display(), "The file stays in the folder");
+        }
+        self.refresh_files();
+    }
+
+    fn server_listing(&mut self, listing: Listing) -> Task<Message> {
+        let main = self
+            .project
+            .as_ref()
+            .map(|project| project.manifest().main.clone());
+        let (Some(server), Some(live)) = (&mut self.server_project, &mut self.live) else {
+            return Task::none();
+        };
+        let changes = server.apply(listing);
+        let files = server
+            .keep_files(live.connection())
+            .map(Message::ServerProject);
+        for (_, id) in &changes.removed {
+            live.remove_document(*id);
+        }
+        for (path, _) in changes.removed {
+            if self.file.as_ref() == Some(&path)
+                && let Some(main) = main.as_ref().filter(|main| **main != path)
+            {
+                self.open_file(main);
+            }
+            self.others.remove(&path);
+            self.removed_files.push(path);
+        }
+        for (old, new) in changes.renamed {
+            self.move_open_file(&old, &new);
+        }
+        for (path, document) in changes.added {
+            self.start_document(path, document);
+        }
+        self.refresh_files();
+        Task::batch([self.request_compile(), files])
+    }
+
+    pub(super) fn make_on_server(&mut self, path: &Path) -> Task<Message> {
+        let Some(connection) = self.connection() else {
+            return Task::none();
+        };
+        let Some(server) = &self.server_project else {
+            return Task::none();
+        };
+        let made = server.make(&connection, path.to_path_buf());
+        self.others
+            .entry(path.to_path_buf())
+            .or_insert_with(|| new_file(""));
+        made.map(Message::ServerProject)
+    }
+
+    pub(super) fn rename_on_server(&mut self, old: &Path, new: &Path) -> Task<Message> {
+        let connection = self.connection();
+        let (Some(server), Some(connection)) = (&mut self.server_project, connection) else {
+            return Task::none();
+        };
+        server
+            .rename(&connection, old, new)
+            .map(Message::ServerProject)
+    }
+
+    pub(super) fn delete_on_server(&mut self, path: &Path) -> Task<Message> {
+        let connection = self.connection();
+        let (Some(server), Some(connection)) = (&mut self.server_project, connection) else {
+            return Task::none();
+        };
+        let document = server.document(path).map(|document| document.id);
+        if let (Some(document), Some(live)) = (document, &mut self.live) {
+            live.remove_document(document);
+        }
+        server.delete(&connection, path).map(Message::ServerProject)
+    }
+
+    pub(super) fn pick_files(&self, folder: PathBuf) -> Task<Message> {
+        let title = self.localizer.text("files-add-title");
+        Task::perform(files::pick_files(title), move |picked| {
+            Message::ServerProject(server_project::Message::Picked(folder.clone(), picked))
+        })
+    }
+
+    fn add_files(&mut self, folder: &Path, picked: &[PathBuf]) -> Task<Message> {
+        let Some(root) = self
+            .project
+            .as_ref()
+            .map(|project| project.root().to_path_buf())
+        else {
+            return Task::none();
+        };
+        let mut tasks = Vec::new();
+        for source in picked {
+            match files::copy_into(&root, folder, source) {
+                Ok(path) => {
+                    tracing::info!(path = %path.display(), "File added");
+                    tasks.push(self.add_to_server(&root, &path));
+                }
+                Err(error) => {
+                    let name = source.file_name().unwrap_or_default().to_string_lossy();
+                    self.notice = Some(files::file_error_text(&self.localizer, error, &name));
+                }
+            }
+        }
+        self.refresh_files();
+        tasks.push(self.request_compile());
+        Task::batch(tasks)
+    }
+
+    fn add_to_server(&mut self, root: &Path, path: &Path) -> Task<Message> {
+        let Some(connection) = self.connection() else {
+            return Task::none();
+        };
+        let Some(server) = &self.server_project else {
+            return Task::none();
+        };
+        let text = is_text(path)
+            .then(|| files::read_text(&root.join(path)).ok())
+            .flatten();
+        let Some(text) = text else {
+            return server.upload(&connection, path).map(Message::ServerProject);
+        };
+        self.others.insert(path.to_path_buf(), new_file(&text));
+        self.make_on_server(path)
+    }
+
+    pub(super) fn is_only_a_file(&self, path: &Path) -> bool {
+        self.server_project
+            .as_ref()
+            .is_some_and(|server| server.document(path).is_none())
+            && !self.others.contains_key(path)
+    }
+}
+
+fn new_file(text: &str) -> OpenFile {
+    let editor = Editor::new(text);
+    OpenFile {
+        saved: editor.revision(),
+        editor,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use futures::channel::mpsc;
+    use presswork_api::live::{ClientMessage, ServerMessage};
+    use presswork_api::{Membership, ProjectFile, Role};
+    use presswork_client::Api;
+    use presswork_sync::TextDocument;
+
+    use super::super::send;
+    use super::*;
+    use crate::file_panel;
+    use crate::live_session;
+    use crate::server_dialog::{self, Listed, Shelf};
+
+    const PROJECT: Uuid = Uuid::from_u128(2);
+    const PRESS: Uuid = Uuid::from_u128(1);
+    const MAIN: Uuid = Uuid::from_u128(4);
+    const CHAPTER: Uuid = Uuid::from_u128(5);
+    const SETTINGS: Uuid = Uuid::from_u128(6);
+
+    fn document(id: Uuid, path: &str) -> Document {
+        Document {
+            id,
+            project_id: PROJECT,
+            path: path.to_owned(),
+        }
+    }
+
+    fn documents() -> Vec<Document> {
+        vec![
+            document(CHAPTER, "chapters/one.typ"),
+            document(MAIN, "main.typ"),
+            document(SETTINGS, MANIFEST),
+        ]
+    }
+
+    fn opened() -> (App, mpsc::UnboundedReceiver<ClientMessage>) {
+        let mut app = App::with_toolchains(presswork_log::LogStore::with_capacity(10), None);
+        app.live = Some(LiveSession::new(Connection {
+            api: Api::new("https://press.example.com").unwrap(),
+            token: "pws_ann".to_owned(),
+            user_name: "Ann".to_owned(),
+        }));
+        let connection = app.connection().unwrap();
+        let _ = app.server_dialog.resume(connection);
+        let shelf = Shelf {
+            organization: "Field Press".to_owned(),
+            project: presswork_api::Project {
+                id: PROJECT,
+                organization_id: PRESS,
+                name: "Field Notes".to_owned(),
+            },
+            documents: documents(),
+        };
+        let listed = Listed {
+            memberships: vec![Membership {
+                organization_id: PRESS,
+                name: "Field Press".to_owned(),
+                role: Role::Member,
+            }],
+            shelves: vec![shelf],
+            me: None,
+        };
+        send(
+            &mut app,
+            Message::Server(server_dialog::Message::Loaded(Ok(listed))),
+        );
+        send(
+            &mut app,
+            Message::Server(server_dialog::Message::Open(document(MAIN, "main.typ"))),
+        );
+        let (sender, mut receiver) = mpsc::unbounded();
+        send(&mut app, Message::Live(live_session::Event::Ready(sender)));
+        send(&mut app, Message::Live(live_session::Event::Connected(7)));
+        sent(&mut receiver);
+        (app, receiver)
+    }
+
+    fn sent(receiver: &mut mpsc::UnboundedReceiver<ClientMessage>) -> Vec<ClientMessage> {
+        let mut messages = Vec::new();
+        while let Ok(message) = receiver.try_recv() {
+            messages.push(message);
+        }
+        messages
+    }
+
+    fn server_text(text: &str) -> TextDocument {
+        let mut server = TextDocument::new();
+        server
+            .apply(
+                &ChangeSet::new(0, [Edit::insert(Position::new(0), text)]).unwrap(),
+                None,
+            )
+            .unwrap();
+        server
+    }
+
+    fn arrives(app: &mut App, document: Uuid, server: &TextDocument) {
+        send(
+            app,
+            Message::Live(live_session::Event::Received(ServerMessage::Subscribed {
+                document,
+                version: server.version(),
+                data: server
+                    .updates_since(&TextDocument::new().version())
+                    .unwrap(),
+            })),
+        );
+    }
+
+    fn all_arrive(app: &mut App) -> TextDocument {
+        let chapter = server_text("= On paper");
+        arrives(app, CHAPTER, &chapter);
+        arrives(
+            app,
+            MAIN,
+            &server_text("#include \"chapters/one.typ\"\n#image(\"press.png\")"),
+        );
+        arrives(
+            app,
+            SETTINGS,
+            &server_text("[project]\nname = \"The Notes\"\n"),
+        );
+        chapter
+    }
+
+    fn chapter() -> PathBuf {
+        Path::new("chapters").join("one.typ")
+    }
+
+    fn text_of(app: &App) -> String {
+        app.editor.document().buffer().to_string()
+    }
+
+    fn insert(text: &str) -> Message {
+        Message::Editor(presswork_editor::Action::Insert(text.to_owned()))
+    }
+
+    fn listed(app: &mut App, documents: Vec<Document>, files: Vec<ProjectFile>) {
+        let changes = app.server_project.as_ref().unwrap().changes();
+        send(
+            app,
+            Message::ServerProject(server_project::Message::Listed(
+                PROJECT,
+                changes,
+                Ok(Listing { documents, files }),
+            )),
+        );
+    }
+
+    #[test]
+    fn a_server_project_opens_with_all_its_files() {
+        let (mut app, _receiver) = opened();
+
+        all_arrive(&mut app);
+
+        let project = app.project.as_ref().unwrap();
+        assert_eq!(project.manifest().name, "The Notes");
+        assert!(project.files().contains(&chapter()));
+        assert!(text_of(&app).starts_with("#include"));
+        send(
+            &mut app,
+            Message::Files(file_panel::Message::Open(chapter())),
+        );
+        assert_eq!(text_of(&app), "= On paper");
+        assert_eq!(app.live.as_ref().unwrap().document().unwrap().id, CHAPTER);
+        assert_eq!(app.tickets.document(), Some(CHAPTER));
+    }
+
+    #[test]
+    fn an_edit_goes_to_the_file_that_the_editor_shows() {
+        let (mut app, mut receiver) = opened();
+        let mut server = all_arrive(&mut app);
+        send(
+            &mut app,
+            Message::Files(file_panel::Message::Open(chapter())),
+        );
+        sent(&mut receiver);
+
+        send(&mut app, insert("Late "));
+
+        let updates: Vec<ClientMessage> = sent(&mut receiver)
+            .into_iter()
+            .filter(|message| matches!(message, ClientMessage::Updates { .. }))
+            .collect();
+        let [ClientMessage::Updates { document, data, .. }] = updates.as_slice() else {
+            panic!("one update must go to the server: {updates:?}");
+        };
+        assert_eq!(*document, CHAPTER);
+        server.merge(data).unwrap();
+        assert_eq!(server.text(), "Late = On paper");
+    }
+
+    #[test]
+    fn a_change_of_another_person_goes_into_a_file_that_is_not_shown() {
+        let (mut app, _receiver) = opened();
+        let mut server = all_arrive(&mut app);
+        let data = server
+            .apply(
+                &ChangeSet::new(10, [Edit::insert(Position::new(10), " and ink")]).unwrap(),
+                None,
+            )
+            .unwrap();
+
+        send(
+            &mut app,
+            Message::Live(live_session::Event::Received(ServerMessage::Updates {
+                document: CHAPTER,
+                data,
+            })),
+        );
+        send(&mut app, Message::KeepUnsaved);
+
+        let root = app.project.as_ref().unwrap().root().to_path_buf();
+        assert_eq!(
+            fs::read_to_string(root.join(chapter())).unwrap(),
+            "= On paper and ink"
+        );
+        assert!(app.is_saved());
+    }
+
+    #[test]
+    fn text_that_did_not_come_yet_does_not_replace_the_kept_copy() {
+        let (mut app, _receiver) = opened();
+        let root = app.project.as_ref().unwrap().root().to_path_buf();
+        fs::write(root.join("main.typ"), "Kept.").unwrap();
+        send(&mut app, insert("x"));
+
+        send(&mut app, Message::KeepUnsaved);
+
+        assert_eq!(fs::read_to_string(root.join("main.typ")).unwrap(), "Kept.");
+    }
+
+    #[test]
+    fn a_new_file_goes_to_the_server_with_the_text_that_was_typed_before_the_answer() {
+        let (mut app, mut receiver) = opened();
+        all_arrive(&mut app);
+        send(&mut app, Message::Files(file_panel::Message::New));
+        send(
+            &mut app,
+            Message::Files(file_panel::Message::Name("two.typ".to_owned())),
+        );
+        send(&mut app, Message::Files(file_panel::Message::Submit));
+        assert_eq!(app.file.as_deref(), Some(Path::new("two.typ")));
+        send(&mut app, insert("Two."));
+        sent(&mut receiver);
+        let id = Uuid::from_u128(9);
+
+        send(
+            &mut app,
+            Message::ServerProject(server_project::Message::Made(
+                PROJECT,
+                PathBuf::from("two.typ"),
+                Ok(document(id, "two.typ")),
+            )),
+        );
+        arrives(&mut app, id, &TextDocument::new());
+
+        assert_eq!(text_of(&app), "Two.");
+        assert!(sent(&mut receiver).iter().any(
+            |message| matches!(message, ClientMessage::Updates { document, .. } if *document == id)
+        ));
+    }
+
+    #[test]
+    fn a_file_that_the_server_refuses_goes_away_and_the_reason_shows() {
+        let (mut app, _receiver) = opened();
+        all_arrive(&mut app);
+        send(&mut app, Message::Files(file_panel::Message::New));
+        send(
+            &mut app,
+            Message::Files(file_panel::Message::Name("two.typ".to_owned())),
+        );
+        send(&mut app, Message::Files(file_panel::Message::Submit));
+
+        send(
+            &mut app,
+            Message::ServerProject(server_project::Message::Made(
+                PROJECT,
+                PathBuf::from("two.typ"),
+                Err(Problem::Refused("Your role cannot do this.".to_owned())),
+            )),
+        );
+
+        assert_eq!(app.file.as_deref(), Some(Path::new("main.typ")));
+        assert!(
+            !app.project
+                .as_ref()
+                .unwrap()
+                .root()
+                .join("two.typ")
+                .exists()
+        );
+        assert!(
+            app.notice
+                .as_deref()
+                .is_some_and(|notice| notice.contains("Your role cannot do this."))
+        );
+    }
+
+    #[test]
+    fn the_changes_of_the_file_list_come_from_the_server() {
+        let (mut app, _receiver) = opened();
+        all_arrive(&mut app);
+        send(
+            &mut app,
+            Message::Files(file_panel::Message::Open(chapter())),
+        );
+
+        listed(
+            &mut app,
+            vec![
+                document(CHAPTER, "chapters/paper.typ"),
+                document(MAIN, "main.typ"),
+                document(SETTINGS, MANIFEST),
+                document(Uuid::from_u128(9), "two.typ"),
+            ],
+            Vec::new(),
+        );
+
+        let paper = Path::new("chapters").join("paper.typ");
+        assert_eq!(app.file, Some(paper.clone()));
+        assert_eq!(text_of(&app), "= On paper");
+        assert!(app.others.contains_key(Path::new("two.typ")));
+        let files = app.project.as_ref().unwrap().files();
+        assert!(files.contains(&paper) && !files.contains(&chapter()));
+
+        listed(
+            &mut app,
+            vec![document(MAIN, "main.typ"), document(SETTINGS, MANIFEST)],
+            Vec::new(),
+        );
+
+        assert_eq!(app.file.as_deref(), Some(Path::new("main.typ")));
+        assert_eq!(app.project.as_ref().unwrap().files().len(), 2);
+    }
+
+    #[test]
+    fn an_old_answer_does_not_change_the_file_list() {
+        let (mut app, _receiver) = opened();
+        all_arrive(&mut app);
+
+        send(
+            &mut app,
+            Message::ServerProject(server_project::Message::Listed(
+                PROJECT,
+                0,
+                Ok(Listing::default()),
+            )),
+        );
+
+        assert!(app.others.contains_key(&chapter()));
+    }
+
+    #[test]
+    fn a_rename_changes_the_paths_in_the_text_for_all_persons() {
+        let (mut app, mut receiver) = opened();
+        all_arrive(&mut app);
+        sent(&mut receiver);
+        send(
+            &mut app,
+            Message::Files(file_panel::Message::Rename(chapter())),
+        );
+        send(
+            &mut app,
+            Message::Files(file_panel::Message::Name("chapters/paper.typ".to_owned())),
+        );
+
+        send(&mut app, Message::Files(file_panel::Message::Submit));
+
+        assert!(text_of(&app).contains("chapters/paper.typ"));
+        assert!(
+            sent(&mut receiver)
+                .iter()
+                .any(|message| matches!(message, ClientMessage::Updates { document: MAIN, .. }))
+        );
+    }
+
+    #[test]
+    fn a_change_of_the_project_settings_goes_to_all_persons() {
+        let (mut app, mut receiver) = opened();
+        all_arrive(&mut app);
+        sent(&mut receiver);
+        app.project.as_mut().unwrap().set_pin("=0.14.2").unwrap();
+
+        let _ = app.send_manifest();
+
+        assert!(sent(&mut receiver).iter().any(|message| matches!(
+            message,
+            ClientMessage::Updates {
+                document: SETTINGS,
+                ..
+            }
+        )));
+        let settings = &app.others[Path::new(MANIFEST)];
+        assert!(
+            settings
+                .editor
+                .document()
+                .buffer()
+                .to_string()
+                .contains("=0.14.2")
+        );
+    }
+
+    #[test]
+    fn a_local_project_takes_the_place_of_a_server_project() {
+        let (mut app, _receiver) = opened();
+        all_arrive(&mut app);
+
+        send(&mut app, Message::OpenScratchpad);
+
+        assert!(app.server_project.is_none());
+        assert!(app.project.is_none());
+        assert_eq!(app.live.as_ref().unwrap().document(), None);
+    }
+
+    #[test]
+    fn added_files_go_into_the_folder_of_the_project() {
+        let (mut app, _receiver) = opened();
+        all_arrive(&mut app);
+        let source = tempfile::tempdir().unwrap();
+        let image = source.path().join("press.png");
+        let notes = source.path().join("notes.bib");
+        fs::write(&image, b"png").unwrap();
+        fs::write(&notes, "@book{press}").unwrap();
+
+        send(
+            &mut app,
+            Message::ServerProject(server_project::Message::Picked(
+                PathBuf::new(),
+                vec![image, notes],
+            )),
+        );
+
+        let project = app.project.as_ref().unwrap();
+        assert!(project.root().join("press.png").is_file());
+        assert!(app.others.contains_key(Path::new("notes.bib")));
+        assert!(!app.others.contains_key(Path::new("press.png")));
+    }
+}

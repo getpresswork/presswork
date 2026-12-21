@@ -9,7 +9,7 @@ use iced::futures::Stream;
 use presswork_api::live::{ChatMessage, ClientMessage, Peer, Presence, Selection, ServerMessage};
 use presswork_api::{Anchor, Channel, Document};
 use presswork_client::Live;
-use presswork_sync::{Remote, SyncError, TextDocument};
+use presswork_sync::{SyncError, TextDocument};
 use presswork_text::{ChangeSet, Position, Suggestion};
 use uuid::Uuid;
 
@@ -48,13 +48,70 @@ struct LiveDocument {
     document: Document,
     text: TextDocument,
     subscribed: bool,
+    arrived: bool,
     next_id: u64,
     peers: BTreeMap<u64, (Peer, Presence)>,
     moves: BTreeMap<u64, u64>,
     shown: Option<Presence>,
 }
 
+#[derive(Debug)]
+pub(crate) struct Arrived {
+    pub(crate) document: Uuid,
+    pub(crate) changes: ChangeSet,
+    pub(crate) suggestions: Vec<Suggestion>,
+}
+
 impl LiveDocument {
+    fn new(document: Document) -> Self {
+        Self {
+            document,
+            text: TextDocument::new(),
+            subscribed: false,
+            arrived: false,
+            next_id: 1,
+            peers: BTreeMap::new(),
+            moves: BTreeMap::new(),
+            shown: None,
+        }
+    }
+
+    fn import(&mut self, data: &[u8]) -> Result<Arrived, SyncError> {
+        let remote = self.text.import(data)?;
+        Ok(Arrived {
+            document: self.document.id,
+            changes: remote.changes,
+            suggestions: remote.suggestions,
+        })
+    }
+
+    fn end_subscription(&mut self) {
+        self.subscribed = false;
+        self.peers.clear();
+        self.shown = None;
+    }
+
+    fn subscription(&mut self) -> ClientMessage {
+        self.end_subscription();
+        ClientMessage::Subscribe {
+            document: self.document.id,
+            version: self.text.version(),
+        }
+    }
+
+    fn updates(&mut self, data: Vec<u8>) -> Option<ClientMessage> {
+        if data.is_empty() {
+            return None;
+        }
+        let id = self.next_id;
+        self.next_id += 1;
+        Some(ClientMessage::Updates {
+            document: self.document.id,
+            id,
+            data,
+        })
+    }
+
     fn note_presence(&mut self, peer: Peer, presence: Presence) {
         let moved = self
             .peers
@@ -263,7 +320,8 @@ pub(crate) struct LiveSession {
     connection_id: Option<u64>,
     connected: bool,
     offline: bool,
-    document: Option<LiveDocument>,
+    documents: BTreeMap<Uuid, LiveDocument>,
+    shown: Option<Uuid>,
     chat: Option<Chat>,
     user: Option<Uuid>,
 }
@@ -276,7 +334,8 @@ impl LiveSession {
             connection_id: None,
             connected: false,
             offline: false,
-            document: None,
+            documents: BTreeMap::new(),
+            shown: None,
             chat: None,
             user: None,
         }
@@ -287,11 +346,15 @@ impl LiveSession {
     }
 
     pub(crate) fn document(&self) -> Option<&Document> {
-        self.document.as_ref().map(|live| &live.document)
+        self.shown_document().map(|live| &live.document)
+    }
+
+    fn shown_document(&self) -> Option<&LiveDocument> {
+        self.documents.get(&self.shown?)
     }
 
     pub(crate) fn state(&self) -> Option<State> {
-        let live = self.document.as_ref()?;
+        let live = self.shown_document()?;
         Some(if self.offline {
             State::Offline
         } else if self.connected && live.subscribed {
@@ -320,11 +383,12 @@ impl LiveSession {
     }
 
     pub(crate) fn people(&self) -> Vec<Person> {
-        let Some(live) = &self.document else {
+        let Some(live) = self.shown_document() else {
             return Vec::new();
         };
         live.peers
             .values()
+            .filter(|(_, presence)| presence.view.is_some() || !presence.selections.is_empty())
             .map(|(peer, presence)| Person {
                 connection: peer.connection,
                 user: peer.user,
@@ -354,7 +418,7 @@ impl LiveSession {
     }
 
     pub(crate) fn anchor(&self, range: Range<Position>, quote: &str) -> Option<Anchor> {
-        let live = self.document.as_ref()?;
+        let live = self.shown_document()?;
         Some(Anchor {
             start: live.text.cursor(range.start)?,
             end: live.text.end_cursor(range.end)?,
@@ -363,7 +427,7 @@ impl LiveSession {
     }
 
     pub(crate) fn place(&self, anchor: &Anchor) -> Option<Range<Position>> {
-        let live = self.document.as_ref()?;
+        let live = self.shown_document()?;
         let start = live.text.position(&anchor.start)?;
         let end = live.text.position(&anchor.end)?;
         Some(start..end.max(start))
@@ -375,7 +439,7 @@ impl LiveSession {
         top: Position,
         following: Option<u64>,
     ) {
-        let Some(live) = &mut self.document else {
+        let Some(live) = self.shown.and_then(|id| self.documents.get_mut(&id)) else {
             return;
         };
         if !self.connected || !live.subscribed {
@@ -402,23 +466,67 @@ impl LiveSession {
         self.send(ClientMessage::Presence { document, presence });
     }
 
-    pub(crate) fn open_document(&mut self, document: Document) {
-        self.document = Some(LiveDocument {
-            document,
-            text: TextDocument::new(),
-            subscribed: false,
-            next_id: 1,
-            peers: BTreeMap::new(),
-            moves: BTreeMap::new(),
-            shown: None,
-        });
+    pub(crate) fn add_document(&mut self, document: Document) {
+        if let Some(live) = self.documents.get_mut(&document.id) {
+            live.document = document;
+            return;
+        }
+        let mut live = LiveDocument::new(document);
         if self.connected {
-            self.subscribe();
+            self.send(live.subscription());
+        }
+        self.documents.insert(live.document.id, live);
+    }
+
+    pub(crate) fn has_document(&self, document: Uuid) -> bool {
+        self.documents.contains_key(&document)
+    }
+
+    pub(crate) fn has_text(&self, document: Uuid) -> bool {
+        self.documents
+            .get(&document)
+            .is_some_and(|live| live.arrived)
+    }
+
+    pub(crate) fn is_complete(&self) -> bool {
+        self.documents.values().all(|live| live.arrived)
+    }
+
+    pub(crate) fn remove_document(&mut self, document: Uuid) {
+        self.documents.remove(&document);
+        if self.shown == Some(document) {
+            self.shown = None;
         }
     }
 
-    pub(crate) fn close_document(&mut self) {
-        self.document = None;
+    pub(crate) fn show_document(&mut self, document: Option<Uuid>) {
+        if self.shown == document {
+            return;
+        }
+        if let Some(live) = self.shown.and_then(|id| self.documents.get_mut(&id))
+            && live.shown.take().is_some()
+            && self.connected
+        {
+            let message = ClientMessage::Presence {
+                document: live.document.id,
+                presence: Presence::default(),
+            };
+            self.send(message);
+        }
+        self.shown = document;
+    }
+
+    pub(crate) fn close_documents(&mut self) {
+        self.documents.clear();
+        self.shown = None;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn open_document(&mut self, document: Document) {
+        let id = document.id;
+        self.close_documents();
+        self.add_document(document);
+        self.show_document(Some(id));
     }
 
     pub(crate) fn join_chat(&mut self, organization: Uuid, name: String) {
@@ -620,22 +728,38 @@ impl LiveSession {
         true
     }
 
+    #[cfg(test)]
     pub(crate) fn local(
         &mut self,
         changes: &ChangeSet,
         suggestions: &[Suggestion],
     ) -> Result<(), SyncError> {
-        let Some(live) = &mut self.document else {
+        match self.shown {
+            Some(document) => self.local_in(document, changes, suggestions),
+            None => Ok(()),
+        }
+    }
+
+    pub(crate) fn local_in(
+        &mut self,
+        document: Uuid,
+        changes: &ChangeSet,
+        suggestions: &[Suggestion],
+    ) -> Result<(), SyncError> {
+        let Some(live) = self.documents.get_mut(&document) else {
             return Ok(());
         };
         let data = live.text.apply(changes, Some(suggestions))?;
-        if self.connected && live.subscribed {
-            self.send_updates(data);
+        if self.connected
+            && live.subscribed
+            && let Some(updates) = live.updates(data)
+        {
+            self.send(updates);
         }
         Ok(())
     }
 
-    pub(crate) fn event(&mut self, event: Event) -> Result<Option<Remote>, SyncError> {
+    pub(crate) fn event(&mut self, event: Event) -> Result<Option<Arrived>, SyncError> {
         match event {
             Event::Ready(outbox) => self.outbox = Some(outbox),
             Event::Connected(id) => {
@@ -668,10 +792,8 @@ impl LiveSession {
             Event::Disconnected => {
                 self.connected = false;
                 self.offline = true;
-                if let Some(live) = &mut self.document {
-                    live.subscribed = false;
-                    live.peers.clear();
-                    live.shown = None;
+                for live in self.documents.values_mut() {
+                    live.end_subscription();
                 }
             }
         }
@@ -688,26 +810,18 @@ impl LiveSession {
         )
     }
 
-    fn receive(&mut self, message: ServerMessage) -> Result<Option<Remote>, SyncError> {
+    fn receive(&mut self, message: ServerMessage) -> Result<Option<Arrived>, SyncError> {
         match message {
             ServerMessage::Subscribed {
                 document,
                 version,
                 data,
-            } => {
-                let Some(live) = self.live_document(document) else {
-                    return Ok(None);
-                };
-                let remote = live.text.import(&data)?;
-                let missing = live.text.updates_since(&version)?;
-                live.subscribed = true;
-                self.send_updates(missing);
-                Ok(Some(remote))
-            }
-            ServerMessage::Updates { document, data } => match self.live_document(document) {
-                Some(live) => Ok(Some(live.text.import(&data)?)),
-                None => Ok(None),
-            },
+            } => self.text_arrived(document, &version, &data),
+            ServerMessage::Updates { document, data } => self
+                .documents
+                .get_mut(&document)
+                .map(|live| live.import(&data))
+                .transpose(),
             ServerMessage::Joined {
                 organization,
                 channel,
@@ -748,7 +862,7 @@ impl LiveSession {
                 peer,
                 presence,
             } => {
-                if let Some(live) = self.live_document(document) {
+                if let Some(live) = self.documents.get_mut(&document) {
                     live.note_presence(peer, *presence);
                 }
                 Ok(None)
@@ -757,7 +871,7 @@ impl LiveSession {
                 document,
                 connection,
             } => {
-                if let Some(live) = self.live_document(document) {
+                if let Some(live) = self.documents.get_mut(&document) {
                     live.peers.remove(&connection);
                 }
                 Ok(None)
@@ -791,10 +905,23 @@ impl LiveSession {
         }
     }
 
-    fn live_document(&mut self, document: Uuid) -> Option<&mut LiveDocument> {
-        self.document
-            .as_mut()
-            .filter(|live| live.document.id == document)
+    fn text_arrived(
+        &mut self,
+        document: Uuid,
+        version: &[u8],
+        data: &[u8],
+    ) -> Result<Option<Arrived>, SyncError> {
+        let Some(live) = self.documents.get_mut(&document) else {
+            return Ok(None);
+        };
+        let arrived = live.import(data)?;
+        let missing = live.text.updates_since(version)?;
+        live.subscribed = true;
+        live.arrived = true;
+        if let Some(updates) = live.updates(missing) {
+            self.send(updates);
+        }
+        Ok(Some(arrived))
     }
 
     fn chat_of(&mut self, organization: Uuid) -> Option<&mut Chat> {
@@ -804,34 +931,14 @@ impl LiveSession {
     }
 
     fn subscribe(&mut self) {
-        let Some(live) = &mut self.document else {
-            return;
-        };
-        live.subscribed = false;
-        live.peers.clear();
-        live.shown = None;
-        let message = ClientMessage::Subscribe {
-            document: live.document.id,
-            version: live.text.version(),
-        };
-        self.send(message);
-    }
-
-    fn send_updates(&mut self, data: Vec<u8>) {
-        if data.is_empty() {
-            return;
+        let messages: Vec<ClientMessage> = self
+            .documents
+            .values_mut()
+            .map(LiveDocument::subscription)
+            .collect();
+        for message in messages {
+            self.send(message);
         }
-        let Some(live) = &mut self.document else {
-            return;
-        };
-        let id = live.next_id;
-        live.next_id += 1;
-        let message = ClientMessage::Updates {
-            document: live.document.id,
-            id,
-            data,
-        };
-        self.send(message);
     }
 
     fn send(&self, message: ClientMessage) {
@@ -1015,7 +1122,7 @@ pub(crate) mod tests {
         messages
     }
 
-    fn subscribed(session: &mut LiveSession, server: &TextDocument) -> Option<Remote> {
+    fn subscribed(session: &mut LiveSession, server: &TextDocument) -> Option<Arrived> {
         let data = server
             .updates_since(&TextDocument::new().version())
             .unwrap();
@@ -1596,6 +1703,108 @@ pub(crate) mod tests {
             .unwrap();
         let place = session.place(&anchor).unwrap();
         assert!(place.is_empty(), "{place:?}");
+    }
+
+    const CHAPTER: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0005);
+
+    fn chapter() -> Document {
+        Document {
+            id: CHAPTER,
+            project_id: Uuid::nil(),
+            path: "chapter.typ".to_owned(),
+        }
+    }
+
+    #[test]
+    fn each_document_of_a_project_gets_its_text_and_its_changes() {
+        let server = server_text("The press stopped.");
+        let (mut session, mut receiver) = live(&server);
+        session.add_document(chapter());
+        assert!(matches!(
+            sent(&mut receiver).as_slice(),
+            [ClientMessage::Subscribe {
+                document: CHAPTER,
+                ..
+            }]
+        ));
+        let mut second = server_text("On paper");
+
+        let arrived = session
+            .event(Event::Received(ServerMessage::Subscribed {
+                document: CHAPTER,
+                version: second.version(),
+                data: second
+                    .updates_since(&TextDocument::new().version())
+                    .unwrap(),
+            }))
+            .unwrap()
+            .unwrap();
+        session.local_in(CHAPTER, &insert(8, 8, "s"), &[]).unwrap();
+
+        assert_eq!(arrived.document, CHAPTER);
+        assert_eq!(applied("", &arrived.changes), "On paper");
+        assert_eq!(session.document().map(|shown| shown.id), Some(MAIN));
+        let data = updates(&sent(&mut receiver));
+        second.merge(&data[0]).unwrap();
+        assert_eq!(second.text(), "On papers");
+    }
+
+    #[test]
+    fn a_new_connection_subscribes_each_document_again() {
+        let server = server_text("Proof");
+        let (mut session, mut receiver) = live(&server);
+        session.add_document(chapter());
+        session.event(Event::Disconnected).unwrap();
+        sent(&mut receiver);
+
+        session.event(Event::Connected(8)).unwrap();
+
+        assert_eq!(sent(&mut receiver).len(), 2);
+    }
+
+    #[test]
+    fn a_person_who_goes_to_a_different_document_leaves_the_first_one() {
+        let server = server_text("Proof");
+        let (mut session, mut receiver) = live(&server);
+        session.add_document(chapter());
+        session.show_presence(
+            &[(Position::new(1), Position::new(1))],
+            Position::new(0),
+            None,
+        );
+        sent(&mut receiver);
+
+        session.show_document(Some(CHAPTER));
+
+        assert_eq!(presences(&sent(&mut receiver)), [Presence::default()]);
+        session.show_document(Some(MAIN));
+        session
+            .event(Event::Received(bob_at(&server, 1, 0)))
+            .unwrap();
+        assert_eq!(session.people().len(), 1);
+        session
+            .event(Event::Received(ServerMessage::Presence {
+                document: MAIN,
+                peer: Peer {
+                    connection: 9,
+                    user: Uuid::from_u128(2),
+                    name: "Bob".to_owned(),
+                },
+                presence: Box::new(Presence::default()),
+            }))
+            .unwrap();
+        assert_eq!(session.people(), []);
+    }
+
+    #[test]
+    fn a_removed_document_takes_no_more_text() {
+        let server = server_text("Proof");
+        let (mut session, _receiver) = live(&server);
+
+        session.remove_document(MAIN);
+
+        assert_eq!(session.document(), None);
+        assert!(subscribed(&mut session, &server).is_none());
     }
 
     #[test]

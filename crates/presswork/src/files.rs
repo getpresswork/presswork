@@ -144,6 +144,29 @@ pub(crate) fn display_path(path: &Path) -> String {
         .join("/")
 }
 
+pub(crate) fn copy_into(root: &Path, folder: &Path, source: &Path) -> Result<PathBuf, FileError> {
+    let name = source.file_name().ok_or(FileError::Invalid)?;
+    let path = project_path(&display_path(&folder.join(name)))?;
+    make_file(root, &path)?;
+    fs::copy(source, root.join(&path)).map_err(|error| {
+        tracing::warn!(%error, path = %path.display(), "The file was not copied");
+        let _ = fs::remove_file(root.join(&path));
+        FileError::MakeFailed
+    })?;
+    Ok(path)
+}
+
+pub(crate) async fn pick_files(title: String) -> Vec<PathBuf> {
+    rfd::AsyncFileDialog::new()
+        .set_title(title)
+        .pick_files()
+        .await
+        .unwrap_or_default()
+        .iter()
+        .map(|file| file.path().to_path_buf())
+        .collect()
+}
+
 pub(crate) async fn pick_folder(title: String) -> Option<PathBuf> {
     rfd::AsyncFileDialog::new()
         .set_title(title)
@@ -263,6 +286,23 @@ mod tests {
 
         assert_eq!(fs::read_to_string(folder.path().join(&path)).unwrap(), "");
         assert_eq!(make_file(folder.path(), &path), Err(FileError::Exists));
+    }
+
+    #[test]
+    fn a_file_is_copied_into_a_folder_and_does_not_replace_a_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().join("book");
+        let source = folder.path().join("press.png");
+        fs::write(&source, b"png").unwrap();
+
+        let path = copy_into(&root, Path::new("images"), &source).unwrap();
+
+        assert_eq!(path, relative("images/press.png"));
+        assert_eq!(fs::read(root.join(&path)).unwrap(), b"png");
+        assert_eq!(
+            copy_into(&root, Path::new("images"), &source),
+            Err(FileError::Exists)
+        );
     }
 
     #[test]

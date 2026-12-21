@@ -1,0 +1,701 @@
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::{fs, io};
+
+use futures::StreamExt;
+use iced::Task;
+use presswork_api::{Document, ProjectFile};
+use presswork_project::{MANIFEST, Project, ProjectError, default_manifest};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+use crate::files;
+use crate::server_dialog::{Connection, Problem, problem};
+
+const FOLDER: &str = "server-projects";
+const INDEX: &str = ".presswork/server.json";
+const MAIN_FILE: &str = "main.typ";
+const TEXT_FILES: [&str; 12] = [
+    "bib", "csv", "html", "json", "md", "tex", "toml", "txt", "typ", "xml", "yaml", "yml",
+];
+const DOWNLOADS: usize = 4;
+
+#[derive(Debug, Clone)]
+pub(crate) enum Message {
+    Listed(Uuid, u64, Result<Listing, Problem>),
+    Kept(Uuid, Result<usize, Problem>),
+    Made(Uuid, PathBuf, Result<Document, Problem>),
+    Changed(Uuid, Result<(), Problem>),
+    Picked(PathBuf, Vec<PathBuf>),
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Listing {
+    pub(crate) documents: Vec<Document>,
+    pub(crate) files: Vec<ProjectFile>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Changes {
+    pub(crate) renamed: Vec<(PathBuf, PathBuf)>,
+    pub(crate) removed: Vec<(PathBuf, Uuid)>,
+    pub(crate) added: Vec<(PathBuf, Document)>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Index {
+    paths: BTreeSet<String>,
+}
+
+#[derive(Debug)]
+pub(crate) struct ServerProject {
+    id: Uuid,
+    organization: Option<(Uuid, String)>,
+    root: PathBuf,
+    documents: BTreeMap<PathBuf, Document>,
+    files: BTreeMap<PathBuf, ProjectFile>,
+    kept: BTreeSet<PathBuf>,
+    changes: u64,
+    manifest_changed: bool,
+}
+
+pub(crate) fn projects_folder() -> Option<PathBuf> {
+    directories::ProjectDirs::from("io.github", "getpresswork", "Presswork")
+        .map(|folders| folders.data_local_dir().join(FOLDER))
+}
+
+pub(crate) fn is_text(path: &Path) -> bool {
+    path.extension()
+        .map(|extension| extension.to_string_lossy().to_lowercase())
+        .is_some_and(|extension| TEXT_FILES.contains(&extension.as_str()))
+}
+
+fn server_folder(server: &str) -> String {
+    server
+        .split_once("://")
+        .map_or(server, |(_, host)| host)
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '.' | '-') {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+impl ServerProject {
+    pub(crate) fn open(
+        folder: &Path,
+        server: &str,
+        id: Uuid,
+        name: &str,
+        documents: &[Document],
+    ) -> Result<(Self, Project), ProjectError> {
+        let root = folder.join(server_folder(server)).join(id.to_string());
+        let io_error = |source| ProjectError::Io {
+            path: root.clone(),
+            source,
+        };
+        fs::create_dir_all(&root).map_err(io_error)?;
+        let kept = kept_paths(&root);
+        let mut opened = Self {
+            id,
+            organization: None,
+            root: root.clone(),
+            documents: BTreeMap::new(),
+            files: BTreeMap::new(),
+            kept,
+            changes: 0,
+            manifest_changed: false,
+        };
+        for document in documents {
+            opened.add(document.clone());
+        }
+        let known = Project::open(&root)
+            .ok()
+            .filter(|project| opened.documents.contains_key(&project.manifest().main));
+        let project = if let Some(project) = known {
+            project
+        } else {
+            let main = opened.main_candidate();
+            make_file(&root, &main);
+            let name = if name.trim().is_empty() {
+                "Project"
+            } else {
+                name
+            };
+            fs::write(root.join(MANIFEST), default_manifest(name, &main)).map_err(io_error)?;
+            Project::open(&root)?
+        };
+        opened.save_index();
+        Ok((opened, project))
+    }
+
+    pub(crate) fn id(&self) -> Uuid {
+        self.id
+    }
+
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub(crate) fn organization(&self) -> Option<&(Uuid, String)> {
+        self.organization.as_ref()
+    }
+
+    pub(crate) fn set_organization(&mut self, organization: Option<(Uuid, String)>) {
+        self.organization = organization;
+    }
+
+    pub(crate) fn document(&self, path: &Path) -> Option<&Document> {
+        self.documents.get(path)
+    }
+
+    pub(crate) fn documents(&self) -> impl Iterator<Item = (&PathBuf, &Document)> {
+        self.documents.iter()
+    }
+
+    pub(crate) fn path_of(&self, document: Uuid) -> Option<&Path> {
+        self.documents
+            .iter()
+            .find(|(_, known)| known.id == document)
+            .map(|(path, _)| path.as_path())
+    }
+
+    pub(crate) fn add(&mut self, document: Document) -> Option<PathBuf> {
+        let path = local_path(&document.path)?;
+        self.changes += 1;
+        if path != Path::new(MANIFEST) {
+            make_file(&self.root, &path);
+        }
+        self.documents.insert(path.clone(), document);
+        Some(path)
+    }
+
+    fn main_candidate(&self) -> PathBuf {
+        let main = PathBuf::from(MAIN_FILE);
+        if self.documents.contains_key(&main) {
+            return main;
+        }
+        let typst = || {
+            self.documents
+                .keys()
+                .filter(|path| path.extension().is_some_and(|extension| extension == "typ"))
+        };
+        typst()
+            .find(|path| path.components().count() == 1)
+            .or_else(|| typst().next())
+            .cloned()
+            .unwrap_or(main)
+    }
+
+    pub(crate) fn note_manifest_change(&mut self) {
+        self.manifest_changed = true;
+    }
+
+    pub(crate) fn take_manifest_change(&mut self) -> bool {
+        std::mem::take(&mut self.manifest_changed)
+    }
+
+    pub(crate) fn changes(&self) -> u64 {
+        self.changes
+    }
+
+    pub(crate) fn apply(&mut self, listing: Listing) -> Changes {
+        let mut before: HashMap<Uuid, PathBuf> = std::mem::take(&mut self.documents)
+            .into_iter()
+            .map(|(path, document)| (document.id, path))
+            .collect();
+        let mut changes = Changes::default();
+        for document in listing.documents {
+            let Some(path) = local_path(&document.path) else {
+                continue;
+            };
+            match before.remove(&document.id) {
+                Some(old) if old == path => {}
+                Some(old) => {
+                    move_file(&self.root, &old, &path);
+                    changes.renamed.push((old, path.clone()));
+                }
+                None => changes.added.push((path.clone(), document.clone())),
+            }
+            if path != Path::new(MANIFEST) {
+                make_file(&self.root, &path);
+            }
+            self.documents.insert(path, document);
+        }
+        changes.removed = before.into_iter().map(|(id, path)| (path, id)).collect();
+        changes.removed.sort();
+        self.files = listing
+            .files
+            .into_iter()
+            .filter_map(|file| Some((local_path(&file.path)?, file)))
+            .collect();
+        self.remove_old_files();
+        self.save_index();
+        changes
+    }
+
+    fn current(&self) -> BTreeSet<PathBuf> {
+        self.documents
+            .keys()
+            .chain(self.files.keys())
+            .cloned()
+            .collect()
+    }
+
+    fn remove_old_files(&mut self) {
+        let current = self.current();
+        for path in self.kept.difference(&current) {
+            if path == Path::new(MANIFEST) {
+                continue;
+            }
+            match fs::remove_file(self.root.join(path)) {
+                Ok(()) => tracing::info!(path = %path.display(), "A deleted file left the copy"),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    tracing::warn!(%error, path = %path.display(), "A deleted file stays in the copy");
+                }
+            }
+        }
+        self.kept = current;
+    }
+
+    fn save_index(&self) {
+        let path = self.root.join(INDEX);
+        let index = Index {
+            paths: self
+                .kept
+                .union(&self.current())
+                .map(|path| files::display_path(path))
+                .collect(),
+        };
+        let written = path
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| serde_json::to_vec_pretty(&index).map_err(io::Error::other))
+            .and_then(|text| fs::write(&path, text));
+        if let Err(error) = written {
+            tracing::warn!(%error, "The list of the kept files was not saved");
+        }
+    }
+
+    pub(crate) fn list(&self, connection: &Connection) -> Task<Message> {
+        let (project, changes) = (self.id, self.changes);
+        let Connection { api, token, .. } = connection.clone();
+        Task::perform(
+            async move {
+                let documents = api.documents(&token, project).await.map_err(problem)?;
+                let files = api.project_files(&token, project).await.map_err(problem)?;
+                Ok(Listing { documents, files })
+            },
+            move |listing| Message::Listed(project, changes, listing),
+        )
+    }
+
+    pub(crate) fn keep_files(&self, connection: &Connection) -> Task<Message> {
+        if self.files.is_empty() {
+            return Task::none();
+        }
+        let project = self.id;
+        let files: Vec<(PathBuf, ProjectFile)> = self
+            .files
+            .iter()
+            .map(|(path, file)| (self.root.join(path), file.clone()))
+            .collect();
+        Task::perform(download(connection.clone(), files), move |result| {
+            Message::Kept(project, result)
+        })
+    }
+
+    pub(crate) fn make(&self, connection: &Connection, path: PathBuf) -> Task<Message> {
+        let project = self.id;
+        let name = files::display_path(&path);
+        let Connection { api, token, .. } = connection.clone();
+        Task::perform(
+            async move {
+                api.create_document(&token, project, &name)
+                    .await
+                    .map_err(problem)
+            },
+            move |result| Message::Made(project, path.clone(), result),
+        )
+    }
+
+    pub(crate) fn upload(&self, connection: &Connection, path: &Path) -> Task<Message> {
+        let project = self.id;
+        let name = files::display_path(path);
+        let full = self.root.join(path);
+        let Connection { api, token, .. } = connection.clone();
+        Task::perform(
+            async move {
+                let content = tokio::task::spawn_blocking(move || fs::read(full))
+                    .await
+                    .map_err(io::Error::other)
+                    .flatten()
+                    .map_err(|error| Problem::Refused(error.to_string()))?;
+                api.put_project_file(&token, project, &name, content)
+                    .await
+                    .map(drop)
+                    .map_err(problem)
+            },
+            move |result| Message::Changed(project, result),
+        )
+    }
+
+    pub(crate) fn rename(
+        &mut self,
+        connection: &Connection,
+        old: &Path,
+        new: &Path,
+    ) -> Task<Message> {
+        let project = self.id;
+        let name = files::display_path(new);
+        let Connection { api, token, .. } = connection.clone();
+        self.changes += 1;
+        if let Some(mut document) = self.documents.remove(old) {
+            let id = document.id;
+            document.path.clone_from(&name);
+            self.documents.insert(new.to_path_buf(), document);
+            self.kept.remove(old);
+            return Task::perform(
+                async move {
+                    let renamed = api.rename_document(&token, id, &name).await;
+                    renamed.map(drop).map_err(problem)
+                },
+                move |result| Message::Changed(project, result),
+            );
+        }
+        let Some(mut file) = self.files.remove(old) else {
+            return Task::none();
+        };
+        let id = file.id;
+        file.path.clone_from(&name);
+        self.files.insert(new.to_path_buf(), file);
+        self.kept.remove(old);
+        Task::perform(
+            async move {
+                let renamed = api.rename_project_file(&token, id, &name).await;
+                renamed.map(drop).map_err(problem)
+            },
+            move |result| Message::Changed(project, result),
+        )
+    }
+
+    pub(crate) fn delete(&mut self, connection: &Connection, path: &Path) -> Task<Message> {
+        let project = self.id;
+        let Connection { api, token, .. } = connection.clone();
+        self.changes += 1;
+        self.kept.remove(path);
+        if let Some(document) = self.documents.remove(path) {
+            return Task::perform(
+                async move { api.delete_document(&token, document.id).await },
+                move |result| Message::Changed(project, result.map_err(problem)),
+            );
+        }
+        let Some(file) = self.files.remove(path) else {
+            return Task::none();
+        };
+        Task::perform(
+            async move { api.delete_project_file(&token, file.id).await },
+            move |result| Message::Changed(project, result.map_err(problem)),
+        )
+    }
+}
+
+fn local_path(path: &str) -> Option<PathBuf> {
+    let local = files::project_path(path).ok();
+    if local.is_none() {
+        tracing::warn!(
+            path,
+            "A file of the project has a name that this app cannot use"
+        );
+    }
+    local
+}
+
+fn kept_paths(root: &Path) -> BTreeSet<PathBuf> {
+    fs::read(root.join(INDEX))
+        .ok()
+        .and_then(|text| serde_json::from_slice::<Index>(&text).ok())
+        .unwrap_or_default()
+        .paths
+        .iter()
+        .filter_map(|path| files::project_path(path).ok())
+        .collect()
+}
+
+fn make_file(root: &Path, path: &Path) {
+    match files::make_file(root, path) {
+        Ok(()) | Err(files::FileError::Exists) => {}
+        Err(error) => {
+            tracing::warn!(?error, path = %path.display(), "The copy of a file was not made");
+        }
+    }
+}
+
+fn move_file(root: &Path, old: &Path, new: &Path) {
+    if let Err(error) = files::rename_file(root, old, new) {
+        tracing::warn!(?error, path = %old.display(), "The copy of a file kept its name");
+    }
+}
+
+fn digest(content: &[u8]) -> String {
+    Sha256::digest(content)
+        .iter()
+        .fold(String::new(), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
+}
+
+fn write_whole(path: &Path, content: &[u8]) -> io::Result<()> {
+    let folder = path
+        .parent()
+        .ok_or_else(|| io::Error::other("The file has no folder."))?;
+    fs::create_dir_all(folder)?;
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned());
+    let part = folder.join(format!(".{}.part", name.unwrap_or_default()));
+    fs::write(&part, content)?;
+    fs::rename(&part, path)
+}
+
+async fn download(
+    connection: Connection,
+    files: Vec<(PathBuf, ProjectFile)>,
+) -> Result<usize, Problem> {
+    let results: Vec<Result<bool, Problem>> = futures::stream::iter(files)
+        .map(|(path, file)| keep_file(connection.clone(), path, file))
+        .buffer_unordered(DOWNLOADS)
+        .collect()
+        .await;
+    let mut kept = 0;
+    for result in results {
+        kept += usize::from(result?);
+    }
+    Ok(kept)
+}
+
+async fn keep_file(
+    connection: Connection,
+    path: PathBuf,
+    file: ProjectFile,
+) -> Result<bool, Problem> {
+    let known = path.clone();
+    let same = tokio::task::spawn_blocking(move || {
+        fs::read(known).is_ok_and(|content| digest(&content) == file.sha256)
+    })
+    .await
+    .unwrap_or(false);
+    if same {
+        return Ok(false);
+    }
+    let content = connection
+        .api
+        .project_file(&connection.token, file.id)
+        .await
+        .map_err(problem)?;
+    let shown = file.path;
+    let written = tokio::task::spawn_blocking(move || write_whole(&path, &content))
+        .await
+        .map_err(io::Error::other)
+        .flatten();
+    if let Err(error) = written {
+        tracing::warn!(%error, path = %shown, "A file of the project was not kept");
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PROJECT: Uuid = Uuid::from_u128(2);
+
+    fn document(id: u128, path: &str) -> Document {
+        Document {
+            id: Uuid::from_u128(id),
+            project_id: PROJECT,
+            path: path.to_owned(),
+        }
+    }
+
+    fn image(id: u128, path: &str) -> ProjectFile {
+        ProjectFile {
+            id: Uuid::from_u128(id),
+            project_id: PROJECT,
+            path: path.to_owned(),
+            size: 3,
+            sha256: digest(b"png"),
+        }
+    }
+
+    fn open(folder: &Path, documents: &[Document]) -> (ServerProject, Project) {
+        ServerProject::open(
+            folder,
+            "https://press.example.com:8443",
+            PROJECT,
+            "Field Notes",
+            documents,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_server_project_becomes_a_project_in_a_folder_of_the_server() {
+        let folder = tempfile::tempdir().unwrap();
+
+        let (server, project) = open(
+            folder.path(),
+            &[document(1, "main.typ"), document(3, "chapters/one.typ")],
+        );
+
+        assert_eq!(project.manifest().name, "Field Notes");
+        assert_eq!(project.manifest().main, Path::new("main.typ"));
+        assert_eq!(
+            server.root(),
+            folder
+                .path()
+                .join("press.example.com_8443")
+                .join(PROJECT.to_string())
+        );
+        assert!(server.root().join("chapters").join("one.typ").is_file());
+        assert_eq!(
+            server.path_of(Uuid::from_u128(3)),
+            Some(Path::new("chapters").join("one.typ").as_path())
+        );
+    }
+
+    #[test]
+    fn a_project_without_a_main_typ_uses_a_typst_file_of_the_top_folder() {
+        let folder = tempfile::tempdir().unwrap();
+
+        let (_, project) = open(
+            folder.path(),
+            &[
+                document(1, "a/part.typ"),
+                document(2, "book.typ"),
+                document(3, "works.bib"),
+            ],
+        );
+
+        assert_eq!(project.manifest().main, Path::new("book.typ"));
+    }
+
+    #[test]
+    fn a_kept_manifest_with_a_main_file_that_is_gone_is_made_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let (server, _) = open(folder.path(), &[document(1, "main.typ")]);
+        fs::write(
+            server.root().join(MANIFEST),
+            "[project]\nname = \"Old\"\nmain = \"old.typ\"\n",
+        )
+        .unwrap();
+        fs::write(server.root().join("old.typ"), "").unwrap();
+
+        let (_, project) = open(folder.path(), &[document(1, "main.typ")]);
+
+        assert_eq!(project.manifest().main, Path::new("main.typ"));
+    }
+
+    #[test]
+    fn a_name_that_goes_out_of_the_folder_is_not_used() {
+        let folder = tempfile::tempdir().unwrap();
+
+        let (server, _) = open(
+            folder.path(),
+            &[document(1, "main.typ"), document(2, "../../out.typ")],
+        );
+
+        assert_eq!(server.documents().count(), 1);
+        assert!(!folder.path().join("out.typ").exists());
+    }
+
+    #[test]
+    fn a_new_list_tells_what_changed_on_the_server() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut server, _) = open(
+            folder.path(),
+            &[
+                document(1, "main.typ"),
+                document(2, "one.typ"),
+                document(3, "old.typ"),
+            ],
+        );
+
+        let changes = server.apply(Listing {
+            documents: vec![
+                document(1, "main.typ"),
+                document(2, "first.typ"),
+                document(4, "new.typ"),
+            ],
+            files: vec![image(9, "images/press.png")],
+        });
+
+        assert_eq!(
+            changes,
+            Changes {
+                renamed: vec![(PathBuf::from("one.typ"), PathBuf::from("first.typ"))],
+                removed: vec![(PathBuf::from("old.typ"), Uuid::from_u128(3))],
+                added: vec![(PathBuf::from("new.typ"), document(4, "new.typ"))],
+            }
+        );
+        assert!(server.root().join("first.typ").is_file());
+        assert!(!server.root().join("one.typ").exists());
+        assert!(server.root().join("new.typ").is_file());
+    }
+
+    #[test]
+    fn a_file_that_left_the_server_leaves_the_folder_also_after_a_restart() {
+        let folder = tempfile::tempdir().unwrap();
+        let main = [document(1, "main.typ")];
+        let (mut server, _) = open(folder.path(), &main);
+        server.apply(Listing {
+            documents: main.to_vec(),
+            files: vec![image(9, "press.png")],
+        });
+        let kept = server.root().join("press.png");
+        let own = server.root().join("notes.pdf");
+        fs::write(&kept, b"png").unwrap();
+        fs::write(&own, b"pdf").unwrap();
+
+        let (mut server, _) = open(folder.path(), &main);
+        server.apply(Listing {
+            documents: main.to_vec(),
+            files: Vec::new(),
+        });
+
+        assert!(!kept.exists());
+        assert!(own.exists());
+    }
+
+    #[test]
+    fn a_file_is_written_in_full_or_not_at_all() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("images").join("press.png");
+
+        write_whole(&path, b"first").unwrap();
+        write_whole(&path, b"png").unwrap();
+
+        assert_eq!(fs::read(&path).unwrap(), b"png");
+        assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+        assert_eq!(digest(b"png").len(), 64);
+    }
+
+    #[test]
+    fn text_files_become_documents_and_the_others_stay_files() {
+        for name in ["main.typ", "works.BIB", "presswork.toml", "data/table.csv"] {
+            assert!(is_text(Path::new(name)), "{name}");
+        }
+        for name in ["press.png", "cover.svg", "Garamond.otf", "README"] {
+            assert!(!is_text(Path::new(name)), "{name}");
+        }
+    }
+}
