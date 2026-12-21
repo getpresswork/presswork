@@ -92,13 +92,11 @@ html {
 .content h2,
 .content h3,
 .menu-title {
-    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
     font-weight: 600;
-    letter-spacing: -0.01em;
 }
 
 .content h1 {
-    font-size: 2.2em;
+    font-size: 1.9em;
 }
 
 .content main {
@@ -108,7 +106,6 @@ html {
 .content img {
     max-width: 100%;
     border: 1px solid var(--table-border-color);
-    border-radius: 10px;
 }
 
 .content a:link,

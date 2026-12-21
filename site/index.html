@@ -3,8 +3,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Presswork · A typesetting and publication workbench for Typst</title>
-    <meta name="description" content="Presswork is a desktop application and a team server for Typst. Write, typeset, review, and export books, journals, and documentation.">
+    <title>Presswork: a typesetting and publication workbench for Typst</title>
+    <meta name="description" content="Presswork is a desktop application and a team server for Typst. It is for people who make books, journals, and documentation.">
     <meta property="og:title" content="Presswork">
     <meta property="og:description" content="A typesetting and publication workbench for Typst.">
     <meta property="og:image" content="https://getpresswork.github.io/presswork/images/write.png">
@@ -17,241 +17,137 @@
 <a class="skip" href="#main">Go to the content</a>
 
 <header class="top">
-    <div class="wrap">
-        <a class="brand" href="./"><img src="images/presswork.svg" alt="">Presswork</a>
-        <nav aria-label="Site">
-            <a href="#features">Functions</a>
-            <a href="guide/">Guide</a>
-            <a href="book/">Design</a>
-            <a href="https://github.com/getpresswork/presswork">GitHub</a>
-            <a class="button primary" href="#download">Download</a>
-        </nav>
-    </div>
+    <a class="brand" href="./"><img src="images/presswork.svg" alt="" width="24" height="24">Presswork</a>
+    <nav aria-label="Site">
+        <a href="#download">Download</a>
+        <a href="guide/">Guide</a>
+        <a href="book/">Design book</a>
+        <a href="https://github.com/getpresswork/presswork">Source code</a>
+    </nav>
 </header>
 
 <main id="main">
-    <div class="hero">
-        <div class="wrap">
-            <span class="badge">Early development · Not ready for production use</span>
-            <h1>Write, typeset, and publish with Typst</h1>
-            <p class="lead">Presswork is a desktop application and a team server for books, journals, and documentation. The preview shows each page while you write. When the text is ready, export print-ready files.</p>
-            <div class="actions">
-                <a class="button primary" href="#download">Download Presswork</a>
-                <a class="button secondary" href="guide/">Read the guide</a>
-            </div>
-            <p class="note">Free and open source. Windows, macOS, and Linux.</p>
-            <picture>
-                <source srcset="images/write-dark.png" media="(prefers-color-scheme: dark)">
-                <img class="shot" src="images/write.png" width="1600" height="1000" alt="The Write workspace of Presswork: the files and the outline at the left, the Typst source in the middle, and the typeset page at the right.">
-            </picture>
-        </div>
+    <div class="intro">
+        <h1>A typesetting and publication workbench for Typst</h1>
+        <p>Presswork is a desktop application for people who make books, journals, and documentation with Typst. You write the source at the left and see the typeset pages at the right. A team can add a Presswork server and work on the same project.</p>
+        <p>It is free and open source, and it runs on Windows, macOS, and Linux. Presswork is in early development. Keep a copy of your files, and do not use it for production work yet.</p>
+        <p class="get"><a class="button" id="download-for-you" href="https://github.com/getpresswork/presswork/releases/latest" hidden>Download</a> <a href="#download">All downloads</a> <a href="guide/">User guide</a></p>
+        <picture>
+            <source srcset="images/write-dark.png" media="(prefers-color-scheme: dark)">
+            <img src="images/write.png" width="1600" height="1000" alt="The Write workspace of Presswork: the files and the outline at the left, the Typst source in the middle, and the typeset page at the right.">
+        </picture>
     </div>
 
-    <section id="features">
-        <div class="wrap">
-            <div class="section-title">
-                <h2>What Presswork does</h2>
-                <p>Each function below is in Presswork now. A Presswork project is a normal Typst project. Other tools can use the same files.</p>
+    <section class="entry" id="features">
+            <h2>The editor</h2>
+            <div class="body">
+                <p>The editor compiles your text after each change. Click a point on a page to go to its source. When you move the cursor, the preview shows its place on the page.</p>
+                <p>Completion, tooltips, and go to definition come from the Typst engine. The Typst reference and the packages of Typst Universe open next to your text.</p>
+                <img src="images/docs.png" width="1600" height="1000" loading="lazy" alt="The Typst documentation next to the editor, with a live example.">
             </div>
-
-            <div class="feature">
-                <div class="text">
-                    <p class="kicker">Write</p>
-                    <h3>A Typst editor with a preview of the pages</h3>
-                    <p>The editor compiles your text after each change. Click a point on a page to go to its source, or move the cursor to see its place on the pages.</p>
-                    <ul>
-                        <li>Completion, tooltips, and go to definition from the Typst engine</li>
-                        <li>Find and replace, many cursors, and folding</li>
-                        <li>Spreads, thumbnails, guides, and a preview on a second screen</li>
-                        <li>The Typst reference and Typst Universe packages next to the editor</li>
-                    </ul>
-                </div>
-                <figure><img src="images/docs.png" width="1600" height="1000" loading="lazy" alt="The Typst documentation next to the editor, with a live example."></figure>
+    </section>
+    <section class="entry">
+            <h2>Bad breaks</h2>
+            <div class="body">
+                <p>After each compilation, Presswork examines the layout. It finds widows and orphans, stacked hyphens, loose lines, short last lines, and lines off the baseline grid. The preview marks each problem on its page.</p>
+                <img src="images/typeset.png" width="1600" height="1000" loading="lazy" alt="The Typeset workspace: a list of layout problems and a page with a marked loose line.">
             </div>
-
-            <div class="feature flip">
-                <div class="text">
-                    <p class="kicker">Typeset</p>
-                    <h3>Find bad line and page breaks</h3>
-                    <p>The typesetting QA report examines the layout after each compilation. It finds widows, orphans, stacked hyphens, loose lines, short last lines, and lines off the baseline grid. The preview marks each problem on its page.</p>
-                </div>
-                <figure><img src="images/typeset.png" width="1600" height="1000" loading="lazy" alt="The Typeset workspace: a list of layout problems and a page with a marked loose line."></figure>
+    </section>
+    <section class="entry">
+            <h2>Suggestions</h2>
+            <div class="body">
+                <p>In suggestion mode, each edit becomes a suggestion with its author and its time. The author of the text accepts or rejects it.</p>
+                <p>The spell checker has dictionaries for 10 languages. A house style file holds the rules of your team.</p>
+                <img src="images/suggestions.png" width="1600" height="1000" loading="lazy" alt="Suggested insertions in green and deletions in red, with the author and the time in a tooltip.">
             </div>
-
-            <div class="feature">
-                <div class="text">
-                    <p class="kicker">Edit</p>
-                    <h3>Suggestions, spelling, and house style</h3>
-                    <p>In suggestion mode, each edit becomes a suggestion with its author and its time. The author accepts or rejects it. The spell checker has dictionaries for 10 languages, and a house style file holds the rules of your team.</p>
-                </div>
-                <figure><img src="images/suggestions.png" width="1600" height="1000" loading="lazy" alt="Suggested insertions in green and deletions in red, with the author and the time in a tooltip."></figure>
+    </section>
+    <section class="entry">
+            <h2>Live editing</h2>
+            <div class="body">
+                <p>On a Presswork server, more than one person can edit a document at the same time. You see where each person writes, and you can follow the view of a colleague. Edits that you make offline merge when you connect again.</p>
+                <img src="images/live.png" width="1600" height="1000" loading="lazy" alt="Two persons edit one document. Their cursors and names show in their colors.">
             </div>
-
-            <div class="feature flip">
-                <div class="text">
-                    <p class="kicker">Collaborate</p>
-                    <h3>Edit the same chapter at the same time</h3>
-                    <p>Connect to a Presswork server, and your team edits the same document live. You see the cursor of each person in their color. Follow the view of a colleague to examine a chapter together. Edits that you make offline merge when you connect again.</p>
-                </div>
-                <figure><img src="images/live.png" width="1600" height="1000" loading="lazy" alt="Two persons edit one document. Their cursors and names show in their colors."></figure>
+    </section>
+    <section class="entry">
+            <h2>Tickets</h2>
+            <div class="body">
+                <p>Select text and open a ticket for a question or a correction. The ticket stays on its text while the team edits. Write <code>@</code> and a name to tell a member about it.</p>
+                <img src="images/tickets.png" width="1600" height="1000" loading="lazy" alt="The tickets panel with a ticket, its replies, its assignee, and a member suggestion after @.">
             </div>
-
-            <div class="feature">
-                <div class="text">
-                    <p class="kicker">Review</p>
-                    <h3>Tickets on the text, and an inbox for each person</h3>
-                    <p>Select text and open a ticket for a question or a correction. The ticket stays on its text while the team edits. Give the ticket to a member, or write <code>@</code> and a name. The inbox tells each person about the tickets for them.</p>
-                </div>
-                <figure><img src="images/tickets.png" width="1600" height="1000" loading="lazy" alt="The tickets panel with a ticket, its replies, its assignee, and a member suggestion after @."></figure>
+    </section>
+    <section class="entry">
+            <h2>Revisions</h2>
+            <div class="body">
+                <p>Save a revision with a name, and compare it with the current text later. You can also compare the typeset pages: Presswork marks each area that changed.</p>
+                <img src="images/page-compare.png" width="1600" height="1000" loading="lazy" alt="The page compare of a revision: the old page with red marks and the current page with green marks.">
             </div>
-
-            <div class="feature flip">
-                <div class="text">
-                    <p class="kicker">History</p>
-                    <h3>Compare a revision by its text or by its pages</h3>
-                    <p>Save named revisions of a project. Compare the text of a revision with the current text, or compare its typeset pages: Presswork marks each changed area. A history slider moves through each edit step and can restore a step as suggestions.</p>
-                </div>
-                <figure><img src="images/page-compare.png" width="1600" height="1000" loading="lazy" alt="The page compare of a revision: the old page with red marks and the current page with green marks."></figure>
+    </section>
+    <section class="entry">
+            <h2>The library</h2>
+            <div class="body">
+                <p>Upload the PDF files of your sources. The server reads the text of each page, also of scanned pages. Find a passage, and cite it with its printed page number.</p>
+                <img src="images/library.png" width="1600" height="1000" loading="lazy" alt="The library of an organization with works, editions, and the number of pages with text.">
             </div>
-
-            <div class="feature">
-                <div class="text">
-                    <p class="kicker">Research</p>
-                    <h3>A team library with searchable sources</h3>
-                    <p>Upload the PDF files of your sources. The server reads the text of each page, also of scanned pages. Find a passage and cite its printed page with one click.</p>
-                </div>
-                <figure><img src="images/library.png" width="1600" height="1000" loading="lazy" alt="The library of an organization with works, editions, and the number of pages with text."></figure>
+    </section>
+    <section class="entry">
+            <h2>Export</h2>
+            <div class="body">
+                <p>An export profile makes PDF, PNG, or SVG files, with PDF/A and PDF/UA if you need them. Before the export, Presswork checks the trim size, the image resolution, and the colors. The command-line tool runs the same profiles in CI.</p>
+                <img src="images/publish.png" width="1600" height="1000" loading="lazy" alt="The Publish workspace with an export profile and its result.">
             </div>
-
-            <div class="feature flip">
-                <div class="text">
-                    <p class="kicker">Publish</p>
-                    <h3>Export profiles with preflight</h3>
-                    <p>Each project can have export profiles for PDF, PNG, and SVG, with PDF/A and PDF/UA standards. Preflight checks the trim size, the image resolution, and the colors. Each export writes a build report. The command-line tool runs the same profiles in CI.</p>
-                </div>
-                <figure><img src="images/publish.png" width="1600" height="1000" loading="lazy" alt="The Publish workspace with an export profile and its result."></figure>
-            </div>
-        </div>
     </section>
 
-    <section class="band">
-        <div class="wrap">
-            <div class="section-title">
-                <h2>Also in Presswork</h2>
+    <section class="entry">
+            <h2>Other parts</h2>
+            <div class="body">
+                <dl>
+                    <dt>Typst versions</dt>
+                    <dd>Install more than one Typst version, and pin one for each project. Presswork checks the digest of each download.</dd>
+                    <dt>Tasks and chat</dt>
+                    <dd>A server project has a task list. An organization has chat channels and direct messages.</dd>
+                    <dt>Command line</dt>
+                    <dd><code>presswork-cli build</code> runs the export profiles, and <code>presswork-cli check</code> runs the checks. They do not open a window.</dd>
+                    <dt>Your own server</dt>
+                    <dd>Run the server with Docker Compose or systemd. Your files stay on your computers. The <a href="guide/server.html">server chapter</a> tells how.</dd>
+                    <dt>Files</dt>
+                    <dd>A project is a folder of Typst files with a small <code>presswork.toml</code>. Other Typst tools can use the same folder.</dd>
+                </dl>
             </div>
-            <div class="grid">
-                <div class="card">
-                    <h3>Typst versions</h3>
-                    <p>Install Typst versions and pin one version for each project. Presswork checks the digest of each download.</p>
-                </div>
-                <div class="card">
-                    <h3>Tasks and chat</h3>
-                    <p>Each server project has a task list, and each organization has chat channels with live messages and unread counts.</p>
-                </div>
-                <div class="card">
-                    <h3>Home and scratchpad</h3>
-                    <p>Open your recent projects from the Home tab, or test an idea in the Typst scratchpad.</p>
-                </div>
-                <div class="card">
-                    <h3>Command-line tool</h3>
-                    <p><code>presswork-cli build</code> and <code>presswork-cli check</code> run the export profiles and the checks without a window.</p>
-                </div>
-                <div class="card">
-                    <h3>Your own server</h3>
-                    <p>Run the server with Docker Compose or systemd. Your files and your team data stay on your computers.</p>
-                </div>
-                <div class="card">
-                    <h3>Normal Typst files</h3>
-                    <p>A Presswork project is a folder of Typst files with a small <code>presswork.toml</code> manifest.</p>
-                </div>
-            </div>
-        </div>
     </section>
 
-    <section id="download">
-        <div class="wrap">
-            <div class="section-title">
-                <h2>Download</h2>
-                <p>Get the newest release from GitHub. Use <strong>x86_64</strong> for Intel and AMD processors, and <strong>Arm</strong> for Arm processors, for example Apple silicon.</p>
+    <section class="entry" id="download">
+            <h2>Download</h2>
+            <div class="body">
+                <p id="download-version" hidden></p>
+                <table>
+                    <tbody>
+                        <tr><th scope="rowgroup" rowspan="2">Windows</th><td>MSI installer</td><td><a data-asset="x86_64-pc-windows-msvc.msi" href="https://github.com/getpresswork/presswork/releases/latest">x86_64</a></td><td><a data-asset="aarch64-pc-windows-msvc.msi" href="https://github.com/getpresswork/presswork/releases/latest">Arm</a></td></tr>
+                        <tr><td>ZIP archive</td><td><a data-asset="x86_64-pc-windows-msvc.zip" href="https://github.com/getpresswork/presswork/releases/latest">x86_64</a></td><td><a data-asset="aarch64-pc-windows-msvc.zip" href="https://github.com/getpresswork/presswork/releases/latest">Arm</a></td></tr>
+                        <tr><th scope="rowgroup" rowspan="2">macOS</th><td>DMG file</td><td><a data-asset="x86_64-apple-darwin.dmg" href="https://github.com/getpresswork/presswork/releases/latest">Intel</a></td><td><a data-asset="aarch64-apple-darwin.dmg" href="https://github.com/getpresswork/presswork/releases/latest">Apple silicon</a></td></tr>
+                        <tr><td>Archive with the app</td><td><a data-asset="x86_64-apple-darwin.tar.gz" href="https://github.com/getpresswork/presswork/releases/latest">Intel</a></td><td><a data-asset="aarch64-apple-darwin.tar.gz" href="https://github.com/getpresswork/presswork/releases/latest">Apple silicon</a></td></tr>
+                        <tr><th scope="rowgroup" rowspan="4">Linux</th><td>AppImage</td><td><a data-asset="x86_64-unknown-linux-gnu.AppImage" href="https://github.com/getpresswork/presswork/releases/latest">x86_64</a></td><td><a data-asset="aarch64-unknown-linux-gnu.AppImage" href="https://github.com/getpresswork/presswork/releases/latest">Arm</a></td></tr>
+                        <tr><td>DEB package</td><td><a data-asset="x86_64-unknown-linux-gnu.deb" href="https://github.com/getpresswork/presswork/releases/latest">x86_64</a></td><td><a data-asset="aarch64-unknown-linux-gnu.deb" href="https://github.com/getpresswork/presswork/releases/latest">Arm</a></td></tr>
+                        <tr><td>RPM package</td><td><a data-asset="x86_64-unknown-linux-gnu.rpm" href="https://github.com/getpresswork/presswork/releases/latest">x86_64</a></td><td><a data-asset="aarch64-unknown-linux-gnu.rpm" href="https://github.com/getpresswork/presswork/releases/latest">Arm</a></td></tr>
+                        <tr><td>Archive</td><td><a data-asset="x86_64-unknown-linux-gnu.tar.gz" href="https://github.com/getpresswork/presswork/releases/latest">x86_64</a></td><td><a data-asset="aarch64-unknown-linux-gnu.tar.gz" href="https://github.com/getpresswork/presswork/releases/latest">Arm</a></td></tr>
+                    </tbody>
+                </table>
+                <p>Presswork needs Windows 10, macOS 13, or Linux with glibc 2.35, or a later version of these. For example, Ubuntu 22.04 and Debian 12 are new enough.</p>
+                <p>The packages have no digital signatures yet. Windows shows a SmartScreen warning before the installation. On macOS, approve the app in System Settings, in Privacy &amp; Security. The guide tells <a href="guide/install.html">how to install Presswork</a>. GitHub has <a href="https://github.com/getpresswork/presswork/releases">all releases</a>.</p>
             </div>
-            <div class="platforms">
-                <div class="platform">
-                    <h3>Windows</h3>
-                    <p class="needs">Windows 10 or 11</p>
-                    <ul>
-                        <li>MSI installer <span>· recommended</span> <span class="get"><a data-asset="x86_64-pc-windows-msvc.msi" href="https://github.com/getpresswork/presswork/releases/latest">x86_64</a> <a data-asset="aarch64-pc-windows-msvc.msi" href="https://github.com/getpresswork/presswork/releases/latest">Arm</a></span></li>
-                        <li>ZIP archive <span>· no installation</span> <span class="get"><a data-asset="x86_64-pc-windows-msvc.zip" href="https://github.com/getpresswork/presswork/releases/latest">x86_64</a> <a data-asset="aarch64-pc-windows-msvc.zip" href="https://github.com/getpresswork/presswork/releases/latest">Arm</a></span></li>
-                    </ul>
-                </div>
-                <div class="platform">
-                    <h3>macOS</h3>
-                    <p class="needs">macOS 13 or later</p>
-                    <ul>
-                        <li>DMG file <span>· recommended</span> <span class="get"><a data-asset="aarch64-apple-darwin.dmg" href="https://github.com/getpresswork/presswork/releases/latest">Apple silicon</a> <a data-asset="x86_64-apple-darwin.dmg" href="https://github.com/getpresswork/presswork/releases/latest">Intel</a></span></li>
-                        <li>Archive with the app <span class="get"><a data-asset="aarch64-apple-darwin.tar.gz" href="https://github.com/getpresswork/presswork/releases/latest">Apple silicon</a> <a data-asset="x86_64-apple-darwin.tar.gz" href="https://github.com/getpresswork/presswork/releases/latest">Intel</a></span></li>
-                    </ul>
-                </div>
-                <div class="platform">
-                    <h3>Linux</h3>
-                    <p class="needs">glibc 2.35 or later, for example Ubuntu 22.04 or Debian 12</p>
-                    <ul>
-                        <li>AppImage <span>· no installation</span> <span class="get"><a data-asset="x86_64-unknown-linux-gnu.AppImage" href="https://github.com/getpresswork/presswork/releases/latest">x86_64</a> <a data-asset="aarch64-unknown-linux-gnu.AppImage" href="https://github.com/getpresswork/presswork/releases/latest">Arm</a></span></li>
-                        <li>DEB package <span class="get"><a data-asset="x86_64-unknown-linux-gnu.deb" href="https://github.com/getpresswork/presswork/releases/latest">x86_64</a> <a data-asset="aarch64-unknown-linux-gnu.deb" href="https://github.com/getpresswork/presswork/releases/latest">Arm</a></span></li>
-                        <li>RPM package <span class="get"><a data-asset="x86_64-unknown-linux-gnu.rpm" href="https://github.com/getpresswork/presswork/releases/latest">x86_64</a> <a data-asset="aarch64-unknown-linux-gnu.rpm" href="https://github.com/getpresswork/presswork/releases/latest">Arm</a></span></li>
-                        <li>Archive <span class="get"><a data-asset="x86_64-unknown-linux-gnu.tar.gz" href="https://github.com/getpresswork/presswork/releases/latest">x86_64</a> <a data-asset="aarch64-unknown-linux-gnu.tar.gz" href="https://github.com/getpresswork/presswork/releases/latest">Arm</a></span></li>
-                    </ul>
-                </div>
-            </div>
-            <div class="callout"><strong>The packages have no digital signatures yet.</strong> Windows shows a SmartScreen warning before the installation. macOS opens the app only after you approve it in System Settings, in Privacy &amp; Security.</div>
-            <p class="note" id="download-version" style="text-align:center" hidden></p>
-            <div class="actions">
-                <a class="button primary" id="download-for-you" href="https://github.com/getpresswork/presswork/releases/latest" hidden>Download</a>
-                <a class="button secondary" href="https://github.com/getpresswork/presswork/releases">All releases</a>
-                <a class="button secondary" href="guide/install.html">How to install</a>
-                <a class="button secondary" href="guide/server.html">Run a server</a>
-            </div>
-        </div>
     </section>
 
-    <section class="band" id="roadmap">
-        <div class="wrap">
-            <div class="section-title">
-                <h2>Where Presswork is now</h2>
-                <p>Presswork grows in milestones. Each milestone has many small releases.</p>
+    <section class="entry" id="roadmap">
+            <h2>Progress</h2>
+            <div class="body">
+                <p>The first milestone is complete. It has a small version of each part, from the editor to the server.</p>
+                <p>The second milestone, the editor and the preview, is complete except for signed updates.</p>
+                <p>The third milestone is collaboration, and it is in progress. Tickets, revisions, follow mode, tasks, and chat are ready. A web page for proofs comes next. The <a href="book/design/roadmap.html">roadmap</a> shows the rest.</p>
             </div>
-            <div class="milestones">
-                <div class="milestone">
-                    <span class="state done">Done · Milestone 1</span>
-                    <h3>Thin slice</h3>
-                    <p>A small version of each part: editor, preview, projects, Typst versions, server, live sync, library, chat, and installers.</p>
-                </div>
-                <div class="milestone">
-                    <span class="state done">Almost done · Milestone 2</span>
-                    <h3>Editor and preview</h3>
-                    <p>Completion, find and replace, many cursors, spreads, guides, the QA report, spelling, house style, suggestions, export profiles, the page design form, the table and math builders, and Vim keys are ready. Signed updates come later.</p>
-                </div>
-                <div class="milestone">
-                    <span class="state now">In progress · Milestone 3</span>
-                    <h3>Collaboration</h3>
-                    <p>Presence, follow mode, tickets, the inbox, revisions, and page compare are ready. Links, chat channels, and the web portal come next.</p>
-                </div>
-            </div>
-            <p class="note" style="text-align:center">Read the full <a href="book/design/roadmap.html">roadmap</a> in the design book.</p>
-        </div>
     </section>
 </main>
 
 <footer>
-    <div class="wrap">
-        <span>Presswork is available under the Apache License 2.0.</span>
-        <nav aria-label="Footer">
-            <a href="guide/">User guide</a>
-            <a href="book/">Design book</a>
-            <a href="https://github.com/getpresswork/presswork">Source code</a>
-            <a href="https://github.com/getpresswork/presswork/releases">Releases</a>
-            <a href="https://typst.app">Typst</a>
-        </nav>
-    </div>
+    <p>Presswork has the Apache License 2.0. This page uses Libertinus Serif, the default typeface of Typst.</p>
 </footer>
 <script src="download.js" defer></script>
 </body>
