@@ -74,6 +74,7 @@ use crate::room::Room;
 use crate::saved_session::{self, SavedSession, SessionStore};
 use crate::scratchpad::{self, Scratchpad};
 use crate::server_dialog::{self, ServerDialog};
+use crate::settings_dialog::SettingsDialog;
 use crate::sidecar;
 use crate::source_map::SourceMap;
 use crate::start::Start;
@@ -95,6 +96,8 @@ const EDITOR: &str = "editor";
 const LABEL_ADVANCE: f32 = 0.58;
 const DRAG_SPACE: f32 = 48.0;
 const DESCRIPTION_WIDTH: f32 = 380.0;
+const EDITOR_BAR: f32 = 36.0;
+const EDITOR_LABELS: f32 = 400.0;
 const MAIN_WINDOW: Size = Size::new(1280.0, 800.0);
 const PREVIEW_WINDOW: Size = Size::new(720.0, 900.0);
 const ROOMY_STATUS_BAR: f32 = 1800.0;
@@ -109,6 +112,7 @@ pub(crate) struct App {
     toolchains: ToolchainPanel,
     mode: Mode,
     appearance: Appearance,
+    settings: SettingsDialog,
     editor: Editor,
     compiler: Compiler,
     preview: Preview,
@@ -431,6 +435,7 @@ impl App {
             toolchains: ToolchainPanel::new(toolchains, embedded),
             mode: Mode::None,
             appearance: Appearance::default(),
+            settings: SettingsDialog::default(),
             saved: editor.revision(),
             editor,
             compiler: Compiler::new(),
@@ -4079,7 +4084,8 @@ impl App {
     }
 
     pub(crate) fn theme(&self) -> Theme {
-        self.appearance.scheme().theme(self.mode)
+        let mode = self.appearance.brightness().mode(self.mode);
+        self.appearance.scheme().theme(mode)
     }
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
@@ -4395,6 +4401,7 @@ impl App {
             event::listen_with(unsaved::dialog_key)
         } else if self.server_dialog.is_open()
             || self.admin.is_some()
+            || self.settings.is_open()
             || self.support.is_some()
             || self.table.is_some()
             || self.design.is_some()
@@ -4425,6 +4432,8 @@ impl App {
     fn escape(&mut self) -> Task<Message> {
         let message = if self.server_dialog.is_open() {
             Message::Server(server_dialog::Message::Close)
+        } else if self.settings.is_open() {
+            Message::MenuItem(menu::Item::Settings)
         } else if self.support.is_some() {
             Message::Support(support_bundle::Message::Cancel)
         } else if self.table.is_some() {
@@ -4764,6 +4773,14 @@ impl App {
                 self.open_personal_words();
                 Task::none()
             }
+            menu::Item::Settings => {
+                self.settings.toggle();
+                Task::none()
+            }
+            menu::Item::Brightness(brightness) => {
+                self.appearance.set_brightness(brightness);
+                Task::none()
+            }
             menu::Item::Scheme(scheme) => {
                 self.appearance.choose(scheme);
                 Task::none()
@@ -4834,7 +4851,6 @@ impl App {
                 self.project.is_some(),
                 self.live.is_some(),
                 self.can_administer(),
-                (self.appearance.scheme(), self.vim.is_some()),
                 Controls::CURRENT,
             ));
         }
@@ -4844,6 +4860,9 @@ impl App {
                     .view(&self.localizer)
                     .map(Message::Server),
             );
+        }
+        if self.settings.is_open() {
+            layers = layers.push(SettingsDialog::view(&self.localizer, &self.appearance));
         }
         if let Some(support) = &self.support {
             layers = layers.push(support.view(&self.localizer).map(Message::Support));
@@ -5182,6 +5201,8 @@ impl App {
             let editor: Element<'_, Message> = if self.find.is_open() {
                 let (start, end) = self.selection_bounds();
                 column![
+                    self.editor_bar(),
+                    hairline(),
                     self.find
                         .view(&self.localizer, &(start..end))
                         .map(Message::Find),
@@ -5190,7 +5211,7 @@ impl App {
                 ]
                 .into()
             } else {
-                editor.into()
+                column![self.editor_bar(), hairline(), editor].into()
             };
             let mut panes = row![].spacing(size::ISLAND_GAP);
             if let Some(side) = self.side_panels() {
@@ -5225,6 +5246,62 @@ impl App {
         .spacing(gap::S)
         .align_x(Horizontal::Center);
         island(container(content).center(Fill))
+    }
+
+    fn editor_title(&self) -> String {
+        let live = self
+            .live
+            .as_ref()
+            .and_then(LiveSession::document)
+            .map(|document| document.path.as_str());
+        let file = self
+            .file
+            .as_deref()
+            .and_then(Path::file_name)
+            .and_then(|name| name.to_str());
+        live.and_then(|path| path.rsplit('/').next())
+            .or(file)
+            .map_or_else(|| self.localizer.text("editor-title"), str::to_owned)
+    }
+
+    fn editor_bar(&self) -> Element<'_, Message> {
+        let content =
+            responsive(move |available| self.editor_tools(available.width < EDITOR_LABELS));
+        container(content).height(EDITOR_BAR).into()
+    }
+
+    fn editor_tools(&self, compact: bool) -> Element<'_, Message> {
+        let mut tools = row![
+            text(self.editor_title()).font(font::UI_SEMIBOLD),
+            space::horizontal(),
+        ]
+        .spacing(gap::XXS)
+        .align_y(Vertical::Center);
+        if self.edits_typst() {
+            for item in [menu::Item::Table, menu::Item::Math, menu::Item::Design] {
+                let words = self.localizer.text(item.text_id());
+                let mut label = row![icon(item.icon()).size(size::ICON_SMALL)]
+                    .spacing(gap::XS)
+                    .align_y(Vertical::Center);
+                if !compact {
+                    label = label.push(text(words.clone()).size(font_size::SMALL));
+                }
+                let tool = button(label)
+                    .padding([gap::XXS, gap::S])
+                    .style(style::ghost)
+                    .on_press(Message::MenuItem(item));
+                tools = tools.push(if compact {
+                    chrome::tip(tool, words, tooltip::Position::Bottom)
+                } else {
+                    tool.into()
+                });
+            }
+        }
+        container(tools)
+            .padding(padding::left(gap::M).right(gap::S))
+            .center_y(Fill)
+            .width(Fill)
+            .into()
     }
 
     fn right_pane(&self) -> Element<'_, Message> {
@@ -9635,6 +9712,50 @@ mod tests {
         assert_eq!(app.cursor(), Position::new(4));
         send(&mut app, letter('N'));
         assert_eq!(app.cursor(), Position::new(12));
+    }
+
+    #[test]
+    fn the_bar_above_the_editor_opens_the_builders() {
+        for (label, item) in [
+            ("Table…", menu::Item::Table),
+            ("Equation…", menu::Item::Math),
+            ("Page design…", menu::Item::Design),
+        ] {
+            let app = app();
+            let mut ui = sized(app.view(), 1600.0);
+
+            ui.click(label).unwrap();
+
+            let messages: Vec<Message> = ui.into_messages().collect();
+            assert!(
+                messages
+                    .iter()
+                    .any(|message| matches!(message, Message::MenuItem(sent) if *sent == item)),
+                "{label}: {messages:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_settings_open_from_the_menu_and_close_with_escape() {
+        let mut app = app();
+        send(&mut app, Message::MenuItem(menu::Item::Settings));
+        assert!(simulator(app.view()).find("Use Vim keys").is_ok());
+
+        send(&mut app, Message::Escape);
+
+        assert!(simulator(app.view()).find("Use Vim keys").is_err());
+    }
+
+    #[test]
+    fn a_selected_brightness_does_not_follow_the_system() {
+        let mut app = app();
+        let dark = menu::Item::Brightness(crate::appearance::Brightness::Dark);
+        send(&mut app, Message::MenuItem(dark));
+
+        send(&mut app, Message::SystemTheme(Mode::Light));
+
+        assert_eq!(app.theme(), Scheme::Islands.theme(Mode::Dark));
     }
 
     #[test]

@@ -39,7 +39,7 @@ Push F12, or Ctrl+click a name, to go to its definition. For a function of the T
 The table builder shows a Typst table as a grid.
 
 1. Put the cursor at the place for the table. To change a table, put the cursor in it.
-2. Select **Table…** in the Presswork menu.
+2. Click **Table…** above the editor.
 3. Type the text of the cells. A cell can contain Typst markup, for example `*bold*` or `$x^2$`. Tab goes to the next cell, and Enter goes to the cell below. After the last cell, they add a row.
 4. The buttons above a column align its text or remove the column. The field there sets the width of the column. Type a length such as `4cm`, a part of the page such as `25%`, or a part of the remaining space such as `1fr`. An empty field makes the column as wide as its text. **The first row is the header** makes a header that Typst repeats on each page of a long table.
 5. To merge cells, click **Merge cells**, and click two cells. They become one cell with the cells between them, and the text of all of them stays. Click a merged cell to divide it. Click **Merge cells** again to type.
@@ -52,17 +52,17 @@ The builder keeps the other options of the table, for example `stroke`. A cell o
 The math builder shows an equation while you make it.
 
 1. Put the cursor at the place for the equation. To change an equation, put the cursor in it.
-2. Select **Equation…** in the Presswork menu.
+2. Click **Equation…** above the editor.
 3. Type Typst math, or click a symbol to put it at the cursor. Move the pointer over a symbol to see its name in Typst.
 4. Select **On its own line** for an equation that is separate from the text.
 5. Click **Insert** or **Save**.
 
 ## Page design
 
-**Page design…** in the Presswork menu shows the pages, the margins, the text, the headings, and the lists in one form.
+**Page design…** above the editor shows the pages, the margins, the text, the headings, and the lists in one form.
 
 1. Open the file that sets the design of your book. Usually, this is the main file.
-2. Select **Page design…** in the Presswork menu.
+2. Click **Page design…** above the editor.
 3. Change the values. A length has a unit, for example `11pt`, `2.5cm`, or `0.8em`. An empty field uses the value of Typst.
 4. Click **Save**.
 
@@ -74,7 +74,7 @@ Presswork writes the values as `#set` rules at the start of the file, and one un
 
 ## Vim keys
 
-Select **Vim keys** in the Presswork menu to use the Vim keys in the editor. Presswork remembers this selection. The status bar shows the mode.
+To use the Vim keys in the editor, select **Settings…** in the Presswork menu, then **Use Vim keys**. Presswork remembers this selection. The status bar shows the mode.
 
 - The modes are Normal, Insert, Visual, and Visual line.
 - Operators, motions, counts, text objects, and `.` operate as in Vim. For example, `ci(` changes the text between parentheses, and `di$` deletes the text of an equation.

@@ -50,6 +50,7 @@ mod scratchpad;
 mod screens;
 mod server_dialog;
 mod server_panel;
+mod settings_dialog;
 mod sidecar;
 mod source_map;
 mod start;

@@ -73,17 +73,31 @@ The window of the detached preview has its own top bar. It shows the title of th
 | Typst versions | | Opens or closes the Toolchains panel. |
 | Typst documentation | F1 | Shows the Typst documentation next to the editor (D208). |
 | Typst packages | | Shows the packages of Typst Universe next to the editor (D208). |
-| Table… | | Opens the table at the cursor in the table builder, or a new table (D276). |
-| Equation… | | Opens the equation at the cursor in the math builder, or a new equation (D278). |
-| Page design… | | Shows the page size, the margins, the text, the headings, and the lists of the open file in one form (D277). |
-| Personal dictionary | | Opens your personal dictionary in the text editor of the system (D212). |
 | Logs | | Opens or closes the log panel. |
 | Make a support bundle… | | Shows a summary of the versions and the last log files, without personal paths and email addresses. Saves them as a compressed archive (ZIP) file (D235). |
-| Islands colors, Adwaita colors | | Selects the color scheme (D275). A check mark shows the scheme in use. Presswork remembers it on this computer. |
-| Vim keys | | Sets the Vim keys on or off (D279). A check mark shows that they are on. |
+| Settings… | | Opens the settings (D285). |
 | Quit | Ctrl+Q | Closes Presswork. |
 
 On macOS, the keys use Cmd. To close the menu, push Escape or click outside of the menu.
+
+### Settings
+
+The settings change at once, and Presswork remembers them on this computer (D285).
+
+- **Colors** selects the color scheme, Islands or Adwaita (D275).
+- **Light or dark** follows the system, or keeps the light or the dark colors.
+- **Use Vim keys** sets the Vim keys on or off (D279).
+- **Open personal dictionary** opens your personal dictionary in the text editor of the system (D212).
+
+### Editor bar
+
+The bar above the editor shows the name of the open file. For a Typst file, it also has these buttons:
+
+- **Table…** opens the table at the cursor in the table builder, or a new table (D276).
+- **Equation…** opens the equation at the cursor in the math builder, or a new equation (D278).
+- **Page design…** shows the page size, the margins, the text, the headings, and the lists of the open file in one form (D277).
+
+If the editor is narrow, the buttons show only their icons.
 
 ### Changes that are not saved
 

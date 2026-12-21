@@ -205,6 +205,9 @@ fn render_screens() {
     send(&mut app, Message::ToggleMenu);
     render(&mut app, "menu");
     send(&mut app, Message::CloseMenu);
+    send(&mut app, Message::MenuItem(menu::Item::Settings));
+    render(&mut app, "settings");
+    send(&mut app, Message::MenuItem(menu::Item::Settings));
 
     resize(&mut app, NARROW.0);
     render_window(&mut app, "narrow", None, NARROW);

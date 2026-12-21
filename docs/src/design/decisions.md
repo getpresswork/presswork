@@ -2554,3 +2554,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - If the project pins a Typst version that is not installed, the preview has an **Install** button. It opens the Toolchains panel and installs the newest version that agrees with the pin.
 - **Reason:** At 760 pixels, the outline was wider than the editor, and the preview had a zoom of 23%. The text about the missing version told the user to find a different control.
 - **Other options:** Panels that lie on top of the editor and hide its text. An installation without a click, which downloads a program that the user did not ask for.
+
+## D285. Settings and the bar above the editor
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - A bar above the editor shows the name of the file and the buttons **Table…**, **Equation…**, and **Page design…**. They are no longer in the Presswork menu.
+  - **Settings…** in the Presswork menu opens a dialog with the color scheme, light or dark, the Vim keys, and the personal dictionary. A change applies at once.
+  - Light or dark follows the system at first. A person can keep one of them.
+- **Reason:** The Presswork menu mixed commands for the text with commands for the application. A writer did not find the builders.
+- **Other options:** One **Insert** button with a list, which needs one more click and hides the names.

@@ -9,6 +9,7 @@ use presswork_ui::theme::Scheme;
 use presswork_ui::{font_size, size, space as gap, style};
 
 use crate::app::Message;
+use crate::appearance::Brightness;
 use crate::chrome::{self, Controls};
 use crate::i18n::Localizer;
 
@@ -29,7 +30,9 @@ pub(crate) enum Item {
     Table,
     Design,
     Math,
+    Settings,
     Scheme(Scheme),
+    Brightness(Brightness),
     Vim,
     Logs,
     SupportBundle,
@@ -37,7 +40,7 @@ pub(crate) enum Item {
 }
 
 impl Item {
-    fn text_id(self) -> &'static str {
+    pub(crate) fn text_id(self) -> &'static str {
         match self {
             Self::NewProject => "menu-new-project",
             Self::OpenFolder => "menu-open-folder",
@@ -48,20 +51,24 @@ impl Item {
             Self::Typst => "menu-typst",
             Self::Documentation => "menu-docs",
             Self::Packages => "menu-packages",
-            Self::PersonalWords => "menu-personal-words",
+            Self::PersonalWords => "settings-personal-words",
             Self::Table => "menu-table",
             Self::Design => "menu-design",
             Self::Math => "menu-math",
-            Self::Scheme(Scheme::Islands) => "menu-scheme-islands",
-            Self::Scheme(Scheme::Adwaita) => "menu-scheme-adwaita",
-            Self::Vim => "menu-vim",
+            Self::Settings => "menu-settings",
+            Self::Scheme(Scheme::Islands) => "settings-islands",
+            Self::Scheme(Scheme::Adwaita) => "settings-adwaita",
+            Self::Brightness(Brightness::System) => "settings-system",
+            Self::Brightness(Brightness::Light) => "settings-light",
+            Self::Brightness(Brightness::Dark) => "settings-dark",
+            Self::Vim => "settings-vim",
             Self::Logs => "menu-logs",
             Self::SupportBundle => "menu-support-bundle",
             Self::Quit => "menu-quit",
         }
     }
 
-    fn icon(self) -> Icon {
+    pub(crate) fn icon(self) -> Icon {
         match self {
             Self::NewProject => Icon::FolderPlus,
             Self::OpenFolder => Icon::FolderOpen,
@@ -76,7 +83,8 @@ impl Item {
             Self::Table => Icon::Table,
             Self::Design => Icon::Ruler,
             Self::Math => Icon::Sigma,
-            Self::Scheme(_) => Icon::Palette,
+            Self::Settings => Icon::Settings,
+            Self::Scheme(_) | Self::Brightness(_) => Icon::Palette,
             Self::Vim => Icon::Keyboard,
             Self::Logs => Icon::ScrollText,
             Self::SupportBundle => Icon::LifeBuoy,
@@ -100,7 +108,9 @@ impl Item {
             | Self::Table
             | Self::Design
             | Self::Math
+            | Self::Settings
             | Self::Scheme(_)
+            | Self::Brightness(_)
             | Self::Vim
             | Self::Logs
             | Self::SupportBundle => None,
@@ -113,7 +123,6 @@ pub(crate) fn view<'a>(
     can_save: bool,
     connected: bool,
     can_manage: bool,
-    (scheme, vim): (Scheme, bool),
     controls: Controls,
 ) -> Element<'a, Message> {
     let mut items = column![
@@ -131,37 +140,16 @@ pub(crate) fn view<'a>(
     }
     let items = items.extend([
         separator(),
-        entry(localizer, Item::Table, true),
-        entry(localizer, Item::Math, true),
-        entry(localizer, Item::Design, true),
         entry(localizer, Item::Typst, true),
         entry(localizer, Item::Documentation, true),
         entry(localizer, Item::Packages, true),
-        entry(localizer, Item::PersonalWords, true),
+        separator(),
+        entry(localizer, Item::Settings, true),
         entry(localizer, Item::Logs, true),
         entry(localizer, Item::SupportBundle, true),
         separator(),
+        entry(localizer, Item::Quit, true),
     ]);
-    let items = items
-        .extend(Scheme::ALL.map(|choice| {
-            let item = Item::Scheme(choice);
-            let symbol = if choice == scheme {
-                Icon::Check
-            } else {
-                item.icon()
-            };
-            line(localizer, item, symbol, true)
-        }))
-        .extend([
-            line(
-                localizer,
-                Item::Vim,
-                if vim { Icon::Check } else { Item::Vim.icon() },
-                true,
-            ),
-            separator(),
-            entry(localizer, Item::Quit, true),
-        ]);
     let card = container(items)
         .id(MENU)
         .padding(gap::XS)
@@ -190,17 +178,8 @@ pub(crate) fn menu_key(
 }
 
 fn entry<'a>(localizer: &Localizer, item: Item, enabled: bool) -> Element<'a, Message> {
-    line(localizer, item, item.icon(), enabled)
-}
-
-fn line<'a>(
-    localizer: &Localizer,
-    item: Item,
-    symbol: Icon,
-    enabled: bool,
-) -> Element<'a, Message> {
     let mut content = row![
-        icon(symbol).size(size::ICON_SMALL),
+        icon(item.icon()).size(size::ICON_SMALL),
         text(localizer.text(item.text_id())),
         space::horizontal(),
     ]
@@ -242,21 +221,15 @@ mod tests {
     use crate::i18n::Localizer;
     use crate::testing::key_press;
 
-    const LABELS: [(&str, Item); 17] = [
+    const LABELS: [(&str, Item); 11] = [
         ("New project…", Item::NewProject),
         ("Open folder…", Item::OpenFolder),
         ("Save", Item::Save),
         ("Connect to a server…", Item::Connect),
-        ("Table…", Item::Table),
-        ("Equation…", Item::Math),
-        ("Page design…", Item::Design),
         ("Typst versions", Item::Typst),
         ("Typst documentation", Item::Documentation),
         ("Typst packages", Item::Packages),
-        ("Personal dictionary", Item::PersonalWords),
-        ("Islands colors", Item::Scheme(Scheme::Islands)),
-        ("Adwaita colors", Item::Scheme(Scheme::Adwaita)),
-        ("Vim keys", Item::Vim),
+        ("Settings…", Item::Settings),
         ("Logs", Item::Logs),
         ("Make a support bundle…", Item::SupportBundle),
         ("Quit", Item::Quit),
@@ -277,21 +250,8 @@ mod tests {
             can_save,
             connected,
             can_manage,
-            (Scheme::Islands, false),
             controls,
         )
-    }
-
-    #[test]
-    fn the_menu_marks_the_color_scheme_in_use() {
-        let mut ui = simulator(menu(true, Controls::Custom));
-
-        let mark = ui.find(Icon::Check.unicode().to_string()).unwrap().bounds();
-        let islands = ui.find("Islands colors").unwrap().bounds();
-        let adwaita = ui.find("Adwaita colors").unwrap().bounds();
-
-        assert!((mark.center_y() - islands.center_y()).abs() < 2.0);
-        assert!((mark.center_y() - adwaita.center_y()).abs() > 10.0);
     }
 
     #[test]
