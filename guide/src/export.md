@@ -75,9 +75,9 @@ The standards are `1.4`, `1.5`, `1.6`, `1.7`, `2.0`, `a-1b`, `a-1a`, `a-2b`, `a-
 
 ## Preflight
 
-Preflight examines each export for the limits of its profile. It finds images with a lower resolution, pages with a different size, pages with less bleed, and colors that the profile does not permit. It also finds fonts and characters that are missing.
+Preflight examines each export for the limits of its profile. It finds images with a lower resolution, pages with a different size, and pages with less bleed. It also finds colors that the profile does not permit. It also finds fonts and characters that are missing. In the Write workspace, the preview puts a box in the error color around each preflight problem.
 
-Preflight also examines the document for readers who use a screen reader. It finds images without alternative text, headings that skip a level (for example a level 3 heading after a level 1 heading), and tables without a header row. Add the header row with `table.header()`. The table builder adds it for you. Presswork makes tagged PDF files, which screen readers can use. In the Write workspace, the preview puts a box in the error color around each preflight problem.
+Preflight also examines the document for readers who use a screen reader. It finds images without alternative text and tables without a header row. It also finds headings that skip a level, for example a level 3 heading after a level 1 heading. Add the header row with `table.header()`. The table builder adds it for you. Presswork makes tagged PDF files, which screen readers can use.
 
 ## Build reports
 
