@@ -1,0 +1,83 @@
+name: Film
+
+on:
+  workflow_dispatch:
+    inputs:
+      scene:
+        description: The scene to record
+        type: choice
+        default: all
+        options:
+          - all
+          - typing
+          - click
+          - table
+          - equation
+          - together
+          - board
+          - typeset
+          - inbox
+
+permissions:
+  contents: read
+
+concurrency:
+  group: film-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  record:
+    name: Record the scenes
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      PRESSWORK_FILM: ${{ github.workspace }}/target/film
+      SCENE: ${{ inputs.scene }}
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Record the pictures
+        run: |
+          if [ "$SCENE" = all ]; then
+            cargo test --package presswork --locked film_scenes::record_ -- --ignored
+          else
+            cargo test --package presswork --locked "film_scenes::record_$SCENE" -- --ignored --exact
+          fi
+      - name: Make a preview video of each scene
+        run: |
+          if ! command -v ffmpeg; then
+            sudo apt-get update
+            sudo apt-get install --yes ffmpeg
+          fi
+          mkdir -p target/film-previews
+          for folder in target/film/*/; do
+            name=$(basename "$folder")
+            rate=$(jq .rate "$folder/pointer.json")
+            video="target/film-previews/$name.mp4"
+            ffmpeg -hide_banner -loglevel error -framerate "$rate" -i "$folder/%05d.png" \
+              -map_metadata -1 -fflags +bitexact -flags:v +bitexact \
+              -c:v libx264 -pix_fmt yuv420p -crf 20 "$video"
+            pictures=$(ls "$folder"*.png | wc -l)
+            frames=$(ffprobe -v error -count_frames -select_streams v:0 \
+              -show_entries stream=nb_read_frames -of csv=p=0 "$video")
+            echo "$name: $pictures pictures, $frames frames"
+            test "$pictures" -eq "$frames"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: film-previews
+          path: target/film-previews
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: film-pictures
+          path: target/film
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
