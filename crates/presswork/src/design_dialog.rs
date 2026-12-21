@@ -373,7 +373,7 @@ mod tests {
         let dialog = dialog(BOOK);
 
         assert!(shows(&dialog, "Page design"));
-        assert!(shows(&dialog, "a5"));
+        assert_eq!(dialog.entries[0].text, "a5");
         assert_eq!(dialog.change(BOOK), None);
     }
 

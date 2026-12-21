@@ -203,7 +203,7 @@ menu-table = Table…
 menu-design = Page design…
 
 design-title = Page design
-design-hint = These values are the set rules at the start of the open file. An empty field uses the value of Typst.
+design-hint = These are the set rules at the start of the file. An empty field uses the Typst value.
 design-section-page = Page
 design-section-text = Text
 design-section-paragraphs = Paragraphs

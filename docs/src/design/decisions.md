@@ -2477,4 +2477,4 @@ Do not change what an accepted decision says. You can correct its language. To c
   - It changes the `set` rules at the start of the open file. The project gets no separate style file.
   - It writes a change into the source at that time, so the changes of a different person stay.
 - **Reason:** Each book starts with the page size, the margins, and the font. A person must know the names of these rules in Typst now. Most Typst documents have these rules at the start of the main file, so a separate style file does not help them.
-- **Other options:** A panel next to the editor, which needs space all the time for a task that a person does at the start of a book. A separate style file, which changes the structure of the project.
+- **Other options:** A panel next to the editor, which always needs space. A person changes these values mostly at the start of a book. A separate style file, which changes the structure of the project.

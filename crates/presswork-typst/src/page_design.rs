@@ -393,14 +393,13 @@ fn set_argument(text: &mut String, rule: &str, name: &str, code: Option<&str>) {
     }
     let argument = format!("{name}: {code}");
     if let Some(found) = preamble.rules.iter().rev().find(|found| found.name == rule) {
-        match found.arguments.last() {
-            Some(last) => text.insert_str(last.range.end, &format!(", {argument}")),
-            None => {
-                let start = found.list.start + 1;
-                let is_empty = text[start..found.list.end - 1].trim().is_empty();
-                let comma = if is_empty { "" } else { ", " };
-                text.insert_str(start, &format!("{argument}{comma}"));
-            }
+        if let Some(last) = found.arguments.last() {
+            text.insert_str(last.range.end, &format!(", {argument}"));
+        } else {
+            let start = found.list.start + 1;
+            let is_empty = text[start..found.list.end - 1].trim().is_empty();
+            let comma = if is_empty { "" } else { ", " };
+            text.insert_str(start, &format!("{argument}{comma}"));
         }
         return;
     }
