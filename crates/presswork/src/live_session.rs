@@ -54,6 +54,19 @@ struct LiveDocument {
     shown: Option<Presence>,
 }
 
+impl LiveDocument {
+    fn note_presence(&mut self, peer: Peer, presence: Presence) {
+        let moved = self
+            .peers
+            .get(&peer.connection)
+            .is_none_or(|(_, before)| before.selections != presence.selections);
+        if moved {
+            *self.moves.entry(peer.connection).or_default() += 1;
+        }
+        self.peers.insert(peer.connection, (peer, presence));
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct Chat {
     organization: Uuid,
@@ -736,14 +749,7 @@ impl LiveSession {
                 presence,
             } => {
                 if let Some(live) = self.live_document(document) {
-                    let moved = live
-                        .peers
-                        .get(&peer.connection)
-                        .is_none_or(|(_, before)| before.selections != presence.selections);
-                    if moved {
-                        *live.moves.entry(peer.connection).or_default() += 1;
-                    }
-                    live.peers.insert(peer.connection, (peer, *presence));
+                    live.note_presence(peer, *presence);
                 }
                 Ok(None)
             }

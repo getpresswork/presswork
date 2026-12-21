@@ -391,7 +391,7 @@ impl ToolchainPanel {
                 "toolchains-project-managed"
             }
             Some(Choice::Engine(Engine::Missing(pin))) => {
-                args.set("pin", crate::app::pin_text(&pin));
+                args.set("pin", crate::app::pin_text(pin));
                 "toolchains-project-missing"
             }
             Some(Choice::InvalidPin(pin)) => {
