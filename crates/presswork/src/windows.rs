@@ -1,0 +1,398 @@
+use std::path::{Path, PathBuf};
+
+use iced::widget::space;
+use iced::{Element, Subscription, Task, Theme, window};
+use presswork_log::LogStore;
+
+use crate::app::{self, App};
+use crate::instance;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Opened {
+    Project(PathBuf),
+    Scratchpad,
+}
+
+impl Opened {
+    pub(crate) fn is_project(&self, root: &Path) -> bool {
+        match self {
+            Self::Project(open) => {
+                open == root
+                    || matches!(
+                        (open.canonicalize(), root.canonicalize()),
+                        (Ok(open), Ok(root)) if open == root
+                    )
+            }
+            Self::Scratchpad => false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Request {
+    NewWindow,
+    Close,
+    QuitAll,
+    Focus(Opened),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum Message {
+    App(u32, app::Message),
+    Focused(window::Id),
+    Instance(instance::Request),
+}
+
+struct Slot {
+    key: u32,
+    app: App,
+}
+
+pub(crate) struct Windows {
+    slots: Vec<Slot>,
+    next: u32,
+    focused: Option<window::Id>,
+    store: LogStore,
+    make: fn(LogStore) -> App,
+}
+
+impl Windows {
+    pub(crate) fn new(first: App, store: LogStore, make: fn(LogStore) -> App) -> Self {
+        Self {
+            slots: vec![Slot { key: 0, app: first }],
+            next: 1,
+            focused: None,
+            store,
+            make,
+        }
+    }
+
+    pub(crate) fn wrap(key: u32, task: Task<app::Message>) -> Task<Message> {
+        task.map(move |message| Message::App(key, message))
+    }
+
+    pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::App(key, message) => self.call(key, |app| app.update(message)),
+            Message::Focused(id) => {
+                self.focused = Some(id);
+                Task::none()
+            }
+            Message::Instance(request) => match self.active() {
+                Some(key) => self.call(key, |app| app.update(app::Message::Instance(request))),
+                None => Task::none(),
+            },
+        }
+    }
+
+    pub(crate) fn view(&self, id: window::Id) -> Element<'_, Message> {
+        match self.slots.iter().find(|slot| slot.app.owns(id)) {
+            Some(slot) => {
+                let key = slot.key;
+                slot.app
+                    .view_window(id)
+                    .map(move |message| Message::App(key, message))
+            }
+            None => space().into(),
+        }
+    }
+
+    pub(crate) fn title(&self, id: window::Id) -> String {
+        self.owner(id)
+            .map(|slot| slot.app.window_title(id))
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn theme(&self, id: window::Id) -> Theme {
+        self.owner(id)
+            .or_else(|| self.slots.first())
+            .map_or(Theme::Light, |slot| slot.app.window_theme(id))
+    }
+
+    pub(crate) fn subscription(&self) -> Subscription<Message> {
+        let mut subscriptions: Vec<Subscription<Message>> = self
+            .slots
+            .iter()
+            .map(|slot| slot.app.subscription().with(slot.key).map(slot_message))
+            .collect();
+        if let Some(slot) = self
+            .active()
+            .and_then(|key| self.slots.iter().find(|slot| slot.key == key))
+        {
+            subscriptions.push(
+                slot.app
+                    .input_subscription()
+                    .with(slot.key)
+                    .map(slot_message),
+            );
+        }
+        subscriptions.push(window::events().filter_map(focus_event));
+        Subscription::batch(subscriptions)
+    }
+
+    fn owner(&self, id: window::Id) -> Option<&Slot> {
+        self.slots.iter().find(|slot| slot.app.owns(id))
+    }
+
+    fn active(&self) -> Option<u32> {
+        self.focused
+            .and_then(|id| self.owner(id))
+            .or_else(|| self.slots.last())
+            .map(|slot| slot.key)
+    }
+
+    fn call(
+        &mut self,
+        key: u32,
+        run: impl FnOnce(&mut App) -> Task<app::Message>,
+    ) -> Task<Message> {
+        let elsewhere: Vec<Opened> = self
+            .slots
+            .iter()
+            .filter(|slot| slot.key != key)
+            .flat_map(|slot| slot.app.holds())
+            .collect();
+        let Some(slot) = self.slots.iter_mut().find(|slot| slot.key == key) else {
+            return Task::none();
+        };
+        slot.app.set_elsewhere(elsewhere);
+        let before = slot.app.appearance().clone();
+        let task = Self::wrap(key, run(&mut slot.app));
+        let requests = slot.app.take_requests();
+        let after = slot.app.appearance().clone();
+        if after != before {
+            for other in self.slots.iter_mut().filter(|slot| slot.key != key) {
+                other.app.follow_appearance(&after);
+            }
+        }
+        let mut tasks = vec![task];
+        for request in requests {
+            tasks.push(self.request(key, request));
+        }
+        Task::batch(tasks)
+    }
+
+    fn request(&mut self, key: u32, request: Request) -> Task<Message> {
+        match request {
+            Request::NewWindow => self.open_window(),
+            Request::Close => self.close(key),
+            Request::QuitAll => {
+                let others: Vec<u32> = self
+                    .slots
+                    .iter()
+                    .map(|slot| slot.key)
+                    .filter(|other| *other != key)
+                    .collect();
+                Task::batch(
+                    others
+                        .into_iter()
+                        .map(|other| self.call(other, App::quit_window)),
+                )
+            }
+            Request::Focus(Opened::Project(root)) => self
+                .slots
+                .iter()
+                .find(|slot| slot.app.holds().iter().any(|held| held.is_project(&root)))
+                .map_or_else(Task::none, |slot| {
+                    window::gain_focus(slot.app.main_window())
+                }),
+            Request::Focus(Opened::Scratchpad) => self.share_scratchpad(key),
+        }
+    }
+
+    fn share_scratchpad(&mut self, key: u32) -> Task<Message> {
+        let Some(holder) = self
+            .slots
+            .iter()
+            .find(|slot| slot.key != key && slot.app.holds().contains(&Opened::Scratchpad))
+            .map(|slot| (slot.key, slot.app.in_scratchpad(), slot.app.main_window()))
+        else {
+            return Task::none();
+        };
+        let (holder, showing, main) = holder;
+        if showing {
+            let open = self.call(holder, |app| app.update(app::Message::OpenScratchpad));
+            return Task::batch([window::gain_focus(main), open]);
+        }
+        let file = self
+            .slots
+            .iter_mut()
+            .find(|slot| slot.key == holder)
+            .and_then(|slot| slot.app.release_scratchpad());
+        let taken = self.call(key, |app| app.take_scratchpad(file));
+        let open = self.call(key, |app| app.update(app::Message::OpenScratchpad));
+        Task::batch([taken, open])
+    }
+
+    fn open_window(&mut self) -> Task<Message> {
+        let key = self.next;
+        self.next += 1;
+        let mut app = (self.make)(self.store.clone());
+        let started = app.start_window();
+        self.slots.push(Slot { key, app });
+        Self::wrap(key, started)
+    }
+
+    fn close(&mut self, key: u32) -> Task<Message> {
+        let Some(index) = self.slots.iter().position(|slot| slot.key == key) else {
+            return Task::none();
+        };
+        let mut slot = self.slots.remove(index);
+        let mut tasks: Vec<Task<Message>> =
+            slot.app.windows().into_iter().map(window::close).collect();
+        let (file, entries) = slot.app.hand_over_queue();
+        let scratchpad = slot.app.release_scratchpad();
+        match self.slots.first_mut() {
+            Some(heir) => {
+                heir.app.take_over_queue(file, entries);
+                if scratchpad.is_some() {
+                    tasks.push(Self::wrap(heir.key, heir.app.take_scratchpad(scratchpad)));
+                }
+            }
+            None => tasks.push(iced::exit()),
+        }
+        Task::batch(tasks)
+    }
+
+    #[cfg(test)]
+    fn keys(&self) -> Vec<u32> {
+        self.slots.iter().map(|slot| slot.key).collect()
+    }
+
+    #[cfg(test)]
+    fn app(&self, key: u32) -> &App {
+        &self.slots.iter().find(|slot| slot.key == key).unwrap().app
+    }
+}
+
+fn slot_message((key, message): (u32, app::Message)) -> Message {
+    Message::App(key, message)
+}
+
+fn focus_event((id, event): (window::Id, window::Event)) -> Option<Message> {
+    matches!(event, window::Event::Focused).then_some(Message::Focused(id))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+    use crate::appearance::Brightness;
+    use crate::chrome;
+    use crate::menu::Item;
+
+    fn test_app(store: LogStore) -> App {
+        App::with_toolchains(store, None)
+    }
+
+    fn windows() -> Windows {
+        let store = LogStore::with_capacity(10);
+        Windows::new(test_app(store.clone()), store, test_app)
+    }
+
+    fn send(windows: &mut Windows, key: u32, message: app::Message) {
+        let _ = windows.update(Message::App(key, message));
+    }
+
+    fn book() -> tempfile::TempDir {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(
+            folder.path().join("presswork.toml"),
+            "[project]\nname = \"Book\"\n",
+        )
+        .unwrap();
+        fs::write(folder.path().join("main.typ"), "= Book").unwrap();
+        folder
+    }
+
+    #[test]
+    fn new_window_adds_a_window_with_its_own_key() {
+        let mut windows = windows();
+
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+        send(&mut windows, 1, app::Message::MenuItem(Item::NewWindow));
+
+        assert_eq!(windows.keys(), [0, 1, 2]);
+    }
+
+    #[test]
+    fn closing_a_window_removes_only_that_window() {
+        let mut windows = windows();
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+        let main = windows.app(1).main_window();
+
+        send(
+            &mut windows,
+            1,
+            app::Message::Window(main, chrome::Action::Close),
+        );
+
+        assert_eq!(windows.keys(), [0]);
+    }
+
+    #[test]
+    fn quit_closes_each_window_without_changes() {
+        let mut windows = windows();
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+
+        send(&mut windows, 1, app::Message::MenuItem(Item::Quit));
+
+        assert_eq!(windows.keys(), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn a_project_that_is_open_in_a_window_does_not_open_in_another() {
+        let folder = book();
+        let mut windows = windows();
+        let root = folder.path().to_path_buf();
+        send(
+            &mut windows,
+            0,
+            app::Message::FolderPicked(Some(root.clone())),
+        );
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+
+        send(&mut windows, 1, app::Message::FolderPicked(Some(root)));
+
+        assert_eq!(windows.app(0).holds().len(), 1);
+        assert_eq!(windows.app(1).holds(), Vec::<Opened>::new());
+    }
+
+    #[test]
+    fn the_input_goes_to_the_focused_window() {
+        let mut windows = windows();
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+        assert_eq!(windows.active(), Some(1));
+
+        let first = windows.app(0).main_window();
+        let _ = windows.update(Message::Focused(first));
+
+        assert_eq!(windows.active(), Some(0));
+    }
+
+    #[test]
+    fn a_change_of_the_appearance_goes_to_each_window() {
+        let mut windows = windows();
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+
+        send(
+            &mut windows,
+            1,
+            app::Message::MenuItem(Item::Brightness(Brightness::Dark)),
+        );
+
+        assert_eq!(windows.app(0).appearance().brightness(), Brightness::Dark);
+    }
+
+    #[test]
+    fn each_window_shows_only_its_own_windows() {
+        let mut windows = windows();
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+        let second = windows.app(1).main_window();
+
+        assert!(windows.owner(second).is_some_and(|slot| slot.key == 1));
+        assert!(windows.owner(window::Id::unique()).is_none());
+    }
+}

@@ -20,6 +20,7 @@ const MENU: &str = "presswork-menu-items";
 pub(crate) enum Item {
     NewProject,
     OpenFolder,
+    NewWindow,
     Save,
     Share,
     Connect,
@@ -49,6 +50,7 @@ impl Item {
         match self {
             Self::NewProject => "menu-new-project",
             Self::OpenFolder => "menu-open-folder",
+            Self::NewWindow => "menu-new-window",
             Self::Save => "menu-save",
             Self::Share => "menu-share",
             Self::Connect => "menu-connect",
@@ -81,6 +83,7 @@ impl Item {
         match self {
             Self::NewProject => Icon::FolderPlus,
             Self::OpenFolder => Icon::FolderOpen,
+            Self::NewWindow => Icon::AppWindow,
             Self::Save | Self::Autosave => Icon::Save,
             Self::Share => Icon::CloudUpload,
             Self::Connect => Icon::Server,
@@ -110,6 +113,7 @@ impl Item {
             Self::Save => Some('S'),
             Self::Quit => Some('Q'),
             Self::NewProject
+            | Self::NewWindow
             | Self::Share
             | Self::Connect
             | Self::Account
@@ -143,6 +147,7 @@ pub(crate) fn view<'a>(
     let items = column![
         entry(localizer, Item::NewProject, true),
         entry(localizer, Item::OpenFolder, true),
+        entry(localizer, Item::NewWindow, true),
         entry(localizer, Item::Save, can_save),
         separator(),
     ]
@@ -230,9 +235,10 @@ mod tests {
     use crate::i18n::Localizer;
     use crate::testing::key_press;
 
-    const LABELS: [(&str, Item); 11] = [
+    const LABELS: [(&str, Item); 12] = [
         ("New project…", Item::NewProject),
         ("Open folder…", Item::OpenFolder),
+        ("New window", Item::NewWindow),
         ("Save", Item::Save),
         ("Connect to a server…", Item::Connect),
         ("Typst versions", Item::Typst),

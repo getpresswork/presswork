@@ -35,6 +35,9 @@ impl RecentProjects {
     }
 
     pub(crate) fn add(&mut self, name: &str, folder: &Path) {
+        if self.file.as_deref().is_some_and(Path::exists) {
+            self.projects = Self::load(self.file.clone()).projects;
+        }
         self.projects.retain(|project| project.folder != folder);
         self.projects.insert(
             0,
@@ -79,6 +82,24 @@ pub(crate) fn recent_projects_file() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_windows_keep_the_projects_of_each_other() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("recent.json");
+        let mut first = RecentProjects::load(Some(file.clone()));
+        let mut second = RecentProjects::load(Some(file.clone()));
+
+        first.add("One", Path::new("/books/one"));
+        second.add("Two", Path::new("/books/two"));
+
+        let names: Vec<String> = RecentProjects::load(Some(file))
+            .projects()
+            .iter()
+            .map(|project| project.name.clone())
+            .collect();
+        assert_eq!(names, ["Two", "One"]);
+    }
 
     fn names(recent: &RecentProjects) -> Vec<String> {
         recent

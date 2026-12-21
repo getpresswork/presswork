@@ -90,6 +90,7 @@ mod toolchain_panel;
 mod typeset_view;
 mod unsaved;
 mod update_check;
+mod windows;
 mod workspace;
 mod your_tasks;
 
@@ -99,6 +100,7 @@ use std::sync::Mutex;
 use app::App;
 use presswork_log::LogStore;
 use presswork_ui::{font, font_size};
+use windows::Windows;
 
 pub(crate) const APPLICATION_ID: &str = "io.github.getpresswork.Presswork";
 
@@ -157,27 +159,27 @@ pub fn run() -> iced::Result {
             .ok()
             .and_then(|mut requests| requests.take())
             .map_or_else(iced::Task::none, |requests| {
-                iced::Task::run(requests, app::Message::Instance)
+                iced::Task::run(requests, windows::Message::Instance)
             });
+        let first = iced::Task::batch([
+            window,
+            theme,
+            compile,
+            dictionaries,
+            update,
+            session,
+            linked,
+        ]);
         (
-            app,
-            iced::Task::batch([
-                window,
-                theme,
-                compile,
-                dictionaries,
-                update,
-                session,
-                linked,
-                others,
-            ]),
+            Windows::new(app, store.clone(), App::another),
+            iced::Task::batch([Windows::wrap(0, first), others]),
         )
     };
-    iced::daemon(boot, App::update, App::view_window)
+    iced::daemon(boot, Windows::update, Windows::view)
         .settings(settings())
-        .subscription(App::subscription)
-        .theme(App::window_theme)
-        .title(App::window_title)
+        .subscription(Windows::subscription)
+        .theme(Windows::theme)
+        .title(Windows::title)
         .run()
 }
 

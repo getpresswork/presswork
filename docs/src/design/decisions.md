@@ -2892,3 +2892,18 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The same notice two times in a row is one entry.
 - **Reason:** The bar at the top moved the editor down each time a notice came and went. The JetBrains IDEs show notices as balloons and keep them in a tool window.
 - **Not in this version:** Notices that close by themselves after some seconds. Notices with an action, such as "Use the saved text", must stay until the user acts.
+
+## D314. More than one project window
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - A new module keeps one `App` for each project window. It sends each message to the `App` of its window. It sends the keys only to the `App` of the window that has the focus.
+  - An `App` asks for a new window, a close, a quit of all windows, or the focus of a different window with a request. The module reads the requests after each update.
+  - A project opens in one window only. If it is open in a different window, that window gets the focus.
+  - The scratchpad file belongs to one window. If a different window opens the scratchpad, it gets the file from the window that has it, or that window gets the focus if it shows the scratchpad.
+  - The offline queue file belongs to the oldest window. When a window closes, its waiting changes go to the oldest window that stays open.
+  - The list of recent projects reads the file again before it adds a project, so that two windows do not remove the projects of each other.
+  - A change of the settings in one window goes to all windows.
+- **Reason:** Authors and editors work on more than one book at the same time. The JetBrains IDEs open one window for each project, and their users expect this.
+- **Not in this version:** Remembered positions and sizes of the windows. One server connection for all windows.
+- **Other options:** Tabs of projects in one window. This makes the side panels and the tool windows change each time that the project changes.

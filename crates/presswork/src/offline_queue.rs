@@ -225,6 +225,21 @@ impl OfflineQueue {
         self.save();
     }
 
+    pub(crate) fn hand_over(&mut self) -> (Option<PathBuf>, Vec<Entry>) {
+        (self.file.take(), std::mem::take(&mut self.entries))
+    }
+
+    pub(crate) fn take_over(&mut self, file: Option<PathBuf>, entries: Vec<Entry>) {
+        if self.file.is_none() {
+            self.file = file;
+        }
+        for mut entry in entries {
+            entry.id = self.entries.iter().map(|kept| kept.id).max().unwrap_or(0) + 1;
+            self.entries.push(entry);
+        }
+        self.save();
+    }
+
     pub(crate) fn entries_for<'a>(
         &'a self,
         connection: &'a Connection,
@@ -446,6 +461,28 @@ mod tests {
             ticket: Uuid::from_u128(1),
             text: text.to_owned(),
         }
+    }
+
+    #[test]
+    fn a_closed_window_hands_its_queue_to_a_window_that_stays() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("queue.json");
+        let ann = connection("https://press.example.com", "Ann");
+        let mut closing = OfflineQueue::load(Some(file.clone()));
+        closing.push(&ann, comment("First"));
+        let mut staying = OfflineQueue::default();
+        staying.push(&ann, comment("Second"));
+
+        let (kept, entries) = closing.hand_over();
+        staying.take_over(kept, entries);
+
+        let saved = OfflineQueue::load(Some(file));
+        let texts: Vec<(u64, &Change)> = saved
+            .entries_for(&ann)
+            .map(|entry| (entry.id, &entry.change))
+            .collect();
+        assert_eq!(texts, [(1, &comment("Second")), (2, &comment("First"))]);
+        assert!(closing.entries_for(&ann).next().is_none());
     }
 
     #[test]

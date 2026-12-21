@@ -1,0 +1,212 @@
+use std::path::{Path, PathBuf};
+
+use iced::{Subscription, Task, event, keyboard, window};
+use presswork_editor::{Editor, Vim};
+use presswork_log::LogStore;
+
+use super::{App, Message, escape_key};
+use crate::appearance::Appearance;
+use crate::offline_queue::{Entry, OfflineQueue};
+use crate::scratchpad::Scratchpad;
+use crate::search_everywhere;
+use crate::windows::{Opened, Request};
+use crate::workspace::Workspace;
+use crate::{file_panel, menu, unsaved};
+
+impl App {
+    pub(crate) fn another(store: LogStore) -> Self {
+        let mut app = Self::new(store);
+        app.offline = OfflineQueue::default();
+        app.scratchpad = Scratchpad::default();
+        app.editor = Editor::new(&app.scratchpad.text());
+        app.saved = app.editor.revision();
+        app.workspace = Workspace::Home;
+        app
+    }
+
+    pub(crate) fn start_window(&mut self) -> Task<Message> {
+        Task::batch([
+            self.open_main_window(),
+            iced::system::theme().map(Message::SystemTheme),
+            self.request_compile(),
+            self.load_dictionaries(),
+            self.resume_session(),
+        ])
+    }
+
+    pub(crate) fn main_window(&self) -> window::Id {
+        self.main_window
+    }
+
+    pub(crate) fn owns(&self, id: window::Id) -> bool {
+        self.main_window == id || self.preview_window == Some(id)
+    }
+
+    pub(crate) fn windows(&self) -> Vec<window::Id> {
+        std::iter::once(self.main_window)
+            .chain(self.preview_window)
+            .collect()
+    }
+
+    pub(crate) fn holds(&self) -> Vec<Opened> {
+        let project = self
+            .project
+            .as_ref()
+            .map(|project| Opened::Project(project.root().to_path_buf()));
+        let scratchpad = self.scratchpad.is_kept().then_some(Opened::Scratchpad);
+        project.into_iter().chain(scratchpad).collect()
+    }
+
+    pub(crate) fn set_elsewhere(&mut self, elsewhere: Vec<Opened>) {
+        self.elsewhere = elsewhere;
+    }
+
+    pub(crate) fn take_requests(&mut self) -> Vec<Request> {
+        std::mem::take(&mut self.requests)
+    }
+
+    pub(super) fn open_elsewhere(&mut self, root: &Path) -> bool {
+        let open = self.elsewhere.iter().any(|opened| opened.is_project(root));
+        if open {
+            self.requests
+                .push(Request::Focus(Opened::Project(root.to_path_buf())));
+        }
+        open
+    }
+
+    pub(super) fn scratchpad_elsewhere(&mut self) -> bool {
+        let elsewhere = !self.scratchpad.is_kept() && self.elsewhere.contains(&Opened::Scratchpad);
+        if elsewhere {
+            self.requests.push(Request::Focus(Opened::Scratchpad));
+        }
+        elsewhere
+    }
+
+    pub(super) fn new_window(&mut self) -> Task<Message> {
+        self.menu_open = false;
+        self.requests.push(Request::NewWindow);
+        Task::none()
+    }
+
+    pub(super) fn quit_all(&mut self) -> Task<Message> {
+        self.requests.push(Request::QuitAll);
+        self.quit_window()
+    }
+
+    pub(crate) fn quit_window(&mut self) -> Task<Message> {
+        self.menu_open = false;
+        self.after_question(super::Pending::Quit)
+    }
+
+    pub(super) fn close_this_window(&mut self) {
+        self.requests.push(Request::Close);
+    }
+
+    pub(crate) fn appearance(&self) -> &Appearance {
+        &self.appearance
+    }
+
+    pub(crate) fn follow_appearance(&mut self, appearance: &Appearance) {
+        if appearance.vim() != self.vim.is_some() {
+            self.vim = appearance.vim().then(Vim::default);
+        }
+        self.appearance = appearance.clone();
+    }
+
+    pub(crate) fn hand_over_queue(&mut self) -> (Option<PathBuf>, Vec<Entry>) {
+        self.offline.hand_over()
+    }
+
+    pub(crate) fn take_over_queue(&mut self, file: Option<PathBuf>, entries: Vec<Entry>) {
+        self.offline.take_over(file, entries);
+    }
+
+    pub(crate) fn release_scratchpad(&mut self) -> Option<PathBuf> {
+        if self.in_scratchpad() {
+            self.scratchpad.keep(&self.editor);
+        }
+        self.scratchpad.release()
+    }
+
+    pub(crate) fn take_scratchpad(&mut self, file: Option<PathBuf>) -> Task<Message> {
+        self.scratchpad = Scratchpad::new(file);
+        if !self.in_scratchpad() {
+            return Task::none();
+        }
+        self.editor = Editor::new(&self.scratchpad.text());
+        self.saved = self.editor.revision();
+        self.scratchpad.mark_kept(&self.editor);
+        self.request_compile()
+    }
+
+    pub(crate) fn input_subscription(&self) -> Subscription<Message> {
+        let menu = if self.menu_open {
+            event::listen_with(menu::menu_key)
+        } else {
+            Subscription::none()
+        };
+        let dialog = if self.pending.is_some() {
+            event::listen_with(unsaved::dialog_key)
+        } else if self.search.is_some() {
+            event::listen_with(search_everywhere::key).map(Message::Search)
+        } else if self.server_dialog.is_open()
+            || self.admin.is_some()
+            || self.settings.is_open()
+            || self.support.is_some()
+            || self.table.is_some()
+            || self.design.is_some()
+            || self.new_project.is_some()
+            || self.math.is_some()
+        {
+            event::listen_with(escape_key)
+        } else if self.file_panel.is_busy() {
+            event::listen_with(file_panel::panel_key).map(Message::Files)
+        } else if self.find.is_open() && !self.menu_open {
+            event::listen_with(escape_key)
+        } else {
+            Subscription::none()
+        };
+        Subscription::batch([keyboard::listen().map(Message::Key), menu, dialog])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::send;
+    use super::*;
+    use crate::menu::Item;
+
+    fn app() -> App {
+        App::with_toolchains(LogStore::with_capacity(10), None)
+    }
+
+    #[test]
+    fn new_window_and_quit_ask_the_windows() {
+        let mut app = app();
+
+        send(&mut app, Message::MenuItem(Item::NewWindow));
+        assert_eq!(app.take_requests(), [Request::NewWindow]);
+
+        send(&mut app, Message::MenuItem(Item::Quit));
+        assert_eq!(app.take_requests(), [Request::QuitAll, Request::Close]);
+    }
+
+    #[test]
+    fn the_scratchpad_of_another_window_is_not_opened_here() {
+        let mut app = app();
+        app.set_elsewhere(vec![Opened::Scratchpad]);
+
+        send(&mut app, Message::OpenScratchpad);
+
+        assert_eq!(app.take_requests(), [Request::Focus(Opened::Scratchpad)]);
+    }
+
+    #[test]
+    fn a_window_owns_its_main_window_and_its_preview() {
+        let app = app();
+
+        assert!(app.owns(app.main_window()));
+        assert!(!app.owns(window::Id::unique()));
+        assert_eq!(app.windows(), [app.main_window()]);
+    }
+}

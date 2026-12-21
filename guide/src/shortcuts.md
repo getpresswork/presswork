@@ -10,7 +10,8 @@ On macOS, use Cmd in place of Ctrl, and Option in place of Alt, with the excepti
 | Ctrl+E | Show the recent files of the project. The file before the open file is selected, so Enter goes back to it. |
 | Ctrl+O | Open a project folder. |
 | Ctrl+S | Save the file in the editor. |
-| Ctrl+Q | Close Presswork. |
+| Ctrl+Shift+N | Open a new window. |
+| Ctrl+Q | Close all windows of Presswork. |
 | F1 | Open the Typst documentation. |
 | Escape | Close the Presswork menu or a dialog. |
 

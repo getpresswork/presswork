@@ -38,12 +38,19 @@ The workspace bar at the top shows the workspaces in the sequence of a publicati
 
 ## Windows
 
-- Each project opens in its own window. A window shows one project.
-- You can detach each pane into its own window, for example the preview on a second screen. You can attach the pane to the project window again.
-- Presswork remembers the position, the size, the screen, and the layout of the windows of each project.
-- All windows run in one process. They share the Typst engine, the caches, and the server connection.
-- Commands apply to the window that has the focus.
+- **New window** in the Presswork menu, the command of the same name, and Ctrl+Shift+N open one more project window (D314). It starts with the Home tab.
+- A window shows one project. If you open a project that is open in a different window, that window comes to the front. The project does not open two times.
+- The preview can detach into its own window, for example on a second screen. That window belongs to its project window.
+- All windows run in one process. They share the logs and the settings. A change of the settings in one window changes all windows.
+- The keys go only to the window that has the focus.
+- X at the top right closes only its window. **Quit** and Ctrl+Q close all windows. Each window first asks about its changes that are not saved.
+- Each window has its own server connection, with the same kept sign-in.
+
+These items are for a later version:
+
+- Presswork remembers the position, the size, and the layout of the windows of each project.
 - The chat and the inbox can open in their own window, outside of a project.
+- Detach other panes than the preview.
 
 ## Top bar
 

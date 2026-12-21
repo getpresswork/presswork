@@ -34,7 +34,7 @@ impl Brightness {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct Appearance {
     file: Option<PathBuf>,
     scheme: Scheme,

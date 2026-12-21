@@ -24,6 +24,19 @@ impl Scratchpad {
             .unwrap_or_else(|| SAMPLE.to_owned())
     }
 
+    pub(crate) fn is_kept(&self) -> bool {
+        self.file.is_some()
+    }
+
+    pub(crate) fn release(&mut self) -> Option<PathBuf> {
+        self.kept = None;
+        self.file.take()
+    }
+
+    pub(crate) fn mark_kept(&mut self, editor: &Editor) {
+        self.kept = Some((editor.id(), editor.revision()));
+    }
+
     pub(crate) fn keep(&mut self, editor: &Editor) {
         let Some(file) = &self.file else {
             return;
@@ -51,6 +64,20 @@ pub(crate) fn scratchpad_file() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_released_scratchpad_writes_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join(FILE);
+        let mut scratchpad = Scratchpad::new(Some(file.clone()));
+        assert!(scratchpad.is_kept());
+
+        assert_eq!(scratchpad.release(), Some(file.clone()));
+        scratchpad.keep(&Editor::new("Other text"));
+
+        assert!(!scratchpad.is_kept());
+        assert!(!file.exists());
+    }
 
     #[test]
     fn a_new_scratchpad_shows_the_sample() {

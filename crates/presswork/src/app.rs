@@ -105,6 +105,7 @@ use crate::toolchain_panel::{self, Choice, ToolchainPanel, sentence, toolchain_d
 use crate::typeset_view;
 use crate::unsaved;
 use crate::update_check;
+use crate::windows::{Opened, Request};
 use crate::workspace::Workspace;
 use crate::your_tasks::{self, YourTasks};
 
@@ -114,6 +115,7 @@ mod search;
 mod server_projects;
 mod tabs;
 mod tool_windows;
+mod windowing;
 
 const MARK_SIZE: f32 = 16.0;
 const BRAND: &str = "presswork-menu";
@@ -190,6 +192,8 @@ pub(crate) struct App {
     saved: u64,
     notice: Option<String>,
     notifications: Notifications,
+    requests: Vec<Request>,
+    elsewhere: Vec<Opened>,
     notice_action: Option<NoticeAction>,
     main_window: window::Id,
     preview_window: Option<window::Id>,
@@ -543,6 +547,8 @@ impl App {
             project: None,
             notice: None,
             notifications: Notifications::default(),
+            requests: Vec::new(),
+            elsewhere: Vec::new(),
             notice_action: None,
             main_window: window::Id::unique(),
             preview_window: None,
@@ -1253,6 +1259,9 @@ impl App {
     }
 
     fn open_project(&mut self, root: &Path) -> Task<Message> {
+        if self.open_elsewhere(root) {
+            return Task::none();
+        }
         self.notice_action = None;
         match files::open(root) {
             Ok(opened) => {
@@ -1526,6 +1535,9 @@ impl App {
     }
 
     fn open_scratchpad(&mut self) -> Task<Message> {
+        if self.scratchpad_elsewhere() {
+            return Task::none();
+        }
         tracing::info!("Scratchpad opened");
         if let Some(live) = &mut self.live {
             live.close_documents();
@@ -2429,7 +2441,8 @@ impl App {
             Some('e') => return self.open_recent_files(),
             Some('s') => self.save(),
             Some('o') => return self.open_folder(),
-            Some('q') => return self.quit(),
+            Some('q') => return self.quit_all(),
+            Some('n') if modifiers.shift() => return self.new_window(),
             Some('f') if modifiers.shift() => return self.open_project_search(),
             Some('f') => return self.open_find(cfg!(target_os = "macos") && modifiers.alt()),
             Some('h') if !cfg!(target_os = "macos") => return self.open_find(true),
@@ -5074,7 +5087,7 @@ impl App {
         }
     }
 
-    fn in_scratchpad(&self) -> bool {
+    pub(crate) fn in_scratchpad(&self) -> bool {
         self.project.is_none()
             && self
                 .live
@@ -5218,39 +5231,13 @@ impl App {
             Message::Maximized(id, false) => {
                 self.maximized.remove(&id);
             }
-            Message::WindowClosed(id) if self.window_closed(id) => return iced::exit(),
+            Message::WindowClosed(id) if self.window_closed(id) => self.close_this_window(),
             _ => {}
         }
         Task::none()
     }
 
     pub(crate) fn subscription(&self) -> Subscription<Message> {
-        let menu = if self.menu_open {
-            event::listen_with(menu::menu_key)
-        } else {
-            Subscription::none()
-        };
-        let dialog = if self.pending.is_some() {
-            event::listen_with(unsaved::dialog_key)
-        } else if self.search.is_some() {
-            event::listen_with(search_everywhere::key).map(Message::Search)
-        } else if self.server_dialog.is_open()
-            || self.admin.is_some()
-            || self.settings.is_open()
-            || self.support.is_some()
-            || self.table.is_some()
-            || self.design.is_some()
-            || self.new_project.is_some()
-            || self.math.is_some()
-        {
-            event::listen_with(escape_key)
-        } else if self.file_panel.is_busy() {
-            event::listen_with(file_panel::panel_key).map(Message::Files)
-        } else if self.find.is_open() && !self.menu_open {
-            event::listen_with(escape_key)
-        } else {
-            Subscription::none()
-        };
         let live = self.live.as_ref().map_or_else(Subscription::none, |live| {
             live.subscription().map(Message::Live)
         });
@@ -5272,10 +5259,7 @@ impl App {
         Subscription::batch([
             self.logs.subscription().map(Message::Logs),
             system::theme_changes().map(Message::SystemTheme),
-            keyboard::listen().map(Message::Key),
             window::events().filter_map(window_event),
-            menu,
-            dialog,
             live,
             unsaved,
         ])
@@ -5319,12 +5303,7 @@ impl App {
         if self.preview_window == Some(id) {
             return window::close(id);
         }
-        self.quit()
-    }
-
-    fn quit(&mut self) -> Task<Message> {
-        self.menu_open = false;
-        self.after_question(Pending::Quit)
+        self.quit_window()
     }
 
     fn after_question(&mut self, pending: Pending) -> Task<Message> {
@@ -5341,7 +5320,10 @@ impl App {
 
     fn continue_with(&mut self, pending: Pending) -> Task<Message> {
         match pending {
-            Pending::Quit => iced::exit(),
+            Pending::Quit => {
+                self.close_this_window();
+                Task::none()
+            }
             Pending::Project(root) => self.open_project(&root),
             Pending::NewProject(root, template) => match Project::create(&root, template) {
                 Ok(_) => self.open_project(&root),
@@ -5771,7 +5753,8 @@ impl App {
                 self.open_support();
                 Task::none()
             }
-            menu::Item::Quit => self.quit(),
+            menu::Item::Quit => self.quit_all(),
+            menu::Item::NewWindow => self.new_window(),
         }
     }
 
