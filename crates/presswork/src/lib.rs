@@ -3,6 +3,7 @@ mod admin_panel;
 mod app;
 mod appearance;
 mod assist;
+mod autosave;
 mod chat_files;
 mod chat_panel;
 mod chrome;

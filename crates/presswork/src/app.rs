@@ -41,6 +41,7 @@ use crate::account_panel;
 use crate::admin_panel::{self, AdminPanel};
 use crate::appearance::{self, Appearance};
 use crate::assist;
+use crate::autosave::{self, Autosave};
 use crate::chat_files;
 use crate::chat_panel::{self, ChatPanel};
 use crate::chrome::{self, Controls, Frame};
@@ -153,6 +154,7 @@ pub(crate) struct App {
     sessions: saved_session::Sessions,
     recent: RecentProjects,
     recovery: Recovery,
+    autosave: Autosave,
     scratchpad: Scratchpad,
     find: FindBar,
     publish: PublishView,
@@ -495,6 +497,7 @@ impl App {
             sessions: saved_session::nowhere(),
             recent: RecentProjects::default(),
             recovery: Recovery::default(),
+            autosave: Autosave::default(),
             scratchpad: Scratchpad::default(),
             find: FindBar::default(),
             publish: PublishView::default(),
@@ -1297,13 +1300,13 @@ impl App {
         Some(self.localizer.format("recovery-notice", &args))
     }
 
-    fn keep_unsaved(&mut self) {
+    fn keep_unsaved(&mut self) -> bool {
         if self.server_project.is_some() {
             self.keep_server_files();
-            return;
+            return true;
         }
         let Some(project) = &self.project else {
-            return;
+            return true;
         };
         let mut files: Vec<(&Path, &Editor)> = self
             .others
@@ -1316,10 +1319,159 @@ impl App {
         {
             files.push((file, &self.editor));
         }
-        self.recovery.keep(project.root(), &files);
+        for (file, editor) in &files {
+            self.autosave.meet(editor, &project.root().join(file));
+        }
+        self.recovery.keep(project.root(), &files)
     }
 
-    fn restored_editor(&self, root: &Path, main: &Path, text: &str) -> (Editor, Option<String>) {
+    fn unsaved_tick(&mut self, now: Instant) {
+        if !self.saves_itself() {
+            self.keep_unsaved();
+            return;
+        }
+        let versions = self
+            .unsaved_editors()
+            .map(|editor| (editor.id(), editor.revision()))
+            .collect();
+        match self.autosave.tick(versions, now) {
+            autosave::Step::Wait => {}
+            autosave::Step::Keep => {
+                self.keep_unsaved();
+            }
+            autosave::Step::Save => self.save_by_itself(false),
+        }
+    }
+
+    fn unsaved_editors(&self) -> impl Iterator<Item = &Editor> {
+        let active = self.file.is_some().then_some((&self.editor, self.saved));
+        self.others
+            .values()
+            .map(|open| (&open.editor, open.saved))
+            .chain(active)
+            .filter(|(editor, saved)| editor.revision() != *saved)
+            .map(|(editor, _)| editor)
+    }
+
+    fn saves_itself(&self) -> bool {
+        let offers_saved_files = matches!(self.notice_action, Some(NoticeAction::UseSaved(_)));
+        self.appearance.autosave()
+            && self.project.is_some()
+            && self.server_project.is_none()
+            && self.pending.is_none()
+            && !(offers_saved_files && self.has_recovered_text())
+    }
+
+    fn has_recovered_text(&self) -> bool {
+        self.saved == u64::MAX || self.others.values().any(|open| open.saved == u64::MAX)
+    }
+
+    fn opens_again(&self, pending: &Pending) -> bool {
+        match (pending, &self.project) {
+            (Pending::Project(root), Some(project)) => root == project.root(),
+            _ => false,
+        }
+    }
+
+    fn marked_files(&self) -> Vec<PathBuf> {
+        let mut changed = self.changed_files();
+        if self.saves_itself() {
+            changed.retain(|path| {
+                let editor = if self.file.as_ref() == Some(path) {
+                    Some(&self.editor)
+                } else {
+                    self.others.get(path).map(|open| &open.editor)
+                };
+                editor.is_some_and(|editor| self.autosave.is_held(editor))
+            });
+        }
+        changed
+    }
+
+    fn save_before_leaving(&mut self, root: &Path) {
+        if self
+            .file
+            .as_ref()
+            .is_some_and(|file| root.join(file).is_file())
+        {
+            self.save_by_itself(false);
+        }
+    }
+
+    fn save_by_itself(&mut self, again: bool) {
+        if !self.saves_itself() {
+            return;
+        }
+        let Some(root) = self
+            .project
+            .as_ref()
+            .map(|project| project.root().to_path_buf())
+        else {
+            return;
+        };
+        let kept = self.keep_unsaved();
+        let mut open: Vec<(&Path, &Editor, &mut u64)> = self
+            .others
+            .iter_mut()
+            .map(|(path, open)| (path.as_path(), &open.editor, &mut open.saved))
+            .collect();
+        if let Some(file) = &self.file {
+            open.push((file.as_path(), &self.editor, &mut self.saved));
+        }
+        let ids: Vec<u64> = open.iter().map(|(_, editor, _)| editor.id()).collect();
+        self.autosave.keep_only(&ids);
+        let mut problem = None;
+        for (file, editor, saved) in open {
+            if editor.revision() == *saved || !self.autosave.may_save(editor, again) {
+                continue;
+            }
+            let path = root.join(file);
+            let disk = self.autosave.compare(editor, &path);
+            if disk == autosave::Disk::Changed {
+                if self.autosave.stop(editor) {
+                    tracing::warn!(path = %path.display(), "Another program changed the file");
+                    let mut args = FluentArgs::new();
+                    args.set("file", files::display_path(file));
+                    problem = Some(self.localizer.format("autosave-file-changed", &args));
+                }
+                continue;
+            }
+            let written = if kept && disk == autosave::Disk::Same {
+                write_file(&root, file, editor).inspect_err(|_| self.autosave.look(editor, &path))
+            } else {
+                Err(SaveError(file.to_path_buf()))
+            };
+            match written {
+                Ok(()) => {
+                    *saved = editor.revision();
+                    self.autosave.wrote(editor);
+                }
+                Err(error) => {
+                    if self.autosave.fail(editor) {
+                        problem = Some(error.text(&self.localizer));
+                    }
+                }
+            }
+        }
+        if problem.is_some() {
+            self.notice = problem;
+            self.notice_action = None;
+        }
+        self.keep_unsaved();
+    }
+
+    fn restored_editor(
+        &mut self,
+        root: &Path,
+        main: &Path,
+        text: &str,
+    ) -> (Editor, Option<String>) {
+        let (editor, notice) = self.read_editor(root, main, text);
+        self.autosave.read(&editor, text);
+        (editor, notice)
+    }
+
+    fn read_editor(&self, root: &Path, main: &Path, text: &str) -> (Editor, Option<String>) {
         let mut args = FluentArgs::new();
         args.set("file", main.display().to_string());
         match sidecar::load(root, main, text) {
@@ -1668,6 +1820,7 @@ impl App {
         };
         if let Some((editor, saved)) = open {
             let replaced = change_editor_paths(change, editor, saved, &self.localizer);
+            self.autosave.follow(editor, *saved);
             if let Some(changes) = &replaced.changes {
                 self.share_in(change.file, changes);
             }
@@ -1754,6 +1907,7 @@ impl App {
             self.file_panel.select(path.to_path_buf());
             return false;
         }
+        self.save_before_leaving(&root);
         let next = match self.others.remove(path) {
             Some(open) => open,
             None => match files::read_text(&root.join(path)) {
@@ -2248,6 +2402,7 @@ impl App {
         let count = replacements.len();
         editor.set_suggesting(author);
         let replaced = replace_in_editor(root, file, editor, saved, replacements, &self.localizer);
+        self.autosave.follow(editor, *saved);
         if let Some(changes) = &replaced.changes {
             self.share_in(file, changes);
         }
@@ -4048,7 +4203,10 @@ impl App {
             return;
         };
         match write_file(project.root(), file, &self.editor) {
-            Ok(()) => self.saved = self.editor.revision(),
+            Ok(()) => {
+                self.saved = self.editor.revision();
+                self.autosave.wrote(&self.editor);
+            }
             Err(notice) => self.notice = Some(notice.text(&self.localizer)),
         }
         self.keep_unsaved();
@@ -4066,7 +4224,10 @@ impl App {
                 continue;
             }
             match write_file(project.root(), path, &open.editor) {
-                Ok(()) => open.saved = open.editor.revision(),
+                Ok(()) => {
+                    open.saved = open.editor.revision();
+                    self.autosave.wrote(&open.editor);
+                }
                 Err(notice) => self.notice = Some(notice.text(&self.localizer)),
             }
         }
@@ -4824,7 +4985,7 @@ impl App {
             Message::OpenScratchpad => return self.after_question(Pending::Scratchpad),
             Message::DismissNotice => self.dismiss_notice(),
             Message::NoticeAction => return self.notice_action(),
-            Message::KeepUnsaved => self.keep_unsaved(),
+            Message::KeepUnsaved => self.unsaved_tick(Instant::now()),
             Message::UpdateFound(update) => self.update_found(update),
             Message::SessionLoaded(saved) => return self.session_loaded(saved),
             Message::Instance(request) => return self.instance_request(request),
@@ -4893,7 +5054,16 @@ impl App {
         let unsaved = if kept {
             Subscription::none()
         } else {
-            iced::time::every(recovery::PAUSE).map(|_| Message::KeepUnsaved)
+            let waits = self.saves_itself()
+                && self
+                    .unsaved_editors()
+                    .any(|editor| self.autosave.may_save(editor, false));
+            let pause = if waits {
+                autosave::TICK
+            } else {
+                recovery::PAUSE
+            };
+            iced::time::every(pause).map(|_| Message::KeepUnsaved)
         };
         Subscription::batch([
             self.logs.subscription().map(Message::Logs),
@@ -4952,6 +5122,9 @@ impl App {
     }
 
     fn after_question(&mut self, pending: Pending) -> Task<Message> {
+        if !self.opens_again(&pending) {
+            self.save_by_itself(true);
+        }
         if self.is_saved() {
             self.keep_unsaved();
             return self.continue_with(pending);
@@ -4998,7 +5171,16 @@ impl App {
                 }
                 self.continue_with(pending)
             }
-            unsaved::Answer::Cancel => Task::none(),
+            unsaved::Answer::Cancel => {
+                if self.notice.is_some()
+                    && self.has_recovered_text()
+                    && self.opens_again(&pending)
+                    && let Pending::Project(root) = pending
+                {
+                    self.notice_action = Some(NoticeAction::UseSaved(root));
+                }
+                Task::none()
+            }
         }
     }
 
@@ -5362,6 +5544,10 @@ impl App {
             }
             menu::Item::Motion => {
                 self.appearance.set_motion(!self.appearance.motion());
+                Task::none()
+            }
+            menu::Item::Autosave => {
+                self.appearance.set_autosave(!self.appearance.autosave());
                 Task::none()
             }
             menu::Item::Vim => {
@@ -5737,7 +5923,7 @@ impl App {
                         project.files(),
                         &project.manifest().main,
                         self.file_panel.selected().or(self.file.as_deref()),
-                        &self.changed_files(),
+                        &self.marked_files(),
                     )
                     .map(Message::Files),
             ));
@@ -6254,7 +6440,7 @@ impl App {
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center);
-        if !self.is_saved() {
+        if !self.marked_files().is_empty() {
             location = location.push(
                 button(
                     text(self.localizer.text("status-not-saved"))
@@ -8595,6 +8781,250 @@ mod tests {
         assert_eq!(editor_text(&app), CHAPTERED_MAIN);
         assert!(app.is_saved());
         assert!(!folder.path().join(RECOVERY).exists());
+    }
+
+    fn saving_app(folder: &tempfile::TempDir) -> App {
+        let mut app = app();
+        app.appearance.set_autosave(true);
+        open(&mut app, folder);
+        app
+    }
+
+    fn after_a_pause(app: &mut App) {
+        let now = Instant::now();
+        app.unsaved_tick(now);
+        app.unsaved_tick(now + autosave::PAUSE);
+    }
+
+    fn disk_text(folder: &tempfile::TempDir, path: &str) -> String {
+        fs::read_to_string(folder.path().join(path)).unwrap()
+    }
+
+    #[test]
+    fn the_text_goes_to_the_disk_after_a_pause_and_undo_continues() {
+        let folder = chaptered();
+        let mut app = saving_app(&folder);
+        send(&mut app, insert("Late. "));
+        let cursor = app.cursor();
+
+        app.unsaved_tick(Instant::now());
+        assert_eq!(disk_text(&folder, "main.typ"), CHAPTERED_MAIN);
+        assert!(!app.is_saved());
+        assert!(simulator(app.view()).find("Not saved").is_err());
+        after_a_pause(&mut app);
+
+        assert_eq!(
+            disk_text(&folder, "main.typ"),
+            format!("Late. {CHAPTERED_MAIN}")
+        );
+        assert!(app.is_saved());
+        assert_eq!(app.cursor(), cursor);
+        assert!(!folder.path().join(RECOVERY).exists());
+
+        send(&mut app, Message::Editor(presswork_editor::Action::Undo));
+        assert_eq!(editor_text(&app), CHAPTERED_MAIN);
+        after_a_pause(&mut app);
+        assert_eq!(disk_text(&folder, "main.typ"), CHAPTERED_MAIN);
+    }
+
+    #[test]
+    fn presswork_waits_for_the_save_command_without_automatic_saving() {
+        let folder = chaptered();
+        let mut app = saving_app(&folder);
+        send(&mut app, Message::MenuItem(menu::Item::Autosave));
+        assert!(!app.appearance.autosave());
+        send(&mut app, insert("Late. "));
+
+        after_a_pause(&mut app);
+
+        assert_eq!(disk_text(&folder, "main.typ"), CHAPTERED_MAIN);
+        assert!(simulator(app.view()).find("Not saved").is_ok());
+        assert!(folder.path().join(RECOVERY).exists());
+
+        send(&mut app, Message::MenuItem(menu::Item::Autosave));
+        after_a_pause(&mut app);
+        assert!(app.is_saved());
+    }
+
+    #[test]
+    fn suggestions_stay_beside_the_file_after_an_automatic_save() {
+        let folder = chaptered();
+        let mut app = saving_app(&folder);
+        send(&mut app, Message::ToggleSuggesting);
+        send(&mut app, insert("Late. "));
+
+        after_a_pause(&mut app);
+
+        assert!(app.is_saved());
+        assert_eq!(disk_text(&folder, "main.typ"), CHAPTERED_MAIN);
+        assert!(sidecar::path(folder.path(), Path::new("main.typ")).is_file());
+        send(&mut app, insert("Again. "));
+        after_a_pause(&mut app);
+        assert!(app.is_saved());
+        assert_eq!(app.notice, None);
+    }
+
+    #[test]
+    fn a_file_is_saved_before_another_file_opens() {
+        let folder = chaptered();
+        let mut app = saving_app(&folder);
+        send(&mut app, insert("Late. "));
+
+        open_file(&mut app, "chapters/one.typ");
+
+        assert_eq!(
+            disk_text(&folder, "main.typ"),
+            format!("Late. {CHAPTERED_MAIN}")
+        );
+        assert!(app.is_saved());
+    }
+
+    #[test]
+    fn another_project_and_quit_need_no_question_with_automatic_saving() {
+        let folder = chaptered();
+        let other = book();
+        let mut app = saving_app(&folder);
+        send(&mut app, insert("Late. "));
+
+        open(&mut app, &other);
+
+        assert_eq!(editor_text(&app), "= Book");
+        assert_eq!(
+            disk_text(&folder, "main.typ"),
+            format!("Late. {CHAPTERED_MAIN}")
+        );
+        send(&mut app, insert("x"));
+        close_main(&mut app);
+        assert!(app.pending.is_none());
+        assert_eq!(disk_text(&other, "main.typ"), "x= Book");
+    }
+
+    #[test]
+    fn a_file_that_another_program_changed_is_not_replaced_without_a_command() {
+        let folder = chaptered();
+        let mut app = saving_app(&folder);
+        fs::write(folder.path().join("main.typ"), "= Other").unwrap();
+        send(&mut app, insert("Late. "));
+
+        after_a_pause(&mut app);
+
+        assert_eq!(disk_text(&folder, "main.typ"), "= Other");
+        assert!(
+            app.notice
+                .as_deref()
+                .is_some_and(|notice| notice.starts_with("Another program changed main.typ."))
+        );
+        assert!(simulator(app.view()).find("Not saved").is_ok());
+        assert!(folder.path().join(RECOVERY).exists());
+
+        send(&mut app, Message::DismissNotice);
+        send(&mut app, insert("Now. "));
+        after_a_pause(&mut app);
+        assert_eq!(app.notice, None);
+        close_main(&mut app);
+        assert!(app.pending.is_some());
+        send(&mut app, Message::Unsaved(unsaved::Answer::Cancel));
+
+        send(&mut app, Message::Save);
+        assert_eq!(
+            disk_text(&folder, "main.typ"),
+            format!("Late. Now. {CHAPTERED_MAIN}")
+        );
+        send(&mut app, insert("Then. "));
+        after_a_pause(&mut app);
+        assert!(app.is_saved());
+    }
+
+    #[test]
+    fn a_failed_automatic_save_is_told_one_time_and_keeps_the_question() {
+        let folder = chaptered();
+        let mut app = saving_app(&folder);
+        let obstacle = sidecar::path(folder.path(), Path::new("main.typ"));
+        fs::create_dir_all(&obstacle).unwrap();
+        send(&mut app, insert("Late. "));
+
+        after_a_pause(&mut app);
+
+        assert!(
+            app.notice
+                .as_deref()
+                .is_some_and(|notice| notice.contains("main.typ"))
+        );
+        assert!(!app.is_saved());
+        assert!(simulator(app.view()).find("Not saved").is_ok());
+        assert!(folder.path().join(RECOVERY).exists());
+
+        send(&mut app, Message::DismissNotice);
+        send(&mut app, insert("Now. "));
+        after_a_pause(&mut app);
+        assert_eq!(app.notice, None);
+
+        close_main(&mut app);
+        assert!(simulator(app.view()).find(UNSAVED_QUESTION).is_ok());
+        send(&mut app, Message::Unsaved(unsaved::Answer::Cancel));
+        fs::remove_dir(&obstacle).unwrap();
+        send(&mut app, insert("Then. "));
+        after_a_pause(&mut app);
+        assert!(app.is_saved());
+        assert!(!folder.path().join(RECOVERY).exists());
+    }
+
+    #[test]
+    fn recovered_text_does_not_replace_the_saved_files_before_a_person_selects() {
+        let folder = chaptered();
+        stopped_with_changes(&folder);
+        let mut app = saving_app(&folder);
+
+        after_a_pause(&mut app);
+        assert_eq!(disk_text(&folder, "main.typ"), CHAPTERED_MAIN);
+
+        send(&mut app, Message::NoticeAction);
+        after_a_pause(&mut app);
+        send(&mut app, Message::Unsaved(unsaved::Answer::Cancel));
+        after_a_pause(&mut app);
+        assert_eq!(disk_text(&folder, "main.typ"), CHAPTERED_MAIN);
+        assert!(simulator(app.view()).find("Use the saved files").is_ok());
+
+        send(&mut app, Message::DismissNotice);
+        after_a_pause(&mut app);
+        assert_eq!(
+            disk_text(&folder, "main.typ"),
+            format!("Late. {CHAPTERED_MAIN}")
+        );
+        assert!(app.is_saved());
+    }
+
+    #[test]
+    fn a_renamed_path_is_not_a_change_of_another_program() {
+        let folder = chaptered();
+        let mut app = saving_app(&folder);
+
+        rename(&mut app, "chapters/one.typ", "chapters/first.typ");
+        send(&mut app, insert("Now. "));
+        after_a_pause(&mut app);
+
+        assert_eq!(
+            disk_text(&folder, "main.typ"),
+            "Now. = Book\n#include \"chapters/first.typ\"\n"
+        );
+    }
+
+    #[test]
+    fn a_deleted_file_does_not_come_back_with_automatic_saving() {
+        let folder = chaptered();
+        let mut app = saving_app(&folder);
+        open_file(&mut app, "chapters/one.typ");
+        send(&mut app, insert("Now. "));
+
+        files_message(
+            &mut app,
+            file_panel::Message::Delete(PathBuf::from("chapters/one.typ")),
+        );
+        files_message(&mut app, file_panel::Message::ConfirmDelete);
+        after_a_pause(&mut app);
+
+        assert!(!folder.path().join("chapters").join("one.typ").exists());
+        assert_eq!(app.notice, None);
     }
 
     #[test]

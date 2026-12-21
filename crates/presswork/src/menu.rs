@@ -37,6 +37,7 @@ pub(crate) enum Item {
     Brightness(Brightness),
     Vim,
     Motion,
+    Autosave,
     Logs,
     SupportBundle,
     Quit,
@@ -67,6 +68,7 @@ impl Item {
             Self::Brightness(Brightness::Dark) => "settings-dark",
             Self::Vim => "settings-vim",
             Self::Motion => "settings-motion",
+            Self::Autosave => "settings-autosave",
             Self::Logs => "menu-logs",
             Self::SupportBundle => "menu-support-bundle",
             Self::Quit => "menu-quit",
@@ -77,7 +79,7 @@ impl Item {
         match self {
             Self::NewProject => Icon::FolderPlus,
             Self::OpenFolder => Icon::FolderOpen,
-            Self::Save => Icon::Save,
+            Self::Save | Self::Autosave => Icon::Save,
             Self::Share => Icon::CloudUpload,
             Self::Connect => Icon::Server,
             Self::Account => Icon::CircleUserRound,
@@ -121,6 +123,7 @@ impl Item {
             | Self::Brightness(_)
             | Self::Vim
             | Self::Motion
+            | Self::Autosave
             | Self::Logs
             | Self::SupportBundle => None,
         }

@@ -63,6 +63,10 @@ impl SettingsDialog {
             .label(localizer.text(Item::Motion.text_id()))
             .text_size(font_size::SMALL)
             .on_toggle(|_| Message::MenuItem(Item::Motion));
+        let autosave = checkbox(appearance.autosave())
+            .label(localizer.text(Item::Autosave.text_id()))
+            .text_size(font_size::SMALL)
+            .on_toggle(|_| Message::MenuItem(Item::Autosave));
         let words =
             button(text(localizer.text(Item::PersonalWords.text_id())).size(font_size::SMALL))
                 .padding([gap::XS, gap::S])
@@ -75,7 +79,8 @@ impl SettingsDialog {
             line(localizer.text("settings-colors"), schemes),
             line(localizer.text("settings-brightness"), brightness),
             line(localizer.text("settings-windows"), motion),
-            line(localizer.text("settings-editor"), vim),
+            line(localizer.text("settings-editor"), autosave),
+            line(String::new(), vim),
             line(String::new(), words),
             row![
                 space::horizontal(),
@@ -137,10 +142,16 @@ mod tests {
         for id in TEXT_IDS {
             assert_ne!(localizer.text(id), id);
         }
-        for item in [Item::Settings, Item::Vim, Item::Motion, Item::PersonalWords]
-            .into_iter()
-            .chain(Scheme::ALL.map(Item::Scheme))
-            .chain(Brightness::ALL.map(Item::Brightness))
+        for item in [
+            Item::Settings,
+            Item::Vim,
+            Item::Motion,
+            Item::Autosave,
+            Item::PersonalWords,
+        ]
+        .into_iter()
+        .chain(Scheme::ALL.map(Item::Scheme))
+        .chain(Brightness::ALL.map(Item::Brightness))
         {
             assert_ne!(localizer.text(item.text_id()), item.text_id());
         }

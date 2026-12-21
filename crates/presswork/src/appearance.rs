@@ -41,6 +41,7 @@ pub(crate) struct Appearance {
     brightness: Brightness,
     vim: bool,
     motion: bool,
+    autosave: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -52,6 +53,8 @@ struct Saved {
     vim: bool,
     #[serde(default = "on")]
     motion: bool,
+    #[serde(default = "on")]
+    autosave: bool,
 }
 
 fn on() -> bool {
@@ -66,6 +69,7 @@ impl Appearance {
             .and_then(|text| serde_json::from_str::<Saved>(&text).ok());
         let vim = saved.as_ref().is_some_and(|saved| saved.vim);
         let motion = saved.as_ref().is_none_or(|saved| saved.motion);
+        let autosave = saved.as_ref().is_none_or(|saved| saved.autosave);
         let brightness = saved
             .as_ref()
             .and_then(|saved| {
@@ -87,6 +91,7 @@ impl Appearance {
             brightness,
             vim,
             motion,
+            autosave,
         }
     }
 
@@ -126,6 +131,15 @@ impl Appearance {
         self.save();
     }
 
+    pub(crate) fn autosave(&self) -> bool {
+        self.autosave
+    }
+
+    pub(crate) fn set_autosave(&mut self, autosave: bool) {
+        self.autosave = autosave;
+        self.save();
+    }
+
     fn save(&self) {
         let Some(file) = &self.file else {
             return;
@@ -135,6 +149,7 @@ impl Appearance {
             brightness: self.brightness.name().to_owned(),
             vim: self.vim,
             motion: self.motion,
+            autosave: self.autosave,
         };
         let written = file
             .parent()
@@ -213,6 +228,23 @@ mod tests {
         appearance.set_motion(false);
 
         assert!(!Appearance::load(Some(file)).motion());
+    }
+
+    #[test]
+    fn presswork_saves_the_text_until_a_person_stops_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join(FILE);
+        assert!(!Appearance::default().autosave());
+        assert!(Appearance::load(Some(file.clone())).autosave());
+        fs::write(&file, r#"{"scheme":"Adwaita"}"#).unwrap();
+        let mut appearance = Appearance::load(Some(file.clone()));
+        assert!(appearance.autosave());
+
+        appearance.set_autosave(false);
+
+        let loaded = Appearance::load(Some(file));
+        assert!(!loaded.autosave());
+        assert!(loaded.motion());
     }
 
     #[test]

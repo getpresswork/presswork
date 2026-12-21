@@ -15,6 +15,7 @@ pub(crate) const PAUSE: Duration = Duration::from_secs(3);
 #[derive(Debug, Default)]
 pub(crate) struct Recovery {
     kept: Vec<(PathBuf, u64, u64)>,
+    written: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -35,13 +36,13 @@ impl Recovery {
         self.kept.is_empty()
     }
 
-    pub(crate) fn keep(&mut self, root: &Path, files: &[(&Path, &Editor)]) {
+    pub(crate) fn keep(&mut self, root: &Path, files: &[(&Path, &Editor)]) -> bool {
         let marks: Vec<_> = files
             .iter()
             .map(|(file, editor)| (file.to_path_buf(), editor.id(), editor.revision()))
             .collect();
         if self.kept == marks {
-            return;
+            return self.written;
         }
         self.kept = marks;
         let written = if files.is_empty() {
@@ -49,9 +50,11 @@ impl Recovery {
         } else {
             write(root, files)
         };
-        if let Err(error) = written {
+        if let Err(error) = &written {
             tracing::warn!(%error, "The unsaved text was not kept for a recovery");
         }
+        self.written = written.is_ok();
+        self.written
     }
 
     pub(crate) fn forget(&mut self, root: &Path) {
@@ -184,6 +187,20 @@ mod tests {
         recovery.keep(folder.path(), &[]);
         assert!(!file.exists());
         assert!(recovery.is_empty());
+    }
+
+    #[test]
+    fn a_copy_that_was_not_written_is_told() {
+        let folder = tempfile::tempdir().unwrap();
+        let editor = Editor::new("= Book");
+        let files = [(Path::new("main.typ"), &editor)];
+        assert!(Recovery::default().keep(folder.path(), &files));
+        fs::remove_dir_all(folder.path().join(".presswork")).unwrap();
+        fs::write(folder.path().join(".presswork"), "").unwrap();
+        let mut recovery = Recovery::default();
+
+        assert!(!recovery.keep(folder.path(), &files));
+        assert!(!recovery.keep(folder.path(), &files));
     }
 
     #[test]
