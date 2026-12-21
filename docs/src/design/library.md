@@ -52,7 +52,7 @@ If a document cites an edition that is not a standard edition in its scope, Pres
 - Each work has a citation key, for example `war-and-peace`.
 - Each purpose has a key suffix, for example `original`. One purpose of each publication is the default purpose. It has no suffix.
 - Authors cite the work. They do not cite the edition: `@war-and-peace[p. 412]` or `@war-and-peace:original[p. 388]`.
-- Presswork writes a bibliography file in the Hayagriva format into each project. The file maps each key to the standard edition for the scope of the publication.
+- Presswork writes a bibliography file in the Hayagriva format into each project. The file maps each key to the standard edition for the scope of the publication. It has the title, the creators, the year, the publisher, and the translators.
 - If the team changes a standard edition, Presswork writes the bibliography file again. The concordance then proposes new page numbers for the citations.
 
 The bibliography file is a normal file in the project. So the project compiles with the Typst command-line tool.

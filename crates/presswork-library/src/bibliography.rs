@@ -1,4 +1,6 @@
-use hayagriva::types::{Date, EntryType, FormatString, Person, Publisher};
+use hayagriva::types::{
+    Date, EntryType, FormatString, Person, PersonRole, PersonsWithRoles, Publisher,
+};
 use hayagriva::{Entry, Library};
 use presswork_api::Work;
 
@@ -11,11 +13,7 @@ pub fn bibliography(works: &[Work]) -> Result<String, BibliographyError> {
     for work in works {
         let mut entry = Entry::new(&work.key, EntryType::Book);
         entry.set_title(FormatString::with_value(work.title.as_str()));
-        let authors: Vec<Person> = work
-            .creators
-            .iter()
-            .filter_map(|name| name.parse().ok())
-            .collect();
+        let authors = persons(&work.creators);
         if !authors.is_empty() {
             entry.set_authors(authors);
         }
@@ -27,10 +25,19 @@ pub fn bibliography(works: &[Work]) -> Result<String, BibliographyError> {
                 let name = FormatString::with_value(edition.publisher.as_str());
                 entry.set_publisher(Publisher::new(Some(name), None));
             }
+            let translators = persons(&edition.translators);
+            if !translators.is_empty() {
+                let translators = PersonsWithRoles::new(translators, PersonRole::Translator);
+                entry.set_affiliated(vec![translators]);
+            }
         }
         library.push(&entry);
     }
     hayagriva::io::to_yaml_str(&library).map_err(|error| BibliographyError(error.to_string()))
+}
+
+fn persons(names: &[String]) -> Vec<Person> {
+    names.iter().filter_map(|name| name.parse().ok()).collect()
 }
 
 #[cfg(test)]
@@ -81,6 +88,24 @@ mod tests {
             entry.publisher().unwrap().name().unwrap().to_string(),
             "Oxford University Press"
         );
+    }
+
+    #[test]
+    fn the_standard_edition_gives_the_translators() {
+        let mut war = work("war-and-peace", "War and Peace", &["Tolstoy, Leo"], None);
+        war.editions[0].translators = vec!["Maude, Louise".to_owned(), "Maude, Aylmer".to_owned()];
+
+        let library = from_yaml_str(&bibliography(&[war]).unwrap()).unwrap();
+
+        let affiliated = library.get("war-and-peace").unwrap().affiliated().unwrap();
+        assert_eq!(affiliated.len(), 1);
+        assert_eq!(affiliated[0].role, PersonRole::Translator);
+        let names: Vec<&str> = affiliated[0]
+            .names
+            .iter()
+            .filter_map(|person| person.given_name.as_deref())
+            .collect();
+        assert_eq!(names, ["Louise", "Aylmer"]);
     }
 
     #[test]
