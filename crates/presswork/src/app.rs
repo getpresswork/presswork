@@ -72,6 +72,7 @@ use crate::people::{self, People};
 use crate::problems::problem_sentence;
 use crate::project_search::{self, ProjectSearch};
 use crate::proofreading::{self, Correction, Proofreader};
+use crate::proofs_view::{self, ProofsView};
 use crate::publish_view::{self, PublishView};
 use crate::recent::RecentProjects;
 use crate::recovery::{self, Recovery};
@@ -148,6 +149,7 @@ pub(crate) struct App {
     scratchpad: Scratchpad,
     find: FindBar,
     publish: PublishView,
+    proofs: Option<ProofsView>,
     quality: Vec<Problem>,
     shown_problem: Option<usize>,
     compiled_map: SourceMap,
@@ -355,6 +357,7 @@ pub(crate) enum Message {
     Packages(packages_view::Message),
     Find(find_bar::Message),
     Publish(publish_view::Message),
+    Proofs(proofs_view::Message),
     Typeset(typeset_view::Message),
     Proofreading(proofreading::Message),
     OpenFolder,
@@ -480,6 +483,7 @@ impl App {
             scratchpad: Scratchpad::default(),
             find: FindBar::default(),
             publish: PublishView::default(),
+            proofs: None,
             quality: Vec::new(),
             shown_problem: None,
             compiled_map: SourceMap::default(),
@@ -1187,6 +1191,7 @@ impl App {
                 self.numbers.set_organization(None);
                 self.close_history();
                 self.tasks = None;
+                self.proofs = None;
                 self.library = None;
                 let root = opened.project.root().to_path_buf();
                 self.recent.add(&opened.project.manifest().name, &root);
@@ -1319,6 +1324,7 @@ impl App {
         self.tickets.close_document();
         self.close_history();
         self.tasks = None;
+        self.proofs = None;
         self.library = None;
         self.leave_project(Editor::new(&self.scratchpad.text()));
         self.request_compile()
@@ -1331,6 +1337,7 @@ impl App {
         let Some(live) = &mut self.live else {
             return Task::none();
         };
+        self.proofs = Some(ProofsView::new(project, project_name.clone()));
         self.tasks = Some(TaskList::new(
             project,
             project_name,
@@ -2346,6 +2353,29 @@ impl App {
         }
     }
 
+    fn proofs_message(&mut self, message: proofs_view::Message) -> Task<Message> {
+        if let proofs_view::Message::ShowPage(page) = message {
+            let open = self.select_workspace(Workspace::Typeset);
+            return Task::batch([open, self.preview.go_to_page(page)]);
+        }
+        let document = matches!(message, proofs_view::Message::Make)
+            .then(|| self.typeset_document())
+            .flatten();
+        match (&mut self.proofs, &self.live) {
+            (Some(proofs), Some(live)) => proofs
+                .update(message, live.connection(), document)
+                .map(Message::Proofs),
+            _ => Task::none(),
+        }
+    }
+
+    fn load_proofs(&self) -> Task<Message> {
+        match (&self.proofs, &self.live) {
+            (Some(proofs), Some(live)) => proofs.load(live.connection()).map(Message::Proofs),
+            _ => Task::none(),
+        }
+    }
+
     fn publish_message(&mut self, message: publish_view::Message) -> Task<Message> {
         match message {
             publish_view::Message::Export(index) => self.export(index),
@@ -3236,6 +3266,7 @@ impl App {
         self.live = None;
         self.admin = None;
         self.tasks = None;
+        self.proofs = None;
         self.library = None;
         self.your_tasks = YourTasks::default();
         Task::batch([forget, closed])
@@ -3719,6 +3750,7 @@ impl App {
         match workspace {
             Workspace::Plan => self.load_plan(),
             Workspace::Research => self.load_library(),
+            Workspace::Publish => self.load_proofs(),
             _ => Task::none(),
         }
     }
@@ -4641,6 +4673,7 @@ impl App {
             Message::Packages(message) => return self.packages_message(message),
             Message::Find(message) => return self.find_message(message),
             Message::Publish(message) => return self.publish_message(message),
+            Message::Proofs(message) => return self.proofs_message(message),
             Message::Typeset(message) => return self.typeset_message(message),
             Message::Proofreading(message) => return self.proofreading_message(message),
             Message::ToggleMenu => self.menu_open = !self.menu_open,
@@ -5745,7 +5778,10 @@ impl App {
 
     fn publish_area(&self) -> Element<'_, Message> {
         let Some(project) = &self.project else {
-            return publish_view::no_project(&self.localizer).map(Message::Publish);
+            return match &self.proofs {
+                Some(proofs) => proofs.view(&self.localizer).map(Message::Proofs),
+                None => publish_view::no_project(&self.localizer).map(Message::Publish),
+            };
         };
         let (profiles, from_manifest) = export_profiles(project);
         let pinned = match self.compiler.backend() {
@@ -12705,6 +12741,30 @@ mod tests {
         );
 
         assert!(simulator(app.view()).find("Proof the cover").is_ok());
+    }
+
+    #[test]
+    fn the_publish_workspace_makes_proof_links_for_a_server_document() {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+
+        send(&mut app, Message::SelectWorkspace(Workspace::Publish));
+        assert!(simulator(app.view()).find("Proof links").is_ok());
+        send(
+            &mut app,
+            Message::Proofs(proofs_view::Message::Loaded(Ok(Vec::new()))),
+        );
+        assert!(
+            simulator(app.view())
+                .find("This project has no proof links.")
+                .is_ok()
+        );
+
+        send(&mut app, Message::Proofs(proofs_view::Message::ShowPage(0)));
+        assert_eq!(app.workspace, Workspace::Typeset);
+        let folder = book();
+        open(&mut app, &folder);
+        assert!(app.proofs.is_none());
     }
 
     #[test]

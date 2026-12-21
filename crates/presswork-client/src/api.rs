@@ -20,7 +20,9 @@ use presswork_api::{
     CreatedOrganization, FailedJob, Me, MeChange, NewOrganization, ResetLink, ServerOrganization,
     ServerOverview, ServerRoleChange, ServerUser,
 };
-use presswork_api::{RecoveryCodes, TwoFactorCode, TwoFactorSetup};
+use presswork_api::{
+    CreatedProof, NewProof, Proof, ProofComment, RecoveryCodes, TwoFactorCode, TwoFactorSetup,
+};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
 use serde::de::DeserializeOwned;
@@ -32,6 +34,7 @@ const INVITE_PREFIX: &str = "pwi_";
 const RESET_PREFIX: &str = "pwr_";
 const USER_AGENT: &str = concat!("Presswork/", env!("CARGO_PKG_VERSION"));
 const PDF: &str = "application/pdf";
+const PNG: &str = "image/png";
 const CONNECT_TIME: Duration = Duration::from_secs(15);
 const READ_TIME: Duration = Duration::from_secs(30);
 
@@ -794,6 +797,64 @@ impl Api {
             return Ok(response.bytes().await?.to_vec());
         }
         Err(refusal(response).await)
+    }
+
+    pub async fn proofs(&self, token: &str, project: Uuid) -> Result<Vec<Proof>, ClientError> {
+        let path = format!("/api/v1/projects/{project}/proofs");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn create_proof(
+        &self,
+        token: &str,
+        project: Uuid,
+        proof: &NewProof,
+    ) -> Result<CreatedProof, ClientError> {
+        let path = format!("/api/v1/projects/{project}/proofs");
+        answer(
+            self.http
+                .post(self.url(&path))
+                .bearer_auth(token)
+                .json(proof),
+        )
+        .await
+    }
+
+    pub async fn put_proof_page(
+        &self,
+        token: &str,
+        proof: Uuid,
+        page: usize,
+        image: Vec<u8>,
+    ) -> Result<(), ClientError> {
+        let path = format!("/api/v1/proofs/{proof}/pages/{page}");
+        nothing(
+            self.http
+                .put(self.url(&path))
+                .bearer_auth(token)
+                .header(CONTENT_TYPE, PNG)
+                .body(image),
+        )
+        .await
+    }
+
+    pub async fn close_proof(&self, token: &str, proof: Uuid) -> Result<(), ClientError> {
+        let path = format!("/api/v1/proofs/{proof}");
+        nothing(self.http.delete(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn proof_comments(
+        &self,
+        token: &str,
+        proof: Uuid,
+    ) -> Result<Vec<ProofComment>, ClientError> {
+        let path = format!("/api/v1/proofs/{proof}/comments");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    #[must_use]
+    pub fn proof_link(&self, token: &str) -> String {
+        self.url(&format!("/proofs/{token}"))
     }
 
     pub async fn notifications(&self, token: &str) -> Result<Vec<Notification>, ClientError> {
@@ -1772,6 +1833,102 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn a_proof_goes_up_page_by_page_and_its_comments_come_back() {
+        let api = Api::new(&serve(proof_routes()).await).unwrap();
+        let (project, proof) = (Uuid::from_u128(2), Uuid::from_u128(70));
+        let new = NewProof {
+            title: "First proof".to_owned(),
+            days: 30,
+            pages: vec!["Paper".to_owned()],
+        };
+
+        let made = api.create_proof("pws_ann", project, &new).await.unwrap();
+
+        assert_eq!((made.proof.id, made.proof.page_count), (proof, 1));
+        assert_eq!(
+            api.proof_link(&made.token),
+            format!("{}/proofs/pwp_abc", api.server())
+        );
+        let image = b"\x89PNG".to_vec();
+        api.put_proof_page("pws_ann", proof, 1, image.clone())
+            .await
+            .unwrap();
+        assert!(
+            api.put_proof_page("pws_bob", proof, 1, image)
+                .await
+                .is_err()
+        );
+        assert_eq!(api.proofs("pws_ann", project).await.unwrap().len(), 1);
+        let comments = api.proof_comments("pws_ann", proof).await.unwrap();
+        assert_eq!(comments[0].text, "A wide space.");
+        api.close_proof("pws_ann", proof).await.unwrap();
+        assert!(api.close_proof("pws_bob", proof).await.is_err());
+    }
+
+    fn sent_proof(title: String, pages: usize) -> Proof {
+        Proof {
+            id: Uuid::from_u128(70),
+            project_id: Uuid::from_u128(2),
+            title,
+            created_by: None,
+            created_by_name: "Ann".to_owned(),
+            created_at: Timestamp::UNIX_EPOCH,
+            expires_at: Timestamp::UNIX_EPOCH,
+            open: true,
+            page_count: i64::try_from(pages).unwrap(),
+            comment_count: 0,
+        }
+    }
+
+    fn proof_routes() -> Router {
+        Router::new()
+            .route(
+                "/api/v1/projects/{id}/proofs",
+                get(|| async { Json(vec![sent_proof("First proof".to_owned(), 1)]) }).post(
+                    |Json(new): Json<NewProof>| async move {
+                        Json(CreatedProof {
+                            proof: sent_proof(new.title, new.pages.len()),
+                            token: "pwp_abc".to_owned(),
+                        })
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/proofs/{id}/pages/{page}",
+                axum::routing::put(|headers: HeaderMap, body: Bytes| async move {
+                    if signed_in(&headers) && headers["content-type"] == "image/png" {
+                        assert_eq!(&body[..], b"\x89PNG");
+                        return Ok(StatusCode::NO_CONTENT);
+                    }
+                    Err(refused())
+                }),
+            )
+            .route(
+                "/api/v1/proofs/{id}",
+                axum::routing::delete(|headers: HeaderMap| async move {
+                    if signed_in(&headers) {
+                        return Ok(StatusCode::NO_CONTENT);
+                    }
+                    Err(refused())
+                }),
+            )
+            .route(
+                "/api/v1/proofs/{id}/comments",
+                get(|| async {
+                    Json(vec![ProofComment {
+                        id: Uuid::from_u128(71),
+                        page: 1,
+                        x: Some(0.25),
+                        y: Some(0.5),
+                        author_name: "Cleo".to_owned(),
+                        text: "A wide space.".to_owned(),
+                        created_at: Timestamp::UNIX_EPOCH,
+                    }])
+                }),
+            )
     }
 
     fn chat_file_routes() -> Router {

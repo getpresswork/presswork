@@ -832,6 +832,36 @@ outline-toggle = Outline
 outline-empty = The document has no headings.
 outline-needs-engine = The outline is available only with the built-in Typst engine.
 
+proofs-title = Proof links
+proofs-note = A proof link shows the typeset pages in a web browser. The reader does not need Presswork or an account, and can comment on each page.
+proofs-name = Name of the proof
+proofs-open-for = Open for
+proofs-days = { $count } days
+proofs-make = Make a link
+proofs-sending = Presswork sends the pages to the server.
+proofs-no-pages = The document has errors. Correct the errors, then make the link again.
+proofs-render-failed = Presswork cannot make the images of the pages. Make the link again.
+proofs-old-server = This server cannot make proof links. Update the server to the newest version.
+proofs-link-ready = The link is ready. Copy it now, because Presswork does not show it again. Each person with the link can read the pages.
+proofs-copy = Copy the link
+proofs-copied = Copied
+proofs-loading = Presswork gets the proof links.
+proofs-empty = This project has no proof links.
+proofs-open = { $person } · { $pages ->
+    [one] { $pages } page
+   *[other] { $pages } pages
+} · Open until { $date }
+proofs-closed = { $person } · { $pages ->
+    [one] { $pages } page
+   *[other] { $pages } pages
+} · Closed
+proofs-comments = { $count ->
+    [one] { $count } comment
+   *[other] { $count } comments
+}
+proofs-close = Close the link
+proofs-page = Page { $page }
+
 publish-title = Export
 publish-default-note = The project has no export profiles. Presswork uses one PDF profile. To add profiles, add [[export]] tables to presswork.toml.
 publish-program-note = Typst { $version } does the export for this project. Presswork does not do the preflight checks with this version.

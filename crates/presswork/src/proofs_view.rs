@@ -1,0 +1,661 @@
+use std::sync::Arc;
+
+use iced::alignment::Vertical;
+use iced::futures::channel::oneshot;
+use iced::widget::{button, column, container, row, rule, text, text_input};
+use iced::{Element, Fill, Task};
+use jiff::tz::TimeZone;
+use presswork_api::{NewProof, PROOF_DAYS, Proof, ProofComment};
+use presswork_client::Api;
+use presswork_typst::{PagedDocument, ProofPage, proof_pages};
+use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::{scrollable, small_button};
+use presswork_ui::{font, font_size, space as gap};
+use uuid::Uuid;
+
+use crate::admin_panel::{Choice, choose};
+use crate::i18n::{FluentArgs, Localizer};
+use crate::server_dialog::{Connection, Problem, problem, problem_text};
+
+const LIST_WIDTH: f32 = 640.0;
+const DAYS: [i32; 4] = [7, 14, PROOF_DAYS, 90];
+
+#[cfg(test)]
+pub(crate) const TEXT_IDS: [&str; 20] = [
+    "proofs-title",
+    "proofs-note",
+    "proofs-name",
+    "proofs-open-for",
+    "proofs-days",
+    "proofs-make",
+    "proofs-sending",
+    "proofs-no-pages",
+    "proofs-render-failed",
+    "proofs-old-server",
+    "proofs-link-ready",
+    "proofs-copy",
+    "proofs-copied",
+    "proofs-loading",
+    "proofs-empty",
+    "proofs-open",
+    "proofs-closed",
+    "proofs-comments",
+    "proofs-close",
+    "proofs-page",
+];
+
+#[derive(Debug, Clone)]
+pub(crate) enum Message {
+    Loaded(Result<Vec<Proof>, Problem>),
+    Title(String),
+    Days(i32),
+    Make,
+    Made(Result<Link, Trouble>),
+    Copy,
+    Close(Uuid),
+    Closed(Result<(), Problem>),
+    Open(Uuid),
+    CommentsLoaded(Uuid, Result<Vec<ProofComment>, Problem>),
+    ShowPage(usize),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Link {
+    pub(crate) proof: Uuid,
+    pub(crate) address: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Trouble {
+    NoPages,
+    Render,
+    OldServer,
+    Server(Problem),
+}
+
+impl From<Problem> for Trouble {
+    fn from(problem: Problem) -> Self {
+        match problem {
+            Problem::Status(404 | 405) => Self::OldServer,
+            problem => Self::Server(problem),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct ProofsView {
+    project: Uuid,
+    title: String,
+    days: i32,
+    proofs: Option<Vec<Proof>>,
+    sending: bool,
+    link: Option<Link>,
+    copied: bool,
+    open: Option<Uuid>,
+    comments: Vec<ProofComment>,
+    trouble: Option<Trouble>,
+    zone: TimeZone,
+}
+
+impl ProofsView {
+    pub(crate) fn new(project: Uuid, title: String) -> Self {
+        Self {
+            project,
+            title,
+            days: PROOF_DAYS,
+            proofs: None,
+            sending: false,
+            link: None,
+            copied: false,
+            open: None,
+            comments: Vec::new(),
+            trouble: None,
+            zone: TimeZone::system(),
+        }
+    }
+
+    pub(crate) fn load(&self, connection: &Connection) -> Task<Message> {
+        let Connection { api, token, .. } = connection.clone();
+        let project = self.project;
+        Task::perform(
+            async move { api.proofs(&token, project).await.map_err(problem) },
+            Message::Loaded,
+        )
+    }
+
+    pub(crate) fn update(
+        &mut self,
+        message: Message,
+        connection: &Connection,
+        document: Option<Arc<PagedDocument>>,
+    ) -> Task<Message> {
+        match message {
+            Message::Loaded(Ok(proofs)) => self.proofs = Some(proofs),
+            Message::Loaded(Err(problem)) | Message::Closed(Err(problem)) => {
+                self.trouble = Some(problem.into());
+            }
+            Message::Title(title) => self.title = title,
+            Message::Days(days) => self.days = days,
+            Message::Make => return self.make(connection, document),
+            Message::Made(result) => {
+                self.sending = false;
+                match result {
+                    Ok(link) => self.link = Some(link),
+                    Err(trouble) => self.trouble = Some(trouble),
+                }
+                return self.load(connection);
+            }
+            Message::Copy => {
+                if let Some(link) = &self.link {
+                    self.copied = true;
+                    return iced::clipboard::write(link.address.clone());
+                }
+            }
+            Message::Close(proof) => return self.close(proof, connection),
+            Message::Closed(Ok(())) => return self.load(connection),
+            Message::Open(proof) => return self.open(proof, connection),
+            Message::CommentsLoaded(proof, result) => {
+                if self.open == Some(proof) {
+                    match result {
+                        Ok(comments) => self.comments = comments,
+                        Err(problem) => self.trouble = Some(problem.into()),
+                    }
+                }
+            }
+            Message::ShowPage(_) => {}
+        }
+        Task::none()
+    }
+
+    fn make(
+        &mut self,
+        connection: &Connection,
+        document: Option<Arc<PagedDocument>>,
+    ) -> Task<Message> {
+        let title = self.title.trim().to_owned();
+        if self.sending || title.is_empty() {
+            return Task::none();
+        }
+        self.trouble = None;
+        self.link = None;
+        self.copied = false;
+        let Some(document) = document else {
+            self.trouble = Some(Trouble::NoPages);
+            return Task::none();
+        };
+        self.sending = true;
+        let Connection { api, token, .. } = connection.clone();
+        let (project, days) = (self.project, self.days);
+        Task::perform(
+            async move {
+                let pages = pages_of(document).await?;
+                send(&api, &token, project, title, days, pages).await
+            },
+            Message::Made,
+        )
+    }
+
+    fn close(&mut self, proof: Uuid, connection: &Connection) -> Task<Message> {
+        self.trouble = None;
+        self.link = self.link.take().filter(|link| link.proof != proof);
+        let Connection { api, token, .. } = connection.clone();
+        Task::perform(
+            async move { api.close_proof(&token, proof).await.map_err(problem) },
+            Message::Closed,
+        )
+    }
+
+    fn open(&mut self, proof: Uuid, connection: &Connection) -> Task<Message> {
+        self.comments.clear();
+        if self.open.take() == Some(proof) {
+            return Task::none();
+        }
+        self.open = Some(proof);
+        let Connection { api, token, .. } = connection.clone();
+        Task::perform(
+            async move { api.proof_comments(&token, proof).await.map_err(problem) },
+            move |result| Message::CommentsLoaded(proof, result),
+        )
+    }
+
+    pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        let muted = |words: String| text(words).size(font_size::SMALL).style(style::muted);
+        let mut content = column![
+            text(localizer.text("proofs-title"))
+                .font(font::UI_SEMIBOLD)
+                .size(font_size::TITLE),
+            muted(localizer.text("proofs-note")),
+            self.form(localizer),
+        ]
+        .spacing(gap::M);
+        if self.sending {
+            content = content.push(muted(localizer.text("proofs-sending")));
+        }
+        if let Some(trouble) = &self.trouble {
+            content = content.push(
+                text(trouble_text(trouble, localizer))
+                    .size(font_size::SMALL)
+                    .style(style::tone(Tone::Danger)),
+            );
+        }
+        if let Some(link) = &self.link {
+            content = content.push(self.link_box(link, localizer));
+        }
+        content = match self.proofs.as_deref() {
+            None if self.trouble.is_none() => content.push(muted(localizer.text("proofs-loading"))),
+            None => content,
+            Some([]) => content.push(muted(localizer.text("proofs-empty"))),
+            Some(proofs) => {
+                let rows = proofs.iter().map(|proof| {
+                    column![
+                        rule::horizontal(1).style(style::hairline),
+                        self.proof_row(proof, localizer),
+                    ]
+                    .spacing(gap::S)
+                    .into()
+                });
+                content.push(scrollable(column(rows).spacing(gap::S)).height(Fill))
+            }
+        };
+        container(content.width(LIST_WIDTH))
+            .center_x(Fill)
+            .padding(gap::XL)
+            .height(Fill)
+            .style(style::page)
+            .into()
+    }
+
+    fn form<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        let ready = !self.sending && !self.title.trim().is_empty();
+        let choice = |days: i32| {
+            let mut args = FluentArgs::new();
+            args.set("count", days);
+            Choice {
+                value: days,
+                name: localizer.format("proofs-days", &args),
+            }
+        };
+        row![
+            text_input(&localizer.text("proofs-name"), &self.title)
+                .on_input(Message::Title)
+                .on_submit(Message::Make)
+                .padding([gap::XS + gap::XXS, gap::S])
+                .style(style::field),
+            text(localizer.text("proofs-open-for"))
+                .size(font_size::SMALL)
+                .style(style::muted),
+            choose(
+                DAYS.map(choice).to_vec(),
+                Some(choice(self.days)),
+                |choice| Message::Days(choice.value)
+            ),
+            button(text(localizer.text("proofs-make")))
+                .padding([gap::XS + gap::XXS, gap::M])
+                .style(style::primary)
+                .on_press_maybe(ready.then_some(Message::Make)),
+        ]
+        .spacing(gap::S)
+        .align_y(Vertical::Center)
+        .into()
+    }
+
+    fn link_box<'a>(&self, link: &'a Link, localizer: &Localizer) -> Element<'a, Message> {
+        let copy = if self.copied {
+            "proofs-copied"
+        } else {
+            "proofs-copy"
+        };
+        container(
+            column![
+                text(localizer.text("proofs-link-ready")).size(font_size::SMALL),
+                row![
+                    text(link.address.as_str())
+                        .font(font::MONO)
+                        .size(font_size::SMALL)
+                        .width(Fill),
+                    small_button(localizer.text(copy), style::primary).on_press(Message::Copy),
+                ]
+                .spacing(gap::S)
+                .align_y(Vertical::Center),
+            ]
+            .spacing(gap::XS),
+        )
+        .padding(gap::M)
+        .width(Fill)
+        .style(style::outline)
+        .into()
+    }
+
+    fn proof_row<'a>(&'a self, proof: &'a Proof, localizer: &Localizer) -> Element<'a, Message> {
+        let mut args = FluentArgs::new();
+        args.set("person", proof.created_by_name.clone());
+        args.set("pages", proof.page_count);
+        args.set(
+            "date",
+            proof
+                .expires_at
+                .to_zoned(self.zone.clone())
+                .strftime("%-d %B %Y")
+                .to_string(),
+        );
+        let state = if proof.open {
+            "proofs-open"
+        } else {
+            "proofs-closed"
+        };
+        let mut count = FluentArgs::new();
+        count.set("count", proof.comment_count);
+        let comments = small_button(localizer.format("proofs-comments", &count), style::link)
+            .on_press_maybe((proof.comment_count > 0).then_some(Message::Open(proof.id)));
+        let close = proof.open.then(|| {
+            small_button(localizer.text("proofs-close"), style::danger)
+                .on_press(Message::Close(proof.id))
+        });
+        let heading = row![
+            column![
+                text(proof.title.as_str()).font(font::UI_SEMIBOLD),
+                text(localizer.format(state, &args))
+                    .size(font_size::SMALL)
+                    .style(style::muted),
+            ]
+            .spacing(gap::XXS)
+            .width(Fill),
+            comments,
+        ]
+        .push(close)
+        .spacing(gap::S)
+        .align_y(Vertical::Center);
+        if self.open != Some(proof.id) {
+            return heading.into();
+        }
+        let list = self
+            .comments
+            .iter()
+            .map(|comment| comment_row(comment, localizer));
+        column![heading, column(list).spacing(gap::XXS)]
+            .spacing(gap::XS)
+            .into()
+    }
+}
+
+fn comment_row<'a>(comment: &'a ProofComment, localizer: &Localizer) -> Element<'a, Message> {
+    let mut args = FluentArgs::new();
+    args.set("page", comment.page);
+    let page = usize::try_from(comment.page).unwrap_or(1).saturating_sub(1);
+    button(
+        column![
+            row![
+                text(comment.author_name.as_str())
+                    .font(font::UI_SEMIBOLD)
+                    .size(font_size::SMALL),
+                text(localizer.format("proofs-page", &args))
+                    .size(font_size::SMALL)
+                    .style(style::muted),
+            ]
+            .spacing(gap::S),
+            text(comment.text.as_str()).size(font_size::SMALL),
+        ]
+        .spacing(gap::XXS),
+    )
+    .padding([gap::XS, gap::S])
+    .width(Fill)
+    .style(style::list_item(false))
+    .on_press(Message::ShowPage(page))
+    .into()
+}
+
+fn trouble_text(trouble: &Trouble, localizer: &Localizer) -> String {
+    match trouble {
+        Trouble::NoPages => localizer.text("proofs-no-pages"),
+        Trouble::Render => localizer.text("proofs-render-failed"),
+        Trouble::OldServer => localizer.text("proofs-old-server"),
+        Trouble::Server(problem) => problem_text(problem, localizer),
+    }
+}
+
+async fn pages_of(document: Arc<PagedDocument>) -> Result<Vec<ProofPage>, Trouble> {
+    let (sender, receiver) = oneshot::channel();
+    let spawned = std::thread::Builder::new()
+        .name("typst-proof".to_owned())
+        .spawn(move || {
+            let _ = sender.send(proof_pages(&document));
+        });
+    if let Err(error) = spawned {
+        tracing::error!(%error, "The proof thread did not start");
+    }
+    match receiver.await {
+        Ok(Ok(pages)) => Ok(pages),
+        Ok(Err(error)) => {
+            tracing::error!(%error, "The proof pages were not made");
+            Err(Trouble::Render)
+        }
+        Err(_) => Err(Trouble::Render),
+    }
+}
+
+async fn send(
+    api: &Api,
+    token: &str,
+    project: Uuid,
+    title: String,
+    days: i32,
+    pages: Vec<ProofPage>,
+) -> Result<Link, Trouble> {
+    let (texts, images): (Vec<String>, Vec<Vec<u8>>) = pages
+        .into_iter()
+        .map(|page| (page.text, page.image))
+        .unzip();
+    let new = NewProof {
+        title,
+        days,
+        pages: texts,
+    };
+    let made = api
+        .create_proof(token, project, &new)
+        .await
+        .map_err(problem)?;
+    for (index, image) in images.into_iter().enumerate() {
+        if let Err(error) = api
+            .put_proof_page(token, made.proof.id, index + 1, image)
+            .await
+        {
+            if let Err(error) = api.close_proof(token, made.proof.id).await {
+                tracing::warn!(%error, "A proof without all its pages stays on the server");
+            }
+            return Err(problem(error).into());
+        }
+    }
+    tracing::info!(proof = %made.proof.id, "Proof link made");
+    Ok(Link {
+        proof: made.proof.id,
+        address: api.proof_link(&made.token),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use iced_test::simulator;
+    use jiff::Timestamp;
+    use presswork_api::CreatedProof;
+
+    use super::*;
+    use crate::testing::{Route, run_task, serve};
+
+    const PROJECT: Uuid = Uuid::from_u128(2);
+    const PROOF: Uuid = Uuid::from_u128(70);
+    const SENDING: &str = "Presswork sends the pages to the server.";
+
+    fn connection_to(server: &str) -> Connection {
+        Connection {
+            api: Api::new(server).unwrap(),
+            token: "pws_ann".to_owned(),
+            user_name: "Ann".to_owned(),
+        }
+    }
+
+    fn connection() -> Connection {
+        connection_to("https://press.example.com")
+    }
+
+    fn proof(open: bool) -> Proof {
+        Proof {
+            id: PROOF,
+            project_id: PROJECT,
+            title: "First proof".to_owned(),
+            created_by: None,
+            created_by_name: "Ann".to_owned(),
+            created_at: Timestamp::UNIX_EPOCH,
+            expires_at: "2027-01-20T12:00:00Z".parse().unwrap(),
+            open,
+            page_count: 2,
+            comment_count: 1,
+        }
+    }
+
+    fn view() -> ProofsView {
+        let mut view = ProofsView::new(PROJECT, "Field Notes".to_owned());
+        view.zone = TimeZone::UTC;
+        view
+    }
+
+    fn document() -> Arc<PagedDocument> {
+        let compiler = crate::compiler::Compiler::new();
+        let output = compiler.run_now("Paper #pagebreak() Ink").unwrap();
+        let analysis = output.analysis.unwrap();
+        Arc::clone(analysis.shared_document().unwrap())
+    }
+
+    fn shows(view: &ProofsView, words: &str) -> bool {
+        let localizer = Localizer::english();
+        simulator(view.view(&localizer)).find(words).is_ok()
+    }
+
+    fn made() -> Route {
+        let made = CreatedProof {
+            proof: proof(true),
+            token: "pwp_abc".to_owned(),
+        };
+        Route::json(
+            &format!("POST /api/v1/projects/{PROJECT}/proofs"),
+            &serde_json::to_value(made).unwrap(),
+        )
+        .status(201)
+    }
+
+    fn page(number: i32, status: u16) -> Route {
+        Route::new(&format!("PUT /api/v1/proofs/{PROOF}/pages/{number}"), "").status(status)
+    }
+
+    #[test]
+    fn each_text_of_the_proofs_is_in_the_english_messages() {
+        let localizer = Localizer::english();
+
+        for id in TEXT_IDS {
+            assert_ne!(localizer.text(id), id, "{id} has no English text");
+        }
+    }
+
+    #[test]
+    fn a_link_appears_after_all_pages_are_on_the_server() {
+        let server = serve(vec![made(), page(1, 204), page(2, 204)]);
+        let mut view = view();
+
+        let task = view.update(Message::Make, &connection_to(&server), Some(document()));
+        assert!(shows(&view, SENDING));
+        for message in run_task(task) {
+            let _ = view.update(message, &connection(), None);
+        }
+
+        let address = format!("{server}/proofs/pwp_abc");
+        assert!(shows(&view, &address));
+        assert!(!shows(&view, SENDING));
+        let _ = view.update(Message::Copy, &connection(), None);
+        assert!(shows(&view, "Copied"));
+        let _ = view.update(Message::Close(PROOF), &connection(), None);
+        assert!(!shows(&view, &address));
+    }
+
+    #[test]
+    fn a_page_that_does_not_go_up_gives_no_link() {
+        let close = Route::new(&format!("DELETE /api/v1/proofs/{PROOF}"), "").status(204);
+        let server = serve(vec![made(), page(1, 500), close]);
+        let mut view = view();
+
+        let task = view.update(Message::Make, &connection_to(&server), Some(document()));
+        for message in run_task(task) {
+            let _ = view.update(message, &connection(), None);
+        }
+
+        assert_eq!(view.link, None);
+        assert_eq!(view.trouble, Some(Trouble::Server(Problem::Status(500))));
+    }
+
+    #[test]
+    fn a_document_with_errors_gives_no_link() {
+        let mut view = view();
+
+        let _ = view.update(Message::Make, &connection(), None);
+
+        assert!(!view.sending);
+        assert!(shows(
+            &view,
+            "The document has errors. Correct the errors, then make the link again."
+        ));
+    }
+
+    #[test]
+    fn the_list_shows_the_state_and_the_comments_of_each_proof() {
+        let mut view = view();
+        assert!(shows(&view, "Presswork gets the proof links."));
+        let _ = view.update(Message::Loaded(Ok(vec![proof(true)])), &connection(), None);
+        assert!(shows(&view, "Ann · 2 pages · Open until 20 January 2027"));
+
+        let _ = view.update(Message::Open(PROOF), &connection(), None);
+        let comment = ProofComment {
+            id: Uuid::from_u128(71),
+            page: 2,
+            x: None,
+            y: None,
+            author_name: "Cleo".to_owned(),
+            text: "A wide space.".to_owned(),
+            created_at: Timestamp::UNIX_EPOCH,
+        };
+        let loaded = Message::CommentsLoaded(PROOF, Ok(vec![comment]));
+        let _ = view.update(loaded, &connection(), None);
+
+        assert!(shows(&view, "Cleo"));
+        assert!(shows(&view, "Page 2"));
+        let localizer = Localizer::english();
+        let mut ui = simulator(view.view(&localizer));
+        ui.click("A wide space.").unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert!(
+            matches!(messages.as_slice(), [Message::ShowPage(1)]),
+            "{messages:?}"
+        );
+    }
+
+    #[test]
+    fn a_closed_proof_has_no_close_button() {
+        let mut view = view();
+        let _ = view.update(Message::Loaded(Ok(vec![proof(false)])), &connection(), None);
+
+        assert!(shows(&view, "Ann · 2 pages · Closed"));
+        assert!(!shows(&view, "Close the link"));
+    }
+
+    #[test]
+    fn an_older_server_asks_for_an_update() {
+        let server = serve(Vec::new());
+        let mut view = view();
+
+        for message in run_task(view.load(&connection_to(&server))) {
+            let _ = view.update(message, &connection(), None);
+        }
+
+        assert!(shows(
+            &view,
+            "This server cannot make proof links. Update the server to the newest version."
+        ));
+    }
+}

@@ -43,6 +43,7 @@ mod people;
 mod problems;
 mod project_search;
 mod proofreading;
+mod proofs_view;
 mod publish_view;
 mod recent;
 mod recovery;

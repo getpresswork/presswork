@@ -40,6 +40,7 @@ use crate::math_builder::Message as MathMessage;
 use crate::packages_view::Message as PackagesMessage;
 use crate::project_search::Message as SearchMessage;
 use crate::proofreading::Message as ProofreadingMessage;
+use crate::proofs_view::Message as ProofsMessage;
 use crate::publish_view::Message as PublishMessage;
 use crate::server_dialog::{Connection, Listed, Message as ServerMessage, Shelf};
 use crate::server_panel::Message as ServerPanelMessage;
@@ -1702,7 +1703,54 @@ fn render_chat(app: &mut App) {
     send(app, Message::Chat(ChatPanelMessage::Toggle));
 }
 
+fn render_proofs(app: &mut App) {
+    send(app, Message::SelectWorkspace(Workspace::Publish));
+    let proof = |id: u128, title: &str, open: bool, comments: i64| presswork_api::Proof {
+        id: Uuid::from_u128(id),
+        project_id: Uuid::from_u128(2),
+        title: title.to_owned(),
+        created_by: None,
+        created_by_name: "Ann".to_owned(),
+        created_at: "2026-12-21T09:00:00Z".parse().unwrap(),
+        expires_at: "2027-01-20T09:00:00Z".parse().unwrap(),
+        open,
+        page_count: 48,
+        comment_count: comments,
+    };
+    let comment = |id: u128, page: i32, author: &str, words: &str| presswork_api::ProofComment {
+        id: Uuid::from_u128(id),
+        page,
+        x: Some(0.5),
+        y: Some(0.5),
+        author_name: author.to_owned(),
+        text: words.to_owned(),
+        created_at: "2026-12-21T15:00:00Z".parse().unwrap(),
+    };
+    let comments = vec![
+        comment(1, 3, "Cleo Marsh", "The caption is too near the table."),
+        comment(2, 11, "Dev Rao", "Can this line start on the next page?"),
+    ];
+    let second = Uuid::from_u128(72);
+    for message in [
+        ProofsMessage::Loaded(Ok(vec![
+            proof(72, "Second proof", true, 2),
+            proof(71, "First proof", false, 5),
+        ])),
+        ProofsMessage::Title("Final proof".to_owned()),
+        ProofsMessage::Open(second),
+        ProofsMessage::CommentsLoaded(second, Ok(comments)),
+        ProofsMessage::Made(Ok(crate::proofs_view::Link {
+            proof: Uuid::from_u128(73),
+            address: "https://press.example.com/proofs/pwp_3kq8v2m7x4c9t6b1n5w0".to_owned(),
+        })),
+    ] {
+        send(app, Message::Proofs(message));
+    }
+    render(app, "server-proofs");
+}
+
 fn render_tasks(app: &mut App) {
+    render_proofs(app);
     send(app, Message::SelectWorkspace(Workspace::Plan));
     let people = [(11, "Ann"), (12, "Bob")].map(|(id, name)| presswork_api::Member {
         id: Uuid::from_u128(id),
