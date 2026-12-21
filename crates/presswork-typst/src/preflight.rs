@@ -47,6 +47,11 @@ pub enum ProblemKind {
         minimum: u32,
     },
     MissingAltText,
+    SkippedHeading {
+        level: usize,
+        previous: usize,
+    },
+    TableWithoutHeader,
     MissingFont {
         family: String,
     },
@@ -180,6 +185,7 @@ impl Analysis {
                 check.frame(&content.frame, Transform::identity());
                 check.missing_glyphs();
             }
+            check.structure();
         }
         check.problems
     }
@@ -226,6 +232,32 @@ impl Check<'_> {
                 None,
                 None,
             );
+        }
+    }
+
+    fn structure(&mut self) {
+        let mut previous = 0;
+        for heading in self.analysis.outline() {
+            if previous > 0 && heading.level > previous + 1 {
+                self.problems.push(Problem {
+                    page: heading.point.map(|point| point.page),
+                    kind: ProblemKind::SkippedHeading {
+                        level: heading.level,
+                        previous,
+                    },
+                    source: heading.source,
+                    area: None,
+                });
+            }
+            previous = heading.level;
+        }
+        for (page, source) in self.analysis.tables_without_header() {
+            self.problems.push(Problem {
+                page,
+                kind: ProblemKind::TableWithoutHeader,
+                source,
+                area: None,
+            });
         }
     }
 
@@ -748,6 +780,47 @@ mod tests {
         );
         assert_eq!(found[0].area, None);
         assert_eq!(needed.unit, LengthUnit::Mm);
+    }
+
+    #[test]
+    fn a_heading_that_skips_a_level_is_a_problem() {
+        let found = problems(
+            "== Start\n=== Fine\n= Book\n=== Skipped\n#pagebreak()\n===== Far",
+            Rules::default(),
+        );
+
+        assert_eq!(
+            kinds(&found),
+            [
+                (
+                    Some(0),
+                    ProblemKind::SkippedHeading {
+                        level: 3,
+                        previous: 1
+                    }
+                ),
+                (
+                    Some(1),
+                    ProblemKind::SkippedHeading {
+                        level: 5,
+                        previous: 3
+                    }
+                ),
+            ]
+        );
+        assert!(found[0].source.is_some());
+    }
+
+    #[test]
+    fn a_table_without_a_header_row_is_a_problem() {
+        let found = problems(
+            "#table(columns: 2, table.header([Name], [Size]), [A], [1])\n\
+             #pagebreak()\n#table(columns: 2, [A], [1])",
+            Rules::default(),
+        );
+
+        assert_eq!(kinds(&found), [(Some(1), ProblemKind::TableWithoutHeader)]);
+        assert!(!ProblemKind::TableWithoutHeader.depends_on_profile());
     }
 
     #[test]

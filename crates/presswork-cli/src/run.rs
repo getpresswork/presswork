@@ -315,6 +315,12 @@ impl Console<'_> {
                 "problem-resolution"
             }
             ProblemKind::MissingAltText => "problem-alt",
+            ProblemKind::SkippedHeading { level, previous } => {
+                args.set("level", *level);
+                args.set("previous", *previous);
+                "problem-heading-level"
+            }
+            ProblemKind::TableWithoutHeader => "problem-table-header",
             ProblemKind::MissingFont { family } => {
                 args.set("family", family.clone());
                 "problem-font"

@@ -2838,3 +2838,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The application and the command line tool show the problem with the page number.
 - **Reason:** Printers refuse files without enough bleed. The other print checks (image resolution, page size, colors, fonts, and characters) were already in the preflight, so the bleed was the missing check.
 - **Other options:** A check on the content that goes into the bleed. Typst does not tell which content must touch the edge, so this check gives too many false problems.
+
+## D309. Accessibility checks in the preflight
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - Preflight finds a heading whose level is more than one level below the heading before it. The first heading of the document can have any level.
+  - Preflight finds a table without `table.header()`.
+  - Both checks are on for all profiles, as the check for alternative text. So `presswork-cli check` also fails on them.
+  - Typst makes tagged PDF files by default, so Presswork changes nothing in the export for this.
+- **Reason:** The European Accessibility Act makes accessible e-books necessary in the EU. Screen readers move through a document by its heading levels and read the header cells of a table with each cell.
+- **Other options:** Checks only for profiles with the standard `ua-1`. Most presses make one PDF for print and the e-book from the same source, so the problems are better found early.

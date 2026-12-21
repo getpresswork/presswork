@@ -23,6 +23,12 @@ pub(crate) fn problem_sentence(problem: &Problem, localizer: &Localizer) -> Stri
             "problem-resolution"
         }
         ProblemKind::MissingAltText => "problem-alt",
+        ProblemKind::SkippedHeading { level, previous } => {
+            args.set("level", *level);
+            args.set("previous", *previous);
+            "problem-heading-level"
+        }
+        ProblemKind::TableWithoutHeader => "problem-table-header",
         ProblemKind::MissingFont { family } => {
             args.set("family", family.clone());
             "problem-font"
@@ -160,6 +166,24 @@ mod tests {
                 }
             ),
             "Page 2: A gradient uses the color space oklab. The profile permits only gray colors."
+        );
+    }
+
+    #[test]
+    fn each_accessibility_problem_has_a_sentence() {
+        assert_eq!(
+            problem(
+                Some(0),
+                ProblemKind::SkippedHeading {
+                    level: 3,
+                    previous: 1
+                }
+            ),
+            "Page 1: A heading of level 3 comes after a heading of level 1. Screen readers use the levels to move through the document."
+        );
+        assert_eq!(
+            problem(Some(1), ProblemKind::TableWithoutHeader),
+            "Page 2: The table has no header row. Add table.header() with the names of the columns."
         );
     }
 

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use typst::foundations::{Content, NativeElement as _, Smart, StyleChain};
 use typst::introspection::Introspector as _;
 use typst::math::EquationElem;
-use typst::model::{FigureElem, FigureKind, HeadingElem, Numbering, TableElem};
+use typst::model::{FigureElem, FigureKind, HeadingElem, Numbering, TableChild, TableElem};
 use typst::syntax::{DiagSpan, Span};
 use typst::text::RawElem;
 use typst::{World as _, WorldExt as _};
@@ -97,6 +97,30 @@ impl Analysis {
                     text: text.map(|text| text.to_string()),
                     page: point_of(document, element)
                         .and_then(|point| page_label(document, point.page)),
+                })
+            })
+            .collect()
+    }
+
+    pub(crate) fn tables_without_header(&self) -> Vec<(Option<usize>, Option<SourceRange>)> {
+        let Some(document) = self.document() else {
+            return Vec::new();
+        };
+        document
+            .introspector()
+            .query(&TableElem::ELEM.select())
+            .iter()
+            .filter_map(|element| {
+                let table = element.to_packed::<TableElem>()?;
+                let header = table
+                    .children
+                    .iter()
+                    .any(|child| matches!(child, TableChild::Header(_)));
+                (!header).then(|| {
+                    (
+                        point_of(document, element).map(|point| point.page),
+                        self.source_range(element.span()),
+                    )
                 })
             })
             .collect()
