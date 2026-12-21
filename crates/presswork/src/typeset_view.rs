@@ -1,8 +1,9 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, scrollable, text, tooltip};
+use iced::widget::{button, column, container, row, text, tooltip};
 use iced::{Element, Fill, Length};
 use presswork_typst::Problem;
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::chrome;

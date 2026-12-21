@@ -1,10 +1,11 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, scrollable, space, text};
+use iced::widget::{button, column, container, row, space, text};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{Notification, NotificationKind};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 

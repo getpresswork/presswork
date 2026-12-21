@@ -1,13 +1,14 @@
 use std::sync::Arc;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
+use iced::widget::{button, column, container, row, space, text, text_input};
 use iced::{Element, Fill, Task};
 use presswork_api::{
     Edition, FileState, LabelStyle, NewEdition, NewWork, PageRange, SearchHit, Work,
 };
 use presswork_library::{page_labels, parse_key, propose_key};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 

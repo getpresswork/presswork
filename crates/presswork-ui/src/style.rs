@@ -1,17 +1,19 @@
 use iced::overlay::menu;
 use iced::widget::slider as bar;
-use iced::widget::{button, container, pick_list, rule, text, text_input};
+use iced::widget::{button, container, pick_list, rule, scrollable, text, text_input};
 use iced::{Background, Border, Color, Shadow, Theme};
 
 use crate::color::{Colors, mix};
-use crate::radius;
 use crate::theme::colors;
+use crate::{radius, size};
 
 const BADGE_TINT: f32 = 0.14;
 const NOTICE_HOVER_TINT: f32 = 0.2;
 const PRESSED_CLOSE: f32 = 0.9;
 const POPUP_SHADOW: f32 = 0.16;
 const SCRIM: f32 = 0.32;
+const SCROLL_HANDLE: f32 = 0.22;
+const SCROLL_HANDLE_USED: f32 = 0.42;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
@@ -411,6 +413,49 @@ pub fn choices(theme: &Theme) -> menu::Style {
 }
 
 #[must_use]
+pub fn scroll(theme: &Theme, status: scrollable::Status) -> scrollable::Style {
+    let ink = colors(theme).ink;
+    let rail = |used: bool| scrollable::Rail {
+        background: None,
+        border: Border::default(),
+        scroller: scrollable::Scroller {
+            background: ink
+                .scale_alpha(if used {
+                    SCROLL_HANDLE_USED
+                } else {
+                    SCROLL_HANDLE
+                })
+                .into(),
+            border: iced::border::rounded(size::SCROLLBAR / 2.0),
+        },
+    };
+    let (vertical, horizontal) = match status {
+        scrollable::Status::Active { .. } => (false, false),
+        scrollable::Status::Hovered {
+            is_vertical_scrollbar_hovered,
+            is_horizontal_scrollbar_hovered,
+            ..
+        } => (
+            is_vertical_scrollbar_hovered,
+            is_horizontal_scrollbar_hovered,
+        ),
+        scrollable::Status::Dragged {
+            is_vertical_scrollbar_dragged,
+            is_horizontal_scrollbar_dragged,
+            ..
+        } => (
+            is_vertical_scrollbar_dragged,
+            is_horizontal_scrollbar_dragged,
+        ),
+    };
+    scrollable::Style {
+        vertical_rail: rail(vertical),
+        horizontal_rail: rail(horizontal),
+        ..scrollable::default(theme, status)
+    }
+}
+
+#[must_use]
 pub fn slider(theme: &Theme, status: bar::Status) -> bar::Style {
     let colors = colors(theme);
     let handle = match status {
@@ -661,6 +706,31 @@ mod tests {
         assert_eq!(style.border.color, DARK.rule);
         assert_eq!(style.border.width, 1.0);
         assert_eq!(style.background, None);
+    }
+
+    #[test]
+    fn a_scrollbar_has_no_track_and_a_darker_handle_in_use() {
+        let quiet = scroll(
+            &light(),
+            scrollable::Status::Active {
+                is_horizontal_scrollbar_disabled: false,
+                is_vertical_scrollbar_disabled: false,
+            },
+        );
+        let dragged = scroll(
+            &light(),
+            scrollable::Status::Dragged {
+                is_horizontal_scrollbar_dragged: false,
+                is_vertical_scrollbar_dragged: true,
+                is_horizontal_scrollbar_disabled: false,
+                is_vertical_scrollbar_disabled: false,
+            },
+        );
+
+        assert_eq!(quiet.vertical_rail.background, None);
+        assert_eq!(quiet.vertical_rail, quiet.horizontal_rail);
+        assert_eq!(dragged.horizontal_rail, quiet.horizontal_rail);
+        assert_ne!(dragged.vertical_rail, quiet.vertical_rail);
     }
 
     #[test]

@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{button, column, container, row, scrollable, slider, text, text_input};
+use iced::widget::{button, column, container, row, slider, text, text_input};
 use iced::{Background, Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{EditStep, EditText, Revision, RevisionText};
@@ -10,6 +10,7 @@ use presswork_editor::Editor;
 use presswork_text::{ComparedLine, LineChange, compare_lines};
 use presswork_ui::color::{Colors, mix};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 

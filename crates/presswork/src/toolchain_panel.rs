@@ -6,13 +6,14 @@ use futures::SinkExt;
 use futures::channel::mpsc;
 use iced::alignment::Vertical;
 use iced::futures::Stream;
-use iced::widget::{button, column, container, progress_bar, row, rule, scrollable, space, text};
+use iced::widget::{button, column, container, progress_bar, row, rule, space, text};
 use iced::{Element, Fill, FillPortion, Task};
 use presswork_toolchain::{
     Client, Engine, Platform, Progress, Release, Toolchains, Version, VersionReq,
 };
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::dictionary_list::{self, DictionaryList};

@@ -2,9 +2,7 @@ use std::path::{Path, PathBuf};
 
 use iced::alignment::Vertical;
 use iced::keyboard::{self, key};
-use iced::widget::{
-    button, column, container, opaque, row, scrollable, space, text, text_input, tooltip,
-};
+use iced::widget::{button, column, container, opaque, row, space, text, text_input, tooltip};
 use iced::{Element, Event, Fill, event, padding, window};
 use presswork_project::MANIFEST;
 use presswork_ui::icon::{Icon, icon};
@@ -15,6 +13,7 @@ use crate::chrome;
 use crate::files::display_path;
 use crate::i18n::{FluentArgs, Localizer};
 use presswork_ui::widget::Look;
+use presswork_ui::widget::scrollable;
 
 pub(crate) const NAME_INPUT: &str = "files-name";
 const NEW: &str = "files-new-button";

@@ -1,7 +1,8 @@
-use iced::Theme;
-use iced::widget::{Button, button, text};
+use iced::widget::scrollable::{Direction, Scrollbar};
+use iced::widget::{Button, Scrollable, button, text};
+use iced::{Element, Theme};
 
-use crate::{font_size, space};
+use crate::{font_size, size, space, style};
 
 pub type Look = fn(&Theme, button::Status) -> button::Style;
 
@@ -19,12 +20,27 @@ pub fn small_button<'a, Message>(words: String, look: Look) -> Button<'a, Messag
         .style(look)
 }
 
+pub fn scrollable<'a, Message: 'a>(
+    content: impl Into<Element<'a, Message>>,
+) -> Scrollable<'a, Message> {
+    iced::widget::scrollable(content)
+        .direction(Direction::Vertical(scrollbar()))
+        .style(style::scroll)
+}
+
+#[must_use]
+pub fn scrollbar() -> Scrollbar {
+    Scrollbar::new()
+        .width(size::SCROLLBAR)
+        .scroller_width(size::SCROLLBAR)
+        .margin(space::XXS)
+}
+
 #[cfg(test)]
 mod tests {
     use iced_test::simulator;
 
     use super::*;
-    use crate::style;
 
     #[derive(Debug, Clone, PartialEq)]
     enum Message {

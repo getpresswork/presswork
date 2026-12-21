@@ -2,6 +2,7 @@ pub const TOP_BAR: f32 = 32.0;
 pub const STATUS_BAR: f32 = 28.0;
 pub const PANEL: f32 = 260.0;
 pub const ISLAND_GAP: f32 = 6.0;
+pub const SCROLLBAR: f32 = 6.0;
 pub const STRIP: f32 = 40.0;
 pub const STRIP_BUTTON: f32 = 28.0;
 pub const ICON: f32 = 14.0;

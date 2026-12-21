@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, markdown, row, rule, scrollable, text, text_input};
+use iced::widget::{button, column, container, markdown, row, rule, text, text_input};
 use iced::{Element, Fill, Task, Theme};
 use presswork_toolchain::{PackageEntry, PackageIndex, Packages};
+use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, space as gap, style};
 
 use crate::i18n::{FluentArgs, Localizer};

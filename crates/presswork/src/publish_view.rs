@@ -2,11 +2,12 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{button, column, container, row, scrollable, space, text};
+use iced::widget::{button, column, container, row, space, text};
 use iced::{Element, Fill};
 use presswork_project::{ExportFormat, ExportProfile};
 use presswork_typst::Problem;
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, space as gap};
 
 use crate::compiler::{Export, ExportFailure};

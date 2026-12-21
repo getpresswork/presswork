@@ -5,10 +5,10 @@ use std::time::Instant;
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::futures::channel::oneshot;
-use iced::widget::scrollable::{AbsoluteOffset, Direction, Scrollbar};
+use iced::widget::scrollable::{AbsoluteOffset, Direction, Viewport as ScrollView};
 use iced::widget::{
-    button, column, container, image, operation, pin, responsive, row, rule, scrollable, space,
-    stack, text, tooltip,
+    button, column, container, image, operation, pin, responsive, row, rule, space, stack, text,
+    tooltip,
 };
 use iced::{Border, Color, Element, Fill, Point, Rectangle, Size, Task};
 use presswork_typst::{
@@ -18,6 +18,7 @@ use presswork_typst::{
 use presswork_ui::color::LIGHT;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::{scrollable, scrollbar};
 use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::page::page_area;
@@ -116,8 +117,8 @@ enum Anchor {
     Row { page: usize, within: f32 },
 }
 
-impl From<scrollable::Viewport> for Viewport {
-    fn from(viewport: scrollable::Viewport) -> Self {
+impl From<ScrollView> for Viewport {
+    fn from(viewport: ScrollView) -> Self {
         let bounds = viewport.bounds();
         Self {
             top: viewport.absolute_offset().y,
@@ -873,8 +874,8 @@ impl Preview {
         let pages = scrollable(pages)
             .id(PAGES)
             .direction(Direction::Both {
-                vertical: Scrollbar::default(),
-                horizontal: Scrollbar::default(),
+                vertical: scrollbar(),
+                horizontal: scrollbar(),
             })
             .on_scroll(move |viewport| on_action(Action::Scrolled(viewport.into())))
             .width(Fill)

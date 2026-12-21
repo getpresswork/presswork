@@ -123,7 +123,7 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 | Spacing | 2, 4, 8, 12, 16, 24, and 32 pixels |
 | Radii | 4, 6, and 10 pixels. The corners of the islands have a radius of 10 pixels. |
 | Icon sizes | 12, 14, 16, and 28 pixels |
-| Bars | Top bar: 32 pixels. Status bar: 28 pixels. Icon strips: 40 pixels wide, with buttons of 28 pixels. Window buttons: 46 pixels wide. Resize edges: 6 pixels. |
+| Bars | Top bar: 32 pixels. Status bar: 28 pixels. Icon strips: 40 pixels wide, with buttons of 28 pixels. Window buttons: 46 pixels wide. Resize edges: 6 pixels. Scrollbars: a round handle of 6 pixels, without a track. |
 
 ### Color roles
 

@@ -5,11 +5,12 @@ use futures::SinkExt;
 use futures::channel::mpsc;
 use iced::alignment::Vertical;
 use iced::futures::Stream;
-use iced::widget::{button, column, progress_bar, row, scrollable, space, text};
+use iced::widget::{button, column, progress_bar, row, space, text};
 use iced::{Element, Fill, Task};
 use presswork_toolchain::{Client, Dictionaries, DictionarySource};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::i18n::{FluentArgs, Localizer};

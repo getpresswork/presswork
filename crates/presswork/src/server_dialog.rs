@@ -1,8 +1,6 @@
 use std::fmt;
 
-use iced::widget::{
-    button, column, container, opaque, pick_list, row, scrollable, space, text, text_input,
-};
+use iced::widget::{button, column, container, opaque, pick_list, row, space, text, text_input};
 use iced::{Element, Fill, Task};
 use presswork_api::{Document, Me, Membership, Project, Role};
 use presswork_client::{Api, ClientError};
@@ -12,6 +10,7 @@ use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
 use presswork_ui::widget::dialog_button;
+use presswork_ui::widget::scrollable;
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::invite_link::{InviteLink, Kind};

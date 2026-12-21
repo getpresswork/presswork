@@ -1,11 +1,10 @@
 use iced::alignment::Vertical;
-use iced::widget::{
-    button, column, container, markdown, row, rule, scrollable, text, text_input, tooltip,
-};
+use iced::widget::{button, column, container, markdown, row, rule, text, text_input, tooltip};
 use iced::{Element, Fill, Task, Theme};
 use presswork_typst::{DOCS_LINK, DocExample, DocKind, DocPage, DocParam, ParamFlag, reference};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::chrome;

@@ -2,12 +2,13 @@ use std::fmt;
 use std::sync::Arc;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, image, row, scrollable, text};
+use iced::widget::{button, column, container, image, row, text};
 use iced::{ContentFit, Element, Fill, Task};
 use presswork_typst::{
     Output, PageChange, PageDifference, PagedDocument, compare_pages, mark_differences, render_page,
 };
 use presswork_ui::color::Colors;
+use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, space as gap, style};
 use uuid::Uuid;
 

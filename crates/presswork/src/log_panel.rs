@@ -2,12 +2,13 @@ use std::collections::VecDeque;
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::futures::StreamExt;
-use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
+use iced::widget::{button, column, container, row, space, text, text_input};
 use iced::{Element, Fill, Subscription};
 use jiff::tz::TimeZone;
 use presswork_log::{Level, LogEntry, LogFilter, LogStore};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::i18n::Localizer;

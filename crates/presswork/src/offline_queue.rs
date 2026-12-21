@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, scrollable, space, text};
+use iced::widget::{button, column, container, row, space, text};
 use iced::{Element, Fill, Task};
 use presswork_api::{
     Comment, NewTask, NewTicket, Task as ProjectTask, TaskChange, Ticket, TicketChange,
@@ -10,6 +10,7 @@ use presswork_api::{
 use presswork_client::{Api, ClientError};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

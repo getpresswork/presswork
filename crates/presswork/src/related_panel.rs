@@ -1,9 +1,10 @@
 use std::ops::Range;
 
-use iced::widget::{button, column, container, scrollable, text};
+use iced::widget::{button, column, container, text};
 use iced::{Element, Fill};
 use presswork_editor::Editor;
 use presswork_typst::citation_keys;
+use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap, style};
 use uuid::Uuid;
 

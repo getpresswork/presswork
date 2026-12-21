@@ -1,7 +1,8 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, scrollable, text};
+use iced::widget::{button, column, container, row, text};
 use iced::{Element, Fill, padding};
 use presswork_typst::{Heading, SourceRange};
+use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::i18n::Localizer;

@@ -1,12 +1,13 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use iced::widget::{column, container, opaque, row, scrollable, space, text};
+use iced::widget::{column, container, opaque, row, space, text};
 use iced::{Element, Fill, Task};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::{font, font_size, size, space as gap};
 
 use presswork_ui::widget::dialog_button;
+use presswork_ui::widget::scrollable;
 
 use crate::i18n::{FluentArgs, Localizer};
 
