@@ -163,8 +163,7 @@ impl ExportForm {
             page_size: original.page_size_text().unwrap_or_default(),
             bleed: original
                 .bleed
-                .map(|bleed| bleed.to_string())
-                .unwrap_or_default(),
+                .map_or_else(String::new, |bleed| bleed.to_string()),
             colors: original.colors,
             main: main.to_path_buf(),
             tried: false,

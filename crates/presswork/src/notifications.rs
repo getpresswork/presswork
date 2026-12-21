@@ -46,7 +46,8 @@ impl Notifications {
         self.open
     }
 
-    pub(crate) fn count(&self) -> usize {
+    #[cfg(test)]
+    fn count(&self) -> usize {
         self.entries.len()
     }
 

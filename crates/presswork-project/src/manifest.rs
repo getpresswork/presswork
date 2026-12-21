@@ -1022,9 +1022,11 @@ mod tests {
         );
 
         assert_eq!(profile.bleed, Some(Length::parse("3mm").unwrap()));
+        let (key, value) = &settings(&profile)[8];
+        assert_eq!(*key, "bleed");
         assert_eq!(
-            settings(&profile)[8],
-            ("bleed", Some(toml_edit::Value::from("3mm")))
+            value.as_ref().and_then(toml_edit::Value::as_str),
+            Some("3mm")
         );
     }
 

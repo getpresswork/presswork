@@ -75,7 +75,7 @@ impl Section {
         if query.is_empty() {
             return true;
         }
-        let item_texts = self.items().into_iter().map(|item| item.text_id());
+        let item_texts = self.items().into_iter().map(Item::text_id);
         std::iter::once(self.text_id())
             .chain(self.labels().iter().copied())
             .chain(item_texts)
@@ -329,7 +329,7 @@ mod tests {
         );
 
         let nothing = dialog(Section::Appearance, "zzz");
-        assert!(nothing.shown(&localizer).is_empty());
+        assert_eq!(nothing.shown(&localizer), Vec::<Section>::new());
         let mut ui = simulator(nothing.view(&localizer, &Appearance::default()));
         assert!(ui.find("No setting has these words.").is_ok());
     }
@@ -340,7 +340,7 @@ mod tests {
         dialog.toggle();
         dialog.toggle();
 
-        assert!(dialog.query.is_empty());
+        assert_eq!(dialog.query, "");
         assert_eq!(dialog.section, Section::Editor);
     }
 

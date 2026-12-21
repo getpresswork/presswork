@@ -60,7 +60,7 @@ struct Book {
 #[derive(Debug, Default)]
 pub(crate) struct Books {
     organization: Option<Uuid>,
-    books: Option<Vec<Book>>,
+    list: Option<Vec<Book>>,
     today: Date,
     problem: Option<Problem>,
     wrong_date: bool,
@@ -90,6 +90,11 @@ pub(crate) fn stage_id(stage: Stage) -> &'static str {
 }
 
 impl Books {
+    #[cfg(test)]
+    fn organization(&self) -> Option<Uuid> {
+        self.organization
+    }
+
     pub(crate) fn load(connection: &Connection, organization: Uuid) -> Task<Message> {
         let Connection { api, token, .. } = connection.clone();
         Task::perform(
@@ -108,10 +113,6 @@ impl Books {
         )
     }
 
-    pub(crate) fn organization(&self) -> Option<Uuid> {
-        self.organization
-    }
-
     pub(crate) fn update(
         &mut self,
         message: Message,
@@ -122,7 +123,7 @@ impl Books {
                 self.organization = Some(organization);
                 self.today = today;
                 self.problem = None;
-                self.books = Some(books(projects, &stages));
+                self.list = Some(books(projects, &stages));
             }
             Message::Loaded(organization, _, Err(problem)) => {
                 self.organization = Some(organization);
@@ -161,7 +162,7 @@ impl Books {
     }
 
     fn find_mut(&mut self, id: Uuid) -> Option<&mut Book> {
-        self.books
+        self.list
             .iter_mut()
             .flatten()
             .find(|book| book.project.id == id)
@@ -213,7 +214,7 @@ impl Books {
                     .style(style::tone(Tone::Danger)),
             );
         }
-        match &self.books {
+        match &self.list {
             None if self.problem.is_some() => {}
             None => {
                 content = content.push(text(localizer.text("books-loading")).style(style::muted));
@@ -403,7 +404,7 @@ mod tests {
     #[test]
     fn a_book_without_a_stage_is_a_manuscript() {
         let books = loaded();
-        let all = books.books.as_ref().unwrap();
+        let all = books.list.as_ref().unwrap();
 
         assert_eq!(all[0].stage, Stage::Proofs);
         assert_eq!(all[1].stage, Stage::Manuscript);
@@ -437,7 +438,7 @@ mod tests {
         let _ = books.update(Message::Due(NOTES, "2027-02-01".to_owned()), &connection);
         let _ = books.update(Message::SaveDue(NOTES), &connection);
 
-        let notes = &books.books.as_ref().unwrap()[1];
+        let notes = &books.list.as_ref().unwrap()[1];
         assert_eq!(notes.stage, Stage::Editing);
         assert_eq!(notes.due, Some(date(2027, 2, 1)));
         assert!(books.problem.is_none());
@@ -453,7 +454,7 @@ mod tests {
         let _ = books.update(Message::SaveDue(ATLAS), &connection);
 
         assert_eq!(
-            books.books.as_ref().unwrap()[0].due,
+            books.list.as_ref().unwrap()[0].due,
             Some(date(2026, 11, 30))
         );
         let localizer = localizer();

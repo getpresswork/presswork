@@ -237,7 +237,10 @@ mod tests {
         assert_eq!(panel.trail(None, 45), [0, 4]);
         assert_eq!(panel.trail(None, 5), [0]);
         assert_eq!(panel.trail(Some(Path::new("a.typ")), 1), [2]);
-        assert!(panel.trail(Some(Path::new("b.typ")), 1).is_empty());
+        assert_eq!(
+            panel.trail(Some(Path::new("b.typ")), 1),
+            Vec::<usize>::new()
+        );
     }
 
     #[test]
