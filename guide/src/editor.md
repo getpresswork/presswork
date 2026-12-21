@@ -59,7 +59,7 @@ The math builder shows an equation while you make it.
 
 ## Page design
 
-**Page design…** in the Presswork menu shows the size of the pages, the margins, the font, and more in one form.
+**Page design…** in the Presswork menu shows the pages, the margins, the text, the headings, and the lists in one form.
 
 1. Open the file that sets the design of your book. Usually, this is the main file.
 2. Select **Page design…** in the Presswork menu.

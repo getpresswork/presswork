@@ -301,6 +301,7 @@ fn section_id(first: DesignField) -> Option<&'static str> {
         DesignField::Font => Some("design-section-text"),
         DesignField::Justify => Some("design-section-paragraphs"),
         DesignField::HeadingNumbers => Some("design-section-headings"),
+        DesignField::ListMarker => Some("design-section-lists"),
         _ => None,
     }
 }
@@ -323,6 +324,10 @@ fn label_id(field: DesignField) -> &'static str {
         DesignField::Leading => "design-leading",
         DesignField::FirstLineIndent => "design-indent",
         DesignField::HeadingNumbers => "design-heading-numbers",
+        DesignField::ListMarker => "design-list-marker",
+        DesignField::ListIndent => "design-list-indent",
+        DesignField::ItemNumbers => "design-item-numbers",
+        DesignField::ItemIndent => "design-item-indent",
     }
 }
 
@@ -341,7 +346,9 @@ fn default_value(field: DesignField) -> &'static str {
         DesignField::Language => "en",
         DesignField::Justify => "false",
         DesignField::Leading => "0.65em",
-        DesignField::FirstLineIndent => "0pt",
+        DesignField::FirstLineIndent | DesignField::ListIndent | DesignField::ItemIndent => "0pt",
+        DesignField::ListMarker => "•",
+        DesignField::ItemNumbers => "1.",
     }
 }
 
@@ -504,12 +511,12 @@ mod tests {
             Some(DesignField::MarginBottom)
         );
         assert_eq!(
-            dialog.next_field(&field_id(DesignField::HeadingNumbers), false),
+            dialog.next_field(&field_id(DesignField::ItemIndent), false),
             Some(DesignField::Title)
         );
         assert_eq!(
             dialog.next_field(&field_id(DesignField::Title), true),
-            Some(DesignField::HeadingNumbers)
+            Some(DesignField::ItemIndent)
         );
         assert_eq!(dialog.next_field(&Id::new("editor"), false), None);
     }

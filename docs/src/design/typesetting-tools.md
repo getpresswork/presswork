@@ -19,7 +19,8 @@ In milestone 2, the panel is a dialog with these properties (D277):
 - **Save** changes only the values that you changed, in one undo step. A new value goes into the rule that is there, or into a new rule after the last one.
 - The list of fonts has the fonts that the built-in Typst engine can use.
 - The running head is one of two pieces of Typst code. The first shows the chapter title. The second shows the book title on left pages and the chapter title on right pages. The dialog knows its own code when it reads the file again. Different code for the `header` argument stays as it is.
-- Lists and a separate style file come later.
+- It has the bullet, the item numbers, and the indents of the lists.
+- A separate style file comes later.
 
 ## Builders
 

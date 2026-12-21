@@ -56,6 +56,10 @@ pub enum DesignField {
     Leading,
     FirstLineIndent,
     HeadingNumbers,
+    ListMarker,
+    ListIndent,
+    ItemNumbers,
+    ItemIndent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,10 +77,11 @@ enum Kind {
     Count,
     Switch,
     Head,
+    Marker,
 }
 
 impl DesignField {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 20] = [
         Self::Title,
         Self::Paper,
         Self::MarginTop,
@@ -93,6 +98,10 @@ impl DesignField {
         Self::Leading,
         Self::FirstLineIndent,
         Self::HeadingNumbers,
+        Self::ListMarker,
+        Self::ListIndent,
+        Self::ItemNumbers,
+        Self::ItemIndent,
     ];
     const SIDES: [Self; 4] = [
         Self::MarginTop,
@@ -118,6 +127,10 @@ impl DesignField {
             Self::Leading => ("par", "leading", Kind::Length),
             Self::FirstLineIndent => ("par", "first-line-indent", Kind::Length),
             Self::HeadingNumbers => ("heading", "numbering", Kind::Text),
+            Self::ListMarker => ("list", "marker", Kind::Marker),
+            Self::ListIndent => ("list", "indent", Kind::Length),
+            Self::ItemNumbers => ("enum", "numbering", Kind::Text),
+            Self::ItemIndent => ("enum", "indent", Kind::Length),
         }
     }
 
@@ -131,7 +144,8 @@ impl DesignField {
         if kind == Kind::Head {
             return RUNNING_HEADS.contains(&value);
         }
-        kind == Kind::Text || (value == value.trim() && kind.read(value).is_some())
+        matches!(kind, Kind::Text | Kind::Marker)
+            || (value == value.trim() && kind.read(value).is_some())
     }
 }
 
@@ -147,6 +161,15 @@ impl Kind {
             Self::LengthOrRatio => (node.kind() == SyntaxKind::Numeric && !code.ends_with("fr"))
                 .then(|| code.to_owned()),
             Self::Count => (node.kind() == SyntaxKind::Int && code != "0").then(|| code.to_owned()),
+            Self::Marker if node.kind() == SyntaxKind::ContentBlock => {
+                let marker = code.strip_prefix('[')?.strip_suffix(']')?;
+                let content = parse(marker);
+                let is_text = content
+                    .children()
+                    .all(|node| node.kind() == SyntaxKind::Text);
+                (is_text && !marker.is_empty()).then(|| marker.to_owned())
+            }
+            Self::Marker => Self::Text.read(code),
             Self::Head => RUNNING_HEADS
                 .into_iter()
                 .find(|name| words(head(name)) == words(code))
@@ -159,7 +182,7 @@ impl Kind {
         if self == Self::Head {
             return head(value).to_owned();
         }
-        if self != Self::Text {
+        if !matches!(self, Self::Text | Self::Marker) {
             return value.to_owned();
         }
         let mut code = String::from("\"");
@@ -669,6 +692,39 @@ mod tests {
             get("#set page(header: [Draft])", DesignField::RunningHead),
             DesignValue::Code
         );
+    }
+
+    #[test]
+    fn list_styles_change_the_lists() {
+        let text = "- One\n- Two\n\n+ Three\n+ Four\n";
+        let plain = render_example(text, 1.0).unwrap();
+
+        for (field, value) in [
+            (DesignField::ListMarker, "–"),
+            (DesignField::ListIndent, "1em"),
+            (DesignField::ItemNumbers, "a)"),
+            (DesignField::ItemIndent, "1em"),
+        ] {
+            let source = with(text, field, value);
+
+            assert_eq!(get(&source, field), set(value));
+            assert!(render_example(&source, 1.0).unwrap() != plain, "{field:?}");
+            assert_eq!(without(&source, field), text);
+        }
+    }
+
+    #[test]
+    fn a_marker_can_be_content_with_only_text() {
+        for (marker, value) in [
+            ("[–]", set("–")),
+            ("\"*\"", set("*")),
+            ("[*a*]", DesignValue::Code),
+            ("([•], [–])", DesignValue::Code),
+        ] {
+            let source = format!("#set list(marker: {marker})");
+
+            assert_eq!(get(&source, DesignField::ListMarker), value, "{marker}");
+        }
     }
 
     #[test]
