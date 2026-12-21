@@ -2424,7 +2424,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The CI job "Performance" measures four of the six limits in [Quality](quality.md#performance-limits). These are the open book, the new preview after an edit, the search, and the memory.
   - The measurements are tests with the name `limits` in `presswork-typst` and `presswork-search`. They do not run with the other tests, because a debug build is much slower.
   - The tests make a book of 300 pages and 10,000 library pages from a fixed sequence of numbers. So each run has the same data.
-  - For a repeated operation, the test compares a slow result with the limit. This is the 90th percentile of 20 edits and the 95th percentile of 200 searches. An average hides the slow results.
+  - For a repeated operation, the test compares a slow result with the limit. This is the 90th percentile of 50 edits and the 95th percentile of 200 searches. An average hides the slow results.
 - **Reason:** The design book had limits from the start, but nothing measured them. The project asks for the speed of a commercial product, so a slower release must be visible before the users see it.
 - **Other options:** The crate `criterion`, which adds a dependency and compares with an earlier run on the same computer. The runners of CI are different computers each time. A limit for each crate, which tells less about what a person sees.
 
@@ -2437,3 +2437,12 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The summary of each run lists the missed mutants. A missed mutant does not stop a change or a release.
 - **Reason:** The line coverage (D216) tells that a test runs a line. It does not tell that a test examines the result. An error in the permission check or in the text model can damage the work of a team.
 - **Other options:** Mutation tests for each change, which take too long. Mutation tests for the interface crate, where most missed mutants are small details of a view. A limit that stops a change, which can come when the results are stable.
+
+## D274. Keep the results of three compilations
+
+- **Status:** Accepted, 2026-12-20. **Origin:** Default.
+- **Decision:**
+  - After a compilation that gives a document, the engine keeps the cache entries that the last three compilations used. Before, it kept the last ten.
+  - After a compilation with errors, it keeps the last ten. A person who types a function call makes some compilations with errors. The layout of the book must stay in the cache during that time.
+- **Reason:** The first run of the performance job (D272) showed the problem. A book of 300 pages used 321 MiB after it opened, and each edit added 118 MiB. After ten edits, the process used 1.5 GiB, and the limit is 1 GiB.
+- **Other options:** Keep one compilation, which makes an undo slow. Remove entries when the memory is above a limit, which the `comemo` crate cannot do. A higher limit in the design book, which does not help a person with a small computer.

@@ -55,7 +55,7 @@ The caller supplies the clock of the world. Tests use a fixed date. An export ca
 - The engine compiles on a dedicated thread.
 - The Typst compiler cannot stop a compilation that is in progress. So the engine waits until each compilation finishes.
 - If the sources change during a compilation, the engine does one more compilation with the new sources.
-- Typst keeps the results of each step in a cache (comemo). After each compilation, the engine removes old cache entries, so that memory use stays low.
+- Typst keeps the results of each step in a cache (comemo). After each compilation, the engine removes the entries that the last three compilations did not use (D274). While the document has errors, it keeps the entries of the last ten.
 - The result of a compilation contains the document, the diagnostics, and the duration.
 
 ## Diagnostics

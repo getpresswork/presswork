@@ -7,7 +7,8 @@ use typst_layout::PagedDocument;
 use crate::outline::{SourceRange, source_range};
 use crate::world::World;
 
-const CACHE_AGE: usize = 10;
+const CACHE_AGE: usize = 3;
+const CACHE_AGE_WITH_ERRORS: usize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Severity {
@@ -53,7 +54,11 @@ pub fn compile(world: &World) -> Compilation {
         .chain(&warnings)
         .map(|diagnostic| convert(world, diagnostic))
         .collect();
-    comemo::evict(CACHE_AGE);
+    comemo::evict(if document.is_some() {
+        CACHE_AGE
+    } else {
+        CACHE_AGE_WITH_ERRORS
+    });
     Compilation {
         document,
         diagnostics,
