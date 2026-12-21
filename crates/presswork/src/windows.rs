@@ -38,7 +38,7 @@ pub(crate) enum Request {
 
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
-    App(u32, app::Message),
+    App(u32, Box<app::Message>),
     Focused(window::Id),
     Instance(instance::Request),
 }
@@ -68,12 +68,12 @@ impl Windows {
     }
 
     pub(crate) fn wrap(key: u32, task: Task<app::Message>) -> Task<Message> {
-        task.map(move |message| Message::App(key, message))
+        task.map(move |message| Message::App(key, Box::new(message)))
     }
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::App(key, message) => self.call(key, |app| app.update(message)),
+            Message::App(key, message) => self.call(key, |app| app.update(*message)),
             Message::Focused(id) => {
                 self.focused = Some(id);
                 Task::none()
@@ -91,7 +91,7 @@ impl Windows {
                 let key = slot.key;
                 slot.app
                     .view_window(id)
-                    .map(move |message| Message::App(key, message))
+                    .map(move |message| Message::App(key, Box::new(message)))
             }
             None => space().into(),
         }
@@ -99,8 +99,7 @@ impl Windows {
 
     pub(crate) fn title(&self, id: window::Id) -> String {
         self.owner(id)
-            .map(|slot| slot.app.window_title(id))
-            .unwrap_or_default()
+            .map_or_else(String::new, |slot| slot.app.window_title(id))
     }
 
     pub(crate) fn theme(&self, id: window::Id) -> Theme {
@@ -266,7 +265,7 @@ impl Windows {
 }
 
 fn slot_message((key, message): (u32, app::Message)) -> Message {
-    Message::App(key, message)
+    Message::App(key, Box::new(message))
 }
 
 fn focus_event((id, event): (window::Id, window::Event)) -> Option<Message> {
@@ -292,7 +291,7 @@ mod tests {
     }
 
     fn send(windows: &mut Windows, key: u32, message: app::Message) {
-        let _ = windows.update(Message::App(key, message));
+        let _ = windows.update(Message::App(key, Box::new(message)));
     }
 
     fn book() -> tempfile::TempDir {
