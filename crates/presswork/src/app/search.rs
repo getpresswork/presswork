@@ -32,6 +32,13 @@ const COMMANDS: [Item; 14] = [
 
 impl App {
     pub(super) fn search_entries(&self) -> Vec<Entry> {
+        if self
+            .search
+            .as_ref()
+            .is_some_and(SearchEverywhere::is_recent)
+        {
+            return self.recent_entries();
+        }
         let mut entries = Vec::new();
         if let Some(project) = &self.project {
             entries.extend(project.files().iter().map(|path| Entry {
@@ -68,6 +75,36 @@ impl App {
             target: Target::Project(recent.folder.clone()),
         }));
         entries
+    }
+
+    fn recent_entries(&self) -> Vec<Entry> {
+        let Some(project) = &self.project else {
+            return Vec::new();
+        };
+        self.tabs
+            .recent(self.file.as_deref(), project.files())
+            .into_iter()
+            .map(|path| Entry {
+                kind: Kind::Recent,
+                icon: Icon::FileText,
+                label: path.file_name().map_or_else(
+                    || files::display_path(&path),
+                    |name| name.to_string_lossy().into_owned(),
+                ),
+                detail: path.parent().map_or_default(files::display_path),
+                target: Target::File(path),
+            })
+            .collect()
+    }
+
+    pub(super) fn open_recent_files(&mut self) -> Task<Message> {
+        if self.project.is_none() {
+            return self.open_search();
+        }
+        let _ = self.open_search();
+        let count = self.recent_entries().len();
+        self.search = Some(SearchEverywhere::recent_files(count));
+        operation::focus(search_everywhere::INPUT)
     }
 
     fn search_items(&self) -> Vec<Item> {
@@ -216,6 +253,32 @@ mod tests {
         send(&mut app, Message::Search(Search::Submit));
 
         assert_eq!(app.workspace, Workspace::Publish);
+    }
+
+    #[test]
+    fn control_e_goes_back_to_the_file_before() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(
+            folder.path().join("presswork.toml"),
+            "[project]\nname = \"The Book\"\n",
+        )
+        .unwrap();
+        std::fs::write(folder.path().join("main.typ"), "= Paper\n").unwrap();
+        std::fs::write(folder.path().join("notes.typ"), "Ink.\n").unwrap();
+        let mut app = app();
+        send(
+            &mut app,
+            Message::FolderPicked(Some(folder.path().to_path_buf())),
+        );
+        send(
+            &mut app,
+            Message::Files(file_panel::Message::Open("notes.typ".into())),
+        );
+
+        let _ = app.open_recent_files();
+        send(&mut app, Message::Search(Search::Submit));
+
+        assert_eq!(app.file.as_deref(), Some(std::path::Path::new("main.typ")));
     }
 
     #[test]

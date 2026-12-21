@@ -2813,6 +2813,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The results show in groups: files, commands, recent projects. Each group shows 6 results or fewer. A match at the start of the name comes first. Next is a match at the start of a word, then a match in a word. Last are names with the letters in the same order.
   - The arrow keys select a result, Enter runs it, and Escape or a click outside closes the popup.
 - **Reason:** Some letters of a name find a file or a command faster than a menu or a tree. Users of the JetBrains IDEs know the key.
+  - Ctrl+E shows only the recent files of the project, with the file before the open file selected, as Recent Files in the JetBrains IDEs.
 - **Not in this version:** Text in the files, symbols such as headings and labels, and settings are not in the results. Project search (Ctrl+Shift+F) finds text.
 - **Other options:** Ctrl+Shift+P, as in editors such as VS Code. A command list without files.
 

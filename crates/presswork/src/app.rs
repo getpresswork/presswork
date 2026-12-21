@@ -2411,6 +2411,7 @@ impl App {
         }
         match key.to_latin(physical_key) {
             Some('e') if modifiers.shift() => self.toggle_suggesting(),
+            Some('e') => return self.open_recent_files(),
             Some('s') => self.save(),
             Some('o') => return self.open_folder(),
             Some('q') => return self.quit(),

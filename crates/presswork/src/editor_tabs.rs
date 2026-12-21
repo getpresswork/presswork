@@ -24,6 +24,7 @@ pub(crate) enum Message {
 #[derive(Debug, Default)]
 pub(crate) struct EditorTabs {
     open: Vec<PathBuf>,
+    used: Vec<PathBuf>,
 }
 
 impl EditorTabs {
@@ -31,10 +32,24 @@ impl EditorTabs {
         if !self.open.iter().any(|open| open == path) {
             self.open.push(path.to_path_buf());
         }
+        self.used.retain(|used| used != path);
+        self.used.insert(0, path.to_path_buf());
     }
 
     pub(crate) fn clear(&mut self) {
         self.open.clear();
+        self.used.clear();
+    }
+
+    pub(crate) fn recent(&self, active: Option<&Path>, files: &[PathBuf]) -> Vec<PathBuf> {
+        let mut recent: Vec<PathBuf> = active.map(Path::to_path_buf).into_iter().collect();
+        recent.extend(
+            self.used
+                .iter()
+                .filter(|used| files.contains(used) && Some(used.as_path()) != active)
+                .cloned(),
+        );
+        recent
     }
 
     pub(crate) fn shown(&self, active: Option<&Path>, files: &[PathBuf]) -> Vec<PathBuf> {
@@ -185,6 +200,16 @@ mod tests {
         assert_eq!(
             tabs.shown(Some(Path::new("notes.md")), &files()),
             paths(&["chapters/two.typ", "main.typ", "notes.md"])
+        );
+    }
+
+    #[test]
+    fn the_recent_files_start_with_the_active_file_then_the_last_used() {
+        let tabs = tabs(&["main.typ", "notes.md", "chapters/one.typ", "notes.md"]);
+
+        assert_eq!(
+            tabs.recent(Some(Path::new("main.typ")), &files()),
+            paths(&["main.typ", "notes.md", "chapters/one.typ"])
         );
     }
 

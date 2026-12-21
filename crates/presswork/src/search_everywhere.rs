@@ -18,12 +18,15 @@ use crate::workspace::Workspace;
 pub(crate) const INPUT: &str = "search-everywhere";
 pub(crate) const DOUBLE_SHIFT: Duration = Duration::from_millis(400);
 const EACH_KIND: usize = 6;
+const RECENT: usize = 15;
 const WIDTH: f32 = 600.0;
 const LIST_HEIGHT: f32 = 420.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 8] = [
+pub(crate) const TEXT_IDS: [&str; 10] = [
     "search-everywhere",
+    "search-recent-files",
+    "search-recent-placeholder",
     "search-workspace",
     "search-everywhere-tip",
     "search-placeholder",
@@ -43,6 +46,7 @@ pub(crate) enum Target {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Kind {
+    Recent,
     Files,
     Commands,
     Projects,
@@ -51,6 +55,7 @@ pub(crate) enum Kind {
 impl Kind {
     fn text_id(self) -> &'static str {
         match self {
+            Self::Recent => "search-recent-files",
             Self::Files => "search-files",
             Self::Commands => "search-commands",
             Self::Projects => "search-projects",
@@ -88,9 +93,22 @@ pub(crate) enum Outcome {
 pub(crate) struct SearchEverywhere {
     query: String,
     selected: usize,
+    recent: bool,
 }
 
 impl SearchEverywhere {
+    pub(crate) fn recent_files(count: usize) -> Self {
+        Self {
+            query: String::new(),
+            selected: usize::from(count > 1),
+            recent: true,
+        }
+    }
+
+    pub(crate) fn is_recent(&self) -> bool {
+        self.recent
+    }
+
     pub(crate) fn update(&mut self, message: Message, entries: &[Entry]) -> Outcome {
         match message {
             Message::Query(query) => {
@@ -111,6 +129,14 @@ impl SearchEverywhere {
         Outcome::Stay
     }
 
+    fn placeholder(&self) -> &'static str {
+        if self.recent {
+            "search-recent-placeholder"
+        } else {
+            "search-placeholder"
+        }
+    }
+
     fn run(&self, position: usize, entries: &[Entry]) -> Outcome {
         matches(entries, &self.query)
             .get(position)
@@ -128,7 +154,7 @@ impl SearchEverywhere {
             icon(Icon::Search)
                 .size(size::ICON_SMALL)
                 .style(style::muted),
-            text_input(&localizer.text("search-placeholder"), &self.query)
+            text_input(&localizer.text(self.placeholder()), &self.query)
                 .id(INPUT)
                 .on_input(Message::Query)
                 .on_submit(Message::Submit)
@@ -218,7 +244,12 @@ pub(crate) fn matches(entries: &[Entry], query: &str) -> Vec<usize> {
         } else {
             counted = (Some(kind), 1);
         }
-        if counted.1 <= EACH_KIND {
+        let limit = if kind == Kind::Recent {
+            RECENT
+        } else {
+            EACH_KIND
+        };
+        if counted.1 <= limit {
             kept.push(index);
         }
     }
@@ -367,6 +398,27 @@ mod tests {
             Outcome::Run(Target::File(PathBuf::from("main.typ")))
         );
         assert_eq!(search.update(Message::Close, &entries), Outcome::Close);
+    }
+
+    #[test]
+    fn the_recent_files_select_the_file_before_the_open_one() {
+        let recent =
+            |label: &str| entry(Kind::Recent, label, "", Target::File(PathBuf::from(label)));
+        let entries: Vec<Entry> = (0..20)
+            .map(|index| recent(&format!("{index}.typ")))
+            .collect();
+        let mut search = SearchEverywhere::recent_files(entries.len());
+
+        assert!(search.is_recent());
+        assert_eq!(matches(&entries, "").len(), RECENT);
+        assert_eq!(
+            search.update(Message::Submit, &entries),
+            Outcome::Run(Target::File(PathBuf::from("1.typ")))
+        );
+        assert_eq!(
+            SearchEverywhere::recent_files(1).update(Message::Submit, &entries[..1]),
+            Outcome::Run(Target::File(PathBuf::from("0.typ")))
+        );
     }
 
     #[test]

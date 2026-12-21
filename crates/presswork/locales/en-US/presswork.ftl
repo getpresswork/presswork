@@ -1142,3 +1142,5 @@ search-projects = Recent projects
 search-nothing = Nothing found
 search-workspace = Workspace
 tab-close = Close the tab
+search-recent-files = Recent files
+search-recent-placeholder = Type the name of a recent file
