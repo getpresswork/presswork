@@ -2499,3 +2499,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The shortcuts with Ctrl keep their function in Presswork, except Ctrl+R and Ctrl+[.
 - **Reason:** Undo, suggestions, and live editing operate on editor actions, so they need no code for the Vim keys. Technical writers know the Vim keys, and the other users do not see them.
 - **Other options:** An embedded Neovim, which needs a second program and a second copy of the text. A crate for the Vim keys, which has its own text buffer.
+
+## D280. Import of bibliographies into the library
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The library imports BibTeX and BibLaTeX files (`.bib`) and Hayagriva files (`.yml` and `.yaml`). The `hayagriva` crate reads them, as Typst does.
+  - Each entry becomes a work with one edition. The work keeps all fields of the entry, for example the journal, the volume, and the pages.
+  - The bibliography of a document starts with these fields. The title, the creators, and the data of the standard edition replace them only if a person changed them.
+  - An import changes a citation key to the rules of Presswork. For example, `Knuth:1984` becomes `knuth-1984`.
+- **Reason:** Academic authors have their sources in Zotero or in BibTeX files. A work had only the data of a book, so an article without its journal gave an incorrect citation.
+- **Other options:** A table column for each field, which must follow each change of the format. Citation keys without rules, which can be difficult to type in Typst. A connection to the Zotero service, which can come later.

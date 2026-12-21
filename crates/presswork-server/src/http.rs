@@ -298,6 +298,7 @@ impl From<LibraryError> for HttpError {
             | LibraryError::InvalidTranslators
             | LibraryError::InvalidPublisher
             | LibraryError::InvalidLanguage
+            | LibraryError::InvalidEntry
             | LibraryError::InvalidYear
             | LibraryError::NoFile
             | LibraryError::InvalidPageMap

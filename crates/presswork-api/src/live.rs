@@ -718,6 +718,7 @@ mod tests {
                     key: "field-notes".to_owned(),
                     title: "Field Notes".to_owned(),
                     creators: vec!["Gutenberg, Johannes".to_owned()],
+                    entry: String::new(),
                     editions: vec![crate::Edition {
                         id: Uuid::from_u128(11),
                         year: Some(1455),

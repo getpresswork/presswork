@@ -179,7 +179,7 @@ It cannot start with `/`. It cannot contain an empty part, `.`, `..`, a control 
 
 ### Library in milestone 1
 
-The library of an organization keeps works (D136). A work has a citation key, a title, a list of creators, and editions. A citation key is unique in its organization. It has 1 to 64 lowercase letters, digits, and single hyphens, and starts with a letter, for example `war-and-peace`. The `presswork-library` crate contains this rule, so that the desktop application can propose a valid key.
+The library of an organization keeps works (D136). A work has a citation key, a title, a list of creators, and editions. A citation key is unique in its organization. It has 1 to 64 lowercase letters, digits, and single hyphens, and starts with a letter, for example `war-and-peace`. The `presswork-library` crate contains this rule, so that the desktop application can propose a valid key. An imported work also keeps the fields of its entry in the Hayagriva format, 50 000 characters or fewer (D280). The server refuses fields that are not exactly one entry.
 
 An edition has a year, a publisher, a language, translators, and one PDF file (D146). One edition of each work is its standard edition. A new work gets its first edition, which is the standard edition.
 

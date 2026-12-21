@@ -9,6 +9,8 @@ pub struct Work {
     pub key: String,
     pub title: String,
     pub creators: Vec<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub entry: String,
     pub editions: Vec<Edition>,
 }
 
@@ -151,6 +153,8 @@ pub struct NewWork {
     pub creators: Vec<String>,
     #[serde(default)]
     pub edition: NewEdition,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub entry: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -198,6 +202,7 @@ mod tests {
                 title: "Field Notes".to_owned(),
                 creators: Vec::new(),
                 edition: NewEdition::default(),
+                entry: String::new(),
             }
         );
     }
@@ -235,6 +240,7 @@ mod tests {
             key: "war-and-peace".to_owned(),
             title: "War and Peace".to_owned(),
             creators: vec!["Tolstoy, Leo".to_owned()],
+            entry: String::new(),
             editions: vec![first, edition(2, 1922, false)],
         };
 
@@ -255,6 +261,7 @@ mod tests {
             key: "war-and-peace".to_owned(),
             title: "War and Peace".to_owned(),
             creators: Vec::new(),
+            entry: String::new(),
             editions: vec![edition(1, 1869, false), edition(2, 1922, true)],
         };
 
@@ -263,6 +270,7 @@ mod tests {
             Some(Uuid::from_u128(2))
         );
         let without = Work {
+            entry: String::new(),
             editions: Vec::new(),
             ..work
         };

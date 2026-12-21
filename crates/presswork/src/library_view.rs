@@ -218,6 +218,7 @@ impl Draft {
             title: title.to_owned(),
             creators: names(&self.creators),
             edition: self.new_edition()?,
+            entry: String::new(),
         })
     }
 
@@ -1108,6 +1109,7 @@ mod tests {
             key: key.to_owned(),
             title: title.to_owned(),
             creators: vec!["Gutenberg, Johannes".to_owned()],
+            entry: String::new(),
             editions: vec![edition(NOTES_1455, 1455, true, Some(ready_file()))],
         }
     }
@@ -1230,6 +1232,7 @@ mod tests {
                 title: "field notes 2019".to_owned(),
                 creators: Vec::new(),
                 edition: NewEdition::default(),
+                entry: String::new(),
             })
         );
     }

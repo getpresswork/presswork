@@ -12,7 +12,7 @@ use object_store::{ObjectStore, ObjectStoreExt, PutPayload};
 use presswork_api::{
     Edition, FileState, LabelStyle, LibraryFile, NewEdition, NewWork, PageRange, SearchHit, Work,
 };
-use presswork_library::{KeyError, page_labels, parse_key};
+use presswork_library::{KeyError, page_labels, parse_key, read_entry};
 use presswork_ocr::{OcrEngine, OcrError, ReadError, languages_for, page_count, read_pages};
 use presswork_search::{PageIndex, SearchError};
 use sha2::{Digest, Sha256};
@@ -27,6 +27,7 @@ const MAX_NAME_CHARACTERS: usize = 200;
 const MAX_NAMES: usize = 20;
 const MAX_PUBLISHER_CHARACTERS: usize = 200;
 const MAX_LANGUAGE_CHARACTERS: usize = 35;
+const MAX_ENTRY_CHARACTERS: usize = 50_000;
 const YEARS: RangeInclusive<i32> = -9999..=9999;
 const SEARCH_LIMIT: usize = 20;
 const UNIQUE_VIOLATION: &str = "23505";
@@ -39,7 +40,7 @@ const MEMBER_SOURCE: &str = "member";
 pub(crate) const OCR_FAILED: &str =
     "OCR did not complete. The pages without a text layer have no text.";
 
-type WorkRow = (Uuid, Uuid, String, String, Vec<String>);
+type WorkRow = (Uuid, Uuid, String, String, Vec<String>, String);
 
 type EditionRow = (
     Uuid,
@@ -72,6 +73,8 @@ pub enum LibraryError {
     InvalidPublisher,
     #[error("a language must have 35 characters or fewer")]
     InvalidLanguage,
+    #[error("the fields of the work are not one entry in the Hayagriva format")]
+    InvalidEntry,
     #[error("the year must be from -9999 to 9999")]
     InvalidYear,
     #[error("the organization already has a work with this citation key")]
@@ -120,6 +123,7 @@ pub(crate) struct ValidWork {
     title: String,
     creators: Vec<String>,
     edition: ValidEdition,
+    entry: String,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -165,11 +169,16 @@ pub(crate) fn parse_work(work: &NewWork) -> Result<ValidWork, LibraryError> {
     if !(1..=MAX_TITLE_CHARACTERS).contains(&title.chars().count()) {
         return Err(LibraryError::InvalidTitle);
     }
+    let short = work.entry.chars().count() <= MAX_ENTRY_CHARACTERS;
+    if !work.entry.is_empty() && !(short && read_entry(&key, &work.entry).is_some()) {
+        return Err(LibraryError::InvalidEntry);
+    }
     Ok(ValidWork {
         key,
         title: title.to_owned(),
         creators: names(&work.creators).ok_or(LibraryError::InvalidCreators)?,
         edition: parse_edition(&work.edition)?,
+        entry: work.entry.clone(),
     })
 }
 
@@ -183,8 +192,8 @@ pub async fn create_work(
     let id = Uuid::now_v7();
     let mut transaction = pool.begin().await?;
     sqlx::query(
-        "INSERT INTO works (id, organization_id, key, title, creators, created_by) \
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO works (id, organization_id, key, title, creators, created_by, entry) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(id)
     .bind(organization_id)
@@ -192,6 +201,7 @@ pub async fn create_work(
     .bind(&valid.title)
     .bind(&valid.creators)
     .bind(created_by)
+    .bind(&valid.entry)
     .execute(&mut *transaction)
     .await
     .map_err(|error| match &error {
@@ -208,6 +218,7 @@ pub async fn create_work(
         key: valid.key,
         title: valid.title,
         creators: valid.creators,
+        entry: valid.entry,
         editions: vec![edition],
     })
 }
@@ -275,7 +286,7 @@ pub async fn set_standard(pool: &PgPool, edition_id: Uuid) -> Result<Work, Libra
 
 pub async fn works(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Work>, LibraryError> {
     let rows: Vec<WorkRow> = sqlx::query_as(
-        "SELECT id, organization_id, key, title, creators FROM works \
+        "SELECT id, organization_id, key, title, creators, entry FROM works \
          WHERE organization_id = $1 ORDER BY lower(title), key",
     )
     .bind(organization_id)
@@ -285,11 +296,12 @@ pub async fn works(pool: &PgPool, organization_id: Uuid) -> Result<Vec<Work>, Li
 }
 
 pub async fn work(pool: &PgPool, work_id: Uuid) -> Result<Option<Work>, LibraryError> {
-    let row: Option<WorkRow> =
-        sqlx::query_as("SELECT id, organization_id, key, title, creators FROM works WHERE id = $1")
-            .bind(work_id)
-            .fetch_optional(pool)
-            .await?;
+    let row: Option<WorkRow> = sqlx::query_as(
+        "SELECT id, organization_id, key, title, creators, entry FROM works WHERE id = $1",
+    )
+    .bind(work_id)
+    .fetch_optional(pool)
+    .await?;
     Ok(with_editions(pool, row.into_iter().collect()).await?.pop())
 }
 
@@ -332,12 +344,13 @@ async fn with_editions(pool: &PgPool, rows: Vec<WorkRow>) -> Result<Vec<Work>, L
     }
     Ok(rows
         .into_iter()
-        .map(|(id, organization_id, key, title, creators)| Work {
+        .map(|(id, organization_id, key, title, creators, entry)| Work {
             id,
             organization_id,
             key,
             title,
             creators,
+            entry,
             editions: by_work.remove(&id).unwrap_or_default(),
         })
         .collect())
@@ -990,6 +1003,7 @@ mod tests {
                 year: Some(1455),
                 ..NewEdition::default()
             },
+            entry: String::new(),
         }
     }
 
@@ -1019,6 +1033,7 @@ mod tests {
                 language: " en ".to_owned(),
                 translators: vec![" Maude, Louise ".to_owned()],
             },
+            entry: "  type: Article\n".to_owned(),
         };
 
         assert_eq!(
@@ -1033,6 +1048,7 @@ mod tests {
                     language: "en".to_owned(),
                     translators: vec!["Maude, Louise".to_owned()],
                 },
+                entry: "  type: Article\n".to_owned(),
             }
         );
     }
@@ -1066,6 +1082,13 @@ mod tests {
                     ..new_work("field-notes", "Field Notes")
                 },
                 "year",
+            ),
+            (
+                NewWork {
+                    entry: "  type: Book\nother:\n  type: Book\n".to_owned(),
+                    ..new_work("field-notes", "Field Notes")
+                },
+                "entry",
             ),
         ];
 
@@ -1563,6 +1586,22 @@ mod tests {
             edition_owner(pool, added.id).await.unwrap(),
             Some((press.owner.0, press.work.id))
         );
+    }
+
+    #[tokio::test]
+    async fn a_work_keeps_the_fields_of_its_entry() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let new = NewWork {
+            entry: "  type: Article\n  title: Field Notes\n".to_owned(),
+            ..new_work("field-notes", "Field Notes")
+        };
+        let press = press_with(pool, Library::in_memory().unwrap(), &new).await;
+
+        assert_eq!(press.work.entry, new.entry);
+        assert_eq!(works(pool, press.owner.0).await.unwrap(), [press.work]);
     }
 
     #[tokio::test]

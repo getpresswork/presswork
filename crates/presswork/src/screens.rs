@@ -1126,6 +1126,7 @@ fn render_library(app: &mut App) {
         key: key.to_owned(),
         title: title.to_owned(),
         creators: vec![creator.to_owned()],
+        entry: String::new(),
         editions,
     };
     let mut reprint = edition(22, 1958, "Dover", 230, FileState::Ready, false);

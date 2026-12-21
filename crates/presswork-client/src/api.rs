@@ -2352,6 +2352,7 @@ mod tests {
             key: key.to_owned(),
             title: title.to_owned(),
             creators: Vec::new(),
+            entry: String::new(),
             editions,
         }
     }
