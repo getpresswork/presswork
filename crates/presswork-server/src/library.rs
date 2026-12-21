@@ -1098,6 +1098,7 @@ mod tests {
                 "key" => matches!(error, LibraryError::InvalidKey(_)),
                 "title" => matches!(error, LibraryError::InvalidTitle),
                 "creators" => matches!(error, LibraryError::InvalidCreators),
+                "entry" => matches!(error, LibraryError::InvalidEntry),
                 _ => matches!(error, LibraryError::InvalidYear),
             };
             assert!(expected, "{part}: {error:?}");

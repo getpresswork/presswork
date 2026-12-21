@@ -58,7 +58,7 @@ pub fn import(text: &str, format: ImportFormat) -> Result<Vec<NewWork>, ImportEr
 }
 
 pub(crate) fn work_of(entry: &Entry) -> NewWork {
-    let title = entry.title().map(ToString::to_string).unwrap_or_default();
+    let title = entry.title().map_or_default(ToString::to_string);
     let title = title.trim();
     let title = if title.is_empty() { entry.key() } else { title };
     let creators = entry.authors().or_else(|| entry.editors());
@@ -73,7 +73,7 @@ pub(crate) fn work_of(entry: &Entry) -> NewWork {
     NewWork {
         key: propose_key(entry.key()),
         title: title.chars().take(MAX_TITLE_CHARACTERS).collect(),
-        creators: creators.map(names).unwrap_or_default(),
+        creators: creators.map_or_default(names),
         edition: NewEdition {
             year: entry
                 .date_any()
@@ -82,12 +82,8 @@ pub(crate) fn work_of(entry: &Entry) -> NewWork {
             publisher: entry
                 .publisher()
                 .and_then(|publisher| publisher.name())
-                .map(|name| name.to_string().chars().take(MAX_CHARACTERS).collect())
-                .unwrap_or_default(),
-            language: entry
-                .language()
-                .map(ToString::to_string)
-                .unwrap_or_default(),
+                .map_or_default(|name| name.to_string().chars().take(MAX_CHARACTERS).collect()),
+            language: entry.language().map_or_default(ToString::to_string),
             translators,
         },
         entry: String::new(),
