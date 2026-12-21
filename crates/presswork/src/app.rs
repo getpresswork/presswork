@@ -86,6 +86,7 @@ use crate::related_panel::{self, RelatedPanel};
 use crate::room::Room;
 use crate::saved_session::{self, SavedSession, SessionStore};
 use crate::scratchpad::{self, Scratchpad};
+use crate::search_everywhere::{self, SearchEverywhere};
 use crate::server_dialog::{self, ServerDialog, server_host};
 use crate::server_project::{self, ServerProject};
 use crate::settings_dialog::SettingsDialog;
@@ -105,6 +106,7 @@ use crate::workspace::Workspace;
 use crate::your_tasks::{self, YourTasks};
 
 mod organizations;
+mod search;
 mod server_projects;
 
 const MARK_SIZE: f32 = 16.0;
@@ -156,6 +158,8 @@ pub(crate) struct App {
     sessions: saved_session::Sessions,
     recent: RecentProjects,
     recovery: Recovery,
+    search: Option<SearchEverywhere>,
+    last_shift: Option<Instant>,
     autosave: Autosave,
     scratchpad: Scratchpad,
     find: FindBar,
@@ -394,6 +398,7 @@ pub(crate) enum Message {
     ToggleMenu,
     CloseMenu,
     MenuItem(menu::Item),
+    Search(search_everywhere::Message),
     Unsaved(unsaved::Answer),
     Server(server_dialog::Message),
     Escape,
@@ -499,6 +504,8 @@ impl App {
             sessions: saved_session::nowhere(),
             recent: RecentProjects::default(),
             recovery: Recovery::default(),
+            search: None,
+            last_shift: None,
             autosave: Autosave::default(),
             scratchpad: Scratchpad::default(),
             find: FindBar::default(),
@@ -2362,11 +2369,19 @@ impl App {
             ..
         } = event
         else {
-            if let keyboard::Event::ModifiersChanged(modifiers) = event {
-                self.modifiers = modifiers;
+            match event {
+                keyboard::Event::ModifiersChanged(modifiers) => self.modifiers = modifiers,
+                keyboard::Event::KeyReleased {
+                    key: keyboard::Key::Named(keyboard::key::Named::Shift),
+                    ..
+                } => return self.shift_released(Instant::now()),
+                _ => {}
             }
             return Task::none();
         };
+        if key != keyboard::Key::Named(keyboard::key::Named::Shift) {
+            self.last_shift = None;
+        }
         if key == keyboard::Key::Named(keyboard::key::Named::Tab) && self.table.is_some() {
             return TableBuilder::step(modifiers.shift()).map(Message::Table);
         }
@@ -5095,10 +5110,8 @@ impl App {
             Message::Proofreading(message) => return self.proofreading_message(message),
             Message::ToggleMenu => self.menu_open = !self.menu_open,
             Message::CloseMenu => self.menu_open = false,
-            Message::MenuItem(item) => {
-                self.menu_open = false;
-                return self.choose(item);
-            }
+            Message::MenuItem(item) => return self.menu_item(item),
+            Message::Search(message) => return self.search_message(message),
             Message::Unsaved(answer) => return self.answer(answer),
             message @ (Message::Window(..)
             | Message::WindowResized(..)
@@ -5162,6 +5175,8 @@ impl App {
         };
         let dialog = if self.pending.is_some() {
             event::listen_with(unsaved::dialog_key)
+        } else if self.search.is_some() {
+            event::listen_with(search_everywhere::key).map(Message::Search)
         } else if self.server_dialog.is_open()
             || self.admin.is_some()
             || self.settings.is_open()
@@ -5210,7 +5225,9 @@ impl App {
     }
 
     fn escape(&mut self) -> Task<Message> {
-        let message = if self.server_dialog.is_open() {
+        let message = if self.search.is_some() {
+            Message::Search(search_everywhere::Message::Close)
+        } else if self.server_dialog.is_open() {
             Message::Server(server_dialog::Message::Close)
         } else if self.settings.is_open() {
             Message::MenuItem(menu::Item::Settings)
@@ -5623,6 +5640,7 @@ impl App {
                 Task::none()
             }
             menu::Item::OpenFolder => self.open_folder(),
+            menu::Item::Search => self.open_search(),
             menu::Item::Save => {
                 self.save();
                 Task::none()
@@ -5782,21 +5800,38 @@ impl App {
         if let Some(math) = &self.math {
             layers = layers.push(math.view(&self.localizer).map(Message::Math));
         }
+        for layer in self.question_layers() {
+            layers = layers.push(layer);
+        }
+        chrome::window(self.frame(self.main_window), layers)
+    }
+
+    fn question_layers(&self) -> Vec<Element<'_, Message>> {
+        let mut layers = Vec::new();
+        if let Some(search) = &self.search {
+            let entries = self.search_entries();
+            layers.push(search.view(&entries, &self.localizer).map(Message::Search));
+        }
         if self.project.is_some() && self.pending.is_some() {
             let files: Vec<String> = self
                 .changed_files()
                 .iter()
                 .map(|path| files::display_path(path))
                 .collect();
-            layers = layers.push(unsaved::view(&self.localizer, &files.join(", ")));
+            layers.push(unsaved::view(&self.localizer, &files.join(", ")));
         }
         if let Some(path) = self.file_panel.deleting() {
-            layers = layers.push(
+            layers.push(
                 file_panel::delete_view(&self.localizer, path, self.server_project.is_some())
                     .map(Message::Files),
             );
         }
-        chrome::window(self.frame(self.main_window), layers)
+        layers
+    }
+
+    fn menu_item(&mut self, item: menu::Item) -> Task<Message> {
+        self.menu_open = false;
+        self.choose(item)
     }
 
     fn shows_write(&self) -> bool {
@@ -5934,7 +5969,8 @@ impl App {
             + size::ICON_SMALL
             + gap::XS
             + label_width(&self.localizer.text("open-folder"), font_size::SMALL);
-        brand + tabs + open + 4.0 * gap::S + gap::XS + DRAG_SPACE
+        let search = 2.0 * gap::S + size::ICON_SMALL;
+        brand + tabs + open + search + 5.0 * gap::S + gap::XS + DRAG_SPACE
     }
 
     fn bar_content(&self, compact: bool) -> Element<'_, Message> {
@@ -5973,11 +6009,20 @@ impl App {
         } else {
             open.into()
         };
+        let search = chrome::tip(
+            button(icon(Icon::Search).size(size::ICON_SMALL))
+                .padding([gap::XS, gap::S])
+                .style(style::ghost)
+                .on_press(Message::MenuItem(menu::Item::Search)),
+            self.localizer.text("search-everywhere-tip"),
+            tooltip::Position::Bottom,
+        );
         row![
             brand,
             space().width(gap::XS),
             tabs,
             space().width(Fill),
+            search,
             open
         ]
         .spacing(gap::S)

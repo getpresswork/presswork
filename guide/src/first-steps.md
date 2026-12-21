@@ -86,4 +86,4 @@ If a file is not saved when Presswork closes or opens a different project, a dia
 
 ## Help
 
-Push F1 to open the Typst documentation next to the editor. The Presswork menu has the other commands. Refer to [Keyboard shortcuts](shortcuts.md).
+Push F1 to open the Typst documentation next to the editor. The Presswork menu has the other commands. To find a file or a command by its name, push Shift two times, or click the search icon in the top bar. Type some letters of the name, select a result with the arrow keys, and push Enter. Refer to [Keyboard shortcuts](shortcuts.md).

@@ -1132,3 +1132,12 @@ search-replaced = Presswork replaced { $total ->
 }. You can undo the change in each file.
 
 preview-comment = Comment on the page
+
+search-everywhere = Search everywhere
+search-everywhere-tip = Search everywhere (Shift two times)
+search-placeholder = Type the name of a file, a command, or a project
+search-files = Files
+search-commands = Commands
+search-projects = Recent projects
+search-nothing = Nothing found
+search-workspace = Workspace

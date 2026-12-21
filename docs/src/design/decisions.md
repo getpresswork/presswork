@@ -2803,3 +2803,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A server project that opens selects its own organization. A new list of the projects keeps the selected organization.
 - **Reason:** The chat and the library showed only with an open server document, and the library showed only the first organization. A member of two organizations could not read the chat of the second organization.
 - **Other options:** A list in the chat panel and a second list in the library, which can show two different organizations. An organization for each window, which waits for more windows.
+
+## D306. Search everywhere
+
+- **Status:** Default, 2026-12-21. The project owner asked for an interface closer to the JetBrains IDEs.
+- **Decision:**
+  - A popup below the top bar finds files of the open project, commands of the Presswork menu, workspaces, and recent projects.
+  - Shift two times in 400 milliseconds opens it, as in the JetBrains IDEs. A search icon in the top bar also opens it.
+  - The results show in groups: files, commands, recent projects. Each group shows 6 results or fewer. A match at the start of the name comes first. Next is a match at the start of a word, then a match in a word. Last are names with the letters in the same order.
+  - The arrow keys select a result, Enter runs it, and Escape or a click outside closes the popup.
+- **Reason:** Some letters of a name find a file or a command faster than a menu or a tree. Users of the JetBrains IDEs know the key.
+- **Not in this version:** Text in the files, symbols such as headings and labels, and settings are not in the results. Project search (Ctrl+Shift+F) finds text.
+- **Other options:** Ctrl+Shift+P, as in editors such as VS Code. A command list without files.

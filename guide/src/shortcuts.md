@@ -6,6 +6,7 @@ On macOS, use Cmd in place of Ctrl, and Option in place of Alt, with the excepti
 
 | Keys | Action |
 | --- | --- |
+| Shift two times | Search everywhere: find a file of the project, a command, a workspace, or a recent project. |
 | Ctrl+O | Open a project folder. |
 | Ctrl+S | Save the file in the editor. |
 | Ctrl+Q | Close Presswork. |

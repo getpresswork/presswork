@@ -40,6 +40,7 @@ pub(crate) enum Item {
     Autosave,
     Logs,
     SupportBundle,
+    Search,
     Quit,
 }
 
@@ -71,6 +72,7 @@ impl Item {
             Self::Autosave => "settings-autosave",
             Self::Logs => "menu-logs",
             Self::SupportBundle => "menu-support-bundle",
+            Self::Search => "search-everywhere",
             Self::Quit => "menu-quit",
         }
     }
@@ -97,6 +99,7 @@ impl Item {
             Self::Motion => Icon::Sparkles,
             Self::Logs => Icon::ScrollText,
             Self::SupportBundle => Icon::LifeBuoy,
+            Self::Search => Icon::Search,
             Self::Quit => Icon::Power,
         }
     }
@@ -125,7 +128,8 @@ impl Item {
             | Self::Motion
             | Self::Autosave
             | Self::Logs
-            | Self::SupportBundle => None,
+            | Self::SupportBundle
+            | Self::Search => None,
         }
     }
 }

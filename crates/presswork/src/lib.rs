@@ -68,6 +68,7 @@ mod saved_session;
 mod scratchpad;
 #[cfg(test)]
 mod screens;
+mod search_everywhere;
 mod server_dialog;
 mod server_panel;
 mod server_project;
