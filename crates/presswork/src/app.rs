@@ -53,6 +53,7 @@ use crate::inbox_panel::{self, InboxPanel};
 use crate::instance;
 use crate::invite_link::InviteLink;
 use crate::library_view::{self, LibraryView};
+use crate::linked_text::TextLink;
 use crate::links;
 use crate::live_session::{self, Chat, LiveSession};
 use crate::log_panel::{self, LogPanel};
@@ -825,6 +826,9 @@ impl App {
     fn ticket_message(&mut self, message: ticket_panel::Message) -> Task<Message> {
         if let ticket_panel::Message::Queued(change) = &message {
             self.queue_change(change.clone());
+        }
+        if let ticket_panel::Message::Link(link) = message {
+            return self.open_link(link);
         }
         if let ticket_panel::Message::OpenBacklink(link) = message {
             return self.open_ticket(link.document_id, link.project_id, link.path, link.ticket_id);
@@ -2648,8 +2652,9 @@ impl App {
         let Some(connection) = self.live.as_ref().map(|live| live.connection().clone()) else {
             return Task::none();
         };
+        let organization = self.numbers.organization();
         self.numbers
-            .fetch(number, &connection, Message::NumberFound)
+            .fetch(number, organization, &connection, Message::NumberFound)
     }
 
     fn number_found(
@@ -2686,9 +2691,10 @@ impl App {
                 else {
                     return Task::none();
                 };
+                let organization = self.links_organization();
                 return self
                     .numbers
-                    .fetch(number, &connection, Message::NumberFound);
+                    .fetch(number, organization, &connection, Message::NumberFound);
             }
         };
         match target {
@@ -2697,9 +2703,26 @@ impl App {
                 project_id,
                 path,
             } => self.open_ticket(ticket.document_id, project_id, path, ticket.id),
-            presswork_api::ReferenceTarget::Task { .. } => {
-                self.plan = PlanList::Project;
-                self.select_workspace(Workspace::Plan)
+            presswork_api::ReferenceTarget::Task { task, project_name } => {
+                let organization = self.links_organization();
+                self.open_task(task.project_id, project_name, organization, task.id)
+            }
+        }
+    }
+
+    fn links_organization(&self) -> Option<uuid::Uuid> {
+        self.numbers.organization().or_else(|| {
+            let live = self.live.as_ref()?;
+            live.chat().map(Chat::organization)
+        })
+    }
+
+    fn open_link(&mut self, link: TextLink) -> Task<Message> {
+        match link {
+            TextLink::Number(number) => self.open_number(number),
+            TextLink::Web(url) => {
+                links::open(&url);
+                Task::none()
             }
         }
     }
@@ -2949,20 +2972,8 @@ impl App {
                 }
                 Some(chat_panel::Action::Thread(message)) => live.open_thread(message),
                 Some(chat_panel::Action::CloseThread) => live.close_thread(),
-                Some(chat_panel::Action::Direct(person)) => {
-                    if let Some(organization) = live.chat().map(Chat::organization) {
-                        let server_dialog::Connection { api, token, .. } =
-                            live.connection().clone();
-                        task = Task::perform(
-                            async move {
-                                api.direct_channel(&token, organization, &[person])
-                                    .await
-                                    .map_err(server_dialog::problem)
-                            },
-                            Message::ChannelCreated,
-                        );
-                    }
-                }
+                Some(chat_panel::Action::Direct(person)) => task = direct_channel(live, person),
+                Some(chat_panel::Action::Link(link)) => return self.open_link(link),
                 Some(chat_panel::Action::AddMember(person)) => {
                     if let Some(channel) = live.chat().and_then(Chat::selected) {
                         let server_dialog::Connection { api, token, .. } =
@@ -3296,7 +3307,12 @@ impl App {
             return Task::none();
         }
         if let Some(task) = &notification.task {
-            return self.open_task(notification.project_id, task);
+            return self.open_task(
+                notification.project_id,
+                task.project_name.clone(),
+                Some(task.organization),
+                task.task,
+            );
         }
         self.open_ticket(
             notification.document_id,
@@ -3309,20 +3325,16 @@ impl App {
     fn open_task(
         &mut self,
         project: uuid::Uuid,
-        notice: &presswork_api::TaskNotice,
+        project_name: String,
+        organization: Option<uuid::Uuid>,
+        task: uuid::Uuid,
     ) -> Task<Message> {
         let mut tasks = self
             .tasks
             .take()
             .filter(|tasks| tasks.project() == project)
-            .unwrap_or_else(|| {
-                TaskList::new(
-                    project,
-                    notice.project_name.clone(),
-                    Some(notice.organization),
-                )
-            });
-        tasks.reveal(notice.task);
+            .unwrap_or_else(|| TaskList::new(project, project_name, organization));
+        tasks.reveal(task);
         self.tasks = Some(tasks);
         self.plan = PlanList::Project;
         self.select_workspace(Workspace::Plan)
@@ -3413,14 +3425,13 @@ impl App {
         let Some(opened) = opened else {
             return task;
         };
-        let notice = presswork_api::TaskNotice {
-            organization: opened.organization_id,
-            project_name: opened.project_name,
-            task: opened.task.id,
-            number: opened.task.number,
-            title: opened.task.title,
-        };
-        Task::batch([task, self.open_task(opened.task.project_id, &notice)])
+        let open = self.open_task(
+            opened.task.project_id,
+            opened.project_name,
+            Some(opened.organization_id),
+            opened.task.id,
+        );
+        Task::batch([task, open])
     }
 
     fn plan_area(&self) -> Option<Element<'_, Message>> {
@@ -3457,6 +3468,9 @@ impl App {
     }
 
     fn task_message(&mut self, message: task_list::Message) -> Task<Message> {
+        if let task_list::Message::Link(link) = message {
+            return self.open_link(link);
+        }
         if let task_list::Message::Queued(change) = &message {
             self.queue_change(change.clone());
         }
@@ -4035,13 +4049,14 @@ impl App {
             return Task::none();
         };
         let range = self.related_section();
+        let organization = self.numbers.organization();
         let tasks: Vec<Task<Message>> = self
             .numbers
             .in_range(&range)
             .into_iter()
             .map(|number| {
                 self.numbers
-                    .fetch(number, &connection, Message::NumberFound)
+                    .fetch(number, organization, &connection, Message::NumberFound)
             })
             .collect();
         Task::batch(tasks)
@@ -5653,6 +5668,21 @@ fn label_kind_id(kind: LabelKind) -> &'static str {
 fn label_width(words: &str, size: f32) -> f32 {
     let characters = u16::try_from(words.chars().count()).unwrap_or(u16::MAX);
     f32::from(characters) * LABEL_ADVANCE * size
+}
+
+fn direct_channel(live: &LiveSession, person: uuid::Uuid) -> Task<Message> {
+    let Some(organization) = live.chat().map(Chat::organization) else {
+        return Task::none();
+    };
+    let server_dialog::Connection { api, token, .. } = live.connection().clone();
+    Task::perform(
+        async move {
+            api.direct_channel(&token, organization, &[person])
+                .await
+                .map_err(server_dialog::problem)
+        },
+        Message::ChannelCreated,
+    )
 }
 
 fn escape_key(event: iced::Event, _status: event::Status, _window: window::Id) -> Option<Message> {
@@ -11154,6 +11184,37 @@ mod tests {
         );
 
         assert!(!app.inbox.is_open());
+        assert!(simulator(app.view()).find("Assign to").is_ok());
+    }
+
+    #[test]
+    fn a_task_number_in_the_chat_opens_that_task() {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        let cover = cover_for_ann().task;
+        let link = chat_panel::Message::Link(TextLink::Number(7));
+        send(&mut app, Message::Chat(link));
+
+        send(
+            &mut app,
+            Message::NumberFound(
+                7,
+                Ok(Some(presswork_api::Reference {
+                    number: 7,
+                    target: presswork_api::ReferenceTarget::Task {
+                        task: Box::new(cover.clone()),
+                        project_name: "Spring List".to_owned(),
+                    },
+                    backlinks: Vec::new(),
+                })),
+            ),
+        );
+        assert_eq!(app.workspace, Workspace::Plan);
+        assert!(simulator(app.view()).find("Tasks · Spring List").is_ok());
+        send(
+            &mut app,
+            Message::Tasks(task_list::Message::Loaded(Ok(vec![cover]))),
+        );
         assert!(simulator(app.view()).find("Assign to").is_ok());
     }
 

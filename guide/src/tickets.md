@@ -37,10 +37,10 @@ Write `@` and the name of a member in a ticket or a reply, for example `@Ann Lee
 
 Each ticket and each task has a number in its organization, for example `#12`. The tickets panel and the task list show it. Tickets and tasks share the numbers, so `#12` is always one object.
 
-- Write `#12` in a ticket or a reply to refer to ticket or task 12.
+- Write `#12` in a ticket, a reply, a task comment, or a chat message to refer to ticket or task 12. Click the number to open the ticket or the task.
 - In a Typst file, write the number in a comment, for example `// #12 check this figure`. In Typst text, `#` starts code, so a number outside of a comment is not a reference.
 - The editor underlines each reference in a comment. Keep the mouse pointer on it to see a card. The card shows the type, state, text or title, and the tickets that refer to it.
-- Push F12, or Ctrl+click the reference, to open it. A ticket opens in the tickets panel. A task opens the task list in the Plan workspace.
+- Push F12, or Ctrl+click the reference, to open it. A ticket opens in the tickets panel. A task opens with its details in the Plan workspace.
 - When you click a ticket, the panel shows **Mentioned in** with each reply that refers to it. Click a line to open that ticket.
 
 ## The Related panel

@@ -2510,3 +2510,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - An import changes a citation key to the rules of Presswork. For example, `Knuth:1984` becomes `knuth-1984`.
 - **Reason:** Academic authors have their sources in Zotero or in BibTeX files. A work had only the data of a book, so an article without its journal gave an incorrect citation.
 - **Other options:** A table column for each field, which must follow each change of the format. Citation keys without rules, which can be difficult to type in Typst. A connection to the Zotero service, which can come later.
+
+## D281. Links in chat, tasks, and tickets
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The desktop shows each reference such as `#12` as a link in chat messages, task descriptions, task comments, and the comments of the selected ticket. `presswork_api::numbers_in` finds the references (D228).
+  - A web address that starts with `https://` or `http://` is also a link. It opens in the browser of the system. The punctuation after the address is not a part of it.
+  - A click on the number of a task opens the details of that task. So a reference to a task gives the name of its project.
+  - The server makes no backlinks from chat messages and task comments.
+- **Reason:** Teams talk about tickets and tasks by number in the chat. Without a link, the reader must find the object in a list.
+- **Other options:** Markdown in messages, which changes the text that a person typed. Backlinks from the chat, which can show the text of a private channel to other members.

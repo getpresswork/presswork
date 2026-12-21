@@ -23,6 +23,7 @@ mod inbox_panel;
 mod instance;
 mod invite_link;
 mod library_view;
+mod linked_text;
 mod links;
 mod live_session;
 mod log_panel;

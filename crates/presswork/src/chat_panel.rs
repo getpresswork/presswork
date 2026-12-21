@@ -10,6 +10,7 @@ use presswork_ui::{font, font_size, size, space as gap, style};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
+use crate::linked_text::{TextLink, linked_text};
 use crate::live_session::Chat;
 
 const CHANNELS_WIDTH: f32 = 200.0;
@@ -59,6 +60,7 @@ pub(crate) enum Message {
     CloseThread,
     Attach,
     SaveFile(ChatFile),
+    Link(TextLink),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,6 +87,7 @@ pub(crate) enum Action {
     CloseThread,
     Attach,
     SaveFile(ChatFile),
+    Link(TextLink),
 }
 
 #[derive(Debug, Default)]
@@ -151,6 +154,7 @@ impl ChatPanel {
             Message::CloseThread => return Some(Action::CloseThread),
             Message::Attach => return Some(Action::Attach),
             Message::SaveFile(file) => return Some(Action::SaveFile(file)),
+            Message::Link(link) => return Some(Action::Link(link)),
         }
         None
     }
@@ -514,7 +518,7 @@ fn entry<'a>(
         .align_y(Vertical::Center),
         match &message.file {
             Some(file) => file_line(file, localizer),
-            None => text(&message.text).into(),
+            None => linked_text(&message.text, font_size::BODY, Message::Link),
         },
     ]
     .spacing(gap::XXS);

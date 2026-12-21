@@ -130,6 +130,10 @@ pub async fn find(
             })?;
         match task {
             Some(task) => ReferenceTarget::Task {
+                project_name: sqlx::query_scalar("SELECT name FROM projects WHERE id = $1")
+                    .bind(task.project_id)
+                    .fetch_one(pool)
+                    .await?,
                 task: Box::new(task),
             },
             None => return Ok(None),
@@ -226,7 +230,7 @@ mod tests {
         assert_eq!((cover.number, query.number, answer.number), (1, 2, 3));
         assert_eq!(foreign.number, 1);
         let Some(Reference {
-            target: ReferenceTarget::Task { task },
+            target: ReferenceTarget::Task { task, project_name },
             backlinks,
             ..
         }) = find(pool, press.id, 1).await.unwrap()
@@ -234,6 +238,7 @@ mod tests {
             panic!("#1 is the task");
         };
         assert_eq!(task.title, "Proof the cover");
+        assert_eq!(project_name, "Field Notes");
         let mentions: Vec<(i64, &str)> = backlinks
             .iter()
             .map(|link| (link.ticket_number, link.excerpt.as_str()))

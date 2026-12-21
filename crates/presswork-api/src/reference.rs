@@ -42,6 +42,8 @@ pub enum ReferenceTarget {
     },
     Task {
         task: Box<Task>,
+        #[serde(default)]
+        project_name: String,
     },
 }
 
@@ -97,6 +99,7 @@ mod tests {
                     number: 7,
                     comment_count: 0,
                 }),
+                project_name: "Field Notes".to_owned(),
             },
             backlinks: vec![Backlink {
                 ticket_id: Uuid::from_u128(3),

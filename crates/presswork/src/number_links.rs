@@ -117,10 +117,11 @@ impl NumberLinks {
     pub(crate) fn fetch<M: Send + 'static>(
         &mut self,
         number: i64,
+        organization: Option<Uuid>,
         connection: &Connection,
         done: impl Fn(i64, Result<Option<Reference>, Problem>) -> M + Send + 'static,
     ) -> Task<M> {
-        let Some(organization) = self.organization else {
+        let Some(organization) = organization else {
             return Task::none();
         };
         if self.cards.contains_key(&number) || !self.asked.insert(number) {
@@ -177,7 +178,7 @@ pub(crate) fn card_text(number: i64, card: &Card, localizer: &Localizer) -> Stri
                 lines.push(localizer.format("reference-assigned", &args));
             }
         }
-        ReferenceTarget::Task { task } => {
+        ReferenceTarget::Task { task, .. } => {
             let state = match task.state {
                 TaskState::ToDo => "reference-to-do",
                 TaskState::InProgress => "reference-in-progress",
@@ -353,6 +354,7 @@ mod tests {
                     number: 7,
                     comment_count: 0,
                 }),
+                project_name: "Field Notes".to_owned(),
             },
             backlinks: Vec::new(),
         }));

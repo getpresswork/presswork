@@ -13,6 +13,7 @@ use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
+use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
 use crate::offline_queue::{self, Change, Sent};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
@@ -62,6 +63,7 @@ pub(crate) enum Message {
     Mention(Field, Uuid),
     BacklinksLoaded(Uuid, Result<Vec<Backlink>, Problem>),
     OpenBacklink(Backlink),
+    Link(TextLink),
     Queued(Change),
 }
 
@@ -277,7 +279,7 @@ impl TicketPanel {
             }
             Message::Changed(Ok(ticket)) => self.changed(ticket),
             Message::ShowResolved(show) => self.show_resolved = show,
-            Message::Start | Message::OpenBacklink(_) | Message::Queued(_) => {}
+            Message::Start | Message::OpenBacklink(_) | Message::Link(_) | Message::Queued(_) => {}
         }
         Task::none()
     }
@@ -479,12 +481,17 @@ impl TicketPanel {
             );
         }
         for comment in &ticket.comments {
+            let words = if selected {
+                linked_text(&comment.text, font_size::SMALL, Message::Link)
+            } else {
+                text(comment.text.as_str()).size(font_size::SMALL).into()
+            };
             thread = thread.push(
                 column![
                     text(comment.author_name.as_str())
                         .font(font::UI_SEMIBOLD)
                         .size(font_size::SMALL),
-                    text(comment.text.as_str()).size(font_size::SMALL),
+                    words,
                 ]
                 .spacing(gap::XXS),
             );

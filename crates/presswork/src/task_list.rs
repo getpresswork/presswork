@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::admin_panel::{Choice, choose};
 use crate::i18n::{FluentArgs, Localizer};
+use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
 use crate::offline_queue::{self, Change, Sent};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
@@ -66,6 +67,7 @@ pub(crate) enum Message {
     Mention(Uuid),
     SendComment,
     Commented(Uuid, Result<Comment, Problem>),
+    Link(TextLink),
 }
 
 #[derive(Debug, Default)]
@@ -205,7 +207,7 @@ impl TaskList {
             }
             Message::Queued(Change::NewTask { .. }) => self.draft.clear(),
             Message::Queued(Change::TaskComment { .. }) => self.comment_draft.clear(),
-            Message::Queued(_) => {}
+            Message::Queued(_) | Message::Link(_) => {}
             Message::CommentsLoaded(id, result) => self.comments_loaded(id, result),
             Message::CommentDraft(draft) => self.comment_draft = draft,
             Message::Mention(person) => {
@@ -601,7 +603,11 @@ impl TaskList {
             );
         }
         if !task.description.is_empty() {
-            details = details.push(text(task.description.as_str()).size(font_size::SMALL));
+            details = details.push(linked_text(
+                &task.description,
+                font_size::SMALL,
+                Message::Link,
+            ));
         }
         details.push(self.discussion(localizer)).into()
     }
@@ -670,7 +676,7 @@ impl TaskList {
             ]
             .spacing(gap::S)
             .align_y(Vertical::Center),
-            text(comment.text.as_str()).size(font_size::SMALL),
+            linked_text(&comment.text, font_size::SMALL, Message::Link),
         ]
         .spacing(gap::XXS)
         .into()

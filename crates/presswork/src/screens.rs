@@ -1606,7 +1606,7 @@ fn render_chat(app: &mut App) {
                     1,
                     "Bob",
                     0,
-                    "I changed the table of weights. Please check it.",
+                    "I changed the table of weights for #12. Please check it.",
                 ),
                 said(2, "Ann", 3, "Looks good. I will add the plates now."),
                 said(

@@ -54,6 +54,8 @@ When a server document is open, the **Chat** icon at the right edge of the windo
 - To answer one message, click **Reply** below it. The thread of the message opens in place of the channel. It shows the message and all its replies. Type your reply and click **Send**. Click **Back to the channel** to go back. A message with replies shows the number of replies, for example **2 replies**. Click it to open the thread. Replies do not show in the channel.
 - To send a file, click **Attach a file** and select the file. The file goes to the channel at once, or to the thread when a thread is open. A file can have 64 MB or less. The message shows the name and the size of the file. To keep a copy, click **Save…** and select a folder.
 
+A number such as `#12` in a message is a link to that ticket or task. A web address that starts with `https://` or `http://` is also a link, and it opens in your browser.
+
 ## Library
 
 ![The library of an organization with works and editions](../images/library.png)

@@ -38,7 +38,8 @@ The first part of links is for tasks and tickets (D228):
 - In a Typst file, a reference counts only in a comment, for example `// #12` or `/* see #7 */`. In Typst markup and code, `#` starts code.
 - The editor underlines each reference in a comment in the reference color. Keep the mouse pointer on it to see a hover card. The card shows the type, state, text or title, and first comment. It also shows the assignee or the due date, and the tickets that mention it. F12 or Ctrl+click opens the ticket in the tickets panel, or the task list in the Plan workspace.
 - The selected ticket in the tickets panel shows **Mentioned in** with each ticket comment that refers to it. Click a line to open that ticket.
-- The Related panel, `[[` links, mentions in chat, and hover cards for other objects come later.
+- In a chat message, a task, a task comment, and the comments of the selected ticket, each reference has an underline. Click it to open the ticket, or the task with its details (D281). Chat messages and task comments do not make backlinks.
+- `[[` links and hover cards for other objects come later.
 
 ## Related panel
 
