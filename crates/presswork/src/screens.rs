@@ -34,7 +34,10 @@ use crate::docs_view::Message as DocsMessage;
 use crate::find_bar::Message as FindMessage;
 use crate::history_view::Message as HistoryMessage;
 use crate::inbox_panel::Message as InboxMessage;
-use crate::library_view::{Imported, Message as LibraryMessage, PickedFile, Target};
+use crate::library_view::{
+    Imported, Menu as LibraryMenu, Message as LibraryMessage, Part as LibraryPart, PickedFile,
+    Target,
+};
 use crate::live_session::Event as LiveEvent;
 use crate::math_builder::Message as MathMessage;
 use crate::packages_view::Message as PackagesMessage;
@@ -1202,6 +1205,34 @@ fn render_library(app: &mut App) {
         ),
     ];
     send(app, Message::Library(LibraryMessage::Loaded(Ok(works))));
+    render(app, "server-library");
+    render_library_panels(app);
+    render_library_search(app);
+    render_page_map(app);
+    render_new_work(app);
+    render_reader(app);
+    render_import(app);
+}
+
+fn render_library_panels(app: &mut App) {
+    let atlas = Uuid::from_u128(12);
+    send(
+        app,
+        Message::Library(LibraryMessage::Menu(LibraryMenu::Add)),
+    );
+    render(app, "server-library-menu");
+    send(app, Message::Library(LibraryMessage::CloseMenu));
+    render_window(app, "server-library-narrow", None, NARROW);
+    send(app, Message::Library(LibraryMessage::Select(atlas)));
+    render_window(app, "server-library-narrow-details", None, NARROW);
+    send(app, Message::Library(LibraryMessage::Back));
+}
+
+fn render_library_search(app: &mut App) {
+    send(
+        app,
+        Message::Library(LibraryMessage::Show(LibraryPart::Pages)),
+    );
     send(
         app,
         Message::Library(LibraryMessage::Query("fine grain".to_owned())),
@@ -1235,11 +1266,11 @@ fn render_library(app: &mut App) {
         ),
     ];
     send(app, Message::Library(LibraryMessage::Found(Ok(hits))));
-    render(app, "server-library");
-    render_page_map(app);
-    render_new_work(app);
-    render_reader(app);
-    render_import(app);
+    render(app, "server-library-search");
+    send(
+        app,
+        Message::Library(LibraryMessage::Show(LibraryPart::Works)),
+    );
 }
 
 const HANDBOOK: &str = r#"
