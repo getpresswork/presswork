@@ -300,6 +300,30 @@ fn render_screens() {
     render_server_suggestions(&mut app);
     render_packages(&mut app);
     render_files(&mut app);
+    render_home();
+}
+
+fn render_home() {
+    let shelf = tempfile::Builder::new()
+        .prefix("books")
+        .rand_bytes(0)
+        .tempdir()
+        .unwrap();
+    let mut app = App::with_toolchains(sample_store(), None);
+    for (path, name) in [
+        ("spring-list", "Spring List"),
+        ("press-history", "Press History"),
+        ("atlas-of-presses", "Atlas of Presses"),
+        ("field-notes", "Field Notes"),
+    ] {
+        let book = shelf.path().join(path);
+        std::fs::create_dir(&book).unwrap();
+        let manifest = format!("[project]\nname = \"{name}\"\n");
+        std::fs::write(book.join("presswork.toml"), manifest).unwrap();
+        std::fs::write(book.join("main.typ"), BOOK).unwrap();
+        open_folder(&mut app, &book);
+    }
+    app.compile_now();
     send(&mut app, Message::SelectWorkspace(Workspace::Home));
     render(&mut app, "home");
 }
