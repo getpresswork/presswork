@@ -46,6 +46,17 @@ Use comments to ask a question about a task or to tell how the work goes.
 - Click the check box of a task to set it to done. The task stays in the list until the list loads again, so you can click again to set it back.
 - The server must have a Presswork version after 0.4.2. With an older server, a message asks for an update.
 
+### Books
+
+**Books** shows all the projects of your organization on a board. The board has one column for each stage of a book: Manuscript, Editing, Typesetting, Proofs, At the printer, and Published. Open the **Plan** workspace and click **Books** at the top.
+
+- To move a book to a different stage, select the stage below its name.
+- To set the due date of the stage, type the date below the stage, for example `2027-03-01`. Then push Enter. To remove the date, clear the field and push Enter.
+- A due date before today shows in red, until the book is at the Published stage.
+- Click the name of a book to open its project.
+
+The stage and the due date are on the server, so all the members of the organization see the same board. A new project starts at the Manuscript stage.
+
 ## Chat
 
 ![The chat panel with the channels at the left and the messages of general](../images/chat.png)

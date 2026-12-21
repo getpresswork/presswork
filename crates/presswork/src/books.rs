@@ -1,0 +1,482 @@
+use std::fmt;
+
+use iced::widget::scrollable::{Direction, Scrollbar};
+use iced::widget::{button, column, container, pick_list, row, text, text_input};
+use iced::{Element, Fill, Task};
+use jiff::civil::Date;
+use presswork_api::{Project, ProjectStage, Stage, StageChange};
+use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::scrollable;
+use presswork_ui::{font, font_size, space as gap};
+use uuid::Uuid;
+
+use crate::i18n::{FluentArgs, Localizer};
+use crate::server_dialog::{Connection, Problem, problem, problem_text};
+
+const COLUMN_WIDTH: f32 = 230.0;
+
+#[cfg(test)]
+pub(crate) const TEXT_IDS: [&str; 16] = [
+    "books-title",
+    "books-tab",
+    "books-loading",
+    "books-empty",
+    "books-old-server",
+    "books-due",
+    "books-late",
+    "books-date-hint",
+    "books-date-problem",
+    "books-open",
+    "stage-manuscript",
+    "stage-editing",
+    "stage-typesetting",
+    "stage-proofs",
+    "stage-printing",
+    "stage-published",
+];
+
+#[derive(Debug, Clone)]
+pub(crate) enum Message {
+    Loaded(
+        Uuid,
+        Date,
+        Result<(Vec<Project>, Vec<ProjectStage>), Problem>,
+    ),
+    SetStage(Uuid, Stage),
+    Due(Uuid, String),
+    SaveDue(Uuid),
+    Saved(Uuid, Result<ProjectStage, Problem>),
+    Open(Uuid),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Book {
+    project: Project,
+    stage: Stage,
+    due: Option<Date>,
+    due_text: String,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Books {
+    organization: Option<Uuid>,
+    books: Option<Vec<Book>>,
+    today: Date,
+    problem: Option<Problem>,
+    wrong_date: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Choice {
+    stage: Stage,
+    label: String,
+}
+
+impl fmt::Display for Choice {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.label)
+    }
+}
+
+pub(crate) fn stage_id(stage: Stage) -> &'static str {
+    match stage {
+        Stage::Manuscript => "stage-manuscript",
+        Stage::Editing => "stage-editing",
+        Stage::Typesetting => "stage-typesetting",
+        Stage::Proofs => "stage-proofs",
+        Stage::Printing => "stage-printing",
+        Stage::Published => "stage-published",
+    }
+}
+
+impl Books {
+    pub(crate) fn load(connection: &Connection, organization: Uuid) -> Task<Message> {
+        let Connection { api, token, .. } = connection.clone();
+        Task::perform(
+            async move {
+                let projects = api.projects(&token, organization).await?;
+                let stages = api.stages(&token, organization).await?;
+                Ok((projects, stages))
+            },
+            move |result| {
+                Message::Loaded(
+                    organization,
+                    jiff::ZonedDateTime::now().date(),
+                    result.map_err(problem),
+                )
+            },
+        )
+    }
+
+    pub(crate) fn organization(&self) -> Option<Uuid> {
+        self.organization
+    }
+
+    pub(crate) fn update(
+        &mut self,
+        message: Message,
+        connection: &Connection,
+    ) -> (Task<Message>, Option<Uuid>) {
+        match message {
+            Message::Loaded(organization, today, Ok((projects, stages))) => {
+                self.organization = Some(organization);
+                self.today = today;
+                self.problem = None;
+                self.books = Some(books(projects, &stages));
+            }
+            Message::Loaded(organization, _, Err(problem)) => {
+                self.organization = Some(organization);
+                self.problem = Some(problem);
+            }
+            Message::SetStage(id, stage) => {
+                let Some(book) = self.find_mut(id) else {
+                    return (Task::none(), None);
+                };
+                book.stage = stage;
+                let change = StageChange {
+                    stage,
+                    due_date: book.due,
+                };
+                return (save(connection, id, change), None);
+            }
+            Message::Due(id, text) => {
+                self.wrong_date = false;
+                if let Some(book) = self.find_mut(id) {
+                    book.due_text = text;
+                }
+            }
+            Message::SaveDue(id) => return (self.save_due(id, connection), None),
+            Message::Saved(id, Ok(saved)) => {
+                self.problem = None;
+                if let Some(book) = self.find_mut(id) {
+                    book.stage = saved.stage;
+                    book.due = saved.due_date;
+                    book.due_text = date_text(saved.due_date);
+                }
+            }
+            Message::Saved(_, Err(problem)) => self.problem = Some(problem),
+            Message::Open(id) => return (Task::none(), Some(id)),
+        }
+        (Task::none(), None)
+    }
+
+    fn find_mut(&mut self, id: Uuid) -> Option<&mut Book> {
+        self.books
+            .iter_mut()
+            .flatten()
+            .find(|book| book.project.id == id)
+    }
+
+    fn save_due(&mut self, id: Uuid, connection: &Connection) -> Task<Message> {
+        let Some(book) = self.find_mut(id) else {
+            return Task::none();
+        };
+        let text = book.due_text.trim();
+        let due = if text.is_empty() {
+            None
+        } else if let Ok(date) = text.parse::<Date>() {
+            Some(date)
+        } else {
+            self.wrong_date = true;
+            return Task::none();
+        };
+        book.due = due;
+        let change = StageChange {
+            stage: book.stage,
+            due_date: due,
+        };
+        save(connection, id, change)
+    }
+
+    pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        let mut content = column![
+            text(localizer.text("books-title"))
+                .font(font::UI_SEMIBOLD)
+                .size(font_size::TITLE),
+        ]
+        .spacing(gap::M);
+        if self.wrong_date {
+            content = content.push(
+                text(localizer.text("books-date-problem"))
+                    .size(font_size::SMALL)
+                    .style(style::tone(Tone::Danger)),
+            );
+        }
+        if let Some(problem) = &self.problem {
+            let words = match problem {
+                Problem::Status(404 | 405) => localizer.text("books-old-server"),
+                other => problem_text(other, localizer),
+            };
+            content = content.push(
+                text(words)
+                    .size(font_size::SMALL)
+                    .style(style::tone(Tone::Danger)),
+            );
+        }
+        match &self.books {
+            None if self.problem.is_some() => {}
+            None => {
+                content = content.push(text(localizer.text("books-loading")).style(style::muted));
+            }
+            Some(books) if books.is_empty() => {
+                content = content.push(text(localizer.text("books-empty")).style(style::muted));
+            }
+            Some(books) => {
+                let columns = Stage::ALL
+                    .into_iter()
+                    .map(|stage| self.stage_column(stage, books, localizer));
+                content = content.push(
+                    scrollable(row(columns).spacing(gap::M))
+                        .direction(Direction::Horizontal(Scrollbar::new()))
+                        .height(Fill),
+                );
+            }
+        }
+        container(content)
+            .padding(gap::XL)
+            .width(Fill)
+            .height(Fill)
+            .style(style::page)
+            .into()
+    }
+
+    fn stage_column<'a>(
+        &'a self,
+        stage: Stage,
+        books: &'a [Book],
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let shown: Vec<&Book> = books.iter().filter(|book| book.stage == stage).collect();
+        let title = format!("{} ({})", localizer.text(stage_id(stage)), shown.len());
+        let cards = shown.into_iter().map(|book| self.card(book, localizer));
+        column![
+            text(title).font(font::UI_SEMIBOLD),
+            column(cards).spacing(gap::S),
+        ]
+        .spacing(gap::S)
+        .width(COLUMN_WIDTH)
+        .into()
+    }
+
+    fn card<'a>(&self, book: &'a Book, localizer: &Localizer) -> Element<'a, Message> {
+        let id = book.project.id;
+        let choices: Vec<Choice> = Stage::ALL
+            .into_iter()
+            .map(|stage| Choice {
+                stage,
+                label: localizer.text(stage_id(stage)),
+            })
+            .collect();
+        let selected = choices
+            .iter()
+            .find(|choice| choice.stage == book.stage)
+            .cloned();
+        let mut card = column![
+            button(text(book.project.name.as_str()).font(font::UI_SEMIBOLD))
+                .padding(0)
+                .style(style::link)
+                .on_press(Message::Open(id)),
+            pick_list(choices, selected, move |choice| Message::SetStage(
+                id,
+                choice.stage
+            ))
+            .text_size(font_size::SMALL)
+            .style(style::choice)
+            .menu_style(style::choices),
+            text_input(&localizer.text("books-date-hint"), &book.due_text)
+                .on_input(move |text| Message::Due(id, text))
+                .on_submit(Message::SaveDue(id))
+                .size(font_size::SMALL)
+                .style(style::field),
+        ]
+        .spacing(gap::XS);
+        if let Some(due) = book.due {
+            let late = due < self.today && book.stage != Stage::Published;
+            let mut args = FluentArgs::new();
+            args.set("date", due.to_string());
+            let line = if late {
+                text(localizer.format("books-late", &args)).style(style::tone(Tone::Danger))
+            } else {
+                text(localizer.format("books-due", &args)).style(style::muted)
+            };
+            card = card.push(line.size(font_size::SMALL));
+        }
+        container(card)
+            .padding(gap::S)
+            .width(Fill)
+            .style(style::card)
+            .into()
+    }
+}
+
+fn save(connection: &Connection, id: Uuid, change: StageChange) -> Task<Message> {
+    let Connection { api, token, .. } = connection.clone();
+    Task::perform(
+        async move { api.set_stage(&token, id, &change).await.map_err(problem) },
+        move |result| Message::Saved(id, result),
+    )
+}
+
+fn books(projects: Vec<Project>, stages: &[ProjectStage]) -> Vec<Book> {
+    projects
+        .into_iter()
+        .map(|project| {
+            let stage = stages.iter().find(|stage| stage.project_id == project.id);
+            let due = stage.and_then(|stage| stage.due_date);
+            Book {
+                stage: stage.map_or_default(|stage| stage.stage),
+                due,
+                due_text: date_text(due),
+                project,
+            }
+        })
+        .collect()
+}
+
+fn date_text(date: Option<Date>) -> String {
+    date.map_or_default(|date| date.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use iced_test::simulator;
+    use jiff::civil::date;
+    use presswork_client::Api;
+
+    use super::*;
+
+    const PRESS: Uuid = Uuid::from_u128(1);
+    const ATLAS: Uuid = Uuid::from_u128(5);
+    const NOTES: Uuid = Uuid::from_u128(6);
+
+    fn connection() -> Connection {
+        Connection {
+            api: Api::new("http://127.0.0.1:9").unwrap(),
+            token: "pws_ann".to_owned(),
+            user_name: "Ann".to_owned(),
+        }
+    }
+
+    fn project(id: Uuid, name: &str) -> Project {
+        Project {
+            id,
+            organization_id: PRESS,
+            name: name.to_owned(),
+        }
+    }
+
+    fn loaded() -> Books {
+        let mut books = Books::default();
+        let stages = vec![ProjectStage {
+            project_id: ATLAS,
+            stage: Stage::Proofs,
+            due_date: Some(date(2026, 11, 30)),
+            updated_at: jiff::Timestamp::UNIX_EPOCH,
+        }];
+        let _ = books.update(
+            Message::Loaded(
+                PRESS,
+                date(2026, 12, 21),
+                Ok((
+                    vec![project(ATLAS, "Atlas"), project(NOTES, "Field Notes")],
+                    stages,
+                )),
+            ),
+            &connection(),
+        );
+        books
+    }
+
+    fn localizer() -> Localizer {
+        Localizer::english()
+    }
+
+    #[test]
+    fn each_text_of_the_books_is_in_the_english_messages() {
+        let localizer = localizer();
+
+        for id in TEXT_IDS {
+            assert_ne!(localizer.text(id), id, "{id} has no English text");
+        }
+    }
+
+    #[test]
+    fn a_book_without_a_stage_is_a_manuscript() {
+        let books = loaded();
+        let all = books.books.as_ref().unwrap();
+
+        assert_eq!(all[0].stage, Stage::Proofs);
+        assert_eq!(all[1].stage, Stage::Manuscript);
+        assert_eq!(all[0].due_text, "2026-11-30");
+        assert_eq!(books.organization(), Some(PRESS));
+    }
+
+    #[test]
+    fn the_board_shows_each_stage_and_the_late_books() {
+        let books = loaded();
+        let localizer = localizer();
+        let mut ui = simulator(books.view(&localizer));
+
+        assert!(ui.find("Proofs (1)").is_ok());
+        assert!(ui.find("Manuscript (1)").is_ok());
+        assert!(ui.find("Published (0)").is_ok());
+        assert!(ui.find("Late: 2026-11-30").is_ok());
+        ui.click("Atlas").unwrap();
+        assert!(matches!(
+            ui.into_messages().next(),
+            Some(Message::Open(ATLAS))
+        ));
+    }
+
+    #[test]
+    fn a_new_stage_and_a_due_date_change_the_book() {
+        let mut books = loaded();
+        let connection = connection();
+
+        let _ = books.update(Message::SetStage(NOTES, Stage::Editing), &connection);
+        let _ = books.update(Message::Due(NOTES, "2027-02-01".to_owned()), &connection);
+        let _ = books.update(Message::SaveDue(NOTES), &connection);
+
+        let notes = &books.books.as_ref().unwrap()[1];
+        assert_eq!(notes.stage, Stage::Editing);
+        assert_eq!(notes.due, Some(date(2027, 2, 1)));
+        assert!(books.problem.is_none());
+        assert!(!books.wrong_date);
+    }
+
+    #[test]
+    fn a_wrong_date_shows_a_problem_and_keeps_the_old_date() {
+        let mut books = loaded();
+        let connection = connection();
+
+        let _ = books.update(Message::Due(ATLAS, "soon".to_owned()), &connection);
+        let _ = books.update(Message::SaveDue(ATLAS), &connection);
+
+        assert_eq!(
+            books.books.as_ref().unwrap()[0].due,
+            Some(date(2026, 11, 30))
+        );
+        let localizer = localizer();
+        assert!(
+            simulator(books.view(&localizer))
+                .find("Write the date as year-month-day, for example 2027-03-01.")
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn an_old_server_without_stages_shows_why() {
+        let mut books = Books::default();
+        let _ = books.update(
+            Message::Loaded(PRESS, date(2026, 12, 21), Err(Problem::Status(404))),
+            &connection(),
+        );
+        let localizer = localizer();
+
+        assert!(
+            simulator(books.view(&localizer))
+                .find("This server does not keep the stages of books. Update the server.")
+                .is_ok()
+        );
+    }
+}

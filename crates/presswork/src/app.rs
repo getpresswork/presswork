@@ -42,6 +42,7 @@ use crate::admin_panel::{self, AdminPanel};
 use crate::appearance::{self, Appearance};
 use crate::assist;
 use crate::autosave::{self, Autosave};
+use crate::books::{self, Books};
 use crate::chat_files;
 use crate::chat_panel::{self, ChatPanel};
 use crate::chrome::{self, Controls, Frame};
@@ -106,6 +107,7 @@ use crate::update_check;
 use crate::workspace::Workspace;
 use crate::your_tasks::{self, YourTasks};
 
+mod book_board;
 mod organizations;
 mod search;
 mod server_projects;
@@ -211,6 +213,7 @@ pub(crate) struct App {
     flushing: bool,
     tasks: Option<TaskList>,
     your_tasks: YourTasks,
+    books: Books,
     plan: PlanList,
     library: Option<LibraryView>,
     home_search: String,
@@ -225,6 +228,7 @@ pub(crate) enum PlanList {
     #[default]
     Project,
     Yours,
+    Books,
 }
 
 #[derive(Debug, Clone)]
@@ -432,6 +436,7 @@ pub(crate) enum Message {
     Tasks(task_list::Message),
     YourTasks(your_tasks::Message),
     ShowPlan(PlanList),
+    Books(books::Message),
     Library(library_view::Message),
     Window(window::Id, chrome::Action),
     WindowResized(window::Id, Size),
@@ -558,6 +563,7 @@ impl App {
             flushing: false,
             tasks: None,
             your_tasks: YourTasks::default(),
+            books: Books::default(),
             plan: PlanList::default(),
             library: None,
             home_search: String::new(),
@@ -3643,6 +3649,7 @@ impl App {
         self.proofs = None;
         self.library = None;
         self.your_tasks = YourTasks::default();
+        self.books = Books::default();
         Task::batch([forget, closed])
     }
 
@@ -4193,6 +4200,9 @@ impl App {
     }
 
     fn load_plan(&self) -> Task<Message> {
+        if self.shows_books() {
+            return self.load_books();
+        }
         match (&self.tasks, &self.live) {
             (_, Some(live)) if self.shows_your_tasks() => {
                 YourTasks::load(live.connection()).map(Message::YourTasks)
@@ -4218,7 +4228,9 @@ impl App {
     }
 
     fn shows_your_tasks(&self) -> bool {
-        self.live.is_some() && (self.tasks.is_none() || self.plan == PlanList::Yours)
+        self.live.is_some()
+            && self.plan != PlanList::Books
+            && (self.tasks.is_none() || self.plan == PlanList::Yours)
     }
 
     fn your_tasks_message(&mut self, message: your_tasks::Message) -> Task<Message> {
@@ -4244,7 +4256,9 @@ impl App {
 
     fn plan_area(&self) -> Option<Element<'_, Message>> {
         let yours = self.shows_your_tasks();
-        let list = if yours {
+        let list = if self.shows_books() {
+            self.books.view(&self.localizer).map(Message::Books)
+        } else if yours {
             self.your_tasks
                 .view(&self.localizer)
                 .map(Message::YourTasks)
@@ -4254,21 +4268,31 @@ impl App {
                 .view(&self.localizer)
                 .map(Message::Tasks)
         };
-        if self.live.is_none() || self.tasks.is_none() {
+        if self.live.is_none() {
             return Some(list);
         }
+        let shown = if self.shows_books() {
+            PlanList::Books
+        } else if yours {
+            PlanList::Yours
+        } else {
+            PlanList::Project
+        };
         let tab = |name: &str, plan: PlanList| {
             button(text(self.localizer.text(name)).size(font_size::SMALL))
                 .padding([gap::XXS, gap::S])
-                .style(style::tab(yours == (plan == PlanList::Yours)))
+                .style(style::tab(shown == plan))
                 .on_press(Message::ShowPlan(plan))
         };
         let tabs = container(
-            row![
-                tab("your-tasks-title", PlanList::Yours),
-                tab("your-tasks-project", PlanList::Project)
-            ]
-            .spacing(gap::XS),
+            row![tab("your-tasks-title", PlanList::Yours)]
+                .push(
+                    self.tasks
+                        .is_some()
+                        .then(|| tab("your-tasks-project", PlanList::Project)),
+                )
+                .push(tab("books-tab", PlanList::Books))
+                .spacing(gap::XS),
         )
         .padding([gap::XS, gap::L])
         .width(Fill);
@@ -5054,6 +5078,7 @@ impl App {
             Message::Inbox(message) => return self.inbox_message(message),
             Message::YourTasks(message) => return self.your_tasks_message(message),
             Message::ShowPlan(list) => return self.show_plan(list),
+            Message::Books(message) => return self.books_message(message),
             Message::Related(message) => return self.related_message(&message),
             Message::ProjectSearch(message) => return self.project_search_message(message),
             Message::Toolchains(message) => return self.toolchain_message(message),

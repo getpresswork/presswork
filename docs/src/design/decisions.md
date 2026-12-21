@@ -2849,3 +2849,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Typst makes tagged PDF files by default, so Presswork changes nothing in the export for this.
 - **Reason:** The European Accessibility Act makes accessible e-books necessary in the EU. Screen readers move through a document by its heading levels and read the header cells of a table with each cell.
 - **Other options:** Checks only for profiles with the standard `ua-1`. Most presses make one PDF for print and the e-book from the same source, so the problems are better found early.
+
+## D310. A board of the books of an organization
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - Each server project has a stage (manuscript, editing, typesetting, proofs, printing, or published) and an optional due date. The table `project_stages` keeps them. A project without a row is at the manuscript stage.
+  - `GET /api/v1/organizations/{id}/stages` gives the stages. `PUT /api/v1/projects/{id}/stage` changes the stage and the due date. A member who can write tasks can change the stage.
+  - The Plan workspace has a third tab, Books, with one column for each stage. The board is for the organization that the status bar shows.
+- **Reason:** A managing editor follows many books at the same time. Tasks are too small to show where a book is in production.
+- **Not in this version:** Local projects on the board, a due date for each stage, and notices when a book changes stage.
+- **Other options:** Stages as task labels. A book has exactly one stage, and labels do not make that rule.
