@@ -169,8 +169,8 @@ pub(crate) fn parse_work(work: &NewWork) -> Result<ValidWork, LibraryError> {
     if !(1..=MAX_TITLE_CHARACTERS).contains(&title.chars().count()) {
         return Err(LibraryError::InvalidTitle);
     }
-    let short = work.entry.chars().count() <= MAX_ENTRY_CHARACTERS;
-    if !work.entry.is_empty() && !(short && read_entry(&key, &work.entry).is_some()) {
+    let too_long = work.entry.chars().count() > MAX_ENTRY_CHARACTERS;
+    if !work.entry.is_empty() && (too_long || read_entry(&key, &work.entry).is_none()) {
         return Err(LibraryError::InvalidEntry);
     }
     Ok(ValidWork {

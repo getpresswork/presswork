@@ -209,7 +209,7 @@ mod tests {
     #[test]
     fn a_broken_file_tells_the_problem() {
         let error = import("@book{a, title = {One}", ImportFormat::BibLatex).unwrap_err();
-        assert!(!error.to_string().is_empty());
+        assert_ne!(error.to_string(), "");
         assert!(import("- 1", ImportFormat::Hayagriva).is_err());
     }
 

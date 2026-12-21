@@ -828,7 +828,7 @@ impl App {
             self.queue_change(change.clone());
         }
         if let ticket_panel::Message::Link(link) = message {
-            return self.open_link(link);
+            return self.follow_link(link);
         }
         if let ticket_panel::Message::OpenBacklink(link) = message {
             return self.open_ticket(link.document_id, link.project_id, link.path, link.ticket_id);
@@ -2717,11 +2717,11 @@ impl App {
         })
     }
 
-    fn open_link(&mut self, link: TextLink) -> Task<Message> {
+    fn follow_link(&mut self, link: TextLink) -> Task<Message> {
         match link {
             TextLink::Number(number) => self.open_number(number),
             TextLink::Web(url) => {
-                links::open(&url);
+                (self.open_link)(&url);
                 Task::none()
             }
         }
@@ -2973,7 +2973,7 @@ impl App {
                 Some(chat_panel::Action::Thread(message)) => live.open_thread(message),
                 Some(chat_panel::Action::CloseThread) => live.close_thread(),
                 Some(chat_panel::Action::Direct(person)) => task = direct_channel(live, person),
-                Some(chat_panel::Action::Link(link)) => return self.open_link(link),
+                Some(chat_panel::Action::Link(link)) => return self.follow_link(link),
                 Some(chat_panel::Action::AddMember(person)) => {
                     if let Some(channel) = live.chat().and_then(Chat::selected) {
                         let server_dialog::Connection { api, token, .. } =
@@ -3469,7 +3469,7 @@ impl App {
 
     fn task_message(&mut self, message: task_list::Message) -> Task<Message> {
         if let task_list::Message::Link(link) = message {
-            return self.open_link(link);
+            return self.follow_link(link);
         }
         if let task_list::Message::Queued(change) = &message {
             self.queue_change(change.clone());
