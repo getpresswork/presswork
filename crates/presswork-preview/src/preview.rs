@@ -33,6 +33,7 @@ const PAGE_GAP: f32 = 24.0;
 const SCROLLBAR_SPACE: f32 = 12.0;
 const EMPTY_WIDTH: f32 = 320.0;
 const PERCENT_WIDTH: f32 = 48.0;
+const ONE_ROW_TOOLBAR: f32 = 290.0;
 const THUMBNAIL_WIDTH: f32 = 72.0;
 const THUMBNAIL_STRIP: f32 = 120.0;
 const PROBLEM_PADDING: f32 = 2.0;
@@ -765,25 +766,19 @@ impl Preview {
         }
     }
 
-    fn pages_view<'a, Message: Clone + 'a>(
-        &'a self,
-        size: Size,
-        on_action: impl Fn(Action) -> Message + Copy + 'a,
+    fn toolbar<'a, Message: Clone + 'a>(
+        &self,
+        width: f32,
+        scale: f32,
+        on_action: impl Fn(Action) -> Message,
     ) -> Element<'a, Message> {
-        let strip = if self.thumbnails {
-            THUMBNAIL_STRIP + 1.0
-        } else {
-            0.0
-        };
-        let Frame { scale, width } = self.frame(size.width - strip);
         let percent = scale * 100.0;
-        let toolbar = row![
-            tool(
-                Icon::PanelLeft,
-                self.thumbnails,
-                on_action(Action::Thumbnails)
-            ),
-            space().width(Fill),
+        let thumbnails = tool(
+            Icon::PanelLeft,
+            self.thumbnails,
+            on_action(Action::Thumbnails),
+        );
+        let marks = row![
             tool(
                 Icon::BookOpen,
                 self.arrangement == Arrangement::Spreads,
@@ -795,7 +790,14 @@ impl Preview {
                 self.shows_problem_marks(),
                 on_action(Action::ProblemMarks)
             ),
-            space().width(gap::S),
+        ]
+        .spacing(gap::XXS);
+        let window = if self.detached {
+            tool(Icon::Columns2, false, on_action(Action::Attach))
+        } else {
+            tool(Icon::ExternalLink, false, on_action(Action::Detach))
+        };
+        let zoom = row![
             tool(Icon::ZoomOut, false, on_action(Action::ZoomOut)),
             text(format!("{percent:.0}%"))
                 .size(font_size::SMALL)
@@ -810,15 +812,38 @@ impl Preview {
                 on_action(Action::FitWidth)
             ),
             space().width(gap::S),
-            if self.detached {
-                tool(Icon::Columns2, false, on_action(Action::Attach))
-            } else {
-                tool(Icon::ExternalLink, false, on_action(Action::Detach))
-            },
+            window,
         ]
         .spacing(gap::XXS)
-        .align_y(Vertical::Center)
-        .padding([gap::XS, gap::S]);
+        .align_y(Vertical::Center);
+        let first = row![thumbnails, space().width(Fill), marks].align_y(Vertical::Center);
+        if width < ONE_ROW_TOOLBAR {
+            let second = row![space().width(Fill), zoom];
+            column![first, second]
+                .spacing(gap::XXS)
+                .padding([gap::XS, gap::S])
+                .into()
+        } else {
+            first
+                .push(zoom)
+                .spacing(gap::M)
+                .padding([gap::XS, gap::S])
+                .into()
+        }
+    }
+
+    fn pages_view<'a, Message: Clone + 'a>(
+        &'a self,
+        size: Size,
+        on_action: impl Fn(Action) -> Message + Copy + 'a,
+    ) -> Element<'a, Message> {
+        let strip = if self.thumbnails {
+            THUMBNAIL_STRIP + 1.0
+        } else {
+            0.0
+        };
+        let Frame { scale, width } = self.frame(size.width - strip);
+        let toolbar = self.toolbar(size.width, scale, on_action);
         let slot = self.pages.iter().map(|page| page.width).fold(0.0, f32::max) * PX_PER_PT * scale;
         let near = self.near_pages();
         let rows = self.rows().into_iter().map(|shown| match self.arrangement {
@@ -873,9 +898,7 @@ impl Preview {
         let near = self.near_pages();
         let items = self.pages.iter().enumerate().map(|(index, page)| {
             let height = page.height / page.width.max(1.0) * THUMBNAIL_WIDTH;
-            let picture =
-                container(self.picture(index, near.contains(&index), THUMBNAIL_WIDTH, height))
-                    .style(style::paper);
+            let picture = self.sheet(index, near.contains(&index), THUMBNAIL_WIDTH, height);
             let number = text((index + 1).to_string())
                 .size(font_size::CAPTION)
                 .font(font::MONO);
@@ -907,6 +930,17 @@ impl Preview {
         .into()
     }
 
+    fn sheet<'a, Message: 'a>(
+        &'a self,
+        index: usize,
+        near: bool,
+        width: f32,
+        height: f32,
+    ) -> Element<'a, Message> {
+        let edge = container(space().width(width).height(height)).style(style::paper);
+        stack![self.picture(index, near, width, height), edge].into()
+    }
+
     fn page_view<'a, Message: Clone + 'a>(
         &'a self,
         index: usize,
@@ -915,13 +949,12 @@ impl Preview {
         on_action: impl Fn(Action) -> Message + Copy + 'a,
     ) -> Element<'a, Message> {
         let page = &self.pages[index];
-        let content = container(self.picture(
+        let content = container(self.sheet(
             index,
             near,
             page.width * PX_PER_PT * scale,
             page.height * PX_PER_PT * scale,
         ))
-        .style(style::paper)
         .id(format!("page-{index}"));
         let marks = self.problem_marks_on(index, scale);
         let content: Element<'a, Message> = if marks.is_empty() {
@@ -1277,6 +1310,36 @@ mod tests {
         let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
         ui.click(symbol.unicode().to_string()).unwrap();
         ui.into_messages().collect()
+    }
+
+    #[test]
+    fn the_toolbar_shows_each_button_in_a_narrow_pane() {
+        let mut preview = Preview::default();
+        preview.show(&output(1), 1.0);
+
+        for width in [200.0, 280.0, 300.0, 600.0] {
+            let mut ui = iced_test::Simulator::with_size(
+                iced::Settings::default(),
+                (width, 400.0),
+                preview.view(EMPTY.to_owned(), |action| action),
+            );
+            for symbol in [
+                Icon::PanelLeft,
+                Icon::BookOpen,
+                Icon::Frame,
+                Icon::TriangleAlert,
+                Icon::ZoomOut,
+                Icon::ZoomIn,
+                Icon::MoveHorizontal,
+                Icon::ExternalLink,
+            ] {
+                let bounds = ui.find(symbol.unicode().to_string()).unwrap().bounds();
+                assert!(
+                    bounds.width > 8.0 && bounds.x + bounds.width <= width,
+                    "{symbol:?} at {width}: {bounds:?}"
+                );
+            }
+        }
     }
 
     #[test]
