@@ -9,7 +9,7 @@ A proof link shows the typeset pages in a web browser. The reader does not need 
 
 ## Make a link
 
-1. Open the **Publish** workspace.
+1. Open the **Publish** workspace. If a project is open too, the proof links show below its export profiles.
 2. Type a name for the proof, for example "First proof".
 3. Select how long the link stays open. The usual time is 30 days.
 4. Click **Make a link**. Presswork makes an image of each page and sends the images to the server.
@@ -29,7 +29,7 @@ Each person with the link can read the pages and all comments. Do not send a lin
 
 ## Read the comments
 
-When a reader comments on your proof, you get a notification in the **Inbox**. Click it to open the comments.
+When a reader comments on your proof, you get a notification in the **Inbox**. Click it to open the comments. If the proof is from a different project, the name of that project shows above the links.
 
 The **Publish** workspace lists the proof links of the project. Click the number of comments to open them. Click a comment to go to its page in the **Typeset** workspace.
 

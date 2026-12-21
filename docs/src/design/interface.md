@@ -291,9 +291,19 @@ The export uses the text in the editor, also the changes that you did not save. 
 
 Each export also writes a build report, `<profile name>.report.json`, in the folder of the export files. Refer to [Logs and diagnostics](logs.md) (D184).
 
+### Export profiles
+
+**Add profile** and **Edit** open a form with each setting of a profile (D300). A problem shows below its field, and Presswork does not write a profile that has a problem.
+
+- Presswork writes only the values that changed. The comments, the sequence, and the line ends of the manifest stay.
+- A new profile goes to the end of the manifest. The first new profile of a manifest without profiles also writes the built-in PDF profile, so that the list keeps it.
+- **Remove** changes into two buttons: **Keep**, and **Remove** with the name of the profile. The second click removes the profile.
+- If the editor has unsaved changes of the manifest, Presswork asks the user to save them first.
+- If a different program changed the profile in the file, Presswork writes nothing and shows the profiles of the file.
+
 ### Proof links
 
-For a document on a server, the Publish workspace shows the proof links of the project (D296). A reader opens the link in a web browser and does not need an account.
+For a document on a server, the Publish workspace shows the proof links of the project (D296). If a project is open too, they show below its export profiles (D300). A reader opens the link in a web browser and does not need an account.
 
 1. Type a name for the proof, and select how long the link stays open.
 2. Click **Make a link**. Presswork sends an image of each page to the server.

@@ -21,9 +21,28 @@ Refer to [Typst versions](typst-versions.md).
 
 If the project has no export profiles, the Publish workspace shows one PDF profile.
 
+If the project is on a server, its proof links show below the export profiles. Refer to [Send a proof](proofs.md).
+
 ## Export profiles
 
-Each `[[export]]` table in `presswork.toml` is one profile:
+An export profile keeps the settings of one export, for example the file for the printer.
+
+1. In the **Publish** workspace, click **Add profile**. To change a profile, click **Edit** next to it.
+2. Type a name, and select the format.
+3. Fill in only the fields that you need. An empty field uses the default value.
+4. Click **Save**.
+
+If a value is not correct, the form shows the problem below the field, and Presswork does not save the profile. A warning shows if two profiles write the same file.
+
+To remove a profile, click **Remove**, and then click the button **Remove** with the name of the profile. **Keep** stops the removal. The files of earlier exports stay in the folder.
+
+If `presswork.toml` is open in the editor with changes that you did not save, save it first.
+
+## Profiles in the manifest
+
+The form writes the profiles to `presswork.toml`. It keeps your comments and the other content of the file. A comment directly above a profile goes away with the profile.
+
+You can also write the profiles by hand. Each `[[export]]` table is one profile:
 
 ```toml
 [[export]]
