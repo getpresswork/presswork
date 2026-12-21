@@ -198,6 +198,7 @@ An edition has a year, a publisher, a language, translators, and one PDF file (D
 | `POST /api/v1/organizations/{id}/works` | Add a work and its first edition, without a file. | Member |
 | `POST /api/v1/works/{id}/editions` | Add an edition to a work. | Member |
 | `POST /api/v1/editions/{id}/standard` | Make an edition the standard edition of its work. | Member |
+| `GET /api/v1/editions/{id}/file` | Get the PDF file of an edition (D297). If the server found text with OCR, the answer is the copy with that text. | Member |
 | `PUT /api/v1/editions/{id}/file` | Upload the PDF file of an edition, 64 MiB or less (D140, D143). A new file takes the place of the old file. The answer is 202 with the file in the state `reading`. | Member |
 | `PUT /api/v1/editions/{id}/page-map` | Replace the corrections of the page map of an edition (D147). The edition must have a file in the state `ready` or `recognizing`. | Member |
 | `GET /api/v1/organizations/{id}/library/search?q=…` | Find the pages that have all the words, in all editions. Each result has the printed page number and tells if its edition is the standard edition. | Member |

@@ -113,4 +113,18 @@ If the printed page numbers do not agree with the PDF pages, select **Page numbe
 
 To cite a work without a page, select **Cite work** next to the work.
 
+### Read a source
+
+Select **Read** next to an edition to open its PDF file. From a search result, select **Open the page** to read the text around the words that you found.
+
+- To go to a page, type its printed page number in the field at the top and push Enter.
+- To find words in the file, type them in **Find in the file** and push Enter. Push Enter again for the next place.
+- To select text, drag across it, or double-click a word. Select **Copy** to use the text in a different program.
+- To quote the selected text, select **Cite the quotation**. Presswork puts the text and its citation at the cursor of your document, with the printed page number.
+- Without a selection, **Cite this page** puts only the citation there.
+
+Select **Library** or push Escape to go back.
+
+In a scanned file, you can select and find text after the server reads its pages. You can cite only from the standard edition of a work.
+
 If the document has no bibliography, Presswork adds `#bibliography("library.yml")` at the end. The file `library.yml` has the standard editions of the works, so the citations compile in the preview.

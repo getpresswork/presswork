@@ -2683,3 +2683,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - `GET /api/v1/notifications` gives these notifications only with `?proofs=true`. The live protocol is now version 8, and the hub sends them only to connections of version 8.
 - **Reason:** Authors and clients read a proof one or two times. They do not install an application for this. Without a link, the team sends PDF files by email and copies the comments by hand.
 - **Other options:** Typst on the server, which needs the fonts and packages of each project there. A PDF file in the page, which gives no place for comments. An account for each reader, which comes with the full portal. A ticket for each comment, which needs a place in the source.
+
+## D297. PDF reader for the library
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The desktop opens the PDF file of an edition in the **Research** workspace. It gets the file from the server and keeps it in memory only.
+  - If the server found the text of a scanned file, it sends the copy with that text. So the user can select and find words on a scanned page.
+  - The desktop draws the pages with hayro, which the server already uses for OCR. Each open file has its own thread. If one page fails, the other pages still show.
+  - A selection stays on one page. **Cite the quotation** inserts `#quote("...")` and the citation with the printed page number.
+  - Only the standard edition has a citation button, because the bibliography contains only standard editions (D146).
+- **Reason:** An author who finds a passage must read the text around it before they quote it. Without a reader, the author opens the file in a different program, then types the quotation and the page number by hand.
+- **Other options:** The PDF program of the system, which knows no printed page numbers and no citation keys. Page images from the server, which need the network for each page and give no text to select.

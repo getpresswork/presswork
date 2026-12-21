@@ -83,6 +83,10 @@ Presswork uses Tantivy for full-text search, on the desktop and on the server. T
 - On the desktop, search operates offline.
 - For encrypted projects, only the desktop has a search index. Refer to [Security](security.md).
 
+## Reader
+
+The first part of the reader shows the PDF file of an edition in the Research workspace (D297). It draws the pages, finds words in the file, and selects text. A selection goes into the document as a quotation with its citation and its printed page number. Annotations come later.
+
 ## Annotations
 
 - A person can highlight text on a page and add a note to the highlight.

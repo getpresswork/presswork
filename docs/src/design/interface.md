@@ -380,6 +380,11 @@ When a server document is open, the Research workspace shows the library of its 
 - After the upload, the edition shows "The server reads the text of the pages." When the server is ready, the list changes at once and shows the number of pages with text. If the server cannot read the file, the edition shows the reason.
 - To correct the printed page numbers of an edition, select **Page numbers…** next to the edition (D147). Each correction shows its first PDF page and its first printed page, for example "PDF page 15 is printed page 1". To add a correction, type the PDF page and the printed page. Select the style (Arabic numbers, small Roman numbers, or capital Roman numbers), then select **Add correction**. Select **Save** to send the corrections to the server.
 - To find a passage, type words in the search field. Then select **Find** or push Enter. The results show each page that has all the words, with its printed page number and the text around the words.
+- To read the file of an edition, select **Read** next to the edition, or **Open the page** next to a result (D297). The reader takes the place of the library until you select **Library** or push Escape.
+  - The page field shows the printed page number. Type a printed page number and push Enter to go to that page.
+  - Type words in **Find in the file** and push Enter. Push Enter again to go to the next place.
+  - Drag across the text to select it, or double-click a word. Select **Copy**, or push Ctrl+C (Cmd+C on macOS).
+  - **Cite this page** puts the citation of the page at the cursor of the document. With a selection, **Cite the quotation** also puts the selected text there.
 - To cite a page, select **Cite** next to a result. Presswork opens the Write workspace and puts `@key[p. N]` at the cursor, with the printed page number. If the document has no `#bibliography`, Presswork adds `#bibliography("library.yml")` at the end. A result from an edition that is not the standard edition shows "Not the standard edition" and has no **Cite**.
 - To cite a work without a page, select **Cite work** next to the work. Presswork puts `@key` at the cursor.
 - Presswork gives the Typst engine the file `library.yml` with the standard editions of the works. So the citations compile in the preview.
