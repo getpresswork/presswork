@@ -2925,11 +2925,11 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - Presswork keeps the size, the position, and the maximized state of the project window for each project folder. The file `window-places.json` in the data folder keeps them for the last 50 projects.
   - When a project opens, its window gets the kept size and position. If the window was maximized, it becomes maximized again. A project without a kept place does not change the window.
-  - A change of the size, the position, or the maximized state writes the file one time. If the values do not change, Presswork does not write the file.
+  - A change of the size, the position, or the maximized state changes only the place in memory. Presswork writes the place to the file when the project leaves the window. This occurs when a different project, the scratchpad, or a server project opens in the window, and when the window closes. If the place did not change, Presswork does not write the file.
   - A maximized window keeps the size and the position from before. A minimized window does not change the kept place.
   - Presswork reads the file again before each write, so that two windows do not remove the places of each other.
   - When Presswork starts with a project, the window opens at the kept place of that project.
   - Server projects do not keep a place.
 - **Reason:** The JetBrains IDEs open a project in its last window place. Users with a second screen put each book on a known screen.
 - **Not in this version:** The layout of the panels for each project. A check that the kept position is on a connected screen.
-- **Other options:** One place for all windows. Then all windows open at the same place. Keep the place only when the window closes. Then a crash loses the place.
+- **Other options:** One place for all windows. Then all windows open at the same place. Write the file at each event of the window. A drag of the window gives an event for each step of the pointer, and each event then reads and writes the file.

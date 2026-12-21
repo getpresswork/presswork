@@ -1244,6 +1244,7 @@ impl App {
     fn install_project(&mut self, project: Project, editor: Editor) -> Option<String> {
         let root = project.root().to_path_buf();
         let main = project.manifest().main.clone();
+        self.keep_place();
         self.server_project = None;
         self.editor = editor;
         self.file = Some(main.clone());
@@ -1284,10 +1285,10 @@ impl App {
                 self.library = None;
                 let root = opened.project.root().to_path_buf();
                 self.recent.add(&opened.project.manifest().name, &root);
-                let place = self.restore_place(&root);
                 let main = opened.project.manifest().main.clone();
                 let (editor, suggestions_notice) = self.restored_editor(&root, &main, &opened.text);
                 let style_notice = self.install_project(opened.project, editor);
+                let place = self.restore_place(&root);
                 let recovered = self.restore_unsaved(&root);
                 self.notice = recovered.or(suggestions_notice).or(style_notice);
                 Task::batch([place, self.request_compile()])
@@ -1560,6 +1561,7 @@ impl App {
     }
 
     fn leave_project(&mut self, editor: Editor) {
+        self.keep_place();
         self.editor = editor;
         self.file = None;
         self.others.clear();

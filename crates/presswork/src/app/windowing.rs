@@ -99,6 +99,7 @@ impl App {
     }
 
     pub(super) fn close_this_window(&mut self) {
+        self.keep_place();
         self.requests.push(Request::Close);
     }
 

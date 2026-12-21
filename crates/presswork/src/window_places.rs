@@ -83,21 +83,15 @@ impl Tracker {
         }
     }
 
-    pub(crate) fn settle(&mut self, maximized: bool) -> bool {
+    pub(crate) fn settle(&mut self, maximized: bool) {
         if self.hidden {
-            return false;
+            return;
         }
-        let mut next = Place {
-            maximized,
-            ..self.place
-        };
+        self.place.maximized = maximized;
         if !maximized {
-            next.size = self.size.or(next.size);
-            next.position = self.position.or(next.position);
+            self.place.size = self.size.or(self.place.size);
+            self.place.position = self.position.or(self.place.position);
         }
-        let changed = next != self.place;
-        self.place = next;
-        changed
     }
 }
 
@@ -258,11 +252,12 @@ mod tests {
         let mut tracker = Tracker::default();
         tracker.resized(Size::new(900.0, 700.0));
         tracker.moved(Point::new(40.0, 30.0));
-        assert!(tracker.settle(false));
+        tracker.settle(false);
+        assert_eq!(tracker.place(), NORMAL);
 
         tracker.resized(Size::new(1920.0, 1080.0));
         tracker.moved(Point::new(-8.0, -8.0));
-        assert!(tracker.settle(true));
+        tracker.settle(true);
 
         assert_eq!(
             tracker.place(),
@@ -281,18 +276,27 @@ mod tests {
         tracker.resized(Size::new(0.0, 0.0));
         tracker.moved(Point::new(-32_000.0, -32_000.0));
 
-        assert!(!tracker.settle(false));
+        tracker.settle(false);
         assert_eq!(tracker.place(), NORMAL);
     }
 
     #[test]
-    fn a_settle_without_a_change_reports_no_change() {
+    fn a_window_that_comes_back_from_the_minimized_state_follows_its_place_again() {
         let mut tracker = Tracker::default();
         tracker.restore(NORMAL);
+        tracker.resized(Size::new(0.0, 0.0));
+        tracker.settle(false);
 
-        tracker.resized(Size::new(900.0, 700.0));
+        tracker.resized(Size::new(1000.0, 800.0));
+        tracker.settle(false);
 
-        assert!(!tracker.settle(false));
+        assert_eq!(
+            tracker.place(),
+            Place {
+                size: Some([1000.0, 800.0]),
+                ..NORMAL
+            }
+        );
     }
 
     #[test]
