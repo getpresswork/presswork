@@ -39,6 +39,8 @@ mod outline_panel;
 mod packages_view;
 mod page_comments;
 mod page_compare_view;
+mod pdf_page;
+mod pdf_view;
 mod people;
 mod problems;
 mod project_search;

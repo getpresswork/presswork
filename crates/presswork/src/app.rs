@@ -68,6 +68,7 @@ use crate::outline_panel::{self, OutlinePanel};
 use crate::packages_view::{self, PackagesView};
 use crate::page_comments;
 use crate::page_compare_view;
+use crate::pdf_view;
 use crate::people::{self, People};
 use crate::problems::problem_sentence;
 use crate::project_search::{self, ProjectSearch};
@@ -1854,6 +1855,10 @@ impl App {
     fn library_message(&mut self, message: library_view::Message) -> Task<Message> {
         if let library_view::Message::Cite(hit) = &message {
             return self.cite(&format!("@{}[p. {}]", hit.key, hit.label));
+        }
+        if let library_view::Message::Reader(_, pdf_view::Message::Cite) = &message {
+            let citation = self.library.as_ref().and_then(LibraryView::reader_citation);
+            return citation.map_or_else(Task::none, |citation| self.cite(&citation));
         }
         if let library_view::Message::CiteWork(key) = &message {
             return self.cite(&format!("@{key}"));
@@ -4842,6 +4847,10 @@ impl App {
             Message::Math(math_builder::Message::Cancel)
         } else if self.admin.is_some() {
             Message::Admin(admin_panel::Message::Close)
+        } else if self.workspace == Workspace::Research
+            && let Some(close) = self.library.as_ref().and_then(LibraryView::close_reader)
+        {
+            Message::Library(close)
         } else if self.find.is_open() {
             Message::Find(find_bar::Message::Close)
         } else {
@@ -12630,6 +12639,59 @@ mod tests {
         send(&mut app, Message::SelectWorkspace(Workspace::Research));
 
         assert!(simulator(app.view()).find("Library · Field Press").is_ok());
+    }
+
+    #[test]
+    fn escape_closes_the_reader_of_the_library() {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        send(&mut app, Message::SelectWorkspace(Workspace::Research));
+        send(
+            &mut app,
+            Message::Library(library_view::Message::Loaded(Ok(vec![field_notes_work()]))),
+        );
+        let edition = uuid::Uuid::from_u128(20);
+        send(
+            &mut app,
+            Message::Library(library_view::Message::Read(edition, None)),
+        );
+        assert!(
+            simulator(app.view())
+                .find("Presswork gets the file.")
+                .is_ok()
+        );
+
+        let _ = app.escape();
+
+        assert!(simulator(app.view()).find("Library · Field Press").is_ok());
+    }
+
+    #[test]
+    fn a_page_of_the_reader_goes_into_the_document_as_a_citation() {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        subscribed(&mut app, &server_with("Paper matters."));
+        send(&mut app, Message::SelectWorkspace(Workspace::Research));
+        send(
+            &mut app,
+            Message::Library(library_view::Message::Loaded(Ok(vec![field_notes_work()]))),
+        );
+        let edition = uuid::Uuid::from_u128(20);
+        send(
+            &mut app,
+            Message::Library(library_view::Message::Read(edition, Some(3))),
+        );
+
+        send(
+            &mut app,
+            Message::Library(library_view::Message::Reader(
+                edition,
+                pdf_view::Message::Cite,
+            )),
+        );
+
+        assert_eq!(app.workspace, Workspace::Write);
+        assert!(text_of(&app).contains("@field-notes[p. 3]"));
     }
 
     #[test]

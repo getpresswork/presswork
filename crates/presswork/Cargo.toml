@@ -19,6 +19,7 @@ presswork-editor.workspace = true
 presswork-language.workspace = true
 presswork-library.workspace = true
 presswork-log.workspace = true
+presswork-ocr.workspace = true
 presswork-preview.workspace = true
 presswork-project.workspace = true
 presswork-sync.workspace = true
@@ -57,5 +58,6 @@ zbus-secret-service-keyring-store.workspace = true
 [dev-dependencies]
 iced_runtime.workspace = true
 iced_test.workspace = true
+presswork-ocr = { workspace = true, features = ["testing"] }
 resvg.workspace = true
 tempfile.workspace = true

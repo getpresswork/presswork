@@ -16,6 +16,7 @@ use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
+use crate::pdf_view::{self, PdfView};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
 pub(crate) const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
@@ -154,6 +155,8 @@ pub(crate) enum Message {
     Cancel,
     Cite(SearchHit),
     CiteWork(String),
+    Read(Uuid, Option<u32>),
+    Reader(Uuid, pdf_view::Message),
     PickImport,
     ImportRead(Option<Result<Import, String>>),
     Imported(Imported),
@@ -322,6 +325,7 @@ pub(crate) struct LibraryView {
     imported: Option<(usize, usize)>,
     unread: Vec<String>,
     trouble: Option<Trouble>,
+    reader: Option<PdfView>,
 }
 
 impl LibraryView {
@@ -339,6 +343,7 @@ impl LibraryView {
             imported: None,
             unread: Vec::new(),
             trouble: None,
+            reader: None,
         }
     }
 
@@ -397,6 +402,9 @@ impl LibraryView {
             | Message::ImportRead(None)
             | Message::Cite(_)
             | Message::CiteWork(_) => {}
+            Message::Read(..) | Message::Reader(..) => {
+                return self.reader_message(message, connection);
+            }
             Message::PickImport => return pick_import(),
             Message::ImportRead(Some(Ok(read))) => return self.send_import(read, connection),
             Message::ImportRead(Some(Err(reason))) => {
@@ -465,6 +473,55 @@ impl LibraryView {
             field => self.edit_draft(field),
         }
         Task::none()
+    }
+
+    fn reader_message(&mut self, message: Message, connection: &Connection) -> Task<Message> {
+        match message {
+            Message::Read(edition, page) => self.read(edition, page, connection),
+            Message::Reader(edition, message) => {
+                let Some(reader) = self
+                    .reader
+                    .as_mut()
+                    .filter(|reader| reader.edition() == edition)
+                else {
+                    return Task::none();
+                };
+                if matches!(message, pdf_view::Message::Close) {
+                    self.reader = None;
+                    return Task::none();
+                }
+                reader
+                    .update(message)
+                    .map(move |message| Message::Reader(edition, message))
+            }
+            _ => Task::none(),
+        }
+    }
+
+    fn read(&mut self, id: Uuid, page: Option<u32>, connection: &Connection) -> Task<Message> {
+        let found = self.works.iter().flatten().find_map(|work| {
+            let edition = work.editions.iter().find(|edition| edition.id == id)?;
+            Some((work, edition))
+        });
+        let Some((work, edition)) = found else {
+            return Task::none();
+        };
+        let key = edition.standard.then(|| work.key.clone());
+        let reader = PdfView::new(edition, work.title.clone(), key, page);
+        let load = reader
+            .load(connection)
+            .map(move |message| Message::Reader(id, message));
+        self.reader = Some(reader);
+        load
+    }
+
+    pub(crate) fn reader_citation(&self) -> Option<String> {
+        self.reader.as_ref()?.citation()
+    }
+
+    pub(crate) fn close_reader(&self) -> Option<Message> {
+        let edition = self.reader.as_ref()?.edition();
+        Some(Message::Reader(edition, pdf_view::Message::Close))
     }
 
     fn lookup_message(&mut self, message: Message, connection: &Connection) -> Task<Message> {
@@ -840,6 +897,12 @@ impl LibraryView {
     }
 
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        if let Some(reader) = &self.reader {
+            let edition = reader.edition();
+            return reader
+                .view(localizer)
+                .map(move |message| Message::Reader(edition, message));
+        }
         let mut args = FluentArgs::new();
         args.set("organization", self.name.clone());
         let header = row![
@@ -1176,6 +1239,10 @@ fn hit_list<'a>(hits: &'a [SearchHit], localizer: &Localizer) -> Element<'a, Mes
                 .style(style::muted)
                 .into()
         };
+        let open = button(text(localizer.text("library-open-page")))
+            .padding([gap::XS, gap::S])
+            .style(style::link)
+            .on_press(Message::Read(hit.edition_id, Some(hit.page)));
         row![
             column![
                 text(localizer.format("library-hit", &args)).font(font::UI_SEMIBOLD),
@@ -1185,6 +1252,7 @@ fn hit_list<'a>(hits: &'a [SearchHit], localizer: &Localizer) -> Element<'a, Mes
             ]
             .spacing(gap::XXS)
             .width(Fill),
+            open,
             action,
         ]
         .spacing(gap::M)
@@ -1311,12 +1379,24 @@ fn edition_line<'a>(
             .into()
     };
     row![details.width(Fill)]
+        .push(read_button(edition, localizer))
         .push(edition_action(edition, free, localizer))
         .push(mark)
         .spacing(gap::M)
         .align_y(Vertical::Center)
         .padding([0.0, gap::M])
         .into()
+}
+
+fn read_button<'a>(edition: &Edition, localizer: &Localizer) -> Option<Element<'a, Message>> {
+    edition.file.as_ref()?;
+    Some(
+        button(text(localizer.text("library-read")).size(font_size::SMALL))
+            .padding([gap::XXS, gap::S])
+            .style(style::link)
+            .on_press(Message::Read(edition.id, None))
+            .into(),
+    )
 }
 
 fn edition_action<'a>(
@@ -2122,6 +2202,10 @@ mod tests {
                 &format!("POST /api/v1/works/{NOTES}/editions"),
                 &json(edition(NOTES_1922, 1922, false, None)),
             ),
+            Route::new(
+                &format!("GET /api/v1/editions/{NOTES_1455}/file"),
+                presswork_ocr::testing::pdf(&[presswork_ocr::testing::lines(&["Good paper."])]),
+            ),
             Route::json(
                 &format!("PUT /api/v1/editions/{NOTES_1455}/file"),
                 &json(notes()),
@@ -2157,6 +2241,78 @@ mod tests {
             matches!(loaded.as_slice(), [Message::Loaded(Ok(works))] if works.len() == 1),
             "{loaded:?}"
         );
+    }
+
+    #[test]
+    fn a_file_opens_in_the_reader_and_closes_again() {
+        let connection = server();
+        let mut view = loaded();
+        assert!(matches!(
+            clicks(&view, "Read").as_slice(),
+            [Message::Read(NOTES_1455, None)]
+        ));
+
+        let task = view.update(Message::Read(NOTES_1455, None), &connection);
+        assert!(shows(&view, "Presswork gets the file."));
+        let opened = run_task(task);
+        assert!(
+            matches!(
+                opened.as_slice(),
+                [Message::Reader(
+                    NOTES_1455,
+                    pdf_view::Message::Opened(Ok(_))
+                )]
+            ),
+            "{opened:?}"
+        );
+        for message in opened {
+            let _ = view.update(message, &connection);
+        }
+        assert!(shows(&view, "Cite this page"));
+        assert_eq!(
+            view.reader_citation().as_deref(),
+            Some("@field-notes[p. 1]")
+        );
+
+        let other = Message::Reader(NOTES_1922, pdf_view::Message::Close);
+        let _ = view.update(other, &connection);
+        assert!(view.close_reader().is_some());
+        let close = clicks(&view, "Library");
+        for message in close {
+            let _ = view.update(message, &connection);
+        }
+        assert!(view.close_reader().is_none());
+        assert!(shows(&view, "Library · Field Press"));
+    }
+
+    #[test]
+    fn a_search_result_opens_its_page() {
+        let connection = server();
+        let mut view = loaded();
+        let _ = view.update(Message::Found(Ok(vec![hit(true)])), &connection);
+
+        assert!(matches!(
+            clicks(&view, "Open the page").as_slice(),
+            [Message::Read(NOTES_1455, Some(3))]
+        ));
+    }
+
+    #[test]
+    fn a_file_that_the_server_does_not_give_shows_the_problem() {
+        let connection = server();
+        let mut view = loaded();
+        let _ = view.update(Message::Changed(Ok(both_editions())), &connection);
+
+        let failed = run_task(view.update(Message::Read(NOTES_1922, None), &connection));
+
+        assert!(matches!(
+            failed.as_slice(),
+            [Message::Reader(
+                NOTES_1922,
+                pdf_view::Message::Opened(Err(pdf_view::Trouble::Server(_)))
+            )]
+        ));
+        assert_eq!(view.reader_citation(), None);
     }
 
     #[test]

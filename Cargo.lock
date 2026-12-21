@@ -5565,6 +5565,7 @@ dependencies = [
  "presswork-language",
  "presswork-library",
  "presswork-log",
+ "presswork-ocr",
  "presswork-preview",
  "presswork-project",
  "presswork-sync",

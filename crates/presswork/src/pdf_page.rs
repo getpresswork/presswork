@@ -1,0 +1,261 @@
+use iced::advanced::layout::{self, Layout};
+use iced::advanced::renderer::{self, Quad, Renderer as _};
+use iced::advanced::widget::{Tree, Widget, tree};
+use iced::advanced::{Clipboard, Shell, mouse};
+use iced::keyboard::{self, Key};
+use iced::{
+    Border, Color, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector,
+};
+
+const MARK_RADIUS: f32 = 2.0;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Gesture {
+    Press(Point),
+    Word(Point),
+    Drag(Point),
+}
+
+pub(crate) struct PageText<'a, Message> {
+    size: Size,
+    marks: Vec<(Rectangle, Color)>,
+    on_gesture: Box<dyn Fn(Gesture) -> Message + 'a>,
+    on_copy: Option<Message>,
+}
+
+impl<'a, Message> PageText<'a, Message> {
+    pub(crate) fn new(size: Size, on_gesture: impl Fn(Gesture) -> Message + 'a) -> Self {
+        Self {
+            size,
+            marks: Vec::new(),
+            on_gesture: Box::new(on_gesture),
+            on_copy: None,
+        }
+    }
+
+    pub(crate) fn marks(mut self, marks: Vec<(Rectangle, Color)>) -> Self {
+        self.marks = marks;
+        self
+    }
+
+    pub(crate) fn on_copy(mut self, message: Option<Message>) -> Self {
+        self.on_copy = message;
+        self
+    }
+}
+
+#[derive(Default)]
+struct Hold {
+    held: bool,
+    click: Option<mouse::Click>,
+}
+
+fn copies(event: &Event) -> bool {
+    let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
+        return false;
+    };
+    modifiers.command() && matches!(key.as_ref(), Key::Character("c" | "C"))
+}
+
+impl<Message: Clone> Widget<Message, Theme, Renderer> for PageText<'_, Message> {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<Hold>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(Hold::default())
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(self.size.width.into(), self.size.height.into())
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut Tree,
+        _renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        layout::atomic(limits, self.size.width, self.size.height)
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _renderer: &Renderer,
+        _clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        _viewport: &Rectangle,
+    ) {
+        let hold = tree.state.downcast_mut::<Hold>();
+        let bounds = layout.bounds();
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                let Some(place) = cursor.position_in(bounds) else {
+                    return;
+                };
+                let click = mouse::Click::new(place, mouse::Button::Left, hold.click);
+                hold.held = true;
+                hold.click = Some(click);
+                let gesture = match click.kind() {
+                    mouse::click::Kind::Single => Gesture::Press(place),
+                    mouse::click::Kind::Double | mouse::click::Kind::Triple => Gesture::Word(place),
+                };
+                shell.publish((self.on_gesture)(gesture));
+                shell.capture_event();
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => hold.held = false,
+            Event::Mouse(mouse::Event::CursorMoved { .. }) if hold.held => {
+                if let Some(place) = cursor.position() {
+                    let place = place - Vector::new(bounds.x, bounds.y);
+                    shell.publish((self.on_gesture)(Gesture::Drag(place)));
+                }
+            }
+            event if copies(event) => {
+                if let Some(message) = &self.on_copy {
+                    shell.publish(message.clone());
+                    shell.capture_event();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        _tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+        _renderer: &Renderer,
+    ) -> mouse::Interaction {
+        if cursor.is_over(layout.bounds()) {
+            mouse::Interaction::Text
+        } else {
+            mouse::Interaction::None
+        }
+    }
+
+    fn draw(
+        &self,
+        _tree: &Tree,
+        renderer: &mut Renderer,
+        _theme: &Theme,
+        _style: &renderer::Style,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let bounds = layout.bounds();
+        let offset = Vector::new(bounds.x, bounds.y);
+        for (area, color) in &self.marks {
+            let area = *area + offset;
+            if area.intersection(viewport).is_none() {
+                continue;
+            }
+            renderer.fill_quad(
+                Quad {
+                    bounds: area,
+                    border: Border {
+                        radius: MARK_RADIUS.into(),
+                        ..Border::default()
+                    },
+                    ..Quad::default()
+                },
+                *color,
+            );
+        }
+    }
+}
+
+impl<'a, Message: Clone + 'a> From<PageText<'a, Message>> for Element<'a, Message> {
+    fn from(page: PageText<'a, Message>) -> Self {
+        Element::new(page)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use iced_test::simulator;
+
+    use super::*;
+
+    fn page<'a>() -> PageText<'a, Option<Gesture>> {
+        PageText::new(Size::new(200.0, 100.0), Some)
+    }
+
+    #[test]
+    fn a_press_and_a_move_give_a_selection() {
+        let mut ui = simulator(page());
+
+        ui.point_at(Point::new(10.0, 20.0));
+        let _ = ui.simulate([
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+            Event::Mouse(mouse::Event::CursorMoved {
+                position: Point::new(10.0, 20.0),
+            }),
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+            Event::Mouse(mouse::Event::CursorMoved {
+                position: Point::new(10.0, 20.0),
+            }),
+        ]);
+
+        assert_eq!(
+            ui.into_messages().collect::<Vec<_>>(),
+            [
+                Some(Gesture::Press(Point::new(10.0, 20.0))),
+                Some(Gesture::Drag(Point::new(10.0, 20.0))),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_second_click_selects_the_word() {
+        let mut ui = simulator(page());
+
+        ui.point_at(Point::new(10.0, 20.0));
+        let _ = ui.simulate(simulator::click());
+        let _ = ui.simulate(simulator::click());
+
+        assert_eq!(
+            ui.into_messages().last(),
+            Some(Some(Gesture::Word(Point::new(10.0, 20.0))))
+        );
+    }
+
+    #[test]
+    fn a_press_outside_the_page_gives_nothing() {
+        let mut ui = simulator(page());
+
+        ui.point_at(Point::new(300.0, 20.0));
+        let _ = ui.simulate(simulator::click());
+
+        assert_eq!(ui.into_messages().count(), 0);
+    }
+
+    fn copy_keys() -> Event {
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: Key::Character("c".into()),
+            modified_key: Key::Character("c".into()),
+            physical_key: keyboard::key::Physical::Code(keyboard::key::Code::KeyC),
+            location: keyboard::Location::Standard,
+            modifiers: keyboard::Modifiers::COMMAND,
+            text: None,
+            repeat: false,
+        })
+    }
+
+    #[test]
+    fn the_copy_keys_operate_only_with_a_selection() {
+        let mut without = simulator(page());
+        let _ = without.simulate([copy_keys()]);
+        assert_eq!(without.into_messages().count(), 0);
+
+        let mut with = simulator(page().on_copy(Some(None)));
+        let _ = with.simulate([copy_keys()]);
+        assert_eq!(with.into_messages().collect::<Vec<_>>(), [None]);
+    }
+}

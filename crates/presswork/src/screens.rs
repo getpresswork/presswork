@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use iced::{Settings, keyboard, window};
+use iced::{Point, Settings, keyboard, window};
 use iced_test::Simulator;
 use jiff::Timestamp;
 use jiff::civil::{Date, date};
@@ -38,6 +38,8 @@ use crate::library_view::{Imported, Message as LibraryMessage, PickedFile, Targe
 use crate::live_session::Event as LiveEvent;
 use crate::math_builder::Message as MathMessage;
 use crate::packages_view::Message as PackagesMessage;
+use crate::pdf_page::Gesture;
+use crate::pdf_view::Message as ReaderMessage;
 use crate::project_search::Message as SearchMessage;
 use crate::proofreading::Message as ProofreadingMessage;
 use crate::proofs_view::Message as ProofsMessage;
@@ -1236,7 +1238,61 @@ fn render_library(app: &mut App) {
     render(app, "server-library");
     render_page_map(app);
     render_new_work(app);
+    render_reader(app);
     render_import(app);
+}
+
+const HANDBOOK: &str = r#"
+#set page(width: 140mm, height: 210mm, margin: 18mm, numbering: "1")
+#set par(justify: true)
+#set text(size: 10pt)
+= On paper
+Good books start with good paper. The fine grain of the paper gives the page its color, and the ink follows the grain. Hold each sheet to the light before the first proof, and put the sheets with marks aside.
+
+A damp sheet takes less ink. Keep the paper in the press room for one day, so that it has the same moisture as the room. Then print ten sheets and compare them.
+
+== The direction of the grain
+Fold a sheet two times, one time in each direction. The fold with the grain is clean. The fold against the grain breaks the fibers. In a bound book, the grain must go from the head to the foot, or the pages do not open flat.
+#pagebreak()
+= On ink
+Black ink is not one color. Mix a small quantity, print it, and let it dry for a night before you decide. The fine grain of a hard paper shows each fault of the ink.
+"#;
+
+fn render_reader(app: &mut App) {
+    let edition = Uuid::from_u128(20);
+    let output = crate::compiler::Compiler::new().run_now(HANDBOOK).unwrap();
+    let settings = presswork_typst::ExportSettings {
+        format: presswork_typst::Format::Pdf,
+        standards: Vec::new(),
+        pixel_per_pt: 1.0,
+        date: None,
+    };
+    let file = output
+        .analysis
+        .unwrap()
+        .export(&settings)
+        .unwrap()
+        .remove(0);
+    let reader = presswork_ocr::PdfReader::open(file).unwrap();
+    send(app, Message::Library(LibraryMessage::Read(edition, None)));
+    for message in [
+        ReaderMessage::Opened(Ok(reader)),
+        ReaderMessage::Query("fine grain".to_owned()),
+        ReaderMessage::Find,
+        ReaderMessage::Gesture(0, Gesture::Press(Point::new(60.0, 90.0))),
+        ReaderMessage::Gesture(0, Gesture::Drag(Point::new(330.0, 100.0))),
+    ] {
+        let mut waiting = vec![Message::Library(LibraryMessage::Reader(edition, message))];
+        while let Some(message) = waiting.pop() {
+            waiting.extend(crate::testing::run_task(app.update(message)));
+        }
+    }
+    render(app, "server-library-reader");
+    render_window(app, "server-library-reader-narrow", None, NARROW);
+    send(
+        app,
+        Message::Library(LibraryMessage::Reader(edition, ReaderMessage::Close)),
+    );
 }
 
 fn render_import(app: &mut App) {
