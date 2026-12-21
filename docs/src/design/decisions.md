@@ -2406,3 +2406,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A server of version 0.4.2 or earlier does not have the routes. The details then ask for an update of the server.
 - **Reason:** A task had only a title in the desktop. The person who got the task could not ask a question about it or see the details. The answer went into the chat, where the next person does not find it.
 - **Other options:** New kinds of notifications, which need a new protocol version and which older clients refuse. A chat thread for each task. A description that each member can edit, which does not tell who wrote what. Live messages for each comment to all members. References such as `#12` in these comments with backlinks (D228), which can come later.
+
+## D271. resvg follows Typst
+
+- **Status:** Accepted, 2026-12-20. **Origin:** Default.
+- **Decision:**
+  - Presswork uses the same resvg version as Typst, as it does for hayro (D217). Typst 0.15.1 uses resvg 0.47.
+  - Dependabot does not open pull requests for a new 0.x version of resvg. Patch versions still come in the weekly group.
+  - When a new Typst version changes to a new resvg version, Presswork changes in the same pull request.
+- **Reason:** Presswork uses resvg only in the test that draws its icons. Version 0.51 adds a second copy of the crate to the build and has a different function to read an SVG file.
+- **Other options:** Upgrade to resvg 0.51 now, with two copies in the build.
