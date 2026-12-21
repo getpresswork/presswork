@@ -437,7 +437,8 @@ reader-no-matches = No matches
 reader-searching = Searching
 reader-copy = Copy
 reader-cite-page = Cite this page
-reader-cite-quotation = Cite the quotationlibrary-add-edition = Add edition…
+reader-cite-quotation = Cite the quotation
+library-add-edition = Add edition…
 library-other-edition = Not the standard edition
 library-standard = Standard edition
 library-make-standard = Make standard

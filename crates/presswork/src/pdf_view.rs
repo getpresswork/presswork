@@ -865,8 +865,7 @@ impl PdfView {
         };
         let selected = self
             .selection
-            .filter(|selection| selection.page == page)
-            .is_some();
+            .is_some_and(|selection| selection.page == page);
         let letters = pdf_page::PageText::new(size, move |gesture| {
             let in_points = |place: Point| Point::new(place.x / scale, place.y / scale);
             Message::Gesture(
