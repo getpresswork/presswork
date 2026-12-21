@@ -1,6 +1,6 @@
 use iced::keyboard::{self, key};
-use iced::widget::{column, container, opaque, row, space, text};
-use iced::{Element, Event, Fill, event, window};
+use iced::widget::{column, container, row, space, text};
+use iced::{Element, Event, event, window};
 use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::app::Message;
@@ -46,7 +46,7 @@ pub(crate) fn view<'a>(localizer: &Localizer, file: &str) -> Element<'a, Message
     .padding(gap::L)
     .width(size::DIALOG)
     .style(style::popup);
-    opaque(container(card).center(Fill).style(style::scrim))
+    presswork_ui::widget::dialog(card)
 }
 
 pub(crate) fn dialog_key(

@@ -40,6 +40,7 @@ pub(crate) struct Appearance {
     scheme: Scheme,
     brightness: Brightness,
     vim: bool,
+    motion: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -49,6 +50,12 @@ struct Saved {
     brightness: String,
     #[serde(default)]
     vim: bool,
+    #[serde(default = "on")]
+    motion: bool,
+}
+
+fn on() -> bool {
+    true
 }
 
 impl Appearance {
@@ -58,6 +65,7 @@ impl Appearance {
             .and_then(|file| fs::read_to_string(file).ok())
             .and_then(|text| serde_json::from_str::<Saved>(&text).ok());
         let vim = saved.as_ref().is_some_and(|saved| saved.vim);
+        let motion = saved.as_ref().is_none_or(|saved| saved.motion);
         let brightness = saved
             .as_ref()
             .and_then(|saved| {
@@ -78,6 +86,7 @@ impl Appearance {
             scheme,
             brightness,
             vim,
+            motion,
         }
     }
 
@@ -108,6 +117,15 @@ impl Appearance {
         self.save();
     }
 
+    pub(crate) fn motion(&self) -> bool {
+        self.motion
+    }
+
+    pub(crate) fn set_motion(&mut self, motion: bool) {
+        self.motion = motion;
+        self.save();
+    }
+
     fn save(&self) {
         let Some(file) = &self.file else {
             return;
@@ -116,6 +134,7 @@ impl Appearance {
             scheme: self.scheme.name().to_owned(),
             brightness: self.brightness.name().to_owned(),
             vim: self.vim,
+            motion: self.motion,
         };
         let written = file
             .parent()
@@ -180,6 +199,20 @@ mod tests {
         let loaded = Appearance::load(Some(file));
         assert!(loaded.vim());
         assert_eq!(loaded.scheme(), Scheme::Adwaita);
+    }
+
+    #[test]
+    fn animations_are_on_until_a_person_stops_them() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join(FILE);
+        assert!(Appearance::load(Some(file.clone())).motion());
+        fs::write(&file, r#"{"scheme":"Adwaita"}"#).unwrap();
+        let mut appearance = Appearance::load(Some(file.clone()));
+        assert!(appearance.motion());
+
+        appearance.set_motion(false);
+
+        assert!(!Appearance::load(Some(file)).motion());
     }
 
     #[test]

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use iced::alignment::Vertical;
 use iced::widget::text_editor::{self, Content};
-use iced::widget::{button, column, container, image, opaque, row, space, text, tooltip};
+use iced::widget::{button, column, container, image, row, space, text, tooltip};
 use iced::{Element, Fill, Font, Task};
 use presswork_typst::{DocExample, MATH_FAMILY, equation, equation_at, is_code, is_math};
 use presswork_ui::style::{self, Tone};
@@ -367,7 +367,7 @@ impl MathBuilder {
             .padding(gap::L)
             .width(DIALOG_WIDTH)
             .style(style::popup);
-        opaque(container(card).center(Fill).style(style::scrim))
+        presswork_ui::widget::dialog(card)
     }
 
     fn palette(&self, localizer: &Localizer) -> Element<'_, Message> {

@@ -1,6 +1,6 @@
+use iced::Element;
 use iced::alignment::Vertical;
-use iced::widget::{button, checkbox, column, container, opaque, row, space, text};
-use iced::{Element, Fill};
+use iced::widget::{button, checkbox, column, container, row, space, text};
 use presswork_ui::theme::Scheme;
 use presswork_ui::widget::dialog_button;
 use presswork_ui::{font, font_size, size, space as gap, style};
@@ -13,11 +13,12 @@ use crate::menu::Item;
 const LABEL_WIDTH: f32 = 120.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 5] = [
+pub(crate) const TEXT_IDS: [&str; 6] = [
     "settings-title",
     "settings-colors",
     "settings-brightness",
     "settings-editor",
+    "settings-windows",
     "settings-close",
 ];
 
@@ -58,6 +59,10 @@ impl SettingsDialog {
             .label(localizer.text(Item::Vim.text_id()))
             .text_size(font_size::SMALL)
             .on_toggle(|_| Message::MenuItem(Item::Vim));
+        let motion = checkbox(appearance.motion())
+            .label(localizer.text(Item::Motion.text_id()))
+            .text_size(font_size::SMALL)
+            .on_toggle(|_| Message::MenuItem(Item::Motion));
         let words =
             button(text(localizer.text(Item::PersonalWords.text_id())).size(font_size::SMALL))
                 .padding([gap::XS, gap::S])
@@ -69,6 +74,7 @@ impl SettingsDialog {
                 .size(font_size::LARGE),
             line(localizer.text("settings-colors"), schemes),
             line(localizer.text("settings-brightness"), brightness),
+            line(localizer.text("settings-windows"), motion),
             line(localizer.text("settings-editor"), vim),
             line(String::new(), words),
             row![
@@ -82,7 +88,7 @@ impl SettingsDialog {
             .padding(gap::L)
             .width(size::DIALOG)
             .style(style::popup);
-        opaque(container(card).center(Fill).style(style::scrim))
+        presswork_ui::widget::dialog(card)
     }
 }
 
@@ -131,7 +137,7 @@ mod tests {
         for id in TEXT_IDS {
             assert_ne!(localizer.text(id), id);
         }
-        for item in [Item::Settings, Item::Vim, Item::PersonalWords]
+        for item in [Item::Settings, Item::Vim, Item::Motion, Item::PersonalWords]
             .into_iter()
             .chain(Scheme::ALL.map(Item::Scheme))
             .chain(Brightness::ALL.map(Item::Brightness))

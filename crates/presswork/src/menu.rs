@@ -4,6 +4,7 @@ use iced::widget::{
     button, column, container, mouse_area, opaque, pin, row, rule, space, stack, text,
 };
 use iced::{Element, Event, Fill, event, window};
+use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::theme::Scheme;
 use presswork_ui::{font_size, size, space as gap, style};
@@ -34,6 +35,7 @@ pub(crate) enum Item {
     Scheme(Scheme),
     Brightness(Brightness),
     Vim,
+    Motion,
     Logs,
     SupportBundle,
     Quit,
@@ -62,6 +64,7 @@ impl Item {
             Self::Brightness(Brightness::Light) => "settings-light",
             Self::Brightness(Brightness::Dark) => "settings-dark",
             Self::Vim => "settings-vim",
+            Self::Motion => "settings-motion",
             Self::Logs => "menu-logs",
             Self::SupportBundle => "menu-support-bundle",
             Self::Quit => "menu-quit",
@@ -86,6 +89,7 @@ impl Item {
             Self::Settings => Icon::Settings,
             Self::Scheme(_) | Self::Brightness(_) => Icon::Palette,
             Self::Vim => Icon::Keyboard,
+            Self::Motion => Icon::Sparkles,
             Self::Logs => Icon::ScrollText,
             Self::SupportBundle => Icon::LifeBuoy,
             Self::Quit => Icon::Power,
@@ -112,6 +116,7 @@ impl Item {
             | Self::Scheme(_)
             | Self::Brightness(_)
             | Self::Vim
+            | Self::Motion
             | Self::Logs
             | Self::SupportBundle => None,
         }
@@ -159,7 +164,7 @@ pub(crate) fn view<'a>(
         mouse_area(space().width(Fill).height(Fill))
             .on_press(Message::CloseMenu)
             .on_right_press(Message::CloseMenu),
-        pin(opaque(card))
+        pin(opaque(entrance(card, Ground::Dialog)))
             .x(controls.inset())
             .y(size::TOP_BAR + gap::XXS),
     ]

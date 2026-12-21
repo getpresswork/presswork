@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use iced::alignment::Vertical;
 use iced::keyboard::{self, key};
-use iced::widget::{button, column, container, opaque, row, space, text, text_input, tooltip};
+use iced::widget::{button, column, container, row, space, text, text_input, tooltip};
 use iced::{Element, Event, Fill, event, padding, window};
 use presswork_project::MANIFEST;
 use presswork_ui::icon::{Icon, icon};
@@ -249,7 +249,7 @@ pub(crate) fn delete_view<'a>(localizer: &Localizer, path: &Path) -> Element<'a,
     .padding(gap::L)
     .width(size::DIALOG)
     .style(style::popup);
-    opaque(container(card).center(Fill).style(style::scrim))
+    presswork_ui::widget::dialog(card)
 }
 
 pub(crate) fn panel_key(

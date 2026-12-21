@@ -1,4 +1,4 @@
-use iced::widget::{button, column, container, opaque, row, space, text};
+use iced::widget::{button, column, container, row, space, text};
 use iced::{Element, Fill};
 use presswork_project::Template;
 use presswork_ui::widget::dialog_button;
@@ -70,7 +70,7 @@ impl NewProject {
         .padding(gap::L)
         .width(size::DIALOG)
         .style(style::popup);
-        opaque(container(card).center(Fill).style(style::scrim))
+        presswork_ui::widget::dialog(card)
     }
 }
 

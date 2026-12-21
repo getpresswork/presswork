@@ -8,6 +8,7 @@ use iced::widget::{
 };
 use iced::{Element, Fill, Task};
 use presswork_typst::{DesignField, DesignValue, RUNNING_HEADS, page_design, with_page_design};
+use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::style;
 use presswork_ui::widget::{checkbox, dialog_button, scrollable};
 use presswork_ui::{font, font_size, space as gap};
@@ -210,6 +211,7 @@ impl DesignDialog {
         .padding(gap::L)
         .width(DIALOG_WIDTH)
         .style(style::popup);
+        let card = entrance(card, Ground::Dialog);
         opaque(container(card).padding(gap::XL).width(Fill).center_y(Fill))
     }
 

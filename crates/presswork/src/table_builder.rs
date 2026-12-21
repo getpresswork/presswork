@@ -6,9 +6,9 @@ use iced::alignment::Vertical;
 use iced::widget::scrollable::Direction;
 use iced::widget::text::Wrapping;
 use iced::widget::{
-    Id, button, column, container, opaque, operation, row, space, text, text_input, tooltip,
+    Id, button, column, container, operation, row, space, text, text_input, tooltip,
 };
-use iced::{Element, Fill, Task};
+use iced::{Element, Task};
 use presswork_typst::{CellAlign, Table, TableCell, TableColumn, is_code, table_at};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
@@ -280,7 +280,7 @@ impl TableBuilder {
             .padding(gap::L)
             .max_width(BUILDER_WIDTH)
             .style(style::popup);
-        opaque(container(card).center(Fill).style(style::scrim))
+        presswork_ui::widget::dialog(card)
     }
 
     fn has_correct_widths(&self) -> bool {

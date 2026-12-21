@@ -30,6 +30,7 @@ use presswork_typst::{
     Analysis, Diagnostic, Downloader, Jump, LabelKind, LabelTarget, Output, PagePoint, Problem,
     Program, Severity, SourceRange,
 };
+use presswork_ui::entrance::{Ground, entrance, set_motion};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::island::island;
 use presswork_ui::style::{self, Tone};
@@ -5225,6 +5226,10 @@ impl App {
                 self.appearance.choose(scheme);
                 Task::none()
             }
+            menu::Item::Motion => {
+                self.appearance.set_motion(!self.appearance.motion());
+                Task::none()
+            }
             menu::Item::Vim => {
                 self.vim = self.vim.is_none().then(Vim::default);
                 self.appearance.set_vim(self.vim.is_some());
@@ -5240,13 +5245,16 @@ impl App {
     }
 
     pub(crate) fn view(&self) -> Element<'_, Message> {
+        set_motion(self.appearance.motion());
         let mut islands = column![self.main_area()].spacing(size::ISLAND_GAP);
         if self.logs.is_open() {
-            islands = islands.push(island(self.logs.view(&self.localizer).map(Message::Logs)));
+            let logs = self.logs.view(&self.localizer).map(Message::Logs);
+            islands = islands.push(lower("logs", logs));
         }
         if self.toolchains.is_open() {
             let choice = self.choice();
-            islands = islands.push(island(
+            islands = islands.push(lower(
+                "toolchains",
                 self.toolchains
                     .view(&self.localizer, choice.as_ref())
                     .map(Message::Toolchains),
@@ -5255,17 +5263,18 @@ impl App {
         if self.chat.is_open()
             && let Some(chat) = self.live.as_ref().and_then(LiveSession::chat)
         {
-            islands = islands.push(island(
-                self.chat.view(chat, &self.localizer).map(Message::Chat),
-            ));
+            let chat = self.chat.view(chat, &self.localizer).map(Message::Chat);
+            islands = islands.push(lower("chat", chat));
         }
         if self.inbox.is_open() && self.live.is_some() {
-            islands = islands.push(island(self.inbox.view(&self.localizer).map(Message::Inbox)));
+            let inbox = self.inbox.view(&self.localizer).map(Message::Inbox);
+            islands = islands.push(lower("inbox", inbox));
         }
         if self.offline.is_open()
             && let Some(live) = &self.live
         {
-            islands = islands.push(island(
+            islands = islands.push(lower(
+                "offline",
                 self.offline
                     .view(live.connection(), &self.localizer)
                     .map(Message::Offline),
@@ -5541,6 +5550,10 @@ impl App {
     }
 
     fn main_area(&self) -> Element<'_, Message> {
+        let workspace = entrance(self.workspace_area(), Ground::Window).key((
+            std::mem::discriminant(&self.workspace),
+            self.admin.is_some(),
+        ));
         match &self.notice {
             Some(notice) => {
                 let action = self.notice_action.as_ref().map(|action| {
@@ -5551,11 +5564,11 @@ impl App {
                         NoticeAction::UseSaved(_) => "recovery-use-saved",
                     })
                 });
-                column![notice_bar(notice, action), self.workspace_area()]
+                column![notice_bar(notice, action), workspace]
                     .spacing(size::ISLAND_GAP)
                     .into()
             }
-            None => self.workspace_area(),
+            None => workspace.into(),
         }
     }
 
@@ -5566,26 +5579,20 @@ impl App {
         let mut side = Vec::new();
         let searches = self.project.is_some() && self.project_search.is_open();
         if searches {
-            side.push(
-                self.project_search
-                    .view(&self.localizer)
-                    .map(Message::ProjectSearch),
-            );
+            let search = self.project_search.view(&self.localizer);
+            side.push(("search", search.map(Message::ProjectSearch)));
         }
         if self.tickets.is_open() {
-            side.push(
-                self.tickets
-                    .view(&self.localizer, &self.detached_tickets())
-                    .map(Message::Tickets),
-            );
+            let tickets = self.tickets.view(&self.localizer, &self.detached_tickets());
+            side.push(("tickets", tickets.map(Message::Tickets)));
         }
         if self.related.is_open() && self.tickets.document().is_some() {
-            side.push(
-                RelatedPanel::view(self.collect_related(), &self.localizer).map(Message::Related),
-            );
+            let related = RelatedPanel::view(self.collect_related(), &self.localizer);
+            side.push(("related", related.map(Message::Related)));
         }
         if let Some(project) = self.project.as_ref().filter(|_| self.file_panel.is_open()) {
-            side.push(
+            side.push((
+                "files",
                 self.file_panel
                     .view(
                         &self.localizer,
@@ -5595,7 +5602,7 @@ impl App {
                         &self.changed_files(),
                     )
                     .map(Message::Files),
-            );
+            ));
         }
         if self.outline.is_open() {
             let note = (self.compiler.backend() != &Backend::Embedded)
@@ -5603,16 +5610,15 @@ impl App {
             let cursor = self
                 .main_active()
                 .then(|| self.pages_map.to_compiled(self.cursor().offset()));
-            side.push(
-                self.outline
-                    .view(&self.localizer, cursor, note)
-                    .map(Message::Outline),
-            );
+            let outline = self.outline.view(&self.localizer, cursor, note);
+            side.push(("outline", outline.map(Message::Outline)));
         }
         (!side.is_empty()).then(|| {
-            let panels = side.into_iter().enumerate().map(|(index, panel)| {
+            let panels = side.into_iter().enumerate().map(|(index, (name, panel))| {
                 let share = if searches && index == 0 { 2 } else { 1 };
-                container(island(panel)).height(FillPortion(share)).into()
+                container(lower(name, panel))
+                    .height(FillPortion(share))
+                    .into()
             });
             column(panels)
                 .spacing(size::ISLAND_GAP)
@@ -5690,9 +5696,13 @@ impl App {
             return panes
                 .push(island(container(editor).width(FillPortion(1)).height(Fill)))
                 .push(island(
-                    container(self.right_pane())
-                        .width(FillPortion(1))
-                        .height(Fill),
+                    entrance(
+                        container(self.right_pane())
+                            .width(FillPortion(1))
+                            .height(Fill),
+                        Ground::Island,
+                    )
+                    .key(std::mem::discriminant(&self.pane)),
                 ))
                 .into();
         }
@@ -6399,6 +6409,10 @@ fn problem_mark(problem: &Problem, text: String, severity: Severity) -> Option<P
         text,
         severity,
     })
+}
+
+fn lower<'a>(name: &str, panel: Element<'a, Message>) -> Element<'a, Message> {
+    entrance(island(panel), Ground::Window).key(name).into()
 }
 
 fn surface<'a>(islands: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
@@ -12639,6 +12653,18 @@ mod tests {
         send(&mut app, Message::SelectWorkspace(Workspace::Research));
 
         assert!(simulator(app.view()).find("Library · Field Press").is_ok());
+    }
+
+    #[test]
+    fn the_settings_start_and_stop_the_animations() {
+        let mut app = app();
+        assert!(!app.appearance.motion());
+
+        send(&mut app, Message::MenuItem(menu::Item::Motion));
+        assert!(app.appearance.motion());
+
+        send(&mut app, Message::MenuItem(menu::Item::Motion));
+        assert!(!app.appearance.motion());
     }
 
     #[test]

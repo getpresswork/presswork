@@ -1,6 +1,6 @@
 use std::fmt;
 
-use iced::widget::{button, column, container, opaque, pick_list, row, space, text, text_input};
+use iced::widget::{button, column, container, pick_list, row, space, text, text_input};
 use iced::{Element, Fill, Task};
 use presswork_api::{Document, Me, Membership, Project, Role};
 use presswork_client::{Api, ClientError};
@@ -612,7 +612,7 @@ impl ServerDialog {
             .padding(gap::L)
             .width(size::DIALOG)
             .style(style::popup);
-        opaque(container(card).center(Fill).style(style::scrim))
+        presswork_ui::widget::dialog(card)
     }
 
     fn form_view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {

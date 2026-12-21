@@ -1,4 +1,5 @@
 pub mod color;
+pub mod entrance;
 pub mod font;
 pub mod font_size;
 pub mod icon;

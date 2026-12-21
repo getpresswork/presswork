@@ -1,7 +1,7 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use iced::widget::{column, container, opaque, row, space, text};
+use iced::widget::{column, container, row, space, text};
 use iced::{Element, Fill, Task};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::{font, font_size, size, space as gap};
@@ -330,7 +330,7 @@ impl SupportDialog {
             .padding(gap::L)
             .width(size::DIALOG)
             .style(style::popup);
-        opaque(container(card).center(Fill).style(style::scrim))
+        presswork_ui::widget::dialog(card)
     }
 }
 
