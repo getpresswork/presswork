@@ -368,7 +368,7 @@ mod tests {
         document.undo().unwrap();
 
         assert_eq!(text_of(&document), "one two");
-        assert!(document.suggestions().is_empty());
+        assert_eq!(document.suggestions(), [] as [Suggestion; 0]);
     }
 
     #[test]

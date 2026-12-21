@@ -401,7 +401,7 @@ mod tests {
             let both = [first.clone(), other];
             assert_eq!(joined(&both), both);
         }
-        assert!(joined(&[suggestion(1..1)]).is_empty());
+        assert_eq!(joined(&[suggestion(1..1)]), [] as [Suggestion; 0]);
     }
 
     struct Person {
