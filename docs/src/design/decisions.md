@@ -2521,3 +2521,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The server makes no backlinks from chat messages and task comments.
 - **Reason:** Teams talk about tickets and tasks by number in the chat. Without a link, the reader must find the object in a list.
 - **Other options:** Markdown in messages, which changes the text that a person typed. Backlinks from the chat, which can show the text of a private channel to other members.
+
+## D282. Notifications for replies in chat threads
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - A reply in a chat thread gives a notification to the author of the first message and to each other person who wrote a reply. The author of the new reply gets none. A person who can no longer read the channel gets none.
+  - A person whose name is in the reply gets one notification, of the kind `chat_mentioned`. The others get the kind `replied` with the chat data. So the live protocol stays at version 7, and older clients of protocol 6 or later can open it.
+  - The chat data has `thread`, the ID of the first message. A click opens that thread if the desktop has its first message. If not, the channel opens.
+  - The summary email (D251) also contains these replies.
+- **Reason:** A reply does not show in the channel. The person who asked a question saw the answer only if they looked at the message again.
+- **Other options:** A notification for each message in a channel, which hides the notifications that need an answer. A setting for each thread, which can come later if users ask for it.

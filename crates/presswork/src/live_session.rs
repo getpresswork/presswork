@@ -122,6 +122,12 @@ impl Chat {
         self.watching && self.selected == Some(channel)
     }
 
+    fn shows(&self, channel: Uuid, message: Uuid) -> bool {
+        self.messages
+            .get(&channel)
+            .is_some_and(|messages| messages.iter().any(|known| known.id == message))
+    }
+
     pub(crate) fn thread(&self) -> Option<(&ChatMessage, &[ChatMessage])> {
         let thread = self.thread.as_ref()?;
         let parent = self
@@ -514,6 +520,15 @@ impl LiveSession {
                 organization,
                 channel,
             });
+        }
+    }
+
+    pub(crate) fn show_message(&mut self, channel: Uuid, thread: Option<Uuid>) {
+        self.select_channel(channel);
+        let chat = self.chat.as_ref();
+        let known = thread.filter(|first| chat.is_some_and(|chat| chat.shows(channel, *first)));
+        if let Some(first) = known {
+            self.open_thread(first);
         }
     }
 
@@ -1146,6 +1161,30 @@ pub(crate) mod tests {
                 reply_to: Some(Uuid::from_u128(1)),
             }]
         );
+    }
+
+    #[test]
+    fn a_notification_opens_only_a_thread_with_a_known_message() {
+        let (mut session, _receiver) = session();
+        session.join_chat(PRESS, "Field Press".to_owned());
+        session.event(Event::Connected(7)).unwrap();
+        session
+            .event(Event::Received(ServerMessage::Joined {
+                unread: 0,
+                organization: PRESS,
+                channel: GENERAL,
+                messages: vec![chat_message(1, "Ready?")],
+            }))
+            .unwrap();
+
+        session.show_message(GENERAL, Some(Uuid::from_u128(1)));
+        assert_eq!(
+            session.chat_target(),
+            Some((GENERAL, Some(Uuid::from_u128(1))))
+        );
+
+        session.show_message(GENERAL, Some(Uuid::from_u128(99)));
+        assert_eq!(session.chat_target(), Some((GENERAL, None)));
     }
 
     #[test]

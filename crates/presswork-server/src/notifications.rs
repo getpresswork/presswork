@@ -190,7 +190,7 @@ const CHAT_SELECT: &str = "SELECT notifications.id, notifications.actor_id, \
      COALESCE(actor.name, ''), chat_messages.text, notifications.created_at, \
      notifications.read_at IS NOT NULL, chat_channels.organization_id, chat_channels.id, \
      CASE WHEN chat_channels.direct THEN COALESCE(actor.name, '') ELSE chat_channels.name END, \
-     chat_messages.id \
+     chat_messages.id, notifications.kind, chat_messages.reply_to \
      FROM notifications \
      JOIN chat_messages ON chat_messages.id = notifications.message_id \
      JOIN chat_channels ON chat_channels.id = chat_messages.channel_id \
@@ -213,13 +213,28 @@ type ChatRow = (
     Uuid,
     String,
     Uuid,
+    String,
+    Option<Uuid>,
 );
 
-fn chat_notification(row: ChatRow) -> Notification {
-    let (id, actor_id, actor, text, at, read, organization, channel, channel_name, message) = row;
-    Notification {
+fn chat_notification(row: ChatRow) -> Option<Notification> {
+    let (
         id,
-        kind: NotificationKind::ChatMentioned,
+        actor_id,
+        actor,
+        text,
+        at,
+        read,
+        organization,
+        channel,
+        channel_name,
+        message,
+        kind,
+        thread,
+    ) = row;
+    Some(Notification {
+        id,
+        kind: NotificationKind::parse(&kind)?,
         ticket_id: Uuid::nil(),
         document_id: Uuid::nil(),
         project_id: Uuid::nil(),
@@ -235,27 +250,37 @@ fn chat_notification(row: ChatRow) -> Notification {
             channel,
             channel_name,
             message,
+            thread,
         }),
         task: None,
+    })
+}
+
+pub(crate) fn for_chat(
+    thread: impl IntoIterator<Item = Uuid>,
+    author: Uuid,
+    mentioned: &[Uuid],
+) -> Vec<(Uuid, NotificationKind)> {
+    let mut found = recipients(thread, author, mentioned);
+    for (_, kind) in &mut found {
+        if *kind == NotificationKind::Mentioned {
+            *kind = NotificationKind::ChatMentioned;
+        }
     }
+    found
 }
 
 pub async fn notify_chat(
     pool: &PgPool,
     message: &ChatMessage,
-    recipients: &[Uuid],
+    recipients: &[(Uuid, NotificationKind)],
 ) -> Result<Vec<(Uuid, Notification)>, sqlx::Error> {
-    let recipients: Vec<Uuid> = recipients
-        .iter()
-        .copied()
-        .filter(|person| *person != message.author)
-        .collect();
     if recipients.is_empty() {
         return Ok(Vec::new());
     }
     let mut users = HashMap::with_capacity(recipients.len());
     let mut transaction = pool.begin().await?;
-    for user in &recipients {
+    for (user, kind) in recipients {
         let id = Uuid::now_v7();
         users.insert(id, *user);
         sqlx::query(
@@ -264,7 +289,7 @@ pub async fn notify_chat(
         )
         .bind(id)
         .bind(user)
-        .bind(NotificationKind::ChatMentioned.as_str())
+        .bind(kind.as_str())
         .bind(message.id)
         .bind(message.author)
         .execute(&mut *transaction)
@@ -280,7 +305,7 @@ pub async fn notify_chat(
     .await?;
     Ok(rows
         .into_iter()
-        .map(chat_notification)
+        .filter_map(chat_notification)
         .filter_map(|found| Some((*users.get(&found.id)?, found)))
         .collect())
 }
@@ -411,7 +436,7 @@ pub async fn inbox(
         .bind(INBOX)
         .fetch_all(pool)
         .await?;
-        found.extend(rows.into_iter().map(chat_notification));
+        found.extend(rows.into_iter().filter_map(chat_notification));
     }
     if query.tasks {
         let rows: Vec<TaskNoticeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -499,6 +524,17 @@ mod tests {
         assert_eq!(
             for_comment(&ticket(&[ANN], None), ANN, &[BOB, ANN]),
             [(BOB, NotificationKind::Mentioned)]
+        );
+    }
+
+    #[test]
+    fn a_chat_reply_tells_a_mentioned_person_one_time() {
+        assert_eq!(
+            for_chat([ANN, BOB, CLEO], CLEO, &[BOB]),
+            [
+                (BOB, NotificationKind::ChatMentioned),
+                (ANN, NotificationKind::Replied),
+            ]
         );
     }
 

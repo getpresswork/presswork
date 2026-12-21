@@ -25,6 +25,7 @@ pub(crate) struct Item {
     pub(crate) quote: String,
     pub(crate) excerpt: String,
     pub(crate) task: bool,
+    pub(crate) chat: bool,
 }
 
 pub(crate) fn due(setting: SummaryEmail, last: Option<Timestamp>, now: Timestamp) -> bool {
@@ -50,26 +51,33 @@ pub(crate) fn summary_mail(
     let unread = format!("{total} unread notification{}", plural(total));
     let mut body = format!("You have {unread}.\n\n");
     for item in items {
+        if item.chat {
+            let event = if item.kind == NotificationKind::Replied {
+                "wrote a reply"
+            } else {
+                "wrote your name"
+            };
+            let _ = writeln!(
+                body,
+                "- {} {event} in the chat channel #{}.",
+                item.actor, item.path
+            );
+            if !item.excerpt.is_empty() {
+                let _ = writeln!(body, "  {}", item.excerpt);
+            }
+            continue;
+        }
         let object = if item.task { "task" } else { "ticket" };
         let number = item.number;
         let event = match item.kind {
             NotificationKind::Assigned | NotificationKind::TaskAssigned => {
                 format!("gave {object} #{number} to you")
             }
-            NotificationKind::Mentioned => format!("wrote your name in {object} #{number}"),
+            NotificationKind::Mentioned | NotificationKind::ChatMentioned => {
+                format!("wrote your name in {object} #{number}")
+            }
             NotificationKind::Replied if item.task => format!("wrote a comment on task #{number}"),
             NotificationKind::Replied => format!("wrote a reply in ticket #{number}"),
-            NotificationKind::ChatMentioned => {
-                let _ = writeln!(
-                    body,
-                    "- {} wrote your name in the chat channel #{}.",
-                    item.actor, item.path
-                );
-                if !item.excerpt.is_empty() {
-                    let _ = writeln!(body, "  {}", item.excerpt);
-                }
-                continue;
-            }
         };
         let place = if item.task {
             item.project.clone()
@@ -154,6 +162,7 @@ async fn waiting_tasks(
                 quote: title,
                 excerpt: excerpt(&text),
                 task: true,
+                chat: false,
             };
             Some((id, item))
         })
@@ -196,13 +205,15 @@ async fn waiting(
                 quote,
                 excerpt: excerpt(&text),
                 task: false,
+                chat: false,
             })
         })
         .collect();
-    let chat: Vec<(Uuid, String, String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT notifications.id, COALESCE(actor.name, ''), \
+    let chat: Vec<(Uuid, String, String, String, String)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT notifications.id, COALESCE(actor.name, ''), \
          CASE WHEN chat_channels.direct THEN COALESCE(actor.name, '') \
-         ELSE chat_channels.name END, chat_messages.text \
+         ELSE chat_channels.name END, chat_messages.text, notifications.kind \
          FROM notifications \
          JOIN chat_messages ON chat_messages.id = notifications.message_id \
          JOIN chat_channels ON chat_channels.id = chat_messages.channel_id \
@@ -214,20 +225,23 @@ async fn waiting(
              WHERE chat_channel_members.channel_id = chat_channels.id \
              AND chat_channel_members.user_id = notifications.user_id)) \
          ORDER BY notifications.created_at, notifications.id"
-    )))
-    .bind(user)
-    .bind(SqlTimestamp::from(before))
-    .fetch_all(pool)
-    .await?;
+        )))
+        .bind(user)
+        .bind(SqlTimestamp::from(before))
+        .fetch_all(pool)
+        .await?;
     let mut ids = ids;
     for (id, item) in waiting_tasks(pool, user, before).await? {
         ids.push(id);
         items.push(item);
     }
-    for (id, actor, channel, text) in chat {
+    for (id, actor, channel, text, kind) in chat {
+        let Some(kind) = NotificationKind::parse(&kind) else {
+            continue;
+        };
         ids.push(id);
         items.push(Item {
-            kind: NotificationKind::ChatMentioned,
+            kind,
             actor,
             number: 0,
             project: String::new(),
@@ -235,6 +249,7 @@ async fn waiting(
             quote: String::new(),
             excerpt: excerpt(&text),
             task: false,
+            chat: true,
         });
     }
     items.truncate(usize::try_from(MAX_ITEMS).unwrap_or(usize::MAX));
@@ -341,6 +356,7 @@ mod tests {
             quote: "fourtwelve".to_owned(),
             excerpt: excerpt.to_owned(),
             task: false,
+            chat: false,
         }
     }
 
@@ -428,7 +444,7 @@ mod tests {
     }
 
     #[test]
-    fn a_chat_mention_tells_the_channel_and_the_message() {
+    fn a_chat_mention_and_a_chat_reply_tell_the_channel_and_the_message() {
         let mention = Item {
             kind: NotificationKind::ChatMentioned,
             actor: "Ann".to_owned(),
@@ -438,13 +454,20 @@ mod tests {
             quote: String::new(),
             excerpt: "@Bob the proofs are ready.".to_owned(),
             task: false,
+            chat: true,
         };
+        let reply = Item {
+            kind: NotificationKind::Replied,
+            excerpt: "The cream one.".to_owned(),
+            ..mention.clone()
+        };
+        let items = [mention, reply];
 
-        let mail = summary_mail("bob@example.com", &[mention], 1, SummaryEmail::Daily, None);
+        let mail = summary_mail("bob@example.com", &items, 2, SummaryEmail::Daily, None);
 
         assert!(
             mail.body
-                .contains("- Ann wrote your name in the chat channel #production.\n  @Bob the proofs are ready.\n"),
+                .contains("- Ann wrote your name in the chat channel #production.\n  @Bob the proofs are ready.\n- Ann wrote a reply in the chat channel #production.\n  The cream one.\n"),
             "{}",
             mail.body
         );
@@ -461,6 +484,7 @@ mod tests {
             quote: "Proof the cover".to_owned(),
             excerpt: excerpt.to_owned(),
             task: true,
+            chat: false,
         };
         let items = [
             on_cover(NotificationKind::TaskAssigned, ""),

@@ -3299,7 +3299,7 @@ impl App {
             if let Some(live) = &mut self.live
                 && live.chat().map(Chat::organization) == Some(chat.organization)
             {
-                live.select_channel(chat.channel);
+                live.show_message(chat.channel, chat.thread);
             }
             if !self.chat.is_open() {
                 return self.chat_message(chat_panel::Message::Toggle);
@@ -11099,6 +11099,7 @@ mod tests {
                         channel: PROOFS_CHANNEL,
                         channel_name: "proofs".to_owned(),
                         message: uuid::Uuid::from_u128(92),
+                        thread: Some(uuid::Uuid::from_u128(93)),
                     }),
                     task: None,
                 }),

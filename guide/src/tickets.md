@@ -66,12 +66,13 @@ You get a notification when:
 - A person replies to a ticket that you opened, that you have, or that you replied to.
 - A person writes a comment on a task that you made, that you have, or that you wrote a comment on.
 - A person writes `@` and your name in a chat message or a chat reply.
+- A person answers your chat message, or a thread in which you wrote a reply.
 
 You do not get notifications for your own changes.
 
 - Each notification shows who did what, the file, the text of the ticket, the time, and the start of the reply. Unread notifications have a tint.
 - Click a notification to open its document. The tickets panel opens and selects the ticket.
-- A notification from the chat shows the channel name, for example **#proofs**. Click it to open the chat at that channel.
+- A notification from the chat shows the channel name, for example **#proofs**. Click it to open the chat at that channel. For a reply, its thread opens.
 - A notification for a task shows the project, the number, and the title of the task, and the start of the comment. Click it to open the task in the **Plan** workspace.
 - Click **Mark all as read** to make all notifications read.
 

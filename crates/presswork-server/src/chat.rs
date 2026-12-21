@@ -425,6 +425,16 @@ pub async fn remove_member(
     Ok(shown.organization_id)
 }
 
+pub async fn thread_people(pool: &PgPool, message_id: Uuid) -> Result<Vec<Uuid>, ChatError> {
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT author_id FROM chat_messages \
+         WHERE (id = $1 OR reply_to = $1) AND author_id IS NOT NULL",
+    )
+    .bind(message_id)
+    .fetch_all(pool)
+    .await?)
+}
+
 pub async fn readers(pool: &PgPool, channel_id: Uuid) -> Result<Vec<Member>, ChatError> {
     let rows: Vec<(Uuid, String)> = sqlx::query_as(
         "SELECT users.id, users.name FROM chat_channels \

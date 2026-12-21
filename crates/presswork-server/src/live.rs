@@ -328,7 +328,7 @@ impl Connection {
             .await
             .map_err(chat_error)?;
         state.hub.announce(message.clone()).await;
-        crate::routes::tell_chat_mentions(state, &message).await;
+        crate::routes::tell_chat(state, &message).await;
         Ok(())
     }
 
@@ -1097,6 +1097,7 @@ mod tests {
                 channel: general.id,
                 channel_name: general.name.clone(),
                 message: posted.id,
+                thread: None,
             })
         );
         assert_eq!(notification.excerpt, "@Bob the proofs are ready.");

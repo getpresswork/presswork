@@ -783,7 +783,7 @@ async fn upload_file(
     Ok((StatusCode::ACCEPTED, Json(work)))
 }
 
-pub(crate) async fn tell_chat_mentions(state: &AppState, message: &ChatMessage) {
+pub(crate) async fn tell_chat(state: &AppState, message: &ChatMessage) {
     let readers = match chat::readers(&state.database, message.channel).await {
         Ok(readers) => readers,
         Err(error) => {
@@ -791,8 +791,20 @@ pub(crate) async fn tell_chat_mentions(state: &AppState, message: &ChatMessage) 
             return;
         }
     };
+    let thread = match message.reply_to {
+        Some(first) => chat::thread_people(&state.database, first).await,
+        None => Ok(Vec::new()),
+    };
+    let thread = thread.unwrap_or_else(|error| {
+        tracing::error!(%error, "The server cannot find the persons of a thread");
+        Vec::new()
+    });
+    let thread = thread
+        .into_iter()
+        .filter(|person| readers.iter().any(|reader| reader.id == *person));
     let mentioned = tickets::mentioned(&message.text, &readers);
-    match notifications::notify_chat(&state.database, message, &mentioned).await {
+    let recipients = notifications::for_chat(thread, message.author, &mentioned);
+    match notifications::notify_chat(&state.database, message, &recipients).await {
         Ok(sent) => {
             for (user, notification) in sent {
                 state.hub.notify_chat(user, notification).await;
@@ -1513,7 +1525,7 @@ async fn post_chat_message(
     )
     .await?;
     state.hub.announce(message.clone()).await;
-    tell_chat_mentions(&state, &message).await;
+    tell_chat(&state, &message).await;
     Ok((StatusCode::CREATED, Json(message)))
 }
 
@@ -4648,6 +4660,50 @@ mod tests {
         )
         .await;
         assert_eq!(own, json!([]));
+    }
+
+    #[tokio::test]
+    async fn a_reply_in_the_chat_tells_the_persons_of_the_thread() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let (_, channel) = send(
+            app(pool),
+            "POST",
+            &format!("/api/v1/organizations/{}/channels", team.organization),
+            Some(&team.member),
+            Some(json!({ "name": "proofs" })),
+        )
+        .await;
+        let path = format!(
+            "/api/v1/channels/{}/messages",
+            channel["id"].as_str().unwrap()
+        );
+        let say = |token: String, body: Value| {
+            let path = path.clone();
+            async move {
+                send(app(pool), "POST", &path, Some(&token), Some(body))
+                    .await
+                    .1
+            }
+        };
+        let chat_inbox = |token: String| async move {
+            let path = "/api/v1/notifications?chat=true";
+            send(app(pool), "GET", path, Some(&token), None).await.1
+        };
+        let question = say(team.member.clone(), json!({ "text": "Which paper?" })).await;
+
+        let answer = json!({ "text": "The cream one.", "reply_to": question["id"] });
+        say(team.administrator.clone(), answer).await;
+
+        let inbox = chat_inbox(team.member.clone()).await;
+        assert_eq!(inbox.as_array().unwrap().len(), 1);
+        assert_eq!(inbox[0]["kind"], "replied");
+        assert_eq!(inbox[0]["excerpt"], "The cream one.");
+        assert_eq!(inbox[0]["chat"]["thread"], question["id"]);
+        assert_eq!(chat_inbox(team.administrator.clone()).await, json!([]));
     }
 
     #[tokio::test]

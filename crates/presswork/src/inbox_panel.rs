@@ -15,7 +15,7 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 const QUOTE_CHARACTERS: usize = 80;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 12] = [
+pub(crate) const TEXT_IDS: [&str; 13] = [
     "inbox-task-mentioned",
     "inbox-task-commented",
     "inbox-toggle",
@@ -27,6 +27,7 @@ pub(crate) const TEXT_IDS: [&str; 12] = [
     "inbox-mentioned",
     "inbox-replied",
     "inbox-chat-mentioned",
+    "inbox-chat-replied",
     "inbox-task-assigned",
 ];
 
@@ -279,6 +280,7 @@ fn kind_text(notification: &Notification) -> &'static str {
         NotificationKind::Replied if task => "inbox-task-commented",
         NotificationKind::Assigned => "inbox-assigned",
         NotificationKind::Mentioned => "inbox-mentioned",
+        NotificationKind::Replied if notification.chat.is_some() => "inbox-chat-replied",
         NotificationKind::Replied => "inbox-replied",
         NotificationKind::ChatMentioned => "inbox-chat-mentioned",
         NotificationKind::TaskAssigned => "inbox-task-assigned",
@@ -398,6 +400,7 @@ mod tests {
                 channel: Uuid::from_u128(5),
                 channel_name: "proofs".to_owned(),
                 message: Uuid::from_u128(6),
+                thread: None,
             }),
             ..notification(
                 9,
@@ -405,13 +408,18 @@ mod tests {
                 "@Ann the proofs are here.",
             )
         };
+        let reply = Notification {
+            chat: mention.chat.clone(),
+            ..notification(10, NotificationKind::Replied, "The cream one.")
+        };
 
-        let _ = panel.update(Message::Loaded(Ok(vec![mention])), &connection());
+        let _ = panel.update(Message::Loaded(Ok(vec![mention, reply])), &connection());
 
         for words in [
             "Bob wrote your name in the chat",
             "#proofs",
             "@Ann the proofs are here.",
+            "Bob answered in a thread of the chat",
         ] {
             assert!(shows(&panel, words), "{words} is not in the inbox");
         }

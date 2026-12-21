@@ -65,6 +65,8 @@ pub struct ChatNotice {
     pub channel: Uuid,
     pub channel_name: String,
     pub message: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -126,6 +128,7 @@ mod tests {
                 channel: Uuid::from_u128(7),
                 channel_name: "production".to_owned(),
                 message: Uuid::from_u128(8),
+                thread: Some(Uuid::from_u128(10)),
             }),
             ..notification.clone()
         };
