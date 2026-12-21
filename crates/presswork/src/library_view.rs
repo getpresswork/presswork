@@ -7,7 +7,7 @@ use presswork_api::{
     Edition, FileState, LabelStyle, NewEdition, NewWork, PageRange, SearchHit, Work,
 };
 use presswork_client::ClientError;
-use presswork_library::{ImportFormat, import, page_labels, parse_key, propose_key};
+use presswork_library::{Import, ImportFormat, import, page_labels, parse_key, propose_key};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, space as gap};
@@ -17,12 +17,14 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
 pub(crate) const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
+const SHOWN_KEYS: usize = 10;
 const LIST_WIDTH: f32 = 720.0;
 const YEAR_WIDTH: f32 = 96.0;
 const LANGUAGE_WIDTH: f32 = 120.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 51] = [
+pub(crate) const TEXT_IDS: [&str; 52] = [
+    "library-import-unread",
     "library-cite-work",
     "library-import",
     "library-importing",
@@ -103,6 +105,7 @@ pub(crate) enum Target {
 pub(crate) struct Imported {
     pub(crate) added: Vec<Work>,
     pub(crate) skipped: usize,
+    pub(crate) unread: Vec<String>,
     pub(crate) problem: Option<Problem>,
 }
 
@@ -139,7 +142,7 @@ pub(crate) enum Message {
     Cite(SearchHit),
     CiteWork(String),
     PickImport,
-    ImportRead(Option<Result<Vec<NewWork>, String>>),
+    ImportRead(Option<Result<Import, String>>),
     Imported(Imported),
 }
 
@@ -285,6 +288,7 @@ pub(crate) struct LibraryView {
     page_form: Option<PageForm>,
     importing: bool,
     imported: Option<(usize, usize)>,
+    unread: Vec<String>,
     trouble: Option<Trouble>,
 }
 
@@ -300,6 +304,7 @@ impl LibraryView {
             page_form: None,
             importing: false,
             imported: None,
+            unread: Vec::new(),
             trouble: None,
         }
     }
@@ -360,7 +365,7 @@ impl LibraryView {
             | Message::Cite(_)
             | Message::CiteWork(_) => {}
             Message::PickImport => return pick_import(),
-            Message::ImportRead(Some(Ok(works))) => return self.send_import(works, connection),
+            Message::ImportRead(Some(Ok(read))) => return self.send_import(read, connection),
             Message::ImportRead(Some(Err(reason))) => {
                 self.trouble = Some(Trouble::Import(reason));
             }
@@ -424,16 +429,19 @@ impl LibraryView {
         Task::none()
     }
 
-    fn send_import(&mut self, works: Vec<NewWork>, connection: &Connection) -> Task<Message> {
+    fn send_import(&mut self, read: Import, connection: &Connection) -> Task<Message> {
         self.importing = true;
         self.imported = None;
+        self.unread.clear();
         self.trouble = None;
         let known = self.works.as_deref().unwrap_or_default();
-        let (skipped, new): (Vec<NewWork>, Vec<NewWork>) = works
+        let (skipped, new): (Vec<NewWork>, Vec<NewWork>) = read
+            .works
             .into_iter()
             .partition(|work| known.iter().any(|other| other.key == work.key));
         let mut outcome = Imported {
             skipped: skipped.len(),
+            unread: read.unread,
             ..Imported::default()
         };
         let Connection { api, token, .. } = connection.clone();
@@ -461,6 +469,7 @@ impl LibraryView {
     fn end_import(&mut self, outcome: Imported) {
         self.importing = false;
         self.imported = Some((outcome.added.len(), outcome.skipped));
+        self.unread = outcome.unread;
         self.trouble = outcome.problem.map(Trouble::Server);
         for work in outcome.added {
             self.keep(work);
@@ -719,6 +728,7 @@ impl LibraryView {
         .align_y(Vertical::Center);
         let mut content = column![header, search].spacing(gap::M);
         content = content.push(self.import_state(localizer));
+        content = content.push(self.unread_entries(localizer));
         if let Some(trouble) = &self.trouble {
             let words = match trouble {
                 Trouble::Server(problem) => problem_text(problem, localizer),
@@ -772,6 +782,25 @@ impl LibraryView {
             text(words)
                 .size(font_size::SMALL)
                 .style(style::muted)
+                .into(),
+        )
+    }
+
+    fn unread_entries<'a>(&self, localizer: &Localizer) -> Option<Element<'a, Message>> {
+        if self.unread.is_empty() {
+            return None;
+        }
+        let mut keys = self.unread[..self.unread.len().min(SHOWN_KEYS)].join(", ");
+        if self.unread.len() > SHOWN_KEYS {
+            keys.push_str(", …");
+        }
+        let mut args = FluentArgs::new();
+        args.set("count", self.unread.len());
+        args.set("keys", keys);
+        Some(
+            text(localizer.format("library-import-unread", &args))
+                .size(font_size::SMALL)
+                .style(style::tone(Tone::Warning))
                 .into(),
         )
     }
@@ -902,7 +931,7 @@ fn form_actions<'a>(draft: &Draft, localizer: &Localizer) -> Element<'a, Message
     .into()
 }
 
-fn read_import(name: &str, bytes: &[u8]) -> Result<Vec<NewWork>, String> {
+fn read_import(name: &str, bytes: &[u8]) -> Result<Import, String> {
     let format = ImportFormat::of(name).unwrap_or(ImportFormat::BibLatex);
     import(&String::from_utf8_lossy(bytes), format).map_err(|error| error.to_string())
 }
@@ -1582,7 +1611,7 @@ mod tests {
             [Message::PickImport]
         ));
         let read = read_import("sources.bib", b"@book{atlas, title = {Atlas of Presses}}");
-        assert_eq!(read.as_ref().unwrap()[0].key, "atlas");
+        assert_eq!(read.as_ref().unwrap().works[0].key, "atlas");
 
         let _ = view.update(Message::ImportRead(Some(read)), &connection());
         assert!(shows(&view, "Presswork adds the works to the library."));
@@ -1591,6 +1620,7 @@ mod tests {
         let outcome = Imported {
             added: vec![work(Uuid::from_u128(12), "atlas", "Atlas of Presses")],
             skipped: 1,
+            unread: vec!["bad key".to_owned()],
             problem: None,
         };
         let _ = view.update(Message::Imported(outcome), &connection());
@@ -1598,6 +1628,10 @@ mod tests {
         assert!(shows(
             &view,
             "Works added: 1. Works that the library already has: 1."
+        ));
+        assert!(shows(
+            &view,
+            "Entries that Presswork cannot read: 1 (bad key)."
         ));
     }
 

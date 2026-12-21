@@ -1217,6 +1217,7 @@ fn render_import(app: &mut App) {
     let outcome = Imported {
         added: vec![article],
         skipped: 2,
+        unread: vec!["moxon1683".to_owned()],
         problem: None,
     };
     send(app, Message::Library(LibraryMessage::Imported(outcome)));

@@ -32,12 +32,27 @@ impl ImportFormat {
 #[error("{0}")]
 pub struct ImportError(String);
 
-pub fn import(text: &str, format: ImportFormat) -> Result<Vec<NewWork>, ImportError> {
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Import {
+    pub works: Vec<NewWork>,
+    pub unread: Vec<String>,
+}
+
+pub fn import(text: &str, format: ImportFormat) -> Result<Import, ImportError> {
+    let mut unread = Vec::new();
     let library = match format {
-        ImportFormat::BibLatex => from_biblatex_str(text).map_err(|errors| {
-            let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
-            ImportError(lines.join("\n"))
-        })?,
+        ImportFormat::BibLatex => match from_biblatex_str(text) {
+            Ok(library) => library,
+            Err(errors) => {
+                let (library, refused) = read_each_entry(text);
+                if library.is_empty() {
+                    let lines: Vec<String> = errors.iter().map(ToString::to_string).collect();
+                    return Err(ImportError(lines.join("\n")));
+                }
+                unread = refused;
+                library
+            }
+        },
         ImportFormat::Hayagriva => {
             from_yaml_str(text).map_err(|error| ImportError(error.to_string()))?
         }
@@ -54,7 +69,42 @@ pub fn import(text: &str, format: ImportFormat) -> Result<Vec<NewWork>, ImportEr
         work.entry = write_entry(entry).map_err(|error| ImportError(error.to_string()))?;
         works.push(work);
     }
-    Ok(works)
+    Ok(Import { works, unread })
+}
+
+fn read_each_entry(text: &str) -> (Library, Vec<String>) {
+    let mut starts: Vec<usize> = Vec::new();
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        if line.trim_start().starts_with('@') {
+            starts.push(offset);
+        }
+        offset += line.len();
+    }
+    starts.push(text.len());
+    let mut strings = String::new();
+    let mut library = Library::new();
+    let mut unread = Vec::new();
+    for bounds in starts.windows(2) {
+        let source = &text[bounds[0]..bounds[1]];
+        let (kind, rest) = source.split_once(['{', '(']).unwrap_or((source, ""));
+        match kind.trim().to_ascii_lowercase().as_str() {
+            "@string" => strings.push_str(source),
+            "@comment" | "@preamble" => {}
+            _ => match from_biblatex_str(&format!("{strings}{source}")) {
+                Ok(read) => {
+                    for entry in read.iter() {
+                        library.push(entry);
+                    }
+                }
+                Err(_) => {
+                    let key = rest.split([',', '\n']).next().unwrap_or_default();
+                    unread.push(key.trim().to_owned());
+                }
+            },
+        }
+    }
+    (library, unread)
 }
 
 pub(crate) fn work_of(entry: &Entry) -> NewWork {
@@ -162,7 +212,7 @@ mod tests {
 
     #[test]
     fn a_bibtex_file_gives_works_with_correct_keys() {
-        let works = import(ARTICLE, ImportFormat::BibLatex).unwrap();
+        let works = import(ARTICLE, ImportFormat::BibLatex).unwrap().works;
 
         let article = &works[0];
         assert_eq!(article.key, "knuth-1984");
@@ -176,7 +226,7 @@ mod tests {
 
     #[test]
     fn the_entry_keeps_the_journal_and_the_volume() {
-        let works = import(ARTICLE, ImportFormat::BibLatex).unwrap();
+        let works = import(ARTICLE, ImportFormat::BibLatex).unwrap().works;
 
         let entry = read_entry("a-new-key", &works[0].entry).unwrap();
 
@@ -190,7 +240,7 @@ mod tests {
     fn equal_keys_get_a_number() {
         let text = "@book{A.b, title={One}}\n@book{a-b, title={Two}}\n";
 
-        let works = import(text, ImportFormat::BibLatex).unwrap();
+        let works = import(text, ImportFormat::BibLatex).unwrap().works;
 
         assert_eq!(works[0].key, "a-b");
         assert_eq!(works[1].key, "a-b-2");
@@ -200,10 +250,26 @@ mod tests {
     fn a_hayagriva_file_gives_works() {
         let text = "atlas:\n  type: Book\n  title: Atlas of Presses\n  editor: Plato\n";
 
-        let works = import(text, ImportFormat::Hayagriva).unwrap();
+        let works = import(text, ImportFormat::Hayagriva).unwrap().works;
 
         assert_eq!(works[0].key, "atlas");
         assert_eq!(works[0].creators, ["Plato"]);
+    }
+
+    #[test]
+    fn a_malformed_entry_does_not_stop_the_other_entries() {
+        let text = "@string{ox = {Oxford}}\n\
+                    @book{one, title = {One}, publisher = ox}\n\
+                    @book{bad key, title = {Bad}\n\
+                    @comment{nothing}\n\
+                    @book{two, title = {Two}}\n";
+
+        let found = import(text, ImportFormat::BibLatex).unwrap();
+
+        let titles: Vec<&str> = found.works.iter().map(|work| work.title.as_str()).collect();
+        assert_eq!(titles, ["One", "Two"]);
+        assert_eq!(found.works[0].edition.publisher, "Oxford");
+        assert_eq!(found.unread, ["bad key"]);
     }
 
     #[test]

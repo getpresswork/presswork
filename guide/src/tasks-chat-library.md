@@ -79,6 +79,8 @@ If you have your sources in Zotero or in a BibTeX file, you can add all of them 
 
 Each entry becomes a work. It keeps all its fields, for example the journal and the volume. Presswork changes the citation keys to small letters, digits, and hyphens, so `Knuth:1984` becomes `knuth-1984`. It skips a work if the library already has its citation key.
 
+If an entry of a BibTeX file has an error, Presswork imports the others and shows the key of that entry. Correct it, then import the file again.
+
 To search in the text of an imported work, select **Add its PDF…** next to its edition.
 
 ### Correct the page numbers

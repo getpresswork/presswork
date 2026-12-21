@@ -378,6 +378,7 @@ library-cite-work = Cite work
 library-import = Import…
 library-importing = Presswork adds the works to the library.
 library-imported = Works added: { $added }. Works that the library already has: { $skipped }.
+library-import-unread = Entries that Presswork cannot read: { $count } ({ $keys }).
 library-import-problem = Presswork cannot read the file. { $reason }
 library-search-placeholder = Find words in the library
 library-search = Find

@@ -2508,6 +2508,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Each entry becomes a work with one edition. The work keeps all fields of the entry, for example the journal, the volume, and the pages.
   - The bibliography of a document starts with these fields. The title, the creators, and the data of the standard edition replace them only if a person changed them.
   - An import changes a citation key to the rules of Presswork. For example, `Knuth:1984` becomes `knuth-1984`.
+  - `hayagriva` refuses a BibTeX file with one malformed entry. Then Presswork reads the file again, one entry at a time, with the `@string` definitions before it. It imports the good entries and shows the keys of the others.
 - **Reason:** Academic authors have their sources in Zotero or in BibTeX files. A work had only the data of a book, so an article without its journal gave an incorrect citation.
 - **Other options:** A table column for each field, which must follow each change of the format. Citation keys without rules, which can be difficult to type in Typst. A connection to the Zotero service, which can come later.
 
