@@ -1189,7 +1189,7 @@ fn page_form<'a>(form: &'a PageForm, localizer: &Localizer) -> Element<'a, Messa
                 space::horizontal(),
                 button(text(localizer.text("library-correction-remove")).size(font_size::SMALL))
                     .padding([gap::XXS, gap::S])
-                    .style(style::ghost)
+                    .style(style::link)
                     .on_press(Message::RemoveCorrection(index)),
             ]
             .align_y(Vertical::Center),

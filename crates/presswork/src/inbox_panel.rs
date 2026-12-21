@@ -175,7 +175,7 @@ impl InboxPanel {
             header = header.push(
                 button(text(localizer.text("inbox-read-all")).size(font_size::SMALL))
                     .padding([gap::XXS, gap::S])
-                    .style(style::ghost)
+                    .style(style::link)
                     .on_press(Message::ReadAll),
             );
         }

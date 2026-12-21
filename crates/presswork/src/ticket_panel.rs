@@ -376,7 +376,7 @@ impl TicketPanel {
                 .width(Fill),
             button(text(localizer.text("tickets-add")).size(font_size::SMALL))
                 .padding([gap::XXS, gap::S])
-                .style(style::ghost)
+                .style(style::link)
                 .on_press(Message::Start),
         ]
         .align_y(Vertical::Center);
@@ -527,7 +527,7 @@ impl TicketPanel {
                         .on_press_maybe(ready.then_some(Message::Reply)),
                     button(text(localizer.text(label)).size(font_size::SMALL))
                         .padding([gap::XXS, gap::S])
-                        .style(style::ghost)
+                        .style(style::link)
                         .on_press(Message::SetState(ticket.id, state)),
                 ]
                 .spacing(gap::XS),

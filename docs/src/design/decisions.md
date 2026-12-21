@@ -2540,7 +2540,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - A workspace without functions has no tab. Translate and Review get their tabs with their first functions.
   - An action in a list has the accent color. Before, it had the color of a caption. A problem in Publish that has a place in the source shows an edit icon.
-  - The button of an open panel has the soft accent color, not the solid accent color. This is different from the JetBrains Islands theme.
+  - The button of an open panel has the soft accent color. The JetBrains Islands theme uses the solid accent color there.
   - A chat message from another day shows its date.
   - The documentation has its own icon. The open book is only for the two-page view.
 - **Reason:** A review of the rendered screens found these problems. A new user selects an empty tab and thinks that the application does not work.
@@ -2576,3 +2576,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A recent project on the Home tab shows the day of its last open.
 - **Reason:** A review of the screens found that a name covered the text, and that the page design covered the pages that it changes. The library belongs to the organization, so a person can read it before a document is open.
 - **Other options:** A calendar for the due date, which can come later. A citation in a local project, which needs a bibliography file in that project.
+
+## D287. The colors of actions and the text of a comparison
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - A button that deletes a file or removes a member has the danger color. The first button that opens the question keeps its usual color.
+  - An action that is only a word, for example **Discard**, **Back**, or **Edit**, has the accent color.
+  - The comparison with a revision leaves out the text of a suggested deletion, as the preview does.
+- **Reason:** A blue button to delete a file looked the same as a button to save. The gray words looked like labels. The comparison joined the old and the new word of a suggestion into one word.
+- **Other options:** A solid red button, which has too little contrast in the dark theme. Marks for the suggestions in the comparison, which show already in the editor.

@@ -184,6 +184,20 @@ fn accent_text(theme: &Theme) -> Color {
 }
 
 #[must_use]
+pub fn danger(theme: &Theme, status: button::Status) -> button::Style {
+    let danger = colors(theme).danger;
+    let secondary = secondary(theme, status);
+    button::Style {
+        text_color: danger,
+        border: Border {
+            color: danger,
+            ..secondary.border
+        },
+        ..secondary
+    }
+}
+
+#[must_use]
 pub fn link(theme: &Theme, status: button::Status) -> button::Style {
     let ghost = ghost(theme, status);
     let text_color = match status {
@@ -787,6 +801,14 @@ mod tests {
 
         assert_eq!(style.background, Some(Background::Color(LIGHT.hover)));
         assert_eq!(style.text_color, LIGHT.ink_faint);
+    }
+
+    #[test]
+    fn a_button_that_removes_has_the_danger_color() {
+        let style = danger(&light(), button::Status::Active);
+
+        assert_eq!(style.text_color, LIGHT.danger);
+        assert_eq!(style.border.color, LIGHT.danger);
     }
 
     #[test]

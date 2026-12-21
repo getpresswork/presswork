@@ -231,7 +231,7 @@ pub(crate) fn delete_view<'a>(localizer: &Localizer, path: &Path) -> Element<'a,
         dialog_button(
             localizer.text("files-delete-confirm"),
             Message::ConfirmDelete,
-            style::primary
+            style::danger
         ),
     ]
     .spacing(gap::S);

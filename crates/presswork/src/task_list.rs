@@ -129,7 +129,7 @@ impl TaskList {
             comments: Comments::default(),
             comment_draft: String::new(),
             zone: TimeZone::system(),
-            today: jiff::Zoned::now().date(),
+            today: jiff::ZonedDateTime::now().date(),
         }
     }
 
@@ -171,7 +171,7 @@ impl TaskList {
     pub(crate) fn update(&mut self, message: Message, connection: &Connection) -> Task<Message> {
         match message {
             Message::Loaded(Ok(tasks)) => {
-                self.today = jiff::Zoned::now().date();
+                self.today = jiff::ZonedDateTime::now().date();
                 self.tasks = Some(tasks);
                 if let Some(task) = self.wanted.take() {
                     return self.open(task, connection);
@@ -525,7 +525,7 @@ impl TaskList {
             line = line.push(
                 button(text(localizer.format("tasks-comment-count", &args)).size(font_size::SMALL))
                     .padding([gap::XXS, gap::S])
-                    .style(style::ghost)
+                    .style(style::link)
                     .on_press(Message::Edit(id)),
             );
         }
@@ -558,7 +558,7 @@ impl TaskList {
         line.push(
             button(text(localizer.text(label)).size(font_size::SMALL))
                 .padding([gap::XXS, gap::S])
-                .style(style::ghost)
+                .style(style::link)
                 .on_press(Message::Edit(id)),
         )
         .into()

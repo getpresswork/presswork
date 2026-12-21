@@ -7,7 +7,7 @@ use iced::{Background, Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{EditStep, EditText, Revision, RevisionText};
 use presswork_editor::Editor;
-use presswork_text::{ComparedLine, LineChange, compare_lines};
+use presswork_text::{ComparedLine, LineChange, SuggestionKind, compare_lines};
 use presswork_ui::color::{Colors, mix};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
@@ -312,7 +312,9 @@ impl HistoryView {
         };
         let version = Some((editor.id(), editor.revision()));
         if compared.editor != version {
-            compared.lines = compare_lines(old, &editor.document().buffer().to_string());
+            let kept = crate::app::removed(editor, SuggestionKind::Deletion);
+            let text = kept.text(&editor.document().buffer().to_string());
+            compared.lines = compare_lines(old, &text);
             compared.editor = version;
         }
     }
@@ -461,7 +463,7 @@ impl HistoryView {
                 .width(Fill),
             button(text(localizer.text("history-back")).size(font_size::SMALL))
                 .padding([gap::XXS, gap::S])
-                .style(style::ghost)
+                .style(style::link)
                 .on_press(Message::Back),
         ]
         .align_y(Vertical::Center);
@@ -519,7 +521,7 @@ impl HistoryView {
                     .width(Fill),
                 button(text(localizer.text("history-back")).size(font_size::SMALL))
                     .padding([gap::XXS, gap::S])
-                    .style(style::ghost)
+                    .style(style::link)
                     .on_press(Message::Back),
             ]
             .align_y(Vertical::Center)
@@ -742,6 +744,10 @@ mod tests {
     }
 
     fn compared(old: &str, now: &str) -> HistoryView {
+        compared_with(old, &Editor::new(now))
+    }
+
+    fn compared_with(old: &str, now: &Editor) -> HistoryView {
         let mut view = loaded();
         let _ = view.update(Message::Select(PROOFS), &connection());
         let _ = view.update(
@@ -752,7 +758,7 @@ mod tests {
             })),
             &connection(),
         );
-        view.refresh(&Editor::new(now));
+        view.refresh(now);
         view
     }
 
@@ -817,6 +823,22 @@ mod tests {
         assert!(shows(&view, "The press prints four sheets."));
         assert!(shows(&view, "The press prints twelve sheets."));
         assert!(matches!(clicks(&view, "Back").as_slice(), [Message::Back]));
+    }
+
+    #[test]
+    fn the_comparison_leaves_out_the_text_of_a_suggested_deletion() {
+        let deletion = presswork_text::Suggestion {
+            kind: SuggestionKind::Deletion,
+            range: presswork_text::Position::new(0)..presswork_text::Position::new(4),
+            author: "Ann".to_owned(),
+            time: 0,
+        };
+        let now = Editor::with_suggestions("fourtwelve sheets", vec![deletion]);
+
+        let view = compared_with("four sheets", &now);
+
+        assert!(shows(&view, "twelve sheets"));
+        assert!(!shows(&view, "fourtwelve sheets"));
     }
 
     #[test]

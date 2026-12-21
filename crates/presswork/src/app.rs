@@ -5766,7 +5766,7 @@ fn write_file(root: &Path, file: &Path, editor: &Editor) -> Result<(), SaveError
     }
 }
 
-fn removed(editor: &Editor, kind: presswork_text::SuggestionKind) -> SourceMap {
+pub(crate) fn removed(editor: &Editor, kind: presswork_text::SuggestionKind) -> SourceMap {
     SourceMap::removing(
         editor
             .document()
@@ -5872,7 +5872,7 @@ fn window_event((id, event): (window::Id, window::Event)) -> Option<Message> {
     }
 }
 
-fn pin_text(pin: &VersionReq) -> String {
+pub(crate) fn pin_text(pin: &VersionReq) -> String {
     pin.to_string().trim_start_matches('=').to_owned()
 }
 

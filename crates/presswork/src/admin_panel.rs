@@ -649,7 +649,7 @@ impl AdminPanel {
                 args.set("name", member.name.clone());
                 small_button(
                     localizer.format("members-remove-confirm", &args),
-                    style::primary,
+                    style::danger,
                 )
             } else {
                 small_button(localizer.text("members-remove"), style::secondary)

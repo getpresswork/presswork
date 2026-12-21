@@ -351,7 +351,7 @@ impl PackagesView {
         if let Some(url) = info.repository.as_ref().or(info.homepage.as_ref()) {
             actions = actions.push(
                 button(text(localizer.text("packages-repository")))
-                    .style(style::ghost)
+                    .style(style::link)
                     .on_press(Message::Link(url.clone())),
             );
         }

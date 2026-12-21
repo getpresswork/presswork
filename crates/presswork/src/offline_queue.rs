@@ -362,7 +362,7 @@ impl OfflineQueue {
                 .width(Fill),
                 button(text(localizer.text("offline-discard")).size(font_size::SMALL))
                     .padding([gap::XXS, gap::S])
-                    .style(style::ghost)
+                    .style(style::link)
                     .on_press(Message::Discard(entry.id)),
             ]
             .spacing(gap::S)

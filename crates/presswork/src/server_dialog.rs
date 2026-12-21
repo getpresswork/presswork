@@ -746,7 +746,7 @@ impl ServerDialog {
             links = links.push(
                 button(text(localizer.text(id)).size(font_size::SMALL))
                     .padding([gap::XXS, gap::XS])
-                    .style(style::ghost)
+                    .style(style::link)
                     .on_press(Message::Mode(mode)),
             );
         }
