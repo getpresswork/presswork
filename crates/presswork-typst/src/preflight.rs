@@ -3,10 +3,11 @@ use std::collections::HashSet;
 use presswork_project::{Colors, ExportProfile, Length, LengthUnit, PageSize};
 use serde::Serialize;
 use typst::foundations::Repr as _;
-use typst::layout::{Abs, Frame, FrameItem, Page, Point, Rect, Size, Transform};
+use typst::layout::{Abs, Frame, FrameItem, Point, Rect, Size, Transform};
 use typst::syntax::Span;
 use typst::text::TextItem;
 use typst::visualize::{Color, ColorSpace, Image, ImageKind, Paint, ProcessColorSpace};
+use typst_layout::Page;
 
 use crate::area::{Area, glyph_rect, text_rect};
 use crate::ide::Analysis;
