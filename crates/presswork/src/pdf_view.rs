@@ -9,7 +9,7 @@ use iced::widget::{
     button, column, container, image, operation, responsive, row, rule, space, stack, text,
     text_input,
 };
-use iced::{Color, ContentFit, Element, Fill, Point, Rectangle, Size, Task};
+use iced::{Color, ContentFit, Element, Fill, Point, Rectangle, Size, Task, window};
 use presswork_api::{Edition, PageRange};
 use presswork_library::page_labels;
 use presswork_ocr::{Area, PageImage, PageText, PdfReader};
@@ -27,7 +27,9 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
 const PAGES: &str = "pdf-pages";
 const PX_PER_PT: f32 = 96.0 / 72.0;
-const DENSITY: f32 = 1.5;
+const DENSITY: f32 = 2.0;
+const SMALLEST_DENSITY: f32 = 1.5;
+const LARGEST_DENSITY: f32 = 3.0;
 const STEPS: [u16; 11] = [25, 50, 67, 75, 90, 100, 125, 150, 200, 300, 400];
 const FULL_SIZE: u16 = 100;
 const PADDING: f32 = 32.0;
@@ -36,7 +38,7 @@ const SCROLLBAR_SPACE: f32 = 12.0;
 const SMALLEST_SCALE: f32 = 0.2;
 const LARGEST_SCALE: f32 = 6.0;
 const FIRST_PAGES: usize = 3;
-const KEPT_AROUND: usize = 4;
+const KEPT_AROUND: usize = 2;
 const READ_AT: f32 = 1.0 / 3.0;
 const SAME: f32 = 0.5;
 const PAGE_INPUT_WIDTH: f32 = 64.0;
@@ -95,6 +97,7 @@ pub(crate) enum Message {
     Drawn(usize, f32, Option<image::Handle>),
     TextRead(usize, Option<Arc<PageText>>),
     Scrolled(Viewport),
+    Density(f32),
     ZoomIn,
     ZoomOut,
     FitWidth,
@@ -148,6 +151,7 @@ pub(crate) struct PdfView {
     state: State,
     labels: Vec<String>,
     zoom: Zoom,
+    density: f32,
     viewport: Option<Viewport>,
     place: Place,
     images: HashMap<usize, (f32, image::Handle)>,
@@ -180,6 +184,7 @@ impl PdfView {
             state: State::Loading,
             labels: Vec::new(),
             zoom: Zoom::FitWidth,
+            density: DENSITY,
             viewport: None,
             place: Place { page, within: 0.0 },
             images: HashMap::new(),
@@ -198,7 +203,10 @@ impl PdfView {
     pub(crate) fn load(&self, connection: &Connection) -> Task<Message> {
         let Connection { api, token, .. } = connection.clone();
         let edition = self.edition;
-        Task::perform(
+        let density = window::oldest()
+            .and_then(window::scale_factor)
+            .map(Message::Density);
+        let file = Task::perform(
             async move {
                 let file = api
                     .library_file(&token, edition)
@@ -217,7 +225,8 @@ impl PdfView {
                 }
             },
             Message::Opened,
-        )
+        );
+        Task::batch([density, file])
     }
 
     pub(crate) fn edition(&self) -> Uuid {
@@ -248,11 +257,11 @@ impl PdfView {
                 self.state = State::Failed(trouble);
                 Task::none()
             }
-            Message::Drawn(page, scale, drawn) => {
+            Message::Drawn(page, resolution, drawn) => {
                 self.drawing.remove(&page);
                 match drawn {
                     Some(image) => {
-                        self.images.insert(page, (scale, image));
+                        self.images.insert(page, (resolution, image));
                     }
                     None => {
                         self.blank.insert(page);
@@ -266,6 +275,10 @@ impl PdfView {
                 self.search_on()
             }
             Message::Scrolled(viewport) => self.scrolled(viewport),
+            Message::Density(density) => {
+                self.density = density.clamp(SMALLEST_DENSITY, LARGEST_DENSITY);
+                Task::none()
+            }
             Message::ZoomIn | Message::ZoomOut | Message::FitWidth => {
                 self.set_zoom(&message);
                 Task::none()
@@ -344,6 +357,10 @@ impl PdfView {
     fn known_scale(&self) -> f32 {
         self.viewport
             .map_or(PX_PER_PT, |viewport| self.scale(viewport.width))
+    }
+
+    fn resolution(&self) -> f32 {
+        self.known_scale() * self.density
     }
 
     fn top_of(&self, place: Place, scale: f32) -> f32 {
@@ -609,7 +626,7 @@ impl PdfView {
 
     fn fetch_near(&mut self) -> Task<Message> {
         let near = self.near_pages();
-        let scale = self.known_scale();
+        let resolution = self.resolution();
         let kept = near.start.saturating_sub(KEPT_AROUND)..near.end + KEPT_AROUND;
         self.images.retain(|page, _| kept.contains(page));
         let mut tasks = Vec::new();
@@ -617,21 +634,21 @@ impl PdfView {
             let drawn = self
                 .images
                 .get(&page)
-                .is_some_and(|(drawn, _)| (drawn - scale).abs() < f32::EPSILON);
+                .is_some_and(|(drawn, _)| (drawn - resolution).abs() < f32::EPSILON);
             if !drawn && !self.blank.contains(&page) && self.drawing.insert(page) {
-                tasks.push(self.draw(page, scale));
+                tasks.push(self.draw(page, resolution));
             }
             tasks.push(self.read_text(page));
         }
         Task::batch(tasks)
     }
 
-    fn draw(&self, page: usize, scale: f32) -> Task<Message> {
+    fn draw(&self, page: usize, resolution: f32) -> Task<Message> {
         let State::Ready(reader) = &self.state else {
             return Task::none();
         };
         let (sender, receiver) = oneshot::channel();
-        reader.image(page, scale * DENSITY, move |drawn: PageImage| {
+        reader.image(page, resolution, move |drawn: PageImage| {
             let _ = sender.send(image::Handle::from_rgba(
                 drawn.width,
                 drawn.height,
@@ -639,7 +656,7 @@ impl PdfView {
             ));
         });
         Task::perform(receiver, move |drawn| {
-            Message::Drawn(page, scale, drawn.ok())
+            Message::Drawn(page, resolution, drawn.ok())
         })
     }
 
@@ -878,8 +895,10 @@ impl PdfView {
             )
         })
         .marks(self.marks(page, scale))
-        .on_copy(selected.then_some(Message::Copy));
-        stack![paper(picture, size), letters].into()
+        .on_copy(selected.then_some(Message::Copy))
+        .on_scale(Message::Density);
+        let edge = container(space().width(size.width).height(size.height)).style(style::paper);
+        stack![paper(picture, size), edge, letters].into()
     }
 
     fn marks(&self, page: usize, scale: f32) -> Vec<(Rectangle, Color)> {
@@ -1193,12 +1212,41 @@ mod tests {
 
         settle(&mut view, Message::ZoomIn);
         assert!(view.known_scale() > fitted);
-        assert!((view.images[&0].0 - view.known_scale()).abs() < f32::EPSILON);
+        assert!((view.images[&0].0 - view.resolution()).abs() < f32::EPSILON);
         settle(&mut view, Message::ZoomOut);
         settle(&mut view, Message::ZoomOut);
         assert!(view.known_scale() < fitted);
         settle(&mut view, Message::FitWidth);
         assert!((view.known_scale() - fitted).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn the_pages_follow_the_scale_of_the_display() {
+        let mut view = reading();
+        settle(&mut view, viewport(0.0));
+        let scale = view.known_scale();
+        assert!((view.images[&0].0 - 2.0 * scale).abs() < f32::EPSILON);
+
+        for (display, density) in [(3.0, 3.0), (1.0, SMALLEST_DENSITY), (8.0, LARGEST_DENSITY)] {
+            settle(&mut view, Message::Density(display));
+
+            assert!((view.images[&0].0 - density * scale).abs() < f32::EPSILON);
+            assert!((view.known_scale() - scale).abs() < f32::EPSILON);
+        }
+    }
+
+    #[test]
+    fn a_window_on_another_display_draws_the_pages_again() {
+        let view = reading();
+        let localizer = Localizer::english();
+        let mut ui = simulator(view.view(&localizer));
+
+        let _ = ui.simulate([iced::Event::Window(window::Event::Rescaled(2.5))]);
+
+        assert!(
+            ui.into_messages()
+                .any(|message| matches!(message, Message::Density(scale) if scale > 2.0))
+        );
     }
 
     #[test]

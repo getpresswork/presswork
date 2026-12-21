@@ -4,7 +4,7 @@ use iced::advanced::widget::{Tree, Widget, tree};
 use iced::advanced::{Clipboard, Shell, mouse};
 use iced::keyboard::{self, Key};
 use iced::{
-    Border, Color, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector,
+    Border, Color, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector, window,
 };
 
 const MARK_RADIUS: f32 = 2.0;
@@ -21,6 +21,7 @@ pub(crate) struct PageText<'a, Message> {
     marks: Vec<(Rectangle, Color)>,
     on_gesture: Box<dyn Fn(Gesture) -> Message + 'a>,
     on_copy: Option<Message>,
+    on_scale: Option<fn(f32) -> Message>,
 }
 
 impl<'a, Message> PageText<'a, Message> {
@@ -30,6 +31,7 @@ impl<'a, Message> PageText<'a, Message> {
             marks: Vec::new(),
             on_gesture: Box::new(on_gesture),
             on_copy: None,
+            on_scale: None,
         }
     }
 
@@ -40,6 +42,11 @@ impl<'a, Message> PageText<'a, Message> {
 
     pub(crate) fn on_copy(mut self, message: Option<Message>) -> Self {
         self.on_copy = message;
+        self
+    }
+
+    pub(crate) fn on_scale(mut self, message: fn(f32) -> Message) -> Self {
+        self.on_scale = Some(message);
         self
     }
 }
@@ -112,6 +119,11 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for PageText<'_, Message> 
                 if let Some(place) = cursor.position() {
                     let place = place - Vector::new(bounds.x, bounds.y);
                     shell.publish((self.on_gesture)(Gesture::Drag(place)));
+                }
+            }
+            Event::Window(window::Event::Rescaled(scale)) => {
+                if let Some(message) = self.on_scale {
+                    shell.publish(message(*scale));
                 }
             }
             event if copies(event) => {
