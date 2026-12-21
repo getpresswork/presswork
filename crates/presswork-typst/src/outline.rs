@@ -97,8 +97,9 @@ impl Analysis {
                     .caption
                     .get_ref(StyleChain::default())
                     .as_ref()
-                    .map(|caption| caption.body.plain_text().trim().to_owned())
-                    .unwrap_or_default();
+                    .map_or_else(String::new, |caption| {
+                        caption.body.plain_text().trim().to_owned()
+                    });
                 let point = point_of(document, element);
                 Some(Figure {
                     kind: kind_of(element),
