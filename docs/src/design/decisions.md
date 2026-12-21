@@ -1126,8 +1126,8 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D160. The pilcrow icon
 
 - **Status:** Accepted, 2026-11-17. **Origin:** Project owner.
-- **Decision:** The application icon is a claret pilcrow on a paper tile with a claret outline. The source is `crates/presswork/icons/presswork.svg`. The pilcrow is optically centered. It is 20 units right of the geometric center and 28 units below it. The ignored test `render_icons` writes the PNG, Windows icon (ICO), and Apple icon image (ICNS) files from the SVG file. A test compares these files with new renders.
-- **Reason:** The pilcrow is a known sign of typesetting. The colors are the accent color and the page color of the design system.
+- **Decision:** The application icon is a white pilcrow on a blue tile, #3871E1. Before 2026-12-21, it was a claret pilcrow on a paper tile. The source is `crates/presswork/icons/presswork.svg`. The pilcrow is optically centered. It is 20 units right of the geometric center and 28 units below it. The ignored test `render_icons` writes the PNG, Windows icon (ICO), and Apple icon image (ICNS) files from the SVG file. A test compares these files with new renders.
+- **Reason:** The pilcrow is a known sign of typesetting. The blue is the accent color of the Islands color scheme (D275).
 - **Other options:** A slab-serif P on a claret tile. A page with a claret drop cap and lines of text.
 
 ## D161. Details of the installers
