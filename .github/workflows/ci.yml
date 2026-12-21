@@ -127,6 +127,28 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  performance:
+    name: Performance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: >-
+          cargo test --release --locked --no-fail-fast
+          --package presswork-search --package presswork-typst --test limits
+          -- --ignored --nocapture 2>&1 | tee performance.txt
+        shell: bash
+      - if: always()
+        run: |
+          {
+            echo '## Performance limits'
+            echo '```text'
+            grep -E 'limit|panicked' performance.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
   dependencies:
     name: Dependencies
     runs-on: ubuntu-latest
