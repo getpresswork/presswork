@@ -270,8 +270,7 @@ impl ServerDialog {
             .shelves
             .iter()
             .find(|shelf| shelf.project.id == project)
-            .map(|shelf| shelf.documents.clone())
-            .unwrap_or_default()
+            .map_or_default(|shelf| shelf.documents.clone())
     }
 
     pub(crate) fn organization_of(&self, document: &Document) -> Option<(Uuid, String)> {
@@ -876,9 +875,11 @@ pub(crate) fn main_document(documents: &[Document]) -> Option<&Document> {
         .iter()
         .find(|document| document.path == MAIN_FILE)
         .or_else(|| {
-            documents
-                .iter()
-                .find(|document| document.path.ends_with(".typ"))
+            documents.iter().find(|document| {
+                std::path::Path::new(&document.path)
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("typ"))
+            })
         })
 }
 

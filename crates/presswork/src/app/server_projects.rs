@@ -36,7 +36,7 @@ impl App {
             .is_some_and(|open| open.id() == document.project_id);
         let opened = if same {
             if let Some(path) = path.clone() {
-                self.start_document(path, document);
+                self.start_document(&path, document);
             }
             Task::none()
         } else {
@@ -124,7 +124,7 @@ impl App {
         self.server_folder.clone()
     }
 
-    fn connection(&self) -> Option<Connection> {
+    pub(super) fn connection(&self) -> Option<Connection> {
         self.live.as_ref().map(|live| live.connection().clone())
     }
 
@@ -337,24 +337,24 @@ impl App {
         }
     }
 
-    fn start_document(&mut self, path: PathBuf, document: Document) {
+    fn start_document(&mut self, path: &Path, document: Document) {
         let id = document.id;
         let (Some(server), Some(live)) = (&mut self.server_project, &mut self.live) else {
             return;
         };
-        if server.document(&path).map(|known| known.id) != Some(id) {
+        if server.document(path).map(|known| known.id) != Some(id) {
             server.add(document.clone());
         }
         if live.has_document(id) {
             return;
         }
         live.add_document(document);
-        if self.file.as_ref() != Some(&path) {
+        if self.file.as_deref() != Some(path) {
             self.others
-                .entry(path.clone())
+                .entry(path.to_path_buf())
                 .or_insert_with(|| new_file(""));
         }
-        self.share_whole(&path);
+        self.share_whole(path);
     }
 
     fn share_whole(&mut self, path: &Path) {
@@ -372,7 +372,7 @@ impl App {
         match ChangeSet::new(0, [Edit::insert(Position::new(0), text)]) {
             Ok(changes) => self.share_in(path, &changes),
             Err(error) => {
-                tracing::error!(%error, "The text of a new file did not go to the server")
+                tracing::error!(%error, "The text of a new file did not go to the server");
             }
         }
     }
@@ -419,7 +419,7 @@ impl App {
             }
             server_project::Message::Made(project, path, result) if project == open => {
                 match result {
-                    Ok(document) => self.start_document(path, document),
+                    Ok(document) => self.start_document(&path, document),
                     Err(problem) => {
                         self.drop_file(&path);
                         self.server_refused(&problem);
@@ -587,7 +587,7 @@ impl App {
             self.move_open_file(&old, &new);
         }
         for (path, document) in changes.added {
-            self.start_document(path, document);
+            self.start_document(&path, document);
         }
         self.refresh_files();
         Task::batch([self.request_compile(), files])

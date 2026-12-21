@@ -213,7 +213,7 @@ impl ExportForm {
     pub(crate) fn change(&mut self) -> Option<ProfileChange> {
         self.tried = true;
         let (profile, troubles) = self.read();
-        troubles.is_empty().then(|| match self.index {
+        troubles.is_empty().then_some(match self.index {
             Some(index) => ProfileChange::Edit(index, profile),
             None => ProfileChange::Add(profile),
         })

@@ -227,21 +227,18 @@ fn server_groups<'a>(
         }
         found += 1;
         let shown = server_row(localizer, shelf);
-        match groups
+        if let Some(index) = groups
             .iter()
             .position(|(name, _)| *name == shelf.organization)
         {
-            Some(index) => {
-                let (name, known) = groups.remove(index);
-                groups.insert(index, (name, known.push(shown)));
-            }
-            None => {
-                let mut args = FluentArgs::new();
-                args.set("organization", shelf.organization.clone());
-                args.set("server", server.host.to_owned());
-                let title = localizer.format("home-on-server", &args);
-                groups.push((shelf.organization.as_str(), group(title).push(shown)));
-            }
+            let (name, known) = groups.remove(index);
+            groups.insert(index, (name, known.push(shown)));
+        } else {
+            let mut args = FluentArgs::new();
+            args.set("organization", shelf.organization.clone());
+            args.set("server", server.host.to_owned());
+            let title = localizer.format("home-on-server", &args);
+            groups.push((shelf.organization.as_str(), group(title).push(shown)));
         }
     }
     let problem = server

@@ -41,7 +41,7 @@ impl App {
                     || files::display_path(path),
                     |name| name.to_string_lossy().into_owned(),
                 ),
-                detail: path.parent().map(files::display_path).unwrap_or_default(),
+                detail: path.parent().map_or_default(files::display_path),
                 target: Target::File(path.clone()),
             }));
         }
