@@ -1034,6 +1034,62 @@ fn render_publish(app: &mut App) {
     app.export_now(0);
     send(app, Message::Publish(PublishMessage::Export(2)));
     render(app, "publish");
+    send(app, Message::Publish(PublishMessage::Edit(0)));
+    render(app, "publish-form");
+    let cancel = crate::export_form::Message::Cancel;
+    send(app, Message::Publish(PublishMessage::Form(cancel)));
+    render_publish_server(app);
+}
+
+fn render_publish_server(app: &mut App) {
+    let made: Timestamp = "2026-12-21T09:00:00Z".parse().unwrap();
+    let project = Uuid::from_u128(2);
+    let proof = |id: u128, title: &str, open: bool, comments: i64| presswork_api::Proof {
+        id: Uuid::from_u128(id),
+        project_id: project,
+        title: title.to_owned(),
+        created_by: None,
+        created_by_name: "Ann".to_owned(),
+        created_at: made,
+        expires_at: "2027-01-20T09:00:00Z".parse().unwrap(),
+        open,
+        page_count: 48,
+        comment_count: comments,
+    };
+    let notification = presswork_api::Notification {
+        id: Uuid::from_u128(84),
+        kind: presswork_api::NotificationKind::Replied,
+        ticket_id: Uuid::from_u128(50),
+        document_id: Uuid::from_u128(201),
+        project_id: project,
+        path: "main.typ".to_owned(),
+        quote: String::new(),
+        actor_id: None,
+        actor_name: "Dev Rao".to_owned(),
+        excerpt: "Can this line start on the next page?".to_owned(),
+        created_at: made,
+        read: false,
+        chat: None,
+        task: None,
+        proof: Some(presswork_api::ProofNotice {
+            project_name: "Field Notes".to_owned(),
+            proof: Uuid::from_u128(72),
+            title: "Second proof".to_owned(),
+            page: 3,
+        }),
+    };
+    let id = notification.id;
+    for message in [
+        Message::Inbox(InboxMessage::Loaded(Ok(vec![notification]))),
+        Message::Inbox(InboxMessage::Open(id)),
+        Message::Proofs(ProofsMessage::Loaded(Ok(vec![
+            proof(72, "Second proof", true, 2),
+            proof(71, "First proof", false, 5),
+        ]))),
+    ] {
+        send(app, message);
+    }
+    render(app, "publish-server");
 }
 
 fn gradient(width: u32, height: u32) -> Vec<u8> {
