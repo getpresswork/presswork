@@ -2919,6 +2919,19 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** In a book, the figures and tables are the items that an editor looks for most after the chapters. Users of the JetBrains IDEs know the Structure tool window.
 - **Not in this version:** Figure numbers. A book can reset the figure counter for each chapter, and only a counter query gives the correct number.
 
+## D316. Tool window headers
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - Each tool window has the same slim header. The title is at the left, and small icon buttons are at the right. The last button is Hide (a minus sign). It closes the tool window, as its strip button does.
+  - One shared function makes the header. The tool windows are Files, Search, Structure, Tickets, Related, Logs, Typst versions, Chat, Inbox, Changes to send, and Notifications. The pane at the right uses it too.
+  - The actions in the headers are icon buttons with a tooltip. Files has Add files and New file. Tickets has Add a ticket (+). A chat thread has Back to the channel.
+  - Inbox has Mark all as read, Changes to send has Send now, and Notifications has Clear.
+  - Controls that are not actions move to a row below the header. The logs have their levels and their search field there. The Typst versions show the project line there, and a private chat channel shows its members.
+  - In the Typeset workspace, Hide on the tickets stops the comment mode of the page.
+- **Reason:** Each tool window showed its title and its close button in a different form, and some had no close button. The JetBrains IDEs use one header for all tool windows, and their users look for Hide at the top right.
+- **Other options:** Text buttons for the actions. They take more space in the narrow side panels.
+
 ## D317. Kept places of project windows
 
 - **Status:** Default, 2026-12-21.

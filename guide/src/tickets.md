@@ -11,7 +11,7 @@ The **Tickets** icon at the left edge of the window opens the tickets panel. Poi
 ### Add a ticket
 
 1. Select the text of the ticket.
-2. Click **Add** in the panel, or push Ctrl+Alt+M (Cmd+Option+M on macOS).
+2. Click **Add a ticket** (the plus icon) in the header of the panel, or push Ctrl+Alt+M (Cmd+Option+M on macOS).
 3. Write the problem or the question, and click **Send**.
 
 You can also add a ticket on the typeset page:
@@ -82,7 +82,7 @@ You do not get notifications for your own changes.
 - Click a notification to open its document. The tickets panel opens and selects the ticket.
 - A notification from the chat shows the channel name, for example **#proofs**. Click it to open the chat at that channel. For a reply, its thread opens.
 - A notification for a task shows the project, the number, and the title of the task, and the start of the comment. Click it to open the task in the **Plan** workspace.
-- Click **Mark all as read** to make all notifications read.
+- Click **Mark all as read** (the icon with two check marks) in the header to make all notifications read.
 
 Presswork gets the inbox each time that it connects to the server. So you also get the notifications that came while you were offline.
 

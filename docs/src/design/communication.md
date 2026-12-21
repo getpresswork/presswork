@@ -53,7 +53,7 @@ A message can have replies (D252):
 - `Joined` gives only the messages that are not replies. Each message has `replies`, the number of its replies.
 - `Thread` with the ID of a message gives the first 500 replies, oldest first. The client must join the channel first.
 - The server sends each reply with `Said` to the clients that joined the channel and use protocol 6 or later. A client of protocol 5 or earlier does not get replies, because it would show them as messages of the channel.
-- In the chat panel, each message has **Reply**, or the number of its replies. A click opens the thread in place of the messages of the channel. While the thread is open, **Send** sends a reply. **Back to the channel** closes the thread.
+- In the chat panel, each message has **Reply**, or the number of its replies. A click opens the thread in place of the messages of the channel. While the thread is open, **Send** sends a reply. **Back to the channel** (an arrow icon in the header, D316) closes the thread.
 
 ### Files in milestone 3
 
@@ -102,7 +102,7 @@ In the desktop application, the **Inbox** icon at the right edge of the window h
 - A task notification shows the project, the number, and the title of the task, and the start of the comment. Click it to open the details of the task in the Plan workspace.
 - A proof notification shows the project, the name of the proof, the page, and the start of the comment. Click it to open the comments in the Publish workspace. A reader makes no second notification for a proof while the first is unread.
 - `GET /api/v1/notifications` gives chat notifications only with `?chat=true`, and only connections of protocol 6 or later get them with `Notified`. For task notifications, these are `?tasks=true` and protocol 7. For proof notifications, these are `?proofs=true` and protocol 8. So older clients get only notifications that they can open.
-- Click **Mark all as read** to make all notifications read.
+- Click **Mark all as read** (an icon in the header, D316) to make all notifications read.
 - Only one of the log panel, the Toolchains panel, the chat panel, and the inbox panel is open at a time.
 
 The server sends a summary email of the unread notifications (D251):

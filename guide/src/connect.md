@@ -149,4 +149,4 @@ Tickets, replies, tasks, and chat messages can also wait. If Presswork cannot re
 
 - When the connection is live again, Presswork sends the waiting changes in sequence.
 - If the server refuses a change, for example because your permission changed, **To send** shows in red. Click it to see each change and the reason.
-- **Send now** sends the changes again. **Discard** removes a change.
+- **Send now** (the round arrow in the header) sends the changes again. **Discard** removes a change.

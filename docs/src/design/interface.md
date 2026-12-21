@@ -209,12 +209,13 @@ A strip of icons at each edge of the window opens and closes the panels (D275). 
 - If the preview is in its own window, **Preview** moves that window to the front.
 - If a strip has no icons, only a narrow gap shows at that edge.
 - Alt and a number opens or closes a tool window, and Shift+Escape closes the open tool windows (D311). The user guide lists the numbers.
+- Each tool window and the right pane have the same slim header (D316). The title is at the left. Small icon buttons for the actions of the tool window are at the right, and the last one is **Hide** (a minus sign). **Hide** closes the tool window, as its icon on the strip does. Point at an icon button to see its name.
 
 ### Notifications
 
 A notice, for example about a new release or a crash, shows in a small card at the bottom right of the window (D313). The card has a button for the action of the notice, if there is one, and an X to close it. It does not move the workspace.
 
-Each notice also goes to the top of the **Notifications** tool window, with the time. The tool window keeps the last 100 notices until Presswork closes. **Clear** removes them.
+Each notice also goes to the top of the **Notifications** tool window, with the time. The tool window keeps the last 100 notices until Presswork closes. **Clear** (the trash icon in the header) removes them.
 - If the window is narrower than 1000 pixels, the right pane or the side panels show next to the editor, but not both (D284). The side panels hide first. Click an icon on the left strip to see them, and click an icon on the right strip to see the right pane again. In a wider window, all of them show again.
 
 ## Status bar
@@ -373,7 +374,7 @@ The other persons in the document show in the status bar, each with the name in 
 
 The **Tickets** icon at the left edge opens the tickets panel at the left of the editor. Its name shows the number of open tickets (D222).
 
-- To add a ticket, select text, then click **Add** in the panel or push Ctrl+Alt+M (Cmd+Option+M on macOS). Write the problem or the question, then click **Send**.
+- To add a ticket, select text, then click **+** (**Add a ticket**) in the panel or push Ctrl+Alt+M (Cmd+Option+M on macOS). Write the problem or the question, then click **Send**.
 - The text of each open ticket has a tint in the editor.
 - Click a ticket to select its text. Then you can write a reply, and resolve or open the ticket again.
 - The tickets of other persons appear at once.

@@ -71,7 +71,7 @@ When you are signed in to a server, the **Chat** icon at the right edge of the w
 - **Direct messages** lists your conversations with one or more persons. Only the persons in a conversation can read it. To start one, select a person in **Message a person**. If you have a conversation with that person, it opens again.
 - When a person starts a conversation with you, it shows in the list at once.
 - Channels that other persons make show the next time that you open the chat.
-- To answer one message, click **Reply** below it. The thread of the message opens in place of the channel. It shows the message and all its replies. Type your reply and click **Send**. Click **Back to the channel** to go back. A message with replies shows the number of replies, for example **2 replies**. Click it to open the thread. Replies do not show in the channel.
+- To answer one message, click **Reply** below it. The thread of the message opens in place of the channel. It shows the message and all its replies. Type your reply and click **Send**. Click **Back to the channel** (the arrow icon) in the header to go back. A message with replies shows the number of replies, for example **2 replies**. Click it to open the thread. Replies do not show in the channel.
 - To send a file, click **Attach a file** and select the file. The file goes to the channel at once, or to the thread when a thread is open. A file can have 64 MB or less. The message shows the name and the size of the file. To keep a copy, click **Save…** and select a folder.
 
 A number such as `#12` in a message is a link to that ticket or task. A web address that starts with `https://` or `http://` is also a link, and it opens in your browser.
