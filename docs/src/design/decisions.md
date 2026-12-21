@@ -544,7 +544,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D77. A quiet editorial style
 
-- **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
+- **Status:** Replaced by D275, 2026-12-21. Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** The interface uses warm paper colors, ink colors, thin rules, and much space. One accent color marks the selected item, the focus, and the primary action.
 - **Reason:** This style looks like a good book page. It keeps the attention on the document.
 - **Other options:** A dense style for developer tools, with cool grays and a bright accent. A soft modern style, with rounded cards, soft shadows, and pastel colors.
@@ -558,7 +558,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D79. Oxblood as the accent color
 
-- **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
+- **Status:** Replaced by D275, 2026-12-21. Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** The accent color is oxblood: #8C2F39 in the light theme and #E07A84 in the dark theme.
 - **Reason:** Oxblood is a red from the tradition of printing. Its contrast is 4.5:1 or more on all surfaces of the two themes.
 - **Other options:** Deep indigo. Ink blue. Forest green.
@@ -2446,3 +2446,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - After a compilation with errors, it keeps the last ten. A person who types a function call makes some compilations with errors. The layout of the book must stay in the cache during that time.
 - **Reason:** The first run of the performance job (D272) showed the problem. A book of 300 pages used 321 MiB after it opened, and each edit added 118 MiB. After ten edits, the process used 1.5 GiB, and the limit is 1 GiB.
 - **Other options:** Keep one compilation, which makes an undo slow. Remove entries when the memory is above a limit, which the `comemo` crate cannot do. A higher limit in the design book, which does not help a person with a small computer.
+
+## D275. The look of JetBrains Islands, with Adwaita as a second color scheme
+
+- **Status:** Accepted, 2026-12-21. **Origin:** Project owner.
+- **Decision:**
+  - Presswork gets the look and the layout of the Islands theme of the JetBrains development tools. Panels are rounded islands with gaps between them. The tabs are the same. A strip of icons on each side opens the panels.
+  - Islands Light and Islands Dark replace the paper colors and the oxblood accent of D79. The old colors go away.
+  - Adwaita Light and Adwaita Dark are a second color scheme, with the colors of the Linux desktop theme of that name. They change only the colors.
+  - The Lucide icons of D80 stay.
+  - Where a color of a source has a contrast below 4.5:1 for text, Presswork uses a color near it that has sufficient contrast.
+- **Reason:** The project owner wants this look. The color values of Islands come from a source with the Apache License 2.0, which is also the license of Presswork.
+- **Other options:** The Islands colors without the layout. The JetBrains icons also, which could make Presswork look like a JetBrains product. The old colors as a third scheme.

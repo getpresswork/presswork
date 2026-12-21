@@ -104,10 +104,10 @@ So each action has one origin, and you can use all functions with the keyboard.
 
 ## Visual design
 
-The interface has a quiet editorial style. Warm paper colors, ink colors, and thin rules make it look like a good book page. Pages and text get the most space. Tools stay small and quiet until you use them.
+The interface follows the Islands theme of the JetBrains development tools (D275). Pages and text get the most space. Tools stay small and quiet until you use them.
 
 - The `presswork-ui` crate contains the design tokens: colors, type sizes, spacing, radii, and shadows. Widgets use only tokens. They do not use literal values.
-- Presswork has a light theme, a dark theme, and a high-contrast theme. By default, it follows the theme of the operating system.
+- Presswork has two color schemes, Islands and Adwaita. Each has a light theme and a dark theme. Presswork follows the light or dark mode of the operating system. A high-contrast theme is planned.
 - Presswork includes its interface fonts and its icons. So the interface looks the same on all platforms.
 
 ### Design tokens
@@ -117,7 +117,7 @@ The interface has a quiet editorial style. Warm paper colors, ink colors, and th
 | Interface font | Inter: regular, medium, and semibold |
 | Font for code and data | JetBrains Mono NL: regular, bold, and italic. These faces have no ligatures. |
 | Icons | Lucide, as an icon font |
-| Accent color | Oxblood: #8C2F39 in the light theme, #E07A84 in the dark theme |
+| Accent color | Islands: #3871E1 for fills, and #2F5EB9 (light) or #71A1FE (dark) for text. Adwaita: #1C71D8 for fills, and #1A5FB4 (light) or #99C1F1 (dark) for text. |
 | Type sizes | 11, 12, 13, 15, 18, and 24 pixels. Body text is 13 pixels. |
 | Spacing | 2, 4, 8, 12, 16, 24, and 32 pixels |
 | Radii | 4, 6, and 10 pixels |
@@ -135,7 +135,8 @@ The interface has a quiet editorial style. Warm paper colors, ink colors, and th
 | Ink | Body text |
 | Muted ink | Labels, times, and secondary text |
 | Faint ink | Disabled items only |
-| Accent | The selected item, the focus, and the primary action |
+| Accent | The text of the selected item, links, and the focus |
+| Accent fill | The background of the primary button, of badges, and of sliders |
 | Danger, warning, success, and info | Status only |
 | Close | The close button of the window when the pointer is on it, with a white symbol. It is #C42B1C in all themes, as on Windows 11. |
 
