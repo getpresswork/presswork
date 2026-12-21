@@ -43,20 +43,24 @@ mod tests {
         (b"ic14", 512),
         (b"ic10", 1024),
     ];
-    const MACOS_SCALE: f32 = 824.0 / 960.0;
+    const MACOS_MARGIN: &str = "<g transform=\"matrix(0.858333 0 0 0.858333 72.5333 72.5333)\">";
 
     fn folder() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("icons")
     }
 
-    fn render(size: u32, scale: f32) -> Vec<u8> {
-        let tree = Tree::from_str(SVG, &Options::default()).unwrap();
+    fn macos_svg() -> String {
+        let (start, rest) = SVG.split_once('>').unwrap();
+        let drawing = rest.trim_end().strip_suffix("</svg>").unwrap();
+        format!("{start}>{MACOS_MARGIN}{drawing}</g></svg>")
+    }
+
+    fn render(svg: &str, size: u32) -> Vec<u8> {
+        let tree = Tree::from_str(svg, &Options::default()).unwrap();
         let mut pixmap = Pixmap::new(size, size).unwrap();
         let pixels = f32::from(u16::try_from(size).unwrap());
-        let fit = pixels / tree.size().width() * scale;
-        let offset = pixels * (1.0 - scale) / 2.0;
-        let transform = Transform::from_row(fit, 0.0, 0.0, fit, offset, offset);
-        resvg::render(&tree, transform, &mut pixmap.as_mut());
+        let fit = pixels / tree.size().width();
+        resvg::render(&tree, Transform::from_scale(fit, fit), &mut pixmap.as_mut());
         pixmap.encode_png().unwrap()
     }
 
@@ -177,7 +181,7 @@ mod tests {
         for size in PNG_SIZES {
             let name = format!("presswork-{size}.png");
             let file = fs::read(folder.join(&name)).unwrap();
-            assert_render(&name, &file, &render(size, 1.0));
+            assert_render(&name, &file, &render(SVG, size));
         }
 
         let images = ico_images(&fs::read(folder.join("presswork.ico")).unwrap());
@@ -185,7 +189,7 @@ mod tests {
         assert_eq!(sizes, ICO_SIZES);
         for (size, image) in &images {
             let name = format!("the {size} px image in presswork.ico");
-            assert_render(&name, image, &render(*size, 1.0));
+            assert_render(&name, image, &render(SVG, *size));
         }
 
         let images = icns_images(&fs::read(folder.join("presswork.icns")).unwrap());
@@ -197,7 +201,7 @@ mod tests {
                 "the {} image in presswork.icns",
                 String::from_utf8_lossy(kind)
             );
-            assert_render(&name, image, &render(size, MACOS_SCALE));
+            assert_render(&name, image, &render(&macos_svg(), size));
         }
     }
 
@@ -208,18 +212,18 @@ mod tests {
         for size in PNG_SIZES {
             fs::write(
                 folder.join(format!("presswork-{size}.png")),
-                render(size, 1.0),
+                render(SVG, size),
             )
             .unwrap();
         }
         let images: Vec<_> = ICO_SIZES
             .iter()
-            .map(|&size| (size, render(size, 1.0)))
+            .map(|&size| (size, render(SVG, size)))
             .collect();
         fs::write(folder.join("presswork.ico"), ico(&images)).unwrap();
         let images: Vec<_> = ICNS_IMAGES
             .iter()
-            .map(|&(kind, size)| (kind, render(size, MACOS_SCALE)))
+            .map(|&(kind, size)| (kind, render(&macos_svg(), size)))
             .collect();
         fs::write(folder.join("presswork.icns"), icns(&images)).unwrap();
     }
