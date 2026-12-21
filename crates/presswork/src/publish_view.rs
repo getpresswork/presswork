@@ -6,9 +6,10 @@ use iced::widget::{button, column, container, row, space, text};
 use iced::{Element, Fill};
 use presswork_project::{ExportFormat, ExportProfile};
 use presswork_typst::Problem;
+use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::compiler::{Export, ExportFailure};
 use crate::i18n::{FluentArgs, Localizer};
@@ -181,11 +182,21 @@ impl PublishView {
                         .style(style::tone(Tone::Success)),
                 );
                 for (number, problem) in report.problems.iter().enumerate() {
+                    let mark = problem.source.is_some().then(|| {
+                        icon(Icon::SquarePen)
+                            .size(size::ICON_SMALL)
+                            .style(style::tone(Tone::Accent))
+                    });
                     lines = lines.push(
                         button(
-                            text(problem_text(problem, localizer))
-                                .size(font_size::SMALL)
-                                .style(style::tone(Tone::Warning)),
+                            row![
+                                text(problem_text(problem, localizer))
+                                    .size(font_size::SMALL)
+                                    .style(style::tone(Tone::Warning))
+                            ]
+                            .push(mark)
+                            .spacing(gap::XS)
+                            .align_y(Vertical::Center),
                         )
                         .padding([gap::XXS, 0.0])
                         .style(style::ghost)
@@ -202,7 +213,7 @@ impl PublishView {
         container(lines)
             .padding(gap::M)
             .width(Fill)
-            .style(style::chrome)
+            .style(style::card)
             .into()
     }
 }

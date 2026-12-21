@@ -172,10 +172,27 @@ pub fn strip(open: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
             return tab(false)(theme, status);
         }
         button::Style {
-            background: Some(colors.accent_fill.into()),
-            text_color: colors.on_accent,
+            background: Some(colors.accent_soft.into()),
+            text_color: accent_text(theme),
             ..tab(false)(theme, status)
         }
+    }
+}
+
+fn accent_text(theme: &Theme) -> Color {
+    tone(Tone::Accent)(theme).color.unwrap_or(colors(theme).ink)
+}
+
+#[must_use]
+pub fn link(theme: &Theme, status: button::Status) -> button::Style {
+    let ghost = ghost(theme, status);
+    let text_color = match status {
+        button::Status::Disabled => ghost.text_color,
+        _ => accent_text(theme),
+    };
+    button::Style {
+        text_color,
+        ..ghost
     }
 }
 
@@ -592,13 +609,23 @@ mod tests {
     }
 
     #[test]
-    fn a_strip_button_of_an_open_panel_has_the_accent_fill() {
+    fn a_link_button_has_the_accent_color_until_it_is_disabled() {
+        let active = link(&light(), button::Status::Active);
+        let disabled = link(&light(), button::Status::Disabled);
+
+        assert_eq!(Some(active.text_color), tone(Tone::Accent)(&light()).color);
+        assert_eq!(active.background, None);
+        assert_eq!(disabled.text_color, LIGHT.ink_faint);
+    }
+
+    #[test]
+    fn a_strip_button_of_an_open_panel_has_a_quiet_accent() {
         let open = strip(true)(&light(), button::Status::Active);
         let closed = strip(false)(&light(), button::Status::Active);
         let hovered = strip(false)(&light(), button::Status::Hovered);
 
-        assert_eq!(open.background, Some(Background::Color(LIGHT.accent_fill)));
-        assert_eq!(open.text_color, LIGHT.on_accent);
+        assert_eq!(open.background, Some(Background::Color(LIGHT.accent_soft)));
+        assert_eq!(Some(open.text_color), tone(Tone::Accent)(&light()).color);
         assert_eq!(closed.background, None);
         assert_eq!(closed.text_color, LIGHT.ink_muted);
         assert_eq!(hovered.background, Some(Background::Color(LIGHT.hover)));

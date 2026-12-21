@@ -70,7 +70,7 @@ impl Item {
             Self::Account => Icon::CircleUserRound,
             Self::Admin => Icon::ShieldCheck,
             Self::Typst => Icon::Package,
-            Self::Documentation => Icon::BookOpen,
+            Self::Documentation => Icon::BookText,
             Self::Packages => Icon::PackageSearch,
             Self::PersonalWords => Icon::SpellCheck,
             Self::Table => Icon::Table,

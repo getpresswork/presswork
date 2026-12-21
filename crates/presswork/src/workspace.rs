@@ -25,6 +25,12 @@ impl Workspace {
         Self::Publish,
     ];
 
+    pub(crate) fn shown() -> impl Iterator<Item = Self> {
+        Self::ALL
+            .into_iter()
+            .filter(|workspace| !matches!(workspace, Self::Translate | Self::Review))
+    }
+
     pub(crate) fn text_id(self) -> &'static str {
         match self {
             Self::Home => "workspace-home",
@@ -86,6 +92,23 @@ mod tests {
                 Workspace::Write,
                 Workspace::Translate,
                 Workspace::Review,
+                Workspace::Typeset,
+                Workspace::Publish,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_workspace_without_functions_has_no_tab() {
+        let shown: Vec<Workspace> = Workspace::shown().collect();
+
+        assert_eq!(
+            shown,
+            [
+                Workspace::Home,
+                Workspace::Plan,
+                Workspace::Research,
+                Workspace::Write,
                 Workspace::Typeset,
                 Workspace::Publish,
             ]

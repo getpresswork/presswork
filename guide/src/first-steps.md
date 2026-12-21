@@ -7,7 +7,7 @@
 The bar at the top of the window has these items:
 
 - **Presswork** opens the Presswork menu. It has new project, open folder, save, connect to a server, the table builder, the math builder, and the page design. It also has the Vim keys, Typst versions, the Typst documentation, Typst packages, your personal dictionary, logs, and quit. Select **Islands colors** or **Adwaita colors** to change the colors. Presswork uses the light or dark mode of your system.
-- The workspace tabs: **Home**, **Plan**, **Research**, **Write**, **Translate**, **Review**, **Typeset**, and **Publish**. Each workspace is a layout for one activity. Some workspaces, for example Translate, have no functions yet.
+- The workspace tabs: **Home**, **Plan**, **Research**, **Write**, **Typeset**, and **Publish**. Each workspace is a layout for one activity.
 - **Open folder** opens a project folder.
 
 The status bar at the bottom shows the open file, the time of the last compilation, and the cursor position. It also shows the Typst version and the number of log errors and warnings.

@@ -229,7 +229,7 @@ impl Pane {
     fn icon(self) -> Icon {
         match self {
             Self::Preview => Icon::Eye,
-            Self::Docs => Icon::BookOpen,
+            Self::Docs => Icon::BookText,
             Self::Packages => Icon::PackageSearch,
             Self::History => Icon::History,
         }
@@ -4915,8 +4915,7 @@ impl App {
             + label_width(&self.title(), font_size::BODY)
             + size::ICON_SMALL
             + 2.0 * (gap::XS + gap::XXS);
-        let tabs: f32 = Workspace::ALL
-            .into_iter()
+        let tabs: f32 = Workspace::shown()
             .map(|workspace| {
                 2.0 * (gap::S + gap::XXS)
                     + size::ICON
@@ -4949,10 +4948,8 @@ impl App {
         .style(style::tab(self.menu_open))
         .on_press(Message::ToggleMenu);
         let brand = container(brand).id(BRAND);
-        let tabs = row(Workspace::ALL
-            .into_iter()
-            .map(|workspace| self.workspace_tab(workspace, compact)))
-        .spacing(gap::XXS);
+        let tabs = row(Workspace::shown().map(|workspace| self.workspace_tab(workspace, compact)))
+            .spacing(gap::XXS);
         let words = self.localizer.text("open-folder");
         let mut label = row![icon(Icon::FolderOpen).size(size::ICON_SMALL)]
             .spacing(gap::XS)
@@ -9675,17 +9672,11 @@ mod tests {
         let app = app();
         let mut ui = sized(app.view(), 1280.0);
 
-        for label in [
-            "Plan",
-            "Research",
-            "Write",
-            "Translate",
-            "Review",
-            "Typeset",
-            "Publish",
-        ] {
+        for label in ["Plan", "Research", "Write", "Typeset", "Publish"] {
             assert!(ui.find(label).is_ok(), "{label} is not in the view");
         }
+        assert!(ui.find("Translate").is_err());
+        assert!(ui.find("Review").is_err());
     }
 
     #[test]

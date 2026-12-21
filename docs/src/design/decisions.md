@@ -2533,3 +2533,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The summary email (D251) also contains these replies.
 - **Reason:** A reply does not show in the channel. The person who asked a question saw the answer only if they looked at the message again.
 - **Other options:** A notification for each message in a channel, which hides the notifications that need an answer. A setting for each thread, which can come later if users ask for it.
+
+## D283. Clearer actions and quieter panels
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - A workspace without functions has no tab. Translate and Review get their tabs with their first functions.
+  - An action in a list has the accent color, so it does not look like a caption. A problem in Publish that has a place in the source shows an edit icon.
+  - The button of an open panel has the soft accent color, not the solid accent color. This is different from the JetBrains Islands theme.
+  - A chat message from another day shows its date.
+  - The documentation has its own icon. The open book is only for the two-page view.
+- **Reason:** A review of the rendered screens found these problems. A new user selects an empty tab and thinks that the application does not work.
+- **Other options:** Empty tabs with a text about later versions, which is how it was.

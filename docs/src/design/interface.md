@@ -28,7 +28,7 @@ The interface has one pane system. A workspace is a saved layout of panes for on
 +-------------------------------------------------------------------+
 ```
 
-The workspace bar at the top shows the workspaces in the sequence of a publication, from the plan to the release. It shows only the workspaces of the roles of the user. Select a workspace to change the layout. Each user can change a workspace and save it. Each role has a default workspace.
+The workspace bar at the top shows the workspaces in the sequence of a publication, from the plan to the release. It shows only the workspaces of the roles of the user. A workspace without functions has no tab (D283). Select a workspace to change the layout. Each user can change a workspace and save it. Each role has a default workspace.
 
 ## Panes
 

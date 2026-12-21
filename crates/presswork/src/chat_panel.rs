@@ -497,16 +497,25 @@ fn file_line<'a>(file: &'a ChatFile, localizer: &Localizer) -> Element<'a, Messa
     .into()
 }
 
+fn sent_text(sent: jiff::Timestamp, now: jiff::Timestamp, zone: &TimeZone) -> String {
+    let sent = sent.to_zoned_datetime(zone.clone());
+    let now = now.to_zoned_datetime(zone.clone());
+    let format = if sent.date() == now.date() {
+        "%H:%M"
+    } else if sent.year() == now.year() {
+        "%-d %B, %H:%M"
+    } else {
+        "%-d %B %Y, %H:%M"
+    };
+    sent.strftime(format).to_string()
+}
+
 fn entry<'a>(
     message: &'a ChatMessage,
     localizer: &Localizer,
     replies: bool,
 ) -> Element<'a, Message> {
-    let time = message
-        .sent_at
-        .to_zoned_datetime(TimeZone::system())
-        .strftime("%H:%M")
-        .to_string();
+    let time = sent_text(message.sent_at, jiff::Timestamp::now(), &TimeZone::system());
     let mut lines = column![
         row![
             text(&message.author_name)
@@ -604,6 +613,16 @@ mod tests {
             ui.into_messages().collect::<Vec<_>>().as_slice(),
             [Message::SaveFile(file)] if *file == proofs()
         ));
+    }
+
+    #[test]
+    fn a_message_from_another_day_shows_its_date() {
+        let now: jiff::Timestamp = "2026-12-21T10:00:00Z".parse().unwrap();
+        let shown = |sent: &str| sent_text(sent.parse().unwrap(), now, &TimeZone::UTC);
+
+        assert_eq!(shown("2026-12-21T09:33:00Z"), "09:33");
+        assert_eq!(shown("2026-12-20T09:33:00Z"), "20 December, 09:33");
+        assert_eq!(shown("2025-12-21T09:33:00Z"), "21 December 2025, 09:33");
     }
 
     #[test]

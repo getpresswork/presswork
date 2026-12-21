@@ -23,7 +23,9 @@ const YEAR_WIDTH: f32 = 96.0;
 const LANGUAGE_WIDTH: f32 = 120.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 52] = [
+pub(crate) const TEXT_IDS: [&str; 54] = [
+    "library-results",
+    "library-works",
     "library-import-unread",
     "library-cite-work",
     "library-import",
@@ -753,7 +755,10 @@ impl LibraryView {
         }
         let mut lists = column![].spacing(gap::L);
         if let Some(hits) = &self.hits {
-            lists = lists.push(hit_list(hits, localizer));
+            lists = lists
+                .push(list_heading("library-results", localizer))
+                .push(hit_list(hits, localizer))
+                .push(list_heading("library-works", localizer));
         }
         lists = lists.push(self.work_list(localizer));
         container(
@@ -967,6 +972,14 @@ fn pick(target: Target) -> Task<Message> {
     )
 }
 
+fn list_heading<'a>(id: &str, localizer: &Localizer) -> Element<'a, Message> {
+    text(localizer.text(id))
+        .font(font::UI_SEMIBOLD)
+        .size(font_size::SMALL)
+        .style(style::muted)
+        .into()
+}
+
 fn hit_list<'a>(hits: &'a [SearchHit], localizer: &Localizer) -> Element<'a, Message> {
     if hits.is_empty() {
         return text(localizer.text("library-no-hits"))
@@ -1016,11 +1029,11 @@ fn work_entry<'a>(work: &'a Work, free: bool, localizer: &Localizer) -> Element<
         space::horizontal(),
         button(text(localizer.text("library-cite-work")).size(font_size::SMALL))
             .padding([gap::XXS, gap::S])
-            .style(style::ghost)
+            .style(style::link)
             .on_press(Message::CiteWork(work.key.clone())),
         button(text(localizer.text("library-add-edition")).size(font_size::SMALL))
             .padding([gap::XXS, gap::S])
-            .style(style::ghost)
+            .style(style::link)
             .on_press_maybe(free.then_some(Message::Pick(Target::Edition(work.id)))),
     ]
     .align_y(Vertical::Center);
@@ -1147,7 +1160,7 @@ fn edition_action<'a>(
     Some(
         button(text(localizer.text(label)).size(font_size::SMALL))
             .padding([gap::XXS, gap::S])
-            .style(style::ghost)
+            .style(style::link)
             .on_press_maybe(free.then_some(message))
             .into(),
     )

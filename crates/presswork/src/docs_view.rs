@@ -142,7 +142,7 @@ impl DocsView {
                 (!self.forward.is_empty()).then_some(Message::Forward)
             ),
             nav_button(
-                Icon::BookOpen,
+                Icon::BookText,
                 localizer.text("docs-contents"),
                 Some(Message::Contents)
             ),
