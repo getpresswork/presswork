@@ -341,7 +341,7 @@ pub(crate) async fn add_comment(
     pool: &PgPool,
     token: &str,
     comment: &ReaderComment,
-) -> Result<(), ProofError> {
+) -> Result<Uuid, ProofError> {
     let (name, text) = (comment.name.trim(), comment.text.trim());
     if !(1..=MAX_NAME_CHARACTERS).contains(&name.chars().count()) || name.contains(char::is_control)
     {
@@ -361,12 +361,13 @@ pub(crate) async fn add_comment(
     if count >= MAX_COMMENTS {
         return Err(ProofError::TooManyComments);
     }
+    let new = Uuid::now_v7();
     let added = sqlx::query(
         "INSERT INTO proof_comments (id, proof_id, page, x, y, author_name, text) \
          SELECT $1, $2, number, $4, $5, $6, $7 FROM proof_pages \
          WHERE proof_id = $2 AND number = $3",
     )
-    .bind(Uuid::now_v7())
+    .bind(new)
     .bind(id)
     .bind(comment.page)
     .bind(place.map(|(x, _)| x))
@@ -378,7 +379,7 @@ pub(crate) async fn add_comment(
     if added.rows_affected() == 0 {
         return Err(ProofError::NotFound);
     }
-    Ok(())
+    Ok(new)
 }
 
 fn png_size(image: &[u8]) -> Option<(i32, i32)> {

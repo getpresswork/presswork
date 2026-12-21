@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use jiff_sqlx::Timestamp as SqlTimestamp;
 use presswork_api::live::ChatMessage;
-use presswork_api::{ChatNotice, Notification, NotificationKind, TaskNotice, Ticket};
+use presswork_api::{ChatNotice, Notification, NotificationKind, ProofNotice, TaskNotice, Ticket};
 use serde::Deserialize;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -71,6 +71,7 @@ fn notification(row: NotificationRow) -> Option<Notification> {
         read,
         chat: None,
         task: None,
+        proof: None,
     })
 }
 
@@ -253,6 +254,7 @@ fn chat_notification(row: ChatRow) -> Option<Notification> {
             thread,
         }),
         task: None,
+        proof: None,
     })
 }
 
@@ -368,6 +370,7 @@ fn task_notification(row: TaskNoticeRow) -> Option<Notification> {
         created_at: at.to_jiff(),
         read,
         chat: None,
+        proof: None,
         task: Some(TaskNotice {
             organization,
             project_name,
@@ -405,12 +408,95 @@ pub async fn notify_task(
         .collect())
 }
 
+const PROOF_SELECT: &str = "SELECT notifications.id, proof_comments.author_name, \
+     notifications.created_at, notifications.read_at IS NOT NULL, projects.id, projects.name, \
+     proofs.id, proofs.title, proof_comments.page, proof_comments.text \
+     FROM notifications \
+     JOIN proof_comments ON proof_comments.id = notifications.proof_comment_id \
+     JOIN proofs ON proofs.id = proof_comments.proof_id \
+     JOIN projects ON projects.id = proofs.project_id \
+     JOIN memberships ON memberships.organization_id = projects.organization_id \
+     AND memberships.user_id = notifications.user_id";
+
+type ProofNoticeRow = (
+    Uuid,
+    String,
+    SqlTimestamp,
+    bool,
+    Uuid,
+    String,
+    Uuid,
+    String,
+    i32,
+    String,
+);
+
+fn proof_notification(row: ProofNoticeRow) -> Notification {
+    let (id, actor_name, at, read, project_id, project_name, proof, title, page, text) = row;
+    Notification {
+        id,
+        kind: NotificationKind::Replied,
+        ticket_id: Uuid::nil(),
+        document_id: Uuid::nil(),
+        project_id,
+        path: String::new(),
+        quote: String::new(),
+        actor_id: None,
+        actor_name,
+        excerpt: excerpt(&text),
+        created_at: at.to_jiff(),
+        read,
+        chat: None,
+        task: None,
+        proof: Some(ProofNotice {
+            project_name,
+            proof,
+            title,
+            page,
+        }),
+    }
+}
+
+pub(crate) async fn notify_proof(
+    pool: &PgPool,
+    comment: Uuid,
+) -> Result<Option<(Uuid, Notification)>, sqlx::Error> {
+    let user: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO notifications (id, user_id, kind, proof_comment_id) \
+         SELECT $1, proofs.created_by, $2, new.id FROM proof_comments new \
+         JOIN proofs ON proofs.id = new.proof_id \
+         WHERE new.id = $3 AND proofs.created_by IS NOT NULL AND NOT EXISTS (\
+             SELECT 1 FROM notifications \
+             JOIN proof_comments known ON known.id = notifications.proof_comment_id \
+             WHERE known.proof_id = new.proof_id AND known.author_name = new.author_name \
+             AND notifications.read_at IS NULL) \
+         RETURNING user_id",
+    )
+    .bind(Uuid::now_v7())
+    .bind(NotificationKind::Replied.as_str())
+    .bind(comment)
+    .fetch_optional(pool)
+    .await?;
+    let Some(user) = user else {
+        return Ok(None);
+    };
+    let row: Option<ProofNoticeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{PROOF_SELECT} WHERE notifications.proof_comment_id = $1"
+    )))
+    .bind(comment)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|row| (user, proof_notification(row))))
+}
+
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 pub struct InboxQuery {
     #[serde(default)]
     pub chat: bool,
     #[serde(default)]
     pub tasks: bool,
+    #[serde(default)]
+    pub proofs: bool,
 }
 
 pub async fn inbox(
@@ -448,6 +534,17 @@ pub async fn inbox(
         .fetch_all(pool)
         .await?;
         found.extend(rows.into_iter().filter_map(task_notification));
+    }
+    if query.proofs {
+        let rows: Vec<ProofNoticeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "{PROOF_SELECT} WHERE notifications.user_id = $1 \
+             ORDER BY notifications.created_at DESC, notifications.id DESC LIMIT $2"
+        )))
+        .bind(user)
+        .bind(INBOX)
+        .fetch_all(pool)
+        .await?;
+        found.extend(rows.into_iter().map(proof_notification));
     }
     found.sort_by_key(|found| std::cmp::Reverse((found.created_at, found.id)));
     found.truncate(usize::try_from(INBOX).unwrap_or(usize::MAX));

@@ -15,7 +15,9 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 const QUOTE_CHARACTERS: usize = 80;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 13] = [
+pub(crate) const TEXT_IDS: [&str; 15] = [
+    "inbox-proof-commented",
+    "inbox-proof-place",
     "inbox-task-mentioned",
     "inbox-task-commented",
     "inbox-toggle",
@@ -245,6 +247,7 @@ impl InboxPanel {
             .spacing(gap::S)
             .align_y(Vertical::Center),
             text(match (&notification.chat, &notification.task) {
+                _ if notification.proof.is_some() => proof_place(notification, localizer),
                 (Some(chat), _) => format!("#{}", chat.channel_name),
                 (None, Some(task)) => {
                     format!("{} · #{} {}", task.project_name, task.number, task.title)
@@ -273,9 +276,23 @@ impl InboxPanel {
     }
 }
 
+fn proof_place(notification: &Notification, localizer: &Localizer) -> String {
+    notification
+        .proof
+        .as_ref()
+        .map_or_else(String::new, |proof| {
+            let mut args = FluentArgs::new();
+            args.set("project", proof.project_name.clone());
+            args.set("proof", proof.title.clone());
+            args.set("page", proof.page);
+            localizer.format("inbox-proof-place", &args)
+        })
+}
+
 fn kind_text(notification: &Notification) -> &'static str {
     let task = notification.task.is_some();
     match notification.kind {
+        NotificationKind::Replied if notification.proof.is_some() => "inbox-proof-commented",
         NotificationKind::Mentioned if task => "inbox-task-mentioned",
         NotificationKind::Replied if task => "inbox-task-commented",
         NotificationKind::Assigned => "inbox-assigned",
@@ -336,6 +353,7 @@ mod tests {
             read: false,
             chat: None,
             task: None,
+            proof: None,
         }
     }
 

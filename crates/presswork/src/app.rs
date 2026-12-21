@@ -3680,6 +3680,9 @@ impl App {
             }
             return Task::none();
         }
+        if let Some(proof) = &notification.proof {
+            return self.open_proof(notification.project_id, proof);
+        }
         if let Some(task) = &notification.task {
             return self.open_task(
                 notification.project_id,
@@ -3694,6 +3697,44 @@ impl App {
             notification.path.clone(),
             notification.ticket_id,
         )
+    }
+
+    fn open_proof(
+        &mut self,
+        project: uuid::Uuid,
+        notice: &presswork_api::ProofNotice,
+    ) -> Task<Message> {
+        let mut proofs = self
+            .proofs
+            .take()
+            .filter(|proofs| proofs.project() == project)
+            .unwrap_or_else(|| ProofsView::new(project, notice.project_name.clone()));
+        let load = self.live.as_ref().map_or_else(Task::none, |live| {
+            proofs
+                .reveal(notice.proof, live.connection())
+                .map(Message::Proofs)
+        });
+        self.proofs = Some(proofs);
+        self.admin = None;
+        self.workspace = Workspace::Publish;
+        load
+    }
+
+    fn show_own_proofs(&mut self) {
+        if self.project.is_some() {
+            self.proofs = None;
+        } else if let Some(document) = self.live.as_ref().and_then(LiveSession::document)
+            && !self.can_make_proofs()
+        {
+            let project = document.project_id;
+            let name = self.server_dialog.project_name(project).unwrap_or_default();
+            self.proofs = Some(ProofsView::new(project, name));
+        }
+    }
+
+    fn can_make_proofs(&self) -> bool {
+        let shown = self.live.as_ref().and_then(LiveSession::document);
+        self.proofs.as_ref().map(ProofsView::project) == shown.map(|document| document.project_id)
     }
 
     fn open_task(
@@ -3750,7 +3791,10 @@ impl App {
         match workspace {
             Workspace::Plan => self.load_plan(),
             Workspace::Research => self.load_library(),
-            Workspace::Publish => self.load_proofs(),
+            Workspace::Publish => {
+                self.show_own_proofs();
+                self.load_proofs()
+            }
             _ => Task::none(),
         }
     }
@@ -5777,11 +5821,13 @@ impl App {
     }
 
     fn publish_area(&self) -> Element<'_, Message> {
+        if let Some(proofs) = &self.proofs {
+            return proofs
+                .view(&self.localizer, self.can_make_proofs())
+                .map(Message::Proofs);
+        }
         let Some(project) = &self.project else {
-            return match &self.proofs {
-                Some(proofs) => proofs.view(&self.localizer).map(Message::Proofs),
-                None => publish_view::no_project(&self.localizer).map(Message::Publish),
-            };
+            return publish_view::no_project(&self.localizer).map(Message::Publish);
         };
         let (profiles, from_manifest) = export_profiles(project);
         let pinned = match self.compiler.backend() {
@@ -11210,6 +11256,7 @@ mod tests {
                     read: false,
                     chat: None,
                     task: None,
+                    proof: None,
                 }),
             })),
         );
@@ -12042,6 +12089,7 @@ mod tests {
                         thread: Some(uuid::Uuid::from_u128(93)),
                     }),
                     task: None,
+                    proof: None,
                 }),
             })),
         );
@@ -12090,6 +12138,7 @@ mod tests {
                     created_at: jiff::Timestamp::UNIX_EPOCH,
                     read: false,
                     chat: None,
+                    proof: None,
                     task: Some(presswork_api::TaskNotice {
                         organization: PRESS_ORGANIZATION,
                         project_name: "Spring List".to_owned(),
@@ -12759,6 +12808,19 @@ mod tests {
                 .find("This project has no proof links.")
                 .is_ok()
         );
+
+        let notice = presswork_api::ProofNotice {
+            project_name: "Spring List".to_owned(),
+            proof: uuid::Uuid::from_u128(70),
+            title: "First proof".to_owned(),
+            page: 2,
+        };
+        assert!(simulator(app.view()).find("Make a link").is_ok());
+        let _ = app.open_proof(uuid::Uuid::from_u128(99), &notice);
+        assert_eq!(app.workspace, Workspace::Publish);
+        assert!(simulator(app.view()).find("Make a link").is_err());
+        send(&mut app, Message::SelectWorkspace(Workspace::Publish));
+        assert!(simulator(app.view()).find("Make a link").is_ok());
 
         send(&mut app, Message::Proofs(proofs_view::Message::ShowPage(0)));
         assert_eq!(app.workspace, Workspace::Typeset);

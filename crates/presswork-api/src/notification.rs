@@ -57,6 +57,8 @@ pub struct Notification {
     pub chat: Option<ChatNotice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<TaskNotice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proof: Option<ProofNotice>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -76,6 +78,14 @@ pub struct TaskNotice {
     pub task: Uuid,
     pub number: i64,
     pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ProofNotice {
+    pub project_name: String,
+    pub proof: Uuid,
+    pub title: String,
+    pub page: i32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -120,6 +130,7 @@ mod tests {
             read: false,
             chat: None,
             task: None,
+            proof: None,
         };
         let mention = Notification {
             kind: NotificationKind::ChatMentioned,
@@ -144,7 +155,18 @@ mod tests {
             ..notification.clone()
         };
 
-        for sent in [notification, mention, given] {
+        let read = Notification {
+            kind: NotificationKind::Replied,
+            proof: Some(ProofNotice {
+                project_name: "Field Notes".to_owned(),
+                proof: Uuid::from_u128(11),
+                title: "First proof".to_owned(),
+                page: 3,
+            }),
+            ..notification.clone()
+        };
+
+        for sent in [notification, mention, given, read] {
             let json = serde_json::to_string(&sent).unwrap();
             assert_eq!(serde_json::from_str::<Notification>(&json).unwrap(), sent);
         }
@@ -171,6 +193,7 @@ mod tests {
 
         assert_eq!(notification.chat, None);
         assert_eq!(notification.task, None);
+        assert_eq!(notification.proof, None);
         assert_eq!(serde_json::to_value(&notification).unwrap(), json);
     }
 }

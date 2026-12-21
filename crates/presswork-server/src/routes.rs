@@ -4161,6 +4161,27 @@ mod tests {
         assert_eq!(found[0]["x"], 0.25);
         assert_eq!(found[0]["author_name"], "Cleo");
         assert_eq!(found[0]["text"], "A wide space.");
+        let more = comment_form(&link, "page=1&name=Cleo&text=One+more.");
+        assert_eq!(open_page(app(), more).await.0, StatusCode::SEE_OTHER);
+        let inbox = "/api/v1/notifications?proofs=true";
+        let (_, told) = send(app(), "GET", inbox, Some(&team.member), None).await;
+        assert_eq!(
+            told.as_array().unwrap().len(),
+            1,
+            "one entry for each reader"
+        );
+        assert_eq!(told[0]["kind"], "replied");
+        assert_eq!(told[0]["actor_name"], "Cleo");
+        assert_eq!(told[0]["excerpt"], "A wide space.");
+        assert_eq!(told[0]["proof"]["title"], "First proof");
+        assert_eq!(told[0]["proof"]["page"], 2);
+        for (path, token) in [
+            ("/api/v1/notifications", &team.member),
+            (inbox, &team.administrator),
+        ] {
+            let (_, none) = send(app(), "GET", path, Some(token), None).await;
+            assert_eq!(none, json!([]), "{path}");
+        }
     }
 
     #[tokio::test]

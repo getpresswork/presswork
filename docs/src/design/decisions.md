@@ -2679,5 +2679,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A link stays open for 1 to 365 days, and 30 days is the default. A closed link loses its page images and keeps its comments.
   - One network can send 60 comments in 15 minutes. A proof has at most 2000 pages and 2000 comments.
   - The page works without scripts. A script adds only the selection of a place and the name of the reader.
+  - The person who made the proof gets a notification of the kind `replied` with the `proof` data. While it is unread, more comments of the same reader on this proof make no new notification.
+  - `GET /api/v1/notifications` gives these notifications only with `?proofs=true`. The live protocol is now version 8, and the hub sends them only to connections of version 8.
 - **Reason:** Authors and clients read a proof one or two times. They do not install an application for this. Without a link, the team sends PDF files by email and copies the comments by hand.
 - **Other options:** Typst on the server, which needs the fonts and packages of each project there. A PDF file in the page, which gives no place for comments. An account for each reader, which comes with the full portal. A ticket for each comment, which needs a place in the source.

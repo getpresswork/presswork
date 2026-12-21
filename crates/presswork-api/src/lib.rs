@@ -24,7 +24,9 @@ pub use library::{
     Edition, FileState, LabelStyle, LibraryFile, NewEdition, NewWork, PageMap, PageRange,
     SearchHit, Work,
 };
-pub use notification::{ChatNotice, Notification, NotificationKind, ReadNotifications, TaskNotice};
+pub use notification::{
+    ChatNotice, Notification, NotificationKind, ProofNotice, ReadNotifications, TaskNotice,
+};
 pub use organization::{
     AcceptInvite, CreatedInvite, Joined, NewInvite, NewPassword, OrganizationMember,
     OrganizationOverview, PendingInvite, ResetRequest, Role, RoleChange,

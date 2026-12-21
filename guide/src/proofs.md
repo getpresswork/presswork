@@ -29,6 +29,8 @@ Each person with the link can read the pages and all comments. Do not send a lin
 
 ## Read the comments
 
+When a reader comments on your proof, you get a notification in the **Inbox**. Click it to open the comments.
+
 The **Publish** workspace lists the proof links of the project. Click the number of comments to open them. Click a comment to go to its page in the **Typeset** workspace.
 
 ## Close a link

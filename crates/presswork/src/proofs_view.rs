@@ -114,6 +114,15 @@ impl ProofsView {
         }
     }
 
+    pub(crate) fn project(&self) -> Uuid {
+        self.project
+    }
+
+    pub(crate) fn reveal(&mut self, proof: Uuid, connection: &Connection) -> Task<Message> {
+        self.open = None;
+        Task::batch([self.load(connection), self.open(proof, connection)])
+    }
+
     pub(crate) fn load(&self, connection: &Connection) -> Task<Message> {
         let Connection { api, token, .. } = connection.clone();
         let project = self.project;
@@ -218,15 +227,19 @@ impl ProofsView {
         )
     }
 
-    pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+    pub(crate) fn view<'a>(
+        &'a self,
+        localizer: &Localizer,
+        can_make: bool,
+    ) -> Element<'a, Message> {
         let muted = |words: String| text(words).size(font_size::SMALL).style(style::muted);
         let mut content = column![
             text(localizer.text("proofs-title"))
                 .font(font::UI_SEMIBOLD)
                 .size(font_size::TITLE),
             muted(localizer.text("proofs-note")),
-            self.form(localizer),
         ]
+        .push(can_make.then(|| self.form(localizer)))
         .spacing(gap::M);
         if self.sending {
             content = content.push(muted(localizer.text("proofs-sending")));
@@ -249,7 +262,7 @@ impl ProofsView {
                 let rows = proofs.iter().map(|proof| {
                     column![
                         rule::horizontal(1).style(style::hairline),
-                        self.proof_row(proof, localizer),
+                        self.proof_row(proof, localizer, can_make),
                     ]
                     .spacing(gap::S)
                     .into()
@@ -326,7 +339,12 @@ impl ProofsView {
         .into()
     }
 
-    fn proof_row<'a>(&'a self, proof: &'a Proof, localizer: &Localizer) -> Element<'a, Message> {
+    fn proof_row<'a>(
+        &'a self,
+        proof: &'a Proof,
+        localizer: &Localizer,
+        in_preview: bool,
+    ) -> Element<'a, Message> {
         let mut args = FluentArgs::new();
         args.set("person", proof.created_by_name.clone());
         args.set("pages", proof.page_count);
@@ -371,37 +389,46 @@ impl ProofsView {
         let list = self
             .comments
             .iter()
-            .map(|comment| comment_row(comment, localizer));
+            .map(|comment| comment_row(comment, localizer, in_preview));
         column![heading, column(list).spacing(gap::XXS)]
             .spacing(gap::XS)
             .into()
     }
 }
 
-fn comment_row<'a>(comment: &'a ProofComment, localizer: &Localizer) -> Element<'a, Message> {
+fn comment_row<'a>(
+    comment: &'a ProofComment,
+    localizer: &Localizer,
+    in_preview: bool,
+) -> Element<'a, Message> {
     let mut args = FluentArgs::new();
     args.set("page", comment.page);
     let page = usize::try_from(comment.page).unwrap_or(1).saturating_sub(1);
-    button(
-        column![
-            row![
-                text(comment.author_name.as_str())
-                    .font(font::UI_SEMIBOLD)
-                    .size(font_size::SMALL),
-                text(localizer.format("proofs-page", &args))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            ]
-            .spacing(gap::S),
-            text(comment.text.as_str()).size(font_size::SMALL),
+    let words = column![
+        row![
+            text(comment.author_name.as_str())
+                .font(font::UI_SEMIBOLD)
+                .size(font_size::SMALL),
+            text(localizer.format("proofs-page", &args))
+                .size(font_size::SMALL)
+                .style(style::muted),
         ]
-        .spacing(gap::XXS),
-    )
-    .padding([gap::XS, gap::S])
-    .width(Fill)
-    .style(style::list_item(false))
-    .on_press(Message::ShowPage(page))
-    .into()
+        .spacing(gap::S),
+        text(comment.text.as_str()).size(font_size::SMALL),
+    ]
+    .spacing(gap::XXS);
+    if !in_preview {
+        return container(words)
+            .padding([gap::XS, gap::S])
+            .width(Fill)
+            .into();
+    }
+    button(words)
+        .padding([gap::XS, gap::S])
+        .width(Fill)
+        .style(style::list_item(false))
+        .on_press(Message::ShowPage(page))
+        .into()
 }
 
 fn trouble_text(trouble: &Trouble, localizer: &Localizer) -> String {
@@ -527,7 +554,7 @@ mod tests {
 
     fn shows(view: &ProofsView, words: &str) -> bool {
         let localizer = Localizer::english();
-        simulator(view.view(&localizer)).find(words).is_ok()
+        simulator(view.view(&localizer, true)).find(words).is_ok()
     }
 
     fn made() -> Route {
@@ -626,7 +653,7 @@ mod tests {
         assert!(shows(&view, "Cleo"));
         assert!(shows(&view, "Page 2"));
         let localizer = Localizer::english();
-        let mut ui = simulator(view.view(&localizer));
+        let mut ui = simulator(view.view(&localizer, true));
         ui.click("A wide space.").unwrap();
         let messages: Vec<Message> = ui.into_messages().collect();
         assert!(

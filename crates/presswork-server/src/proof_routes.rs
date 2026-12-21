@@ -7,12 +7,14 @@ use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
+use presswork_api::live::{PROOF_PROTOCOL, ServerMessage};
 use presswork_api::{ApiError, CreatedProof, NewProof, Proof, ProofComment};
 use presswork_domain::Action;
 use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::http::{Caller, ClientAddress, HttpError};
+use crate::notifications;
 use crate::proof_page;
 use crate::proofs::{self, ProofError, ReaderComment};
 use crate::routes::{AppState, authorize, project_organization};
@@ -296,6 +298,22 @@ impl From<CommentForm> for ReaderComment {
     }
 }
 
+async fn tell_maker(state: &AppState, comment: Uuid) {
+    match notifications::notify_proof(&state.database, comment).await {
+        Ok(Some((user, notification))) => {
+            let message = ServerMessage::Notified {
+                notification: Box::new(notification),
+            };
+            state
+                .hub
+                .tell_user_since(user, PROOF_PROTOCOL, &message)
+                .await;
+        }
+        Ok(None) => {}
+        Err(error) => tracing::error!(%error, "The server cannot store a notification"),
+    }
+}
+
 async fn comment(
     State(state): State<AppState>,
     ClientAddress(address): ClientAddress,
@@ -316,7 +334,10 @@ async fn comment(
     }
     let comment = ReaderComment::from(form);
     match proofs::add_comment(&state.database, &token, &comment).await {
-        Ok(()) => Redirect::to(&format!("/proofs/{token}#page-{}", comment.page)).into_response(),
+        Ok(new) => {
+            tell_maker(&state, new).await;
+            Redirect::to(&format!("/proofs/{token}#page-{}", comment.page)).into_response()
+        }
         Err(error) => refused(&error),
     }
 }
