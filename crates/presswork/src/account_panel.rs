@@ -20,7 +20,7 @@ const QR_SCALE: usize = 4;
 const QR_QUIET: usize = 4;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 53] = [
+pub(crate) const TEXT_IDS: [&str; 54] = [
     "menu-account",
     "account-title",
     "admin-group-account",
@@ -38,6 +38,7 @@ pub(crate) const TEXT_IDS: [&str; 53] = [
     "account-token-line",
     "account-token-until",
     "account-token-no-end",
+    "account-token-used",
     "account-token-never",
     "account-token-revoke",
     "account-no-tokens",
@@ -770,7 +771,11 @@ impl AccountPanel {
                 "used",
                 access_token.last_used_at.map_or_else(
                     || localizer.text("account-token-never"),
-                    |used| self.time(used),
+                    |used| {
+                        let mut last = FluentArgs::new();
+                        last.set("date", self.time(used));
+                        localizer.format("account-token-used", &last)
+                    },
                 ),
             );
             list = list.push(
@@ -1202,7 +1207,7 @@ mod tests {
         assert!(shows(
             &panel,
             Page::Tokens,
-            &format!("Made {time} · no end date · last used never")
+            &format!("Made {time} · no end date · not used yet")
         ));
         let revoked = run_task(panel.update(Message::Revoke(CI)));
         assert!(

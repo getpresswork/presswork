@@ -16,7 +16,7 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 46] = [
+pub(crate) const TEXT_IDS: [&str; 47] = [
     "admin-group-organization",
     "admin-group-server",
     "admin-section-server",
@@ -54,7 +54,8 @@ pub(crate) const TEXT_IDS: [&str; 46] = [
     "server-org-emailed",
     "server-org-line",
     "server-user-line",
-    "server-user-never",
+    "server-user-seen",
+    "server-user-signed-out",
     "server-user-admin",
     "server-user-make-admin",
     "server-user-remove-admin",
@@ -437,8 +438,12 @@ impl ServerPanel {
             args.set(
                 "seen",
                 user.last_seen.map_or_else(
-                    || localizer.text("server-user-never"),
-                    |seen| self.time(seen),
+                    || localizer.text("server-user-signed-out"),
+                    |seen| {
+                        let mut last = FluentArgs::new();
+                        last.set("date", self.time(seen));
+                        localizer.format("server-user-seen", &last)
+                    },
                 ),
             );
             let role = if user.server_admin {
@@ -779,6 +784,19 @@ mod tests {
     }
 
     #[test]
+    fn a_user_with_a_session_shows_the_time_of_its_last_use() {
+        let mut panel = loaded("http://127.0.0.1:1");
+        let mut seen = data();
+        seen.users[0].last_seen = Some(Timestamp::UNIX_EPOCH);
+
+        let _ = panel.update(Message::Loaded(Ok(seen)));
+
+        let time = panel.time(Timestamp::UNIX_EPOCH);
+        let line = format!("bob@example.com · 1 organization · last seen {time}");
+        assert!(shows(&panel, Page::Users, &line), "{line}");
+    }
+
+    #[test]
     fn a_reset_token_for_a_user_shows_with_copy() {
         let link = ResetLink {
             token: "pwr_new".to_owned(),
@@ -797,7 +815,7 @@ mod tests {
         assert!(shows(
             &panel,
             Page::Users,
-            "bob@example.com · 1 organization · last seen never"
+            "bob@example.com · 1 organization · not signed in"
         ));
 
         let made = run_task(panel.update(Message::Reset(BOB)));

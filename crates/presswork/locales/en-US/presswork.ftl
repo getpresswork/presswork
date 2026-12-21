@@ -58,10 +58,11 @@ account-tokens-note = Scripts and CI systems use personal access tokens. A token
 account-token-name = Name of the token, for example CI
 account-token-make = Make token
 account-token-made = Copy this token for { $name } now. The server does not show it again.
-account-token-line = Made { $created } · { $expires } · last used { $used }
+account-token-line = Made { $created } · { $expires } · { $used }
 account-token-until = valid until { $date }
 account-token-no-end = no end date
-account-token-never = never
+account-token-used = last used { $date }
+account-token-never = not used yet
 account-token-revoke = Revoke
 account-no-tokens = You have no access tokens.
 account-expiry-month = 30 days
@@ -142,8 +143,9 @@ server-org-line = { $members ->
 server-user-line = { $organizations ->
     [one] 1 organization
    *[other] { $organizations } organizations
-} · last seen { $seen }
-server-user-never = never
+} · { $seen }
+server-user-seen = last seen { $date }
+server-user-signed-out = not signed in
 server-user-admin = Server administrator
 server-user-make-admin = Make server administrator
 server-user-remove-admin = Remove server role
