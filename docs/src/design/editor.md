@@ -112,8 +112,8 @@ Tooltips and completions use the text in the editor, also if it changed after th
 Push Ctrl+. on a word with a dotted line to show the corrections in the completion list (D189, D190):
 
 - For a misspelled word, the list shows the suggestions of the dictionary.
-- In a project, the next item for a misspelled word is "Add “word” to the word list". It adds the word to `presswork-words.txt` and does not change the text (D190). If Presswork cannot write the file, the notice bar tells the problem.
-- The last item for a misspelled word is "Add “word” to the personal dictionary", also without a project (D197). It adds the word to your personal dictionary. The word is then correct in all your projects.
+- In a project, the next item for a misspelled word is **Add "word" to the word list**. It adds the word to `presswork-words.txt` and does not change the text (D190). If Presswork cannot write the file, the notice bar tells the problem.
+- The last item for a misspelled word is **Add "word" to the personal dictionary**, also without a project (D197). It adds the word to your personal dictionary. The word is then correct in all your projects.
 - For a house style problem, the list shows the replacement of the rule.
 - Enter or Tab replaces all of the marked text with the selected item. If you type or move the cursor, the list closes.
 - If there are no corrections, a tooltip tells you.
@@ -228,7 +228,7 @@ The embedded engine connects the points on the pages to the source, and the sour
 
 The outline panel shows the headings of the document at the left of the editor (D175).
 
-- Each heading shows its number, its text, and its page. The indent shows the level of the heading.
+- Each heading shows its number, text, and page. The indent shows the level of the heading.
 - The page is the printed page number. If the page has no numbering, it is the position of the page in the document.
 - The heading that contains the cursor has the accent color.
 - Click a heading to open its file and to move the cursor to the start of the heading. The editor gets the keyboard focus, and the preview shows and marks the heading.
@@ -258,7 +258,7 @@ Three tabs above the right pane of the Write workspace select what the pane show
 
 ### Typst documentation
 
-The Docs tab shows the reference of the Typst version in Presswork (D207). Presswork makes the reference from the embedded engine, thus it agrees with the engine and does not need the network.
+The Docs tab shows the reference of the Typst version in Presswork (D207). Presswork makes the reference from the embedded engine, so it agrees with the engine and does not need the network.
 
 - To open the documentation, click **Docs**, push F1, or select **Typst documentation** in the Presswork menu.
 - The contents show the functions, the types, and the modules of each category, for example Text and Layout.

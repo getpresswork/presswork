@@ -232,7 +232,7 @@ An edition has a year, a publisher, a language, translators, and one PDF file (D
 
 Milestone 1 has the job queue without routines (D142 to D144). There are two kinds of jobs: `read_text` reads the pages of a library file, and `ocr` runs OCR on the pages without a text layer.
 
-- The `jobs` table keeps each job with its kind, its subject (the ID of an object), and its state (`queued`, `running`, `done`, or `failed`). It also keeps its attempts, and the time from which it can run.
+- The `jobs` table keeps each job with its kind, subject (the ID of an object), and state (`queued`, `running`, `done`, or `failed`). It also keeps its attempts, and the time from which it can run.
 - The server adds a job in the same transaction as the record that needs it.
 - Two worker tasks in the server process take jobs with `FOR UPDATE SKIP LOCKED`. A worker holds a job for 10 minutes, and extends this time while the job runs. If the server stops during a job, a worker takes the job again after that time.
 - A new job wakes the workers at once. The workers also look for jobs every 5 seconds.

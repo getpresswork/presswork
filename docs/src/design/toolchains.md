@@ -18,7 +18,7 @@ Each tool has a provider. A provider knows these things:
 - How to list the available versions.
 - Which release file is correct for the platform.
 - How to get the published digest of each release file.
-- How to unpack the release file, and where the executable is in it.
+- How to extract the release file, and where the executable is in it.
 
 ## Installation
 
@@ -26,7 +26,7 @@ The toolchain manager installs a tool version in these steps:
 
 1. Download the release file to a temporary folder.
 2. Calculate the SHA-256 digest of the file. Compare it with the published digest. If the digests are different, stop and delete the file.
-3. Unpack the file into a new temporary folder. Do not unpack an entry that has an absolute path or `..` in its path.
+3. Extract the file into a new temporary folder. Do not extract an entry that has an absolute path or `..` in its path.
 4. Move this folder to its final location in one operation.
 
 A lock file prevents two installations of the same version at the same time.
@@ -124,7 +124,7 @@ Presswork finds fonts in these locations:
 3. The system fonts.
 4. The fonts that Typst supplies.
 
-The font panel shows each font family, its styles, its glyph coverage, and its license. Presswork shows a warning if a document uses a font that is not available.
+The font panel shows each font family with its styles, glyph coverage, and license. Presswork shows a warning if a document uses a font that is not available.
 
 The administrators record the license of each font in a team library. Presswork shows the license before a member downloads the font.
 

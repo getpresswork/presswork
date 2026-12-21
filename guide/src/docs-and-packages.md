@@ -20,7 +20,7 @@ The **Packages** tab finds packages of [Typst Universe](https://typst.app/univer
 
 1. Click **Packages**, or select **Typst packages** in the Presswork menu.
 2. Type words in the search field. Packages with the words in their name come first.
-3. Select a package to see its description, its authors, its license, its versions, and its README.
+3. Select a package to see its description, authors, license, versions, and README.
 4. Click **Insert import** to put the `#import` line above the cursor. **Copy import** copies the line. **Repository** opens the source of the package in your web browser.
 
 When a document imports a package that is not on your computer, Presswork downloads it during the compilation. Presswork uses the standard Typst package folders, so the Typst command-line tool uses the same packages.

@@ -45,15 +45,15 @@ In milestone 2, the spell checker does these things (D186, D187, D188):
 - The editor shows each misspelled word in the main file with a dotted line in the error color. The check runs on a separate thread after each compilation.
 - A tooltip on a misspelled word tells the problem. Ctrl+. on the word shows the suggestions of the dictionary (D189).
 - The file `presswork-words.txt` in the project folder is the word list of the team. It has one word on each line. Lines that start with `#` are comments. A word in small letters also permits the same word with capitals, for example `typst` permits "Typst". The editor reads the list again before each check.
-- To add a misspelled word to the word list, push Ctrl+. on the word and select "Add “word” to the word list" (D190). The editor adds the word on a new line at the end of the file. If there is no file, the editor makes it. The editor removes the dotted lines of the word immediately.
-- Each user also has a personal dictionary. It is the file `personal-words.txt` in the data folder of Presswork (D197). It has the same format as the word list. Its words are correct in all projects and in documents from the server. To add a word, push Ctrl+. on the word and select "Add “word” to the personal dictionary". To remove or change a word, select **Personal dictionary** in the Presswork menu. Presswork makes the file if necessary and opens it in the text editor of the system (D212). The editor reads the file again before each check.
-- `presswork-cli check` lists the misspelled words, and they make the check fail. It uses the word list of the project, but not the personal dictionary, thus all computers give the same result. If the document has text in a language without a dictionary, the command names the language one time. Without any dictionary, the command does not check the spelling.
+- To add a misspelled word to the word list, push Ctrl+. on the word and select **Add "word" to the word list** (D190). The editor adds the word on a new line at the end of the file. If there is no file, the editor makes it. The editor removes the dotted lines of the word immediately.
+- Each user also has a personal dictionary. It is the file `personal-words.txt` in the data folder of Presswork (D197). It has the same format as the word list. Its words are correct in all projects and in documents from the server. To add a word, push Ctrl+. on the word and select **Add "word" to the personal dictionary**. To remove or change a word, select **Personal dictionary** in the Presswork menu. Presswork makes the file if necessary and opens it in the text editor of the system (D212). The editor reads the file again before each check.
+- `presswork-cli check` lists the misspelled words, and they make the check fail. It uses the word list of the project, but not the personal dictionary, so all computers give the same result. If the document has text in a language without a dictionary, the command names the language one time. Without any dictionary, the command does not check the spelling.
 
 ## House style
 
 A house style is a set of rules. Examples:
 
-- Spelling variants: "organize", not "organise".
+- Spelling variants: `organize`, not `organise`.
 - Punctuation: an en dash for number ranges, and typographic quotation marks.
 - Numbers: words for numbers below a limit, for example "ten", not "10".
 - Terms: the preferred terms from the termbase.

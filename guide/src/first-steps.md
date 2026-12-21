@@ -66,7 +66,7 @@ Only one Presswork runs at a time. If Presswork runs already, it brings its wind
 ## Save your work
 
 - Push Ctrl+S (Cmd+S on macOS) to save the file in the editor.
-- A dot after a file name in the files panel, and **Not saved** in the status bar, show changes that are not saved. Click **Not saved** to save.
+- When a file has changes that are not saved, a dot shows after its name in the files panel. The status bar then shows **Not saved**. Click **Not saved** to save.
 - Before Presswork closes or opens a different project, a dialog names each file with changes. **Save** saves all of them. **Do not save** removes the changes. **Cancel** keeps the open project.
 
 ## Help

@@ -126,4 +126,4 @@ In milestone 2, the scratchpad has these properties (D215):
 - **Scratchpad** on the Home tab opens it. It closes the open project or server document, and asks about the changes that are not saved first.
 - Presswork also starts with the scratchpad in the Write workspace, below the Home tab.
 - Presswork saves the text after each change, in the file `scratchpad.typ` in the data folder of Presswork. The first time, the scratchpad shows a sample document.
-- The scratchpad reads no other files, thus it cannot include files or show images from a folder.
+- The scratchpad reads no other files, so it cannot include files or show images from a folder.

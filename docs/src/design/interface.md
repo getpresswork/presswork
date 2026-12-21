@@ -173,7 +173,7 @@ A project is a folder with a `presswork.toml` manifest. The manifest has a `[pro
 
 | Key | Value | Default |
 | --- | --- | --- |
-| `name` | The name of the project. | No default. The key is necessary. |
+| `name` | The name of the project. | No default. This key is necessary. |
 | `main` | The path of the main Typst file, relative to the folder. | `main.typ` |
 | `typst` | The Typst version that the project needs, for example `0.15`. | No pin |
 
@@ -189,7 +189,7 @@ The manifest can also have `[[export]]` tables. Each table is an export profile:
 
 | Key | Value | Default |
 | --- | --- | --- |
-| `name` | The name of the profile, for example `print`. | No default. The key is necessary. |
+| `name` | The name of the profile, for example `print`. | No default. This key is necessary. |
 | `format` | `pdf`, `png`, or `svg`. | `pdf` |
 | `standards` | The PDF standards of the file, for example `["a-2b", "ua-1"]`. | No standards |
 | `output` | The path of the file, relative to the project folder. For PNG and SVG, `{p}` is the page number. `{0p}` is the page number with zeros at the start, so that all names have the same length. | The name of the main file next to the main file, with the extension of the format. For PNG and SVG, `-{p}` comes before the extension. |
@@ -318,7 +318,7 @@ When a server document is open, the Plan workspace shows the tasks of its projec
 
 ### Library
 
-When a server document is open, the Research workspace shows the library of its organization (D141). Refer to [Library](library.md). Each work shows its title, its creators, and its citation key. Below the work, each edition shows its year, its publisher, its language, its translators, and the number of pages with text. The standard edition shows "Standard edition".
+When a server document is open, the Research workspace shows the library of its organization (D141). Refer to [Library](library.md). Each work shows its title, creators, and citation key. Below the work, each edition shows its year, publisher, language, translators, and number of pages with text. The standard edition shows "Standard edition".
 
 - To add a work, select **Add PDF…** and select a PDF file. Presswork proposes a title from the file name and a citation key from the title. Type the data of the edition, change the values if necessary, then select **Add**. Presswork uploads the file. The limit for one file is 64 MiB.
 - To add an edition, for example a translation, select **Add edition…** next to the work and select its PDF file.

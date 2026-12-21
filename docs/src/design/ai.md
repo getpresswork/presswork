@@ -92,7 +92,7 @@ AI assistance is off in encrypted projects. A member can approve one request at 
 
 ## Controls
 
-- **AI audit log.** It records the person, the function, the provider and the model, the objects, the tokens, and the cost of each request.
+- **AI audit log.** For each request, it records the person, function, provider, model, objects, tokens, and cost.
 - **Quotas and cost reports.** Each organization and each person can have a monthly limit. The cost report shows the use by function and by person.
 - **Removal of personal data.** The gateway removes personal data before a request leaves the server.
 - **Provenance labels.** Each AI suggestion shows the provider and the model. Accepted text keeps an AI mark in its history. So a team can tell readers and partners where AI helped.

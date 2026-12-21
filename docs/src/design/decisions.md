@@ -833,7 +833,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
 - **Decision:** The mark and the name at the left of the top bar open the Presswork menu. The menu shows the commands and their keys: Open folder, Save, Typst versions, Logs, and Quit. Escape or a click outside of the menu closes it.
-- **Reason:** Windows and Linux have no menu bar for these commands. The menu shows the keys, thus users can learn them. genie uses the same design.
+- **Reason:** Windows and Linux have no menu bar for these commands. The menu shows the keys, so users can learn them. genie uses the same design.
 - **Other options:** The mark and the name only show the name of the application.
 
 ## D119. A small bar for the detached preview
@@ -1139,7 +1139,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The macOS app has an ad hoc signature. The DMG file has a link to the Applications folder. The macOS icon is smaller than the other icons, as the macOS icon grid tells (824 of 1024 pixels).
   - `dpkg-shlibdeps` finds the dependencies of the DEB package. The RPM package has no debug package. The AppImage file has no AppStream data.
   - The windows show the 64-pixel icon. The Windows program file has no icon resource yet.
-  - The build workflow checks each package on the runner that made it. It installs and removes the MSI file and the DEB package, and opens the DMG file. It lists the files of the RPM package and unpacks the AppImage file.
+  - The build workflow checks each package on the runner that made it. It installs and removes the MSI file and the DEB package, and opens the DMG file. It lists the files of the RPM package and extracts the AppImage file.
 - **Reason:** These are the usual settings of the platforms. The checks find a broken package before a release.
 - **Other options:** A Developer ID signature, which needs a certificate (D25). AppStream data, which needs a review of its text.
 
@@ -1262,7 +1262,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - The outline panel is at the left of the editor, as in the layout of the Write workspace. It is open by default and 260 pixels wide. The **Outline** button in the status bar opens or closes it.
   - The outline shows all headings of the last compilation that gave pages. This includes the headings of other files and the headings that are not in the table of contents (`outlined: false`).
-  - Each heading shows its number, its text, and its page (D174). The indent of each level is 12 pixels.
+  - Each heading shows its number, text, and page (D174). The indent of each level is 12 pixels.
   - The heading that contains the cursor has the accent color.
   - A click on a heading moves the cursor to the start of the heading and gives the keyboard focus to the editor. It also marks the heading in the preview. For a heading in another file, the preview shows the heading, and a note gives the name of the file.
   - With the managed toolchain, the outline shows a note, because it needs the document model.
@@ -1431,9 +1431,9 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-20. **Origin:** Default.
 - **Decision:**
   - The house style of a project is the file `presswork-style.toml` in the project folder. Each `[[rule]]` table is one rule with `text` or `pattern`, and with an optional `replacement` and `message`. A rule without `text` and `pattern`, with both, or with an empty value is an error. Other keys are permitted for later versions, as in `presswork.toml`.
-  - `text` finds whole words. A space in the text also finds a line break. If the text has only small letters, the rule also finds the words with capitals. Then the replacement gets the capital of the first letter, so "Organise" becomes "Organize". A text with a capital finds only the same letters.
+  - `text` finds whole words. A space in the text also finds a line break. If the text has only small letters, the rule also finds the words with capitals. Then the replacement gets the capital of the first letter, so `Organise` becomes `Organize`. A text with a capital finds only the same letters.
   - `pattern` is a regular expression of the `regex` crate, which was already in the dependency tree. `$1` in the replacement gives the first group. `(?i)` in the pattern ignores the difference between capital and small letters.
-  - The rules examine the same text parts as the spell checker. A text part includes its spaces, thus a rule can find more than one word.
+  - The rules examine the same text parts as the spell checker. A text part includes its spaces, so a rule can find more than one word.
   - The editor shows each problem in the main file with a dotted line in the warning color. A tooltip on a marked word gives the message of the rule or of the spell checker. Ctrl+. (Cmd+. on macOS) shows the replacement of the rule or the suggestions of the dictionary in the completion list. The selected item replaces all of the marked text. Typing closes the list.
   - Before each check, the editor reads `presswork-style.toml` and `presswork-words.txt` again if their text changed. An error in the house style file shows in the notice bar one time. Until the file is correct, the editor uses no rules.
   - In `presswork-cli check`, house style problems make the check fail. A house style file that is not valid is an error.
@@ -1444,11 +1444,11 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-21. D197 adds the personal dictionary after this item. **Origin:** Default.
 - **Decision:**
-  - For a misspelled word in a project, the corrections list (D189) has one more item at the end: "Add “word” to the word list". The suggestions of the dictionary stay first, thus Enter still selects the first suggestion. For a word without suggestions, the list has only this item.
+  - For a misspelled word in a project, the corrections list (D189) has one more item at the end: **Add "word" to the word list**. The suggestions of the dictionary stay first, so Enter still selects the first suggestion. For a word without suggestions, the list has only this item.
   - The item adds the word as it is in the text to `presswork-words.txt` (D188). A word with a capital letter, for example at the start of a sentence, then permits only the same letters. To permit all forms, change the word in the file to small letters.
   - The editor adds the word on a new line at the end of the file, with the line ending that the file uses. It does not change the order of the list or other lines. If there is no file, the editor makes it.
   - The editor removes the dotted lines of the word immediately, before the next check.
-  - A document from the server has no project folder, thus its list has no such item.
+  - A document from the server has no project folder, so its list has no such item.
   - If Presswork cannot write the file, the notice bar tells the problem.
 - **Reason:** The word list is a file in the project folder (D188). So an added word goes into the version control of the team, and `presswork-cli check` also permits it. A new line at the end keeps the order and the comments of the team.
 - **Other options:** A personal dictionary for each user. The word in small letters. A sorted list. A separate shortcut or a context menu. A command that permits the word only until Presswork closes.
@@ -1462,7 +1462,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The preview puts a box around each area, 2 pixels larger on each side. The box has the warning color for layout problems and the error color for preflight problems. The boxes use the colors of the light theme also in the dark theme, because the pages are white.
   - If the mouse pointer stays on a box for half a second, a tooltip above the box tells the problem. The tooltip of a problem of a profile starts with the name of the profile.
   - The **Problems** button (a warning triangle) in the toolbar of the preview shows or hides the boxes. The boxes are on by default. The thumbnails show no boxes.
-- **Reason:** Typesetters examine the pages, thus a problem must show where it is. The same preflight as in the command-line tool gives the same problems in both. Preflight problems make `check` fail and layout problems do not, thus the error color and the warning color agree with the command-line tool.
+- **Reason:** Typesetters examine the pages, so a problem must show where it is. The same preflight as in the command-line tool gives the same problems in both. Preflight problems make `check` fail and layout problems do not, so the error color and the warning color agree with the command-line tool.
 - **Other options:** Boxes only for layout problems. Preflight only with the rules of the first profile. Boxes that are off by default. A list of the preflight problems in the Typeset workspace. Boxes in the thumbnails. Preflight on a separate thread.
 
 ## D192. The preview in the Typeset workspace
@@ -1501,8 +1501,8 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-21. **Origin:** Default.
 - **Decision:**
-  - A length in the manifest is a number and a unit: `mm`, `cm`, `in`, or `pt`. Presswork keeps the number in thousandths of the unit, thus `"12pt"` gives exactly 12 pt. `baseline-grid` must be larger than 0.
-  - The grid starts from the top edge of the trim box, without the bleed. Typst does not give the margins, thus the grid cannot start at the top margin (D181).
+  - A length in the manifest is a number and a unit: `mm`, `cm`, `in`, or `pt`. Presswork keeps the number in thousandths of the unit, so `"12pt"` gives exactly 12 pt. `baseline-grid` must be larger than 0.
+  - The grid starts from the top edge of the trim box, without the bleed. Typst does not give the margins, so the grid cannot start at the top margin (D181).
   - Body text is the lines of paragraphs (D185) in the most frequent text size, to 0.05 pt.
   - A line is off the grid when its baseline is more than 0.1 pt from the nearest grid line. A line in the middle between two grid lines is below the upper grid line, because a space of a half line moves text down.
   - Lines off the grid are layout problems: the Typeset workspace lists them, the preview marks them in the warning color, and `presswork-cli check` lists them as warnings.
@@ -1527,9 +1527,9 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - Each user has one personal dictionary. It is the file `personal-words.txt` in the data folder of Presswork. On Windows, this is `%APPDATA%\getpresswork\Presswork\data`. On macOS, it is `~/Library/Application Support/io.github.getpresswork.Presswork`. On Linux, it is `~/.local/share/presswork`. The folder is the roaming data folder, because the words belong to the person. The local data folder of the toolchains belongs to the computer.
   - The file has the format of the word list of a project (D188). A word in the personal dictionary or in the word list of the project is correct.
-  - The corrections of a misspelled word end with "Add “word” to the personal dictionary", after the item of the project word list (D190). The item is also there without a project, for example in a document from the server. Presswork makes the folder and the file if necessary.
-  - The editor reads the file again before each check, thus a change in a text editor applies at the next check.
-  - `presswork-cli check` does not use the personal dictionary, thus CI and all computers of the team give the same result.
+  - The corrections of a misspelled word end with **Add "word" to the personal dictionary**, after the item of the project word list (D190). The item is also there without a project, for example in a document from the server. Presswork makes the folder and the file if necessary.
+  - The editor reads the file again before each check, so a change in a text editor applies at the next check.
+  - `presswork-cli check` does not use the personal dictionary, so CI and all computers of the team give the same result.
 - **Reason:** A writer often uses names and terms that are correct for that person but that the team does not want in the project. One file in the user folder is simple to keep, to copy, and to edit.
 - **Other options:** A personal dictionary for each language. Personal words on the server for each account. A command to open the file (added by D212). The personal dictionary also in `presswork-cli check`, with an option to switch it off.
 
@@ -1554,8 +1554,8 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The Suggest button in the status bar and Ctrl+Shift+E (Shift+Cmd+E on macOS) start and stop suggestion mode. The mode stays on for the next project. It is not on for server documents, and the button is not there.
   - The author is the account name from the sign-in answer (`user_name` in `POST /api/v1/sessions`), else the variable `USERNAME`, `USER`, or `LOGNAME`, else no name. A tooltip shows "an unknown author" for a suggestion without a name.
   - The file `.presswork/suggestions/<file>.json` has a version, the full editor text, and the suggestions with byte offsets. Presswork writes it on each save and removes it when there are no suggestions. When the project opens, Presswork uses the file only if its text without the insertions agrees with the Typst file. Else it moves the file to `<file>.json.old` and tells the user.
-  - Exports use the text of the file, thus they agree with `presswork-cli build`.
-  - The tooltip on a suggestion gives its kind, its author, and its local time, for example "Insertion from Ann · 21 November 2025, 04:40".
+  - Exports use the text of the file, so they agree with `presswork-cli build`.
+  - The tooltip on a suggestion gives its kind, author, and local time, for example "Insertion from Ann · 21 November 2025, 04:40".
 - **Reason:** These rules agree with the suggestion modes of common word processors. A text without the open suggestions on disk keeps the project safe in all other tools.
 - **Other options:** A separate key for each accept and reject command. A panel with a list of all suggestions. Suggestions in the Loro document for server documents now. A preview switch with and without the suggestions. Exports with the suggestions.
 
@@ -1571,7 +1571,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Undo and redo change only the suggestions that their step changed. A suggestion that a different person made after that step stays.
   - The client does not use a suggestion from the server that has a range outside the text.
   - Presswork 0.1.0 does not know the marks. It shows the inserted text and the deleted text of a suggestion as text without suggestions.
-- **Reason:** Loro moves the marks with the text in all clients, thus the server needs no change. One key for all suggestions gives a maximum of one suggestion for each character, as in the editor. An undo that changes only the suggestions of its step does not remove the work of other persons.
+- **Reason:** Loro moves the marks with the text in all clients, so the server needs no change. One key for all suggestions gives a maximum of one suggestion for each character, as in the editor. An undo that changes only the suggestions of its step does not remove the work of other persons.
 - **Other options:** A Loro list of suggestions with cursors. A mark key for each kind or for each author. Suggestions only in the client that made them. Clients that do not know the marks cannot open a server document.
 
 ## D201. The command-line tool is not in the release packages
@@ -1587,7 +1587,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - The compilation with the built-in engine makes no page images. The preview knows the size of each page from the layout.
   - The preview draws only the pages from one screen above to one screen below its visible part. It draws them on a separate thread at 2 pixels for each point. Before a page is drawn, it shows as a white page of the correct size.
-  - The key of a page image is a hash of the laid-out page and of the bleed setting. After a compilation, the preview uses a kept image if the key is the same. So only changed pages are drawn again. The preview keeps up to 32 images and removes the images far from the visible part.
+  - The key of a page image is a hash of the laid-out page and of the bleed setting. After a compilation, the preview uses a kept image if the page has the same key. So only changed pages are drawn again. The preview keeps up to 32 images and removes the images far from the visible part.
   - The guides change only the drawing of the pages. The compilation stays the same.
   - The QA report, the baseline grid, and the preflight checks run on a separate thread after each compilation. The results of an older compilation are not used.
   - The managed toolchain still gives all pages as images.
@@ -1625,7 +1625,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Delete asks first. Then Presswork removes the file and its suggestions from the disk, and the editor shows the main file. The changes that are not saved are lost.
   - The main file and `presswork.toml` have no Rename or Delete button.
   - A file name is a path in the project folder. A part of the path cannot be empty, start with a period, or end with a period or a space. It cannot contain `< > : " | ? *` or control characters. A new name cannot replace a file.
-  - After a rename or a delete, the compilation does not use the old text of the file. Presswork does not change the `#include` and `#import` paths to the file, thus the compilation shows an error for an old path.
+  - After a rename or a delete, the compilation does not use the old text of the file. Presswork does not change the `#include` and `#import` paths to the file, so the compilation shows an error for an old path.
 - **Reason:** A person who writes a book makes, renames, and deletes chapter files often. Before this decision, the person had to use a different program for each of these tasks. The rules for names keep a project usable on Windows, macOS, and Linux.
 - **Other options:** Delete to the trash of the operating system (this needs a new crate). Rename and Delete buttons on each row or in a context menu. A change of the references after a rename. The `.typ` extension for a name without an extension.
 
@@ -1638,7 +1638,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The names and the version must be safe for a path and a URL. The unpacking refuses entries outside the package folder and links, as for toolchains. A package that is not complete does not get its folder. The `.tar.gz` archives use `flate2`, which was already in the dependency tree through Typst.
   - If the server does not have the version, Presswork reads the package index. It tells the newest version, or tells that the package does not exist.
   - Presswork tries a failed package again only after 60 seconds, so a compilation for each change does not try again each time. One download runs at a time.
-  - Typst Universe gives no signatures for packages, thus Presswork cannot check them. It uses HTTPS.
+  - Typst Universe gives no signatures for packages, so Presswork cannot check them. It uses HTTPS.
   - The Packages tab reads the package index once in each session and reads the README of a package from its archive in memory. This does not install the package.
 - **Reason:** Documents often import packages from Typst Universe, and the Typst command-line tool and the Typst web application download them in the same way. The shared cache folder gives Presswork and the command-line tool one download.
 - **Other options:** Ask before each download. A package folder for each project. A setting that turns downloads off. Downloads of the README from the GitHub repository of Typst Universe.
@@ -1648,7 +1648,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-24. Extended by D209. **Origin:** Project owner.
 - **Decision:**
   - Presswork shows Markdown with the `markdown` feature of iced, which uses the `pulldown-cmark` crate. Package READMEs and the documentation use it. `pulldown-cmark` 0.12.2 (MIT) adds four crates: `pulldown-cmark`, `pulldown-cmark-escape`, `unicase`, and `getopts`. `cargo deny` accepts them.
-  - The documentation is the reference of the embedded Typst version, made at run time from its library. It has each function, type, and module with its description, its parameters, and its definitions. Presswork does not copy the guides and the tutorial of Typst. Links to them open typst.app.
+  - The documentation is the reference of the embedded Typst version, made at run time from its library. It has each function, type, and module with its description, parameters, and definitions. Presswork does not copy the guides and the tutorial of Typst. Links to them open typst.app.
   - The descriptions in Typst 0.15 use Typst markup. Presswork parses them with the Typst parser and makes Markdown: headings, references, links, strong and emphasized text, lists, term lists, inline code, and code blocks. Examples show their code, without the hidden lines.
 - **Reason:** The reference agrees with the engine of the application and works without the network. A Markdown widget shows READMEs, which are Markdown.
 - **Other options:** Plain text without formatting. The guides and the tutorial as copied files. The documentation in the web browser only.
@@ -1709,7 +1709,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-27. **Origin:** Default.
 - **Decision:**
   - The Presswork menu has the item **Personal dictionary**. It makes the folder and the file `personal-words.txt` if necessary, and opens the file with the program that the system uses for text files. A file that is there does not change.
-  - The editor reads the file again before each check, thus a change in the file applies to the next check.
+  - The editor reads the file again before each check, so a change in the file applies to the next check.
   - If Presswork has no data folder, or the system cannot open the file, a note tells the problem and names the file.
 - **Reason:** A person who adds a wrong word to the personal dictionary must be able to remove it. Before this decision, the person had to find the file in the data folder.
 - **Other options:** A list of the words in a Presswork panel, with a Remove button. The file in the Presswork editor (the editor shows only project files).
@@ -1729,7 +1729,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-28. **Origin:** Default, from a requirement of the project owner.
 - **Decision:**
-  - The home dashboard (D62) is the first tab of the workspace bar, **Home**, and not a page that shows only without a project. So you can go back to it at all times. Presswork starts with the Home tab.
+  - The home dashboard (D62) is the first tab of the workspace bar, **Home**. Before, it was a page that showed only without a project. So you can go back to it at all times. Presswork starts with the Home tab.
   - The first version has the start buttons (open a folder, make a new project, connect to a server) and the last 10 local projects. The tasks, the inbox, the deadlines, and the activity of the teams come with milestone 3. The scratchpad and the integration with the operating system come next.
   - The list is in `recent-projects.json` in the local data folder. A project goes to the top of the list when it opens. A project with a missing folder stays in the list until you remove it. The folder can be on a drive that is not connected.
 - **Reason:** A person who starts Presswork mostly opens one of a small set of projects. The list makes this one click.
@@ -1750,7 +1750,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-28. **Origin:** Default, from a requirement of the project owner.
 - **Decision:**
-  - The CI job "Coverage" measures the line coverage of the workspace with `cargo llvm-cov`. It has the PostgreSQL service and the OCR tools, thus the database tests and the OCR tests also count.
+  - The CI job "Coverage" measures the line coverage of the workspace with `cargo llvm-cov`. It has the PostgreSQL service and the OCR tools, so the database tests and the OCR tests also count.
   - The script `.github/scripts/coverage.sh` sets a floor of 95 %. The job fails when the coverage is less than the floor. The first measurement gave 93.9 %. New tests gave 95.1 %, then the floor went to 95 %.
   - The test modules in the source files also count, because Rust 1.100 has no stable attribute that removes code from the measurement. So tests that the CI does not run, for example tests that need the network, lower the value.
   - These files do not count: `main.rs` files, which only start a program, `screens.rs`, which draws the screenshots of the documentation, and `testing.rs` files, which help the tests.
@@ -1762,7 +1762,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Accepted, 2026-11-28. **Origin:** Project owner.
 - **Decision:**
-  - `presswork-ocr` uses the same hayro version as Typst. Typst 0.15.1 uses hayro 0.7, thus `hayro` and `hayro-interpret` stay on 0.7.
+  - `presswork-ocr` uses the same hayro version as Typst. Typst 0.15.1 uses hayro 0.7, so `hayro` and `hayro-interpret` stay on 0.7.
   - Dependabot does not open pull requests for a new 0.x version of the two crates. Patch versions still come in the weekly group.
   - When a new Typst version changes to a new hayro version, `presswork-ocr` changes in the same pull request.
 - **Reason:** hayro 0.9 adds a second copy of the PDF crates: 13 more crates, which include `vello_cpu`, `skrifa`, and a new crate, `glifo`. D138 selected hayro because it was already in the dependency tree. A second copy makes the build longer and the supply chain larger.
@@ -1881,7 +1881,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-11-29. **Origin:** Default.
 - **Decision:**
   - The comparison of a revision has two views: **Text** and **Pages**. **Pages** typesets the text of the revision with the compiler of the open document, and compares the result with the current typeset pages. It needs the built-in engine, because an external Typst program gives no document to compare.
-  - `presswork-typst` gives `compare_pages`. Each page gets a key. The key is the hash of a render at 0.75 pixels per point. The page hash of Typst is not usable, because it contains the page number and the source spans. So one new page changes the keys of all pages after it. The common start and end pair first. The pages between them pair by the longest common sequence of keys, if the table has 4 million cells or fewer. Pages without a pair become changed pages (in sequence), new pages, or removed pages.
+  - `presswork-typst` gives `compare_pages`. Each page gets a key, which is the hash of a render at 0.75 pixels per point. The page hash of Typst is not usable, because it contains the page number and the source spans. So one new page changes the keys of all pages after it. The common start and end pair first. The pages between them pair by the longest common sequence of keys, if the table has 4 million cells or fewer. Pages without a pair become changed pages (in sequence), new pages, or removed pages.
   - `mark_differences` compares two renders in cells of 6 pixels. It tints each different cell, and each cell outside the smaller page, by 35 percent. It uses the danger color on the revision page and the success color on the current page.
   - The list shows each different page. The selected page renders at 1.5 pixels per point on a separate thread. The first different page shows at once.
   - After each new typeset result, the app compares the pages again with the stored revision pages. It does not typeset the revision again.
@@ -2236,7 +2236,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - `POST /api/v1/channels/{id}/messages` with `NewChatMessage` (the text and an optional `reply_to`) writes a message to a channel that the user can use. The server sends it with `Said` to the live members of the channel and gives `201` with the `ChatMessage`. `ChatMessage` is now in the OpenAPI document.
   - Without the live connection, **Send** in the chat panel puts the message into the offline queue (D232). The entry is `chat_message`, with the channel and the open thread. Then it empties the field. The queue sends it with the new route when the connection comes back.
-  - A message that waits does not show in the channel. It shows in the panel of the offline queue as **Chat message:** and its start.
+  - A waiting message does not show in the channel. It shows in the panel of the offline queue as **Chat message:** and its start.
 - **Reason:** A writer on a train writes an answer and clicks **Send**. Before this decision the text stayed in the field and went away when the writer closed Presswork. With the route, scripts can also write to a channel, for example a build.
 - **Other options:** Send the queue over the live connection, which needs the queue in the live session. Show the waiting messages in the channel with a mark, which needs local IDs for messages.
 
@@ -2316,7 +2316,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Status:** Accepted, 2026-12-04. **Origin:** Default.
 - **Decision:**
   - The server commands `create-organization`, `invite`, and `reset-password` have the flag `--message`. With the flag, the command writes `Send this message to <email>:`, an empty line, and a message that the administrator can send as it is. `create-organization` writes the organization and its ID first.
-  - The invite message is the same text as **Copy invite message** in the desktop application (D262). The end date is in UTC. The reset message has the steps to set a new password, the server address, and the reset token. The token and the server address are separate words, thus a paste into the server dialog fills in the two fields.
+  - The invite message is the same text as **Copy invite message** in the desktop application (D262). The end date is in UTC. The reset message has the steps to set a new password, the server address, and the reset token. The token and the server address are separate words, so a paste into the server dialog fills in the two fields.
   - The server address comes from `public_url` (`PRESSWORK_PUBLIC_URL`). If it is not set, the command writes the token as before and a line that tells the administrator to set the address.
   - Without the flag, the output does not change.
 - **Reason:** The team server on Fly.io cannot send email, and administrators make tokens with `fly ssh console`. A flag keeps the output stable for scripts that read the token from the last line.
@@ -2399,7 +2399,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:**
   - Each member of the organization can write comments on a task. A comment has plain text of 1 to 10,000 characters, as a comment on a ticket does. Migration 30 adds the table `task_comments`.
   - `GET /api/v1/tasks/{id}/comments` lists the comments, and `POST` adds one. `Task` gets `comment_count`, so the task list does not load the comments of each task.
-  - The details of a task (D268) show its description, its comments, and a field with suggestions of names (D226). The line of the task shows the number of comments. A comment goes through the offline queue (D232).
+  - The details of a task (D268) show the description and the comments, with a field that suggests names (D226). The line of the task shows the number of comments. A comment goes through the offline queue (D232).
   - The person who made the task, the assignee, and the other persons who wrote a comment get a notification. A mentioned member gets a notification of the kind `mentioned`, and the others get the kind `replied`. No person gets a notification for their own comment.
   - The notifications use the kinds of tickets, with `task` in place of the ticket. So the live protocol stays at version 7, and release 0.4.2 can read them. That release shows "in a ticket" for a mention in a task.
   - When a notification for the open task arrives, the desktop loads its comments again. There is no live message for a person who gets no notification.

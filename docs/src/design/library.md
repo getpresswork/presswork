@@ -59,7 +59,7 @@ The bibliography file is a normal file in the project. So the project compiles w
 
 ## OCR
 
-Scanned PDF files have no text layer. OCR makes the text layer.
+Scanned PDF files have no text layer. OCR adds the text layer.
 
 | Location | Engine | Use |
 | --- | --- | --- |
@@ -78,7 +78,7 @@ A person can correct the page map. Presswork shows the page map next to the page
 
 Presswork uses Tantivy for full-text search, on the desktop and on the server. Tantivy is a search library in Rust.
 
-- The search index contains each page of each library file, with its work, its edition, and its printed page number.
+- The search index contains each page of each library file, with its work, edition, and printed page number.
 - The same engine also finds the text in projects, tasks, tickets, research notes, chat messages, and assets. Refer to [Connections](connections.md).
 - On the desktop, search operates offline.
 - For encrypted projects, only the desktop has a search index. Refer to [Security](security.md).

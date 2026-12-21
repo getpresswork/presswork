@@ -41,7 +41,7 @@ In CI, the "OCR tests" job installs the tools, downloads the models, and sets bo
 
 The build workflow checks each installer on the runner that made it (D161). The check installs the Windows Installer (MSI) file and the Debian package (DEB). It examines the installed files and the version, and removes the package again.
 
-It opens the disk image (DMG) file and examines the bundle identifier, the version, the architecture, and the signature of the app. It lists the files of the Red Hat package (RPM) and unpacks the AppImage file. It examines the files of the server archive and the systemd unit, and installs the archive with systemd on the x86_64 runner. It starts the server image with PostgreSQL. It examines the answers of the server, OCR of a scanned page, and the stop with `SIGTERM` (D166). The nightly builds run these checks each night.
+It opens the disk image (DMG) file and examines the bundle identifier, the version, the architecture, and the signature of the app. It lists the files of the Red Hat package (RPM) and extracts the AppImage file. It examines the files of the server archive and the systemd unit, and installs the archive with systemd on the x86_64 runner. It starts the server image with PostgreSQL. It examines the answers of the server, OCR of a scanned page, and the stop with `SIGTERM` (D166). The nightly builds run these checks each night.
 
 ## Interface tests
 

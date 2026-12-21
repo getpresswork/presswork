@@ -136,7 +136,7 @@ A routine is a sequence of steps. A schedule or an event starts it.
 
 For example, a newsletter routine runs each Monday. It makes the next issue from a template, makes a task for each article, and sends a notification to the editor.
 
-Each run records its steps, its output files, and its log.
+Each run records its steps, output files, and log.
 
 ## Reports
 

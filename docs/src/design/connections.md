@@ -36,7 +36,7 @@ The first part of links is for tasks and tickets (D228):
 - A reference is `#` and a number, at the start of a text or after a character that is not a letter, a digit, or `#`. A letter or a digit must not follow the number.
 - In a ticket and in a reply, the server records each reference. These records are the backlinks of the referenced ticket or task.
 - In a Typst file, a reference counts only in a comment, for example `// #12` or `/* see #7 */`. In Typst markup and code, `#` starts code.
-- The editor underlines each reference in a comment in the reference color. Keep the mouse pointer on it to see a hover card. The card shows the type, the state, the text or the title, and the first comment. It also shows the assignee or the due date, and the tickets that mention it. F12 or Ctrl+click opens the ticket in the tickets panel, or the task list in the Plan workspace.
+- The editor underlines each reference in a comment in the reference color. Keep the mouse pointer on it to see a hover card. The card shows the type, state, text or title, and first comment. It also shows the assignee or the due date, and the tickets that mention it. F12 or Ctrl+click opens the ticket in the tickets panel, or the task list in the Plan workspace.
 - The selected ticket in the tickets panel shows **Mentioned in** with each ticket comment that refers to it. Click a line to open that ticket.
 - The Related panel, `[[` links, mentions in chat, and hover cards for other objects come later.
 
