@@ -2872,3 +2872,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A row of breadcrumbs below the editor shows the headings above the cursor in the open file. A click goes to the heading.
 - **Reason:** The tool windows and the outline were already on the strips (D275), but they had no keys. Users of the JetBrains IDEs expect the same numbers. The breadcrumbs show the place in a long chapter without the outline open.
 - **Other options:** Breadcrumbs above the editor. The bar above the editor already holds the tabs and the builders.
+
+## D312. Settings with sections and a search
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The settings dialog has three sections: Appearance, Editor, and Spelling. The list of sections is at the left, and the page of the selected section is at the right.
+  - A search field at the top has the focus when the dialog opens. It keeps only the sections whose name, labels, or choices have the words. If the selected section goes away, the first section that stays shows.
+  - The dialog forgets the search when it closes, but it keeps the section.
+- **Reason:** The JetBrains IDEs show the settings in this form, and their users look for it. One page gets long with each new setting.
+- **Other options:** A search that marks the found words on the page. Three sections are too few to need it.

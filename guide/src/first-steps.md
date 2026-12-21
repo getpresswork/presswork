@@ -6,7 +6,7 @@
 
 The bar at the top of the window has these items:
 
-- **Presswork** opens the Presswork menu. It has new project, open folder, save, and connect to a server. It also has the Typst versions, the Typst documentation, Typst packages, the settings, logs, and quit. Select **Settings…** to change the colors, or to keep the light or the dark mode. There you can also stop the animations or the automatic saving, and start the Vim keys. At first, Presswork uses the light or dark mode of your system.
+- **Presswork** opens the Presswork menu. It has new project, open folder, save, and connect to a server. It also has the Typst versions, the Typst documentation, Typst packages, the settings, logs, and quit. Select **Settings…** to change the colors, or to keep the light or the dark mode. Click a section at the left, or type a word in the search field, for example "dark". There you can also stop the animations or the automatic saving, and start the Vim keys. At first, Presswork uses the light or dark mode of your system.
 - The workspace tabs: **Home**, **Plan**, **Research**, **Write**, **Typeset**, and **Publish**. Each workspace is a layout for one activity.
 - **Open folder** opens a project folder.
 

@@ -91,7 +91,7 @@ use crate::scratchpad::{self, Scratchpad};
 use crate::search_everywhere::{self, SearchEverywhere};
 use crate::server_dialog::{self, ServerDialog, server_host};
 use crate::server_project::{self, ServerProject};
-use crate::settings_dialog::SettingsDialog;
+use crate::settings_dialog::{self, SettingsDialog};
 use crate::sidecar;
 use crate::source_map::SourceMap;
 use crate::start::Start;
@@ -437,6 +437,7 @@ pub(crate) enum Message {
     Tasks(task_list::Message),
     YourTasks(your_tasks::Message),
     ShowPlan(PlanList),
+    Settings(settings_dialog::Message),
     Books(books::Message),
     Library(library_view::Message),
     Window(window::Id, chrome::Action),
@@ -5075,6 +5076,24 @@ impl App {
                 .is_none_or(|live| live.document().is_none())
     }
 
+    fn compile_message(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::Compiled {
+                generation,
+                revision,
+                output,
+                map,
+                files,
+            } => self.show_output(generation, revision, output, map, files),
+            Message::CompileFailed {
+                generation,
+                revision,
+                error,
+            } => self.compile_failed(generation, revision, &error),
+            _ => Task::none(),
+        }
+    }
+
     fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::SelectWorkspace(workspace) => return self.select_workspace(workspace),
@@ -5118,18 +5137,10 @@ impl App {
             | Message::Math(_)) => return self.team_message(message),
             Message::Tasks(message) => return self.task_message(message),
             Message::Library(message) => return self.library_message(message),
-            Message::Compiled {
-                generation,
-                revision,
-                output,
-                map,
-                files,
-            } => return self.show_output(generation, revision, output, map, files),
-            Message::CompileFailed {
-                generation,
-                revision,
-                error,
-            } => return self.compile_failed(generation, revision, &error),
+            message @ (Message::Compiled { .. } | Message::CompileFailed { .. }) => {
+                return self.compile_message(message);
+            }
+            Message::Settings(message) => self.settings.update(message),
             Message::Preview(action) => return self.preview_action(action),
             Message::PagesRendered(rendered) => return self.pages_rendered(rendered),
             Message::Checked { run, checks } => self.apply_checks(run, checks),
@@ -5721,7 +5732,11 @@ impl App {
             }
             menu::Item::Settings => {
                 self.settings.toggle();
-                Task::none()
+                if self.settings.is_open() {
+                    operation::focus(settings_dialog::SEARCH)
+                } else {
+                    Task::none()
+                }
             }
             menu::Item::Brightness(brightness) => {
                 self.appearance.set_brightness(brightness);
@@ -5819,7 +5834,7 @@ impl App {
             );
         }
         if self.settings.is_open() {
-            layers = layers.push(SettingsDialog::view(&self.localizer, &self.appearance));
+            layers = layers.push(self.settings.view(&self.localizer, &self.appearance));
         }
         if let Some(support) = &self.support {
             layers = layers.push(support.view(&self.localizer).map(Message::Support));

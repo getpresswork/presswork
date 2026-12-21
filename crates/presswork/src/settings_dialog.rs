@@ -1,30 +1,99 @@
-use iced::Element;
 use iced::alignment::Vertical;
-use iced::widget::{button, checkbox, column, container, row, space, text};
+use iced::widget::{button, checkbox, column, container, row, space, text, text_input};
+use iced::{Element, Fill};
 use presswork_ui::theme::Scheme;
 use presswork_ui::widget::dialog_button;
-use presswork_ui::{font, font_size, size, space as gap, style};
+use presswork_ui::{font, font_size, space as gap, style};
 
-use crate::app::Message;
+use crate::app::Message as AppMessage;
 use crate::appearance::{Appearance, Brightness};
 use crate::i18n::Localizer;
 use crate::menu::Item;
 
 const LABEL_WIDTH: f32 = 120.0;
+const TREE_WIDTH: f32 = 150.0;
+const WIDTH: f32 = 640.0;
+const PAGE_HEIGHT: f32 = 220.0;
+pub(crate) const SEARCH: &str = "settings-search";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 6] = [
+pub(crate) const TEXT_IDS: [&str; 10] = [
     "settings-title",
     "settings-colors",
     "settings-brightness",
     "settings-editor",
     "settings-windows",
     "settings-close",
+    "settings-appearance",
+    "settings-spelling",
+    "settings-search",
+    "settings-nothing",
 ];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Section {
+    #[default]
+    Appearance,
+    Editor,
+    Spelling,
+}
+
+impl Section {
+    const ALL: [Self; 3] = [Self::Appearance, Self::Editor, Self::Spelling];
+
+    fn text_id(self) -> &'static str {
+        match self {
+            Self::Appearance => "settings-appearance",
+            Self::Editor => "settings-editor",
+            Self::Spelling => "settings-spelling",
+        }
+    }
+
+    fn items(self) -> Vec<Item> {
+        match self {
+            Self::Appearance => Scheme::ALL
+                .map(Item::Scheme)
+                .into_iter()
+                .chain(Brightness::ALL.map(Item::Brightness))
+                .chain([Item::Motion])
+                .collect(),
+            Self::Editor => vec![Item::Autosave, Item::Vim],
+            Self::Spelling => vec![Item::PersonalWords],
+        }
+    }
+
+    fn labels(self) -> &'static [&'static str] {
+        match self {
+            Self::Appearance => &["settings-colors", "settings-brightness", "settings-windows"],
+            Self::Editor => &["settings-editor"],
+            Self::Spelling => &[],
+        }
+    }
+
+    fn matches(self, query: &str, localizer: &Localizer) -> bool {
+        let query = query.trim().to_lowercase();
+        if query.is_empty() {
+            return true;
+        }
+        let item_texts = self.items().into_iter().map(|item| item.text_id());
+        std::iter::once(self.text_id())
+            .chain(self.labels().iter().copied())
+            .chain(item_texts)
+            .any(|id| localizer.text(id).to_lowercase().contains(&query))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Message {
+    Section(Section),
+    Query(String),
+}
 
 #[derive(Debug, Default)]
 pub(crate) struct SettingsDialog {
     open: bool,
+    section: Section,
+    query: String,
 }
 
 impl SettingsDialog {
@@ -34,70 +103,142 @@ impl SettingsDialog {
 
     pub(crate) fn toggle(&mut self) {
         self.open = !self.open;
+        self.query.clear();
     }
 
-    pub(crate) fn view<'a>(localizer: &Localizer, appearance: &Appearance) -> Element<'a, Message> {
-        let choice = |item: Item, selected: bool| -> Element<'a, Message> {
-            button(text(localizer.text(item.text_id())).size(font_size::SMALL))
-                .padding([gap::XS, gap::S])
-                .style(style::tab(selected))
-                .on_press(Message::MenuItem(item))
-                .into()
+    pub(crate) fn update(&mut self, message: Message) {
+        match message {
+            Message::Section(section) => self.section = section,
+            Message::Query(query) => self.query = query,
+        }
+    }
+
+    fn shown(&self, localizer: &Localizer) -> Vec<Section> {
+        Section::ALL
+            .into_iter()
+            .filter(|section| section.matches(&self.query, localizer))
+            .collect()
+    }
+
+    pub(crate) fn view<'a>(
+        &self,
+        localizer: &Localizer,
+        appearance: &Appearance,
+    ) -> Element<'a, AppMessage> {
+        let shown = self.shown(localizer);
+        let current = if shown.contains(&self.section) {
+            Some(self.section)
+        } else {
+            shown.first().copied()
         };
-        let schemes =
-            row(Scheme::ALL
-                .map(|scheme| choice(Item::Scheme(scheme), scheme == appearance.scheme())))
-            .spacing(gap::XS);
-        let brightness = row(Brightness::ALL.map(|brightness| {
-            choice(
-                Item::Brightness(brightness),
-                brightness == appearance.brightness(),
-            )
-        }))
-        .spacing(gap::XS);
-        let vim = checkbox(appearance.vim())
-            .label(localizer.text(Item::Vim.text_id()))
-            .text_size(font_size::SMALL)
-            .on_toggle(|_| Message::MenuItem(Item::Vim));
-        let motion = checkbox(appearance.motion())
-            .label(localizer.text(Item::Motion.text_id()))
-            .text_size(font_size::SMALL)
-            .on_toggle(|_| Message::MenuItem(Item::Motion));
-        let autosave = checkbox(appearance.autosave())
-            .label(localizer.text(Item::Autosave.text_id()))
-            .text_size(font_size::SMALL)
-            .on_toggle(|_| Message::MenuItem(Item::Autosave));
-        let words =
-            button(text(localizer.text(Item::PersonalWords.text_id())).size(font_size::SMALL))
+        let tree = column(shown.iter().map(|section| {
+            button(text(localizer.text(section.text_id())).size(font_size::SMALL))
+                .width(Fill)
                 .padding([gap::XS, gap::S])
-                .style(style::secondary)
-                .on_press(Message::MenuItem(Item::PersonalWords));
+                .style(style::list_item(Some(*section) == current))
+                .on_press(AppMessage::Settings(Message::Section(*section)))
+                .into()
+        }))
+        .spacing(gap::XXS)
+        .width(TREE_WIDTH);
+        let page = current.map_or_else(
+            || {
+                text(localizer.text("settings-nothing"))
+                    .size(font_size::SMALL)
+                    .style(style::muted)
+                    .into()
+            },
+            |section| page(section, localizer, appearance),
+        );
+        let search = text_input(&localizer.text("settings-search"), &self.query)
+            .id(SEARCH)
+            .on_input(|query| AppMessage::Settings(Message::Query(query)))
+            .size(font_size::SMALL)
+            .style(style::field);
         let content = column![
             text(localizer.text("settings-title"))
                 .font(font::UI_SEMIBOLD)
                 .size(font_size::LARGE),
-            line(localizer.text("settings-colors"), schemes),
-            line(localizer.text("settings-brightness"), brightness),
-            line(localizer.text("settings-windows"), motion),
-            line(localizer.text("settings-editor"), autosave),
-            line(String::new(), vim),
-            line(String::new(), words),
+            search,
+            row![tree, container(page).width(Fill).height(PAGE_HEIGHT)].spacing(gap::L),
             row![
                 space::horizontal(),
                 dialog_button(localizer.text("settings-close"), style::secondary)
-                    .on_press(Message::MenuItem(Item::Settings)),
+                    .on_press(AppMessage::MenuItem(Item::Settings)),
             ],
         ]
         .spacing(gap::M);
         let card = container(content)
             .padding(gap::L)
-            .width(size::DIALOG)
+            .width(WIDTH)
             .style(style::popup);
         presswork_ui::widget::dialog(card)
     }
 }
 
-fn line<'a>(label: String, control: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+fn page<'a>(
+    section: Section,
+    localizer: &Localizer,
+    appearance: &Appearance,
+) -> Element<'a, AppMessage> {
+    let choice = |item: Item, selected: bool| -> Element<'a, AppMessage> {
+        button(text(localizer.text(item.text_id())).size(font_size::SMALL))
+            .padding([gap::XS, gap::S])
+            .style(style::tab(selected))
+            .on_press(AppMessage::MenuItem(item))
+            .into()
+    };
+    let check = |item: Item, on: bool| {
+        checkbox(on)
+            .label(localizer.text(item.text_id()))
+            .text_size(font_size::SMALL)
+            .on_toggle(move |_| AppMessage::MenuItem(item))
+    };
+    let lines: Vec<Element<'a, AppMessage>> = match section {
+        Section::Appearance => {
+            let schemes = row(Scheme::ALL
+                .map(|scheme| choice(Item::Scheme(scheme), scheme == appearance.scheme())))
+            .spacing(gap::XS);
+            let brightness = row(Brightness::ALL.map(|brightness| {
+                choice(
+                    Item::Brightness(brightness),
+                    brightness == appearance.brightness(),
+                )
+            }))
+            .spacing(gap::XS);
+            vec![
+                line(localizer.text("settings-colors"), schemes),
+                line(localizer.text("settings-brightness"), brightness),
+                line(
+                    localizer.text("settings-windows"),
+                    check(Item::Motion, appearance.motion()),
+                ),
+            ]
+        }
+        Section::Editor => vec![
+            line(
+                localizer.text("settings-editor"),
+                check(Item::Autosave, appearance.autosave()),
+            ),
+            line(String::new(), check(Item::Vim, appearance.vim())),
+        ],
+        Section::Spelling => vec![
+            button(text(localizer.text(Item::PersonalWords.text_id())).size(font_size::SMALL))
+                .padding([gap::XS, gap::S])
+                .style(style::secondary)
+                .on_press(AppMessage::MenuItem(Item::PersonalWords))
+                .into(),
+        ],
+    };
+    column![
+        text(localizer.text(section.text_id())).font(font::UI_SEMIBOLD),
+        column(lines).spacing(gap::M),
+    ]
+    .spacing(gap::M)
+    .into()
+}
+
+fn line<'a>(label: String, control: impl Into<Element<'a, AppMessage>>) -> Element<'a, AppMessage> {
     row![
         text(label)
             .size(font_size::SMALL)
@@ -115,25 +256,92 @@ mod tests {
 
     use super::*;
 
+    fn dialog(section: Section, query: &str) -> SettingsDialog {
+        let mut dialog = SettingsDialog::default();
+        dialog.update(Message::Section(section));
+        dialog.update(Message::Query(query.to_owned()));
+        dialog
+    }
+
     #[test]
     fn each_control_sends_its_command() {
         let localizer = Localizer::english();
-        for (label, item) in [
-            ("Adwaita", Item::Scheme(Scheme::Adwaita)),
-            ("Dark", Item::Brightness(Brightness::Dark)),
-            ("Open personal dictionary", Item::PersonalWords),
-            ("Close", Item::Settings),
+        for (section, label, item) in [
+            (
+                Section::Appearance,
+                "Adwaita",
+                Item::Scheme(Scheme::Adwaita),
+            ),
+            (
+                Section::Appearance,
+                "Dark",
+                Item::Brightness(Brightness::Dark),
+            ),
+            (
+                Section::Spelling,
+                "Open personal dictionary",
+                Item::PersonalWords,
+            ),
+            (Section::Editor, "Close", Item::Settings),
         ] {
-            let mut ui = simulator(SettingsDialog::view(&localizer, &Appearance::default()));
+            let dialog = dialog(section, "");
+            let mut ui = simulator(dialog.view(&localizer, &Appearance::default()));
 
             ui.click(label).unwrap();
 
-            let messages: Vec<Message> = ui.into_messages().collect();
+            let messages: Vec<AppMessage> = ui.into_messages().collect();
             assert!(
-                matches!(messages.as_slice(), [Message::MenuItem(sent)] if *sent == item),
+                matches!(messages.as_slice(), [AppMessage::MenuItem(sent)] if *sent == item),
                 "{label}: {messages:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_click_on_a_section_shows_its_page() {
+        let localizer = Localizer::english();
+        let dialog = dialog(Section::Appearance, "");
+        let mut ui = simulator(dialog.view(&localizer, &Appearance::default()));
+
+        ui.click("Spelling").unwrap();
+
+        let messages: Vec<AppMessage> = ui.into_messages().collect();
+        assert!(
+            matches!(
+                messages.as_slice(),
+                [AppMessage::Settings(Message::Section(Section::Spelling))]
+            ),
+            "{messages:?}"
+        );
+    }
+
+    #[test]
+    fn the_search_keeps_only_the_sections_with_the_words() {
+        let localizer = Localizer::english();
+        let vim = dialog(Section::Appearance, "VIM");
+
+        assert_eq!(vim.shown(&localizer), [Section::Editor]);
+        let mut ui = simulator(vim.view(&localizer, &Appearance::default()));
+        assert!(ui.find("Adwaita").is_err());
+        assert!(
+            ui.find(localizer.text(Item::Vim.text_id()).as_str())
+                .is_ok()
+        );
+
+        let nothing = dialog(Section::Appearance, "zzz");
+        assert!(nothing.shown(&localizer).is_empty());
+        let mut ui = simulator(nothing.view(&localizer, &Appearance::default()));
+        assert!(ui.find("No setting has these words.").is_ok());
+    }
+
+    #[test]
+    fn closing_the_dialog_clears_the_search() {
+        let mut dialog = dialog(Section::Editor, "dark");
+        dialog.toggle();
+        dialog.toggle();
+
+        assert!(dialog.query.is_empty());
+        assert_eq!(dialog.section, Section::Editor);
     }
 
     #[test]
@@ -142,16 +350,9 @@ mod tests {
         for id in TEXT_IDS {
             assert_ne!(localizer.text(id), id);
         }
-        for item in [
-            Item::Settings,
-            Item::Vim,
-            Item::Motion,
-            Item::Autosave,
-            Item::PersonalWords,
-        ]
-        .into_iter()
-        .chain(Scheme::ALL.map(Item::Scheme))
-        .chain(Brightness::ALL.map(Item::Brightness))
+        for item in [Item::Settings]
+            .into_iter()
+            .chain(Section::ALL.into_iter().flat_map(Section::items))
         {
             assert_ne!(localizer.text(item.text_id()), item.text_id());
         }
