@@ -7,7 +7,7 @@ use iced::widget::{
     Id, column, container, opaque, operation, pick_list, row, space, text, text_input,
 };
 use iced::{Element, Fill, Task};
-use presswork_typst::{DesignField, DesignValue, page_design, with_page_design};
+use presswork_typst::{DesignField, DesignValue, RUNNING_HEADS, page_design, with_page_design};
 use presswork_ui::style;
 use presswork_ui::widget::{checkbox, dialog_button, scrollable};
 use presswork_ui::{font, font_size, space as gap};
@@ -53,6 +53,18 @@ pub(crate) enum Message {
     Cancel,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Head {
+    value: &'static str,
+    label: String,
+}
+
+impl std::fmt::Display for Head {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.label)
+    }
+}
+
 #[derive(Debug)]
 struct Entry {
     field: DesignField,
@@ -76,7 +88,10 @@ impl Entry {
         self.original != DesignValue::Code
             && !matches!(
                 self.field,
-                DesignField::Paper | DesignField::Font | DesignField::Justify
+                DesignField::Paper
+                    | DesignField::RunningHead
+                    | DesignField::Font
+                    | DesignField::Justify
             )
     }
 }
@@ -206,6 +221,7 @@ impl DesignDialog {
                 .into(),
             (_, DesignField::Paper) => choice(field, &self.papers, &entry.text),
             (_, DesignField::Font) => choice(field, &self.fonts, &entry.text),
+            (_, DesignField::RunningHead) => head_choice(&entry.text, localizer),
             (original, DesignField::Justify) => checkbox(entry.text == "true")
                 .label(localizer.text("design-justify-on"))
                 .on_toggle(move |on| Message::Set(field, switched(original, on).to_owned()))
@@ -236,6 +252,33 @@ fn switched(original: &DesignValue, on: bool) -> &'static str {
     }
 }
 
+fn head_choice<'a>(text: &str, localizer: &Localizer) -> Element<'a, Message> {
+    let heads: Vec<Head> = std::iter::once("")
+        .chain(RUNNING_HEADS)
+        .map(|value| Head {
+            value,
+            label: localizer.text(head_label_id(value)),
+        })
+        .collect();
+    let selected = heads.iter().find(|head| head.value == text).cloned();
+    pick_list(heads, selected, |head| {
+        Message::Set(DesignField::RunningHead, head.value.to_owned())
+    })
+    .padding([gap::XS, gap::S])
+    .width(Fill)
+    .style(style::choice)
+    .menu_style(style::choices)
+    .into()
+}
+
+fn head_label_id(value: &str) -> &'static str {
+    match value {
+        "chapter" => "design-head-chapter",
+        "book" => "design-head-book",
+        _ => "design-head-none",
+    }
+}
+
 fn choice<'a>(field: DesignField, choices: &'a [String], text: &str) -> Element<'a, Message> {
     let selected = (!text.is_empty()).then(|| text.to_owned());
     pick_list(choices, selected, move |text| Message::Set(field, text))
@@ -253,6 +296,7 @@ fn field_id(field: DesignField) -> Id {
 
 fn section_id(first: DesignField) -> Option<&'static str> {
     match first {
+        DesignField::Title => Some("design-section-document"),
         DesignField::Paper => Some("design-section-page"),
         DesignField::Font => Some("design-section-text"),
         DesignField::Justify => Some("design-section-paragraphs"),
@@ -263,6 +307,7 @@ fn section_id(first: DesignField) -> Option<&'static str> {
 
 fn label_id(field: DesignField) -> &'static str {
     match field {
+        DesignField::Title => "design-document-title",
         DesignField::Paper => "design-paper",
         DesignField::MarginTop => "design-margin-top",
         DesignField::MarginBottom => "design-margin-bottom",
@@ -270,6 +315,7 @@ fn label_id(field: DesignField) -> &'static str {
         DesignField::MarginOutside => "design-margin-outside",
         DesignField::Columns => "design-columns",
         DesignField::PageNumbers => "design-page-numbers",
+        DesignField::RunningHead => "design-running-head",
         DesignField::Font => "design-font",
         DesignField::TextSize => "design-text-size",
         DesignField::Language => "design-language",
@@ -282,6 +328,7 @@ fn label_id(field: DesignField) -> &'static str {
 
 fn default_value(field: DesignField) -> &'static str {
     match field {
+        DesignField::Title | DesignField::RunningHead => "",
         DesignField::Paper => "a4",
         DesignField::MarginTop
         | DesignField::MarginBottom
@@ -363,7 +410,13 @@ mod tests {
 
         let labels = DesignField::ALL.into_iter().map(label_id);
         let sections = DesignField::ALL.into_iter().filter_map(section_id);
-        for id in TEXT_IDS.into_iter().chain(labels).chain(sections) {
+        let heads = std::iter::once("").chain(RUNNING_HEADS).map(head_label_id);
+        for id in TEXT_IDS
+            .into_iter()
+            .chain(labels)
+            .chain(sections)
+            .chain(heads)
+        {
             assert_ne!(localizer.text(id), id, "{id} has no English text");
         }
     }
@@ -373,7 +426,7 @@ mod tests {
         let dialog = dialog(BOOK);
 
         assert!(shows(&dialog, "Page design"));
-        assert_eq!(dialog.entries[0].text, "a5");
+        assert_eq!(dialog.entries[1].text, "a5");
         assert_eq!(dialog.change(BOOK), None);
     }
 
@@ -452,10 +505,10 @@ mod tests {
         );
         assert_eq!(
             dialog.next_field(&field_id(DesignField::HeadingNumbers), false),
-            Some(DesignField::MarginTop)
+            Some(DesignField::Title)
         );
         assert_eq!(
-            dialog.next_field(&field_id(DesignField::MarginTop), true),
+            dialog.next_field(&field_id(DesignField::Title), true),
             Some(DesignField::HeadingNumbers)
         );
         assert_eq!(dialog.next_field(&Id::new("editor"), false), None);

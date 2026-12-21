@@ -46,7 +46,7 @@ pub use job::{Output, analyze, source_analysis};
 pub use outline::{Heading, LabelKind, LabelTarget, SourceRange};
 pub use package::{DownloadError, Downloader, PackageName, package_cache};
 pub use page_compare::{PageChange, PageDifference, compare_pages, mark_differences};
-pub use page_design::{DesignField, DesignValue, page_design, with_page_design};
+pub use page_design::{DesignField, DesignValue, RUNNING_HEADS, page_design, with_page_design};
 pub use paths::renamed_paths;
 pub use preflight::{Problem, ProblemKind, Rules};
 pub use profile::{Export, ProfileError};

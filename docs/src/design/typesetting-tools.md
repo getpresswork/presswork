@@ -13,12 +13,13 @@ The style panel has forms for the page size, the margins, the columns, and the r
 In milestone 2, the panel is a dialog with these properties (D277):
 
 - **Page design…** in the Presswork menu opens it for the open Typst file.
-- It has the paper, the four margins, the columns, and the page numbers. It also has the font, the text size, the language, and the alignment. The last fields are the space between lines, the first line indent, and the heading numbers.
+- It has the title, the paper, the four margins, the columns, the page numbers, and the running head. It also has the font, the text size, the language, and the alignment. The last fields are the space between lines, the first line indent, and the heading numbers.
 - It reads the `set` rules before the first content of the file. A later `set` rule is for one part of the document, so the dialog does not use it.
 - A value that the dialog cannot read, for example a variable, stays as it is. The dialog tells that code sets this value.
 - **Save** changes only the values that you changed, in one undo step. A new value goes into the rule that is there, or into a new rule after the last one.
 - The list of fonts has the fonts that the built-in Typst engine can use.
-- Running heads, lists, and a separate style file come later.
+- The running head is one of two pieces of Typst code. The first shows the chapter title. The second shows the book title on left pages and the chapter title on right pages. The dialog knows its own code when it reads the file again. Different code for the `header` argument stays as it is.
+- Lists and a separate style file come later.
 
 ## Builders
 

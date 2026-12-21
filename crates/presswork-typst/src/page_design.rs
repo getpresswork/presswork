@@ -15,10 +15,32 @@ const MARGIN_KEYS: [(&str, &[usize]); 9] = [
     ("outside", &[3]),
     ("right", &[3]),
 ];
+const CHAPTER_HEAD: &str = "context {
+    let chapters = query(heading.where(level: 1))
+    let page = here().page()
+    if chapters.all(it => it.location().page() != page) {
+      let before = chapters.filter(it => it.location().page() < page)
+      if before.len() > 0 { align(center, emph(before.last().body)) }
+    }
+  }";
+const BOOK_HEAD: &str = "context {
+    let chapters = query(heading.where(level: 1))
+    let page = here().page()
+    if chapters.all(it => it.location().page() != page) {
+      let before = chapters.filter(it => it.location().page() < page)
+      if calc.even(page) {
+        align(left, emph(document.title))
+      } else if before.len() > 0 {
+        align(right, emph(before.last().body))
+      }
+    }
+  }";
+pub const RUNNING_HEADS: [&str; 2] = ["chapter", "book"];
 const QUOTES: [char; 2] = ['\\', '"'];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DesignField {
+    Title,
     Paper,
     MarginTop,
     MarginBottom,
@@ -26,6 +48,7 @@ pub enum DesignField {
     MarginOutside,
     Columns,
     PageNumbers,
+    RunningHead,
     Font,
     TextSize,
     Language,
@@ -49,10 +72,12 @@ enum Kind {
     LengthOrRatio,
     Count,
     Switch,
+    Head,
 }
 
 impl DesignField {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
+        Self::Title,
         Self::Paper,
         Self::MarginTop,
         Self::MarginBottom,
@@ -60,6 +85,7 @@ impl DesignField {
         Self::MarginOutside,
         Self::Columns,
         Self::PageNumbers,
+        Self::RunningHead,
         Self::Font,
         Self::TextSize,
         Self::Language,
@@ -77,12 +103,14 @@ impl DesignField {
 
     fn place(self) -> (&'static str, &'static str, Kind) {
         match self {
+            Self::Title => ("document", "title", Kind::Text),
             Self::Paper => ("page", "paper", Kind::Text),
             Self::MarginTop | Self::MarginBottom | Self::MarginInside | Self::MarginOutside => {
                 ("page", MARGIN, Kind::LengthOrRatio)
             }
             Self::Columns => ("page", "columns", Kind::Count),
             Self::PageNumbers => ("page", "numbering", Kind::Text),
+            Self::RunningHead => ("page", "header", Kind::Head),
             Self::Font => ("text", "font", Kind::Text),
             Self::TextSize => ("text", "size", Kind::Length),
             Self::Language => ("text", "lang", Kind::Text),
@@ -100,6 +128,9 @@ impl DesignField {
     #[must_use]
     pub fn accepts(self, value: &str) -> bool {
         let kind = self.place().2;
+        if kind == Kind::Head {
+            return RUNNING_HEADS.contains(&value);
+        }
         kind == Kind::Text || (value == value.trim() && kind.read(value).is_some())
     }
 }
@@ -116,11 +147,18 @@ impl Kind {
             Self::LengthOrRatio => (node.kind() == SyntaxKind::Numeric && !code.ends_with("fr"))
                 .then(|| code.to_owned()),
             Self::Count => (node.kind() == SyntaxKind::Int && code != "0").then(|| code.to_owned()),
+            Self::Head => RUNNING_HEADS
+                .into_iter()
+                .find(|name| words(head(name)) == words(code))
+                .map(str::to_owned),
             Self::Switch => (node.kind() == SyntaxKind::Bool).then(|| code.to_owned()),
         }
     }
 
     fn write(self, value: &str) -> String {
+        if self == Self::Head {
+            return head(value).to_owned();
+        }
         if self != Self::Text {
             return value.to_owned();
         }
@@ -211,6 +249,18 @@ impl Margins {
             (outer, outside),
         ]))
     }
+}
+
+fn head(name: &str) -> &'static str {
+    if name == "book" {
+        BOOK_HEAD
+    } else {
+        CHAPTER_HEAD
+    }
+}
+
+fn words(code: &str) -> Vec<&str> {
+    code.split_whitespace().collect()
 }
 
 fn dictionary(entries: &[(&str, &Option<String>)]) -> String {
@@ -436,6 +486,7 @@ fn removal(text: &str, rule: &Rule, argument: &Argument) -> Range<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::example::render_example;
 
     const BOOK: &str = "// The book\n#import \"style.typ\": *\n#set page(paper: \"a5\", margin: (x: 1.8cm, y: 2cm), numbering: \"1\")\n#set text(font: \"Libertinus Serif\", size: 10.5pt, lang: \"en\")\n#set par(justify: true)\n\n= One\n#set text(size: 8pt)\n";
 
@@ -585,6 +636,38 @@ mod tests {
                 DesignField::Columns
             ),
             "#set page(\n  paper: \"a5\",\n)"
+        );
+    }
+
+    #[test]
+    fn a_running_head_shows_only_on_pages_without_a_new_chapter() {
+        let text = "#set document(title: \"Field Notes\")\n#set page(width: 8cm, height: 4cm)\n= One\n#pagebreak()\nText\n#pagebreak()\nMore";
+        let plain = render_example(text, 1.0).unwrap();
+
+        for name in RUNNING_HEADS {
+            let source = with(text, DesignField::RunningHead, name);
+            let pages = render_example(&source, 1.0).unwrap();
+
+            assert_eq!(get(&source, DesignField::RunningHead), set(name));
+            assert!(pages[0] == plain[0], "{name}");
+            assert!(pages[1] != plain[1], "{name}");
+            assert!(pages[2] != plain[2], "{name}");
+            assert_eq!(without(&source, DesignField::RunningHead), text);
+        }
+    }
+
+    #[test]
+    fn a_book_without_a_title_has_a_correct_running_head() {
+        let source = with(
+            "= One\n#pagebreak()\nText",
+            DesignField::RunningHead,
+            "book",
+        );
+
+        assert!(render_example(&source, 1.0).is_some());
+        assert_eq!(
+            get("#set page(header: [Draft])", DesignField::RunningHead),
+            DesignValue::Code
         );
     }
 

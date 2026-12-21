@@ -221,7 +221,13 @@ math-changed = A different person changed this equation. Close this window, and 
 
 design-title = Page design
 design-hint = These are the set rules at the start of the file. An empty field uses the Typst value.
+design-section-document = Document
 design-section-page = Page
+design-document-title = Title
+design-running-head = Running head
+design-head-none = None
+design-head-chapter = Chapter title
+design-head-book = Book title and chapter title
 design-section-text = Text
 design-section-paragraphs = Paragraphs
 design-section-headings = Headings

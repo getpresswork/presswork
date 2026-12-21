@@ -68,6 +68,8 @@ The math builder shows an equation while you make it.
 
 In a book with different inside and outside margins, the inside margin is at the spine.
 
+A running head shows a title at the top of each page. **Chapter title** shows the last chapter in the middle. **Book title and chapter title** shows the title of the document on left pages and the chapter on right pages. A page on which a chapter starts has no running head.
+
 Presswork writes the values as `#set` rules at the start of the file, and one undo restores the old values. If code sets a value, for example a variable, the form does not change it.
 
 ## Folding
