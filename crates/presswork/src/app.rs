@@ -4141,7 +4141,8 @@ impl App {
             | Message::Offline(_)
             | Message::QueueSent(..)
             | Message::Admin(_)
-            | Message::Support(_)) => return self.team_message(message),
+            | Message::Support(_)
+            | Message::Table(_)) => return self.team_message(message),
             Message::Tasks(message) => return self.task_message(message),
             Message::Library(message) => return self.library_message(message),
             Message::Compiled {
