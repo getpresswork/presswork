@@ -23,6 +23,7 @@ mod report;
 mod scheduler;
 mod spelling;
 mod style;
+mod table;
 mod version;
 mod world;
 
@@ -51,6 +52,7 @@ pub use render::{Insets, PageImage, PageSize, page_key, page_sizes, render_page}
 pub use scheduler::Scheduler;
 pub use spelling::{Misspelling, Spelling};
 pub use style::StyleProblem;
+pub use table::{CellAlign, Table, TableColumn, TableSource, table_at};
 pub use typst::foundations::Datetime;
 pub use typst_layout::PagedDocument;
 pub use version::version;
