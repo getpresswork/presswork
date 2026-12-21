@@ -6,7 +6,6 @@ use iced::{Settings, keyboard, window};
 use iced_test::Simulator;
 use jiff::Timestamp;
 use jiff::civil::{Date, date};
-use presswork_editor::VimKey;
 use presswork_log::{Level, LogEntry, LogStore};
 use presswork_ui::theme::{Mode, Scheme};
 use presswork_ui::{font, font_size};
@@ -17,7 +16,7 @@ use presswork_api::{
     TaskState, Work,
 };
 use presswork_client::Api;
-use presswork_editor::{Action as EditorAction, Motion};
+use presswork_editor::{Action as EditorAction, Motion, VimKey};
 use presswork_language::{Dictionaries, Dictionary};
 use presswork_preview::Action as PreviewAction;
 use presswork_sync::TextDocument;

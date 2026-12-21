@@ -1626,8 +1626,10 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
             self.draw_remote_carets(state, renderer, bounds, &visible);
             let visible = state.focus.is_some_and(|focus| focus.caret_visible());
             let vim = self.vim.filter(|vim| vim.mode() != VimMode::Insert);
-            if visible && let Some(vim) = vim {
-                self.draw_vim_cursor(vim, state, renderer, origin);
+            if let Some(vim) = vim {
+                if state.focus.is_some_and(|focus| focus.window_focused) {
+                    self.draw_vim_cursor(vim, state, renderer, origin);
+                }
             } else if visible {
                 for range in selection.ranges() {
                     let caret = state.layout.caret(range.head);
@@ -1948,6 +1950,31 @@ mod tests {
                 Sent::Key(VimKey::Escape)
             ]
         );
+    }
+
+    #[test]
+    fn the_normal_mode_has_a_cursor_as_wide_as_a_character() {
+        load_fonts();
+        let editor = Editor::new("mm");
+        let vim = Vim::default();
+        let pixels = |focus| {
+            let view = view(&editor, &LIGHT, |action| action)
+                .autofocus(focus)
+                .vim(Some(&vim), |_| Action::Undo);
+            snapshot_pixels(view)
+        };
+
+        let (width, without) = pixels(false);
+        let (_, with) = pixels(true);
+        let columns: BTreeSet<usize> = without
+            .iter()
+            .zip(&with)
+            .enumerate()
+            .filter(|(_, (without, with))| without != with)
+            .map(|(index, _)| index % width)
+            .collect();
+
+        assert!(columns.len() >= 7, "{columns:?}");
     }
 
     #[test]
