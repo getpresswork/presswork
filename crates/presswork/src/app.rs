@@ -7729,7 +7729,7 @@ mod tests {
             fs::read_to_string(&chapter).unwrap(),
             CHAPTER.replace("One", "Two")
         );
-        assert!(app.project_search.found_files().is_empty());
+        assert_eq!(app.project_search.found_files(), [] as [PathBuf; 0]);
 
         open_file(&mut app, "chapters/one.typ");
         send(&mut app, Message::Editor(presswork_editor::Action::Undo));
@@ -7751,7 +7751,7 @@ mod tests {
         );
         open(&mut app, &book());
 
-        assert!(app.project_search.found_files().is_empty());
+        assert_eq!(app.project_search.found_files(), [] as [PathBuf; 0]);
     }
 
     #[test]
@@ -11061,7 +11061,10 @@ mod tests {
             &mut app,
             Message::Tickets(ticket_panel::Message::Loaded(Ok(vec![ticket.clone()]))),
         );
-        assert!(app.preview.comment_marks().is_empty());
+        assert_eq!(
+            app.preview.comment_marks(),
+            [] as [presswork_preview::CommentMark; 0]
+        );
 
         send(
             &mut app,
@@ -11085,7 +11088,10 @@ mod tests {
             &mut app,
             Message::Tickets(ticket_panel::Message::Changed(Ok(resolved))),
         );
-        assert!(app.preview.comment_marks().is_empty());
+        assert_eq!(
+            app.preview.comment_marks(),
+            [] as [presswork_preview::CommentMark; 0]
+        );
     }
 
     #[test]

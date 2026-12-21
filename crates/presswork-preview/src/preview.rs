@@ -1958,7 +1958,10 @@ mod tests {
     #[test]
     fn a_click_on_a_comment_of_the_page_opens_it() {
         let mut preview = commented(vec![comment(40, 0, 100.0)]);
-        assert!(preview.comment_marks_on(0, 1.0).is_empty());
+        assert_eq!(
+            preview.comment_marks_on(0, 1.0),
+            [] as [(Point, &CommentMark); 0]
+        );
         preview.perform(Action::Comments);
 
         assert_eq!(

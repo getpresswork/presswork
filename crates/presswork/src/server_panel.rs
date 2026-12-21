@@ -294,7 +294,7 @@ impl ServerPanel {
                 args.set("folder", state.folder.clone());
                 args.set("keep", state.keep);
                 backups = backups.push(text(localizer.format("server-backups-on", &args)));
-                let last = match &state.last {
+                let newest = match &state.last {
                     None => localizer.text("server-backups-none"),
                     Some(file) => {
                         let mut args = FluentArgs::new();
@@ -308,7 +308,7 @@ impl ServerPanel {
                         localizer.format("server-backups-last", &args)
                     }
                 };
-                backups = backups.push(text(last).size(font_size::SMALL).style(style::muted));
+                backups = backups.push(text(newest).size(font_size::SMALL).style(style::muted));
                 backups = self.offsite_view(state.offsite.as_ref(), backups, localizer);
             }
         }

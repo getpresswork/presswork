@@ -41,8 +41,8 @@ mod tests {
 
     #[test]
     fn a_place_in_a_word_gives_the_word() {
-        let text = "Die GrÃ¶ÃŸe isn't clear.";
-        for (inside, word) in [("Ã¶ÃŸ", "GrÃ¶ÃŸe"), ("sn", "isn't"), ("Die", "Die")] {
+        let text = "Die Größe isn't clear.";
+        for (inside, word) in [("öß", "Größe"), ("sn", "isn't"), ("Die", "Die")] {
             let offset = text.find(inside).unwrap();
 
             assert_eq!(&text[words_at(text, offset)], word);
