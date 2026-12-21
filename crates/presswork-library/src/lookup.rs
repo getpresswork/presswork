@@ -264,12 +264,12 @@ mod tests {
   "publish_date": "June 1, 2004"
 }}"#;
 
-    fn doi(text: &str) -> Option<Identifier> {
-        Some(Identifier::Doi(text.to_owned()))
+    fn doi(text: &str) -> Identifier {
+        Identifier::Doi(text.to_owned())
     }
 
-    fn isbn(text: &str) -> Option<Identifier> {
-        Some(Identifier::Isbn(text.to_owned()))
+    fn isbn(text: &str) -> Identifier {
+        Identifier::Isbn(text.to_owned())
     }
 
     #[test]
@@ -283,7 +283,7 @@ mod tests {
         ] {
             assert_eq!(
                 Identifier::parse(text),
-                doi("10.1093/ajae/aaq063"),
+                Some(doi("10.1093/ajae/aaq063")),
                 "{text}"
             );
         }
@@ -297,7 +297,7 @@ mod tests {
             ("ISBN-13: 978 0 88179 206 5", "9780881792065"),
             ("080442957x", "080442957X"),
         ] {
-            assert_eq!(Identifier::parse(text), isbn(number), "{text}");
+            assert_eq!(Identifier::parse(text), Some(isbn(number)), "{text}");
         }
         for text in [
             "",
@@ -325,7 +325,7 @@ mod tests {
 
     #[test]
     fn an_article_from_a_doi_has_its_journal_and_a_short_key() {
-        let found = doi("10.1093/ajae/aaq063").unwrap();
+        let found = doi("10.1093/ajae/aaq063");
 
         let work = found.read(ARTICLE).unwrap().unwrap();
 
@@ -345,7 +345,7 @@ mod tests {
 
     #[test]
     fn the_address_in_a_key_of_a_dataset_is_not_a_problem() {
-        let found = doi("10.5281/zenodo.3242074").unwrap();
+        let found = doi("10.5281/zenodo.3242074");
 
         let work = found.read(DATASET).unwrap().unwrap();
 
@@ -355,7 +355,7 @@ mod tests {
 
     #[test]
     fn a_book_from_an_isbn_has_its_edition() {
-        let found = isbn("9780881792065").unwrap();
+        let found = isbn("9780881792065");
 
         let work = found.read(BOOK).unwrap().unwrap();
 
@@ -369,7 +369,7 @@ mod tests {
 
     #[test]
     fn a_book_without_an_author_gets_a_key_from_its_title() {
-        let found = isbn("9780881792065").unwrap();
+        let found = isbn("9780881792065");
         let answer = r#"{"ISBN:1": {"title": "The three voices of poetry", "publish_date": ""}}"#;
 
         let work = found.read(answer).unwrap().unwrap();
@@ -380,7 +380,7 @@ mod tests {
 
     #[test]
     fn an_answer_without_a_book_is_no_work() {
-        let found = isbn("9780881792065").unwrap();
+        let found = isbn("9780881792065");
 
         assert_eq!(found.read("{}"), Ok(None));
         assert!(found.read("<html>").is_err());
