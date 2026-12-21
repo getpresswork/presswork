@@ -2695,3 +2695,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Only the standard edition has a citation button, because the bibliography contains only standard editions (D146).
 - **Reason:** An author who finds a passage must read the text around it before they quote it. Without a reader, the author opens the file in a different program, then types the quotation and the page number by hand.
 - **Other options:** The PDF program of the system, which knows no printed page numbers and no citation keys. Page images from the server, which need the network for each page and give no text to select.
+
+## D298. Animations of panels and dialogs
+
+- **Status:** Default, 2026-12-21. The project owner asked for subtle animations with a switch.
+- **Decision:**
+  - A panel, a workspace, a menu, or a dialog fades in for 140 ms when it opens. A dialog and a menu also move up by 8 pixels.
+  - Nothing moves when it closes. The text of the editor and the pages of the preview do not move or change their size during an animation.
+  - A click or a key operates at once, also during an animation.
+  - **Animate panels and dialogs** in the settings stops all animations. They are on at the first start.
+- **Reason:** A short movement shows where a new panel came from. A longer movement, or a movement of the text, makes the work slower.
+- **Other options:** Panels that grow to their width, which lays out the text again for each picture. The setting for less motion of the operating system, which iced does not give.

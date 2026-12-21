@@ -86,6 +86,7 @@ The settings change at once, and Presswork remembers them on this computer (D285
 
 - **Colors** selects the color scheme, Islands or Adwaita (D275).
 - **Light or dark** follows the system, or keeps the light or the dark colors.
+- **Animate panels and dialogs** sets the short animations on or off (D298).
 - **Use Vim keys** sets the Vim keys on or off (D279).
 - **Open personal dictionary** opens your personal dictionary in the text editor of the system (D212).
 
