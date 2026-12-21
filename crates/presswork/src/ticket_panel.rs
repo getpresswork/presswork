@@ -2,13 +2,13 @@ use std::collections::HashMap;
 use std::fmt;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, checkbox, column, container, pick_list, row, text, text_input};
+use iced::widget::{button, column, container, pick_list, row, text, text_input};
 use iced::{Element, Fill, Task};
 use presswork_api::{
     Anchor, Backlink, Member, NewTicket, Patch, Ticket, TicketChange, TicketState,
 };
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::scrollable;
+use presswork_ui::widget::{checkbox, scrollable};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 

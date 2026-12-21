@@ -1,6 +1,6 @@
 use iced::overlay::menu;
 use iced::widget::slider as bar;
-use iced::widget::{button, container, pick_list, rule, scrollable, text, text_input};
+use iced::widget::{button, checkbox, container, pick_list, rule, scrollable, text, text_input};
 use iced::{Background, Border, Color, Shadow, Theme};
 
 use crate::color::{Colors, mix};
@@ -382,6 +382,38 @@ pub fn field(theme: &Theme, status: text_input::Status) -> text_input::Style {
 }
 
 #[must_use]
+pub fn check(theme: &Theme, status: checkbox::Status) -> checkbox::Style {
+    let colors = colors(theme);
+    let (is_checked, fill, empty, border) = match status {
+        checkbox::Status::Active { is_checked } => (
+            is_checked,
+            colors.accent_fill,
+            colors.raised,
+            colors.ink_muted,
+        ),
+        checkbox::Status::Hovered { is_checked } => {
+            (is_checked, colors.accent_strong, colors.hover, colors.ink)
+        }
+        checkbox::Status::Disabled { is_checked } => (
+            is_checked,
+            colors.ink_faint,
+            colors.hover,
+            colors.rule_strong,
+        ),
+    };
+    checkbox::Style {
+        background: if is_checked { fill } else { empty }.into(),
+        icon_color: colors.on_accent,
+        border: Border {
+            color: if is_checked { fill } else { border },
+            width: 1.0,
+            radius: radius::SMALL.into(),
+        },
+        text_color: None,
+    }
+}
+
+#[must_use]
 pub fn choice(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
     let colors = colors(theme);
     let border = match status {
@@ -499,7 +531,7 @@ fn surface(background: Color, colors: &Colors) -> container::Style {
 mod tests {
     use super::*;
     use crate::color::tests::assert_readable;
-    use crate::color::{DARK, LIGHT};
+    use crate::color::{DARK, LIGHT, contrast};
     use crate::theme::{Mode, Scheme, dark, light};
 
     #[test]
@@ -849,6 +881,25 @@ mod tests {
             Some(Tone::Danger.color(&LIGHT))
         );
         assert_eq!(tone(Tone::Accent)(&theme).color, Some(LIGHT.accent));
+    }
+
+    #[test]
+    fn an_empty_checkbox_has_a_border_that_is_easy_to_see() {
+        for theme in [light(), dark()] {
+            let status = checkbox::Status::Active { is_checked: false };
+            let empty = check(&theme, status);
+
+            assert!(contrast(empty.border.color, colors(&theme).raised) >= 3.0);
+        }
+    }
+
+    #[test]
+    fn a_checked_checkbox_has_the_accent_color() {
+        let status = checkbox::Status::Active { is_checked: true };
+        let checked = check(&light(), status);
+
+        assert_eq!(checked.background, LIGHT.accent_fill.into());
+        assert_eq!(checked.border.color, LIGHT.accent_fill);
     }
 
     #[test]

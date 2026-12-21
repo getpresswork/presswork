@@ -1,12 +1,12 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, checkbox, column, container, row, space, text, text_input};
+use iced::widget::{button, column, container, row, space, text, text_input};
 use iced::{Element, Fill, Task};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use presswork_api::{Comment, Member, NewTask, Patch, Task as ProjectTask, TaskChange, TaskState};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::scrollable;
 use presswork_ui::widget::small_button;
+use presswork_ui::widget::{checkbox, scrollable};
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 

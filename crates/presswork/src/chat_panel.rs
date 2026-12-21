@@ -1,11 +1,11 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, checkbox, column, container, pick_list, row, space, text, text_input};
+use iced::widget::{button, column, container, pick_list, row, space, text, text_input};
 use iced::{Element, Fill};
 use jiff::tz::TimeZone;
 use presswork_api::live::{ChatFile, ChatMessage};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::Tone;
-use presswork_ui::widget::scrollable;
+use presswork_ui::widget::{checkbox, scrollable};
 use presswork_ui::{font, font_size, size, space as gap, style};
 use uuid::Uuid;
 

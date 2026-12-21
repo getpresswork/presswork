@@ -1,5 +1,5 @@
 use iced::widget::scrollable::{Direction, Scrollbar};
-use iced::widget::{Button, Scrollable, button, text};
+use iced::widget::{Button, Checkbox, Scrollable, button, text};
 use iced::{Element, Theme};
 
 use crate::{font_size, size, space, style};
@@ -18,6 +18,11 @@ pub fn small_button<'a, Message>(words: String, look: Look) -> Button<'a, Messag
     button(text(words).size(font_size::SMALL))
         .padding([space::XS, space::S])
         .style(look)
+}
+
+#[must_use]
+pub fn checkbox<'a, Message>(checked: bool) -> Checkbox<'a, Message> {
+    iced::widget::checkbox(checked).style(style::check)
 }
 
 pub fn scrollable<'a, Message: 'a>(

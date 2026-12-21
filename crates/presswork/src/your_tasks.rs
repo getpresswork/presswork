@@ -1,10 +1,10 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, checkbox, column, container, row, space, text};
+use iced::widget::{button, column, container, row, space, text};
 use iced::{Element, Fill, Task};
 use jiff::civil::Date;
 use presswork_api::{AssignedTask, Task as ProjectTask, TaskChange, TaskState};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::scrollable;
+use presswork_ui::widget::{checkbox, scrollable};
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 

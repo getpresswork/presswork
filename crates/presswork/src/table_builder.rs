@@ -5,14 +5,13 @@ use iced::advanced::widget::operation::focusable::find_focused;
 use iced::alignment::Vertical;
 use iced::widget::scrollable::Direction;
 use iced::widget::{
-    Id, button, checkbox, column, container, opaque, operation, row, space, text, text_input,
-    tooltip,
+    Id, button, column, container, opaque, operation, row, space, text, text_input, tooltip,
 };
 use iced::{Element, Fill, Task};
 use presswork_typst::{CellAlign, Table, is_code, table_at};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog_button, scrollable, scrollbar, small_button};
+use presswork_ui::widget::{checkbox, dialog_button, scrollable, scrollbar, small_button};
 use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::chrome;
