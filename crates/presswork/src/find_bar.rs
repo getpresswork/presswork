@@ -231,7 +231,7 @@ impl FindBar {
         )
         .padding([gap::XS, gap::S])
         .width(Fill)
-        .style(style::chrome)
+        .style(style::page)
         .into()
     }
 

@@ -13,9 +13,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-iced.workspace = true
+iced = { workspace = true, features = ["advanced"] }
 lucide-icons.workspace = true
 
 [dev-dependencies]
 iced_test.workspace = true
+png.workspace = true
 skrifa.workspace = true
+tempfile.workspace = true

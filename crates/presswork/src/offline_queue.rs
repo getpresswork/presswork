@@ -378,7 +378,7 @@ impl OfflineQueue {
         .padding([gap::S, gap::L])
         .width(Fill)
         .height(size::PANEL)
-        .style(style::chrome)
+        .style(style::page)
         .into()
     }
 }

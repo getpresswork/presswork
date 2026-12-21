@@ -140,3 +140,5 @@ cargo test --package presswork render_screens -- --ignored
 ```
 
 The test writes the images to `target/screens`. To use a different folder, set the `PRESSWORK_SCREENS` environment variable.
+
+The Screens workflow on GitHub makes the same images. Start it by hand, then get the images from its `screens` artifact.

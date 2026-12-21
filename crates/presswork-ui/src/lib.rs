@@ -2,6 +2,7 @@ pub mod color;
 pub mod font;
 pub mod font_size;
 pub mod icon;
+pub mod island;
 pub mod radius;
 pub mod size;
 pub mod space;

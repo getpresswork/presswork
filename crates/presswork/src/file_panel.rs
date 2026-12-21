@@ -207,7 +207,7 @@ impl FilePanel {
             .padding([gap::S, gap::S])
             .width(size::PANEL)
             .height(Fill)
-            .style(style::chrome)
+            .style(style::page)
             .into()
     }
 

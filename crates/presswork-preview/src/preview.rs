@@ -742,7 +742,7 @@ impl Preview {
         container(content.push(body))
             .width(Fill)
             .height(Fill)
-            .style(style::chrome)
+            .style(style::page)
             .into()
     }
 

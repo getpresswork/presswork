@@ -121,7 +121,7 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 | Accent color | Islands: #3871E1 for fills, and #2F5EB9 (light) or #71A1FE (dark) for text. Adwaita: #1C71D8 for fills, and #1A5FB4 (light) or #99C1F1 (dark) for text. |
 | Type sizes | 11, 12, 13, 15, 18, and 24 pixels. Body text is 13 pixels. |
 | Spacing | 2, 4, 8, 12, 16, 24, and 32 pixels |
-| Radii | 4, 6, and 10 pixels |
+| Radii | 4, 6, and 10 pixels. The corners of the islands have a radius of 10 pixels. |
 | Icon sizes | 12, 14, and 28 pixels |
 | Bars | Top bar: 32 pixels. Status bar: 28 pixels. Window buttons: 46 pixels wide. Resize edges: 6 pixels. |
 
@@ -129,8 +129,8 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 
 | Role | Use |
 | --- | --- |
-| Page | The background of documents and of the main area |
-| Chrome | The background of bars and panels |
+| Page | The background of documents and of all islands |
+| Chrome | The background of the window, with the top bar and the status bar |
 | Raised | The background of fields, menus, and dialogs |
 | Rule | Lines of 1 pixel between areas |
 | Ink | Body text |
@@ -145,7 +145,8 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 
 - Use the accent color only for the selected item, the focus, and the primary action. Do not use it as decoration.
 - Use the status colors only for status.
-- Use one rule of 1 pixel between two areas.
+- The window has the chrome color. Each panel is an island on it, with the page color, round corners, and a gap of 6 pixels around it.
+- Do not put a rule between two islands. In an island, use one rule of 1 pixel between two areas.
 - Show times, areas, file names, and data in JetBrains Mono.
 - Each workspace and each command has a Lucide icon.
 

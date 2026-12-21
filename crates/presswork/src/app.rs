@@ -28,6 +28,7 @@ use presswork_typst::{
     Program, Severity, SourceRange,
 };
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::island::island;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::theme::{self as ui_theme, Mode};
 use presswork_ui::{font, font_size, size, space as gap};
@@ -507,8 +508,9 @@ impl App {
             ];
             let content = column![
                 chrome::bar(frame, &self.localizer, title),
-                hairline(),
-                self.preview.view(self.preview_text(), Message::Preview)
+                surface(island(
+                    self.preview.view(self.preview_text(), Message::Preview)
+                ))
             ];
             return chrome::window(frame, content);
         }
@@ -3333,8 +3335,7 @@ impl App {
             .spacing(gap::XS),
         )
         .padding([gap::XS, gap::L])
-        .width(Fill)
-        .style(style::chrome);
+        .width(Fill);
         Some(column![tabs, hairline(), list].into())
     }
 
@@ -4463,42 +4464,38 @@ impl App {
     }
 
     pub(crate) fn view(&self) -> Element<'_, Message> {
-        let mut content = column![self.top_bar(), hairline(), self.main_area()];
+        let mut islands = column![self.main_area()].spacing(size::ISLAND_GAP);
         if self.logs.is_open() {
-            content = content
-                .push(hairline())
-                .push(self.logs.view(&self.localizer).map(Message::Logs));
+            islands = islands.push(island(self.logs.view(&self.localizer).map(Message::Logs)));
         }
         if self.toolchains.is_open() {
             let choice = self.choice();
-            content = content.push(hairline()).push(
+            islands = islands.push(island(
                 self.toolchains
                     .view(&self.localizer, choice.as_ref())
                     .map(Message::Toolchains),
-            );
+            ));
         }
         if self.chat.is_open()
             && let Some(chat) = self.live.as_ref().and_then(LiveSession::chat)
         {
-            content = content
-                .push(hairline())
-                .push(self.chat.view(chat, &self.localizer).map(Message::Chat));
+            islands = islands.push(island(
+                self.chat.view(chat, &self.localizer).map(Message::Chat),
+            ));
         }
         if self.inbox.is_open() && self.live.is_some() {
-            content = content
-                .push(hairline())
-                .push(self.inbox.view(&self.localizer).map(Message::Inbox));
+            islands = islands.push(island(self.inbox.view(&self.localizer).map(Message::Inbox)));
         }
         if self.offline.is_open()
             && let Some(live) = &self.live
         {
-            content = content.push(hairline()).push(
+            islands = islands.push(island(
                 self.offline
                     .view(live.connection(), &self.localizer)
                     .map(Message::Offline),
-            );
+            ));
         }
-        let content = content.push(hairline()).push(self.status_bar());
+        let content = column![self.top_bar(), surface(islands), self.status_bar()];
         let mut layers = stack![content];
         if self.menu_open {
             layers = layers.push(menu::view(
@@ -4644,37 +4641,30 @@ impl App {
                         NoticeAction::OpenPage(_) => "update-open-page",
                     })
                 });
-                column![notice_bar(notice, action), self.workspace_area()].into()
+                column![notice_bar(notice, action), self.workspace_area()]
+                    .spacing(size::ISLAND_GAP)
+                    .into()
             }
             None => self.workspace_area(),
         }
     }
 
     fn side_panels(&self) -> Option<Element<'_, Message>> {
-        let mut side = column![];
-        let mut open = false;
+        let mut side = Vec::new();
         if self.tickets.is_open() {
-            side = side.push(
+            side.push(
                 self.tickets
                     .view(&self.localizer, &self.detached_tickets())
                     .map(Message::Tickets),
             );
-            open = true;
         }
         if self.related.is_open() && self.tickets.document().is_some() {
-            if open {
-                side = side.push(hairline());
-            }
-            side = side.push(
+            side.push(
                 RelatedPanel::view(self.collect_related(), &self.localizer).map(Message::Related),
             );
-            open = true;
         }
         if let Some(project) = self.project.as_ref().filter(|_| self.file_panel.is_open()) {
-            if open {
-                side = side.push(hairline());
-            }
-            side = side.push(
+            side.push(
                 self.file_panel
                     .view(
                         &self.localizer,
@@ -4685,7 +4675,6 @@ impl App {
                     )
                     .map(Message::Files),
             );
-            open = true;
         }
         if self.outline.is_open() {
             let note = (self.compiler.backend() != &Backend::Embedded)
@@ -4693,39 +4682,43 @@ impl App {
             let cursor = self
                 .main_active()
                 .then(|| self.pages_map.to_compiled(self.cursor().offset()));
-            if open {
-                side = side.push(hairline());
-            }
-            side = side.push(
+            side.push(
                 self.outline
                     .view(&self.localizer, cursor, note)
                     .map(Message::Outline),
             );
-            open = true;
         }
-        open.then(|| side.width(size::PANEL).into())
+        (!side.is_empty()).then(|| {
+            column(side.into_iter().map(island))
+                .spacing(size::ISLAND_GAP)
+                .width(size::PANEL)
+                .into()
+        })
     }
 
     fn workspace_area(&self) -> Element<'_, Message> {
         if let Some(admin) = &self.admin {
-            return admin.view(&self.localizer).map(Message::Admin);
+            return island(admin.view(&self.localizer).map(Message::Admin));
         }
         let workspace = self.workspace;
         if workspace == Workspace::Home {
-            return crate::home_view::view(&self.localizer, self.recent.projects());
+            return island(crate::home_view::view(
+                &self.localizer,
+                self.recent.projects(),
+            ));
         }
         if workspace == Workspace::Plan
             && let Some(plan) = self.plan_area()
         {
-            return plan;
+            return island(plan);
         }
         if workspace == Workspace::Research
             && let Some(library) = &self.library
         {
-            return library.view(&self.localizer).map(Message::Library);
+            return island(library.view(&self.localizer).map(Message::Library));
         }
         if workspace == Workspace::Publish {
-            return self.publish_area();
+            return island(self.publish_area());
         }
         if workspace == Workspace::Typeset {
             return self.typeset_area();
@@ -4757,25 +4750,22 @@ impl App {
             } else {
                 editor.into()
             };
-            let mut panes = row![];
+            let mut panes = row![].spacing(size::ISLAND_GAP);
             if let Some(side) = self.side_panels() {
-                panes = panes
-                    .push(side)
-                    .push(rule::vertical(1).style(style::hairline));
+                panes = panes.push(side);
             }
             if self.preview_window.is_some() && self.pane == Pane::Preview {
                 return panes
-                    .push(container(editor).width(Fill).height(Fill))
+                    .push(island(container(editor).width(Fill).height(Fill)))
                     .into();
             }
             return panes
-                .push(container(editor).width(FillPortion(1)).height(Fill))
-                .push(rule::vertical(1).style(style::hairline))
-                .push(
+                .push(island(container(editor).width(FillPortion(1)).height(Fill)))
+                .push(island(
                     container(self.right_pane())
                         .width(FillPortion(1))
                         .height(Fill),
-                )
+                ))
                 .into();
         }
         let content = column![
@@ -4792,7 +4782,7 @@ impl App {
         ]
         .spacing(gap::S)
         .align_x(Horizontal::Center);
-        container(content).center(Fill).style(style::page).into()
+        island(container(content).center(Fill))
     }
 
     fn right_pane(&self) -> Element<'_, Message> {
@@ -4807,10 +4797,7 @@ impl App {
                     .into()
             }))
         .spacing(gap::XXS);
-        let header = container(tabs)
-            .padding([gap::XXS, gap::S])
-            .width(Fill)
-            .style(style::chrome);
+        let header = container(tabs).padding([gap::XXS, gap::S]).width(Fill);
         let body = match self.pane {
             Pane::Preview if self.preview_window.is_some() => {
                 container(text(self.localizer.text("pane-preview-in-window")).style(style::muted))
@@ -4853,15 +4840,17 @@ impl App {
         )
         .map(Message::Typeset);
         if detached {
-            return problems;
+            return island(problems);
         }
         row![
-            problems,
-            rule::vertical(1).style(style::hairline),
-            container(self.preview.view(self.preview_text(), Message::Preview))
-                .width(Fill)
-                .height(Fill)
+            island(problems),
+            island(
+                container(self.preview.view(self.preview_text(), Message::Preview))
+                    .width(Fill)
+                    .height(Fill)
+            )
         ]
+        .spacing(size::ISLAND_GAP)
         .into()
     }
 
@@ -5416,6 +5405,15 @@ fn problem_mark(problem: &Problem, text: String, severity: Severity) -> Option<P
         text,
         severity,
     })
+}
+
+fn surface<'a>(islands: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    container(islands)
+        .padding(size::ISLAND_GAP)
+        .width(Fill)
+        .height(Fill)
+        .style(style::chrome)
+        .into()
 }
 
 fn notice_bar(notice: &str, action: Option<String>) -> Element<'_, Message> {
@@ -7659,7 +7657,8 @@ mod tests {
             .unwrap()
             .bounds();
 
-        assert!(editor.x < size::PANEL + 10.0, "{editor:?}");
+        let expected = size::PANEL + 2.0 * size::ISLAND_GAP;
+        assert!((editor.x - expected).abs() < 1.0, "{editor:?}");
     }
 
     #[test]

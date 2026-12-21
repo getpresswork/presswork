@@ -54,7 +54,7 @@ pub(crate) fn view<'a>(
         .padding([gap::S, gap::S])
         .width(width)
         .height(Fill)
-        .style(style::chrome)
+        .style(style::page)
         .into()
 }
 
