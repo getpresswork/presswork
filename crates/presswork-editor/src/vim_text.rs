@@ -321,8 +321,10 @@ fn quotes(text: &str, at: usize, quote: char) -> Option<(usize, usize)> {
         .map(|index| start + index)
         .collect();
     places
-        .chunks_exact(2)
-        .map(|pair| (pair[0], pair[1]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[open, close]| (*open, *close))
         .find(|(_, end)| at <= *end)
 }
 

@@ -736,9 +736,8 @@ fn moved(buffer: &Buffer, range: SelectionRange, motion: Motion, extend: bool) -
     }
     let head = range.head;
     let target = match motion {
-        Motion::Left => boundary::previous_grapheme(buffer, head),
         Motion::LeftInLine if head == buffer.line_start(buffer.line_of(head)) => head,
-        Motion::LeftInLine => boundary::previous_grapheme(buffer, head),
+        Motion::Left | Motion::LeftInLine => boundary::previous_grapheme(buffer, head),
         Motion::Right => boundary::next_grapheme(buffer, head),
         Motion::WordLeft => boundary::previous_word(buffer, head),
         Motion::WordRight => boundary::next_word(buffer, head),
