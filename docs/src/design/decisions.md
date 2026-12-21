@@ -2829,7 +2829,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Not in this version:** Tabs cannot move, and a tab cannot go into a different window. The tabs are not kept when Presswork closes.
 - **Other options:** A list of recent files in a popup, as Ctrl+E in the JetBrains IDEs. No tabs, with the files panel only.
 
-## D308: Bleed in the preflight
+## D308. Bleed in the preflight
 
 - **Status:** Default, 2026-12-21.
 - **Decision:**
