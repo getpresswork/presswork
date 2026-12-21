@@ -6,12 +6,13 @@ use iced::widget::{button, column, container, row, space, text, text_input};
 use iced::{Element, Fill, Subscription};
 use jiff::tz::TimeZone;
 use presswork_log::{Level, LogEntry, LogFilter, LogStore};
-use presswork_ui::icon::{Icon, icon};
+use presswork_ui::icon::Icon;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::i18n::Localizer;
+use crate::tool_header;
 
 const LEVELS: [Level; 5] = [
     Level::Error,
@@ -114,15 +115,24 @@ impl LogPanel {
                 .into()
         };
 
-        container(column![self.header(localizer), columns(localizer), body].spacing(gap::S))
-            .padding([gap::S, gap::L])
-            .width(Fill)
-            .height(size::PANEL)
-            .style(style::page)
-            .into()
+        let header = tool_header::view(
+            localizer,
+            "logs",
+            localizer.text("logs-title"),
+            Vec::new(),
+            Message::Close,
+        );
+        container(
+            column![header, self.filters(localizer), columns(localizer), body].spacing(gap::S),
+        )
+        .padding([gap::S, gap::L])
+        .width(Fill)
+        .height(size::PANEL)
+        .style(style::page)
+        .into()
     }
 
-    fn header(&self, localizer: &Localizer) -> Element<'_, Message> {
+    fn filters(&self, localizer: &Localizer) -> Element<'_, Message> {
         let levels = row(LEVELS
             .into_iter()
             .map(|level| level_tab(level, self.filter.minimum, localizer)))
@@ -140,21 +150,10 @@ impl LogPanel {
             .padding([gap::XS, gap::S])
             .width(SEARCH_WIDTH)
             .style(style::field);
-        let close = button(icon(Icon::X))
-            .padding(gap::XS)
-            .style(style::ghost)
-            .on_press(Message::Close);
-        row![
-            text(localizer.text("logs-title")).font(font::UI_SEMIBOLD),
-            space().width(gap::M),
-            levels,
-            space().width(Fill),
-            search,
-            close
-        ]
-        .spacing(gap::S)
-        .align_y(Vertical::Center)
-        .into()
+        row![levels, space().width(Fill), search]
+            .spacing(gap::S)
+            .align_y(Vertical::Center)
+            .into()
     }
 
     fn visible(&self) -> impl Iterator<Item = &LogEntry> {
@@ -393,6 +392,21 @@ mod tests {
         let mut ui = simulator(panel.view(&localizer));
 
         assert!(ui.find("No log entries agree with the filter.").is_ok());
+    }
+
+    #[test]
+    fn the_hide_button_closes_the_panel() {
+        let panel = LogPanel::new(LogStore::with_capacity(10));
+        let mut ui = simulator(panel.view(&Localizer::english()));
+
+        ui.click(iced_test::selector::id(tool_header::hide_id("logs")))
+            .unwrap();
+
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert!(
+            matches!(messages.as_slice(), [Message::Close]),
+            "{messages:?}"
+        );
     }
 
     #[test]

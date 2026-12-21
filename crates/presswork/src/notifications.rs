@@ -1,11 +1,13 @@
-use iced::alignment::Vertical;
-use iced::widget::{column, container, row, space, text};
+use iced::widget::{column, container, row, text};
 use iced::{Element, Fill};
-use presswork_ui::widget::{scrollable, small_button};
-use presswork_ui::{font, font_size, space as gap, style};
+use presswork_ui::icon::Icon;
+use presswork_ui::widget::scrollable;
+use presswork_ui::{font_size, space as gap, style};
 
 use crate::i18n::Localizer;
+use crate::tool_header;
 
+const CLEAR: &str = "notifications-clear-button";
 const KEPT: usize = 100;
 const TIME_WIDTH: f32 = 48.0;
 
@@ -77,17 +79,22 @@ impl Notifications {
     }
 
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
-        let mut header = row![
-            text(localizer.text("notifications-title")).font(font::UI_SEMIBOLD),
-            space().width(Fill),
-        ]
-        .align_y(Vertical::Center);
+        let mut actions = Vec::new();
         if !self.entries.is_empty() {
-            header = header.push(
-                small_button(localizer.text("notifications-clear"), style::ghost)
-                    .on_press(Message::Clear),
-            );
+            actions.push(tool_header::action(
+                Icon::Trash2,
+                localizer.text("notifications-clear"),
+                Message::Clear,
+                CLEAR,
+            ));
         }
+        let header = tool_header::view(
+            localizer,
+            "notifications",
+            localizer.text("notifications-title"),
+            actions,
+            Message::Toggle,
+        );
         let body: Element<'_, Message> = if self.entries.is_empty() {
             text(localizer.text("notifications-empty"))
                 .size(font_size::SMALL)
@@ -177,12 +184,25 @@ mod tests {
         let mut ui = simulator(notifications.view(&localizer));
 
         assert!(ui.find("11:30").is_ok());
-        ui.click("Clear").unwrap();
+        ui.click(iced_test::selector::id(CLEAR)).unwrap();
         for message in ui.into_messages() {
             notifications.update(message);
         }
 
         assert_eq!(notifications.count(), 0);
+    }
+
+    #[test]
+    fn the_hide_button_closes_the_tool_window() {
+        let notifications = Notifications::default();
+        let mut ui = simulator(notifications.view(&Localizer::english()));
+
+        ui.click(iced_test::selector::id(tool_header::hide_id(
+            "notifications",
+        )))
+        .unwrap();
+
+        assert_eq!(ui.into_messages().collect::<Vec<_>>(), [Message::Toggle]);
     }
 
     #[test]

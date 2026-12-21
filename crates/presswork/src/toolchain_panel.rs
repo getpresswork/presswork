@@ -18,6 +18,7 @@ use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::dictionary_list::{self, DictionaryList};
 use crate::i18n::{FluentArgs, Localizer};
+use crate::tool_header;
 
 const DICTIONARIES: &str = "dictionaries";
 const VERSION_WIDTH: f32 = 96.0;
@@ -334,20 +335,16 @@ impl ToolchainPanel {
         localizer: &Localizer,
         choice: Option<&Choice>,
     ) -> Element<'_, Message> {
-        let close = button(icon(Icon::X))
-            .padding(gap::XS)
-            .style(style::ghost)
-            .on_press(Message::Close);
-        let header = row![
-            text(localizer.text("toolchains-title")).font(font::UI_SEMIBOLD),
-            text(self.project_text(localizer, choice))
-                .size(font_size::SMALL)
-                .style(style::muted),
-            space().width(Fill),
-            close
-        ]
-        .spacing(gap::M)
-        .align_y(Vertical::Center);
+        let header = tool_header::view(
+            localizer,
+            "toolchains",
+            localizer.text("toolchains-title"),
+            Vec::new(),
+            Message::Close,
+        );
+        let project = text(self.project_text(localizer, choice))
+            .size(font_size::SMALL)
+            .style(style::muted);
         let pin = match choice {
             Some(Choice::Engine(Engine::Missing(pin))) => Some(pin),
             _ => None,
@@ -361,7 +358,7 @@ impl ToolchainPanel {
                 .width(FillPortion(1)),
         ]
         .spacing(gap::L);
-        let mut content = column![header].spacing(gap::S);
+        let mut content = column![header, project].spacing(gap::S);
         if let Some(problem) = &self.problem {
             content = content.push(
                 text(problem_text(localizer, problem))
@@ -747,6 +744,22 @@ mod tests {
         assert!(panel.is_open());
         let mut ui = simulator(panel.view(&Localizer::english(), None));
         assert!(ui.find("Presswork gets the list of versions.").is_ok());
+    }
+
+    #[test]
+    fn the_hide_button_closes_the_panel() {
+        let root = tempfile::tempdir().unwrap();
+        let panel = panel(root.path());
+        let mut ui = simulator(panel.view(&Localizer::english(), None));
+
+        ui.click(iced_test::selector::id(tool_header::hide_id("toolchains")))
+            .unwrap();
+
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert!(
+            matches!(messages.as_slice(), [Message::Close]),
+            "{messages:?}"
+        );
     }
 
     #[test]

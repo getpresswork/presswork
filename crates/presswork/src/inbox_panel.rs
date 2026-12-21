@@ -3,7 +3,7 @@ use iced::widget::{button, column, container, row, space, text};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{Notification, NotificationKind};
-use presswork_ui::icon::{Icon, icon};
+use presswork_ui::icon::Icon;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap};
@@ -11,8 +11,10 @@ use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
+use crate::tool_header;
 
 const QUOTE_CHARACTERS: usize = 80;
+const READ_ALL: &str = "inbox-read-all-button";
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 15] = [
@@ -169,23 +171,21 @@ impl InboxPanel {
     }
 
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
-        let mut header = row![text(localizer.text("inbox-title")).font(font::UI_SEMIBOLD)]
-            .spacing(gap::S)
-            .align_y(Vertical::Center)
-            .push(space::horizontal());
+        let mut actions = Vec::new();
         if self.unread() > 0 {
-            header = header.push(
-                button(text(localizer.text("inbox-read-all")).size(font_size::SMALL))
-                    .padding([gap::XXS, gap::S])
-                    .style(style::link)
-                    .on_press(Message::ReadAll),
-            );
+            actions.push(tool_header::action(
+                Icon::CheckCheck,
+                localizer.text("inbox-read-all"),
+                Message::ReadAll,
+                READ_ALL,
+            ));
         }
-        header = header.push(
-            button(icon(Icon::X).size(size::ICON_SMALL))
-                .padding(gap::XXS)
-                .style(style::ghost)
-                .on_press(Message::Close),
+        let header = tool_header::view(
+            localizer,
+            "inbox",
+            localizer.text("inbox-title"),
+            actions,
+            Message::Close,
         );
         let mut content = column![header].spacing(gap::S);
         if let Some(problem) = &self.problem {
@@ -321,7 +321,7 @@ fn mark(connection: &Connection, ids: Vec<Uuid>) -> Task<Message> {
 
 #[cfg(test)]
 mod tests {
-    use iced_test::simulator;
+    use iced_test::{selector, simulator};
     use presswork_client::Api;
 
     use super::*;
@@ -381,6 +381,20 @@ mod tests {
         ui.into_messages().collect()
     }
 
+    fn shows_read_all(panel: &InboxPanel) -> bool {
+        let localizer = Localizer::english();
+        simulator(panel.view(&localizer))
+            .find(selector::id(READ_ALL))
+            .is_ok()
+    }
+
+    fn clicks_button(panel: &InboxPanel, id: String) -> Vec<Message> {
+        let localizer = Localizer::english();
+        let mut ui = simulator(panel.view(&localizer));
+        ui.click(selector::id(id)).unwrap();
+        ui.into_messages().collect()
+    }
+
     #[test]
     fn each_text_of_the_panel_is_in_the_english_messages() {
         let localizer = Localizer::english();
@@ -400,10 +414,10 @@ mod tests {
             "chapters/one.typ · “fourtwelve”",
             "@Ann which number?",
             "29 November, 09:30",
-            "Mark all as read",
         ] {
             assert!(shows(&panel, words), "{words} is not in the inbox");
         }
+        assert!(shows_read_all(&panel));
         assert_eq!(panel.unread(), 2);
     }
 
@@ -506,7 +520,7 @@ mod tests {
         let _ = panel.update(Message::Loaded(Ok(Vec::new())), &connection());
 
         assert!(shows(&panel, "You have no notifications."));
-        assert!(!shows(&panel, "Mark all as read"));
+        assert!(!shows_read_all(&panel));
     }
 
     #[test]
@@ -531,14 +545,24 @@ mod tests {
     fn mark_all_as_read_clears_the_count() {
         let mut panel = loaded();
         assert!(matches!(
-            clicks(&panel, "Mark all as read").as_slice(),
+            clicks_button(&panel, READ_ALL.to_owned()).as_slice(),
             [Message::ReadAll]
         ));
 
         let _ = panel.update(Message::ReadAll, &connection());
 
         assert_eq!(panel.unread(), 0);
-        assert!(!shows(&panel, "Mark all as read"));
+        assert!(!shows_read_all(&panel));
+    }
+
+    #[test]
+    fn the_hide_button_closes_the_panel() {
+        let panel = loaded();
+
+        assert!(matches!(
+            clicks_button(&panel, tool_header::hide_id("inbox")).as_slice(),
+            [Message::Close]
+        ));
     }
 
     #[test]

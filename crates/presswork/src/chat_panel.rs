@@ -12,8 +12,10 @@ use uuid::Uuid;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::live_session::Chat;
+use crate::tool_header;
 
 const CHANNELS_WIDTH: f32 = 200.0;
+const BACK: &str = "chat-thread-back-button";
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 23] = [
@@ -165,7 +167,7 @@ impl ChatPanel {
         localizer: &Localizer,
     ) -> Element<'a, Message> {
         let thread = chat.thread();
-        let header = self.heading(chat, localizer);
+        let header = heading(chat, localizer);
         let entries: Vec<Element<'a, Message>> = match thread {
             Some((parent, replies)) => std::iter::once(entry(parent, localizer, false))
                 .chain(replies.iter().map(|reply| entry(reply, localizer, false)))
@@ -215,11 +217,19 @@ impl ChatPanel {
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center);
-        let conversation = column![header, list, input].spacing(gap::S).width(Fill);
+        let mut conversation = column![].spacing(gap::S).width(Fill);
+        if let Some(members) = self.members(chat, localizer) {
+            conversation = conversation.push(members);
+        }
+        let conversation = conversation.push(list).push(input);
         container(
-            row![self.channels(chat, localizer), conversation]
-                .spacing(gap::L)
-                .height(Fill),
+            column![
+                header,
+                row![self.channels(chat, localizer), conversation]
+                    .spacing(gap::L)
+                    .height(Fill)
+            ]
+            .spacing(gap::S),
         )
         .padding([gap::S, gap::L])
         .width(Fill)
@@ -228,67 +238,28 @@ impl ChatPanel {
         .into()
     }
 
-    fn heading<'a>(&'a self, chat: &'a Chat, localizer: &Localizer) -> Element<'a, Message> {
-        let shown = chat
-            .channels()
+    fn members<'a>(&self, chat: &Chat, localizer: &Localizer) -> Option<Element<'a, Message>> {
+        let channel = shown(chat).filter(|channel| channel.private && chat.thread().is_none())?;
+        let names: Vec<&str> = channel
+            .members
             .iter()
-            .find(|channel| Some(channel.id) == chat.selected());
-        let channel_name = shown.map_or("general", |channel| channel.name.as_str());
-        let title = if shown.is_some_and(|channel| channel.direct) {
-            "chat-title-direct"
-        } else {
-            "chat-title"
-        };
-        let thread = chat.thread();
-        let title = if thread.is_some() {
-            "chat-thread-title"
-        } else {
-            title
-        };
+            .map(|member| member.name.as_str())
+            .collect();
         let mut args = FluentArgs::new();
-        args.set("organization", chat.name().to_owned());
-        args.set("channel", channel_name.to_owned());
-        let private = shown.filter(|channel| channel.private && thread.is_none());
-        let mut header = row![].spacing(gap::S).align_y(Vertical::Center);
-        if private.is_some() {
-            header = header.push(icon(Icon::LockKeyhole).size(size::ICON_SMALL));
-        }
-        header = header
-            .push(text(localizer.format(title, &args)).font(font::UI_SEMIBOLD))
-            .push(space::horizontal());
-        if let Some(channel) = private {
-            header = header.push(self.member_controls(chat, channel, localizer));
-        }
-        if thread.is_some() {
-            header = header.push(
-                button(text(localizer.text("chat-thread-back")).size(font_size::SMALL))
-                    .padding([gap::XXS, gap::S])
-                    .style(style::secondary)
-                    .on_press(Message::CloseThread),
-            );
-        }
-        header = header.push(
-            button(icon(Icon::X).size(size::ICON_SMALL))
-                .padding(gap::XXS)
-                .style(style::ghost)
-                .on_press(Message::Close),
-        );
-        let mut heading = column![header].spacing(gap::XS);
-        if let Some(channel) = private {
-            let names: Vec<&str> = channel
-                .members
-                .iter()
-                .map(|member| member.name.as_str())
-                .collect();
-            let mut args = FluentArgs::new();
-            args.set("names", names.join(", "));
-            heading = heading.push(
+        args.set("names", names.join(", "));
+        Some(
+            row![
+                icon(Icon::LockKeyhole).size(size::ICON_SMALL),
                 text(localizer.format("chat-members", &args))
                     .size(font_size::SMALL)
                     .style(style::muted),
-            );
-        }
-        heading.into()
+                space::horizontal(),
+                self.member_controls(chat, channel, localizer),
+            ]
+            .spacing(gap::S)
+            .align_y(Vertical::Center)
+            .into(),
+        )
     }
 
     fn member_controls<'a>(
@@ -404,6 +375,48 @@ impl ChatPanel {
             .width(CHANNELS_WIDTH)
             .into()
     }
+}
+
+fn shown(chat: &Chat) -> Option<&presswork_api::Channel> {
+    chat.channels()
+        .iter()
+        .find(|channel| Some(channel.id) == chat.selected())
+}
+
+fn heading<'a>(chat: &Chat, localizer: &Localizer) -> Element<'a, Message> {
+    let shown = shown(chat);
+    let thread = chat.thread().is_some();
+    let title = if thread {
+        "chat-thread-title"
+    } else if shown.is_some_and(|channel| channel.direct) {
+        "chat-title-direct"
+    } else {
+        "chat-title"
+    };
+    let mut args = FluentArgs::new();
+    args.set("organization", chat.name().to_owned());
+    args.set(
+        "channel",
+        shown
+            .map_or("general", |channel| channel.name.as_str())
+            .to_owned(),
+    );
+    let mut actions = Vec::new();
+    if thread {
+        actions.push(tool_header::action(
+            Icon::ArrowLeft,
+            localizer.text("chat-thread-back"),
+            Message::CloseThread,
+            BACK,
+        ));
+    }
+    tool_header::view(
+        localizer,
+        "chat",
+        localizer.format(title, &args),
+        actions,
+        Message::Close,
+    )
 }
 
 fn person_choice<'a>(
@@ -778,19 +791,31 @@ mod tests {
         let panel = ChatPanel::default();
         let mut ui = simulator(panel.view(&chat, &localizer));
 
-        for words in [
-            "Thread in #general",
-            "Ready?",
-            "Page 4 has a widow.",
-            "Back to the channel",
-        ] {
+        for words in ["Thread in #general", "Ready?", "Page 4 has a widow."] {
             assert!(ui.find(words).is_ok(), "{words} is not shown");
         }
         assert!(ui.find("1 reply").is_err());
-        ui.click("Back to the channel").unwrap();
+        ui.click(iced_test::selector::id(BACK)).unwrap();
         let clicked: Vec<Message> = ui.into_messages().collect();
         assert!(
             matches!(clicked.as_slice(), [Message::CloseThread]),
+            "{clicked:?}"
+        );
+    }
+
+    #[test]
+    fn the_hide_button_closes_the_panel() {
+        let localizer = Localizer::english();
+        let chat = crate::live_session::tests::chat_with_channels();
+        let panel = ChatPanel::default();
+        let mut ui = simulator(panel.view(&chat, &localizer));
+
+        ui.click(iced_test::selector::id(tool_header::hide_id("chat")))
+            .unwrap();
+
+        let clicked: Vec<Message> = ui.into_messages().collect();
+        assert!(
+            matches!(clicked.as_slice(), [Message::Close]),
             "{clicked:?}"
         );
     }

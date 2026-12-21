@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, space, text};
+use iced::widget::{button, column, container, row, text};
 use iced::{Element, Fill, Task};
 use presswork_api::{
     Comment, NewTask, NewTicket, Task as ProjectTask, TaskChange, Ticket, TicketChange,
@@ -11,14 +11,16 @@ use presswork_client::{Api, ClientError};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::{font_size, size, space as gap};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem};
+use crate::tool_header;
 
 const FILE: &str = "offline-queue.json";
+const SEND_NOW: &str = "offline-send-now-button";
 const SHORT: usize = 60;
 
 #[cfg(test)]
@@ -339,20 +341,18 @@ impl OfflineQueue {
         connection: &'a Connection,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
-        let header = row![
-            text(localizer.text("offline-title")).font(font::UI_SEMIBOLD),
-            space::horizontal(),
-            button(text(localizer.text("offline-send-now")).size(font_size::SMALL))
-                .padding([gap::XXS, gap::S])
-                .style(style::secondary)
-                .on_press(Message::SendNow),
-            button(icon(Icon::X).size(size::ICON_SMALL))
-                .padding(gap::XXS)
-                .style(style::ghost)
-                .on_press(Message::Close),
-        ]
-        .spacing(gap::S)
-        .align_y(Vertical::Center);
+        let header = tool_header::view(
+            localizer,
+            "offline",
+            localizer.text("offline-title"),
+            vec![tool_header::action(
+                Icon::RotateCw,
+                localizer.text("offline-send-now"),
+                Message::SendNow,
+                SEND_NOW,
+            )],
+            Message::Close,
+        );
         let rows = self.entries_for(connection).map(|entry| {
             let state: Element<'a, Message> = match &entry.refused {
                 None => text(localizer.text("offline-waiting"))
@@ -704,5 +704,27 @@ mod tests {
                 .toggle_button(&connection("https://other.example.com", "Ann"), &localizer)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn the_header_sends_now_and_hides_the_panel() {
+        let localizer = Localizer::english();
+        let ann = connection("https://press.example.com", "Ann");
+        let queue = OfflineQueue::default();
+
+        let click = |id: String| {
+            let mut ui = simulator(queue.view(&ann, &localizer));
+            ui.click(iced_test::selector::id(id)).unwrap();
+            ui.into_messages().collect::<Vec<Message>>()
+        };
+
+        assert!(matches!(
+            click(SEND_NOW.to_owned()).as_slice(),
+            [Message::SendNow]
+        ));
+        assert!(matches!(
+            click(tool_header::hide_id("offline")).as_slice(),
+            [Message::Close]
+        ));
     }
 }
