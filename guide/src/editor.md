@@ -72,6 +72,18 @@ A running head shows a title at the top of each page. **Chapter title** shows th
 
 Presswork writes the values as `#set` rules at the start of the file, and one undo restores the old values. If code sets a value, for example a variable, the form does not change it.
 
+## Vim keys
+
+Select **Vim keys** in the Presswork menu to use the Vim keys in the editor. Presswork remembers this selection. The status bar shows the mode.
+
+- The modes are Normal, Insert, Visual, and Visual line.
+- Operators, motions, counts, text objects, and `.` operate as in Vim. For example, `ci(` changes the text between parentheses, and `di$` deletes the text of an equation.
+- `/` opens the find bar. `n` and `N` go to the next and the previous match.
+- `gj` and `gk` move by one row in a long line.
+- `y` also copies the text to the clipboard. The shortcuts with Ctrl operate as usual, but Ctrl+R does the last undone change again.
+
+Macros, marks, named registers, and the `:` commands are not available.
+
 ## Folding
 
 Move the pointer over the line numbers to see an arrow next to each heading and each block that can fold. Click the arrow to fold or unfold. Ctrl+Shift+[ folds the part at the cursor, and Ctrl+Shift+] unfolds it.

@@ -16,7 +16,8 @@ use iced::{
 use presswork_api::live::ServerMessage;
 use presswork_api::{Document, SearchHit};
 use presswork_editor::{
-    CompletionEvent, CompletionItem, CompletionList, Editor, Mark, MarkKind, Motion,
+    CompletionEvent, CompletionItem, CompletionList, Editor, Mark, MarkKind, Motion, Vim,
+    VimEffect, VimKey, VimMode,
 };
 use presswork_log::{Level, LogStore};
 use presswork_preview::{Preview, ProblemMark};
@@ -161,6 +162,7 @@ pub(crate) struct App {
     table: Option<TableBuilder>,
     design: Option<DesignDialog>,
     math: Option<MathBuilder>,
+    vim: Option<Vim>,
     log_folder: Option<PathBuf>,
     live: Option<LiveSession>,
     chat: ChatPanel,
@@ -361,6 +363,7 @@ pub(crate) enum Message {
     Table(table_builder::Message),
     Design(design_dialog::Message),
     Math(math_builder::Message),
+    Vim(VimKey),
     Live(live_session::Event),
     Chat(chat_panel::Message),
     ChannelsLoaded(
@@ -395,6 +398,7 @@ impl App {
         app.sessions = saved_session::system();
         app.recent = RecentProjects::load(crate::recent::recent_projects_file());
         app.appearance = Appearance::load(appearance::appearance_file());
+        app.vim = app.appearance.vim().then(Vim::default);
         app.offline = OfflineQueue::load(offline_queue::offline_queue_file());
         app.log_folder = crate::logging::log_directory();
         app.check_crash();
@@ -479,6 +483,7 @@ impl App {
             table: None,
             design: None,
             math: None,
+            vim: None,
             log_folder: None,
             live: None,
             chat: ChatPanel::default(),
@@ -1729,7 +1734,56 @@ impl App {
         Task::batch(tasks)
     }
 
+    fn editor_action(&mut self, action: presswork_editor::Action) -> Task<Message> {
+        if self.pending.is_some() {
+            return Task::none();
+        }
+        let edited = self.edit(action);
+        if let Some(vim) = &mut self.vim {
+            vim.follow_selection(&self.editor);
+        }
+        Task::batch([edited, self.settle_vim()])
+    }
+
+    fn vim_key(&mut self, key: VimKey) -> Task<Message> {
+        if self.pending.is_some() {
+            return Task::none();
+        }
+        let effects = self
+            .vim
+            .as_mut()
+            .map_or_else(Vec::new, |vim| vim.press(key, &self.editor));
+        let mut tasks = Vec::new();
+        for effect in effects {
+            tasks.push(match effect {
+                VimEffect::Act(action) => self.edit(action),
+                VimEffect::Copy(text) => iced::clipboard::write(text),
+                VimEffect::Find => self.open_find(false),
+                VimEffect::FindNext => self.find_again(true),
+                VimEffect::FindPrevious => self.find_again(false),
+            });
+        }
+        tasks.push(self.settle_vim());
+        Task::batch(tasks)
+    }
+
+    fn find_again(&mut self, forward: bool) -> Task<Message> {
+        let from = self.selection_bounds().0;
+        match self.find.again(&self.editor, from, forward) {
+            Some(found) => self.select_range(found.start, found.end),
+            None => Task::none(),
+        }
+    }
+
+    fn settle_vim(&mut self) -> Task<Message> {
+        let action = self.vim.as_ref().and_then(|vim| vim.settle(&self.editor));
+        action.map_or_else(Task::none, |action| self.edit(action))
+    }
+
     fn edit(&mut self, action: presswork_editor::Action) -> Task<Message> {
+        if let Some(vim) = &mut self.vim {
+            vim.typed(&action);
+        }
         self.people.stop_following();
         let typed = matches!(action, presswork_editor::Action::Insert(_));
         let revision = self.editor.revision();
@@ -1862,7 +1916,7 @@ impl App {
             find_bar::Message::ReplaceAll => self.replace_matches(),
             find_bar::Message::Close => {
                 self.find.close();
-                operation::focus(EDITOR)
+                Task::batch([self.settle_vim(), operation::focus(EDITOR)])
             }
             message => {
                 let searching = !matches!(
@@ -4130,8 +4184,8 @@ impl App {
                 tracing::debug!(?mode, "System theme changed");
                 self.mode = mode;
             }
-            Message::Editor(_) if self.pending.is_some() => {}
-            Message::Editor(action) => return self.edit(action),
+            Message::Editor(action) => return self.editor_action(action),
+            Message::Vim(key) => return self.vim_key(key),
             Message::ToggleSuggesting => self.toggle_suggesting(),
             message @ (Message::Hover(_)
             | Message::TooltipFound { .. }
@@ -4628,6 +4682,11 @@ impl App {
                 self.appearance.choose(scheme);
                 Task::none()
             }
+            menu::Item::Vim => {
+                self.vim = self.vim.is_none().then(Vim::default);
+                self.appearance.set_vim(self.vim.is_some());
+                self.settle_vim()
+            }
             menu::Item::Logs => self.update(Message::Logs(log_panel::Message::Toggle)),
             menu::Item::SupportBundle => {
                 self.open_support();
@@ -4689,7 +4748,7 @@ impl App {
                 self.project.is_some(),
                 self.live.is_some(),
                 self.can_administer(),
-                self.appearance.scheme(),
+                (self.appearance.scheme(), self.vim.is_some()),
                 Controls::CURRENT,
             ));
         }
@@ -5031,7 +5090,8 @@ impl App {
                 .on_definition(Message::Definition)
                 .remote_cursors(self.people.cursors())
                 .on_view(|line| Message::People(people::Message::Top(line)))
-                .scroll_to(self.people.scroll());
+                .scroll_to(self.people.scroll())
+                .vim(self.vim.as_ref(), Message::Vim);
             let editor: Element<'_, Message> = if self.find.is_open() {
                 let (start, end) = self.selection_bounds();
                 column![
@@ -5329,6 +5389,10 @@ impl App {
             }
             if !busy || width >= NARROW_STATUS_BAR {
                 indicators = indicators.push(status_text(self.cursor_position()));
+            }
+            if let Some(vim) = &self.vim {
+                let mode = self.localizer.text(vim_mode_id(vim.mode()));
+                indicators = indicators.push(status_text(mode));
             }
             indicators = indicators.push(self.suggest_button());
         }
@@ -5687,6 +5751,15 @@ fn notice_bar(notice: &str, action: Option<String>) -> Element<'_, Message> {
     .width(Fill)
     .style(style::badge(Tone::Danger))
     .into()
+}
+
+fn vim_mode_id(mode: VimMode) -> &'static str {
+    match mode {
+        VimMode::Normal => "vim-normal",
+        VimMode::Insert => "vim-insert",
+        VimMode::Visual => "vim-visual",
+        VimMode::VisualLine => "vim-visual-line",
+    }
 }
 
 fn status_text<'a>(content: String) -> Element<'a, Message> {
@@ -9340,6 +9413,71 @@ mod tests {
 
         send(&mut app, Message::SystemTheme(Mode::Light));
         assert!(!app.theme().extended_palette().is_dark);
+    }
+
+    #[test]
+    fn vim_keys_change_the_text_and_show_the_mode() {
+        let mut app = app();
+        app.editor = Editor::new("one two");
+        send(&mut app, Message::MenuItem(menu::Item::Vim));
+        assert!(simulator(app.view()).find("Normal").is_ok());
+
+        for typed in ['d', 'w', 'i'] {
+            let key = VimKey::Character {
+                typed,
+                latin: typed,
+            };
+            send(&mut app, Message::Vim(key));
+        }
+        send(&mut app, insert("a "));
+        assert_eq!(text_of(&app), "a two");
+        assert!(simulator(app.view()).find("Insert").is_ok());
+
+        send(&mut app, Message::Vim(VimKey::Escape));
+        assert!(simulator(app.view()).find("Normal").is_ok());
+        send(&mut app, Message::MenuItem(menu::Item::Vim));
+        assert!(simulator(app.view()).find("Normal").is_err());
+    }
+
+    #[test]
+    fn each_vim_mode_has_an_english_name() {
+        let localizer = Localizer::english();
+        for mode in [
+            VimMode::Normal,
+            VimMode::Insert,
+            VimMode::Visual,
+            VimMode::VisualLine,
+        ] {
+            let id = vim_mode_id(mode);
+            assert_ne!(localizer.text(id), id);
+        }
+    }
+
+    #[test]
+    fn n_goes_to_the_next_match_of_the_find_bar() {
+        let mut app = app();
+        app.editor = Editor::new("cat dog cat dog");
+        let letter = |typed| {
+            Message::Vim(VimKey::Character {
+                typed,
+                latin: typed,
+            })
+        };
+        send(&mut app, Message::MenuItem(menu::Item::Vim));
+        send(&mut app, letter('/'));
+        send(
+            &mut app,
+            Message::Find(find_bar::Message::Query("dog".to_owned())),
+        );
+        send(&mut app, Message::Find(find_bar::Message::Close));
+        assert_eq!(app.cursor(), Position::new(4));
+
+        send(&mut app, letter('n'));
+        assert_eq!(app.cursor(), Position::new(12));
+        send(&mut app, letter('n'));
+        assert_eq!(app.cursor(), Position::new(4));
+        send(&mut app, letter('N'));
+        assert_eq!(app.cursor(), Position::new(12));
     }
 
     #[test]

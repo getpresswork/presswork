@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use presswork_text::Position;
+use presswork_text::{Position, SelectionRange};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
@@ -33,6 +33,7 @@ pub enum Action {
         extend: bool,
         goal: Option<f32>,
     },
+    Select(SelectionRange),
     SelectAll,
     SelectWord(Position),
     SelectLine(Position),
@@ -48,6 +49,7 @@ pub enum Action {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Motion {
     Left,
+    LeftInLine,
     Right,
     WordLeft,
     WordRight,

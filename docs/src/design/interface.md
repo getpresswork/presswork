@@ -80,6 +80,7 @@ The window of the detached preview has its own top bar. It shows the title of th
 | Logs | | Opens or closes the log panel. |
 | Make a support bundle… | | Shows a summary of the versions and the last log files, without personal paths and email addresses. Saves them as a compressed archive (ZIP) file (D235). |
 | Islands colors, Adwaita colors | | Selects the color scheme (D275). A check mark shows the scheme in use. Presswork remembers it on this computer. |
+| Vim keys | | Sets the Vim keys on or off (D279). A check mark shows that they are on. |
 | Quit | Ctrl+Q | Closes Presswork. |
 
 On macOS, the keys use Cmd. To close the menu, push Escape or click outside of the menu.

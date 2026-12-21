@@ -6,6 +6,7 @@ use iced::{Settings, keyboard, window};
 use iced_test::Simulator;
 use jiff::Timestamp;
 use jiff::civil::{Date, date};
+use presswork_editor::VimKey;
 use presswork_log::{Level, LogEntry, LogStore};
 use presswork_ui::theme::{Mode, Scheme};
 use presswork_ui::{font, font_size};
@@ -351,6 +352,18 @@ fn render_home() {
     send(&mut app, Message::Math(MathMessage::Group(1)));
     app.draw_equation();
     render(&mut app, "math-builder");
+    send(&mut app, Message::Math(MathMessage::Cancel));
+    send(&mut app, Message::MenuItem(menu::Item::Vim));
+    render(&mut app, "vim-normal");
+    for typed in ['v', '2', 'e'] {
+        let key = VimKey::Character {
+            typed,
+            latin: typed,
+        };
+        send(&mut app, Message::Vim(key));
+    }
+    render(&mut app, "vim-visual");
+    send(&mut app, Message::MenuItem(menu::Item::Vim));
 }
 
 fn render_files(app: &mut App) {

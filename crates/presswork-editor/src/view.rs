@@ -25,6 +25,7 @@ use crate::editor::Editor;
 use crate::fold;
 use crate::highlight::Highlighter;
 use crate::layout::{LINE_HEIGHT, Layout, TEXT_SIZE, row_height};
+use crate::vim::{Vim, VimKey, VimMode};
 
 const PADDING_TOP: f32 = 16.0;
 const PADDING_BOTTOM: f32 = 120.0;
@@ -34,6 +35,8 @@ const GUTTER_GAP: f32 = 16.0;
 const MIN_DIGITS: usize = 3;
 const MIN_TEXT_WIDTH: f32 = 80.0;
 const CARET_WIDTH: f32 = 2.0;
+const VIM_CURSOR_WIDTH: f32 = 9.0;
+const VIM_CURSOR_TINT: f32 = 0.5;
 const BLINK: Duration = Duration::from_millis(500);
 const WHEEL_LINES: f32 = 3.0;
 const SELECTION_RADIUS: f32 = 2.0;
@@ -79,6 +82,8 @@ pub struct EditorView<'a, Message> {
     remote_cursors: &'a [RemoteCursor],
     on_view: Option<Box<dyn Fn(usize) -> Message + 'a>>,
     scroll_to: Option<(u64, usize)>,
+    vim: Option<&'a Vim>,
+    on_vim: Option<Box<dyn Fn(VimKey) -> Message + 'a>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,6 +130,8 @@ pub fn view<'a, Message>(
         remote_cursors: &[],
         on_view: None,
         scroll_to: None,
+        vim: None,
+        on_vim: None,
     }
 }
 
@@ -192,6 +199,13 @@ impl<'a, Message> EditorView<'a, Message> {
     #[must_use]
     pub fn scroll_to(mut self, request: Option<(u64, usize)>) -> Self {
         self.scroll_to = request;
+        self
+    }
+
+    #[must_use]
+    pub fn vim(mut self, vim: Option<&'a Vim>, on_key: impl Fn(VimKey) -> Message + 'a) -> Self {
+        self.vim = vim;
+        self.on_vim = Some(Box::new(on_key));
         self
     }
 
@@ -503,7 +517,12 @@ impl<'a, Message> EditorView<'a, Message> {
         shell: &mut Shell<'_, Message>,
     ) {
         let open = self.completions.is_some_and(|list| !list.items.is_empty());
-        if *key == Key::Named(Named::F12)
+        if self.vim_press(state, (key, physical_key, modifiers, text), shell) {
+            if open && let Some(on_complete) = &self.on_complete {
+                shell.publish(on_complete(CompletionEvent::Close));
+            }
+            shell.capture_event();
+        } else if *key == Key::Named(Named::F12)
             && let Some(on_definition) = &self.on_definition
         {
             shell.publish(on_definition(
@@ -525,13 +544,86 @@ impl<'a, Message> EditorView<'a, Message> {
                 shell.publish((self.on_action)(action));
             }
             shell.capture_event();
-        } else if let Some(command) = command(key, physical_key, modifiers, text) {
+        } else if let Some(command) =
+            command(key, physical_key, self.with_vim(key, modifiers), text)
+        {
             self.run(command, state, clipboard, shell);
             if let Some(focus) = &mut state.focus {
                 focus.since = Instant::now();
             }
             shell.capture_event();
         }
+    }
+
+    fn with_vim(&self, key: &Key, modifiers: keyboard::Modifiers) -> keyboard::Modifiers {
+        let visual = self.vim.is_some_and(|vim| vim.mode().is_visual());
+        if visual && matches!(key, Key::Named(_)) {
+            modifiers | keyboard::Modifiers::SHIFT
+        } else {
+            modifiers
+        }
+    }
+
+    fn takes_commands(&self) -> bool {
+        self.vim.is_some_and(|vim| vim.mode() != VimMode::Insert)
+    }
+
+    fn vim_press(
+        &self,
+        state: &State,
+        (key, physical_key, modifiers, text): (&Key, Physical, keyboard::Modifiers, Option<&str>),
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        let (Some(vim), Some(on_vim)) = (self.vim, &self.on_vim) else {
+            return false;
+        };
+        let pressed = vim_key(key, physical_key, modifiers, text);
+        let pressed = match pressed {
+            Some(VimKey::Character { latin, .. })
+                if vim.waits_for_row() && matches!(latin, 'j' | 'k') =>
+            {
+                let rows = if latin == 'j' { 1.0 } else { -1.0 };
+                let extend = vim.mode().is_visual();
+                Some(VimKey::Row(self.vertical(
+                    state,
+                    rows * row_height(),
+                    extend,
+                )))
+            }
+            pressed => pressed,
+        };
+        match pressed {
+            Some(pressed) if vim.mode() != VimMode::Insert || pressed == VimKey::Escape => {
+                shell.publish(on_vim(pressed));
+                true
+            }
+            _ => vim.mode() != VimMode::Insert && *key == Key::Named(Named::Tab),
+        }
+    }
+
+    fn draw_vim_cursor(&self, vim: &Vim, state: &State, renderer: &mut Renderer, origin: Point) {
+        let buffer = self.editor.document().buffer();
+        let cursor = vim.cursor(self.editor);
+        let caret = state.layout.caret(cursor);
+        let next = state.layout.caret(boundary::next_grapheme(buffer, cursor));
+        let width = if (next.y - caret.y).abs() < 1.0 && (next.x - caret.x).abs() > 1.0 {
+            next.x - caret.x
+        } else {
+            VIM_CURSOR_WIDTH
+        };
+        renderer.fill_quad(
+            Quad {
+                bounds: Rectangle::new(
+                    Point::new(origin.x + caret.x + width.min(0.0), origin.y + caret.y),
+                    Size::new(width.abs(), caret.height),
+                ),
+                ..Quad::default()
+            },
+            Color {
+                a: VIM_CURSOR_TINT,
+                ..self.colors.accent
+            },
+        );
     }
 
     fn press(
@@ -1044,6 +1136,45 @@ impl<'a, Message> EditorView<'a, Message> {
     }
 }
 
+fn vim_key(
+    key: &Key,
+    physical_key: Physical,
+    modifiers: keyboard::Modifiers,
+    text: Option<&str>,
+) -> Option<VimKey> {
+    match key {
+        Key::Named(Named::Escape) => return Some(VimKey::Escape),
+        Key::Named(Named::Enter) => return Some(VimKey::Enter),
+        Key::Named(Named::Backspace) => return Some(VimKey::Backspace),
+        Key::Named(Named::Delete) => {
+            return Some(VimKey::Character {
+                typed: 'x',
+                latin: 'x',
+            });
+        }
+        _ => {}
+    }
+    let physical = key.to_latin(physical_key);
+    if modifiers.control() && !modifiers.alt() {
+        return match physical {
+            Some('r') if !modifiers.shift() => Some(VimKey::Redo),
+            Some('[') if !modifiers.shift() => Some(VimKey::Escape),
+            _ => None,
+        };
+    }
+    if modifiers.command() && !modifiers.alt() {
+        return None;
+    }
+    let typed = text?.chars().next().filter(|typed| !typed.is_control())?;
+    let latin = match physical {
+        _ if typed.is_ascii() => typed,
+        Some(latin) if modifiers.shift() => latin.to_ascii_uppercase(),
+        Some(latin) => latin,
+        None => typed,
+    };
+    Some(VimKey::Character { typed, latin })
+}
+
 #[derive(Debug, Clone, PartialEq)]
 enum Command {
     Act(Action),
@@ -1493,7 +1624,11 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                 self.draw_suggestion_lines(state, renderer, origin, &visible);
             });
             self.draw_remote_carets(state, renderer, bounds, &visible);
-            if state.focus.is_some_and(|focus| focus.caret_visible()) {
+            let visible = state.focus.is_some_and(|focus| focus.caret_visible());
+            let vim = self.vim.filter(|vim| vim.mode() != VimMode::Insert);
+            if visible && let Some(vim) = vim {
+                self.draw_vim_cursor(vim, state, renderer, origin);
+            } else if visible {
                 for range in selection.ranges() {
                     let caret = state.layout.caret(range.head);
                     renderer.fill_quad(
@@ -1560,7 +1695,9 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                     let blinks = elapsed.as_millis() / BLINK.as_millis() + 1;
                     let next = BLINK * u32::try_from(blinks).unwrap_or(u32::MAX);
                     shell.request_redraw_at(focus.since + next);
-                    shell.request_input_method(&self.input_method(state, bounds));
+                    if !self.takes_commands() {
+                        shell.request_input_method(&self.input_method(state, bounds));
+                    }
                 }
                 self.report_hover(state, *now, shell);
             }
@@ -1597,7 +1734,9 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                 shell.request_redraw();
                 shell.capture_event();
             }
-            Event::InputMethod(input_method::Event::Commit(text)) if state.focus.is_some() => {
+            Event::InputMethod(input_method::Event::Commit(text))
+                if state.focus.is_some() && !self.takes_commands() =>
+            {
                 shell.publish((self.on_action)(Action::Insert(text.clone())));
                 shell.capture_event();
             }
@@ -1764,6 +1903,91 @@ mod tests {
         });
 
         assert_eq!(actions, [Action::SingleCursor]);
+    }
+
+    #[derive(Debug, PartialEq)]
+    enum Sent {
+        Action(Action),
+        Key(VimKey),
+    }
+
+    fn sent(vim: &Vim, interact: impl FnOnce(&mut Simulator<'_, Sent>)) -> Vec<Sent> {
+        load_fonts();
+        let editor = Editor::new("ab\ncd");
+        let mut ui = simulator(
+            view(&editor, &LIGHT, Sent::Action)
+                .autofocus(true)
+                .vim(Some(vim), Sent::Key),
+        );
+        interact(&mut ui);
+        ui.into_messages().collect()
+    }
+
+    #[test]
+    fn letters_are_vim_commands_only_outside_the_insert_mode() {
+        let mut vim = Vim::default();
+        let letter = |typed| VimKey::Character {
+            typed,
+            latin: typed,
+        };
+
+        let commands = sent(&vim, |ui| {
+            ui.typewrite("d");
+        });
+        assert_eq!(commands, [Sent::Key(letter('d'))]);
+
+        let _ = vim.press(letter('i'), &Editor::new("ab"));
+        let insert = sent(&vim, |ui| {
+            ui.typewrite("d");
+            ui.tap_key(Named::Escape);
+        });
+        assert_eq!(
+            insert,
+            [
+                Sent::Action(Action::Insert("d".to_owned())),
+                Sent::Key(VimKey::Escape)
+            ]
+        );
+    }
+
+    #[test]
+    fn shortcuts_with_control_stay_in_the_vim_mode() {
+        let vim = Vim::default();
+
+        let sent = sent(&vim, |ui| {
+            ui.simulate([
+                shortcut("a", Code::KeyA, Modifiers::COMMAND),
+                shortcut("r", Code::KeyR, Modifiers::CTRL),
+            ]);
+        });
+
+        assert_eq!(
+            sent,
+            [Sent::Action(Action::SelectAll), Sent::Key(VimKey::Redo)]
+        );
+    }
+
+    #[test]
+    fn g_and_j_move_by_one_row() {
+        let mut vim = Vim::default();
+        let go = VimKey::Character {
+            typed: 'g',
+            latin: 'g',
+        };
+        let _ = vim.press(go, &Editor::new("ab\ncd"));
+
+        let sent = sent(&vim, |ui| {
+            ui.typewrite("j");
+        });
+
+        assert!(
+            matches!(
+                sent.as_slice(),
+                [Sent::Key(VimKey::Row(Action::MoveTo { position, extend: false, .. }))]
+                    if position.offset() == 3
+            ),
+            "{sent:?}"
+        );
     }
 
     #[test]

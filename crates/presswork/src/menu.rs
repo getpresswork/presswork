@@ -30,6 +30,7 @@ pub(crate) enum Item {
     Design,
     Math,
     Scheme(Scheme),
+    Vim,
     Logs,
     SupportBundle,
     Quit,
@@ -53,6 +54,7 @@ impl Item {
             Self::Math => "menu-math",
             Self::Scheme(Scheme::Islands) => "menu-scheme-islands",
             Self::Scheme(Scheme::Adwaita) => "menu-scheme-adwaita",
+            Self::Vim => "menu-vim",
             Self::Logs => "menu-logs",
             Self::SupportBundle => "menu-support-bundle",
             Self::Quit => "menu-quit",
@@ -75,6 +77,7 @@ impl Item {
             Self::Design => Icon::Ruler,
             Self::Math => Icon::Sigma,
             Self::Scheme(_) => Icon::Palette,
+            Self::Vim => Icon::Keyboard,
             Self::Logs => Icon::ScrollText,
             Self::SupportBundle => Icon::LifeBuoy,
             Self::Quit => Icon::Power,
@@ -98,6 +101,7 @@ impl Item {
             | Self::Design
             | Self::Math
             | Self::Scheme(_)
+            | Self::Vim
             | Self::Logs
             | Self::SupportBundle => None,
         }
@@ -109,7 +113,7 @@ pub(crate) fn view<'a>(
     can_save: bool,
     connected: bool,
     can_manage: bool,
-    scheme: Scheme,
+    (scheme, vim): (Scheme, bool),
     controls: Controls,
 ) -> Element<'a, Message> {
     let mut items = column![
@@ -148,7 +152,16 @@ pub(crate) fn view<'a>(
             };
             line(localizer, item, symbol, true)
         }))
-        .extend([separator(), entry(localizer, Item::Quit, true)]);
+        .extend([
+            line(
+                localizer,
+                Item::Vim,
+                if vim { Icon::Check } else { Item::Vim.icon() },
+                true,
+            ),
+            separator(),
+            entry(localizer, Item::Quit, true),
+        ]);
     let card = container(items)
         .id(MENU)
         .padding(gap::XS)
@@ -229,7 +242,7 @@ mod tests {
     use crate::i18n::Localizer;
     use crate::testing::key_press;
 
-    const LABELS: [(&str, Item); 16] = [
+    const LABELS: [(&str, Item); 17] = [
         ("New project…", Item::NewProject),
         ("Open folder…", Item::OpenFolder),
         ("Save", Item::Save),
@@ -243,6 +256,7 @@ mod tests {
         ("Personal dictionary", Item::PersonalWords),
         ("Islands colors", Item::Scheme(Scheme::Islands)),
         ("Adwaita colors", Item::Scheme(Scheme::Adwaita)),
+        ("Vim keys", Item::Vim),
         ("Logs", Item::Logs),
         ("Make a support bundle…", Item::SupportBundle),
         ("Quit", Item::Quit),
@@ -263,7 +277,7 @@ mod tests {
             can_save,
             connected,
             can_manage,
-            Scheme::Islands,
+            (Scheme::Islands, false),
             controls,
         )
     }

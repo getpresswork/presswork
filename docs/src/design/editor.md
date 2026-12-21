@@ -188,6 +188,16 @@ Strong text, headings, and terms are bold. Emphasis is italic.
 
 An optional Vim mode gives the Vim keys and modes for movement and edits. The Vim commands are editor commands. So they also make transactions, and undo operates in the same way.
 
+The Vim mode does these things (D279):
+
+- It has the modes Normal, Insert, Visual, and Visual line. The status bar shows the mode.
+- It has the usual operators, motions, counts, and text objects, one register, and `.` to repeat the last change of the Normal mode. The text objects include the Typst delimiters `$`, `*`, and `_`.
+- `j` and `k` move by lines of the source. `gj`, `gk`, and the arrow keys move by rows on the screen.
+- `/`, `n`, and `N` use the find bar.
+- The shortcuts with Ctrl do not change, except Ctrl+R for redo and Ctrl+[ for Escape.
+- Outside the Insert mode, input methods are off, and a letter of a different script operates as the Latin letter on the same key.
+- Macros, marks, named registers, block selection, and the `:` commands come later, if users ask for them.
+
 ## Preview widget
 
 The `presswork-preview` crate contains the page preview. The preview does these things:

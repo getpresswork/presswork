@@ -109,6 +109,23 @@ impl FindBar {
         };
     }
 
+    pub(crate) fn again(
+        &self,
+        editor: &Editor,
+        from: usize,
+        forward: bool,
+    ) -> Option<Range<usize>> {
+        let text = editor.document().buffer().to_string();
+        let found = self.search.as_ref()?.find(&text);
+        let next = if forward {
+            found.iter().find(|found| found.start > from)
+        } else {
+            found.iter().rev().find(|found| found.start < from)
+        };
+        let around = if forward { found.first() } else { found.last() };
+        next.or(around).cloned()
+    }
+
     pub(crate) fn matches(&self) -> &[Range<usize>] {
         &self.matches
     }

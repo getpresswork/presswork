@@ -272,6 +272,12 @@ table-changed = A different person changed this table. Close this window, and op
 table-not-editable = The table builder cannot edit this table, because it has lines, comments, or code. Change the source instead.
 menu-scheme-islands = Islands colors
 menu-scheme-adwaita = Adwaita colors
+menu-vim = Vim keys
+
+vim-normal = Normal
+vim-insert = Insert
+vim-visual = Visual
+vim-visual-line = Visual line
 menu-logs = Logs
 menu-quit = Quit
 shortcut = Ctrl+{ $key }
