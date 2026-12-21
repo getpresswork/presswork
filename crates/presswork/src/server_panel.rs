@@ -440,9 +440,9 @@ impl ServerPanel {
                 user.last_seen.map_or_else(
                     || localizer.text("server-user-signed-out"),
                     |seen| {
-                        let mut last = FluentArgs::new();
-                        last.set("date", self.time(seen));
-                        localizer.format("server-user-seen", &last)
+                        let mut phrase = FluentArgs::new();
+                        phrase.set("date", self.time(seen));
+                        localizer.format("server-user-seen", &phrase)
                     },
                 ),
             );

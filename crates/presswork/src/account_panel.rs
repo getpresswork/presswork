@@ -772,9 +772,9 @@ impl AccountPanel {
                 access_token.last_used_at.map_or_else(
                     || localizer.text("account-token-never"),
                     |used| {
-                        let mut last = FluentArgs::new();
-                        last.set("date", self.time(used));
-                        localizer.format("account-token-used", &last)
+                        let mut phrase = FluentArgs::new();
+                        phrase.set("date", self.time(used));
+                        localizer.format("account-token-used", &phrase)
                     },
                 ),
             );
