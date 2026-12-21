@@ -2,18 +2,20 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{button, column, container, row, rule, space, text};
+use iced::widget::{button, column, container, row, rule, text};
 use iced::{Element, Fill};
-use presswork_project::{ExportFormat, ExportProfile};
+use presswork_project::{ExportFormat, ExportProfile, ProfileChange, ProfileChangeError, Project};
 use presswork_typst::Problem;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::scrollable;
+use presswork_ui::widget::{dialog_button, scrollable, small_button};
 use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::compiler::{Export, ExportFailure};
+use crate::export_form::{self, ExportForm};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::problems::problem_text;
+use crate::toolchain_panel::sentence;
 
 const LIST_WIDTH: f32 = 640.0;
 
@@ -26,6 +28,12 @@ pub(crate) enum Message {
         result: Result<Export, ExportFailure>,
     },
     ShowProblem(usize, usize),
+    Add,
+    Edit(usize),
+    Remove(usize),
+    Keep,
+    ConfirmRemove(usize),
+    Form(export_form::Message),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -35,10 +43,20 @@ enum State {
     Failed(ExportFailure),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Trouble {
+    Unsaved,
+    Changed,
+    Failed(String),
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct PublishView {
     states: HashMap<usize, State>,
     runs: u64,
+    form: Option<ExportForm>,
+    removing: Option<usize>,
+    trouble: Option<Trouble>,
 }
 
 impl PublishView {
@@ -71,6 +89,113 @@ impl PublishView {
 
     pub(crate) fn clear(&mut self) {
         self.states.clear();
+        self.form = None;
+        self.removing = None;
+        self.trouble = None;
+    }
+
+    pub(crate) fn forget_trouble(&mut self) {
+        self.trouble = None;
+    }
+
+    pub(crate) fn has_form(&self) -> bool {
+        self.form.is_some()
+    }
+
+    pub(crate) fn change_profiles(
+        &mut self,
+        message: Message,
+        project: &mut Project,
+        unsaved: bool,
+    ) -> bool {
+        match message {
+            Message::Add
+            | Message::Edit(_)
+            | Message::Remove(_)
+            | Message::ConfirmRemove(_)
+            | Message::Form(export_form::Message::Save)
+                if unsaved =>
+            {
+                self.trouble = Some(Trouble::Unsaved);
+            }
+            Message::Add => self.open_form(Some(ExportForm::add(project.manifest()))),
+            Message::Edit(index) => self.open_form(ExportForm::edit(project.manifest(), index)),
+            Message::Form(export_form::Message::Cancel) => self.open_form(None),
+            Message::Remove(index) => {
+                self.trouble = None;
+                self.removing = Some(index);
+            }
+            Message::Keep => self.removing = None,
+            Message::ConfirmRemove(index) => {
+                return self.write(project, &ProfileChange::Remove(index));
+            }
+            Message::Form(export_form::Message::Save) => {
+                if let Some(change) = self.form.as_mut().and_then(ExportForm::change) {
+                    return self.write(project, &change);
+                }
+            }
+            Message::Form(message) => {
+                if let Some(form) = &mut self.form {
+                    form.update(message);
+                }
+            }
+            Message::Export(_) | Message::Exported { .. } | Message::ShowProblem(..) => {}
+        }
+        false
+    }
+
+    fn open_form(&mut self, form: Option<ExportForm>) {
+        self.form = form;
+        self.removing = None;
+        self.trouble = None;
+    }
+
+    fn write(&mut self, project: &mut Project, change: &ProfileChange) -> bool {
+        match project.change_profiles(change) {
+            Ok(()) => {
+                tracing::info!("Export profiles changed");
+                self.open_form(None);
+                match change {
+                    ProfileChange::Add(_) => {}
+                    ProfileChange::Edit(index, _) => {
+                        self.states.remove(index);
+                    }
+                    ProfileChange::Remove(removed) => {
+                        self.states.retain(|index, _| index < removed);
+                    }
+                }
+                true
+            }
+            Err(ProfileChangeError::Changed) => {
+                tracing::warn!("The manifest has different export profiles");
+                self.clear();
+                self.trouble = Some(Trouble::Changed);
+                true
+            }
+            Err(error) => {
+                tracing::warn!(%error, "The export profiles did not change");
+                self.trouble = Some(Trouble::Failed(sentence(&error.to_string())));
+                false
+            }
+        }
+    }
+
+    fn trouble_words(&self, localizer: &Localizer) -> Option<String> {
+        Some(match self.trouble.as_ref()? {
+            Trouble::Unsaved => localizer.text("publish-profiles-unsaved"),
+            Trouble::Changed => localizer.text("publish-profiles-changed"),
+            Trouble::Failed(error) => {
+                let mut args = FluentArgs::new();
+                args.set("error", error.clone());
+                localizer.format("publish-profiles-failed", &args)
+            }
+        })
+    }
+
+    pub(crate) fn dialog<'a>(&'a self, localizer: &Localizer) -> Option<Element<'a, Message>> {
+        let form = self.form.as_ref()?;
+        let words = self.trouble_words(localizer);
+        Some(form.view(localizer, words).map(Message::Form))
     }
 
     fn is_running(&self, index: usize) -> bool {
@@ -86,11 +211,26 @@ impl PublishView {
         pinned: Option<&str>,
     ) -> Element<'a, Message> {
         let mut content = column![
-            text(localizer.text("publish-title"))
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE)
+            row![
+                text(localizer.text("publish-title"))
+                    .font(font::UI_SEMIBOLD)
+                    .size(font_size::TITLE)
+                    .width(Fill),
+                dialog_button(localizer.text("publish-add"), style::secondary)
+                    .on_press(Message::Add),
+            ]
+            .align_y(Vertical::Center)
         ]
         .spacing(gap::M);
+        if self.form.is_none()
+            && let Some(words) = self.trouble_words(localizer)
+        {
+            content = content.push(
+                text(words)
+                    .size(font_size::SMALL)
+                    .style(style::tone(Tone::Danger)),
+            );
+        }
         if !from_manifest {
             content = content.push(
                 text(localizer.text("publish-default-note"))
@@ -110,21 +250,57 @@ impl PublishView {
         let rows = profiles.iter().enumerate().map(|(index, profile)| {
             column![
                 rule::horizontal(1).style(style::hairline),
-                self.profile_view(index, profile, main, localizer),
+                self.profile_view(index, profile, main, from_manifest, localizer),
             ]
             .spacing(gap::M)
             .into()
         });
-        container(
-            content
-                .push(scrollable(column(rows).spacing(gap::L)).height(Fill))
-                .width(LIST_WIDTH),
-        )
-        .center_x(Fill)
-        .padding(gap::XL)
-        .height(Fill)
-        .style(style::page)
-        .into()
+        content
+            .push(column(rows).spacing(gap::L))
+            .width(Fill)
+            .into()
+    }
+
+    fn buttons<'a>(
+        &self,
+        index: usize,
+        name: &str,
+        from_manifest: bool,
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let mut buttons = row![].spacing(gap::S).align_y(Vertical::Center);
+        if self.removing == Some(index) {
+            let mut args = FluentArgs::new();
+            args.set("profile", name.to_owned());
+            buttons = buttons
+                .push(
+                    small_button(localizer.text("publish-keep"), style::secondary)
+                        .on_press(Message::Keep),
+                )
+                .push(
+                    small_button(
+                        localizer.format("publish-confirm-remove", &args),
+                        style::danger,
+                    )
+                    .on_press(Message::ConfirmRemove(index)),
+                );
+            return buttons.into();
+        }
+        buttons = buttons.push(
+            small_button(localizer.text("publish-edit"), style::secondary)
+                .on_press(Message::Edit(index)),
+        );
+        if from_manifest {
+            buttons = buttons.push(
+                small_button(localizer.text("publish-remove"), style::secondary)
+                    .on_press(Message::Remove(index)),
+            );
+        }
+        let export = button(text(localizer.text("publish-export")))
+            .padding([gap::XS + gap::XXS, gap::M])
+            .style(style::primary)
+            .on_press_maybe((!self.is_running(index)).then_some(Message::Export(index)));
+        buttons.push(container(export).id(export_id(index))).into()
     }
 
     fn profile_view<'a>(
@@ -132,15 +308,9 @@ impl PublishView {
         index: usize,
         profile: &ExportProfile,
         main: &Path,
+        from_manifest: bool,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
-        let export = container(
-            button(text(localizer.text("publish-export")))
-                .padding([gap::XS + gap::XXS, gap::M])
-                .style(style::primary)
-                .on_press_maybe((!self.is_running(index)).then_some(Message::Export(index))),
-        )
-        .id(export_id(index));
         let output = profile.template(main).display().to_string();
         let heading = row![
             column![
@@ -157,10 +327,11 @@ impl PublishView {
                     .size(font_size::SMALL)
                     .style(style::muted),
             ]
-            .spacing(gap::XXS),
-            space().width(Fill),
-            export,
+            .spacing(gap::XXS)
+            .width(Fill),
+            self.buttons(index, &profile.name, from_manifest, localizer),
         ]
+        .spacing(gap::M)
         .align_y(Vertical::Center);
         let mut lines = column![heading].spacing(gap::XS);
         match self.states.get(&index) {
@@ -241,7 +412,7 @@ fn summary(profile: &ExportProfile, localizer: &Localizer) -> String {
     }
 }
 
-fn standard_label(name: &str) -> String {
+pub(crate) fn standard_label(name: &str) -> String {
     if name.starts_with(|character: char| character.is_ascii_digit()) {
         return format!("PDF {name}");
     }
@@ -292,6 +463,18 @@ fn failure_text(failure: &ExportFailure, localizer: &Localizer) -> String {
         }
     };
     localizer.format(id, &args)
+}
+
+pub(crate) fn page<'a, Message: 'a>(
+    sections: impl IntoIterator<Item = Element<'a, Message>>,
+) -> Element<'a, Message> {
+    let sections = column(sections).spacing(gap::XXL).width(LIST_WIDTH);
+    let content = container(sections).center_x(Fill).padding(gap::XL);
+    container(scrollable(content).width(Fill).height(Fill))
+        .width(Fill)
+        .height(Fill)
+        .style(style::page)
+        .into()
 }
 
 pub(crate) fn no_project<'a>(localizer: &Localizer) -> Element<'a, Message> {
@@ -476,6 +659,181 @@ mod tests {
         );
     }
 
+    fn book(manifest: &str) -> (tempfile::TempDir, Project) {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("presswork.toml"), manifest).unwrap();
+        std::fs::write(folder.path().join("main.typ"), "= Book").unwrap();
+        let project = Project::open(folder.path()).unwrap();
+        (folder, project)
+    }
+
+    const TWO: &str = "[project]\nname = \"Book\"\n\n[[export]]\nname = \"print\"\n\n\
+        [[export]]\nname = \"screen\"\n";
+
+    fn names(project: &Project) -> Vec<String> {
+        project
+            .manifest()
+            .export_profiles()
+            .into_iter()
+            .map(|profile| profile.name)
+            .collect()
+    }
+
+    fn name_message(name: &str) -> Message {
+        Message::Form(export_form::Message::Set(
+            export_form::Field::Name,
+            name.to_owned(),
+        ))
+    }
+
+    fn clicked(view: &PublishView, project: &Project, label: &str) -> Vec<Message> {
+        let localizer = Localizer::english();
+        let manifest = project.manifest();
+        let mut ui = simulator(view.view(
+            &localizer,
+            &manifest.export_profiles(),
+            &manifest.main,
+            !manifest.exports.is_empty(),
+            None,
+        ));
+        ui.click(label).unwrap();
+        ui.into_messages().collect()
+    }
+
+    #[test]
+    fn the_form_adds_and_changes_a_profile() {
+        let (_folder, mut project) = book("[project]\nname = \"Book\"\n");
+        let mut view = PublishView::default();
+        let save = || Message::Form(export_form::Message::Save);
+
+        assert!(matches!(
+            clicked(&view, &project, "Add profile")[..],
+            [Message::Add]
+        ));
+        assert!(!view.change_profiles(Message::Add, &mut project, false));
+        assert!(!view.change_profiles(save(), &mut project, false));
+        assert!(view.has_form());
+        view.change_profiles(name_message("print"), &mut project, false);
+        assert!(view.change_profiles(save(), &mut project, false));
+        assert!(!view.has_form());
+        assert_eq!(names(&project), ["PDF", "print"]);
+
+        view.change_profiles(Message::Edit(1), &mut project, false);
+        view.change_profiles(name_message("press"), &mut project, false);
+        assert!(view.change_profiles(save(), &mut project, false));
+        assert_eq!(names(&project), ["PDF", "press"]);
+    }
+
+    #[test]
+    fn cancel_closes_the_form_without_a_change() {
+        let (_folder, mut project) = book(TWO);
+        let mut view = PublishView::default();
+
+        view.change_profiles(Message::Edit(0), &mut project, false);
+        view.change_profiles(name_message("press"), &mut project, false);
+        let cancel = Message::Form(export_form::Message::Cancel);
+
+        assert!(!view.change_profiles(cancel, &mut project, false));
+        assert!(!view.has_form());
+        assert_eq!(names(&project), ["print", "screen"]);
+    }
+
+    #[test]
+    fn remove_needs_a_second_click_on_a_button_with_the_name() {
+        let (_folder, mut project) = book(TWO);
+        let mut view = PublishView::default();
+
+        assert!(matches!(
+            clicked(&view, &project, "Remove")[..],
+            [Message::Remove(0)]
+        ));
+        assert!(!view.change_profiles(Message::Remove(0), &mut project, false));
+        assert!(matches!(
+            clicked(&view, &project, "Keep")[..],
+            [Message::Keep]
+        ));
+        assert!(matches!(
+            clicked(&view, &project, "Remove print")[..],
+            [Message::ConfirmRemove(0)]
+        ));
+        assert!(view.change_profiles(Message::ConfirmRemove(0), &mut project, false));
+
+        assert_eq!(names(&project), ["screen"]);
+        assert_eq!(view.removing, None);
+    }
+
+    #[test]
+    fn the_built_in_profile_has_no_remove_button() {
+        let localizer = Localizer::english();
+        let view = PublishView::default();
+
+        let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), false, None));
+
+        assert!(ui.find("Edit").is_ok());
+        assert!(ui.find("Remove").is_err());
+    }
+
+    #[test]
+    fn a_change_of_a_profile_drops_only_the_results_that_do_not_agree() {
+        let (_folder, mut project) = book(TWO);
+        let mut view = PublishView::default();
+        for index in [0, 1] {
+            let run = view.start(index).unwrap();
+            view.finish(index, run, Ok(report()));
+        }
+
+        view.change_profiles(Message::ConfirmRemove(1), &mut project, false);
+        assert_eq!(view.states.keys().collect::<Vec<_>>(), [&0]);
+
+        view.change_profiles(Message::Edit(0), &mut project, false);
+        let save = Message::Form(export_form::Message::Save);
+        view.change_profiles(save, &mut project, false);
+        assert_eq!(view.states.len(), 0);
+    }
+
+    #[test]
+    fn a_manifest_with_unsaved_text_stays_as_it_is() {
+        let (_folder, mut project) = book(TWO);
+        let localizer = Localizer::english();
+        let mut view = PublishView::default();
+
+        assert!(!view.change_profiles(Message::Add, &mut project, true));
+        assert!(!view.change_profiles(Message::ConfirmRemove(0), &mut project, true));
+
+        assert!(!view.has_form());
+        assert_eq!(names(&project), ["print", "screen"]);
+        let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), true, None));
+        assert!(ui.find(localizer.text("publish-profiles-unsaved")).is_ok());
+    }
+
+    #[test]
+    fn a_manifest_that_a_different_program_changed_shows_its_profiles() {
+        let (folder, mut project) = book(TWO);
+        let localizer = Localizer::english();
+        let mut view = PublishView::default();
+        view.change_profiles(Message::Edit(0), &mut project, false);
+        let other = "[project]\nname = \"Book\"\n\n[[export]]\nname = \"web\"\n";
+        std::fs::write(folder.path().join("presswork.toml"), other).unwrap();
+
+        let save = Message::Form(export_form::Message::Save);
+        assert!(view.change_profiles(save, &mut project, false));
+
+        assert_eq!(names(&project), ["web"]);
+        assert!(!view.has_form());
+        let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), true, None));
+        assert!(ui.find(localizer.text("publish-profiles-changed")).is_ok());
+    }
+
+    #[test]
+    fn a_page_shows_each_of_its_sections() {
+        let sections = ["Export", "Proof links"].map(|words| Element::<Message>::from(text(words)));
+
+        let mut ui = simulator(page(sections));
+
+        assert!(ui.find("Export").is_ok());
+        assert!(ui.find("Proof links").is_ok());
+    }
+
     #[test]
     fn standards_have_the_names_of_the_standards() {
         assert_eq!(standard_label("a-2b"), "PDF/A-2b");
@@ -505,6 +863,14 @@ mod tests {
             "publish-format-pdf",
             "publish-format-png",
             "publish-format-svg",
+            "publish-add",
+            "publish-edit",
+            "publish-remove",
+            "publish-keep",
+            "publish-confirm-remove",
+            "publish-profiles-unsaved",
+            "publish-profiles-changed",
+            "publish-profiles-failed",
         ] {
             assert_ne!(localizer.text(id), id);
         }

@@ -12,6 +12,7 @@ mod design_dialog;
 mod dictionary_list;
 mod docs_view;
 mod examples;
+mod export_form;
 mod file_panel;
 mod files;
 mod find_bar;

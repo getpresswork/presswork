@@ -2422,7 +2422,47 @@ impl App {
             publish_view::Message::ShowProblem(index, problem) => {
                 self.show_export_problem(index, problem)
             }
+            message => self.change_profiles(message),
         }
+    }
+
+    fn change_profiles(&mut self, message: publish_view::Message) -> Task<Message> {
+        let manifest = Path::new(presswork_project::MANIFEST);
+        if self.server_project.is_some() {
+            self.keep_server_files();
+        }
+        let unsaved = self.changed_files().iter().any(|file| file == manifest);
+        let had_form = self.publish.has_form();
+        let Some(project) = &mut self.project else {
+            self.publish.clear();
+            return Task::none();
+        };
+        let root = project.root().to_path_buf();
+        if !self.publish.change_profiles(message, project, unsaved) {
+            if !had_form && self.publish.has_form() {
+                return operation::focus(crate::export_form::NAME_INPUT);
+            }
+            return Task::none();
+        }
+        let checks = match self.compiled.clone().filter(|output| output.has_pages()) {
+            Some(output) => self.start_checks(output),
+            None => Task::none(),
+        };
+        if self.server_project.is_some() {
+            return Task::batch([self.send_manifest(), checks]);
+        }
+        self.others.remove(manifest);
+        if self.file.as_deref() == Some(manifest)
+            && let Ok(text) = files::read_text(&root.join(manifest))
+        {
+            let (editor, notice) = self.restored_editor(&root, manifest, &text);
+            self.editor = editor;
+            self.apply_suggesting();
+            self.saved = self.editor.revision();
+            self.completions = None;
+            self.notice = notice.or_else(|| self.notice.take());
+        }
+        checks
     }
 
     fn export(&mut self, index: usize) -> Task<Message> {
@@ -3754,14 +3794,15 @@ impl App {
     }
 
     fn show_own_proofs(&mut self) {
-        if self.project.is_some() && self.server_project.is_none() {
+        self.publish.forget_trouble();
+        if let Some(server) = &self.server_project {
+            if !self.can_make_proofs() {
+                let project = server.id();
+                let name = self.server_dialog.project_name(project).unwrap_or_default();
+                self.proofs = Some(ProofsView::new(project, name));
+            }
+        } else if self.project.is_some() {
             self.proofs = None;
-        } else if let Some(document) = self.live.as_ref().and_then(LiveSession::document)
-            && !self.can_make_proofs()
-        {
-            let project = document.project_id;
-            let name = self.server_dialog.project_name(project).unwrap_or_default();
-            self.proofs = Some(ProofsView::new(project, name));
         }
     }
 
@@ -4875,6 +4916,9 @@ impl App {
             Message::Table(table_builder::Message::Cancel)
         } else if self.design.is_some() {
             Message::Design(design_dialog::Message::Cancel)
+        } else if self.publish.has_form() {
+            let cancel = crate::export_form::Message::Cancel;
+            Message::Publish(publish_view::Message::Form(cancel))
         } else if self.new_project.is_some() {
             Message::NewProject(new_project::Message::Cancel)
         } else if self.math.is_some() {
@@ -5409,6 +5453,9 @@ impl App {
         if let Some(design) = &self.design {
             layers = layers.push(design.view(&self.localizer).map(Message::Design));
         }
+        if let Some(form) = self.publish.dialog(&self.localizer) {
+            layers = layers.push(form.map(Message::Publish));
+        }
         if let Some(dialog) = &self.new_project {
             layers = layers.push(dialog.view(&self.localizer).map(Message::NewProject));
         }
@@ -5941,20 +5988,24 @@ impl App {
     }
 
     fn publish_area(&self) -> Element<'_, Message> {
-        if let Some(proofs) = &self.proofs {
-            return proofs
+        let proofs = self.proofs.as_ref().map(|proofs| {
+            proofs
                 .view(&self.localizer, self.can_make_proofs())
-                .map(Message::Proofs);
-        }
+                .map(Message::Proofs)
+        });
         let Some(project) = &self.project else {
-            return publish_view::no_project(&self.localizer).map(Message::Publish);
+            return proofs.map_or_else(
+                || publish_view::no_project(&self.localizer).map(Message::Publish),
+                |proofs| publish_view::page([proofs]),
+            );
         };
         let (profiles, from_manifest) = export_profiles(project);
         let pinned = match self.compiler.backend() {
             Backend::Program(program) => Some(program.version().to_string()),
             Backend::Embedded | Backend::Unavailable => None,
         };
-        self.publish
+        let export = self
+            .publish
             .view(
                 &self.localizer,
                 &profiles,
@@ -5962,7 +6013,8 @@ impl App {
                 from_manifest,
                 pinned.as_deref(),
             )
-            .map(Message::Publish)
+            .map(Message::Publish);
+        publish_view::page(std::iter::once(export).chain(proofs))
     }
 
     fn location(&self) -> String {
@@ -7253,6 +7305,88 @@ mod tests {
             app.selection_bounds(),
             (text.find("image").unwrap(), text.len())
         );
+    }
+
+    fn profile_form(message: crate::export_form::Message) -> Message {
+        Message::Publish(publish_view::Message::Form(message))
+    }
+
+    fn add_profile(app: &mut App, name: &str) {
+        let name =
+            crate::export_form::Message::Set(crate::export_form::Field::Name, name.to_owned());
+        send(app, Message::Publish(publish_view::Message::Add));
+        send(app, profile_form(name));
+        send(app, profile_form(crate::export_form::Message::Save));
+    }
+
+    #[test]
+    fn a_new_profile_goes_into_the_manifest_and_the_list() {
+        let folder = book();
+        let mut app = app();
+        open(&mut app, &folder);
+        publish(&mut app);
+
+        add_profile(&mut app, "print");
+
+        assert!(!app.publish.has_form());
+        assert!(simulator(app.view()).find("print").is_ok());
+        assert_eq!(
+            fs::read_to_string(folder.path().join("presswork.toml")).unwrap(),
+            "[project]\nname = \"The Book\"\n\n[[export]]\nname = \"PDF\"\n\n[[export]]\nname = \"print\"\n"
+        );
+    }
+
+    #[test]
+    fn a_new_profile_shows_in_the_manifest_that_is_open_in_the_editor() {
+        let folder = book();
+        let mut app = app();
+        open(&mut app, &folder);
+        open_file(&mut app, "presswork.toml");
+        publish(&mut app);
+
+        add_profile(&mut app, "print");
+
+        assert!(editor_text(&app).contains("name = \"print\""));
+        assert!(app.is_saved());
+    }
+
+    #[test]
+    fn a_manifest_with_unsaved_changes_stops_a_new_profile() {
+        let folder = book();
+        let mut app = app();
+        open(&mut app, &folder);
+        open_file(&mut app, "presswork.toml");
+        send(
+            &mut app,
+            Message::Editor(presswork_editor::Action::Insert("# Draft\n".to_owned())),
+        );
+        publish(&mut app);
+
+        add_profile(&mut app, "print");
+
+        let words = app.localizer.text("publish-profiles-unsaved");
+        assert!(simulator(app.view()).find(words).is_ok());
+        assert!(editor_text(&app).contains("# Draft"));
+        assert_eq!(app.project.as_ref().unwrap().manifest().exports.len(), 0);
+    }
+
+    #[test]
+    fn escape_closes_the_form_of_a_profile_without_a_change() {
+        let folder = book();
+        let mut app = app();
+        open(&mut app, &folder);
+        publish(&mut app);
+        send(&mut app, Message::Publish(publish_view::Message::Edit(0)));
+        assert!(
+            simulator(app.view())
+                .find("Edit the export profile")
+                .is_ok()
+        );
+
+        let _ = app.escape();
+
+        assert!(!app.publish.has_form());
+        assert_eq!(app.project.as_ref().unwrap().manifest().exports.len(), 0);
     }
 
     #[test]
@@ -13012,6 +13146,59 @@ mod tests {
         let folder = book();
         open(&mut app, &folder);
         assert!(app.proofs.is_none());
+    }
+
+    fn proof_notice() -> presswork_api::ProofNotice {
+        presswork_api::ProofNotice {
+            project_name: "Spring List".to_owned(),
+            proof: uuid::Uuid::from_u128(70),
+            title: "First proof".to_owned(),
+            page: 2,
+        }
+    }
+
+    #[test]
+    fn a_server_project_shows_the_export_and_the_proof_links() {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        let folder = book();
+        app.project = Some(Project::open(folder.path()).unwrap());
+
+        publish(&mut app);
+
+        assert!(simulator(app.view()).find("main.pdf").is_ok());
+        assert!(simulator(app.view()).find("Make a link").is_ok());
+        publish(&mut app);
+        assert!(app.proofs.is_some());
+    }
+
+    #[test]
+    fn a_proof_from_the_inbox_shows_below_the_export_of_a_local_project() {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        let folder = book();
+        open(&mut app, &folder);
+        assert!(app.proofs.is_none());
+
+        let _ = app.open_proof(uuid::Uuid::from_u128(99), &proof_notice());
+
+        assert!(simulator(app.view()).find("main.pdf").is_ok());
+        assert!(simulator(app.view()).find("Project: Spring List").is_ok());
+        assert!(simulator(app.view()).find("Make a link").is_err());
+        publish(&mut app);
+        assert!(app.proofs.is_none());
+        assert!(simulator(app.view()).find("main.pdf").is_ok());
+    }
+
+    #[test]
+    fn a_proof_without_an_open_project_shows_no_export() {
+        let mut app = app();
+        signed_in(&mut app);
+
+        let _ = app.open_proof(uuid::Uuid::from_u128(99), &proof_notice());
+
+        assert!(simulator(app.view()).find("Project: Spring List").is_ok());
+        assert!(simulator(app.view()).find("Add profile").is_err());
     }
 
     #[test]

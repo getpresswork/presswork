@@ -9,7 +9,7 @@ use presswork_api::{NewProof, PROOF_DAYS, Proof, ProofComment};
 use presswork_client::Api;
 use presswork_typst::{PagedDocument, ProofPage, proof_pages};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{scrollable, small_button};
+use presswork_ui::widget::small_button;
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
@@ -17,12 +17,12 @@ use crate::admin_panel::{Choice, choose};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
-const LIST_WIDTH: f32 = 640.0;
 const DAYS: [i32; 4] = [7, 14, PROOF_DAYS, 90];
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 20] = [
+pub(crate) const TEXT_IDS: [&str; 21] = [
     "proofs-title",
+    "proofs-of-project",
     "proofs-note",
     "proofs-name",
     "proofs-open-for",
@@ -85,6 +85,7 @@ impl From<Problem> for Trouble {
 #[derive(Debug)]
 pub(crate) struct ProofsView {
     project: Uuid,
+    name: String,
     title: String,
     days: i32,
     proofs: Option<Vec<Proof>>,
@@ -98,10 +99,11 @@ pub(crate) struct ProofsView {
 }
 
 impl ProofsView {
-    pub(crate) fn new(project: Uuid, title: String) -> Self {
+    pub(crate) fn new(project: Uuid, name: String) -> Self {
         Self {
             project,
-            title,
+            title: name.clone(),
+            name,
             days: PROOF_DAYS,
             proofs: None,
             sending: false,
@@ -233,12 +235,18 @@ impl ProofsView {
         can_make: bool,
     ) -> Element<'a, Message> {
         let muted = |words: String| text(words).size(font_size::SMALL).style(style::muted);
+        let of_project = (!can_make && !self.name.is_empty()).then(|| {
+            let mut args = FluentArgs::new();
+            args.set("name", self.name.clone());
+            text(localizer.format("proofs-of-project", &args)).font(font::UI_SEMIBOLD)
+        });
         let mut content = column![
             text(localizer.text("proofs-title"))
                 .font(font::UI_SEMIBOLD)
                 .size(font_size::TITLE),
-            muted(localizer.text("proofs-note")),
         ]
+        .push(of_project)
+        .push(muted(localizer.text("proofs-note")))
         .push(can_make.then(|| self.form(localizer)))
         .spacing(gap::M);
         if self.sending {
@@ -267,15 +275,10 @@ impl ProofsView {
                     .spacing(gap::S)
                     .into()
                 });
-                content.push(scrollable(column(rows).spacing(gap::S)).height(Fill))
+                content.push(column(rows).spacing(gap::S))
             }
         };
-        container(content.width(LIST_WIDTH))
-            .center_x(Fill)
-            .padding(gap::XL)
-            .height(Fill)
-            .style(style::page)
-            .into()
+        content.width(Fill).into()
     }
 
     fn form<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
@@ -660,6 +663,16 @@ mod tests {
             matches!(messages.as_slice(), [Message::ShowPage(1)]),
             "{messages:?}"
         );
+    }
+
+    #[test]
+    fn proofs_of_a_different_project_show_its_name() {
+        let localizer = Localizer::english();
+        let name = "Project: Field Notes";
+        let view = view();
+
+        assert!(!shows(&view, name));
+        assert!(simulator(view.view(&localizer, false)).find(name).is_ok());
     }
 
     #[test]
