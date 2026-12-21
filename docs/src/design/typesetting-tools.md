@@ -28,7 +28,8 @@ In milestone 2, the table builder does these things (D276):
 - The changes go into the source in one undo step. If the table did not change in the builder, the source stays as it is.
 - If a different person changes the table while the builder is open, the builder does not write. It shows a message.
 - Text that is not correct markup, for example one `*`, gets a backslash. So a cell cannot break the source after it.
-- Merged cells and column widths come later.
+- The width of a column is a length, a ratio, or a fraction. With a different text in a width field, the field has a red border, and the table cannot be saved.
+- Merged cells come later.
 
 ## Lift from PDF
 

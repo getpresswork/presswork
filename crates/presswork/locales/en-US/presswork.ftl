@@ -212,6 +212,7 @@ table-header = The first row is the header
 table-align-left = Align the column to the left
 table-align-center = Center the column
 table-align-right = Align the column to the right
+table-width = The width of the column, for example 4cm, 25%, or 1fr
 table-cancel = Cancel
 table-insert = Insert
 table-save = Save

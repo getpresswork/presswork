@@ -8,7 +8,7 @@ use iced::widget::{
     Id, button, column, container, opaque, operation, row, space, text, text_input, tooltip,
 };
 use iced::{Element, Fill, Task};
-use presswork_typst::{CellAlign, Table, is_code, table_at};
+use presswork_typst::{CellAlign, Table, TableColumn, is_code, table_at};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, dialog_button, scrollable, scrollbar, small_button};
@@ -24,7 +24,7 @@ const BUILDER_WIDTH: f32 = 720.0;
 const GRID_HEIGHT: f32 = 360.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 16] = [
+pub(crate) const TEXT_IDS: [&str; 17] = [
     "table-title-new",
     "table-title-edit",
     "table-hint",
@@ -36,6 +36,7 @@ pub(crate) const TEXT_IDS: [&str; 16] = [
     "table-align-left",
     "table-align-center",
     "table-align-right",
+    "table-width",
     "table-cancel",
     "table-insert",
     "table-save",
@@ -47,6 +48,7 @@ pub(crate) const TEXT_IDS: [&str; 16] = [
 pub(crate) enum Message {
     Cell(usize, usize, String),
     Align(usize, CellAlign),
+    Width(usize, String),
     Header(bool),
     AddRow,
     RemoveRow(usize),
@@ -141,6 +143,7 @@ impl TableBuilder {
                 self.table
                     .set_align(column, (current != Some(align)).then_some(align));
             }
+            Message::Width(column, width) => self.table.set_width(column, &width),
             Message::Header(header) => self.table.header = header,
             Message::AddRow => {
                 let end = self.table.rows().len();
@@ -159,8 +162,11 @@ impl TableBuilder {
                 return focus(row + 1, column);
             }
             Message::Step { from, back } => {
-                let Some((row, column)) = self.next_cell(&from, back) else {
+                let Some((line, column)) = self.next_field(&from, back) else {
                     return Task::none();
+                };
+                let Some(row) = line.checked_sub(1) else {
+                    return operation::focus(field_id(line, column));
                 };
                 self.grow_to(row);
                 return focus(row, column);
@@ -177,10 +183,11 @@ impl TableBuilder {
         }
     }
 
-    fn next_cell(&self, from: &Id, back: bool) -> Option<(usize, usize)> {
+    fn next_field(&self, from: &Id, back: bool) -> Option<(usize, usize)> {
         let columns = self.table.columns().len();
-        let cells = columns * self.table.rows().len();
-        let current = (0..cells).find(|cell| cell_id(cell / columns, cell % columns) == *from)?;
+        let fields = columns * (self.table.rows().len() + 1);
+        let current =
+            (0..fields).find(|field| field_id(field / columns, field % columns) == *from)?;
         let next = if back {
             current.saturating_sub(1)
         } else {
@@ -217,7 +224,8 @@ impl TableBuilder {
             space::horizontal(),
             dialog_button(localizer.text("table-cancel"), style::secondary)
                 .on_press(Message::Cancel),
-            dialog_button(localizer.text(save), style::primary).on_press(Message::Save),
+            dialog_button(localizer.text(save), style::primary)
+                .on_press_maybe(self.has_correct_widths().then_some(Message::Save)),
         ]
         .spacing(gap::S);
         let card = container(content.push(buttons))
@@ -225,6 +233,13 @@ impl TableBuilder {
             .max_width(BUILDER_WIDTH)
             .style(style::popup);
         opaque(container(card).center(Fill).style(style::scrim))
+    }
+
+    fn has_correct_widths(&self) -> bool {
+        self.table
+            .columns()
+            .iter()
+            .all(TableColumn::has_correct_width)
     }
 
     fn grid(&self, localizer: &Localizer) -> Element<'_, Message> {
@@ -253,7 +268,7 @@ impl TableBuilder {
     }
 
     fn column_tools(&self, column: usize, localizer: &Localizer) -> Element<'_, Message> {
-        let current = self.table.columns()[column].align;
+        let settings = &self.table.columns()[column];
         let mut tools = row![].width(CELL_WIDTH).align_y(Vertical::Center);
         for align in CellAlign::ALL {
             let (symbol, words) = match align {
@@ -264,7 +279,7 @@ impl TableBuilder {
             tools = tools.push(chrome::tip(
                 button(icon(symbol).size(size::ICON_SMALL))
                     .padding(gap::XS)
-                    .style(style::tab(current == Some(align)))
+                    .style(style::tab(settings.align == Some(align)))
                     .on_press(Message::Align(column, align)),
                 localizer.text(words),
                 tooltip::Position::Top,
@@ -272,7 +287,16 @@ impl TableBuilder {
         }
         let removable = self.table.columns().len() > 1;
         tools
-            .push(space::horizontal())
+            .push(chrome::tip(
+                text_input("auto", settings.width.as_deref().unwrap_or_default())
+                    .id(field_id(0, column))
+                    .on_input(move |width| Message::Width(column, width))
+                    .size(font_size::SMALL)
+                    .padding([gap::XXS, gap::XS])
+                    .style(style::field_or_error(settings.has_correct_width())),
+                localizer.text("table-width"),
+                tooltip::Position::Top,
+            ))
             .push(remove_button(
                 localizer.text("table-column-remove"),
                 removable.then_some(Message::RemoveColumn(column)),
@@ -340,8 +364,12 @@ fn remove_button<'a>(words: String, message: Option<Message>) -> Element<'a, Mes
     )
 }
 
+fn field_id(line: usize, column: usize) -> Id {
+    Id::from(format!("table-field-{line}-{column}"))
+}
+
 fn cell_id(row: usize, column: usize) -> Id {
-    Id::from(format!("table-cell-{row}-{column}"))
+    field_id(row + 1, column)
 }
 
 fn focus(row: usize, column: usize) -> Task<Message> {
@@ -485,6 +513,17 @@ mod tests {
     }
 
     #[test]
+    fn a_table_with_an_incorrect_width_cannot_be_saved() {
+        let mut builder = builder(TEXT, "A]");
+
+        let _ = builder.update(Message::Width(0, "wide".to_owned()));
+        assert!(clicked(&builder, "Save").is_empty());
+        let _ = builder.update(Message::Width(0, "4cm".to_owned()));
+
+        assert!(matches!(clicked(&builder, "Save")[..], [Message::Save]));
+    }
+
+    #[test]
     fn a_second_click_on_an_alignment_removes_it() {
         let mut builder = builder(TEXT, "A]");
 
@@ -499,10 +538,11 @@ mod tests {
     fn tab_goes_through_the_cells_and_adds_a_row_after_the_last_cell() {
         let mut builder = builder(TEXT, "A]");
 
-        assert_eq!(builder.next_cell(&cell_id(0, 1), false), Some((1, 0)));
-        assert_eq!(builder.next_cell(&cell_id(1, 0), true), Some((0, 1)));
-        assert_eq!(builder.next_cell(&cell_id(0, 0), true), Some((0, 0)));
-        assert_eq!(builder.next_cell(&Id::new("editor"), false), None);
+        assert_eq!(builder.next_field(&cell_id(0, 1), false), Some((2, 0)));
+        assert_eq!(builder.next_field(&cell_id(1, 0), true), Some((1, 1)));
+        assert_eq!(builder.next_field(&cell_id(0, 0), true), Some((0, 1)));
+        assert_eq!(builder.next_field(&field_id(0, 0), true), Some((0, 0)));
+        assert_eq!(builder.next_field(&Id::new("editor"), false), None);
         let _ = builder.update(Message::Step {
             from: cell_id(1, 1),
             back: false,

@@ -382,6 +382,17 @@ pub fn field(theme: &Theme, status: text_input::Status) -> text_input::Style {
 }
 
 #[must_use]
+pub fn field_or_error(correct: bool) -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
+    move |theme, status| {
+        let mut style = field(theme, status);
+        if !correct {
+            style.border.color = colors(theme).danger;
+        }
+        style
+    }
+}
+
+#[must_use]
 pub fn check(theme: &Theme, status: checkbox::Status) -> checkbox::Style {
     let colors = colors(theme);
     let (is_checked, fill, empty, border) = match status {
@@ -881,6 +892,18 @@ mod tests {
             Some(Tone::Danger.color(&LIGHT))
         );
         assert_eq!(tone(Tone::Accent)(&theme).color, Some(LIGHT.accent));
+    }
+
+    #[test]
+    fn a_field_with_an_error_has_a_red_border() {
+        let theme = light();
+        let status = text_input::Status::Active;
+
+        assert_eq!(
+            field_or_error(false)(&theme, status).border.color,
+            LIGHT.danger
+        );
+        assert_eq!(field_or_error(true)(&theme, status), field(&theme, status));
     }
 
     #[test]

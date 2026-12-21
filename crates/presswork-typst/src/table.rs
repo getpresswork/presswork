@@ -79,6 +79,13 @@ impl Table {
         }
     }
 
+    pub fn set_width(&mut self, column: usize, width: &str) {
+        if let Some(column) = self.columns.get_mut(column) {
+            let width = width.trim();
+            column.width = (!width.is_empty() && width != "auto").then(|| width.to_owned());
+        }
+    }
+
     pub fn insert_row(&mut self, at: usize) {
         let row = vec![String::new(); self.columns.len()];
         self.rows.insert(at.min(self.rows.len()), row);
@@ -153,6 +160,18 @@ impl Table {
                 .iter()
                 .map(|column| column.align.map_or("auto", CellAlign::name)),
         ))
+    }
+}
+
+impl TableColumn {
+    #[must_use]
+    pub fn has_correct_width(&self) -> bool {
+        self.width.as_deref().is_none_or(|width| {
+            let root = parse_code(width);
+            let mut children = root.children();
+            let first = children.next().map(SyntaxNode::kind);
+            first == Some(SyntaxKind::Numeric) && children.next().is_none() && has_no_errors(&root)
+        })
     }
 }
 
@@ -443,6 +462,22 @@ mod tests {
         assert!(!at("x +"));
         assert!(at(" 1 "));
         assert!(!is_code("", 0));
+    }
+
+    #[test]
+    fn a_width_is_a_length_a_ratio_or_a_fraction() {
+        let mut table = Table::new(2, 1);
+
+        for width in ["4cm", "1fr", "25%", " 2em ", "auto", ""] {
+            table.set_width(0, width);
+            assert!(table.columns()[0].has_correct_width(), "{width}");
+        }
+        for width in ["4", "wide", "4cm, 1fr", "4cm)", "1fr 2"] {
+            table.set_width(0, width);
+            assert!(!table.columns()[0].has_correct_width(), "{width}");
+        }
+        table.set_width(0, "1fr");
+        assert!(table.to_typst("").contains("columns: (1fr, auto),"));
     }
 
     #[test]
