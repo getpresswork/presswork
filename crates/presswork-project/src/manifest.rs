@@ -1,15 +1,23 @@
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::ProjectError;
+use crate::error::{ProfileProblem, ProjectError};
 use crate::measure::{Length, PageSize};
 use crate::project::is_inside;
 
 pub const MANIFEST: &str = "presswork.toml";
 pub const WORD_LIST: &str = "presswork-words.txt";
 pub const HOUSE_STYLE: &str = "presswork-style.toml";
+pub const PDF_VERSIONS: [&str; 5] = ["1.4", "1.5", "1.6", "1.7", "2.0"];
+pub const PDF_ARCHIVES: [&str; 11] = [
+    "a-1b", "a-1a", "a-2b", "a-2u", "a-2a", "a-3b", "a-3u", "a-3a", "a-4", "a-4f", "a-4e",
+];
+pub const PDF_ACCESSIBLE: &str = "ua-1";
 const DEFAULT_PPI: u32 = 144;
+const RESOLUTIONS: RangeInclusive<u32> = 1..=65_535;
+const MICROMETERS_PER_POINT: f64 = 25_400.0 / 72.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifest {
@@ -55,6 +63,17 @@ pub enum ExportFormat {
     Svg,
 }
 
+impl ExportFormat {
+    #[must_use]
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Pdf => "pdf",
+            Self::Png => "png",
+            Self::Svg => "svg",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct ExportProfile {
@@ -95,6 +114,66 @@ impl ExportProfile {
     #[must_use]
     pub fn resolution(&self) -> u32 {
         self.ppi.unwrap_or(DEFAULT_PPI)
+    }
+
+    #[must_use]
+    pub fn page_size_text(&self) -> Option<String> {
+        let size = self.page_size?;
+        let unit = size.unit.name();
+        let one = Length {
+            thousandths: 1_000,
+            unit: size.unit,
+        };
+        let micrometers = one.points() * MICROMETERS_PER_POINT;
+        let side = |length: u32| {
+            (0..=5_usize)
+                .map(|decimals| format!("{:.decimals$}{unit}", f64::from(length) / micrometers))
+                .find(|text| {
+                    PageSize::parse(&format!("{text} x {text}"))
+                        .is_ok_and(|read| read.width == length)
+                })
+                .unwrap_or_else(|| format!("{}{unit}", size.unit.format(length)))
+        };
+        Some(format!("{} x {}", side(size.width), side(size.height)))
+    }
+
+    #[must_use]
+    pub fn problems(&self, others: &[Self], main: &Path) -> Vec<ProfileProblem> {
+        let name = self.name.trim();
+        let mut problems = Vec::new();
+        if name.is_empty() {
+            problems.push(ProfileProblem::NoName);
+        } else if others.iter().any(|other| other.name.trim() == name) {
+            problems.push(ProfileProblem::NameUsed);
+        }
+        problems.extend(self.output_problem(main));
+        if self.format == ExportFormat::Pdf && !standards_agree(&self.standards) {
+            problems.push(ProfileProblem::Standards);
+        }
+        let is_wrong = |ppi: Option<u32>| ppi.is_some_and(|ppi| !RESOLUTIONS.contains(&ppi));
+        if self.format == ExportFormat::Png && is_wrong(self.ppi) {
+            problems.push(ProfileProblem::Ppi);
+        }
+        if is_wrong(self.image_ppi) {
+            problems.push(ProfileProblem::ImagePpi);
+        }
+        problems
+    }
+
+    fn output_problem(&self, main: &Path) -> Option<ProfileProblem> {
+        let output = self.output.as_ref()?;
+        if self.outside(main).is_some() {
+            return Some(ProfileProblem::OutputOutside);
+        }
+        let text = output.to_string_lossy();
+        let is_wrong = |character: char| character.is_control() || "<>:\"|?*".contains(character);
+        if text.contains(is_wrong) || text.ends_with(['/', '\\']) {
+            return Some(ProfileProblem::OutputName);
+        }
+        output
+            .extension()
+            .is_none_or(|extension| !extension.eq_ignore_ascii_case(self.format.extension()))
+            .then_some(ProfileProblem::OutputExtension)
     }
 
     #[must_use]
@@ -144,6 +223,41 @@ impl ExportProfile {
     }
 }
 
+fn among<'a>(standards: &'a [String], names: &[&str]) -> Vec<&'a str> {
+    standards
+        .iter()
+        .map(String::as_str)
+        .filter(|standard| names.iter().any(|name| name == standard))
+        .collect()
+}
+
+fn standards_agree(standards: &[String]) -> bool {
+    let version = among(standards, &PDF_VERSIONS);
+    let archive = among(standards, &PDF_ARCHIVES);
+    let accessible = among(standards, &[PDF_ACCESSIBLE]);
+    let counts = [version.len(), archive.len(), accessible.len()];
+    if counts.iter().any(|count| *count > 1) || counts.iter().sum::<usize>() != standards.len() {
+        return false;
+    }
+    let archive = archive.first().copied().unwrap_or_default();
+    let lowest = if archive.starts_with("a-4") {
+        "2.0"
+    } else {
+        "1.4"
+    };
+    let highest = if archive.starts_with("a-1") {
+        "1.4"
+    } else if archive.starts_with("a-2") || archive.starts_with("a-3") || !accessible.is_empty() {
+        "1.7"
+    } else {
+        "2.0"
+    };
+    lowest <= highest
+        && version
+            .first()
+            .is_none_or(|version| (lowest..=highest).contains(version))
+}
+
 fn numbered_name(path: &str) -> String {
     let name_start = path.rfind(['/', '\\']).map_or(0, |separator| separator + 1);
     match path.rfind('.').filter(|dot| *dot > name_start) {
@@ -173,28 +287,203 @@ fn default_main() -> PathBuf {
     PathBuf::from("main.typ")
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProfileChange {
+    Add(ExportProfile),
+    Edit(usize, ExportProfile),
+    Remove(usize),
+}
+
+impl ProfileChange {
+    pub(crate) fn index(&self) -> Option<usize> {
+        match self {
+            Self::Add(_) => None,
+            Self::Edit(index, _) | Self::Remove(index) => Some(*index),
+        }
+    }
+
+    pub(crate) fn profile(&self) -> Option<&ExportProfile> {
+        match self {
+            Self::Add(profile) | Self::Edit(_, profile) => Some(profile),
+            Self::Remove(_) => None,
+        }
+    }
+}
+
+fn built_in() -> ExportProfile {
+    ExportProfile::named("PDF", ExportFormat::Pdf)
+}
+
+fn no_export_table() -> ProjectError {
+    ProjectError::InvalidManifest("the export profiles must be [[export]] tables".to_owned())
+}
+
+fn editable(text: &str) -> Result<toml_edit::DocumentMut, ProjectError> {
+    text.parse().map_err(|error: toml_edit::TomlError| {
+        ProjectError::InvalidManifest(error.message().to_owned())
+    })
+}
+
+fn set_value(table: &mut dyn toml_edit::TableLike, key: &str, value: toml_edit::Value) {
+    match table.get_mut(key).and_then(toml_edit::Item::as_value_mut) {
+        Some(old) => {
+            let decor = old.decor().clone();
+            *old = value;
+            *old.decor_mut() = decor;
+        }
+        None => {
+            table.insert(key, toml_edit::value(value));
+        }
+    }
+}
+
+pub(crate) fn with_profile_change(
+    text: &str,
+    change: &ProfileChange,
+) -> Result<String, ProjectError> {
+    let saved = Manifest::parse(text)?.exports;
+    match change {
+        ProfileChange::Add(profile) if saved.is_empty() => {
+            Ok(with_tables(text, &[&built_in(), profile]))
+        }
+        ProfileChange::Edit(_, profile) if saved.is_empty() => Ok(with_tables(text, &[profile])),
+        ProfileChange::Add(profile) => Ok(with_tables(text, &[profile])),
+        ProfileChange::Edit(index, profile) => {
+            let old = saved.get(*index).ok_or_else(no_export_table)?;
+            with_edited_table(text, *index, old, profile)
+        }
+        ProfileChange::Remove(index) => without_table(text, *index),
+    }
+}
+
+fn line_end(text: &str) -> &'static str {
+    if text.contains("\r\n") { "\r\n" } else { "\n" }
+}
+
+fn with_tables(text: &str, profiles: &[&ExportProfile]) -> String {
+    let line_end = line_end(text);
+    let mut changed = text.to_owned();
+    if !changed.is_empty() && !changed.ends_with('\n') {
+        changed.push_str(line_end);
+    }
+    for profile in profiles {
+        let mut table = toml_edit::DocumentMut::new();
+        for (key, value) in settings(profile) {
+            if let Some(value) = value {
+                table.insert(key, toml_edit::value(value));
+            }
+        }
+        let table = format!("\n[[export]]\n{table}");
+        changed.push_str(&table.replace('\n', line_end));
+    }
+    changed
+}
+
+fn with_edited_table(
+    text: &str,
+    index: usize,
+    old: &ExportProfile,
+    new: &ExportProfile,
+) -> Result<String, ProjectError> {
+    let mut document = editable(text)?;
+    let table = document
+        .get_mut("export")
+        .and_then(toml_edit::Item::as_array_of_tables_mut)
+        .and_then(|tables| tables.get_mut(index))
+        .ok_or_else(no_export_table)?;
+    for ((key, before), (_, after)) in settings(old).into_iter().zip(settings(new)) {
+        let before = before.map(|value| value.to_string());
+        if before == after.as_ref().map(ToString::to_string) {
+            continue;
+        }
+        match after {
+            Some(value) => set_value(table, key, value),
+            None => {
+                table.remove(key);
+            }
+        }
+    }
+    Ok(document.to_string().replace('\n', line_end(text)))
+}
+
+fn line_start(text: &str, offset: usize) -> usize {
+    text[..offset].rfind('\n').map_or(0, |end| end + 1)
+}
+
+fn without_table(text: &str, index: usize) -> Result<String, ProjectError> {
+    let document = toml_edit::Document::parse(text)
+        .map_err(|error| ProjectError::InvalidManifest(error.message().to_owned()))?;
+    let table = document
+        .get("export")
+        .and_then(toml_edit::Item::as_array_of_tables)
+        .and_then(|tables| tables.get(index))
+        .ok_or_else(no_export_table)?;
+    let header = table.span().ok_or_else(no_export_table)?;
+    let last = table
+        .iter()
+        .filter_map(|(_, item)| item.span())
+        .map(|span| span.end)
+        .fold(header.end, usize::max);
+    let mut start = line_start(text, header.start);
+    while start > 0 {
+        let above = line_start(text, start - 1);
+        if !text[above..start].trim_start().starts_with('#') {
+            break;
+        }
+        start = above;
+    }
+    let end = text[last..]
+        .find('\n')
+        .map_or(text.len(), |end| last + end + 1);
+    let (before, after) = (&text[..start], &text[end..]);
+    let line_end = line_end(text);
+    if after.trim().is_empty() {
+        return Ok(format!("{}{line_end}", before.trim_end()));
+    }
+    Ok(format!(
+        "{before}{}",
+        after.strip_prefix(line_end).unwrap_or(after)
+    ))
+}
+
+fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>); 8] {
+    let string = |text: &str| toml_edit::Value::from(text);
+    let number = |number: u32| toml_edit::Value::from(i64::from(number));
+    let format = profile.format;
+    let standards: toml_edit::Array = profile.standards.iter().collect();
+    let output = profile
+        .output
+        .as_ref()
+        .map(|path| path.to_string_lossy().replace('\\', "/"));
+    let colors = profile.colors.map(|colors| match colors {
+        Colors::Cmyk => "cmyk",
+        Colors::Gray => "gray",
+    });
+    [
+        ("name", Some(string(&profile.name))),
+        (
+            "format",
+            (format != ExportFormat::Pdf).then(|| string(format.extension())),
+        ),
+        (
+            "standards",
+            (!profile.standards.is_empty()).then(|| toml_edit::Value::from(standards)),
+        ),
+        ("output", output.as_deref().map(string)),
+        ("ppi", profile.ppi.map(number)),
+        ("image-ppi", profile.image_ppi.map(number)),
+        ("page-size", profile.page_size_text().as_deref().map(string)),
+        ("colors", colors.map(string)),
+    ]
+}
+
 pub(crate) fn with_pin(text: &str, pin: &str) -> Result<String, ProjectError> {
-    let mut document: toml_edit::DocumentMut =
-        text.parse().map_err(|error: toml_edit::TomlError| {
-            ProjectError::InvalidManifest(error.message().to_owned())
-        })?;
+    let mut document = editable(text)?;
     let project = document
         .get_mut("project")
         .and_then(toml_edit::Item::as_table_like_mut)
         .ok_or_else(|| ProjectError::InvalidManifest("missing [project] table".to_owned()))?;
-    match project
-        .get_mut("typst")
-        .and_then(toml_edit::Item::as_value_mut)
-    {
-        Some(value) => {
-            let decor = value.decor().clone();
-            *value = pin.into();
-            *value.decor_mut() = decor;
-        }
-        None => {
-            project.insert("typst", toml_edit::value(pin));
-        }
-    }
+    set_value(project, "typst", pin.into());
     Ok(document.to_string())
 }
 
@@ -202,7 +491,7 @@ impl Manifest {
     #[must_use]
     pub fn export_profiles(&self) -> Vec<ExportProfile> {
         if self.exports.is_empty() {
-            return vec![ExportProfile::named("PDF", ExportFormat::Pdf)];
+            return vec![built_in()];
         }
         self.exports.clone()
     }
@@ -428,6 +717,262 @@ mod tests {
                 },
             ]
         );
+    }
+
+    const COMMENTED: &str = "# The field notes\n[project]\nname = \"Notes\"  # short name\n\n\
+        # All the exports\n\n# For the printer\n[[export]]\nname = \"print\"  # offset\n\
+        colors = \"cmyk\"  # no RGB\nfuture = 1\n\n[typeset]\nwidows = false\n\n\
+        # For the web\n[[export]]\nname = \"screen\"\nstandards = [\n  \"ua-1\", # accessible\n]\n\n\
+        # The end\n";
+
+    fn profile(text: &str, index: usize) -> ExportProfile {
+        Manifest::parse(text).unwrap().exports[index].clone()
+    }
+
+    #[test]
+    fn a_new_profile_goes_after_the_content_of_the_manifest() {
+        let pages = ExportProfile {
+            output: Some(PathBuf::from("out/page-{0p}.png")),
+            ppi: Some(300),
+            ..ExportProfile::named("pages", ExportFormat::Png)
+        };
+
+        let text = with_profile_change(COMMENTED, &ProfileChange::Add(pages.clone())).unwrap();
+
+        assert_eq!(
+            text,
+            format!(
+                "{COMMENTED}\n[[export]]\nname = \"pages\"\nformat = \"png\"\noutput = \"out/page-{{0p}}.png\"\nppi = 300\n"
+            )
+        );
+        assert_eq!(profile(&text, 2), pages);
+    }
+
+    #[test]
+    fn a_profile_keeps_each_setting_in_the_manifest() {
+        let full = ExportProfile {
+            standards: vec!["a-2b".to_owned(), "ua-1".to_owned()],
+            output: Some(PathBuf::from("out/book.pdf")),
+            image_ppi: Some(300),
+            page_size: Some(PageSize::parse("5.875in x 9in").unwrap()),
+            colors: Some(Colors::Cmyk),
+            ..ExportProfile::named("The \"last\" proof", ExportFormat::Pdf)
+        };
+
+        let text = with_profile_change(
+            "[project]\nname = \"A\"\n\n[[export]]\nname = \"a\"",
+            &ProfileChange::Add(full.clone()),
+        )
+        .unwrap();
+
+        assert_eq!(profile(&text, 1), full);
+        assert!(text.contains("page-size = \"5.875in x 9in\""), "{text}");
+    }
+
+    #[test]
+    fn the_first_new_profile_keeps_the_built_in_profile() {
+        let text = with_profile_change(
+            "[project]\nname = \"A\"\n",
+            &ProfileChange::Add(ExportProfile::named("print", ExportFormat::Pdf)),
+        )
+        .unwrap();
+
+        assert_eq!(
+            text,
+            "[project]\nname = \"A\"\n\n[[export]]\nname = \"PDF\"\n\n[[export]]\nname = \"print\"\n"
+        );
+    }
+
+    #[test]
+    fn an_edit_of_the_built_in_profile_writes_one_table() {
+        let text = with_profile_change(
+            "[project]\nname = \"A\"\n",
+            &ProfileChange::Edit(0, ExportProfile::named("print", ExportFormat::Pdf)),
+        )
+        .unwrap();
+
+        assert_eq!(
+            text,
+            "[project]\nname = \"A\"\n\n[[export]]\nname = \"print\"\n"
+        );
+    }
+
+    #[test]
+    fn an_edit_changes_only_its_values_and_keeps_the_comments() {
+        let mut print = profile(COMMENTED, 0);
+        print.name = "press".to_owned();
+        print.colors = Some(Colors::Gray);
+        print.image_ppi = Some(300);
+
+        let text = with_profile_change(COMMENTED, &ProfileChange::Edit(0, print)).unwrap();
+
+        assert_eq!(
+            text,
+            COMMENTED
+                .replace("\"print\"", "\"press\"")
+                .replace("\"cmyk\"", "\"gray\"")
+                .replace("future = 1\n", "future = 1\nimage-ppi = 300\n")
+        );
+    }
+
+    #[test]
+    fn an_edit_removes_the_values_that_go_back_to_the_default() {
+        let mut print = profile(COMMENTED, 0);
+        print.colors = None;
+
+        let text = with_profile_change(COMMENTED, &ProfileChange::Edit(0, print)).unwrap();
+
+        assert_eq!(text, COMMENTED.replace("colors = \"cmyk\"  # no RGB\n", ""));
+    }
+
+    #[test]
+    fn an_edit_without_a_change_keeps_the_text() {
+        for index in [0, 1] {
+            let same = ProfileChange::Edit(index, profile(COMMENTED, index));
+
+            assert_eq!(with_profile_change(COMMENTED, &same).unwrap(), COMMENTED);
+        }
+    }
+
+    #[test]
+    fn a_removed_profile_takes_only_its_own_comment() {
+        assert_eq!(
+            with_profile_change(COMMENTED, &ProfileChange::Remove(0)).unwrap(),
+            COMMENTED.replace(
+                "# For the printer\n[[export]]\nname = \"print\"  # offset\n\
+                 colors = \"cmyk\"  # no RGB\nfuture = 1\n\n",
+                ""
+            )
+        );
+        assert_eq!(
+            with_profile_change(COMMENTED, &ProfileChange::Remove(1)).unwrap(),
+            COMMENTED.replace(
+                "# For the web\n[[export]]\nname = \"screen\"\nstandards = [\n  \"ua-1\", # accessible\n]\n\n",
+                ""
+            )
+        );
+    }
+
+    #[test]
+    fn the_last_profile_goes_away_without_an_empty_line_at_the_end() {
+        let text = "[project]\nname = \"A\"\n\n[[export]]\nname = \"print\"\n";
+
+        assert_eq!(
+            with_profile_change(text, &ProfileChange::Remove(0)).unwrap(),
+            "[project]\nname = \"A\"\n"
+        );
+    }
+
+    #[test]
+    fn a_change_keeps_the_line_ends_of_windows() {
+        let text = COMMENTED.replace('\n', "\r\n");
+        let mut screen = profile(COMMENTED, 1);
+        screen.name = "web".to_owned();
+        for change in [
+            ProfileChange::Add(ExportProfile::named("pages", ExportFormat::Svg)),
+            ProfileChange::Edit(1, screen),
+            ProfileChange::Remove(0),
+        ] {
+            assert_eq!(
+                with_profile_change(&text, &change).unwrap(),
+                with_profile_change(COMMENTED, &change)
+                    .unwrap()
+                    .replace('\n', "\r\n")
+            );
+        }
+    }
+
+    #[test]
+    fn profiles_in_a_list_on_one_line_stay_as_they_are() {
+        let text = "export = [{ name = \"print\" }]\n\n[project]\nname = \"A\"\n";
+        let print = ExportProfile::named("press", ExportFormat::Pdf);
+
+        for change in [ProfileChange::Edit(0, print), ProfileChange::Remove(0)] {
+            assert!(matches!(
+                with_profile_change(text, &change),
+                Err(ProjectError::InvalidManifest(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn a_profile_tells_each_value_that_is_not_valid() {
+        let main = Path::new("main.typ");
+        let others = [ExportProfile::named("print", ExportFormat::Pdf)];
+        let problems = |change: fn(&mut ExportProfile)| {
+            let mut profile = ExportProfile::named("screen", ExportFormat::Png);
+            change(&mut profile);
+            profile.problems(&others, main)
+        };
+
+        assert_eq!(problems(|_| {}).len(), 0);
+        assert_eq!(
+            problems(|profile| profile.name = " ".to_owned()),
+            [ProfileProblem::NoName]
+        );
+        assert_eq!(
+            problems(|profile| profile.name = "print ".to_owned()),
+            [ProfileProblem::NameUsed]
+        );
+        assert_eq!(
+            problems(|profile| profile.ppi = Some(0)),
+            [ProfileProblem::Ppi]
+        );
+        assert_eq!(
+            problems(|profile| profile.image_ppi = Some(70_000)),
+            [ProfileProblem::ImagePpi]
+        );
+    }
+
+    #[test]
+    fn an_output_path_must_be_a_file_of_the_format_in_the_project_folder() {
+        let problem = |output: &str| {
+            let profile = ExportProfile {
+                output: Some(PathBuf::from(output)),
+                ..ExportProfile::named("print", ExportFormat::Pdf)
+            };
+            profile.output_problem(Path::new("main.typ"))
+        };
+
+        assert_eq!(problem("out/book.pdf"), None);
+        assert_eq!(problem("out/Book.PDF"), None);
+        assert_eq!(problem("../book.pdf"), Some(ProfileProblem::OutputOutside));
+        assert_eq!(problem("out/book?.pdf"), Some(ProfileProblem::OutputName));
+        assert_eq!(problem("out/"), Some(ProfileProblem::OutputName));
+        assert_eq!(problem("main.typ"), Some(ProfileProblem::OutputExtension));
+        assert_eq!(problem("book"), Some(ProfileProblem::OutputExtension));
+    }
+
+    #[test]
+    fn pdf_standards_agree_as_in_the_export() {
+        let agree = |names: &[&str]| {
+            let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+            standards_agree(&names)
+        };
+
+        let good: [&[&str]; 6] = [
+            &[],
+            &["2.0"],
+            &["a-2b", "ua-1"],
+            &["1.4", "a-1b"],
+            &["1.7", "a-3u", "ua-1"],
+            &["2.0", "a-4"],
+        ];
+        let wrong: [&[&str]; 7] = [
+            &["x-9"],
+            &["a-2b", "a-3b"],
+            &["1.4", "1.7"],
+            &["1.7", "a-1b"],
+            &["1.7", "a-4"],
+            &["a-4", "ua-1"],
+            &["2.0", "ua-1"],
+        ];
+        for names in good {
+            assert!(agree(names), "{names:?}");
+        }
+        for names in wrong {
+            assert!(!agree(names), "{names:?}");
+        }
     }
 
     #[test]

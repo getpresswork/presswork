@@ -19,3 +19,33 @@ pub enum ProjectError {
         source: std::io::Error,
     },
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum ProfileProblem {
+    #[error("the export profile has no name")]
+    NoName,
+    #[error("a different export profile has the same name")]
+    NameUsed,
+    #[error("the output path is outside the project folder")]
+    OutputOutside,
+    #[error("the output path is not a correct file name")]
+    OutputName,
+    #[error("the output path does not end with the extension of the format")]
+    OutputExtension,
+    #[error("the PDF standards do not agree")]
+    Standards,
+    #[error("the resolution of the PNG files is not between 1 and 65535 ppi")]
+    Ppi,
+    #[error("the lowest image resolution is not between 1 and 65535 ppi")]
+    ImagePpi,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProfileChangeError {
+    #[error("{}", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "))]
+    NotValid(Vec<ProfileProblem>),
+    #[error("presswork.toml has different export profiles now")]
+    Changed,
+    #[error(transparent)]
+    Project(#[from] ProjectError),
+}

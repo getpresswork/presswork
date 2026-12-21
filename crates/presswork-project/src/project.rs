@@ -3,8 +3,10 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 
-use crate::error::ProjectError;
-use crate::manifest::{MANIFEST, Manifest, with_pin};
+use crate::error::{ProfileChangeError, ProjectError};
+use crate::manifest::{
+    ExportProfile, MANIFEST, Manifest, ProfileChange, with_pin, with_profile_change,
+};
 use crate::template::{TITLE, Template};
 
 #[derive(Debug, Clone)]
@@ -151,10 +153,52 @@ impl Project {
         };
         let text = with_pin(&fs::read_to_string(&path).map_err(io_error)?, pin)?;
         let manifest = Manifest::parse(&text)?;
+        self.write_manifest(&text)?;
+        self.manifest = manifest;
+        Ok(())
+    }
+
+    pub fn change_profiles(&mut self, change: &ProfileChange) -> Result<(), ProfileChangeError> {
+        let path = self.root.join(MANIFEST);
+        let text = fs::read_to_string(&path).map_err(|source| ProjectError::Io { path, source })?;
+        let saved = Manifest::parse(&text)?;
+        let profiles = saved.export_profiles();
+        let index = change.index();
+        if let Some(index) = index
+            && (index >= profiles.len()
+                || profiles.get(index) != self.manifest.export_profiles().get(index))
+        {
+            self.manifest.exports = saved.exports;
+            return Err(ProfileChangeError::Changed);
+        }
+        if let Some(profile) = change.profile() {
+            let others: Vec<ExportProfile> = profiles
+                .into_iter()
+                .enumerate()
+                .filter(|(other, _)| Some(*other) != index)
+                .map(|(_, profile)| profile)
+                .collect();
+            let problems = profile.problems(&others, &saved.main);
+            if !problems.is_empty() {
+                return Err(ProfileChangeError::NotValid(problems));
+            }
+        }
+        let text = with_profile_change(&text, change)?;
+        let manifest = Manifest::parse(&text)?;
+        self.write_manifest(&text)?;
+        self.manifest.exports = manifest.exports;
+        Ok(())
+    }
+
+    fn write_manifest(&self, text: &str) -> Result<(), ProjectError> {
+        let path = self.root.join(MANIFEST);
+        let io_error = |source| ProjectError::Io {
+            path: path.clone(),
+            source,
+        };
         let mut file = tempfile::NamedTempFile::new_in(&self.root).map_err(io_error)?;
         file.write_all(text.as_bytes()).map_err(io_error)?;
         file.persist(&path).map_err(|error| io_error(error.error))?;
-        self.manifest = manifest;
         Ok(())
     }
 }
@@ -269,7 +313,8 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::manifest::MANIFEST;
+    use crate::error::ProfileProblem;
+    use crate::manifest::ExportFormat;
 
     fn folder(files: &[(&str, &str)]) -> TempDir {
         let folder = tempfile::tempdir().unwrap();
@@ -346,6 +391,98 @@ mod tests {
                 .as_deref(),
             Some("0.14")
         );
+    }
+
+    const PROFILES: &str = "[project]\nname = \"A\"\n\n[[export]]\nname = \"print\"\n\n\
+        [[export]]\nname = \"screen\"\noutput = \"screen.pdf\"\n";
+
+    fn manifest_file(folder: &TempDir) -> String {
+        fs::read_to_string(folder.path().join(MANIFEST)).unwrap()
+    }
+
+    fn names(project: &Project) -> Vec<&str> {
+        project
+            .manifest()
+            .exports
+            .iter()
+            .map(|profile| profile.name.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn profile_changes_go_into_the_manifest_file_and_the_project() {
+        let folder = folder(&[(MANIFEST, PROFILES), ("main.typ", "")]);
+        let mut project = Project::open(folder.path()).unwrap();
+
+        let proof = ExportProfile::named("proof", ExportFormat::Pdf);
+        project.change_profiles(&ProfileChange::Add(proof)).unwrap();
+        assert_eq!(names(&project), ["print", "screen", "proof"]);
+
+        let press = ExportProfile::named("press", ExportFormat::Pdf);
+        project
+            .change_profiles(&ProfileChange::Edit(0, press))
+            .unwrap();
+        project.change_profiles(&ProfileChange::Remove(1)).unwrap();
+
+        assert_eq!(names(&project), ["press", "proof"]);
+        assert_eq!(
+            Project::open(folder.path()).unwrap().manifest(),
+            project.manifest()
+        );
+    }
+
+    #[test]
+    fn a_profile_that_is_not_valid_does_not_go_into_the_manifest_file() {
+        let folder = folder(&[(MANIFEST, PROFILES), ("main.typ", "")]);
+        let mut project = Project::open(folder.path()).unwrap();
+        let outside = ExportProfile {
+            output: Some(PathBuf::from("../book.pdf")),
+            ..ExportProfile::named("screen", ExportFormat::Pdf)
+        };
+
+        let result = project.change_profiles(&ProfileChange::Edit(0, outside));
+
+        let Err(ProfileChangeError::NotValid(problems)) = result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(
+            problems,
+            [ProfileProblem::NameUsed, ProfileProblem::OutputOutside]
+        );
+        assert_eq!(manifest_file(&folder), PROFILES);
+    }
+
+    #[test]
+    fn a_profile_keeps_its_name_in_an_edit() {
+        let folder = folder(&[(MANIFEST, PROFILES), ("main.typ", "")]);
+        let mut project = Project::open(folder.path()).unwrap();
+        let print = ExportProfile {
+            image_ppi: Some(300),
+            ..ExportProfile::named("print", ExportFormat::Pdf)
+        };
+
+        project
+            .change_profiles(&ProfileChange::Edit(0, print.clone()))
+            .unwrap();
+
+        assert_eq!(project.manifest().exports[0], print);
+    }
+
+    #[test]
+    fn different_profiles_in_the_manifest_file_refuse_the_change_and_show() {
+        let folder = folder(&[(MANIFEST, PROFILES), ("main.typ", "")]);
+        let mut project = Project::open(folder.path()).unwrap();
+        let other = "[project]\nname = \"A\"\n\n[[export]]\nname = \"screen\"\n";
+        fs::write(folder.path().join(MANIFEST), other).unwrap();
+
+        let result = project.change_profiles(&ProfileChange::Remove(0));
+
+        assert!(
+            matches!(result, Err(ProfileChangeError::Changed)),
+            "{result:?}"
+        );
+        assert_eq!(manifest_file(&folder), other);
+        assert_eq!(names(&project), ["screen"]);
     }
 
     #[test]

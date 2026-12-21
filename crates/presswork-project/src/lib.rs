@@ -4,10 +4,10 @@ mod measure;
 mod project;
 mod template;
 
-pub use error::ProjectError;
+pub use error::{ProfileChangeError, ProfileProblem, ProjectError};
 pub use manifest::{
-    Colors, ExportFormat, ExportProfile, HOUSE_STYLE, MANIFEST, Manifest, TypesetSettings,
-    WORD_LIST,
+    Colors, ExportFormat, ExportProfile, HOUSE_STYLE, MANIFEST, Manifest, PDF_ACCESSIBLE,
+    PDF_ARCHIVES, PDF_VERSIONS, ProfileChange, TypesetSettings, WORD_LIST,
 };
 pub use measure::{Length, LengthUnit, PageSize};
 pub use project::{Project, default_manifest, template_files};
