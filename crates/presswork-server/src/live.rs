@@ -651,6 +651,15 @@ mod tests {
             .expect("the connection is open")
     }
 
+    async fn next_answer(live: &mut Live) -> ServerMessage {
+        loop {
+            let message = next(live).await;
+            if !matches!(message, ServerMessage::Notified { .. }) {
+                return message;
+            }
+        }
+    }
+
     fn code(message: &ServerMessage) -> &str {
         match message {
             ServerMessage::Error { code, .. } => code,
@@ -665,7 +674,7 @@ mod tests {
         })
         .await
         .unwrap();
-        let ServerMessage::Joined { messages, .. } = next(live).await else {
+        let ServerMessage::Joined { messages, .. } = next_answer(live).await else {
             panic!("the server did not answer the join");
         };
         messages
@@ -760,7 +769,7 @@ mod tests {
         })
         .await
         .unwrap();
-        let ServerMessage::Said { message: reply } = next(&mut ann).await else {
+        let ServerMessage::Said { message: reply } = next_answer(&mut ann).await else {
             panic!("the reply did not arrive");
         };
         next(&mut bob).await;
@@ -770,7 +779,7 @@ mod tests {
         })
         .await
         .unwrap();
-        let thread = next(&mut ann).await;
+        let thread = next_answer(&mut ann).await;
         bob.send(&ClientMessage::Say {
             organization: press.organization,
             channel: None,
