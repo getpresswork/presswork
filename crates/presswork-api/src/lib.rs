@@ -17,7 +17,7 @@ mod work;
 
 pub use audit::{AuditAction, AuditEvent};
 pub use chat::{Channel, NewChannel, NewChannelMembers, NewChatMessage, NewDirectChannel};
-pub use document::{Document, NewDocument};
+pub use document::{Document, NewDocument, PathChange, ProjectFile};
 pub use error::ApiError;
 pub use health::{Health, Status};
 pub use library::{

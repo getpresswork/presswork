@@ -180,6 +180,7 @@ pub async fn overview(
             AND expires_at > now()), \
          (SELECT count(*) FROM projects WHERE organization_id = $1), \
          (SELECT count(*) FROM documents JOIN projects ON projects.id = documents.project_id \
+            AND documents.deleted_at IS NULL \
             WHERE projects.organization_id = $1), \
          (SELECT count(*) FROM tickets JOIN documents ON documents.id = tickets.document_id \
             JOIN projects ON projects.id = documents.project_id \

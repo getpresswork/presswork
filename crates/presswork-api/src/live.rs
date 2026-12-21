@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::{Channel, Notification, Ticket, Work};
 
-pub const PROTOCOL: u32 = 8;
+pub const PROTOCOL: u32 = 9;
 const OLDEST_PROTOCOL: u32 = 2;
 const PRESENCE_PROTOCOL: u32 = 3;
 pub const INBOX_PROTOCOL: u32 = 4;
@@ -15,6 +15,7 @@ const CHANNEL_PROTOCOL: u32 = 5;
 const REPLY_PROTOCOL: u32 = 6;
 pub const TASK_PROTOCOL: u32 = 7;
 pub const PROOF_PROTOCOL: u32 = 8;
+pub const FILES_PROTOCOL: u32 = 9;
 
 #[must_use]
 pub fn supported(protocol: u32) -> bool {
@@ -205,6 +206,9 @@ pub enum ServerMessage {
         organization: Uuid,
         channel: Uuid,
     },
+    FilesChanged {
+        project: Uuid,
+    },
 }
 
 pub type EncodeError = rmp_serde::encode::Error;
@@ -390,6 +394,10 @@ impl fmt::Debug for ServerMessage {
                 .debug_struct("ChannelRemoved")
                 .field("organization", organization)
                 .field("channel", channel)
+                .finish(),
+            Self::FilesChanged { project } => formatter
+                .debug_struct("FilesChanged")
+                .field("project", project)
                 .finish(),
         }
     }
@@ -612,7 +620,7 @@ mod tests {
 
     #[test]
     fn the_server_accepts_the_protocols_from_2() {
-        assert_eq!(PROTOCOL, 8);
+        assert_eq!(PROTOCOL, 9);
         assert!(supported(2));
         assert!(supported(3));
         assert!(supported(4));
@@ -621,7 +629,8 @@ mod tests {
         assert!(!supported(1));
         assert!(supported(7));
         assert!(supported(8));
-        assert!(!supported(9));
+        assert!(supported(9));
+        assert!(!supported(10));
         assert!(!reply_protocol(5));
         assert!(reply_protocol(6));
         assert!(!presence_protocol(2));
@@ -713,6 +722,9 @@ mod tests {
             ServerMessage::ChannelRemoved {
                 organization: document(),
                 channel: Uuid::from_u128(12),
+            },
+            ServerMessage::FilesChanged {
+                project: Uuid::from_u128(13),
             },
             ServerMessage::WorkChanged {
                 work: Box::new(crate::Work {
@@ -817,6 +829,7 @@ mod tests {
                     document(),
                     Uuid::from_u128(12)
                 ),
+                format!("FilesChanged {{ project: {} }}", Uuid::from_u128(13)),
                 format!("WorkChanged {{ work: {} }}", Uuid::from_u128(10)),
             ]
         );

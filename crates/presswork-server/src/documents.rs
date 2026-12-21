@@ -13,10 +13,42 @@ pub enum DocumentError {
          The characters \\ : * ? \" < > | are not possible"
     )]
     InvalidPath,
-    #[error("the project has a document with this path")]
+    #[error("the project has a file with this path")]
     PathTaken,
     #[error("the database failed: {0}")]
     Database(#[from] sqlx::Error),
+}
+
+impl DocumentError {
+    pub(crate) fn from_insert(error: sqlx::Error) -> Self {
+        match &error {
+            sqlx::Error::Database(database)
+                if database.code().as_deref() == Some(UNIQUE_VIOLATION) =>
+            {
+                Self::PathTaken
+            }
+            _ => Self::Database(error),
+        }
+    }
+}
+
+pub(crate) async fn path_is_free(
+    pool: &PgPool,
+    project_id: Uuid,
+    path: &str,
+    except: Option<Uuid>,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT 1 FROM documents WHERE project_id = $1 \
+           AND lower(path) = lower($2) AND deleted_at IS NULL AND id IS DISTINCT FROM $3) \
+         AND NOT EXISTS (SELECT 1 FROM project_files WHERE project_id = $1 \
+           AND lower(path) = lower($2) AND id IS DISTINCT FROM $3)",
+    )
+    .bind(project_id)
+    .bind(path)
+    .bind(except)
+    .fetch_one(pool)
+    .await
 }
 
 pub(crate) fn parse_path(path: &str) -> Result<&str, DocumentError> {
@@ -44,6 +76,9 @@ pub async fn create_document(
         project_id,
         path: parse_path(path)?.to_owned(),
     };
+    if !path_is_free(pool, project_id, path, None).await? {
+        return Err(DocumentError::PathTaken);
+    }
     sqlx::query("INSERT INTO documents (id, project_id, path, created_by) VALUES ($1, $2, $3, $4)")
         .bind(document.id)
         .bind(project_id)
@@ -51,23 +86,17 @@ pub async fn create_document(
         .bind(created_by)
         .execute(pool)
         .await
-        .map_err(|error| match &error {
-            sqlx::Error::Database(database)
-                if database.code().as_deref() == Some(UNIQUE_VIOLATION) =>
-            {
-                DocumentError::PathTaken
-            }
-            _ => DocumentError::Database(error),
-        })?;
+        .map_err(DocumentError::from_insert)?;
     Ok(document)
 }
 
 pub async fn documents(pool: &PgPool, project_id: Uuid) -> Result<Vec<Document>, DocumentError> {
-    let rows: Vec<(Uuid, String)> =
-        sqlx::query_as("SELECT id, path FROM documents WHERE project_id = $1 ORDER BY path")
-            .bind(project_id)
-            .fetch_all(pool)
-            .await?;
+    let rows: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT id, path FROM documents WHERE project_id = $1 AND deleted_at IS NULL ORDER BY path",
+    )
+    .bind(project_id)
+    .fetch_all(pool)
+    .await?;
     Ok(rows
         .into_iter()
         .map(|(id, path)| Document {
@@ -78,13 +107,57 @@ pub async fn documents(pool: &PgPool, project_id: Uuid) -> Result<Vec<Document>,
         .collect())
 }
 
+pub async fn rename_document(
+    pool: &PgPool,
+    document_id: Uuid,
+    path: &str,
+) -> Result<Option<Document>, DocumentError> {
+    let path = parse_path(path)?;
+    let project: Option<Uuid> =
+        sqlx::query_scalar("SELECT project_id FROM documents WHERE id = $1 AND deleted_at IS NULL")
+            .bind(document_id)
+            .fetch_optional(pool)
+            .await?;
+    let Some(project_id) = project else {
+        return Ok(None);
+    };
+    if !path_is_free(pool, project_id, path, Some(document_id)).await? {
+        return Err(DocumentError::PathTaken);
+    }
+    sqlx::query("UPDATE documents SET path = $2 WHERE id = $1")
+        .bind(document_id)
+        .bind(path)
+        .execute(pool)
+        .await
+        .map_err(DocumentError::from_insert)?;
+    Ok(Some(Document {
+        id: document_id,
+        project_id,
+        path: path.to_owned(),
+    }))
+}
+
+pub async fn delete_document(
+    pool: &PgPool,
+    document_id: Uuid,
+) -> Result<Option<Uuid>, DocumentError> {
+    Ok(sqlx::query_scalar(
+        "UPDATE documents SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL \
+         RETURNING project_id",
+    )
+    .bind(document_id)
+    .fetch_optional(pool)
+    .await?)
+}
+
 pub async fn document_organization(
     pool: &PgPool,
     document_id: Uuid,
 ) -> Result<Option<Uuid>, DocumentError> {
     Ok(sqlx::query_scalar(
         "SELECT projects.organization_id FROM documents \
-         JOIN projects ON projects.id = documents.project_id WHERE documents.id = $1",
+         JOIN projects ON projects.id = documents.project_id \
+         WHERE documents.id = $1 AND documents.deleted_at IS NULL",
     )
     .bind(document_id)
     .fetch_optional(pool)

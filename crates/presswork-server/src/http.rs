@@ -20,6 +20,7 @@ use crate::documents::DocumentError;
 use crate::library::LibraryError;
 use crate::limits;
 use crate::links::LinkError;
+use crate::project_files::ProjectFileError;
 use crate::proofs::ProofError;
 use crate::revisions::RevisionError;
 use crate::routes::AppState;
@@ -239,6 +240,15 @@ impl From<ChatFileError> for HttpError {
     }
 }
 
+impl From<ProjectFileError> for HttpError {
+    fn from(error: ProjectFileError) -> Self {
+        match error {
+            ProjectFileError::Document(error) => error.into(),
+            ProjectFileError::Store(_) => Self::Internal(error.to_string()),
+        }
+    }
+}
+
 impl From<ProofError> for HttpError {
     fn from(error: ProofError) -> Self {
         match error {
@@ -452,6 +462,12 @@ mod tests {
 
         expect(DocumentError::InvalidPath, invalid, "invalid_request").await;
         expect(DocumentError::PathTaken, conflict, "conflict").await;
+        expect(
+            ProjectFileError::Document(DocumentError::PathTaken),
+            conflict,
+            "conflict",
+        )
+        .await;
         expect(WorkError::AssigneeNotMember, invalid, "invalid_request").await;
         expect(WorkError::NotFound, missing, "not_found").await;
         expect(TicketError::InvalidAnchor, invalid, "invalid_request").await;

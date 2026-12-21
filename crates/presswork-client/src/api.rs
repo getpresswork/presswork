@@ -21,7 +21,8 @@ use presswork_api::{
     ServerOverview, ServerRoleChange, ServerUser,
 };
 use presswork_api::{
-    CreatedProof, NewProof, Proof, ProofComment, RecoveryCodes, TwoFactorCode, TwoFactorSetup,
+    CreatedProof, NewProof, PathChange, ProjectFile, Proof, ProofComment, RecoveryCodes,
+    TwoFactorCode, TwoFactorSetup,
 };
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
@@ -382,6 +383,69 @@ impl Api {
             path: path.to_owned(),
         };
         answer(self.http.post(address).bearer_auth(token).json(&request)).await
+    }
+
+    pub async fn rename_document(
+        &self,
+        token: &str,
+        document: Uuid,
+        path: &str,
+    ) -> Result<Document, ClientError> {
+        let address = self.url(&format!("/api/v1/documents/{document}"));
+        let request = PathChange {
+            path: path.to_owned(),
+        };
+        answer(self.http.patch(address).bearer_auth(token).json(&request)).await
+    }
+
+    pub async fn delete_document(&self, token: &str, document: Uuid) -> Result<(), ClientError> {
+        let address = self.url(&format!("/api/v1/documents/{document}"));
+        nothing(self.http.delete(address).bearer_auth(token)).await
+    }
+
+    pub async fn project_files(
+        &self,
+        token: &str,
+        project: Uuid,
+    ) -> Result<Vec<ProjectFile>, ClientError> {
+        let path = format!("/api/v1/projects/{project}/files");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn put_project_file(
+        &self,
+        token: &str,
+        project: Uuid,
+        path: &str,
+        content: Vec<u8>,
+    ) -> Result<ProjectFile, ClientError> {
+        let address = self.url(&format!("/api/v1/projects/{project}/files"));
+        let mut address = Url::parse(&address).map_err(|_| ClientError::Address)?;
+        address.query_pairs_mut().append_pair("path", path);
+        answer(self.http.put(address).bearer_auth(token).body(content)).await
+    }
+
+    pub async fn project_file(&self, token: &str, file: Uuid) -> Result<Vec<u8>, ClientError> {
+        self.download(token, &format!("/api/v1/project-files/{file}"))
+            .await
+    }
+
+    pub async fn rename_project_file(
+        &self,
+        token: &str,
+        file: Uuid,
+        path: &str,
+    ) -> Result<ProjectFile, ClientError> {
+        let address = self.url(&format!("/api/v1/project-files/{file}"));
+        let request = PathChange {
+            path: path.to_owned(),
+        };
+        answer(self.http.patch(address).bearer_auth(token).json(&request)).await
+    }
+
+    pub async fn delete_project_file(&self, token: &str, file: Uuid) -> Result<(), ClientError> {
+        let address = self.url(&format!("/api/v1/project-files/{file}"));
+        nothing(self.http.delete(address).bearer_auth(token)).await
     }
 
     pub async fn tasks(&self, token: &str, project: Uuid) -> Result<Vec<Task>, ClientError> {
@@ -1015,7 +1079,7 @@ mod tests {
     use axum::body::Bytes;
     use axum::extract::{Path, Query};
     use axum::http::{HeaderMap, StatusCode};
-    use axum::routing::{get, post, put};
+    use axum::routing::{get, patch, post, put};
     use axum::{Json, Router};
     use jiff::Timestamp;
     use presswork_api::{
@@ -3103,6 +3167,70 @@ mod tests {
         assert_eq!(project.name, "Atlas");
         assert_eq!(project.organization_id, PRESS);
         assert!(api.create_project("pws_bob", PRESS, "Atlas").await.is_err());
+    }
+
+    fn image(path: &str) -> ProjectFile {
+        ProjectFile {
+            id: NOTES,
+            project_id: NOTES,
+            path: path.to_owned(),
+            size: 3,
+            sha256: "00".repeat(32),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_files_of_a_project_go_to_the_server_and_come_back() {
+        let files = Router::new()
+            .route(
+                "/api/v1/projects/{id}/files",
+                get(|| async { Json(vec![image("map.png")]) }).put(
+                    |Query(query): Query<HashMap<String, String>>, content: Bytes| async move {
+                        assert_eq!(content.as_ref(), b"png");
+                        Json(image(&query["path"]))
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/project-files/{id}",
+                get(|| async { "png" })
+                    .patch(
+                        |Json(change): Json<PathChange>| async move { Json(image(&change.path)) },
+                    )
+                    .delete(|| async { StatusCode::NO_CONTENT }),
+            )
+            .route(
+                "/api/v1/documents/{id}",
+                patch(|Json(change): Json<PathChange>| async move {
+                    Json(Document {
+                        path: change.path,
+                        ..main_document()
+                    })
+                })
+                .delete(|| async { StatusCode::NO_CONTENT }),
+            );
+        let api = Api::new(&serve(files).await).unwrap();
+        let token = "pws_ann";
+
+        let listed = api.project_files(token, NOTES).await.unwrap();
+        let sent = api
+            .put_project_file(token, NOTES, "images/a & b.png", b"png".to_vec())
+            .await
+            .unwrap();
+        let content = api.project_file(token, NOTES).await.unwrap();
+        let moved = api
+            .rename_project_file(token, NOTES, "plan.png")
+            .await
+            .unwrap();
+        let renamed = api.rename_document(token, NOTES, "one.typ").await.unwrap();
+
+        assert_eq!(listed, [image("map.png")]);
+        assert_eq!(sent.path, "images/a & b.png");
+        assert_eq!(content, b"png");
+        assert_eq!(moved.path, "plan.png");
+        assert_eq!(renamed.path, "one.typ");
+        assert!(api.delete_project_file(token, NOTES).await.is_ok());
+        assert!(api.delete_document(token, NOTES).await.is_ok());
     }
 
     #[tokio::test]

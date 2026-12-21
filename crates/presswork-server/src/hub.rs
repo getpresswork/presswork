@@ -181,6 +181,35 @@ impl Hub {
         }
     }
 
+    pub(crate) async fn tell_since(
+        &self,
+        organization: Uuid,
+        protocol: u32,
+        message: &ServerMessage,
+    ) {
+        let newer: HashSet<u64> = self
+            .users
+            .lock()
+            .await
+            .values()
+            .flat_map(|connections| connections.iter())
+            .filter(|(_, (known, _))| *known >= protocol)
+            .map(|(connection, _)| *connection)
+            .collect();
+        let chats = self.chats.lock().await;
+        let mut told = HashSet::new();
+        for room in chats
+            .values()
+            .filter(|room| room.organization == organization)
+        {
+            for (connection, outbox) in &room.members {
+                if newer.contains(connection) && told.insert(*connection) {
+                    let _ = outbox.send(Outgoing::Message(message.clone()));
+                }
+            }
+        }
+    }
+
     pub(crate) async fn remove_from_channel(&self, user: Uuid, organization: Uuid, channel: Uuid) {
         let connections: Vec<(u64, u32, Outbox)> = self
             .users
@@ -485,6 +514,32 @@ mod tests {
 
         assert!(old_inbox.try_recv().is_err());
         assert!(matches!(next(&mut new_inbox), Outgoing::Message(_)));
+    }
+
+    #[tokio::test]
+    async fn a_change_of_the_files_goes_to_the_connections_that_know_it() {
+        let hub = Hub::default();
+        let (ann, press, general) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        let (old, mut old_inbox) = outbox();
+        let (new, mut new_inbox) = outbox();
+        for (connection, protocol, sender) in [(1, 8, old), (2, 9, new)] {
+            hub.greet(ann, connection, protocol, sender.clone()).await;
+            hub.join(press, general, connection, sender, || async {
+                Ok::<_, ChatError>((Vec::new(), 0))
+            })
+            .await
+            .unwrap();
+        }
+        while old_inbox.try_recv().is_ok() {}
+        while new_inbox.try_recv().is_ok() {}
+
+        let message = ServerMessage::FilesChanged {
+            project: Uuid::now_v7(),
+        };
+        hub.tell_since(press, 9, &message).await;
+
+        assert!(old_inbox.try_recv().is_err());
+        assert!(matches!(next(&mut new_inbox), Outgoing::Message(sent) if sent == message));
     }
 
     #[tokio::test]

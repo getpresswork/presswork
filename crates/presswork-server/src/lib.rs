@@ -19,6 +19,8 @@ mod live;
 pub mod mail;
 pub mod notifications;
 pub mod offsite;
+mod project_file_routes;
+mod project_files;
 mod proof_page;
 mod proof_routes;
 mod proofs;

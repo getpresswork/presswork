@@ -26,7 +26,8 @@ use presswork_api::{
     ServerUser, SummaryEmail,
 };
 use presswork_api::{
-    CreatedProof, NewProof, Proof, ProofComment, RecoveryCodes, TwoFactorCode, TwoFactorSetup,
+    CreatedProof, NewProof, PathChange, ProjectFile, Proof, ProofComment, RecoveryCodes,
+    TwoFactorCode, TwoFactorSetup,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -44,6 +45,7 @@ use crate::library::{self, Library};
 use crate::limits::{CommentLimits, SignInLimits};
 use crate::mail::{Mail, Mailer, invite_mail, reset_mail};
 use crate::notifications::InboxQuery;
+use crate::project_file_routes;
 use crate::proof_routes;
 use crate::tickets::TicketError;
 use crate::{
@@ -133,6 +135,13 @@ const MAX_READ: usize = 200;
         read_notifications,
         list_documents,
         create_document,
+        project_file_routes::list_project_files,
+        project_file_routes::put_project_file,
+        project_file_routes::download_project_file,
+        project_file_routes::rename_project_file,
+        project_file_routes::delete_project_file,
+        project_file_routes::rename_document,
+        project_file_routes::delete_document,
         list_works,
         create_work,
         add_edition,
@@ -196,6 +205,8 @@ const MAX_READ: usize = 200;
         NewProof,
         CreatedProof,
         ProofComment,
+        ProjectFile,
+        PathChange,
         Revision,
         NewRevision,
         RevisionText,
@@ -431,6 +442,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/projects/{id}", patch(rename_project))
         .merge(task_routes())
         .merge(proof_routes::routes())
+        .merge(project_file_routes::routes())
         .route(
             "/api/v1/documents/{id}/tickets",
             get(list_tickets).post(create_ticket),
@@ -639,6 +651,7 @@ async fn create_document(
     authorize(&state, organization, signed.user_id, Action::EditDocuments).await?;
     let document =
         documents::create_document(&state.database, id, signed.user_id, &request.path).await?;
+    project_file_routes::tell_files(&state, organization, id).await;
     Ok((StatusCode::CREATED, Json(document)))
 }
 
@@ -5390,6 +5403,130 @@ mod tests {
         let status = response.status();
         let bytes = response.into_body().collect().await.unwrap().to_bytes();
         (status, bytes)
+    }
+
+    async fn put_file(
+        router: Router,
+        project: &str,
+        path: &str,
+        token: &str,
+    ) -> (StatusCode, Value) {
+        let request = Request::put(format!("/api/v1/projects/{project}/files?path={path}"))
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::from(PDF))
+            .unwrap();
+        let (status, _, bytes) = open_page(router, request).await;
+        (status, serde_json::from_slice(&bytes).unwrap_or_default())
+    }
+
+    #[tokio::test]
+    async fn members_keep_images_and_fonts_in_a_project() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let library = Library::in_memory().unwrap();
+        let app = || router(AppState::new(pool.clone(), library.clone()));
+        let files = format!("/api/v1/projects/{project}/files");
+
+        let (status, first) = put_file(app(), &project, "images/map.png", &team.member).await;
+        assert_eq!(status, StatusCode::CREATED, "{first}");
+        assert_eq!(first["path"], "images/map.png");
+        assert_eq!(first["size"], PDF.len());
+        assert_eq!(first["sha256"].as_str().unwrap().len(), 64);
+        let (_, second) = put_file(app(), &project, "images/map.png", &team.member).await;
+        assert_ne!(first["id"], second["id"], "a new content has a new ID");
+
+        let (status, listed) = send(app(), "GET", &files, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(listed, json!([second]));
+
+        let one = format!("/api/v1/project-files/{}", second["id"].as_str().unwrap());
+        let get = |token: &str| {
+            Request::get(&one)
+                .header("authorization", format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap()
+        };
+        let (status, _, bytes) = open_page(app(), get(&team.member)).await;
+        assert_eq!((status, bytes.as_ref()), (StatusCode::OK, PDF));
+        let (status, _, _) = open_page(app(), get(&team.outsider)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let change = json!({ "path": "images/plan.png" });
+        let (status, moved) = send(app(), "PATCH", &one, Some(&team.member), Some(change)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(moved["path"], "images/plan.png");
+        let (status, _) = send(app(), "DELETE", &one, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, listed) = send(app(), "GET", &files, Some(&team.member), None).await;
+        assert_eq!(listed, json!([]));
+    }
+
+    #[tokio::test]
+    async fn a_document_and_a_file_cannot_have_the_same_path() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        document(pool, &project, &team.member, "main.typ").await;
+
+        let (status, _) = put_file(app(pool), &project, "Main.typ", &team.member).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        let (status, _) = put_file(app(pool), &project, "../map.png", &team.member).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (status, _) = put_file(app(pool), &project, "map.png", &team.member).await;
+        assert_eq!(status, StatusCode::CREATED);
+        let (status, _) = document(pool, &project, &team.member, "map.png").await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        let (status, _) = put_file(app(pool), &project, "map.png", &team.outsider).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn members_rename_and_delete_a_document() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        document(pool, &project, &team.member, "main.typ").await;
+        let (_, one) = document(pool, &project, &team.member, "one.typ").await;
+        let address = format!("/api/v1/documents/{}", one["id"].as_str().unwrap());
+        let member = Some(team.member.as_str());
+        let path = |path: &str| Some(json!({ "path": path }));
+
+        let (status, _) = send(app(pool), "PATCH", &address, member, path("main.typ")).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        let (status, moved) = send(
+            app(pool),
+            "PATCH",
+            &address,
+            member,
+            path("chapters/one.typ"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(moved["id"], one["id"]);
+        assert_eq!(moved["path"], "chapters/one.typ");
+        let outsider = Some(team.outsider.as_str());
+        let (status, _) = send(app(pool), "DELETE", &address, outsider, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let (status, _) = send(app(pool), "DELETE", &address, member, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, _) = send(app(pool), "DELETE", &address, member, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let list = format!("/api/v1/projects/{project}/documents");
+        let (_, listed) = send(app(pool), "GET", &list, member, None).await;
+        assert_eq!(listed.as_array().map(Vec::len), Some(1));
+        let (status, _) = document(pool, &project, &team.member, "chapters/one.typ").await;
+        assert_eq!(status, StatusCode::CREATED, "the path is free again");
     }
 
     #[tokio::test]
