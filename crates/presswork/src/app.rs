@@ -6347,8 +6347,12 @@ impl App {
 
     fn editor_bar(&self) -> Element<'_, Message> {
         let content =
-            responsive(move |available| self.editor_tools(available.width < EDITOR_LABELS));
+            responsive(move |available| self.editor_tools(!self.tool_words(available.width)));
         container(content).height(EDITOR_BAR).into()
+    }
+
+    fn tool_words(&self, width: f32) -> bool {
+        self.project.is_none() && width >= EDITOR_LABELS
     }
 
     fn editor_tools(&self, compact: bool) -> Element<'_, Message> {
@@ -7092,7 +7096,11 @@ fn notice_bar(notice: &str, action: Option<String>) -> Element<'_, Message> {
     .max_width(BALLOON_WIDTH)
     .style(style::popup);
     container(entrance(card, Ground::Window))
-        .padding(padding::all(gap::L).bottom(BALLOON_BOTTOM))
+        .padding(
+            padding::all(gap::L)
+                .bottom(BALLOON_BOTTOM)
+                .right(size::STRIP + gap::L),
+        )
         .width(Fill)
         .height(Fill)
         .align_x(Horizontal::Right)
@@ -11374,6 +11382,27 @@ mod tests {
         assert_eq!(app.cursor(), Position::new(4));
         send(&mut app, letter('N'));
         assert_eq!(app.cursor(), Position::new(12));
+    }
+
+    #[test]
+    fn the_builders_show_only_icons_next_to_the_tabs_of_a_project() {
+        let mut app = app();
+        assert!(app.tool_words(1600.0));
+        assert!(!app.tool_words(EDITOR_LABELS - 1.0));
+        let book = tempfile::tempdir().unwrap();
+        std::fs::write(book.path().join("main.typ"), "= Book\n").unwrap();
+        std::fs::write(
+            book.path().join("presswork.toml"),
+            "[project]\nname = \"Book\"\n",
+        )
+        .unwrap();
+
+        send(
+            &mut app,
+            Message::FolderPicked(Some(book.path().to_path_buf())),
+        );
+
+        assert!(!app.tool_words(1600.0));
     }
 
     #[test]
