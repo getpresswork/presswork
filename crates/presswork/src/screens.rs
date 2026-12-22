@@ -275,20 +275,7 @@ fn render_screens() {
     render_window(&mut app, "preview-window", Some(preview), PREVIEW);
     send(&mut app, Message::WindowClosed(preview));
 
-    let notes = folder(&[("notes.txt", "")]);
-    open_folder(&mut app, notes.path());
-    render(&mut app, "notice");
-    send(
-        &mut app,
-        Message::Notifications(NotificationsMessage::Toggle),
-    );
-    render(&mut app, "notifications");
-    send(
-        &mut app,
-        Message::Notifications(NotificationsMessage::Toggle),
-    );
-
-    send(&mut app, Message::DismissNotice);
+    render_notice(&mut app);
     send(&mut app, Message::SelectWorkspace(Workspace::Plan));
     render(&mut app, "plan-workspace");
 
@@ -325,6 +312,16 @@ fn render_screens() {
     render_packages(&mut app);
     render_files(&mut app);
     render_home();
+}
+
+fn render_notice(app: &mut App) {
+    let notes = folder(&[("notes.txt", "")]);
+    open_folder(app, notes.path());
+    render(app, "notice");
+    send(app, Message::Notifications(NotificationsMessage::Toggle));
+    render(app, "notifications");
+    send(app, Message::Notifications(NotificationsMessage::Toggle));
+    send(app, Message::DismissNotice);
 }
 
 fn render_settings(app: &mut App) {
