@@ -34,6 +34,7 @@ pub(crate) struct Sources {
     pub(crate) main: String,
     pub(crate) files: Vec<(PathBuf, String)>,
     pub(crate) removed: Vec<PathBuf>,
+    pub(crate) pages: Option<usize>,
 }
 
 impl Sources {
@@ -236,6 +237,7 @@ impl Compiler {
                     &root,
                     &main,
                     &sources.main,
+                    sources.pages,
                     &Stop::new(EXPORT_TIME_LIMIT),
                 )?),
                 Backend::Unavailable => Err(ExportFailure::NeedsEngine),
@@ -322,7 +324,7 @@ mod tests {
         let sources = Sources {
             main: "#include \"chapter.typ\"".to_owned(),
             files: vec![(PathBuf::from("chapter.typ"), "= Unsaved".to_owned())],
-            removed: Vec::new(),
+            ..Sources::default()
         };
 
         let output = futures::executor::block_on(compiler.job(sources)).unwrap();
@@ -383,7 +385,7 @@ mod tests {
         let open = Sources {
             main: main.clone(),
             files: vec![(PathBuf::from("gone.typ"), "Unsaved.".to_owned())],
-            removed: Vec::new(),
+            ..Sources::default()
         };
         assert_eq!(error_count(&compiler.run_now(open).unwrap()), 0);
 
@@ -391,6 +393,7 @@ mod tests {
             main,
             files: Vec::new(),
             removed: vec![PathBuf::from("gone.typ")],
+            pages: None,
         };
 
         assert_eq!(error_count(&compiler.run_now(removed).unwrap()), 1);
@@ -403,6 +406,7 @@ mod tests {
             main: "#include \"back.typ\"".to_owned(),
             files: vec![(PathBuf::from("back.typ"), "Unsaved.".to_owned())],
             removed: vec![PathBuf::from("back.typ")],
+            pages: None,
         };
 
         assert_eq!(error_count(&compiler.run_now(sources).unwrap()), 0);

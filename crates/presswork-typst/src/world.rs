@@ -3,7 +3,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use typst::diag::{FileError, FileResult, PackageError};
-use typst::foundations::{Bytes, Datetime, Duration};
+use typst::foundations::{Bytes, Datetime, Dict, Duration, IntoValue as _};
 use typst::syntax::package::PackageSpec;
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
@@ -56,6 +56,26 @@ impl World {
             library: LazyHash::new(library),
             ..self.clone()
         }
+    }
+
+    pub(crate) fn with_inputs(self, inputs: &[(&str, String)]) -> Self {
+        let inputs: Dict = inputs
+            .iter()
+            .map(|(name, value)| ((*name).into(), value.as_str().into_value()))
+            .collect();
+        Self {
+            library: LazyHash::new(Library::builder().with_inputs(inputs).build()),
+            ..self
+        }
+    }
+
+    pub(crate) fn for_document(&self, main: &Path, inputs: &[(&str, String)]) -> Option<Self> {
+        let main = file_id(main)?;
+        let world = Self {
+            main,
+            ..self.clone()
+        };
+        Some(world.with_inputs(inputs))
     }
 
     #[must_use]

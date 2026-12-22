@@ -8,7 +8,6 @@ use presswork_text::Position;
 use presswork_typst::{INDEX_FILE, INDEX_SOURCE, index_import, index_mark, renamed_index_terms};
 
 use super::{App, Message};
-use crate::files;
 use crate::index_panel::{self, NAME_INPUT};
 use crate::page_comments::words_at;
 use crate::workspace::Workspace;
@@ -134,14 +133,7 @@ impl App {
                 Err(self.localizer.text("index-file-taken"))
             };
         }
-        files::make_file(root, index)
-            .map_err(|error| files::file_error_text(&self.localizer, error, INDEX_FILE))?;
-        std::fs::write(root.join(index), INDEX_SOURCE).map_err(|error| {
-            tracing::error!(%error, "The index file was not written");
-            self.localizer.text("index-file-error")
-        })?;
-        self.refresh_files();
-        Ok(self.share_new_file(index, INDEX_SOURCE))
+        self.make_text_file(root, index, INDEX_SOURCE)
     }
 
     fn print_index(&mut self) -> Task<Message> {
@@ -208,7 +200,7 @@ impl App {
         self.request_compile()
     }
 
-    fn tell(&mut self, id: &str) -> Task<Message> {
+    pub(super) fn tell(&mut self, id: &str) -> Task<Message> {
         self.notice = Some(self.localizer.text(id));
         Task::none()
     }

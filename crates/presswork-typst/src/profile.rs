@@ -8,13 +8,19 @@ use presswork_project::{ExportFormat, ExportProfile};
 use typst::foundations::Datetime;
 
 use crate::clock::datetime;
+use crate::compile::{Severity, compile_beside};
+use crate::cover::{FRONT_INPUT, GUIDES_INPUT, PAGES_INPUT};
 use crate::epub::{Picture, epub};
 use crate::export::{ExportError, ExportSettings, Format};
+use crate::ide::Analysis;
 use crate::job::Output;
+use crate::outline::SourceRange;
 use crate::preflight::{Problem, Rules};
+use crate::render::points;
 use crate::report::{Engine, Inputs, report, report_path};
 
 const POINTS_PER_INCH: f32 = 72.0;
+const FRONT_HEIGHT: f32 = 2560.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Export {
@@ -47,6 +53,17 @@ impl Output {
         if let Some(path) = profile.outside(main) {
             return Err(ProfileError::Outside(path));
         }
+        if let Some(other) = &profile.main {
+            let own = ExportProfile {
+                main: None,
+                ..profile.clone()
+            };
+            let mut export = self
+                .other_document(other, &[])?
+                .export_profile(&own, root, other)?;
+            in_file(&mut export.problems, other);
+            return Ok(export);
+        }
         let analysis = self
             .analysis
             .as_ref()
@@ -58,7 +75,7 @@ impl Output {
             analysis.export(&settings(profile, format, datetime(created)))?
         } else {
             let modified = created.strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
-            let cover = cover(profile, root)?;
+            let cover = self.cover_image(profile, root)?;
             let made = epub(analysis.world(), &profile.name, &modified, cover.as_ref())?;
             problems.extend(made.problems);
             vec![made.bytes]
@@ -78,6 +95,108 @@ impl Output {
                 files: &files,
             },
         )
+    }
+
+    pub fn preflight_other(&self, profile: &ExportProfile) -> Result<Vec<Problem>, ProfileError> {
+        let Some(other) = &profile.main else {
+            return Ok(Vec::new());
+        };
+        let mut problems = self
+            .other_document(other, &[])?
+            .preflight(&Rules::of(profile));
+        in_file(&mut problems, other);
+        Ok(problems)
+    }
+
+    #[must_use]
+    pub fn document_of(&self, main: &Path) -> Option<Self> {
+        self.compile_other(main, &[(GUIDES_INPUT, "yes".to_owned())])
+    }
+
+    fn other_document(&self, main: &Path, inputs: &[(&str, String)]) -> Result<Self, ProfileError> {
+        if self.analysis.is_none() {
+            return Err(ProfileError::Export(ExportError::NoPages));
+        }
+        let made = self
+            .compile_other(main, inputs)
+            .ok_or_else(|| ProfileError::Outside(main.to_path_buf()))?;
+        if made.has_pages() {
+            return Ok(made);
+        }
+        let message = made
+            .diagnostics
+            .into_iter()
+            .find(|diagnostic| diagnostic.severity == Severity::Error)
+            .map_or_else(String::new, |diagnostic| diagnostic.message);
+        Err(ProfileError::Program(format!(
+            "{}: {message}",
+            main.display()
+        )))
+    }
+
+    fn compile_other(&self, main: &Path, inputs: &[(&str, String)]) -> Option<Self> {
+        let analysis = self.analysis.as_ref()?;
+        let start = Instant::now();
+        let mut inputs = inputs.to_vec();
+        if let Some(document) = analysis.document() {
+            inputs.push((PAGES_INPUT, document.pages().len().to_string()));
+        }
+        let world = analysis.world().for_document(main, &inputs)?;
+        let compiled = compile_beside(&world);
+        Some(Self {
+            pages: None,
+            diagnostics: compiled.diagnostics,
+            duration: start.elapsed(),
+            analysis: Some(Analysis::new(world, compiled.document)),
+        })
+    }
+
+    fn cover_image(
+        &self,
+        profile: &ExportProfile,
+        root: &Path,
+    ) -> Result<Option<Picture>, ProfileError> {
+        let Some(path) = &profile.cover else {
+            return Ok(None);
+        };
+        let bytes = if path.extension().is_some_and(|extension| extension == "typ") {
+            let (name, value) = FRONT_INPUT;
+            let front = self.other_document(path, &[(name, value.to_owned())])?;
+            return Ok(front
+                .front_image()?
+                .and_then(|bytes| Picture::cover(Path::new("cover.png"), bytes)));
+        } else {
+            fs::read(root.join(path)).ok()
+        };
+        bytes
+            .and_then(|bytes| Picture::cover(path, bytes))
+            .map(Some)
+            .ok_or_else(|| ProfileError::Cover(path.clone()))
+    }
+
+    fn front_image(&self) -> Result<Option<Vec<u8>>, ProfileError> {
+        let Some(analysis) = &self.analysis else {
+            return Ok(None);
+        };
+        let height = analysis
+            .document()
+            .and_then(|document| Some(points(document.pages().first()?.frame.height())))
+            .unwrap_or(FRONT_HEIGHT);
+        let images = analysis.export(&ExportSettings {
+            format: Format::Png,
+            standards: Vec::new(),
+            pixel_per_pt: FRONT_HEIGHT / height,
+            date: None,
+        })?;
+        Ok(images.into_iter().next())
+    }
+}
+
+fn in_file(problems: &mut [Problem], file: &Path) {
+    for problem in problems {
+        if let Some(SourceRange::Main(range)) = &problem.source {
+            problem.source = Some(SourceRange::File(file.to_path_buf(), range.clone()));
+        }
     }
 }
 
@@ -129,17 +248,6 @@ fn page_format(format: ExportFormat) -> Option<Format> {
         ExportFormat::Svg => Some(Format::Svg),
         ExportFormat::Epub => None,
     }
-}
-
-fn cover(profile: &ExportProfile, root: &Path) -> Result<Option<Picture>, ProfileError> {
-    let Some(path) = &profile.cover else {
-        return Ok(None);
-    };
-    fs::read(root.join(path))
-        .ok()
-        .and_then(|bytes| Picture::cover(path, bytes))
-        .map(Some)
-        .ok_or_else(|| ProfileError::Cover(path.clone()))
 }
 
 fn settings(profile: &ExportProfile, format: Format, date: Option<Datetime>) -> ExportSettings {
@@ -234,6 +342,85 @@ mod tests {
     }
 
     #[test]
+    fn a_profile_can_export_a_different_document_with_the_page_count() {
+        let folder = tempfile::tempdir().unwrap();
+        let output = output(folder.path(), "One.\n#pagebreak()\nTwo.");
+        fs::write(
+            folder.path().join("back.typ"),
+            "#set page(width: 10mm * int(sys.inputs.pages), height: 10mm)\n#image(\"dot.svg\", width: 5mm)",
+        )
+        .unwrap();
+        let back = ExportProfile {
+            main: Some(PathBuf::from("back.typ")),
+            page_size: Some(presswork_project::PageSize::parse("30mm x 10mm").unwrap()),
+            ..ExportProfile::named("back", ExportFormat::Pdf)
+        };
+
+        let export = output
+            .export_profile(&back, folder.path(), Path::new("main.typ"))
+            .unwrap();
+
+        assert_eq!(export.files, [PathBuf::from("back.pdf")]);
+        assert_eq!(output.preflight_other(&back).unwrap(), export.problems);
+        assert_eq!(output.preflight_profiles(&[back]), []);
+        assert!(export.problems.iter().any(|problem| {
+            matches!(&problem.source, Some(SourceRange::File(file, _)) if file == Path::new("back.typ"))
+        }));
+        assert_eq!(json(folder.path(), &export.report)["pages"], 1);
+    }
+
+    #[test]
+    fn an_error_in_a_different_document_names_its_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let output = output(folder.path(), "One.");
+        let missing = ExportProfile {
+            main: Some(PathBuf::from("missing.typ")),
+            ..ExportProfile::named("back", ExportFormat::Pdf)
+        };
+
+        let error = output
+            .export_profile(&missing, folder.path(), Path::new("main.typ"))
+            .unwrap_err();
+
+        assert!(error.to_string().starts_with("missing.typ: "), "{error}");
+        assert!(output.preflight_other(&missing).is_err());
+    }
+
+    #[test]
+    fn an_epub_file_takes_its_cover_from_the_front_of_the_cover_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let output = output(folder.path(), "= One\nText.");
+        let cover = crate::cover::Cover {
+            title: "Ink".to_owned(),
+            ..crate::cover::Cover::default()
+        };
+        fs::write(folder.path().join("cover.typ"), cover.source()).unwrap();
+        let book = ExportProfile {
+            cover: Some(PathBuf::from("cover.typ")),
+            ..ExportProfile::named("book", ExportFormat::Epub)
+        };
+
+        output
+            .export_profile(&book, folder.path(), Path::new("main.typ"))
+            .unwrap();
+
+        let front = output
+            .other_document(
+                Path::new("cover.typ"),
+                &[(FRONT_INPUT.0, FRONT_INPUT.1.to_owned())],
+            )
+            .unwrap();
+        let size = front.analysis.as_ref().unwrap().cover();
+        assert_eq!(
+            (size.width.as_str(), size.height.as_str()),
+            ("148mm", "210mm")
+        );
+        let bytes = fs::read(folder.path().join("main.epub")).unwrap();
+        let name = b"EPUB/images/cover.png";
+        assert!(bytes.windows(name.len()).any(|part| part == name));
+    }
+
+    #[test]
     fn the_build_report_lists_the_warnings_and_the_problems() {
         let folder = tempfile::tempdir().unwrap();
         let output = output(
@@ -286,10 +473,10 @@ mod tests {
         let bytes = fs::read(folder.path().join("out/book.epub")).unwrap();
         assert!(bytes.starts_with(b"PK"));
 
-        book.cover = Some(PathBuf::from("main.typ"));
+        book.cover = Some(PathBuf::from("out/book.epub"));
         assert!(matches!(
             output.export_profile(&book, folder.path(), Path::new("main.typ")),
-            Err(ProfileError::Cover(path)) if path == Path::new("main.typ")
+            Err(ProfileError::Cover(path)) if path == Path::new("out/book.epub")
         ));
     }
 

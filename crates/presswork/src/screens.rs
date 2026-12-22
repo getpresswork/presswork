@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use iced::widget::text_editor;
 use iced::{Point, Settings, keyboard, window};
 use iced_test::Simulator;
 use jiff::Timestamp;
@@ -24,12 +25,13 @@ use presswork_text::{ChangeSet, Edit, Position, Suggestion, SuggestionKind};
 use presswork_toolchain::{
     Digest, PackageIndex, PackageInfo, Platform, Release, ReleaseFile, Version,
 };
-use presswork_typst::{QuotedText, SourceRange};
+use presswork_typst::{CoverField, QuotedText, SourceRange};
 use uuid::Uuid;
 
 use crate::admin_panel::{Message as AdminMessage, Section, Team};
 use crate::app::{App, Message, Pane, PlanList, resize, send};
 use crate::chat_panel::Message as ChatPanelMessage;
+use crate::cover_dialog::Message as CoverMessage;
 use crate::design_dialog::Message as DesignMessage;
 use crate::docs_view::Message as DocsMessage;
 use crate::find_bar::Message as FindMessage;
@@ -1086,7 +1088,31 @@ fn render_publish(app: &mut App) {
     render(app, "publish-form");
     let cancel = crate::export_form::Message::Cancel;
     send(app, Message::Publish(PublishMessage::Form(cancel)));
+    render_cover(app);
     render_publish_server(app);
+}
+
+fn render_cover(app: &mut App) {
+    send(app, Message::Publish(PublishMessage::Cover));
+    let blurb = "Good books start with good paper. The fine grain of the paper gives \
+                 the page its color, and the ink follows the grain.";
+    for (field, text) in [
+        (CoverField::Subtitle, "A Small Handbook for Printers"),
+        (CoverField::Author, "Ann Field"),
+        (CoverField::Isbn, "978-0-306-40615-7"),
+        (CoverField::Sheet, "0.004504in"),
+    ] {
+        send(
+            app,
+            Message::Cover(CoverMessage::Set(field, text.to_owned())),
+        );
+    }
+    let paste = text_editor::Edit::Paste(Arc::new(blurb.to_owned()));
+    let write = CoverMessage::Blurb(text_editor::Action::Edit(paste));
+    send(app, Message::Cover(write));
+    app.draw_cover(248);
+    render(app, "cover");
+    send(app, Message::Cover(CoverMessage::Cancel));
 }
 
 fn render_publish_server(app: &mut App) {
@@ -1521,53 +1547,55 @@ fn render_reader(app: &mut App) {
 }
 
 fn render_reader_notes(app: &mut App, edition: Uuid) {
-    let note = |id: u128, page: u32, top: f32, quote: &str, note: &str, author: &str, own: bool| {
-        Annotation {
-            id: Uuid::from_u128(id),
-            edition_id: edition,
-            page,
-            areas: vec![PageArea {
-                x: 51.0,
-                y: top,
-                width: 280.0,
-                height: 12.0,
-            }],
-            quote: quote.to_owned(),
-            note: note.to_owned(),
-            shared: !own,
-            own,
-            author_id: None,
-            author_name: author.to_owned(),
-            created_at: Timestamp::UNIX_EPOCH,
-        }
-    };
+    let note =
+        |id: u128, page: u32, lines: &[(f32, f32)], quote: &str, note: &str, author: &str| {
+            let own = author == "Ann";
+            Annotation {
+                id: Uuid::from_u128(id),
+                edition_id: edition,
+                page,
+                areas: lines
+                    .iter()
+                    .map(|(y, width)| PageArea {
+                        x: 53.6,
+                        y: *y,
+                        width: *width,
+                        height: 10.5,
+                    })
+                    .collect(),
+                quote: quote.to_owned(),
+                note: note.to_owned(),
+                shared: !own,
+                own,
+                author_id: None,
+                author_name: author.to_owned(),
+                created_at: Timestamp::UNIX_EPOCH,
+            }
+        };
     let notes = vec![
         note(
             1,
             1,
-            76.0,
+            &[(69.9, 312.0), (83.7, 55.0)],
             "Good books start with good paper. The fine grain of the paper gives the page its color",
             "Use this in the first chapter.",
             "Ann",
-            true,
         ),
         note(
             2,
             1,
-            190.0,
+            &[(183.3, 211.0)],
             "Fold a sheet two times, one time in each direction.",
             "",
             "Cleo",
-            false,
         ),
         note(
             3,
             2,
-            76.0,
+            &[(69.9, 130.0)],
             "Black ink is not one color.",
             "Dev, can you check the older edition?",
             "Cleo",
-            false,
         ),
     ];
     for message in [

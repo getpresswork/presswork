@@ -43,6 +43,16 @@ pub struct Compilation {
 
 #[must_use]
 pub fn compile(world: &World) -> Compilation {
+    let compilation = compile_beside(world);
+    comemo::evict(if compilation.document.is_some() {
+        CACHE_AGE
+    } else {
+        CACHE_AGE_WITH_ERRORS
+    });
+    compilation
+}
+
+pub(crate) fn compile_beside(world: &World) -> Compilation {
     let start = Instant::now();
     let Warned { output, warnings } = typst::compile::<PagedDocument>(world);
     let (document, errors) = match output {
@@ -54,11 +64,6 @@ pub fn compile(world: &World) -> Compilation {
         .chain(&warnings)
         .map(|diagnostic| convert(world, diagnostic))
         .collect();
-    comemo::evict(if document.is_some() {
-        CACHE_AGE
-    } else {
-        CACHE_AGE_WITH_ERRORS
-    });
     Compilation {
         document,
         diagnostics,

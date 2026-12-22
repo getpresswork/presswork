@@ -17,6 +17,7 @@ pub const PDF_ARCHIVES: [&str; 11] = [
 pub const PDF_ACCESSIBLE: &str = "ua-1";
 const DEFAULT_PPI: u32 = 144;
 const RESOLUTIONS: RangeInclusive<u32> = 1..=65_535;
+const INK_LIMITS: RangeInclusive<u32> = 100..=400;
 const MICROMETERS_PER_POINT: f64 = 25_400.0 / 72.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,6 +84,8 @@ pub struct ExportProfile {
     #[serde(default)]
     pub format: ExportFormat,
     #[serde(default)]
+    pub main: Option<PathBuf>,
+    #[serde(default)]
     pub standards: Vec<String>,
     pub output: Option<PathBuf>,
     pub ppi: Option<u32>,
@@ -91,6 +94,10 @@ pub struct ExportProfile {
     pub colors: Option<Colors>,
     #[serde(default)]
     pub bleed: Option<Length>,
+    #[serde(default)]
+    pub safe_margin: Option<Length>,
+    #[serde(default)]
+    pub max_ink: Option<u32>,
     #[serde(default)]
     pub cover: Option<PathBuf>,
 }
@@ -108,6 +115,7 @@ impl ExportProfile {
         Self {
             name: name.to_owned(),
             format,
+            main: None,
             standards: Vec::new(),
             output: None,
             ppi: None,
@@ -115,6 +123,8 @@ impl ExportProfile {
             page_size: None,
             colors: None,
             bleed: None,
+            safe_margin: None,
+            max_ink: None,
             cover: None,
         }
     }
@@ -159,6 +169,9 @@ impl ExportProfile {
             problems.push(ProfileProblem::NameUsed);
         }
         problems.extend(self.output_problem(main));
+        if self.main.as_ref().is_some_and(|main| !is_inside(main)) {
+            problems.push(ProfileProblem::MainOutside);
+        }
         if self.cover.as_ref().is_some_and(|cover| !is_inside(cover)) {
             problems.push(ProfileProblem::CoverOutside);
         }
@@ -171,6 +184,9 @@ impl ExportProfile {
         }
         if is_wrong(self.image_ppi) {
             problems.push(ProfileProblem::ImagePpi);
+        }
+        if self.max_ink.is_some_and(|ink| !INK_LIMITS.contains(&ink)) {
+            problems.push(ProfileProblem::Ink);
         }
         problems
     }
@@ -199,10 +215,16 @@ impl ExportProfile {
     }
 
     #[must_use]
+    pub fn main_in<'a>(&'a self, main: &'a Path) -> &'a Path {
+        self.main.as_deref().unwrap_or(main)
+    }
+
+    #[must_use]
     pub fn template(&self, main: &Path) -> PathBuf {
         if let Some(output) = &self.output {
             return output.clone();
         }
+        let main = self.main_in(main);
         let stem = main.file_stem().map_or_else(
             || "main".to_owned(),
             |stem| stem.to_string_lossy().into_owned(),
@@ -462,7 +484,7 @@ fn without_table(text: &str, index: usize) -> Result<String, ProjectError> {
     ))
 }
 
-fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>); 10] {
+fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>); 13] {
     let string = |text: &str| toml_edit::Value::from(text);
     let number = |number: u32| toml_edit::Value::from(i64::from(number));
     let format = profile.format;
@@ -471,6 +493,7 @@ fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>
         path.as_ref()
             .map(|path| path.to_string_lossy().replace('\\', "/"))
     };
+    let main = written(&profile.main);
     let (output, cover) = (written(&profile.output), written(&profile.cover));
     let colors = profile.colors.map(|colors| match colors {
         Colors::Cmyk => "cmyk",
@@ -486,6 +509,7 @@ fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>
             "standards",
             (!profile.standards.is_empty()).then(|| toml_edit::Value::from(standards)),
         ),
+        ("main", main.as_deref().map(string)),
         ("output", output.as_deref().map(string)),
         ("ppi", profile.ppi.map(number)),
         ("image-ppi", profile.image_ppi.map(number)),
@@ -495,6 +519,13 @@ fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>
             "bleed",
             profile.bleed.map(|bleed| string(&bleed.to_string())),
         ),
+        (
+            "safe-margin",
+            profile
+                .safe_margin
+                .map(|margin| string(&margin.to_string())),
+        ),
+        ("max-ink", profile.max_ink.map(number)),
         ("cover", cover.as_deref().map(string)),
     ]
 }
@@ -720,6 +751,7 @@ mod tests {
                 ExportProfile {
                     name: "print".to_owned(),
                     format: ExportFormat::Pdf,
+                    main: None,
                     standards: vec!["a-2b".to_owned()],
                     output: Some(PathBuf::from("out/book.pdf")),
                     ppi: None,
@@ -727,11 +759,14 @@ mod tests {
                     page_size: None,
                     colors: None,
                     bleed: None,
+                    safe_margin: None,
+                    max_ink: None,
                     cover: None,
                 },
                 ExportProfile {
                     name: "screen".to_owned(),
                     format: ExportFormat::Png,
+                    main: None,
                     standards: Vec::new(),
                     output: None,
                     ppi: Some(144),
@@ -739,6 +774,8 @@ mod tests {
                     page_size: None,
                     colors: None,
                     bleed: None,
+                    safe_margin: None,
+                    max_ink: None,
                     cover: None,
                 },
             ]
@@ -1053,6 +1090,54 @@ mod tests {
     }
 
     #[test]
+    fn an_export_table_can_name_a_different_document() {
+        let text = "[project]\nname = \"Book\"\n\n[[export]]\nname = \"cover\"\nmain = \"art/cover.typ\"\n";
+        let mut profile = profile(text, 0);
+
+        assert_eq!(
+            profile.main_in(Path::new("main.typ")),
+            Path::new("art/cover.typ")
+        );
+        assert_eq!(
+            profile.files(Path::new("main.typ"), 1),
+            [PathBuf::from("art").join("cover.pdf")]
+        );
+        assert_eq!(profile.problems(&[], Path::new("main.typ")), []);
+        assert!(settings(&profile).iter().any(|(key, value)| {
+            *key == "main"
+                && value.as_ref().and_then(toml_edit::Value::as_str) == Some("art/cover.typ")
+        }));
+
+        profile.main = Some(PathBuf::from("../cover.typ"));
+        assert!(
+            profile
+                .problems(&[], Path::new("main.typ"))
+                .contains(&ProfileProblem::MainOutside)
+        );
+    }
+
+    #[test]
+    fn export_tables_take_the_ink_and_the_safe_margin() {
+        let text = "[project]\nname = \"Book\"\n\n[[export]]\nname = \"print\"\nsafe-margin = \"0.5in\"\nmax-ink = 240\n";
+        let mut profile = profile(text, 0);
+
+        assert_eq!(profile.safe_margin, Some(Length::parse("0.5in").unwrap()));
+        assert_eq!(profile.max_ink, Some(240));
+        let written: Vec<&str> = settings(&profile)
+            .into_iter()
+            .filter_map(|(key, value)| value.map(|_| key))
+            .collect();
+        assert_eq!(written, ["name", "safe-margin", "max-ink"]);
+        assert_eq!(profile.problems(&[], Path::new("main.typ")), []);
+
+        profile.max_ink = Some(40);
+        assert_eq!(
+            profile.problems(&[], Path::new("main.typ")),
+            [ProfileProblem::Ink]
+        );
+    }
+
+    #[test]
     fn export_tables_take_the_bleed() {
         let profile = profile(
             "[project]\nname = \"Book\"\n\n[[export]]\nname = \"print\"\nbleed = \"3mm\"\n",
@@ -1060,8 +1145,8 @@ mod tests {
         );
 
         assert_eq!(profile.bleed, Some(Length::parse("3mm").unwrap()));
-        let (key, value) = &settings(&profile)[8];
-        assert_eq!(*key, "bleed");
+        let settings = settings(&profile);
+        let (_, value) = settings.iter().find(|(key, _)| *key == "bleed").unwrap();
         assert_eq!(
             value.as_ref().and_then(toml_edit::Value::as_str),
             Some("3mm")

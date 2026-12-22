@@ -21,6 +21,8 @@ const LIST_WIDTH: f32 = 640.0;
 
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
+    Cover,
+    AddProfile(Box<ExportProfile>),
     Export(usize),
     Exported {
         index: usize,
@@ -110,6 +112,7 @@ impl PublishView {
     ) -> bool {
         match message {
             Message::Add
+            | Message::AddProfile(_)
             | Message::Edit(_)
             | Message::Remove(_)
             | Message::ConfirmRemove(_)
@@ -119,6 +122,9 @@ impl PublishView {
                 self.trouble = Some(Trouble::Unsaved);
             }
             Message::Add => self.open_form(Some(ExportForm::add(project.manifest()))),
+            Message::AddProfile(profile) => {
+                return self.write(project, &ProfileChange::Add(*profile));
+            }
             Message::Edit(index) => self.open_form(ExportForm::edit(project.manifest(), index)),
             Message::Form(export_form::Message::Cancel) => self.open_form(None),
             Message::Remove(index) => {
@@ -139,7 +145,10 @@ impl PublishView {
                     form.update(message);
                 }
             }
-            Message::Export(_) | Message::Exported { .. } | Message::ShowProblem(..) => {}
+            Message::Cover
+            | Message::Export(_)
+            | Message::Exported { .. }
+            | Message::ShowProblem(..) => {}
         }
         false
     }
@@ -216,9 +225,12 @@ impl PublishView {
                     .font(font::UI_SEMIBOLD)
                     .size(font_size::TITLE)
                     .width(Fill),
+                dialog_button(localizer.text("publish-cover"), style::secondary)
+                    .on_press(Message::Cover),
                 dialog_button(localizer.text("publish-add"), style::secondary)
                     .on_press(Message::Add),
             ]
+            .spacing(gap::S)
             .align_y(Vertical::Center)
         ]
         .spacing(gap::M);

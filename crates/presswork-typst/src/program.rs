@@ -13,6 +13,7 @@ use semver::Version;
 use typst::syntax::Lines;
 
 use crate::compile::{Diagnostic, Severity};
+use crate::cover::PAGES_INPUT;
 use crate::job::Output;
 use crate::outline::SourceRange;
 use crate::profile::{Export, ProfileError, named, save};
@@ -156,20 +157,32 @@ impl Program {
         root: &Path,
         main: &Path,
         text: &str,
+        pages: Option<usize>,
         stop: &Stop,
     ) -> Result<Export, ProfileError> {
         if let Some(path) = profile.outside(main) {
             return Err(ProfileError::Outside(path));
         }
+        let main = profile.main_in(main);
         if profile.format == ExportFormat::Epub {
             return Err(ProfileError::Program(NO_EPUB.to_owned()));
         }
         let failed = |error: &dyn std::fmt::Display| ProfileError::Program(error.to_string());
+        let own_text = profile
+            .main
+            .as_ref()
+            .map(|main| fs::read_to_string(root.join(main)))
+            .transpose()
+            .map_err(|error| ProfileError::Program(format!("{}: {error}", main.display())))?;
+        let text = own_text.as_deref().unwrap_or(text);
         let created = Timestamp::now();
         let start = Instant::now();
         let folder = tempfile::tempdir().map_err(|error| failed(&error))?;
         let mut command = Command::new(&self.path);
         command.args(self.export_arguments(profile, root, folder.path()));
+        if let Some(pages) = pages.filter(|_| profile.main.is_some()) {
+            command.args(["--input", &format!("{PAGES_INPUT}={pages}")]);
+        }
         let (success, messages) =
             wait_for(&mut command, text, stop).map_err(|error| failed(&error))?;
         let diagnostics = parse_diagnostics(&messages, text);
@@ -772,7 +785,8 @@ mod tests {
     fn export_fake(program: &Program, root: &Path) -> Result<Export, ProfileError> {
         let stop = Stop::new(Duration::from_secs(60));
         for _ in 0..20 {
-            match program.export_profile(&print(), root, Path::new("main.typ"), "Text.", &stop) {
+            let main = Path::new("main.typ");
+            match program.export_profile(&print(), root, main, "Text.", None, &stop) {
                 Err(ProfileError::Program(message)) if message.contains("os error 26") => {
                     std::thread::sleep(Duration::from_millis(50));
                 }
@@ -831,6 +845,7 @@ mod tests {
             root.path(),
             Path::new("main.typ"),
             "Text.",
+            None,
             &Stop::new(Duration::from_secs(5)),
         );
 
@@ -857,11 +872,45 @@ mod tests {
         let plain = ExportProfile::named("plain", ExportFormat::Pdf);
 
         let pdf = program
-            .export_profile(&plain, root.path(), Path::new("main.typ"), text, &stop)
+            .export_profile(
+                &plain,
+                root.path(),
+                Path::new("main.typ"),
+                text,
+                None,
+                &stop,
+            )
             .unwrap();
         let images = program
-            .export_profile(&pages, root.path(), Path::new("main.typ"), text, &stop)
+            .export_profile(
+                &pages,
+                root.path(),
+                Path::new("main.typ"),
+                text,
+                None,
+                &stop,
+            )
             .unwrap();
+        std::fs::write(
+            root.path().join("cover.typ"),
+            "#assert.eq(sys.inputs.pages, \"2\")\nCover",
+        )
+        .unwrap();
+        let cover = ExportProfile {
+            main: Some(PathBuf::from("cover.typ")),
+            ..ExportProfile::named("cover", ExportFormat::Pdf)
+        };
+        let made = program
+            .export_profile(
+                &cover,
+                root.path(),
+                Path::new("main.typ"),
+                text,
+                Some(2),
+                &stop,
+            )
+            .unwrap();
+        assert_eq!(made.files, [PathBuf::from("cover.pdf")]);
 
         assert_eq!(pdf.files, [PathBuf::from("main.pdf")]);
         assert!(

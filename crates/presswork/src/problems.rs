@@ -69,6 +69,17 @@ pub(crate) fn problem_sentence(problem: &Problem, localizer: &Localizer) -> Stri
             args.set("unit", needed.unit.name());
             "problem-bleed"
         }
+        ProblemKind::NearEdge { distance, needed } => {
+            args.set("distance", needed.unit.format(*distance));
+            args.set("needed", needed.to_string());
+            args.set("unit", needed.unit.name());
+            "problem-near-edge"
+        }
+        ProblemKind::Ink { percent, maximum } => {
+            args.set("percent", *percent);
+            args.set("maximum", *maximum);
+            "problem-ink"
+        }
         ProblemKind::Widow => "problem-widow",
         ProblemKind::Orphan => "problem-orphan",
         ProblemKind::StackedHyphens { lines } => {
@@ -202,6 +213,30 @@ mod tests {
                 }
             ),
             "Page 1: The page has a bleed of 1 mm. The profile needs 3mm."
+        );
+    }
+
+    #[test]
+    fn a_problem_for_the_printer_has_a_sentence() {
+        assert_eq!(
+            problem(
+                Some(0),
+                ProblemKind::NearEdge {
+                    distance: 6_350,
+                    needed: presswork_project::Length::parse("0.5in").unwrap()
+                }
+            ),
+            "Page 1: The text is 0.25 in from the edge of the page. The profile needs 0.5in."
+        );
+        assert_eq!(
+            problem(
+                Some(1),
+                ProblemKind::Ink {
+                    percent: 320,
+                    maximum: 240
+                }
+            ),
+            "Page 2: The color has 320% of ink. The profile permits 240%."
         );
     }
 

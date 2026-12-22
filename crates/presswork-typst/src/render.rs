@@ -86,7 +86,7 @@ fn shown_bleed(page: &Page, bleed: bool) -> Insets {
     clippy::cast_possible_truncation,
     reason = "page lengths are far below the limits of f32"
 )]
-fn points(length: Abs) -> f32 {
+pub(crate) fn points(length: Abs) -> f32 {
     length.to_pt() as f32
 }
 

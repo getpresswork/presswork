@@ -355,7 +355,7 @@ fn default_value(field: DesignField) -> &'static str {
     }
 }
 
-fn difference(before: &str, after: &str) -> Option<(Range<usize>, String)> {
+pub(crate) fn difference(before: &str, after: &str) -> Option<(Range<usize>, String)> {
     if before == after {
         return None;
     }

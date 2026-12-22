@@ -9,6 +9,7 @@ mod chat_files;
 mod chat_panel;
 mod chrome;
 mod compiler;
+mod cover_dialog;
 mod crash;
 mod design_dialog;
 mod dictionary_list;

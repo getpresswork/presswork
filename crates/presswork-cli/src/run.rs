@@ -9,7 +9,7 @@ use presswork_project::{
 };
 use presswork_toolchain::{Engine, Packages, Version, choose, parse_pin};
 use presswork_typst::{
-    Analysis, Diagnostic, Fonts, Misspelling, Problem, ProblemKind, ProfileError, Severity,
+    Analysis, Diagnostic, Fonts, Misspelling, Output, Problem, ProblemKind, ProfileError, Severity,
     SourceRange, StyleProblem, World, analyze, today,
 };
 
@@ -86,6 +86,7 @@ fn work(target: &Target, build: bool, console: &mut Console<'_>) -> Result<(), F
         console.problem(&places, problem, &profile.name);
     }
     if !build {
+        let others_agree = check_other_documents(&output, &profiles, &places, console);
         let layout = output
             .analysis
             .as_ref()
@@ -101,7 +102,7 @@ fn work(target: &Target, build: bool, console: &mut Console<'_>) -> Result<(), F
             .analysis
             .as_ref()
             .is_some_and(|analysis| check_style(&project, analysis, &places, console));
-        return if problems.is_empty() && !misspelled && !styled {
+        return if problems.is_empty() && others_agree && !misspelled && !styled {
             Ok(())
         } else {
             Err(Failed)
@@ -119,6 +120,30 @@ fn work(target: &Target, build: bool, console: &mut Console<'_>) -> Result<(), F
         }
     }
     result
+}
+
+fn check_other_documents(
+    output: &Output,
+    profiles: &[ExportProfile],
+    places: &Places<'_>,
+    console: &mut Console<'_>,
+) -> bool {
+    let mut agree = true;
+    for profile in profiles {
+        match output.preflight_other(profile) {
+            Ok(problems) => {
+                agree &= problems.is_empty();
+                for problem in &problems {
+                    console.problem(places, problem, &profile.name);
+                }
+            }
+            Err(error) => {
+                agree = false;
+                let _ = console.export_error(places, profile, &error);
+            }
+        }
+    }
+    agree
 }
 
 fn check_spelling(
@@ -360,6 +385,17 @@ impl Console<'_> {
                 args.set("needed", needed.to_string());
                 args.set("unit", needed.unit.name());
                 "problem-bleed"
+            }
+            ProblemKind::NearEdge { distance, needed } => {
+                args.set("distance", needed.unit.format(*distance));
+                args.set("needed", needed.to_string());
+                args.set("unit", needed.unit.name());
+                "problem-near-edge"
+            }
+            ProblemKind::Ink { percent, maximum } => {
+                args.set("percent", *percent);
+                args.set("maximum", *maximum);
+                "problem-ink"
             }
             ProblemKind::Widow => "problem-widow",
             ProblemKind::Orphan => "problem-orphan",
@@ -738,6 +774,33 @@ mod tests {
     const RULES: &str = "[project]\nname = \"Notes\"\n\n\
                          [[export]]\nname = \"print\"\npage-size = \"148mm x 210mm\"\ncolors = \"cmyk\"\n\n\
                          [[export]]\nname = \"screen\"\noutput = \"screen.pdf\"\n";
+
+    #[test]
+    fn a_check_and_a_build_include_the_cover() {
+        let manifest = "[project]\nname = \"Notes\"\n\n[[export]]\nname = \"print\"\n\n\
+                        [[export]]\nname = \"cover\"\nmain = \"cover.typ\"\npage-size = \"30mm x 10mm\"\n";
+        let cover = "#set page(width: 10mm * int(sys.inputs.pages), height: 10mm)";
+        let folder = project(&[
+            ("presswork.toml", manifest),
+            ("main.typ", "One.\n#pagebreak()\nTwo."),
+            ("cover.typ", cover),
+        ]);
+
+        let ran = presswork(&["check", &argument(&folder)]);
+        assert_eq!(
+            (ran.code, ran.err.as_str()),
+            (
+                FAILURE,
+                "warning: Page 1: The page is 20 × 10 mm. The profile cover needs 30 × 10 mm.\n"
+            )
+        );
+        let ran = presswork(&["build", &argument(&folder)]);
+        assert_eq!(ran.code, SUCCESS);
+        assert!(folder.path().join("cover.pdf").is_file());
+
+        std::fs::remove_file(folder.path().join("cover.typ")).unwrap();
+        assert_eq!(presswork(&["check", &argument(&folder)]).code, FAILURE);
+    }
 
     #[test]
     fn a_check_finds_the_problems_of_each_profile() {

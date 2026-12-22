@@ -47,6 +47,7 @@ use crate::chat_files;
 use crate::chat_panel::{self, ChatPanel};
 use crate::chrome::{self, Controls, Frame};
 use crate::compiler::{self, Backend, Compiler, Sources};
+use crate::cover_dialog::{self, CoverDialog};
 use crate::design_dialog::{self, DesignDialog};
 use crate::docs_view::{self, DocsView};
 use crate::editor_tabs::{self, EditorTabs};
@@ -117,6 +118,8 @@ use crate::your_tasks::{self, YourTasks};
 
 mod book_board;
 mod book_index;
+mod covers;
+mod documents;
 mod focus;
 mod organizations;
 mod places;
@@ -150,6 +153,7 @@ struct Dialogs {
     design: Option<DesignDialog>,
     math: Option<MathBuilder>,
     rename: Option<RenameDialog>,
+    cover: Option<CoverDialog>,
 }
 
 pub(crate) struct App {
@@ -218,6 +222,7 @@ pub(crate) struct App {
     notice_action: Option<NoticeAction>,
     main_window: window::Id,
     preview_window: Option<window::Id>,
+    document: documents::DocumentPreview,
     maximized: HashSet<window::Id>,
     menu_open: bool,
     pending: Option<Pending>,
@@ -445,6 +450,8 @@ pub(crate) enum Message {
     Support(support_bundle::Message),
     Table(table_builder::Message),
     Design(design_dialog::Message),
+    Cover(cover_dialog::Message),
+    Document(documents::DocumentMessage),
     NewProject(new_project::Message),
     Math(math_builder::Message),
     Vim(VimKey),
@@ -577,6 +584,7 @@ impl App {
             notice_action: None,
             main_window: window::Id::unique(),
             preview_window: None,
+            document: documents::DocumentPreview::default(),
             maximized: HashSet::new(),
             menu_open: false,
             pending: None,
@@ -2818,6 +2826,7 @@ impl App {
     fn publish_message(&mut self, message: publish_view::Message) -> Task<Message> {
         match message {
             publish_view::Message::Export(index) => self.export(index),
+            publish_view::Message::Cover => self.open_cover(),
             publish_view::Message::Exported { index, run, result } => {
                 match &result {
                     Ok(report) => tracing::info!(
@@ -2903,7 +2912,8 @@ impl App {
             .and_then(|project| export_profiles(project).0.into_iter().nth(index))?;
         let run = self.publish.start(index)?;
         tracing::info!(profile = %profile.name, "Export started");
-        let (sources, ..) = self.sources(presswork_text::SuggestionKind::Insertion);
+        let (mut sources, ..) = self.sources(presswork_text::SuggestionKind::Insertion);
+        sources.pages = self.page_count();
         Some((run, sources, profile))
     }
 
@@ -4076,6 +4086,8 @@ impl App {
             Message::Support(message) => return self.support_message(message),
             Message::Table(message) => return self.table_message(message),
             Message::Design(message) => return self.design_message(message),
+            Message::Cover(message) => return self.cover_message(message),
+            Message::Document(message) => return self.document_message(message),
             Message::NewProject(message) => return self.new_project_message(&message),
             Message::Math(message) => return self.math_message(message),
             _ => {}
@@ -4994,7 +5006,8 @@ impl App {
         self.keep_one_in_each_group(&side);
         self.notifications
             .record(self.notice.as_deref(), notifications::clock);
-        let task = Task::batch([task, self.follow_server_project()]);
+        let document = self.follow_document();
+        let task = Task::batch([task, self.follow_server_project(), document]);
         if let Some(live) = &mut self.live {
             live.watch_chat(self.chat.is_open());
         }
@@ -5229,6 +5242,8 @@ impl App {
             | Message::Support(_)
             | Message::Table(_)
             | Message::Design(_)
+            | Message::Cover(_)
+            | Message::Document(_)
             | Message::NewProject(_)
             | Message::Math(_)) => return self.team_message(message),
             Message::Tasks(message) => return self.task_message(message),
@@ -5362,6 +5377,8 @@ impl App {
             Message::Table(table_builder::Message::Cancel)
         } else if self.dialogs.design.is_some() {
             Message::Design(design_dialog::Message::Cancel)
+        } else if self.dialogs.cover.is_some() {
+            Message::Cover(cover_dialog::Message::Cancel)
         } else if self.publish.has_form() {
             let cancel = crate::export_form::Message::Cancel;
             Message::Publish(publish_view::Message::Form(cancel))
@@ -5808,6 +5825,7 @@ impl App {
             }
             menu::Item::Index => self.mark_for_index(),
             menu::Item::RenameLabel => self.start_rename(),
+            menu::Item::Cover => self.open_cover(),
             menu::Item::Focus => self.toggle_focus(),
             menu::Item::Design => {
                 let text = self.editor.document().buffer().to_string();
@@ -5967,6 +5985,9 @@ impl App {
 
     fn question_layers(&self) -> Vec<Element<'_, Message>> {
         let mut layers = Vec::new();
+        if let Some(cover) = &self.dialogs.cover {
+            layers.push(cover.view(&self.localizer).map(Message::Cover));
+        }
         if let Some(rename) = &self.dialogs.rename {
             layers.push(rename.view(&self.localizer).map(Message::Rename));
         }
@@ -6504,13 +6525,17 @@ impl App {
         let header = container(tool_header::view(
             &self.localizer,
             PANE,
-            self.localizer.text(self.pane.text_id()),
+            self.preview_title(),
             Vec::new(),
             Message::Pane(self.pane),
         ))
         .padding([gap::XS, gap::M])
         .width(Fill);
+        let document = (self.pane == Pane::Preview)
+            .then(|| self.document_area())
+            .flatten();
         let body = match self.pane {
+            Pane::Preview if document.is_some() => document.unwrap_or_else(|| self.preview_area()),
             Pane::Preview if self.preview_window.is_some() => {
                 container(text(self.localizer.text("pane-preview-in-window")).style(style::muted))
                     .center(Fill)

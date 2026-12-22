@@ -20,7 +20,15 @@ const LABEL_WIDTH: f32 = 180.0;
 const FORM_HEIGHT: f32 = 480.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 50] = [
+pub(crate) const TEXT_IDS: [&str; 58] = [
+    "export-form-safe-margin",
+    "export-form-safe-margin-hint",
+    "export-form-ink",
+    "export-form-ink-hint",
+    "export-form-ink-problem",
+    "export-form-main",
+    "export-form-main-hint",
+    "export-form-main-problem",
     "export-form-add-title",
     "export-form-edit-title",
     "export-form-cancel",
@@ -77,6 +85,7 @@ pub(crate) const TEXT_IDS: [&str; 50] = [
 pub(crate) enum Field {
     Name,
     Format,
+    Main,
     Output,
     Ppi,
     Version,
@@ -84,6 +93,8 @@ pub(crate) enum Field {
     ImagePpi,
     PageSize,
     Bleed,
+    SafeMargin,
+    Ink,
     Colors,
     Cover,
 }
@@ -102,6 +113,7 @@ pub(crate) struct ExportForm {
     original: ExportProfile,
     others: Vec<ExportProfile>,
     main: PathBuf,
+    document: String,
     name: String,
     format: ExportFormat,
     output: String,
@@ -112,6 +124,8 @@ pub(crate) struct ExportForm {
     image_ppi: String,
     page_size: String,
     bleed: String,
+    safe_margin: String,
+    ink: String,
     colors: Option<Colors>,
     cover: String,
     tried: bool,
@@ -153,10 +167,15 @@ impl ExportForm {
                 .unwrap_or_default()
         };
         let number = |number: Option<u32>| number.map_or_else(String::new, |ppi| ppi.to_string());
+        let length = |length: Option<Length>| length.map_or_else(String::new, |it| it.to_string());
         Self {
             index,
             name: original.name.clone(),
             format: original.format,
+            document: original
+                .main
+                .as_deref()
+                .map_or_else(String::new, shown_path),
             output: original
                 .output
                 .as_deref()
@@ -167,9 +186,9 @@ impl ExportForm {
             accessible: !among(&[PDF_ACCESSIBLE]).is_empty(),
             image_ppi: number(original.image_ppi),
             page_size: original.page_size_text().unwrap_or_default(),
-            bleed: original
-                .bleed
-                .map_or_else(String::new, |bleed| bleed.to_string()),
+            bleed: length(original.bleed),
+            safe_margin: length(original.safe_margin),
+            ink: number(original.max_ink),
             colors: original.colors,
             cover: original
                 .cover
@@ -194,6 +213,7 @@ impl ExportForm {
         match field {
             Field::Name => self.name = text,
             Field::Format => self.set_format(&text),
+            Field::Main => self.document = text,
             Field::Output => self.output = text,
             Field::Ppi => self.ppi = text,
             Field::Version => self.version = text,
@@ -201,6 +221,8 @@ impl ExportForm {
             Field::ImagePpi => self.image_ppi = text,
             Field::PageSize => self.page_size = text,
             Field::Bleed => self.bleed = text,
+            Field::SafeMargin => self.safe_margin = text,
+            Field::Ink => self.ink = text,
             Field::Cover => self.cover = text,
             Field::Colors => {
                 self.colors = COLORS
@@ -290,11 +312,9 @@ impl ExportForm {
         if page_size.is_none() && !size.is_empty() {
             troubles.push((Field::PageSize, "export-form-page-size-problem"));
         }
-        let bleed_text = self.bleed.trim();
-        let bleed = Length::parse(bleed_text).ok();
-        if bleed.is_none() && !bleed_text.is_empty() {
-            troubles.push((Field::Bleed, "export-form-bleed-problem"));
-        }
+        let bleed = length(Field::Bleed, &self.bleed, &mut troubles);
+        let safe_margin = length(Field::SafeMargin, &self.safe_margin, &mut troubles);
+        let max_ink = number(Field::Ink, &self.ink, &mut troubles);
         let path = |text: &str| {
             let text = text.trim();
             (!text.is_empty()).then(|| PathBuf::from(text.replace('\\', "/")))
@@ -303,6 +323,7 @@ impl ExportForm {
         let profile = ExportProfile {
             name: self.name.trim().to_owned(),
             format: self.format,
+            main: path(&self.document),
             standards,
             output: path(&self.output),
             ppi,
@@ -310,6 +331,8 @@ impl ExportForm {
             page_size,
             colors: self.colors,
             bleed,
+            safe_margin,
+            max_ink,
             cover,
         };
         let problems = profile.problems(&self.others, &self.main);
@@ -410,6 +433,11 @@ impl ExportForm {
                 None,
                 pick(Field::Format, formats, self.format.extension())
             ),
+            lines.line(
+                Field::Main,
+                Some("export-form-main-hint"),
+                lines.input(Field::Main, &shown_path(&self.main), &self.document),
+            ),
             lines.line(Field::Output, Some(output_hint), output.into()),
         ]
         .spacing(gap::M);
@@ -508,6 +536,16 @@ impl ExportForm {
                 Field::Bleed,
                 Some("export-form-bleed-hint"),
                 lines.input(Field::Bleed, "3mm", &self.bleed),
+            ),
+            lines.line(
+                Field::SafeMargin,
+                Some("export-form-safe-margin-hint"),
+                lines.input(Field::SafeMargin, "10mm", &self.safe_margin),
+            ),
+            lines.line(
+                Field::Ink,
+                Some("export-form-ink-hint"),
+                lines.input(Field::Ink, "240", &self.ink),
             ),
             lines.line(
                 Field::ImagePpi,
@@ -633,19 +671,35 @@ fn number(field: Field, text: &str, troubles: &mut Vec<Trouble>) -> Option<u32> 
     let text = text.trim();
     let number = text.parse::<u32>().ok();
     if number.is_none() && !text.is_empty() {
-        troubles.push((field, "export-form-ppi-problem"));
+        let id = if field == Field::Ink {
+            "export-form-ink-problem"
+        } else {
+            "export-form-ppi-problem"
+        };
+        troubles.push((field, id));
     }
     number
+}
+
+fn length(field: Field, text: &str, troubles: &mut Vec<Trouble>) -> Option<Length> {
+    let text = text.trim();
+    let length = Length::parse(text).ok();
+    if length.is_none() && !text.is_empty() {
+        troubles.push((field, "export-form-bleed-problem"));
+    }
+    length
 }
 
 fn trouble(problem: ProfileProblem) -> Trouble {
     match problem {
         ProfileProblem::NoName => (Field::Name, "export-form-no-name"),
         ProfileProblem::NameUsed => (Field::Name, "export-form-name-used"),
+        ProfileProblem::MainOutside => (Field::Main, "export-form-main-problem"),
         ProfileProblem::OutputOutside => (Field::Output, "export-form-output-outside"),
         ProfileProblem::OutputName => (Field::Output, "export-form-output-name"),
         ProfileProblem::OutputExtension => (Field::Output, "export-form-output-extension"),
         ProfileProblem::CoverOutside => (Field::Cover, "export-form-cover-problem"),
+        ProfileProblem::Ink => (Field::Ink, "export-form-ink-problem"),
         ProfileProblem::Standards => (Field::Archive, "export-form-standards-problem"),
         ProfileProblem::Ppi => (Field::Ppi, "export-form-ppi-problem"),
         ProfileProblem::ImagePpi => (Field::ImagePpi, "export-form-ppi-problem"),
@@ -656,6 +710,7 @@ fn label_id(field: Field) -> &'static str {
     match field {
         Field::Name => "export-form-name",
         Field::Format => "export-form-format",
+        Field::Main => "export-form-main",
         Field::Output => "export-form-output",
         Field::Ppi => "export-form-ppi",
         Field::Version => "export-form-version",
@@ -663,6 +718,8 @@ fn label_id(field: Field) -> &'static str {
         Field::ImagePpi => "export-form-image-ppi",
         Field::PageSize => "export-form-page-size",
         Field::Bleed => "export-form-bleed",
+        Field::SafeMargin => "export-form-safe-margin",
+        Field::Ink => "export-form-ink",
         Field::Colors => "export-form-colors",
         Field::Cover => "export-form-cover",
     }
@@ -703,6 +760,39 @@ mod tests {
         };
         assert_eq!(profile.cover, Some(PathBuf::from("art/cover.png")));
         assert_eq!(profile.standards, Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_checks_for_the_printer_go_into_the_profile() {
+        let mut form = edit(0);
+        set(&mut form, Field::SafeMargin, "wide");
+        set(&mut form, Field::Ink, "40");
+        assert!(shows(&form, "Write a number between 100 and 400."));
+        assert!(form.change().is_none());
+
+        set(&mut form, Field::SafeMargin, "0.5in");
+        set(&mut form, Field::Ink, "240");
+
+        let Some(ProfileChange::Edit(0, profile)) = form.change() else {
+            panic!("the form is correct");
+        };
+        assert_eq!(profile.safe_margin, Some(Length::parse("0.5in").unwrap()));
+        assert_eq!(profile.max_ink, Some(240));
+    }
+
+    #[test]
+    fn a_profile_can_export_a_different_document() {
+        let mut form = edit(0);
+        set(&mut form, Field::Main, "../cover.typ");
+        assert!(shows(&form, "The document must be in the project folder."));
+        assert!(form.change().is_none());
+
+        set(&mut form, Field::Main, "cover.typ");
+
+        let Some(ProfileChange::Edit(0, profile)) = form.change() else {
+            panic!("the form is correct");
+        };
+        assert_eq!(profile.main, Some(PathBuf::from("cover.typ")));
     }
 
     fn manifest() -> Manifest {

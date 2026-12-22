@@ -16,7 +16,7 @@ pub(crate) const NAME_INPUT: &str = "index-name-input";
 const MAX_INDENT: u16 = 6;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 13] = [
+pub(crate) const TEXT_IDS: [&str; 12] = [
     "index-title",
     "index-toggle",
     "menu-index",
@@ -28,7 +28,6 @@ pub(crate) const TEXT_IDS: [&str; 13] = [
     "index-needs-project",
     "index-needs-words",
     "index-file-taken",
-    "index-file-error",
     "index-needs-engine",
 ];
 
