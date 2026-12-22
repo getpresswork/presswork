@@ -15,6 +15,7 @@
 - [Spelling and house style](spelling.md)
 - [Suggestions](suggestions.md)
 - [Typesetting QA](typesetting-qa.md)
+- [Book index](book-index.md)
 - [Export and preflight](export.md)
 - [Typst versions](typst-versions.md)
 

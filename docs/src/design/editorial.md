@@ -107,6 +107,8 @@ Typst has no built-in back-of-book index. Presswork supplies a Typst package for
 - The index panel shows all terms as a tree, with main entries, subentries, and cross-references.
 - You can merge, rename, and move terms in the tree. Presswork then changes the marks in the text.
 
+The first part of these tools puts the functions in the file `index.typ` of the project (D320). The package on Typst Universe, and moving a term in the tree, come later.
+
 ## Translation workspace
 
 The translation workspace shows the source text and the target text side by side:

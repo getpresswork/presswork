@@ -23,6 +23,12 @@ The Write workspace shows the editor in the middle. The editor knows Typst: it c
 
 Push F12, or Ctrl+click a name, to go to its definition. For a function of the Typst library, **Docs** opens at its page. For a package from Typst Universe, **Packages** opens.
 
+## Rename a label
+
+To change a label and all references to it, put the cursor on the label or on a reference. Then push Shift+F6. Type the new name and push Enter. The dialog shows the number of places and files.
+
+Presswork changes all Typst files of the project, also files that are not open. A citation key such as `@field-notes` is not a label. Change it in the library or in the bibliography file.
+
 ## Find and replace
 
 - Push Ctrl+F to open the find bar. Enter or F3 goes to the next result, and Shift+Enter or Shift+F3 to the previous result.
@@ -88,6 +94,10 @@ To use the Vim keys in the editor, select **Settings…** in the Presswork menu,
 - `y` also copies the text to the clipboard. The shortcuts with Ctrl operate as usual, but Ctrl+R does the last undone change again.
 
 Macros, marks, named registers, and the `:` commands are not available.
+
+## Focus mode
+
+Push F11 to see only the text. The window fills the screen, and the panels, the preview, and the bars go away. The keyboard shortcuts of the editor work as before. Push F11 again to go back.
 
 ## Folding
 

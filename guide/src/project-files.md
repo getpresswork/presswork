@@ -7,6 +7,7 @@ A Presswork project is a folder with these files. All of them are optional, exce
 | `presswork.toml` | The manifest. It has the name, the main file, the Typst version, the export profiles, and the typesetting settings. |
 | `main.typ` | The main Typst file. The manifest can give a different name. |
 | `presswork-words.txt` | The word list of the team for the spell checker. Refer to [Spelling and house style](spelling.md). |
+| `index.typ` | The functions of the [book index](book-index.md). Presswork makes it at the first mark. |
 | `presswork-style.toml` | The house style rules. Refer to [Spelling and house style](spelling.md#house-style). |
 | `library.yml` | The works of the library that you cited in the project. Refer to [Citations](#citations). |
 | `.presswork/` | Local data, for example the open suggestions. Do not add it to version control. |

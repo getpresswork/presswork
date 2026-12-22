@@ -2977,3 +2977,41 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** An editor of nonfiction compares each quotation with its source by hand, page by page. The server already has the text of these pages.
 - **Not in this version:** Marks in the editor. The check in `presswork-cli`. A citation before its quotation. Editions that are not the standard edition. The order of the parts of a quotation with omissions.
 - **Other options:** Compare on the desktop. Then the desktop must get the text of whole books first. A check after each compilation. It sends the quotations to the server at each change of the text, also when nobody looks at the results.
+
+## D320. Book index
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The functions of the index are in the file `index.typ` of the project, next to the main file. Presswork makes the file at the first mark and does not change it later. If the project has a different file with this name, Presswork makes no mark and tells the reason.
+  - `#index("paper")` marks a term, `#index("paper", "grain")` marks a subentry, and `see:` makes a reference. `#print-index()` shows the index.
+  - The command **Mark for the book index** marks the selected words or the word at the cursor. Its keys are Alt+Shift+X, or Cmd+Shift+X on macOS. Microsoft Word uses the same keys for its index entries.
+  - Presswork adds the `#import` line to a file that does not have it. In a heading, the mark goes below the heading line, because the table of contents repeats the content of the headings.
+  - The tool window **Book index** (Alt+5) shows the terms as a tree with their pages. A click goes to the marks of a term, one after the other. A new name for a term changes its marks in all files, also as the parent of subentries.
+  - Terms with the same letters but different capitals are different terms, and they show next to each other.
+- **Reason:** Most nonfiction books need an index, and Typst has none. An indexer needs a list of the terms to find two names for one thing.
+- **Not in this version:** The package on Typst Universe. Sorting with the rules of a language. A drag of a term to a different parent. One mark for more than one page.
+- **Other options:** A package of a different author, for example `in-dexter`. The project then needs a download at the first compilation, and Presswork must follow its changes. Marks in a file outside the text. They do not move with the text.
+
+## D321. Rename a label
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - **Rename the label…** (Shift+F6, as in the JetBrains IDEs) changes the label at the cursor and all references to it. The cursor can be on the label, for example `<paper>`, or on a reference, for example `@paper`.
+  - A dialog shows the number of places and files before the change. It refuses a name that Typst cannot read, and a name that a different label of the project has.
+  - The change goes into all Typst files of the project, also into files that are not open. An open file gets one step in its history, so that Undo takes back the change in that file.
+  - If no file defines the label, it is a citation key, and Presswork tells where to change it.
+- **Reason:** Long books and papers have hundreds of references. A search finds `fig-press` also in `fig-press-2`, and a missed reference stops the compilation.
+- **Not in this version:** One Undo for all files. The new name for a citation key.
+- **Other options:** Change the name in the text while the user types. Then the project does not compile until the name is complete.
+
+## D322. Focus mode
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - **Focus mode** (F11) shows only the editor on the full screen. The text column has a limited width in the center. A line at the bottom tells how to leave.
+  - Find, completion, spelling marks, notices, and the search popup work as before.
+  - A different workspace shows the whole window again. Presswork does not save the size of the full screen as the place of the window.
+  - Escape does not leave focus mode, because Vim keys and the completion list use Escape.
+- **Reason:** Authors who write a long text want no other things on the screen. The JetBrains IDEs have the Zen mode for this.
+- **Not in this version:** A setting for the width of the text. The mode at the next start of Presswork.
+- **Other options:** Only hide the tool windows. Shift+Escape already does this.

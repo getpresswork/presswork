@@ -24,6 +24,7 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Alt+1 | Files |
 | Alt+3 | Search in the project |
 | Alt+4 | Logs |
+| Alt+5 | Book index |
 | Alt+6 | Tickets |
 | Alt+7 | Structure |
 | Alt+8 | Related |
@@ -58,6 +59,9 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Ctrl+Shift+E | Start or stop suggestion mode. |
 | F12 | Go to the definition, or open the ticket or the task of a reference such as `// #12`. |
 | Ctrl+Alt+M | Add a ticket on the selected text. |
+| Alt+Shift+X | Mark the selected words for the book index. |
+| Shift+F6 | Rename the label at the cursor. |
+| F11 | Start or stop focus mode. |
 
 ## Find, cursors, and folds
 
@@ -95,4 +99,5 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Cmd+Option+[ and Cmd+Option+] | Fold or unfold. |
 | Shift+Cmd+E | Start or stop suggestion mode. |
 | Cmd+Option+M | Add a ticket. |
+| Cmd+Shift+X | Mark the selected words for the book index. |
 | Cmd+1 to Cmd+0 | Open or close a tool window, in place of Alt+1 to Alt+0. |
