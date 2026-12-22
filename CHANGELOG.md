@@ -1,4 +1,175 @@
 # Changelog
+## 0.4.6 (2026-12-22)
+
+### New functions
+- add settings and a bar above the editor
+- improve tasks, names, page design, Home, and the library
+- show the application icon in the top bar
+- bring back unsaved text after a crash
+- make a new project from a template
+- find and replace in the whole project
+- comment on the typeset page
+- add a work to the library by DOI or ISBN
+- add a board and a calendar to the project tasks
+- serve proofs to readers without an account
+- make proof links in the publish workspace
+- tell the maker of a proof about new comments
+- read the pages and letters of a PDF file
+- download the file of an edition from the server
+- read the PDF files of the library in the app
+- fade in panels and dialogs, with a switch in the settings
+- keep the images and fonts of a project on the server
+- open a server project with all its files
+- show server projects on Home and put a project on the server
+- show the library as a list with a details panel
+- change the export profiles in presswork.toml
+- edit export profiles in a form, with proof links below
+- save the files of a local project automatically
+- cite works of the library in a local project
+- open chat and library after sign-in, with an organization list
+- search everywhere with Shift two times
+- show a tab for each open file above the editor
+- show the recent files with Ctrl+E
+- check the bleed of each page in the preflight
+- find skipped heading levels and tables without a header row
+- keep a stage and a due date for each server project
+- show the books of an organization on a board in Plan
+- open tool windows with Alt and a number and show breadcrumbs
+- show the settings in sections with a search field
+- show notices in a corner card and keep them in a list
+- open more than one project window
+- show the figures in the structure tool window
+- keep the size and position of each project window
+- give the side tool windows a header with a hide button
+- give the bottom tool windows the same header
+- give the right pane the tool window header
+- keep the house style of an organization on the server
+- use and edit the house style of an organization
+- compare quotations with the text of the library
+- check the quotations of a document in the library
+- mark the terms of a book index and show it
+- keep highlights and notes about sources on the server
+- add notes in the reader, new label names, and focus mode
+- export a document as an EPUB file
+- show one tool window of each group at the left
+- make covers, preview them, and check ink and safe margins
+- keep book details, name e-book notes, and mark wrong quotes
+- show a source next to the text, and the open problems
+- open PDF files of a project, read scans, and export all profiles
+- give the open tickets of all files of a project
+- keep earlier versions, list all open tickets, and find headings
+- add keys for bold, italic, comments, lists, and lines
+- put images into the text, scale the interface, and add contrast
+
+
+### Corrections
+- show removals in red and clean the comparison of revisions
+- leave suggested deletions out of the edit history
+- make room for the scrollbar and round the library forms
+- say when a user has no session and a token has no use
+- link the home page to the files of the newest release
+- align the calendar and give the project search more room
+- write the dates of a proof with the right function
+- show only whole tasks in the days of the calendar
+- keep the reader open when one page fails
+- put each message of the reader on its own line
+- draw the pages of the reader at the scale of the display
+- make proof links also when an image of the project shows
+- cite the same way in local and server projects
+- build the merged work and open server tests by project
+- open the project of the film by its id
+- answer the lints of the merged work
+- compare search entries by their parts
+- answer the lints of the search and the tabs
+- keep a closed tab closed and give the search its own text id
+- import the page of the layout crate and count migration 35
+- answer the lints of the books, the settings and the bleed
+- compare the empty bleed problems with an empty list
+- write the window place only when the project leaves the window
+- read the figure caption with map_or_else
+- box the message of a window and read the title with map_or_else
+- keep the notice off the strip and use icons next to the tabs
+- write the title of an e-book as correct XML
+- let only members change their notes about a source
+- keep the text under the marks of the reader easy to read
+- leave note numbers out of the contents of an e-book
+- give errors 7 to 1 on a selection in high contrast
+
+
+### Code structure
+- split the redraw out of the editor events
+- shorten two long functions
+- give two variables clearer names
+
+
+### Documentation
+- update the milestone text on the home page
+- use the Islands colors on the home page and in the books
+- show the new look in the pictures
+- set the home page like a book page
+- show the home page as a printed sheet with close pictures
+- bring back the earlier home page with clear close pictures
+- tell how proof links operate
+- write the storyboard of the showcase film
+- tell how the PDF reader operates
+- tell how the animations operate
+- tell how the new library operates
+- tell how the form for export profiles operates
+- tell how the automatic saving operates
+- tell how to cite in a local project
+- tell how to write and record a scene of the film
+- remove the picture of the old server document list
+- write the heading of D308 as the others
+- split a long sentence of the preflight
+- name the guide without a link from the design book
+- record the kept places of project windows
+- tell about the headers of the tool windows
+- draw the pictures of the site and the guide again
+- tell about the house style of an organization
+- tell about the quote checker
+- tell about the book index, the new label names and focus mode
+- tell about highlights and notes in the library
+- tell about the EPUB export
+- tell about covers and the checks for the printer
+- show the cover, the book index and the notes in pictures
+- tell about sources, transcription and open problems
+- tell about sources in the project, scans, and Export all
+- show neutral folder names in the picture of the Home tab
+- tell about earlier versions, all open tickets, and headings
+- show a source next to the text and the earlier versions
+- tell about the writing keys, images, size, and high contrast
+- describe the settings and the image dialog
+
+
+### Tests
+- correct the faults that CI found in the new features
+- use plain values in the lookup tests
+- find the home page by its title
+- draw the new panels of the library
+- draw the export form and the two sections of Publish
+- record the scenes of the film as pictures
+- draw the search popup and the editor tabs
+- look for the panel title and the first settings section
+- cover the scratchpad, the requests and the views of the windows
+- draw the settings search, the notifications and a figure
+- draw the notice and the notifications in a function of their own
+- call the new library routes and leave the film out
+- cover more changes of the export profiles
+
+
+### Build and CI
+- build the Intel macOS package on an Intel runner
+- record the scenes of the film on request
+- keep the Rust cache when the lint and test job fails
+- update kurbo to 0.13.2
+- update toml_edit to 0.25.22
+- update zip to 9.10.0
+- send the server image again after a failed attempt
+
+
+### Other changes
+- replace cards and colored labels with plain lists
+
 ## 0.4.5 (2026-12-21)
 
 ### New functions
@@ -72,6 +243,10 @@
 - **app:** borrow the example of the math builder
 - **editor:** use clear names in the test of the block cursor
 - **server:** let a chat answer come after a notification
+
+
+### Other changes
+- **release:** 0.4.5
 
 ## 0.4.4 (2026-12-21)
 
