@@ -32,6 +32,7 @@
 
 # Reference
 
+- [Settings](settings.md)
 - [Keyboard shortcuts](shortcuts.md)
 - [Project files](project-files.md)
 - [Folders and network access](folders.md)

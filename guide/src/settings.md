@@ -1,0 +1,27 @@
+# Settings
+
+![The settings with the colors, the light or dark mode, and the size](../images/settings.png)
+
+Select **Settings…** in the Presswork menu. Click a section at the left, or type a word in the search field, for example "dark". Each change works at once, and Presswork keeps it for the next start. It is the same in all windows.
+
+## Appearance
+
+| Setting | Use |
+| --- | --- |
+| Colors | **Islands** looks like the JetBrains IDEs, and **Adwaita** looks like Linux applications with the Adwaita design. **High contrast** has stronger text and lines, for weak eyes or for bright light. |
+| Light or dark | **Same as the system** follows the mode of your computer. **Light** and **Dark** keep one mode. |
+| Size | The size of the full interface, from 75% to 200%. The keys are Ctrl+Plus and Ctrl+Minus. |
+| Windows | Presswork moves panels and dialogs for a moment when they open. Clear the box to stop this. |
+
+If a PDF file is open while you change the size, open it again to get sharp pages.
+
+## Editor
+
+| Setting | Use |
+| --- | --- |
+| Save text automatically | Presswork saves each file one second after your last change. If you clear the box, save with Ctrl+S. |
+| Use Vim keys | The editor uses the keys of the Vim editor. Refer to [Vim keys](editor.md#vim-keys). |
+
+## Spelling
+
+**Open personal dictionary** opens your own word list in the text editor of your system. Refer to [Spelling and house style](spelling.md).

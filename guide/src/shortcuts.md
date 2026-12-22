@@ -13,7 +13,7 @@ On macOS, use Cmd in place of Ctrl, and Option in place of Alt, with the excepti
 | Ctrl+Shift+N | Open a new window. |
 | Ctrl+Q | Close all windows of Presswork. |
 | Ctrl+Plus and Ctrl+Minus | Make the interface larger or smaller, from 75% to 200%. |
-| Ctrl+0 | Show the interface at 100%. On macOS, use the **Settings**. |
+| Ctrl+0 | Show the interface at 100%. On macOS, use the [settings](settings.md). |
 | F1 | Open the Typst documentation. |
 | Escape | Close the Presswork menu or a dialog. |
 

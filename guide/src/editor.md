@@ -59,6 +59,8 @@ To find text in all files of the project, push Ctrl+Shift+F. Click a result to o
 
 ## Images
 
+![The dialog for an image, with a caption, a description, and a width](../images/image-dialog.png)
+
 - Click **Image…** above the editor, or drop an image from your file manager on the window. On Linux with Wayland, dropping does not work, so use the button.
 - Type a caption if the image needs a number, for example "Figure 1". Tell in **Description** what the image shows. Screen readers and e-book shops use it.
 - Select a width, or keep **Automatic** for the size of the image.
