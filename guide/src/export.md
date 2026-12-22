@@ -2,6 +2,21 @@
 
 ![The Publish workspace with an export profile and its result](../images/publish.png)
 
+## Before you publish
+
+The **Publish** workspace starts with a list of the open problems of the document. Click a line to go to the first problem.
+
+| Line | Meaning |
+| --- | --- |
+| Errors | The document does not compile, so an export is not possible. |
+| Problems for the export profiles | [Preflight](#preflight) found colors, images, or pages that a profile does not permit. |
+| Problems in the layout | The [typesetting QA](typesetting-qa.md) found for example widows or loose lines. |
+| Spelling and house style | The [spell checker and the house style](spelling.md) found words in any file of the project. |
+| Quotations | The words or the page are different in the [library](tasks-chat-library.md#check-the-quotations). |
+| Number and cover | The [details of the book](#details-of-the-book) and the [cover](cover.md) are not complete. |
+
+You can export with open problems, except errors.
+
 ## Export
 
 1. Select the **Publish** workspace. It shows the export profiles of the project.

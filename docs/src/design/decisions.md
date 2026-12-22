@@ -3137,3 +3137,47 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** The files `film.rs`, `film_scenes.rs`, and `film_colleague.rs` do not count for the line coverage (D216). They record the film about Presswork (D303), and only a person starts them.
 - **Reason:** D216 already leaves out `screens.rs`, which draws the screenshots in the same way. The film added 485 lines that no CI job runs. So the coverage told about the film and not about the application.
 - **Other options:** A lower floor. It also permits new code without tests. A run of the film in CI. It draws each picture of the film, which is slow.
+
+## D333. A source next to the text
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - The right pane of the Write workspace can show the open source of the library. It is the same reader as in the Research workspace, with the same page, search, and notes.
+  - A button in the reader opens the pane. The strip at the right shows the button **Source** while a source is open.
+  - The title of the pane is the title of the work.
+- **Reason:** A person who writes about a source, translates it, or transcribes it looks at the page all the time. With the reader in a different workspace, each look hides the text.
+- **Not in this version:** More than one open source. Files that are not in the library.
+- **Other options:** The reader in its own window. It works with two screens only.
+
+## D334. The text of a page goes into the document
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - **Insert the page** puts the text of the page at the cursor and shows the next page. A comment before the text gives the title and the printed page number.
+  - Presswork finds the paragraphs from the places of the lines. An indent, a larger space, or a different letter size starts a paragraph. It joins the lines and the parts of divided words, and it leaves out the page number.
+  - If the page starts in the middle of a paragraph, there is no empty line before the comment. So Typst typesets the two parts as one paragraph.
+  - The marks of Typst in the text, for example `$` and `#`, get a backslash.
+- **Reason:** Presses set books again that exist only as scans. Without this function, a person copies the text line by line and removes each line break.
+- **Not in this version:** Italics, headings, and footnotes from the page. A comparison of two readings of the same page. The choice of a hyphen at the end of a line.
+- **Other options:** The text of the full book at one time. Then nobody compares the pages, and the text of a scan has mistakes on most pages.
+
+## D335. The correct page with Ctrl+.
+
+- **Status:** Default, 2026-12-22.
+- **Decision:** If the words of a quotation are on a different page (D331), Ctrl+. in the editor offers the citation with the correct page. The cursor can be in the quotation or in its citation. The form of the citation stays, for example `S.` for German pages.
+- **Reason:** The keys already give the corrections for spelling and house style. The author does not need the list in the Research workspace for the most frequent correction.
+- **Not in this version:** The correct words of the source. An author can change a quotation with intent, so a person must look at both texts first.
+- **Other options:** An automatic correction. The page number of the author can be right for a different edition.
+
+## D336. The open problems before a publication
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - The Publish workspace starts with the section **Before you publish**. It shows one line for each kind of open problem, with the number of the problems. If there are none, it tells this.
+  - The kinds are errors, preflight, the layout, spelling with house style, and quotations that do not agree with the library. The counts come from the checks that run after each compilation, for all files of the project.
+  - A click goes to the first problem, or to the workspace with the list of these problems.
+  - If the book has an ISBN and no cover, a line tells this. The same is true for a cover without an ISBN. A document with neither gets no such line, because it can be an article.
+  - The list does not stop an export.
+- **Reason:** Each check shows its problems in a different place. Before this list, a publisher had to visit four workspaces to know if a book is ready.
+- **Not in this version:** Open tickets and suggestions. Items that a person marks as done. A list that an organization defines for all its books.
+- **Other options:** A question before each export. People then click it away, also when a problem is important.

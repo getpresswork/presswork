@@ -150,6 +150,17 @@ In a scanned file, you can select and find text after the server reads its pages
 
 If the document has no bibliography, Presswork adds `#bibliography("library.yml")` at the end. The file `library.yml` has the standard editions of the works, so the citations compile in the preview.
 
+### Write next to a source
+
+To see a source next to your text, click the button with the panel sign at the top right of the reader. The **Write** workspace opens, and the right pane shows the pages. The button **Source** at the right edge shows and hides them. The source stays open until you go back to the library.
+
+In this pane, **Cite the page** and **Cite the quotation** work as in the reader. Two more buttons help you to transcribe or translate a source:
+
+- **Insert the page** puts the text of the page at the cursor, and the pane shows the next page. A comment tells the page, for example `// Field Notes, p. 12`. Presswork joins the lines of each paragraph and the parts of divided words. If a paragraph goes on from the page before, it stays one paragraph.
+- **Insert the text** shows if you select text. It puts only the selected text at the cursor, without quotation marks.
+
+The text of a scanned page can have mistakes. Compare it with the page next to it.
+
 ### Highlights and notes
 
 You can mark text on the pages of a source and write a note about it.
@@ -191,6 +202,6 @@ Click a quotation to see its details:
 
 These differences do not count: capital letters, accents, punctuation, spaces, hyphens, and line breaks. You can omit words with `…` or `[…]`, and you can put your own words in square brackets. In a scanned file, a different word can also be a mistake of the text recognition. Read the page before you change your text.
 
-In the **Write** workspace, a quotation with a problem has a dotted line in the warning color. Put the pointer on it to read the problem. The mark comes a short time after you stop typing.
+In the **Write** workspace, a quotation with a problem has a dotted line in the warning color. Put the pointer on it to read the problem. If the words are on a different page, push Ctrl+. (Cmd+. on macOS) to put the correct page into the citation. The mark comes a short time after you stop typing.
 
 Presswork sends only the quotations and their citations to the server, and each quotation only one time.
