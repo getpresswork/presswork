@@ -93,6 +93,7 @@ mod table_builder;
 mod task_list;
 #[cfg(test)]
 mod testing;
+mod text_recognition;
 mod ticket_panel;
 mod tool_header;
 mod toolchain_panel;

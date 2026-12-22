@@ -3,12 +3,13 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use hayro::RenderCache;
-use ocrs::{ImageSource, OcrEngineParams};
+use ocrs::{ImageSource, OcrEngineParams, TextItem as _};
 use rten::Model;
 use sha2::{Digest, Sha256};
 
 use crate::engine::{OcrEngine, OcrError, Recognized};
-use crate::render::page_image;
+use crate::reader::{Area, Letter, PageImage, PageText};
+use crate::render::{luma, page_image};
 use crate::text_layer::{open, texts};
 
 const DPI: f32 = 200.0;
@@ -83,6 +84,79 @@ impl Ocrs {
     }
 }
 
+impl std::fmt::Debug for Ocrs {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Ocrs")
+    }
+}
+
+impl Ocrs {
+    pub fn read_page(&self, page: &PageImage, points: f32) -> Result<PageText, OcrError> {
+        let pixels: Vec<u8> = page
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&[red, green, blue, _]| luma(red, green, blue))
+            .collect();
+        let source = ImageSource::from_bytes(&pixels, (page.width, page.height))
+            .map_err(|error| engine_error(&error))?;
+        let found = self
+            .engine
+            .prepare_input(source)
+            .and_then(|input| {
+                let words = self.engine.detect_words(&input)?;
+                let lines = self.engine.find_text_lines(&input, &words);
+                self.engine.recognize_text(&input, &lines)
+            })
+            .map_err(|error| engine_error(&error))?;
+        let scale = points / f32::from(u16::try_from(page.width).unwrap_or(u16::MAX)).max(1.0);
+        let lines = found.iter().flatten().map(|line| {
+            line.chars().iter().map(|letter| {
+                let place = letter.rect;
+                (
+                    letter.char,
+                    Area {
+                        x: pixel(place.left()) * scale,
+                        y: pixel(place.top()) * scale,
+                        width: pixel(place.width()) * scale,
+                        height: pixel(place.height()) * scale,
+                    },
+                )
+            })
+        });
+        Ok(text_of_lines(lines))
+    }
+}
+
+fn pixel(value: i32) -> f32 {
+    f32::from(i16::try_from(value).unwrap_or(i16::MAX))
+}
+
+fn text_of_lines<Line>(lines: impl Iterator<Item = Line>) -> PageText
+where
+    Line: Iterator<Item = (char, Area)>,
+{
+    let mut text = String::new();
+    let mut letters = Vec::new();
+    for line in lines {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        for (character, area) in line {
+            let start = text.len();
+            text.push(character);
+            if !character.is_whitespace() {
+                letters.push(Letter {
+                    range: start..text.len(),
+                    area,
+                });
+            }
+        }
+    }
+    PageText::new(text, letters)
+}
+
 impl OcrEngine for Ocrs {
     fn languages(&self) -> &[String] {
         &[]
@@ -148,6 +222,62 @@ mod tests {
             matches!(&changed, OcrError::Engine(reason) if reason.contains("not the expected")),
             "{changed:?}"
         );
+    }
+
+    #[test]
+    fn the_letters_of_a_scan_have_their_places() {
+        let area = |x: f32, y: f32| Area {
+            x,
+            y,
+            width: 5.0,
+            height: 10.0,
+        };
+        let lines = [
+            vec![
+                ('I', area(10.0, 20.0)),
+                (' ', area(15.0, 20.0)),
+                ('a', area(20.0, 20.0)),
+            ],
+            vec![('m', area(10.0, 34.0))],
+        ];
+
+        let text = text_of_lines(lines.into_iter().map(Vec::into_iter));
+
+        assert_eq!(text.selected(0, 2), "I a m");
+        assert_eq!(text.areas(0, 1).len(), 1);
+        assert_eq!(text.nearest(21.0, 22.0), Some(1));
+        assert_eq!(pixel(1700).to_bits(), 1700.0_f32.to_bits());
+    }
+
+    #[test]
+    fn ocrs_gives_the_paragraphs_of_a_scanned_page() {
+        let Some(folder) = std::env::var_os("PRESSWORK_TEST_OCRS_MODELS") else {
+            eprintln!("PRESSWORK_TEST_OCRS_MODELS is not set. This test does not run.");
+            return;
+        };
+        let engine = Ocrs::from_folder(Path::new(&folder)).unwrap();
+        assert_eq!(format!("{engine:?}"), "Ocrs");
+        let scan = pdf_of(
+            &[crate::render::scan(
+                include_bytes!("../fixtures/typst.pdf"),
+                0,
+            )],
+            "",
+        );
+        let reader = crate::PdfReader::open(scan).unwrap();
+        let (width, _) = reader.sizes()[0];
+        let (sender, receiver) = std::sync::mpsc::channel();
+        reader.image(0, 200.0 / 72.0, move |image| {
+            let _ = sender.send(image);
+        });
+
+        let text = engine.read_page(&receiver.recv().unwrap(), width).unwrap();
+
+        let found = text.paragraphs();
+        eprintln!("{found:?}");
+        assert_ne!(found.paragraphs, Vec::<String>::new());
+        let first = text.areas(0, 0)[0];
+        assert!(first.x > 20.0 && first.x < width / 2.0, "{first:?}");
     }
 
     fn words(text: &str) -> String {

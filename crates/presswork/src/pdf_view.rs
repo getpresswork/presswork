@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::alignment::{Horizontal, Vertical};
@@ -9,10 +10,10 @@ use iced::widget::{
     Column, button, column, container, image, operation, responsive, row, rule, space, stack, text,
     text_input, tooltip,
 };
-use iced::{Color, ContentFit, Element, Fill, Point, Rectangle, Size, Task, window};
+use iced::{Color, ContentFit, Element, Fill, FillPortion, Point, Rectangle, Size, Task, window};
 use presswork_api::{Edition, PageArea, PageRange};
 use presswork_library::page_labels;
-use presswork_ocr::{Area, PageImage, PageText, PdfReader};
+use presswork_ocr::{Area, Ocrs, PageImage, PageText, PdfReader};
 use presswork_preview::Zoom;
 use presswork_typst::markup_text;
 use presswork_ui::color::LIGHT;
@@ -40,7 +41,10 @@ const PAGE_GAP: f32 = 24.0;
 const SCROLLBAR_SPACE: f32 = 12.0;
 const SMALLEST_SCALE: f32 = 0.2;
 const LARGEST_SCALE: f32 = 6.0;
+const SCAN_SCALE: f32 = 200.0 / 72.0;
 const FIRST_PAGES: usize = 3;
+const PAGES_SHARE: u16 = 3;
+const NOTES_SHARE: u16 = 2;
 const KEPT_AROUND: usize = 2;
 const READ_AT: f32 = 1.0 / 3.0;
 const SAME: f32 = 0.5;
@@ -55,7 +59,12 @@ const HIGHLIGHT_ALPHA: f32 = 0.35;
 const SELECTED_HIGHLIGHT_ALPHA: f32 = 0.65;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 17] = [
+pub(crate) const TEXT_IDS: [&str; 22] = [
+    "reader-scan",
+    "reader-recognize",
+    "reader-recognize-files",
+    "reader-recognizing",
+    "reader-recognize-failed",
     "reader-beside",
     "reader-insert",
     "reader-insert-page",
@@ -124,7 +133,16 @@ pub(crate) enum Message {
     Cite,
     Insert,
     Beside,
+    Recognize,
+    Recognized(usize, Option<Arc<PageText>>),
     Close,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Recognition {
+    Missing,
+    Loading,
+    Failed(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -186,9 +204,42 @@ pub(crate) struct PdfView {
     query: String,
     search: Option<Search>,
     notes: Notes,
+    is_local: bool,
+    engine: Option<Arc<Ocrs>>,
+    recognition: Recognition,
+    recognizing: Option<usize>,
+    recognized: HashSet<usize>,
 }
 
 impl PdfView {
+    pub(crate) fn local(title: String) -> Self {
+        Self {
+            is_local: true,
+            ..Self::empty(Uuid::nil(), title)
+        }
+    }
+
+    pub(crate) fn read_file(file: PathBuf) -> Task<Message> {
+        let read = move || {
+            let bytes = std::fs::read(&file).map_err(|error| {
+                tracing::warn!(%error, "The PDF file was not read");
+                Trouble::File
+            })?;
+            open_reader(bytes)
+        };
+        Task::batch([
+            window_density(),
+            Task::perform(
+                async move {
+                    tokio::task::spawn_blocking(read)
+                        .await
+                        .unwrap_or(Err(Trouble::File))
+                },
+                Message::Opened,
+            ),
+        ])
+    }
+
     pub(crate) fn new(
         edition: &Edition,
         title: String,
@@ -199,16 +250,28 @@ impl PdfView {
             .and_then(|page| usize::try_from(page).ok())
             .map_or(0, |page| page.saturating_sub(1));
         Self {
-            edition: edition.id,
-            title,
             key,
             corrections: edition.corrections.clone(),
+            place: Place { page, within: 0.0 },
+            ..Self::empty(edition.id, title)
+        }
+    }
+
+    fn empty(edition: Uuid, title: String) -> Self {
+        Self {
+            edition,
+            title,
+            key: None,
+            corrections: Vec::new(),
             state: State::Loading,
             labels: Vec::new(),
             zoom: Zoom::FitWidth,
             density: DENSITY,
             viewport: None,
-            place: Place { page, within: 0.0 },
+            place: Place {
+                page: 0,
+                within: 0.0,
+            },
             images: HashMap::new(),
             drawing: HashSet::new(),
             blank: HashSet::new(),
@@ -220,6 +283,11 @@ impl PdfView {
             query: String::new(),
             search: None,
             notes: Notes::default(),
+            is_local: false,
+            engine: None,
+            recognition: Recognition::Missing,
+            recognizing: None,
+            recognized: HashSet::new(),
         }
     }
 
@@ -230,30 +298,19 @@ impl PdfView {
             .map(Message::Notes);
         let Connection { api, token, .. } = connection.clone();
         let edition = self.edition;
-        let density = window::oldest()
-            .and_then(window::scale_factor)
-            .map(Message::Density);
         let file = Task::perform(
             async move {
                 let file = api
                     .library_file(&token, edition)
                     .await
                     .map_err(|error| Trouble::Server(problem(error)))?;
-                match tokio::task::spawn_blocking(move || PdfReader::open(file)).await {
-                    Ok(Ok(reader)) => Ok(reader),
-                    Ok(Err(error)) => {
-                        tracing::warn!(%error, "The file of the library did not open");
-                        Err(Trouble::File)
-                    }
-                    Err(error) => {
-                        tracing::error!(%error, "The reader of the library file stopped");
-                        Err(Trouble::File)
-                    }
-                }
+                tokio::task::spawn_blocking(move || open_reader(file))
+                    .await
+                    .unwrap_or(Err(Trouble::File))
             },
             Message::Opened,
         );
-        Task::batch([density, file, notes])
+        Task::batch([window_density(), file, notes])
     }
 
     pub(crate) fn edition(&self) -> Uuid {
@@ -271,6 +328,90 @@ impl PdfView {
             return Some(page);
         }
         Some(quotation(&words, &page))
+    }
+
+    pub(crate) fn set_engine(&mut self, engine: Arc<Ocrs>) -> Task<Message> {
+        self.engine = Some(engine);
+        self.recognize()
+    }
+
+    pub(crate) fn set_recognition(&mut self, recognition: Recognition) {
+        self.recognition = recognition;
+    }
+
+    fn is_scan(&self, page: usize) -> bool {
+        self.is_local && self.texts.get(&page).is_some_and(|text| text.is_empty())
+    }
+
+    fn recognize(&mut self) -> Task<Message> {
+        let page = self.current_page();
+        let (Some(engine), State::Ready(reader)) = (&self.engine, &self.state) else {
+            return Task::none();
+        };
+        let is_open = self.recognizing.is_none() && !self.recognized.contains(&page);
+        if !is_open || !self.is_scan(page) {
+            return Task::none();
+        }
+        let width = self.sizes().get(page).map_or(0.0, |(width, _)| *width);
+        let (sender, receiver) = oneshot::channel();
+        reader.image(page, SCAN_SCALE, move |image| {
+            let _ = sender.send(image);
+        });
+        let engine = Arc::clone(engine);
+        self.recognizing = Some(page);
+        Task::perform(
+            async move {
+                let image = receiver.await.ok()?;
+                let read = move || engine.read_page(&image, width);
+                match tokio::task::spawn_blocking(read).await {
+                    Ok(Ok(text)) => Some(Arc::new(text)),
+                    Ok(Err(error)) => {
+                        tracing::warn!(%error, "The text of the scan was not read");
+                        None
+                    }
+                    Err(error) => {
+                        tracing::error!(%error, "The text recognition stopped");
+                        None
+                    }
+                }
+            },
+            move |text| Message::Recognized(page, text),
+        )
+    }
+
+    fn scan_line<'a>(&self, localizer: &Localizer) -> Option<Element<'a, Message>> {
+        let page = self.current_page();
+        if !self.is_scan(page) || self.recognized.contains(&page) {
+            return None;
+        }
+        let note = |words: String| {
+            text(words)
+                .size(font_size::SMALL)
+                .style(style::muted)
+                .width(Fill)
+        };
+        if self.recognizing.is_some() || self.engine.is_some() {
+            return Some(note(localizer.text("reader-recognizing")).into());
+        }
+        let words = match &self.recognition {
+            Recognition::Loading => {
+                return Some(note(localizer.text("reader-recognize-files")).into());
+            }
+            Recognition::Missing => localizer.text("reader-scan"),
+            Recognition::Failed(reason) => {
+                let mut args = FluentArgs::new();
+                args.set("reason", reason.clone());
+                localizer.format("reader-recognize-failed", &args)
+            }
+        };
+        let start = small_button(localizer.text("reader-recognize"), style::secondary)
+            .on_press(Message::Recognize);
+        Some(
+            row![note(words), start]
+                .spacing(gap::S)
+                .align_y(Vertical::Center)
+                .into(),
+        )
     }
 
     pub(crate) fn title(&self) -> &str {
@@ -385,9 +526,21 @@ impl PdfView {
             },
             Message::Highlight => self.highlight(),
             Message::Notes(message) => self.notes_message(message),
-            Message::Cite | Message::Insert | Message::Beside | Message::Close => Task::none(),
+            Message::Recognized(page, text) => {
+                self.recognizing = None;
+                self.recognized.insert(page);
+                if let Some(text) = text {
+                    self.texts.insert(page, text);
+                }
+                Task::none()
+            }
+            Message::Cite
+            | Message::Insert
+            | Message::Beside
+            | Message::Recognize
+            | Message::Close => Task::none(),
         };
-        Task::batch([task, self.fetch_near()])
+        Task::batch([task, self.fetch_near(), self.recognize()])
     }
 
     fn highlight(&mut self) -> Task<Message> {
@@ -798,17 +951,22 @@ impl PdfView {
 
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
         let tools = matches!(self.state, State::Ready(_)).then(|| self.tools(localizer));
-        self.framed(column![self.header(localizer)].push(tools), localizer)
+        self.framed(
+            column![self.header(localizer)].push(tools),
+            false,
+            localizer,
+        )
     }
 
     pub(crate) fn view_beside<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
         let tools = matches!(self.state, State::Ready(_)).then(|| self.tools_beside(localizer));
-        self.framed(column![].push(tools), localizer)
+        self.framed(column![].push(tools), true, localizer)
     }
 
     fn framed<'a>(
         &'a self,
         content: Column<'a, Message>,
+        notes_below: bool,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
         let body: Element<'a, Message> = match &self.state {
@@ -821,18 +979,25 @@ impl PdfView {
             }
             State::Ready(_) => {
                 let pages = responsive(move |size| self.pages_view(size));
-                if self.notes.is_open() {
-                    let notes =
-                        self.notes
-                            .view(|page| self.label(page), self.key.is_some(), localizer);
-                    row![
+                let notes = self.notes.is_open().then(|| {
+                    self.notes
+                        .view(|page| self.label(page), self.key.is_some(), localizer)
+                        .map(Message::Notes)
+                });
+                match notes {
+                    None => pages.into(),
+                    Some(notes) if notes_below => column![
+                        container(pages).height(FillPortion(PAGES_SHARE)),
+                        rule::horizontal(1).style(style::hairline),
+                        container(notes).height(FillPortion(NOTES_SHARE)),
+                    ]
+                    .into(),
+                    Some(notes) => row![
                         pages,
                         rule::vertical(1).style(style::hairline),
-                        notes.map(Message::Notes)
+                        container(notes).width(pdf_notes::PANEL_WIDTH),
                     ]
-                    .into()
-                } else {
-                    pages.into()
+                    .into(),
                 }
             }
         };
@@ -893,9 +1058,11 @@ impl PdfView {
         };
         let mut actions = row![].spacing(gap::S).align_y(Vertical::Center);
         if self.selection.is_some() {
+            let highlight =
+                (!self.is_local).then(|| action("reader-highlight", Message::Highlight));
             actions = actions
                 .push(action("reader-insert", Message::Insert))
-                .push(action("reader-highlight", Message::Highlight))
+                .push(highlight)
                 .push(action("reader-copy", Message::Copy));
         } else {
             actions = actions.push(action("reader-insert-page", Message::Insert));
@@ -914,13 +1081,14 @@ impl PdfView {
                 self.page_tools(localizer),
                 self.zoom_tools(),
                 space::horizontal(),
-                self.notes_tool(localizer),
             ]
+            .push((!self.is_local).then(|| self.notes_tool(localizer)))
             .spacing(gap::M)
             .align_y(Vertical::Center),
             self.find_tools(localizer),
             actions.wrap(),
         ]
+        .push(self.scan_line(localizer))
         .spacing(gap::S)
         .padding([gap::S, gap::M])
         .into()
@@ -1177,6 +1345,19 @@ impl PdfView {
         }));
         marks
     }
+}
+
+fn open_reader(file: Vec<u8>) -> Result<PdfReader, Trouble> {
+    PdfReader::open(file).map_err(|error| {
+        tracing::warn!(%error, "The PDF file did not open");
+        Trouble::File
+    })
+}
+
+fn window_density() -> Task<Message> {
+    window::oldest()
+        .and_then(window::scale_factor)
+        .map(Message::Density)
 }
 
 fn quotation(words: &str, citation: &str) -> String {

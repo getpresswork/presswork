@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{button, column, container, row, rule, text};
@@ -25,6 +25,9 @@ pub(crate) enum Message {
     Cover,
     AddProfile(Box<ExportProfile>),
     Export(usize),
+    ExportAll,
+    Open(usize),
+    ShowInFolder(usize),
     Exported {
         index: usize,
         run: u64,
@@ -90,6 +93,13 @@ impl PublishView {
             Err(failure) => State::Failed(failure),
         };
         self.states.insert(index, state);
+    }
+
+    pub(crate) fn first_file(&self, index: usize) -> Option<&Path> {
+        match self.states.get(&index)? {
+            State::Done(report) => report.files.first().map(PathBuf::as_path),
+            State::Running(_) | State::Failed(_) => None,
+        }
     }
 
     pub(crate) fn problem(&self, index: usize, problem: usize) -> Option<&Problem> {
@@ -158,6 +168,9 @@ impl PublishView {
             Message::Details
             | Message::Cover
             | Message::Export(_)
+            | Message::ExportAll
+            | Message::Open(_)
+            | Message::ShowInFolder(_)
             | Message::Exported { .. }
             | Message::ShowProblem(..) => {}
         }
@@ -230,6 +243,11 @@ impl PublishView {
         from_manifest: bool,
         pinned: Option<&str>,
     ) -> Element<'a, Message> {
+        let is_free = (0..profiles.len()).any(|index| !self.is_running(index));
+        let all = (profiles.len() > 1).then(|| {
+            dialog_button(localizer.text("publish-export-all"), style::primary)
+                .on_press_maybe(is_free.then_some(Message::ExportAll))
+        });
         let mut content = column![
             row![
                 text(localizer.text("publish-title"))
@@ -243,6 +261,7 @@ impl PublishView {
                 dialog_button(localizer.text("publish-add"), style::secondary)
                     .on_press(Message::Add),
             ]
+            .push(all)
             .spacing(gap::S)
             .align_y(Vertical::Center)
         ]
@@ -381,6 +400,7 @@ impl PublishView {
                         .size(font_size::SMALL)
                         .style(style::tone(Tone::Success)),
                 );
+                lines = lines.push(file_buttons(index, report, localizer));
                 for (number, problem) in report.problems.iter().enumerate() {
                     let mark = problem.source.is_some().then(|| {
                         icon(Icon::SquarePen)
@@ -446,6 +466,21 @@ pub(crate) fn standard_label(name: &str) -> String {
         Some((family, version)) => format!("PDF/{}-{version}", family.to_uppercase()),
         None => format!("PDF/{}", name.to_uppercase()),
     }
+}
+
+fn file_buttons<'a>(index: usize, export: &Export, localizer: &Localizer) -> Element<'a, Message> {
+    let open = (export.files.len() == 1).then(|| {
+        small_button(localizer.text("publish-open"), style::secondary)
+            .on_press(Message::Open(index))
+    });
+    row![]
+        .push(open)
+        .push(
+            small_button(localizer.text("publish-show"), style::secondary)
+                .on_press(Message::ShowInFolder(index)),
+        )
+        .spacing(gap::S)
+        .into()
 }
 
 fn done_text(export: &Export, localizer: &Localizer) -> String {
@@ -516,8 +551,6 @@ pub(crate) fn no_project<'a>(localizer: &Localizer) -> Element<'a, Message> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use iced_test::{selector, simulator};
     use presswork_typst::ProblemKind;
 

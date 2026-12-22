@@ -10,7 +10,8 @@ use super::{App, Message, Pane, Positions};
 use crate::compiler;
 use crate::files;
 use crate::i18n::FluentArgs;
-use crate::library_view::LibraryView;
+use crate::pdf_view::PdfView;
+use crate::text_recognition::TextRecognition;
 use crate::workspace::Workspace;
 
 #[derive(Debug, Clone)]
@@ -18,6 +19,13 @@ pub(crate) enum DocumentMessage {
     Compiled(u64, Option<Arc<Output>>),
     Preview(Action),
     Rendered(Rendered),
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Beside {
+    pub(super) document: DocumentPreview,
+    pub(super) source: Option<PdfView>,
+    pub(super) recognition: TextRecognition,
 }
 
 #[derive(Debug, Default)]
@@ -73,17 +81,17 @@ impl App {
 
     pub(super) fn follow_document(&mut self) -> Task<Message> {
         let file = self.open_document();
-        if file != self.document.file {
-            self.document = DocumentPreview {
+        if file != self.beside.document.file {
+            self.beside.document = DocumentPreview {
                 file: file.clone(),
-                run: self.document.run + 1,
+                run: self.beside.document.run + 1,
                 ..DocumentPreview::default()
             };
         }
         let (Some(file), Some(book)) = (file, self.compiled.clone()) else {
             return Task::none();
         };
-        let document = &mut self.document;
+        let document = &mut self.beside.document;
         let is_current = document
             .book
             .as_ref()
@@ -114,49 +122,54 @@ impl App {
     #[cfg(test)]
     pub(crate) fn draw_document_now(&mut self) {
         let made = self
+            .beside
             .document
             .file
             .as_ref()
             .zip(self.compiled.as_ref())
             .and_then(|(file, book)| book.document_of(file));
-        let message = DocumentMessage::Compiled(self.document.run, made.map(Arc::new));
+        let message = DocumentMessage::Compiled(self.beside.document.run, made.map(Arc::new));
         super::send(self, Message::Document(message));
-        self.document.preview.render_now();
+        self.beside.document.preview.render_now();
     }
 
     pub(super) fn document_message(&mut self, message: DocumentMessage) -> Task<Message> {
         match message {
             DocumentMessage::Compiled(run, output) => {
-                if run != self.document.run {
+                if run != self.beside.document.run {
                     return Task::none();
                 }
-                self.document.is_running = false;
+                self.beside.document.is_running = false;
                 if let Some(output) = output {
-                    self.document.show(&output);
+                    self.beside.document.show(&output);
                 }
             }
-            DocumentMessage::Rendered(rendered) => self.document.preview.rendered(rendered),
+            DocumentMessage::Rendered(rendered) => self.beside.document.preview.rendered(rendered),
             DocumentMessage::Preview(action) => {
                 let done = self.document_action(action);
-                return Task::batch([done, self.document.render()]);
+                return Task::batch([done, self.beside.document.render()]);
             }
         }
-        self.document.render()
+        self.beside.document.render()
     }
 
     fn document_action(&mut self, action: Action) -> Task<Message> {
         match action {
             Action::Click(point) => self.go_to_document_source(point),
             Action::ShowProblem => {
-                let problem = self.document.problem.clone();
+                let problem = self.beside.document.problem.clone();
                 self.show_source(problem, Positions::Preview)
             }
-            Action::GoToPage(page) => self.document.preview.go_to_page(page),
-            Action::Scrolled(viewport) => self.document.preview.scrolled(viewport, Instant::now()),
+            Action::GoToPage(page) => self.beside.document.preview.go_to_page(page),
+            Action::Scrolled(viewport) => self
+                .beside
+                .document
+                .preview
+                .scrolled(viewport, Instant::now()),
             Action::Detach => self.detach_preview(),
             Action::Attach | Action::Comments | Action::OpenComment(_) => Task::none(),
             action => {
-                self.document.preview.perform(action);
+                self.beside.document.preview.perform(action);
                 Task::none()
             }
         }
@@ -164,15 +177,23 @@ impl App {
 
     fn go_to_document_source(&mut self, point: PagePoint) -> Task<Message> {
         let jump = self
+            .beside
             .document
             .analysis
             .as_ref()
             .and_then(|analysis| analysis.jump_from_click(point));
         let source = match jump {
-            Some(Jump::Main(offset)) => self.document.source(SourceRange::Main(offset..offset)),
+            Some(Jump::Main(offset)) => self
+                .beside
+                .document
+                .source(SourceRange::Main(offset..offset)),
             Some(Jump::File(file, offset)) => Some(SourceRange::File(file, offset..offset)),
             Some(Jump::Page(target)) => {
-                return self.document.preview.show_point(target, Instant::now());
+                return self
+                    .beside
+                    .document
+                    .preview
+                    .show_point(target, Instant::now());
             }
             None => None,
         };
@@ -180,21 +201,21 @@ impl App {
     }
 
     pub(super) fn document_area(&self) -> Option<Element<'_, Message>> {
-        self.document.file.as_ref()?;
+        self.beside.document.file.as_ref()?;
         let words = self.localizer.text("preview-empty");
-        Some(self.document.preview.view(words, |action| {
+        Some(self.beside.document.preview.view(words, |action| {
             Message::Document(DocumentMessage::Preview(action))
         }))
     }
 
     pub(super) fn preview_title(&self) -> String {
-        match &self.document.file {
+        match &self.beside.document.file {
             Some(file) if self.pane == Pane::Preview => {
                 let mut args = FluentArgs::new();
                 args.set("file", files::display_path(file));
                 self.localizer.format("pane-preview-of", &args)
             }
-            _ => match self.library.as_ref().and_then(LibraryView::reader_title) {
+            _ => match self.source_title() {
                 Some(title) if self.pane == Pane::Source => title.to_owned(),
                 _ => self.localizer.text(self.pane.text_id()),
             },
@@ -253,8 +274,8 @@ mod tests {
 
         assert!(app.document_area().is_some());
         assert_eq!(app.preview_title(), "Preview of cover.typ");
-        assert_eq!(app.document.preview.page_count(), 1);
-        assert!(app.document.problem.is_none());
+        assert_eq!(app.beside.document.preview.page_count(), 1);
+        assert!(app.beside.document.problem.is_none());
         assert_eq!(app.preview.page_count(), 2);
 
         show(&mut app, "other.typ");
@@ -265,19 +286,19 @@ mod tests {
     fn a_new_compilation_draws_the_document_again() {
         let (mut app, _folder) = opened();
         show(&mut app, "cover.typ");
-        assert!(app.document.is_running);
+        assert!(app.beside.document.is_running);
         app.draw_document_now();
-        assert!(!app.document.is_running);
-        let run = app.document.run;
+        assert!(!app.beside.document.is_running);
+        let run = app.beside.document.run;
 
         app.compile_now();
 
-        assert!(app.document.is_running && app.document.run > run);
+        assert!(app.beside.document.is_running && app.beside.document.run > run);
         send(
             &mut app,
             Message::Document(DocumentMessage::Compiled(run, None)),
         );
-        assert!(app.document.is_running);
+        assert!(app.beside.document.is_running);
     }
 
     #[test]
@@ -301,9 +322,9 @@ mod tests {
         app.compile_now();
         app.draw_document_now();
 
-        assert_eq!(app.document.preview.page_count(), 1);
+        assert_eq!(app.beside.document.preview.page_count(), 1);
         assert_eq!(
-            app.document.problem,
+            app.beside.document.problem,
             Some(SourceRange::File(
                 PathBuf::from("cover.typ"),
                 end + 1..end + 8
@@ -321,6 +342,7 @@ mod tests {
         show(&mut app, "cover.typ");
         app.draw_document_now();
         let points = app
+            .beside
             .document
             .analysis
             .as_ref()

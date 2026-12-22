@@ -26,6 +26,11 @@ impl Toolchains {
     }
 
     #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    #[must_use]
     pub fn executable(&self, version: &Version) -> PathBuf {
         self.folder(version).join(self.platform.executable())
     }

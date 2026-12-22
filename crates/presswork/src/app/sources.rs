@@ -1,17 +1,110 @@
-use iced::Task;
+use std::path::Path;
+
+use iced::{Element, Task};
 use presswork_editor::Action;
 
-use super::{App, Message};
+use super::{App, Message, Pane};
+use crate::files::display_path;
 use crate::library_view::LibraryView;
+use crate::pdf_view::{self, PdfView, Recognition};
+use crate::text_recognition;
+use crate::toolchain_panel::sentence;
 use crate::workspace::Workspace;
 
 impl App {
     pub(super) fn has_source(&self) -> bool {
-        self.library.as_ref().is_some_and(LibraryView::has_reader)
+        self.beside.source.is_some() || self.library.as_ref().is_some_and(LibraryView::has_reader)
+    }
+
+    pub(super) fn source_title(&self) -> Option<&str> {
+        match &self.beside.source {
+            Some(source) => Some(source.title()),
+            None => self.library.as_ref()?.reader_title(),
+        }
+    }
+
+    pub(super) fn source_area(&self) -> Option<Element<'_, Message>> {
+        if let Some(source) = &self.beside.source {
+            return Some(source.view_beside(&self.localizer).map(Message::Source));
+        }
+        let pages = self.library.as_ref()?.view_beside(&self.localizer)?;
+        Some(pages.map(Message::Library))
+    }
+
+    pub(super) fn show_library_source(&mut self) -> Task<Message> {
+        self.beside.source = None;
+        self.show_pane(Pane::Source)
+    }
+
+    pub(super) fn open_pdf(&mut self, file: &Path) -> Task<Message> {
+        let Some(project) = &self.project else {
+            return Task::none();
+        };
+        let read = PdfView::read_file(project.root().join(file)).map(Message::Source);
+        let mut source = PdfView::local(display_path(file));
+        self.beside
+            .recognition
+            .set_data_folder(self.toolchains.data_folder());
+        let recognition = &mut self.beside.recognition;
+        let engine = match recognition.engine() {
+            Some(engine) => source.set_engine(engine).map(Message::Source),
+            None if recognition.has_files() => {
+                source.set_recognition(Recognition::Loading);
+                recognition.load().map(Message::Recognition)
+            }
+            None => Task::none(),
+        };
+        self.beside.source = Some(source);
+        Task::batch([read, engine, self.show_pane(Pane::Source)])
+    }
+
+    fn load_recognition(&mut self) -> Task<Message> {
+        if let Some(source) = &mut self.beside.source {
+            source.set_recognition(Recognition::Loading);
+        }
+        self.beside.recognition.load().map(Message::Recognition)
+    }
+
+    pub(super) fn recognition_message(
+        &mut self,
+        message: text_recognition::Message,
+    ) -> Task<Message> {
+        let text_recognition::Message::Loaded(loaded) = message;
+        if let Err(error) = &loaded {
+            tracing::warn!(%error, "The text recognition did not start");
+        }
+        self.beside
+            .recognition
+            .finish(loaded.as_ref().ok().cloned());
+        let Some(source) = &mut self.beside.source else {
+            return Task::none();
+        };
+        match loaded {
+            Ok(engine) => source.set_engine(engine).map(Message::Source),
+            Err(error) => {
+                source.set_recognition(Recognition::Failed(sentence(&error)));
+                Task::none()
+            }
+        }
+    }
+
+    pub(super) fn source_message(&mut self, message: pdf_view::Message) -> Task<Message> {
+        match message {
+            pdf_view::Message::Insert => return self.insert_from_source(),
+            pdf_view::Message::Recognize => return self.load_recognition(),
+            _ => {}
+        }
+        match &mut self.beside.source {
+            Some(source) => source.update(message).map(Message::Source),
+            None => Task::none(),
+        }
     }
 
     pub(super) fn insert_from_source(&mut self) -> Task<Message> {
-        let found = self.library.as_ref().and_then(LibraryView::insertion);
+        let found = match &self.beside.source {
+            Some(source) => source.insertion(),
+            None => self.library.as_ref().and_then(LibraryView::insertion),
+        };
         let Some(found) = found else {
             return self.tell("reader-no-text");
         };
@@ -39,9 +132,11 @@ impl App {
         words.push_str(&found.text);
         self.workspace = Workspace::Write;
         let inserted = self.edit(Action::Insert(words));
-        let next = match &mut self.library {
-            Some(library) if found.is_page => library.show_next_page().map(Message::Library),
-            _ => Task::none(),
+        let next = match (&mut self.beside.source, &mut self.library) {
+            _ if !found.is_page => Task::none(),
+            (Some(source), _) => source.show_next_page().map(Message::Source),
+            (None, Some(library)) => library.show_next_page().map(Message::Library),
+            (None, None) => Task::none(),
         };
         Task::batch([inserted, next, self.request_compile()])
     }
@@ -55,11 +150,10 @@ mod tests {
     use presswork_client::Api;
     use uuid::Uuid;
 
-    use super::super::{Pane, send};
+    use super::super::send;
     use super::*;
     use crate::library_view;
     use crate::live_session::LiveSession;
-    use crate::pdf_view;
     use crate::server_dialog::Connection;
 
     const EDITION: Uuid = Uuid::from_u128(5);
@@ -169,6 +263,88 @@ mod tests {
              // Field Notes, p. 2\nThe ink must dry.\n"
         );
         assert_eq!(app.workspace, Workspace::Write);
+    }
+
+    fn run(app: &mut App, message: Message) {
+        let mut waiting = vec![message];
+        while let Some(message) = waiting.pop() {
+            waiting.extend(crate::testing::run_task(app.update(message)));
+        }
+    }
+
+    #[test]
+    fn a_pdf_file_of_the_project_opens_next_to_the_text() {
+        let (mut app, folder) = opened("Text.");
+        app.library = None;
+        let pages = [presswork_ocr::testing::lines(&["Good paper."])];
+        let file = presswork_ocr::testing::pdf(&pages);
+        fs::create_dir(folder.path().join("sources")).unwrap();
+        fs::write(folder.path().join("sources").join("scan.pdf"), file).unwrap();
+        let open = crate::file_panel::Message::Open(Path::new("sources").join("scan.pdf"));
+
+        let _ = app.update(Message::Files(open));
+
+        assert_eq!(app.pane, Pane::Source);
+        assert_eq!(app.preview_title(), "sources/scan.pdf");
+        let bytes = fs::read(folder.path().join("sources").join("scan.pdf")).unwrap();
+        let reading = presswork_ocr::PdfReader::open(bytes).unwrap();
+        run(
+            &mut app,
+            Message::Source(pdf_view::Message::Opened(Ok(reading))),
+        );
+        run(&mut app, Message::Source(pdf_view::Message::Insert));
+        assert!(text(&app).contains("// sources/scan.pdf, p. 1\nGood paper.\n"));
+
+        app.beside.source = None;
+        assert!(!app.has_source());
+        run(&mut app, Message::Source(pdf_view::Message::ZoomIn));
+    }
+
+    fn shows(app: &App, words: &str) -> bool {
+        iced_test::simulator(app.source_area().unwrap())
+            .find(words)
+            .is_ok()
+    }
+
+    #[test]
+    fn a_scan_offers_the_text_recognition() {
+        let (mut app, folder) = opened("");
+        let scan = presswork_ocr::testing::pdf(&[String::new()]);
+        fs::write(folder.path().join("scan.pdf"), &scan).unwrap();
+        let _ = app.open_pdf(Path::new("scan.pdf"));
+        let reading = presswork_ocr::PdfReader::open(scan).unwrap();
+        run(
+            &mut app,
+            Message::Source(pdf_view::Message::Opened(Ok(reading))),
+        );
+        assert!(shows(&app, "This page is a picture without text."));
+
+        let _ = app.update(Message::Source(pdf_view::Message::Recognize));
+        assert!(shows(
+            &app,
+            "Presswork gets the files for the text recognition (12 MB)…"
+        ));
+        let failed = text_recognition::Message::Loaded(Err("no network".to_owned()));
+        let _ = app.update(Message::Recognition(failed));
+        assert!(shows(
+            &app,
+            "The text recognition did not start. No network."
+        ));
+
+        let text = pdf_view::Message::Recognized(0, None);
+        let _ = app.update(Message::Source(text));
+        assert!(!shows(&app, "Read the text"));
+    }
+
+    #[test]
+    fn a_source_of_the_library_takes_the_place_of_a_file() {
+        let (mut app, _folder) = opened("");
+        app.beside.source = Some(PdfView::local("scan.pdf".to_owned()));
+        assert_eq!(app.source_title(), Some("scan.pdf"));
+
+        reader(&mut app, pdf_view::Message::Beside);
+
+        assert_eq!(app.source_title(), Some("Field Notes"));
     }
 
     const PARAGRAPHS: [&str; 4] = [

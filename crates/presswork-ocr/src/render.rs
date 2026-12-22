@@ -40,7 +40,7 @@ pub(crate) fn page_image<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>, dpi: f
 }
 
 #[cfg(any(test, feature = "ocrs"))]
-fn luma(red: u8, green: u8, blue: u8) -> u8 {
+pub(crate) fn luma(red: u8, green: u8, blue: u8) -> u8 {
     let value = (299 * u32::from(red) + 587 * u32::from(green) + 114 * u32::from(blue)) / 1000;
     u8::try_from(value).unwrap_or(u8::MAX)
 }

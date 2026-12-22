@@ -106,6 +106,7 @@ use crate::strip::{self, Side, Tool};
 use crate::support_bundle::{self, SupportDialog};
 use crate::table_builder::{self, TableBuilder};
 use crate::task_list::{self, TaskList};
+use crate::text_recognition;
 use crate::ticket_panel::{self, TicketPanel};
 use crate::tool_header;
 use crate::toolchain_panel::{self, Choice, ToolchainPanel, sentence, toolchain_directory};
@@ -192,7 +193,7 @@ pub(crate) struct App {
     others: BTreeMap<PathBuf, OpenFile>,
     removed_files: Vec<PathBuf>,
     discard: files::Discard,
-    open_link: fn(&str) -> bool,
+    opener: links::Opener,
     sessions: saved_session::Sessions,
     recent: RecentProjects,
     recovery: Recovery,
@@ -227,7 +228,7 @@ pub(crate) struct App {
     notice_action: Option<NoticeAction>,
     main_window: window::Id,
     preview_window: Option<window::Id>,
-    document: documents::DocumentPreview,
+    beside: documents::Beside,
     maximized: HashSet<window::Id>,
     menu_open: bool,
     pending: Option<Pending>,
@@ -469,6 +470,8 @@ pub(crate) enum Message {
     Details(book_details::Message),
     Document(documents::DocumentMessage),
     ShowCheck(readiness::Check),
+    Source(pdf_view::Message),
+    Recognition(text_recognition::Message),
     NewProject(new_project::Message),
     Math(math_builder::Message),
     Vim(VimKey),
@@ -508,7 +511,7 @@ impl App {
     pub(crate) fn new(store: LogStore) -> Self {
         let mut app = Self::with_toolchains(store, toolchain_directory());
         app.discard = files::to_trash;
-        app.open_link = links::open;
+        app.opener = links::Opener::SYSTEM;
         app.sessions = saved_session::system();
         app.recent = RecentProjects::load(crate::recent::recent_projects_file());
         app.places = WindowPlaces::load(window_places::window_places_file());
@@ -567,7 +570,7 @@ impl App {
             others: BTreeMap::new(),
             removed_files: Vec::new(),
             discard: files::remove,
-            open_link: |_| false,
+            opener: links::Opener::default(),
             sessions: saved_session::nowhere(),
             recent: RecentProjects::default(),
             recovery: Recovery::default(),
@@ -601,7 +604,7 @@ impl App {
             notice_action: None,
             main_window: window::Id::unique(),
             preview_window: None,
-            document: documents::DocumentPreview::default(),
+            beside: documents::Beside::default(),
             maximized: HashSet::new(),
             menu_open: false,
             pending: None,
@@ -1268,7 +1271,7 @@ impl App {
             }
             Some(NoticeAction::OpenPage(page)) => {
                 self.notice = None;
-                (self.open_link)(&page);
+                (self.opener.link)(&page);
                 Task::none()
             }
             Some(NoticeAction::UseSaved(root)) => self.after_question(Pending::Project(root)),
@@ -1291,6 +1294,7 @@ impl App {
         let main = project.manifest().main.clone();
         self.keep_place();
         self.server_project = None;
+        self.beside.source = None;
         self.editor = editor;
         self.file = Some(main.clone());
         self.others.clear();
@@ -1633,6 +1637,13 @@ impl App {
                 }
             }
             file_panel::Message::Open(path) => {
+                let is_pdf = path
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
+                if is_pdf {
+                    self.file_panel.select(path.clone());
+                    return self.open_pdf(&path);
+                }
                 if self.open_file(&path) {
                     return operation::focus(EDITOR);
                 }
@@ -2135,7 +2146,7 @@ impl App {
         if let library_view::Message::Reader(_, message) = &message {
             match message {
                 pdf_view::Message::Insert => return self.insert_from_source(),
-                pdf_view::Message::Beside => return self.show_pane(Pane::Source),
+                pdf_view::Message::Beside => return self.show_library_source(),
                 pdf_view::Message::Close if self.pane == Pane::Source => {
                     self.pane = Pane::Preview;
                 }
@@ -2859,6 +2870,11 @@ impl App {
     fn publish_message(&mut self, message: publish_view::Message) -> Task<Message> {
         match message {
             publish_view::Message::Export(index) => self.export(index),
+            publish_view::Message::ExportAll => self.export_all(),
+            publish_view::Message::Open(index) => self.open_export(index, self.opener.file),
+            publish_view::Message::ShowInFolder(index) => {
+                self.open_export(index, self.opener.folder)
+            }
             publish_view::Message::Details => self.open_details(),
             publish_view::Message::Cover => self.open_cover(),
             publish_view::Message::Exported { index, run, result } => {
@@ -2878,6 +2894,32 @@ impl App {
             }
             message => self.change_profiles(message),
         }
+    }
+
+    fn export_all(&mut self) -> Task<Message> {
+        let count = self
+            .project
+            .as_ref()
+            .map_or(0, |project| project.manifest().export_profiles().len());
+        Task::batch(
+            (0..count)
+                .map(|index| self.export(index))
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    fn open_export(&mut self, index: usize, open: fn(&Path) -> bool) -> Task<Message> {
+        let file = self.publish.first_file(index).zip(self.project.as_ref());
+        let Some((file, project)) = file else {
+            return Task::none();
+        };
+        let place: PathBuf = project.root().join(file).components().collect();
+        if !open(&place) {
+            let mut args = FluentArgs::new();
+            args.set("file", files::display_path(file));
+            self.notice = Some(self.localizer.format("publish-open-failed", &args));
+        }
+        Task::none()
     }
 
     fn change_profiles(&mut self, message: publish_view::Message) -> Task<Message> {
@@ -3610,7 +3652,7 @@ impl App {
         match link {
             TextLink::Number(number) => self.open_number(number),
             TextLink::Web(url) => {
-                (self.open_link)(&url);
+                (self.opener.link)(&url);
                 Task::none()
             }
         }
@@ -4136,6 +4178,8 @@ impl App {
             Message::Details(message) => return self.details_message(message),
             Message::Document(message) => return self.document_message(message),
             Message::ShowCheck(check) => return self.show_check(check),
+            Message::Source(message) => return self.source_message(message),
+            Message::Recognition(message) => return self.recognition_message(message),
             Message::NewProject(message) => return self.new_project_message(&message),
             Message::Math(message) => return self.math_message(message),
             _ => {}
@@ -5285,24 +5329,6 @@ impl App {
             Message::Live(event) => return self.live_event(event),
             Message::Chat(message) => return self.chat_message(message),
             Message::ChatFile(event) => return self.chat_file_event(event),
-            message @ (Message::ChannelsLoaded(..)
-            | Message::ChannelCreated(_)
-            | Message::ChannelGrown(_)
-            | Message::MemberRemoved(..)
-            | Message::ChatPeople(_)
-            | Message::Offline(_)
-            | Message::QueueSent(..)
-            | Message::Admin(_)
-            | Message::HouseStyle(..)
-            | Message::Support(_)
-            | Message::Table(_)
-            | Message::Design(_)
-            | Message::Cover(_)
-            | Message::Details(_)
-            | Message::Document(_)
-            | Message::ShowCheck(_)
-            | Message::NewProject(_)
-            | Message::Math(_)) => return self.team_message(message),
             Message::Tasks(message) => return self.task_message(message),
             Message::Library(message) => return self.library_message(message),
             message @ (Message::Compiled { .. } | Message::CompileFailed { .. }) => {
@@ -5355,6 +5381,7 @@ impl App {
             Message::SessionLoaded(saved) => return self.session_loaded(saved),
             Message::Instance(request) => return self.instance_request(request),
             Message::ServerProject(message) => return self.server_project_message(message),
+            message => return self.team_message(message),
         }
         Task::none()
     }
@@ -6623,11 +6650,7 @@ impl App {
                     .map(Message::History),
                 None => self.preview_area(),
             },
-            Pane::Source => self
-                .library
-                .as_ref()
-                .and_then(|library| library.view_beside(&self.localizer))
-                .map_or_else(|| self.preview_area(), |pages| pages.map(Message::Library)),
+            Pane::Source => self.source_area().unwrap_or_else(|| self.preview_area()),
         };
         column![header, hairline(), body].into()
     }
@@ -10539,7 +10562,7 @@ mod tests {
     fn a_new_release_shows_a_notice_that_opens_its_page() {
         static OPENED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
         let mut app = app();
-        app.open_link = |url| {
+        app.opener.link = |url| {
             OPENED.lock().unwrap().push(url.to_owned());
             true
         };

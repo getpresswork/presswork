@@ -225,6 +225,30 @@ mod tests {
     }
 
     #[test]
+    fn all_profiles_export_at_one_time_and_their_files_open() {
+        let (mut app, folder) = opened(BOOK);
+        publish(&mut app, publish_view::Message::Cover);
+        cover(&mut app, cover_dialog::Message::Save);
+
+        let exports = app.update(Message::Publish(publish_view::Message::ExportAll));
+        for message in crate::testing::run_task(exports) {
+            let _ = app.update(message);
+        }
+
+        assert!(folder.path().join("main.pdf").is_file());
+        assert!(folder.path().join("cover.pdf").is_file());
+        app.opener.file = |file| file.ends_with("main.pdf") && file.is_file();
+        publish(&mut app, publish_view::Message::Open(0));
+        assert_eq!(app.notice, None);
+        publish(&mut app, publish_view::Message::ShowInFolder(1));
+        assert_eq!(
+            app.notice.as_deref(),
+            Some("The system did not open cover.pdf.")
+        );
+        publish(&mut app, publish_view::Message::Open(9));
+    }
+
+    #[test]
     fn a_change_of_the_cover_keeps_one_profile() {
         let (mut app, folder) = opened(BOOK);
         publish(&mut app, publish_view::Message::Cover);

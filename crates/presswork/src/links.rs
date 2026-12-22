@@ -1,6 +1,31 @@
 use std::path::Path;
 use std::process::Command;
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Opener {
+    pub(crate) link: fn(&str) -> bool,
+    pub(crate) file: fn(&Path) -> bool,
+    pub(crate) folder: fn(&Path) -> bool,
+}
+
+impl Opener {
+    pub(crate) const SYSTEM: Self = Self {
+        link: open,
+        file: open_file,
+        folder: show_in_folder,
+    };
+}
+
+impl Default for Opener {
+    fn default() -> Self {
+        Self {
+            link: |_| false,
+            file: |_| false,
+            folder: |_| false,
+        }
+    }
+}
+
 pub(crate) fn is_web_link(url: &str) -> bool {
     url.strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))
@@ -39,6 +64,41 @@ pub(crate) fn open_file(path: &Path) -> bool {
     }
 }
 
+fn show_in_folder(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    match folder_command(path).spawn() {
+        Ok(_) => true,
+        Err(error) => {
+            tracing::warn!(%error, path = %path.display(), "The folder did not open");
+            false
+        }
+    }
+}
+
+#[cfg(windows)]
+fn folder_command(path: &Path) -> Command {
+    use std::os::windows::process::CommandExt;
+    let mut command = Command::new("explorer");
+    command.raw_arg(format!("/select,\"{}\"", path.display()));
+    command
+}
+
+#[cfg(target_os = "macos")]
+fn folder_command(path: &Path) -> Command {
+    let mut command = Command::new("open");
+    command.arg("-R").arg(path);
+    command
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn folder_command(path: &Path) -> Command {
+    let mut command = Command::new("xdg-open");
+    command.arg(path.parent().unwrap_or(path));
+    command
+}
+
 #[cfg(windows)]
 fn opener() -> Command {
     let mut command = Command::new("rundll32");
@@ -59,6 +119,26 @@ fn opener() -> Command {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_is_gone_does_not_open() {
+        let gone = Path::new("no-folder/no-file.pdf");
+
+        assert!(!(Opener::SYSTEM.file)(gone));
+        assert!(!(Opener::SYSTEM.folder)(gone));
+        assert!(!(Opener::SYSTEM.link)("file:///etc"));
+        let none = Opener::default();
+        assert!(!(none.link)("https://typst.app") && !(none.file)(gone) && !(none.folder)(gone));
+    }
+
+    #[test]
+    fn the_folder_command_names_the_file_or_its_folder() {
+        let file = Path::new("out").join("My book.pdf");
+
+        let command = format!("{:?}", folder_command(&file));
+
+        assert!(command.contains("out"), "{command}");
+    }
 
     #[test]
     fn only_web_links_open() {

@@ -1081,6 +1081,7 @@ fn render_publish(app: &mut App) {
     ]);
     std::fs::write(book.path().join("meadow.png"), gradient(300, 200)).unwrap();
     open_folder(app, book.path());
+    app.compile_now();
     send(app, Message::SelectWorkspace(Workspace::Publish));
     app.export_now(0);
     send(app, Message::Publish(PublishMessage::Export(2)));

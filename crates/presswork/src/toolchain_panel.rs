@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use directories::ProjectDirs;
 use futures::SinkExt;
@@ -128,6 +128,10 @@ impl ToolchainPanel {
         };
         panel.refresh();
         panel
+    }
+
+    pub(crate) fn data_folder(&self) -> Option<&Path> {
+        self.toolchains.as_ref()?.root().parent()
     }
 
     pub(crate) fn dictionary_root(&self) -> Option<PathBuf> {

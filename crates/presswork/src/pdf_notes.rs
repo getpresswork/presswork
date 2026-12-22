@@ -13,7 +13,7 @@ use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
-const PANEL_WIDTH: f32 = 300.0;
+pub(crate) const PANEL_WIDTH: f32 = 300.0;
 const FIELD_HEIGHT: f32 = 96.0;
 const SHOWN_QUOTE: usize = 160;
 const NOTE_FIELD: &str = "reader-note-field";
@@ -279,7 +279,7 @@ impl Notes {
                 .push(rule::horizontal(1).style(style::hairline));
         }
         container(scrollable(content.padding(gap::S).width(Fill)))
-            .width(PANEL_WIDTH)
+            .width(Fill)
             .height(Fill)
             .into()
     }
