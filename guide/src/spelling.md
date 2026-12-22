@@ -51,4 +51,19 @@ message = "Use an en dash between two numbers."
 - `pattern` is a regular expression. In the replacement, `$1` gives the first group.
 - `replacement` and `message` are optional.
 
-A house style problem has a dotted line in the warning color. Push Ctrl+. on it to apply the replacement. If the file has an error, a notice above the editor tells the problem.
+A house style problem has a dotted line in the warning color. Push Ctrl+. on it to apply the replacement. If the file has an error, a notice at the corner of the window tells the problem.
+
+### The rules of an organization
+
+An organization on a Presswork server can have its own rules. Each server project of the organization uses them together with the rules in its `presswork-style.toml`. The tooltip of a problem tells you if the rule comes from the organization.
+
+If two rules find the same text, the replacement of the project comes first.
+
+To change the rules, you must be an administrator of the organization:
+
+1. Select **Administration…** in the Presswork menu.
+2. Select **House style**.
+3. Write the rules in the same format as in `presswork-style.toml`.
+4. Click **Save**. If a rule is not valid, the panel tells the problem, and you cannot save.
+
+Your open project uses the new rules immediately. The other members get them when they open a project again.

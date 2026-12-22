@@ -78,7 +78,7 @@ The window of the detached preview has its own top bar. It shows the title of th
 | Put on the server… | | Copies the open local project to a new project on the server, and opens it there (D304). It shows for administrators with a connection. |
 | Connect to a server… | | Opens the sign-in dialog. It shows without a connection. Refer to [Server projects](#server-projects). |
 | Account… | | Shows the sessions and the personal access tokens of your account in the main area (D249). This item shows while a server connection is open. |
-| Administration… | | Shows the administration panel of an organization in the main area. It has an overview, the members, the invites, and the activity (D239). Server administrators also see the server, all organizations, all users, and the failed jobs (D240). This item shows only for administrators while a server connection is open. |
+| Administration… | | Shows the administration panel of an organization in the main area. It has an overview, the members, the invites, the house style (D318), and the activity (D239). Server administrators also see the server, all organizations, all users, and the failed jobs (D240). This item shows only for administrators while a server connection is open. |
 | Typst versions | | Opens or closes the Toolchains panel. |
 | Typst documentation | F1 | Shows the Typst documentation next to the editor (D208). |
 | Typst packages | | Shows the packages of Typst Universe next to the editor (D208). |

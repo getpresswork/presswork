@@ -86,6 +86,7 @@ In milestone 2, the house style does these things (D189):
 - The editor shows each problem with a dotted line in the warning color. The tooltip gives the message. Ctrl+. shows the replacement, and Enter puts it into the text.
 - The editor reads the file again before each check. If the file is not valid, the notice bar tells the problem. Until the file is correct, the editor uses no rules.
 - `presswork-cli check` lists the problems, and they make the check fail. A file that is not valid is an error.
+- An organization on a server can have rules for all its projects (D318). The editor uses them together with the rules of the project file. The rules of the project come first, and the tooltip tells which rules come from the organization.
 - Rules from the termbase, rules for each language, and house style corrections as suggestions come later.
 
 ## Termbase

@@ -2837,7 +2837,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Preflight finds each page whose smallest bleed side is less than that length, with the same tolerance as the page size (0.1 mm).
   - The application and the command line tool show the problem with the page number.
 - **Reason:** Printers refuse files without enough bleed. The other print checks (image resolution, page size, colors, fonts, and characters) were already in the preflight, so the bleed was the missing check.
-- **Other options:** A check on the content that goes into the bleed. Typst does not tell which content must touch the edge, so this check gives too many false problems.
+- **Other options:** A check on the content that goes into the bleed. Typst does not tell which content must touch the edge, so this check also marks correct pages.
 
 ## D309. Accessibility checks in the preflight
 
@@ -2857,7 +2857,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Each server project has a stage (manuscript, editing, typesetting, proofs, printing, or published) and an optional due date. The table `project_stages` keeps them. A project without a row is at the manuscript stage.
   - `GET /api/v1/organizations/{id}/stages` gives the stages. `PUT /api/v1/projects/{id}/stage` changes the stage and the due date. A member who can write tasks can change the stage.
   - The Plan workspace has a third tab, Books, with one column for each stage. The board is for the organization that the status bar shows.
-- **Reason:** A managing editor follows many books at the same time. Tasks are too small to show where a book is in production.
+- **Reason:** A managing editor follows all the books of a press at the same time. Tasks are too small to show where a book is in production.
 - **Not in this version:** Local projects on the board, a due date for each stage, and notices when a book changes stage.
 - **Other options:** Stages as task labels. A book has exactly one stage, and labels do not make that rule.
 
@@ -2865,7 +2865,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 - **Status:** Default, 2026-12-21.
 - **Decision:**
-  - Alt and a number opens or closes a tool window, with the numbers of the JetBrains IDEs: 1 Files, 3 Search, 4 Logs, 6 Tickets, 7 Outline, 8 Related, 9 Chat, and 0 Inbox. On macOS the keys are Cmd and a number.
+  - Alt and a number opens or closes a tool window, with the numbers of the JetBrains IDEs. The numbers are 1 Files, 3 Search, 4 Logs, 6 Tickets, 7 Outline, 8 Related, 9 Chat, and 0 Inbox. On macOS the keys are Cmd and a number.
   - The editor does not type a number when Alt is down on Windows and Linux. Ctrl+Alt (AltGr) types as before.
   - Shift+Escape closes the open tool windows. The panes on the right stay, because the preview is the result of the work and not a tool.
   - The tooltip of each strip button shows its keys.
@@ -2900,9 +2900,9 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A new module keeps one `App` for each project window. It sends each message to the `App` of its window. It sends the keys only to the `App` of the window that has the focus.
   - An `App` asks for a new window, a close, a quit of all windows, or the focus of a different window with a request. The module reads the requests after each update.
   - A project opens in one window only. If it is open in a different window, that window gets the focus.
-  - The scratchpad file belongs to one window. If a different window opens the scratchpad, it gets the file from the window that has it, or that window gets the focus if it shows the scratchpad.
+  - The scratchpad file belongs to one window. If that window shows the scratchpad, it gets the focus when a different window opens the scratchpad. If it shows something else, the different window gets the file.
   - The offline queue file belongs to the oldest window. When a window closes, its waiting changes go to the oldest window that stays open.
-  - The list of recent projects reads the file again before it adds a project, so that two windows do not remove the projects of each other.
+  - The list of recent projects reads the file again before it adds a project. The projects that a different window added stay in the list.
   - A change of the settings in one window goes to all windows.
 - **Reason:** Authors and editors work on more than one book at the same time. The JetBrains IDEs open one window for each project, and their users expect this.
 - **Not in this version:** Remembered positions and sizes of the windows. One server connection for all windows.
@@ -2946,3 +2946,18 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The JetBrains IDEs open a project in its last window place. Users with a second screen put each book on a known screen.
 - **Not in this version:** The layout of the panels for each project. A check that the kept position is on a connected screen.
 - **Other options:** One place for all windows. Then all windows open at the same place. Write the file at each event of the window. A drag of the window gives an event for each step of the pointer, and each event then reads and writes the file.
+
+## D318. House style of an organization
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - An organization has one house style on the server. It is a text in the format of `presswork-style.toml` (D189), with 64 KiB or less.
+  - `GET /api/v1/organizations/{id}/house-style` gives the text to each member, with the name of the last author and the time. `PUT` changes it. Only administrators can change it.
+  - The server reads the rules with the same parser as the editor. It refuses a text that is not valid, so that the members get only correct rules.
+  - The editor gets the text when a server project opens. It puts the rules of the project first and the rules of the organization after them. If the two have a rule for the same text, Ctrl+. gives the replacement of the project.
+  - The tooltip of a rule from the organization has the line "This is a rule of the organization."
+  - The Administration panel has the section **House style** with a text field. The panel shows the problem of a rule while the administrator writes, and **Save** is off until the rules are correct.
+  - After **Save**, the open project of the administrator uses the new rules immediately.
+- **Reason:** A press uses one house style for all its books. With a file in each project, each change must go into each project by hand, and the copies become different.
+- **Not in this version:** A project cannot turn off a rule of the organization. An open project of another member gets a change only when it opens again. `presswork-cli check` and local projects do not use the rules of an organization.
+- **Other options:** Copy the rules into each new project. Then a later change does not get to the old projects. A form with a row for each rule. It is easier for new users, but a press can then not paste its existing rules, and it needs more work.
