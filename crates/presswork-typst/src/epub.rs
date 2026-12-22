@@ -153,7 +153,7 @@ fn book(
         _ => {}
     });
     let pictures = take_pictures(&mut body);
-    let mut chapters = chapters(body, &about.title);
+    let mut chapters = chapters(body, &escaped(&about.title));
     connect(&mut chapters);
     let entries: Vec<Entry> = chapters.iter().map(entry).collect();
 
@@ -514,7 +514,7 @@ mod tests {
         = Paper <paper>\nGood _paper_.#footnote[Dry it first.] See @fig:weights.\n\
         == Weights\n#figure(table(columns: 2)[A][B], caption: [Weights]) <fig:weights>\n\
         $ x^2 $\n#image(\"dot.png\")\n#image(\"dot.png\", alt: \"A dot\")\n\
-        = Ink\nAs @paper tells: a < b \\ c.\n#rect[Box]\n";
+        = Ink\nAs #link(<paper>)[Paper] tells: a < b \\ c.\n#rect[Box]\n";
     const DOT: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAA\
                        AABJRU5ErkJggg==";
 
@@ -646,11 +646,19 @@ mod tests {
         assert!(first.contains("src=\"images/1.png\""), "{first}");
         let second = &files["EPUB/chapter-02.xhtml"];
         assert!(second.contains("a &lt; b<br/>"), "{second}");
-        for (name, text) in &files {
+        for (file, text) in &files {
             if let Some((_, body)) = text.split_once("<html") {
+                for (start, _) in body.match_indices('&') {
+                    let name = body[start + 1..].split_once(';').unwrap().0;
+                    let is_name = |character: char| character.is_ascii_alphanumeric();
+                    assert!(
+                        name.trim_start_matches('#').chars().all(is_name),
+                        "{name:?} in {file}"
+                    );
+                }
                 let opened = body.matches('<').count() - body.matches("</").count();
                 let closed = body.matches("</").count() + body.matches("/>").count();
-                assert_eq!(opened + 1, closed, "{name}");
+                assert_eq!(opened + 1, closed, "{file}");
             }
         }
     }
