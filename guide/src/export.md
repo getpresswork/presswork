@@ -62,16 +62,36 @@ output = "out/pages/page-{0p}.png"
 | Key | Value | Default |
 | --- | --- | --- |
 | `name` | The name of the profile. This key is necessary. | |
-| `format` | `pdf`, `png`, or `svg`. | `pdf` |
+| `format` | `pdf`, `png`, `svg`, or `epub`. | `pdf` |
 | `standards` | PDF standards, for example `["a-2b", "ua-1"]`. | None |
 | `output` | The path of the file in the project folder. For PNG and SVG, `{p}` is the page number, and `{0p}` is the page number with zeros at the start. | Next to the main file |
 | `ppi` | The resolution of PNG files. | `144` |
+| `cover` | The cover image of an e-book, for example `"art/cover.png"`. | No cover |
 | `image-ppi` | Preflight: the lowest resolution of images. | No check |
 | `page-size` | Preflight: the trim size of each page, for example `"6in x 9in"`. | No check |
 | `bleed` | Preflight: the smallest bleed on each side of each page, for example `"3mm"`. Set the bleed of the pages with `#set page(bleed: 3mm)`. | No check |
 | `colors` | Preflight: `cmyk` permits cyan, magenta, yellow, and black (CMYK), gray, and spot colors. `gray` permits only gray. | No check |
 
 The standards are `1.4`, `1.5`, `1.6`, `1.7`, `2.0`, `a-1b`, `a-1a`, `a-2b`, `a-2u`, `a-2a`, `a-3b`, `a-3u`, `a-3a`, `a-4`, `a-4f`, `a-4e`, and `ua-1`.
+
+## E-books
+
+A profile with the format electronic publication (EPUB) makes one file for e-book readers. This function is new, and the HTML output of Typst that it uses is not complete yet. Read the file in an e-book reader before you sell it.
+
+- Each heading of level 1 starts a chapter. The headings of levels 1 and 2 are in the table of contents of the reader.
+- Footnotes are in a chapter at the end, with links in both directions. References between chapters are links.
+- Math, tables, images, lists, code, and quotations are in the file. The reader selects the font, the size of the text, and the margins.
+- The title, the authors, and the description come from `#set document(…)`. The language comes from `#set text(lang: …)`.
+
+An e-book has no fixed pages. So page settings, alignment, spacing, shapes, and drawings are not in the file. The export result lists each such part with its place in the source. To keep a drawing, put it in a frame. It then becomes an image:
+
+```typst
+#let figure-frame(body) = context {
+  if target() == "html" { html.frame(body) } else { body }
+}
+```
+
+Then write `#figure-frame[…]` around the drawing. PDF files get the drawing itself, and the e-book gets an image of it.
 
 ## Preflight
 

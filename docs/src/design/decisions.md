@@ -3028,3 +3028,18 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Researchers mark the places that they want to cite. Without this function, they must use a different PDF program, and their notes do not get to the team.
 - **Not in this version:** A drag into the editor. Colors. Highlights over more than one page. Replies. The reader gets the new annotations of the other members only when it opens a file.
 - **Other options:** Write the annotations into the PDF file. Then each change makes a new file, and private notes cannot be in it.
+
+## D324. EPUB export
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - An export profile can have the format `epub`. It makes one EPUB 3 file. The key `cover` gives an image in the project folder.
+  - Presswork compiles the document to HTML with the built-in Typst engine, and makes Extensible Hypertext Markup Language (XHTML) files from the result. The crate `typst-html` has the same version as the other Typst crates, and Typst already needs it.
+  - Each heading of level 1 starts a new file. The text before the first heading is a file, and the footnotes are the last file. Links and references go to the correct file.
+  - The table of contents has the headings of levels 1 and 2. The metadata comes from the settings of the document. The identifier comes from the title and the authors, so a new export of the same book has the same identifier.
+  - Images are files in the EPUB, and an image without alternative text gets an empty text.
+  - Typst gives a warning for each element that HTML does not have, for example a shape. The export result shows these as problems with their place in the source.
+  - A project with a different Typst version cannot export EPUB files.
+- **Reason:** Publishers sell the same book on paper and as an e-book. Without this function, they need a second program and a second source.
+- **Not in this version:** EPUBCheck. Fonts in the file. Footnotes at the end of each chapter. The word "Notes" in the language of the book. ISBN and other metadata.
+- **Other options:** Pandoc. It reads Typst source, but it does not run the functions and packages of the document.
