@@ -5,7 +5,7 @@ use iced::alignment::Vertical;
 use iced::futures::channel::oneshot;
 use iced::widget::text_editor::{self, Content};
 use iced::widget::{column, container, image, pick_list, row, space, text, text_input};
-use iced::{ContentFit, Element, Fill, Task};
+use iced::{ContentFit, Element, Fill, Task, padding};
 use presswork_project::Length;
 use presswork_typst::{Cover, CoverField, PageImage, cover_picture};
 use presswork_ui::style::{self, Tone};
@@ -481,7 +481,9 @@ fn handle(picture: PageImage) -> image::Handle {
 
 fn labelled(label: String, control: Element<'_, Message>) -> Element<'_, Message> {
     row![
-        text(label).width(LABEL_WIDTH),
+        container(text(label))
+            .padding(padding::top(gap::XS))
+            .width(LABEL_WIDTH),
         container(control).width(Fill)
     ]
     .align_y(Vertical::Top)

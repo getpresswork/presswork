@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use iced::widget::operation;
 use presswork_project::{Colors, ExportFormat, ExportProfile, Length};
-use presswork_typst::{COVER_FILE, Cover};
+use presswork_typst::{COVER_FILE, Cover, CoverField};
 
 use super::{App, Message};
 use crate::cover_dialog::{self, CoverDialog, TITLE_INPUT};
@@ -41,10 +41,16 @@ impl App {
         if let Some(pages) = self.page_count() {
             book.pages = pages;
         }
-        if book.title.is_empty()
-            && let Some(project) = &self.project
-        {
-            book.title.clone_from(&project.manifest().name);
+        if let Some(project) = &self.project {
+            let manifest = project.manifest();
+            if book.title.is_empty() {
+                book.title.clone_from(&manifest.name);
+            }
+            book.isbn.clone_from(&manifest.publication.isbn);
+            book.blurb.clone_from(&manifest.publication.description);
+            if book.problems().contains(&CoverField::Blurb) {
+                book.blurb.clear();
+            }
         }
         book
     }
@@ -153,8 +159,6 @@ impl App {
 #[cfg(test)]
 mod tests {
     use std::fs;
-
-    use presswork_typst::CoverField;
 
     use super::super::send;
     use super::*;

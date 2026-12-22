@@ -82,7 +82,7 @@ The standards are `1.4`, `1.5`, `1.6`, `1.7`, `2.0`, `a-1b`, `a-1a`, `a-2b`, `a-
 A profile with the format electronic publication (EPUB) makes one file for e-book readers. This function is new, and the HTML output of Typst that it uses is not complete yet. Read the file in an e-book reader before you sell it.
 
 - Each heading of level 1 starts a chapter. The headings of levels 1 and 2 are in the table of contents of the reader.
-- Footnotes are in a chapter at the end, with links in both directions. References between chapters are links.
+- Footnotes are in a chapter at the end, with links in both directions. An e-book reader can show a footnote in a small window when you touch its number. References between chapters are links.
 - Math, tables, images, lists, code, and quotations are in the file. The reader selects the font, the size of the text, and the margins.
 - The title, the authors, and the description come from `#set document(…)`. The language comes from `#set text(lang: …)`.
 
@@ -95,6 +95,24 @@ An e-book has no fixed pages. So page settings, alignment, spacing, shapes, and 
 ```
 
 Then write `#figure-frame[…]` around the drawing. PDF files get the drawing itself, and the e-book gets an image of it.
+
+### Details of the book
+
+Shops and e-book readers show details that are not in the text of your book. In the **Publish** workspace, click **Book details…** and fill in the fields that you know. An e-book gets the publisher, the date, the subjects, the description, the rights, and its International Standard Book Number (ISBN).
+
+Presswork writes the details to the table `[publication]` in `presswork.toml`. Your text can use them too, for example on the copyright page:
+
+```typst
+#let book = toml("presswork.toml").publication
+
+#book.rights \
+Published by #book.publisher \
+ISBN #book.isbn
+```
+
+### Accessibility
+
+Presswork writes the accessibility data into each e-book. It tells the reader about the table of contents, the reading order, and the math. If all images have an alternative text, it also tells that a screen reader can read the full book. Shops in the European Union ask for this data.
 
 ## Preflight
 

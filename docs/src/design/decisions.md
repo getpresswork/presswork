@@ -3095,3 +3095,45 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Printers refuse files with too much ink, because the paper does not dry. A cut that is not exact goes through text near the edge. Now the publisher finds these problems by hand, or in the rejection from the printer.
 - **Not in this version:** The ink of images. The folds of a cover. Pictures and lines near the edge.
 - **Other options:** A fixed limit of 240 percent. The limits of printers are different, and a document for the screen has no limit.
+
+## D329. Details of a book
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - The manifest gets the table `[publication]` with the keys `publisher`, `isbn`, `ebook-isbn`, `published`, `subjects`, `description`, and `rights`. All keys are optional.
+  - The dialog **Book details** in the Publish workspace changes the table and keeps the comments of the file. It refuses an ISBN with a wrong check digit, and the same ISBN for the printed book and the e-book.
+  - The electronic publication (EPUB) gets these details. The ISBN of the e-book becomes the identifier of the file. Without it, the identifier comes from the title and the authors, as before (D324).
+  - A new cover starts with the ISBN and the description. A Typst file can read the table with `toml()`, for example for the copyright page.
+  - Each EPUB file gets the accessibility data of schema.org: how a person can read it, its features, and its hazards. Presswork finds the values in the content. A book with an image without alternative text does not tell that its text is sufficient.
+- **Reason:** Shops ask for these details, and the European Accessibility Act asks for the accessibility data of e-books. Without the table, an author types the same ISBN in the text, on the cover, and in the form of each shop.
+- **Not in this version:** Contributors with roles, prices, the subject codes of the book trade, and metadata files for distributors. The pool of the ISBNs of a publisher.
+- **Other options:** The details only on the server. Then a project without a server has none. The metadata of the Typst document. It has no field for a publisher or an ISBN.
+
+## D330. Notes of an e-book
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - The chapter with the footnotes of an electronic publication (EPUB) has its title in the language of the book. Presswork has the word for 31 languages. For English and each other language, the title is "Notes".
+  - Each footnote has the type `footnote`. So a reader program can show the note in a small window and not go to the last chapter.
+- **Reason:** A German book with a chapter "Notes" looks like a fault. In a novel or a history book, a jump to the end of the book for each note stops the reader.
+- **Not in this version:** Notes at the end of each chapter.
+- **Other options:** A key in the profile for the title. Then each author must find this key first.
+
+## D331. Marks for quotations in the editor
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - The editor marks each quotation whose words or page do not agree with the library (D319). The mark is the dotted line of the house style, and the tooltip tells the problem. A work without text in the library gives no mark.
+  - 1.5 seconds after the last compilation, the desktop sends the new quotations to the server. It keeps the result for each quotation, so the server compares a quotation only one time.
+  - A change in the library, or **Check the quotations again**, removes the results. Then the server compares all quotations again.
+  - An error of the server gives no message, because the author did not ask for the check. The list in the Research workspace still shows such an error.
+- **Reason:** An author sees a wrong page number at the time of writing, with the source still at hand. The list alone needs a visit to a different workspace.
+- **Not in this version:** A correction with Ctrl+. in the editor. A switch to turn off the marks.
+- **Other options:** A mark in the line number area. It does not show which of two quotations in a paragraph has the problem.
+
+## D332. The film does not count for the coverage
+
+- **Status:** Default, 2026-12-22.
+- **Decision:** The files `film.rs`, `film_scenes.rs`, and `film_colleague.rs` do not count for the line coverage (D216). They record the film about Presswork (D303), and only a person starts them.
+- **Reason:** D216 already leaves out `screens.rs`, which draws the screenshots in the same way. The film added 485 lines that no CI job runs. So the coverage told about the film and not about the application.
+- **Other options:** A lower floor. It also permits new code without tests. A run of the film in CI. It draws each picture of the film, which is slow.

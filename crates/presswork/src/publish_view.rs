@@ -21,6 +21,7 @@ const LIST_WIDTH: f32 = 640.0;
 
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
+    Details,
     Cover,
     AddProfile(Box<ExportProfile>),
     Export(usize),
@@ -145,7 +146,8 @@ impl PublishView {
                     form.update(message);
                 }
             }
-            Message::Cover
+            Message::Details
+            | Message::Cover
             | Message::Export(_)
             | Message::Exported { .. }
             | Message::ShowProblem(..) => {}
@@ -225,6 +227,8 @@ impl PublishView {
                     .font(font::UI_SEMIBOLD)
                     .size(font_size::TITLE)
                     .width(Fill),
+                dialog_button(localizer.text("book-details-open"), style::secondary)
+                    .on_press(Message::Details),
                 dialog_button(localizer.text("publish-cover"), style::secondary)
                     .on_press(Message::Cover),
                 dialog_button(localizer.text("publish-add"), style::secondary)

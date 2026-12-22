@@ -45,7 +45,7 @@ pub use book_index::{
 pub use clock::today;
 pub use comments::{citation_keys, comment_ranges};
 pub use compile::{Compilation, Diagnostic, Severity, compile};
-pub use cover::{COVER_FILE, Cover, CoverField, cover_picture, is_isbn};
+pub use cover::{COVER_FILE, Cover, CoverField, cover_picture};
 pub use docs::{
     DOCS_LINK, DocExample, DocKind, DocPage, DocParam, ParamFlag, Reference, example_id, reference,
 };

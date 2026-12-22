@@ -30,6 +30,7 @@ use uuid::Uuid;
 
 use crate::admin_panel::{Message as AdminMessage, Section, Team};
 use crate::app::{App, Message, Pane, PlanList, resize, send};
+use crate::book_details::{Field as DetailsField, Message as DetailsMessage};
 use crate::chat_panel::Message as ChatPanelMessage;
 use crate::cover_dialog::Message as CoverMessage;
 use crate::design_dialog::Message as DesignMessage;
@@ -1088,6 +1089,22 @@ fn render_publish(app: &mut App) {
     render(app, "publish-form");
     let cancel = crate::export_form::Message::Cancel;
     send(app, Message::Publish(PublishMessage::Form(cancel)));
+    send(app, Message::Publish(PublishMessage::Details));
+    for (field, text) in [
+        (DetailsField::Publisher, "Field Press"),
+        (DetailsField::Isbn, "978-0-306-40615-7"),
+        (DetailsField::EbookIsbn, "978-3-16-148410-0"),
+        (DetailsField::Published, "2027-03-01"),
+        (DetailsField::Subjects, "Printing, Paper"),
+        (DetailsField::Rights, "© 2027 Ann Field"),
+    ] {
+        send(
+            app,
+            Message::Details(DetailsMessage::Set(field, text.to_owned())),
+        );
+    }
+    render(app, "book-details");
+    send(app, Message::Details(DetailsMessage::Cancel));
     render_cover(app);
     render_publish_server(app);
 }
@@ -1112,7 +1129,14 @@ fn render_cover(app: &mut App) {
     send(app, Message::Cover(write));
     app.draw_cover(248);
     render(app, "cover");
-    send(app, Message::Cover(CoverMessage::Cancel));
+    send(app, Message::Cover(CoverMessage::Save));
+    let cover = crate::file_panel::Message::Open(PathBuf::from("cover.typ"));
+    send(app, Message::Files(cover));
+    send(app, Message::SelectWorkspace(Workspace::Write));
+    app.compile_now();
+    app.draw_document_now();
+    render(app, "cover-preview");
+    send(app, Message::SelectWorkspace(Workspace::Publish));
 }
 
 fn render_publish_server(app: &mut App) {

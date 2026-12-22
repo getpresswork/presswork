@@ -42,6 +42,7 @@ use crate::admin_panel::{self, AdminPanel};
 use crate::appearance::{self, Appearance};
 use crate::assist;
 use crate::autosave::{self, Autosave};
+use crate::book_details::{self, BookDetails};
 use crate::books::{self, Books};
 use crate::chat_files;
 use crate::chat_panel::{self, ChatPanel};
@@ -119,6 +120,7 @@ use crate::your_tasks::{self, YourTasks};
 mod book_board;
 mod book_index;
 mod covers;
+mod details;
 mod documents;
 mod focus;
 mod organizations;
@@ -154,6 +156,7 @@ struct Dialogs {
     math: Option<MathBuilder>,
     rename: Option<RenameDialog>,
     cover: Option<CoverDialog>,
+    details: Option<BookDetails>,
 }
 
 pub(crate) struct App {
@@ -451,6 +454,7 @@ pub(crate) enum Message {
     Table(table_builder::Message),
     Design(design_dialog::Message),
     Cover(cover_dialog::Message),
+    Details(book_details::Message),
     Document(documents::DocumentMessage),
     NewProject(new_project::Message),
     Math(math_builder::Message),
@@ -804,6 +808,7 @@ impl App {
                 .into_iter()
                 .map(|mark| Self::mapped_mark(&map, &mark)),
         );
+        marks.extend(self.quote_marks());
         marks.extend(self.numbers.marks());
         if self.find.is_open() {
             marks.extend(self.find.matches().iter().map(|found| Mark {
@@ -2133,7 +2138,12 @@ impl App {
         );
         let task = self.update_library(message);
         if works_changed && self.library.is_some() {
-            return Task::batch([task, self.give_bibliography(), self.refresh_quotations()]);
+            return Task::batch([
+                task,
+                self.give_bibliography(),
+                self.refresh_quotations(),
+                self.follow_new_quotes(),
+            ]);
         }
         if shows_quotations {
             return Task::batch([task, self.refresh_quotations()]);
@@ -2826,6 +2836,7 @@ impl App {
     fn publish_message(&mut self, message: publish_view::Message) -> Task<Message> {
         match message {
             publish_view::Message::Export(index) => self.export(index),
+            publish_view::Message::Details => self.open_details(),
             publish_view::Message::Cover => self.open_cover(),
             publish_view::Message::Exported { index, run, result } => {
                 match &result {
@@ -2857,7 +2868,6 @@ impl App {
             self.publish.clear();
             return Task::none();
         };
-        let root = project.root().to_path_buf();
         if !self.publish.change_profiles(message, project, unsaved) {
             if !had_form && self.publish.has_form() {
                 return operation::focus(crate::export_form::NAME_INPUT);
@@ -2868,9 +2878,21 @@ impl App {
             Some(output) => self.start_checks(output),
             None => Task::none(),
         };
+        Task::batch([self.manifest_written(), checks])
+    }
+
+    fn manifest_written(&mut self) -> Task<Message> {
         if self.server_project.is_some() {
-            return Task::batch([self.send_manifest(), checks]);
+            return self.send_manifest();
         }
+        let Some(root) = self
+            .project
+            .as_ref()
+            .map(|project| project.root().to_path_buf())
+        else {
+            return Task::none();
+        };
+        let manifest = Path::new(presswork_project::MANIFEST);
         self.others.remove(manifest);
         if self.file.as_deref() == Some(manifest)
             && let Ok(text) = files::read_text(&root.join(manifest))
@@ -2882,7 +2904,7 @@ impl App {
             self.completions = None;
             self.notice = notice.or_else(|| self.notice.take());
         }
-        checks
+        Task::none()
     }
 
     fn export(&mut self, index: usize) -> Task<Message> {
@@ -3454,12 +3476,13 @@ impl App {
             });
             return Task::none();
         }
-        if let Some(text) = self.proofreader.tooltip(
+        let found = self.proofreader.tooltip(
             &self.localizer,
             self.active_file(),
             self.editor.revision(),
             self.pages_map_of_active().to_compiled(position.offset()),
-        ) {
+        );
+        if let Some(text) = found.or_else(|| self.quote_tip(position.offset())) {
             self.tooltip = Some(presswork_editor::Tooltip {
                 position,
                 text,
@@ -4087,6 +4110,7 @@ impl App {
             Message::Table(message) => return self.table_message(message),
             Message::Design(message) => return self.design_message(message),
             Message::Cover(message) => return self.cover_message(message),
+            Message::Details(message) => return self.details_message(message),
             Message::Document(message) => return self.document_message(message),
             Message::NewProject(message) => return self.new_project_message(&message),
             Message::Math(message) => return self.math_message(message),
@@ -4756,7 +4780,11 @@ impl App {
         let typeset = output.has_pages();
         self.compiled = Some(output);
         let compare = if typeset {
-            Task::batch([self.compare_pages_again(), self.refresh_quotations()])
+            Task::batch([
+                self.compare_pages_again(),
+                self.refresh_quotations(),
+                self.follow_quotes(),
+            ])
         } else {
             Task::none()
         };
@@ -5243,6 +5271,7 @@ impl App {
             | Message::Table(_)
             | Message::Design(_)
             | Message::Cover(_)
+            | Message::Details(_)
             | Message::Document(_)
             | Message::NewProject(_)
             | Message::Math(_)) => return self.team_message(message),
@@ -5377,6 +5406,8 @@ impl App {
             Message::Table(table_builder::Message::Cancel)
         } else if self.dialogs.design.is_some() {
             Message::Design(design_dialog::Message::Cancel)
+        } else if self.dialogs.details.is_some() {
+            Message::Details(book_details::Message::Cancel)
         } else if self.dialogs.cover.is_some() {
             Message::Cover(cover_dialog::Message::Cancel)
         } else if self.publish.has_form() {
@@ -5825,6 +5856,7 @@ impl App {
             }
             menu::Item::Index => self.mark_for_index(),
             menu::Item::RenameLabel => self.start_rename(),
+            menu::Item::Details => self.open_details(),
             menu::Item::Cover => self.open_cover(),
             menu::Item::Focus => self.toggle_focus(),
             menu::Item::Design => {
@@ -5985,6 +6017,9 @@ impl App {
 
     fn question_layers(&self) -> Vec<Element<'_, Message>> {
         let mut layers = Vec::new();
+        if let Some(details) = &self.dialogs.details {
+            layers.push(details.view(&self.localizer).map(Message::Details));
+        }
         if let Some(cover) = &self.dialogs.cover {
             layers.push(cover.view(&self.localizer).map(Message::Cover));
         }

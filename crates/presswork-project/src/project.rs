@@ -7,6 +7,7 @@ use crate::error::{ProfileChangeError, ProjectError};
 use crate::manifest::{
     ExportProfile, MANIFEST, Manifest, ProfileChange, with_pin, with_profile_change,
 };
+use crate::publication::{Publication, with_publication};
 use crate::template::{TITLE, Template};
 
 #[derive(Debug, Clone)]
@@ -187,6 +188,16 @@ impl Project {
         let manifest = Manifest::parse(&text)?;
         self.write_manifest(&text)?;
         self.manifest.exports = manifest.exports;
+        Ok(())
+    }
+
+    pub fn change_publication(&mut self, publication: &Publication) -> Result<(), ProjectError> {
+        let path = self.root.join(MANIFEST);
+        let text = fs::read_to_string(&path).map_err(|source| ProjectError::Io { path, source })?;
+        let text = with_publication(&text, publication)?;
+        let manifest = Manifest::parse(&text)?;
+        self.write_manifest(&text)?;
+        self.manifest.publication = manifest.publication;
         Ok(())
     }
 

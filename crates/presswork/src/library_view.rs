@@ -25,7 +25,9 @@ pub(crate) use crate::library_forms::{PickedFile, Target};
 use crate::library_keys::{Key, keys};
 use crate::library_list::{self, LIST, Sort, WorkList, clipped, hint, icon_button, readable};
 use crate::pdf_view::{self, PdfView};
+use crate::proofreading::Revisions;
 use crate::quotation_view::{self, Quotations};
+use crate::quote_marks::{self, QuoteMarks};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
 pub(crate) const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
@@ -201,6 +203,7 @@ pub(crate) enum Message {
     Read(Uuid, Option<u32>),
     Reader(Uuid, pdf_view::Message),
     Quotations(quotation_view::Message),
+    Quotes(quote_marks::Message),
     PickImport,
     ImportRead(Option<Result<Import, String>>),
     Imported(Imported),
@@ -256,6 +259,7 @@ pub(crate) struct LibraryView {
     searching: bool,
     hits: Option<Vec<SearchHit>>,
     quotations: Quotations,
+    quotes: QuoteMarks,
     draft: Option<Draft>,
     page_form: Option<PageForm>,
     lookup: Option<Lookup>,
@@ -282,6 +286,7 @@ impl LibraryView {
             searching: false,
             hits: None,
             quotations: Quotations::default(),
+            quotes: QuoteMarks::default(),
             draft: None,
             page_form: None,
             lookup: None,
@@ -317,17 +322,41 @@ impl LibraryView {
         self.part == Part::Quotations && self.works.is_some()
     }
 
-    pub(crate) fn check_quotations(
+    pub(crate) fn quotes(&self) -> &QuoteMarks {
+        &self.quotes
+    }
+
+    pub(crate) fn forget_quotes(&mut self) {
+        self.quotes.forget();
+    }
+
+    pub(crate) fn follow_quotes(
         &mut self,
-        mut quotations: Vec<QuotedText>,
-        again: bool,
-        connection: &Connection,
+        quotations: Vec<QuotedText>,
+        revisions: Revisions,
     ) -> Task<Message> {
+        let quotations = self.of_known_works(quotations);
+        self.quotes
+            .follow(quotations, revisions)
+            .map(Message::Quotes)
+    }
+
+    fn of_known_works(&self, mut quotations: Vec<QuotedText>) -> Vec<QuotedText> {
         quotations.retain(|quotation| {
             self.known_works()
                 .iter()
                 .any(|work| work.key == quotation.key)
         });
+        quotations
+    }
+
+    pub(crate) fn check_quotations(
+        &mut self,
+        quotations: Vec<QuotedText>,
+        again: bool,
+        connection: &Connection,
+    ) -> Task<Message> {
+        let quotations = self.of_known_works(quotations);
         if !again && self.quotations.has(&quotations) {
             return Task::none();
         }
@@ -413,6 +442,12 @@ impl LibraryView {
             | Message::Cite(_)
             | Message::CiteWork(_) => {}
             Message::Quotations(message) => self.quotation_message(message),
+            Message::Quotes(message) => {
+                return self
+                    .quotes
+                    .update(message, self.organization, connection)
+                    .map(Message::Quotes);
+            }
             Message::Read(..) | Message::Reader(..) => {
                 return self.reader_message(message, connection);
             }

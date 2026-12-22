@@ -3,6 +3,7 @@ use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
 
+use presswork_project::is_isbn;
 use typst::model::Document as _;
 use typst::syntax::ast::{self, AstNode as _};
 use typst::syntax::{LinkedNode, SyntaxKind, SyntaxNode, parse};
@@ -32,7 +33,6 @@ const UNITS: [(&str, f64); 4] = [
     ("in", MILLIMETERS_PER_INCH),
     ("pt", MILLIMETERS_PER_INCH / POINTS_PER_INCH),
 ];
-const ISBN_DIGITS: usize = 13;
 const PRICE_DIGITS: usize = 5;
 
 static FONTS: LazyLock<Arc<Fonts>> = LazyLock::new(|| Arc::new(Fonts::embedded()));
@@ -280,27 +280,6 @@ pub fn cover_picture(
     world.set_main_text(text);
     let document = typst::compile::<PagedDocument>(&world).output.ok()?;
     render_page(&document, 0, pixel_per_pt, false)
-}
-
-#[must_use]
-pub fn is_isbn(text: &str) -> bool {
-    let is_written = text
-        .trim()
-        .chars()
-        .all(|character| character.is_ascii_digit() || matches!(character, '-' | ' '));
-    let digits: Vec<u32> = text
-        .chars()
-        .filter_map(|character| character.to_digit(10))
-        .collect();
-    let sum: u32 = digits
-        .iter()
-        .zip([1, 3].into_iter().cycle())
-        .map(|(digit, weight)| digit * weight)
-        .sum();
-    is_written
-        && digits.len() == ISBN_DIGITS
-        && matches!(digits[..3], [9, 7, 8 | 9])
-        && sum.is_multiple_of(10)
 }
 
 fn millimeters(text: &str) -> Option<f64> {
@@ -563,15 +542,5 @@ Two.";
         for wrong in ["", "mm", "-1mm", "1 mm", "1e3mm", "infmm", "3em"] {
             assert_eq!(millimeters(wrong), None, "{wrong}");
         }
-    }
-
-    #[test]
-    fn an_isbn_has_a_correct_check_digit() {
-        assert!(is_isbn("978-3-16-148410-0"));
-        assert!(is_isbn(" 9791034304257 "));
-        assert!(!is_isbn("978-3-16-148410-1"));
-        assert!(!is_isbn("5901234123457"));
-        assert!(!is_isbn("0-306-40615-2"));
-        assert!(!is_isbn("ISBN 978-3-16-148410-0"));
     }
 }

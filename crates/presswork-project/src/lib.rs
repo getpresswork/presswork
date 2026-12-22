@@ -2,6 +2,7 @@ mod error;
 mod manifest;
 mod measure;
 mod project;
+mod publication;
 mod template;
 
 pub use error::{ProfileChangeError, ProfileProblem, ProjectError};
@@ -11,4 +12,5 @@ pub use manifest::{
 };
 pub use measure::{Length, LengthUnit, PageSize};
 pub use project::{Project, default_manifest, template_files};
+pub use publication::{Publication, PublicationProblem, is_isbn};
 pub use template::Template;

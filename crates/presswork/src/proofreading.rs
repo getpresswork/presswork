@@ -42,7 +42,7 @@ impl From<u64> for Revisions {
 }
 
 impl Revisions {
-    fn of(&self, file: Option<&Path>) -> Option<u64> {
+    pub(crate) fn of(&self, file: Option<&Path>) -> Option<u64> {
         match file {
             None => Some(self.main),
             Some(file) => self

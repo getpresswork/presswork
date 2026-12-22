@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::widget::{column, container, pick_list, row, space, text, text_input};
-use iced::{Element, Fill};
+use iced::{Element, Fill, padding};
 use presswork_project::{
     Colors, ExportFormat, ExportProfile, Length, Manifest, PDF_ACCESSIBLE, PDF_ARCHIVES,
     PDF_VERSIONS, PageSize, ProfileChange, ProfileProblem,
@@ -611,7 +611,9 @@ impl Lines<'_> {
             .map(|id| danger(self.localizer.format(id, &args)));
         let hint = hint.map(|id| muted(self.localizer.text(id)));
         row![
-            text(self.localizer.text(label_id(field))).width(LABEL_WIDTH),
+            container(text(self.localizer.text(label_id(field))))
+                .padding(padding::top(gap::XS))
+                .width(LABEL_WIDTH),
             column![control]
                 .push(trouble)
                 .push(hint)

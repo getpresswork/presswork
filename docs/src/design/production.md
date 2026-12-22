@@ -37,6 +37,8 @@ The cover tool is the dialog **Cover of the book** in the Publish workspace (D32
 - Presswork exports the metadata as ONline Information eXchange (ONIX) 3.0 for distributors.
 - For academic publications, Presswork makes Crossref deposit files and records the DOIs.
 
+The first part is the dialog **Book details** (D329). It keeps the details of one book in its manifest.
+
 ## Journal Article Tag Suite (JATS) and Open Researcher and Contributor ID (ORCID)
 
 - For journals, Presswork exports articles as JATS XML for repositories and article databases.

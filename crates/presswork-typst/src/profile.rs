@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use jiff::Timestamp;
-use presswork_project::{ExportFormat, ExportProfile};
+use presswork_project::{ExportFormat, ExportProfile, Publication};
 use typst::foundations::Datetime;
 
 use crate::clock::datetime;
@@ -76,7 +76,14 @@ impl Output {
         } else {
             let modified = created.strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
             let cover = self.cover_image(profile, root)?;
-            let made = epub(analysis.world(), &profile.name, &modified, cover.as_ref())?;
+            let details = Publication::of_folder(root);
+            let made = epub(
+                analysis.world(),
+                &profile.name,
+                &modified,
+                cover.as_ref(),
+                details,
+            )?;
             problems.extend(made.problems);
             vec![made.bytes]
         };

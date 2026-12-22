@@ -3,7 +3,7 @@
 Presswork makes the full cover of a printed book, with the back, the spine, and the front on one page.
 
 1. Select the **Publish** workspace and click **Cover…**.
-2. Fill in the fields. The title, the author, and the page size come from your book.
+2. Fill in the fields. The title, the author, and the page size come from your book. The International Standard Book Number (ISBN) and the text on the back come from the [details of the book](export.md#details-of-the-book).
 3. Examine the picture at the right. The dashed lines show the folds of the spine.
 4. Click **Save**. Presswork writes the file `cover.typ` and adds the export profile **Cover**.
 5. Click **Export** next to the profile **Cover** to make the PDF file for the printer.
@@ -24,7 +24,7 @@ If the spine is thinner than 6 mm, it has no text.
 
 ## Barcode
 
-Type the International Standard Book Number (ISBN) of the printed book with its hyphens. The back then has the barcode for shops, with the ISBN above it. Presswork checks the last digit of the number.
+Type the ISBN of the printed book with its hyphens. The back then has the barcode for shops, with the ISBN above it. Presswork checks the last digit of the number.
 
 Shops in North America also use a price code of five digits. The first digit is the currency, and 5 is the US dollar. The other four digits are the price, so `51999` is 19.99 US dollars.
 

@@ -301,6 +301,12 @@ impl Quotations {
     }
 }
 
+pub(crate) fn problem_sentence(check: &QuotationCheck, localizer: &Localizer) -> String {
+    let mut args = FluentArgs::new();
+    args.set("page", check.label.clone().unwrap_or_default());
+    localizer.format(look(check.state).detail, &args)
+}
+
 struct Look {
     symbol: Icon,
     tone: Tone,

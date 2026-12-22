@@ -187,4 +187,6 @@ Click a quotation to see its details:
 
 These differences do not count: capital letters, accents, punctuation, spaces, hyphens, and line breaks. You can omit words with `…` or `[…]`, and you can put your own words in square brackets. In a scanned file, a different word can also be a mistake of the text recognition. Read the page before you change your text.
 
-Presswork sends only the quotations and their citations to the server.
+In the **Write** workspace, a quotation with a problem has a dotted line in the warning color. Put the pointer on it to read the problem. The mark comes a short time after you stop typing.
+
+Presswork sends only the quotations and their citations to the server, and each quotation only one time.

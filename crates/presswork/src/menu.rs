@@ -35,6 +35,7 @@ pub(crate) enum Item {
     Math,
     Index,
     RenameLabel,
+    Details,
     Cover,
     Focus,
     Settings,
@@ -69,6 +70,7 @@ impl Item {
             Self::Math => "menu-math",
             Self::Index => "menu-index",
             Self::RenameLabel => "menu-rename-label",
+            Self::Details => "book-details-open",
             Self::Cover => "menu-cover",
             Self::Focus => "menu-focus",
             Self::Settings => "menu-settings",
@@ -106,6 +108,7 @@ impl Item {
             Self::Math => Icon::Sigma,
             Self::Index => Icon::BookA,
             Self::RenameLabel => Icon::Tag,
+            Self::Details => Icon::BookMarked,
             Self::Cover => Icon::BookImage,
             Self::Focus => Icon::Maximize,
             Self::Settings => Icon::Settings,
@@ -139,6 +142,7 @@ impl Item {
             | Self::Math
             | Self::Index
             | Self::RenameLabel
+            | Self::Details
             | Self::Cover
             | Self::Focus
             | Self::Settings

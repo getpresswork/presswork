@@ -4,6 +4,7 @@ use std::io::{Cursor, Write as _};
 use std::path::Path;
 
 use data_encoding::BASE64;
+use presswork_project::{Publication, is_isbn};
 use sha2::{Digest as _, Sha256};
 use typst::diag::{SourceDiagnostic, Warned};
 use typst::model::Document as _;
@@ -30,6 +31,40 @@ const CONTAINER: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
     <rootfiles><rootfile full-path=\"EPUB/book.opf\" \
     media-type=\"application/oebps-package+xml\"/></rootfiles></container>\n";
 
+const NOTES_TITLES: [(&str, &str); 31] = [
+    ("ar", "ملاحظات"),
+    ("bg", "Бележки"),
+    ("cs", "Poznámky"),
+    ("da", "Noter"),
+    ("de", "Anmerkungen"),
+    ("el", "Σημειώσεις"),
+    ("es", "Notas"),
+    ("et", "Märkused"),
+    ("fi", "Viitteet"),
+    ("hr", "Bilješke"),
+    ("hu", "Jegyzetek"),
+    ("it", "Note"),
+    ("ja", "注"),
+    ("ko", "주석"),
+    ("lt", "Pastabos"),
+    ("nb", "Noter"),
+    ("nl", "Noten"),
+    ("nn", "Notar"),
+    ("no", "Noter"),
+    ("pl", "Przypisy"),
+    ("pt", "Notas"),
+    ("ro", "Note"),
+    ("ru", "Примечания"),
+    ("sk", "Poznámky"),
+    ("sl", "Opombe"),
+    ("sr", "Напомене"),
+    ("sv", "Noter"),
+    ("tr", "Notlar"),
+    ("uk", "Примітки"),
+    ("vi", "Chú thích"),
+    ("zh", "注释"),
+];
+
 #[derive(Debug)]
 pub(crate) struct Epub {
     pub(crate) bytes: Vec<u8>,
@@ -40,8 +75,8 @@ pub(crate) struct Epub {
 struct About {
     title: String,
     authors: Vec<String>,
-    description: String,
     language: String,
+    details: Publication,
 }
 
 #[derive(Debug)]
@@ -88,6 +123,7 @@ pub(crate) fn epub(
     name: &str,
     modified: &str,
     cover: Option<&Picture>,
+    mut details: Publication,
 ) -> Result<Epub, ExportError> {
     let world = world.for_html();
     let Warned { output, warnings } = typst::compile::<HtmlDocument>(&world);
@@ -108,17 +144,19 @@ pub(crate) fn epub(
         })
         .collect();
     let info = document.info();
+    if let Some(description) = &info.description
+        && details.description.is_empty()
+    {
+        details.description = description.to_string();
+    }
     let about = About {
         title: info
             .title
             .as_ref()
             .map_or_else(|| name.to_owned(), ToString::to_string),
         authors: info.author.iter().map(ToString::to_string).collect(),
-        description: info
-            .description
-            .as_ref()
-            .map_or_else(String::new, ToString::to_string),
         language: String::new(),
+        details,
     };
     let bytes = book(&text, about, modified, cover)
         .map_err(|error| ExportError::Encode(error.to_string()))?;
@@ -153,7 +191,8 @@ fn book(
         _ => {}
     });
     let pictures = take_pictures(&mut body);
-    let mut chapters = chapters(body, &escaped(&about.title));
+    let notes = notes_title(&about.language);
+    let mut chapters = chapters(body, &escaped(&about.title), notes);
     connect(&mut chapters);
     let entries: Vec<Entry> = chapters.iter().map(entry).collect();
 
@@ -223,7 +262,15 @@ fn embedded(source: &str) -> Option<(&'static str, &'static str, Vec<u8>)> {
     Some((media, extension, BASE64.decode(data.as_bytes()).ok()?))
 }
 
-fn chapters(nodes: Vec<Node>, title: &str) -> Vec<Chapter> {
+fn notes_title(language: &str) -> &'static str {
+    let language = language.split('-').next().unwrap_or_default();
+    NOTES_TITLES
+        .iter()
+        .find(|(known, _)| known.eq_ignore_ascii_case(language))
+        .map_or("Notes", |(_, title)| title)
+}
+
+fn chapters(nodes: Vec<Node>, title: &str, end_title: &str) -> Vec<Chapter> {
     let named = |name: &str, title: String| Chapter {
         file: format!("{name}.xhtml"),
         title,
@@ -254,7 +301,7 @@ fn chapters(nodes: Vec<Node>, title: &str) -> Vec<Chapter> {
     if !endings.is_empty() {
         chapters.push(Chapter {
             nodes: endings,
-            ..named(NOTES, "Notes".to_owned())
+            ..named(NOTES, end_title.to_owned())
         });
     }
     if chapters.is_empty() {
@@ -312,6 +359,9 @@ fn connect(chapters: &mut [Chapter]) {
                 "math" => element.set("xmlns", MATHML),
                 _ => {}
             }
+            if element.attribute("role") == Some("doc-endnotes") {
+                mark_notes(&mut element.children);
+            }
             if element.attribute("role") == Some("doc-noteref") {
                 for child in &mut element.children {
                     if let Node::Element(link) = child {
@@ -321,6 +371,14 @@ fn connect(chapters: &mut [Chapter]) {
             }
         });
     }
+}
+
+fn mark_notes(nodes: &mut [Node]) {
+    visit(nodes, &mut |element| {
+        if element.name == "li" && element.attribute("id").is_some() {
+            element.set("epub:type", "footnote");
+        }
+    });
 }
 
 fn is_xml_name(id: &str) -> bool {
@@ -416,13 +474,23 @@ fn package(
     for author in &about.authors {
         let _ = write!(metadata, "<dc:creator>{}</dc:creator>", escaped(author));
     }
-    if !about.description.is_empty() {
-        let _ = write!(
-            metadata,
-            "<dc:description>{}</dc:description>",
-            escaped(&about.description)
-        );
+    let details = &about.details;
+    let subjects = details
+        .subjects
+        .iter()
+        .map(|subject| ("subject", subject.as_str()));
+    let values = [
+        ("description", details.description.as_str()),
+        ("publisher", &details.publisher),
+        ("date", &details.published),
+        ("rights", &details.rights),
+    ];
+    for (name, value) in values.into_iter().chain(subjects) {
+        if !value.trim().is_empty() {
+            let _ = write!(metadata, "<dc:{name}>{}</dc:{name}>", escaped(value));
+        }
     }
+    metadata.push_str(&accessibility(chapters));
     let mut manifest = String::from(
         "<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" \
          properties=\"nav\"/><item id=\"style\" href=\"style.css\" media-type=\"text/css\"/>",
@@ -461,6 +529,54 @@ fn package(
     )
 }
 
+fn accessibility(chapters: &[Chapter]) -> String {
+    let (mut images, mut described, mut moves, mut math) = (false, true, false, false);
+    for chapter in chapters {
+        visit(&mut chapter.nodes.clone(), &mut |element| {
+            math |= element.name == "math";
+            if element.name == "img" {
+                images = true;
+                described &= element
+                    .attribute("alt")
+                    .is_some_and(|text| !text.trim().is_empty());
+                moves |= element
+                    .attribute("src")
+                    .and_then(|source| Path::new(source).extension())
+                    .is_some_and(|extension| extension == "gif");
+            }
+        });
+    }
+    let mut values = vec![("accessMode", "textual")];
+    if images {
+        values.push(("accessMode", "visual"));
+    }
+    if described {
+        values.push(("accessModeSufficient", "textual"));
+    }
+    values.extend([
+        ("accessibilityFeature", "tableOfContents"),
+        ("accessibilityFeature", "structuralNavigation"),
+        ("accessibilityFeature", "readingOrder"),
+        ("accessibilityFeature", "displayTransformability"),
+    ]);
+    if images && described {
+        values.push(("accessibilityFeature", "alternativeText"));
+    }
+    if math {
+        values.push(("accessibilityFeature", "MathML"));
+    }
+    values.push((
+        "accessibilityHazard",
+        if moves { "unknown" } else { "none" },
+    ));
+    values
+        .iter()
+        .fold(String::new(), |mut text, (name, value)| {
+            let _ = write!(text, "<meta property=\"schema:{name}\">{value}</meta>");
+            text
+        })
+}
+
 fn properties(nodes: &[Node]) -> &'static str {
     let (mut math, mut svg) = (false, false);
     visit(&mut nodes.to_vec(), &mut |element| {
@@ -476,6 +592,15 @@ fn properties(nodes: &[Node]) -> &'static str {
 }
 
 fn identifier(about: &About) -> String {
+    if is_isbn(&about.details.ebook_isbn) {
+        let digits: String = about
+            .details
+            .ebook_isbn
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect();
+        return format!("urn:isbn:{digits}");
+    }
     let mut digest = Sha256::new();
     digest.update(&about.title);
     for author in &about.authors {
@@ -519,6 +644,10 @@ mod tests {
                        AABJRU5ErkJggg==";
 
     fn made(text: &str) -> (HashMap<String, String>, Vec<String>, Epub) {
+        made_with(text, Publication::default())
+    }
+
+    fn made_with(text: &str, details: Publication) -> (HashMap<String, String>, Vec<String>, Epub) {
         let folder = tempfile::tempdir().unwrap();
         std::fs::write(folder.path().join("main.typ"), text).unwrap();
         std::fs::write(
@@ -533,7 +662,14 @@ mod tests {
             Path::new("main.typ"),
         );
         let cover = Picture::cover(Path::new("art/Cover.PNG"), vec![1, 2]);
-        let made = epub(&world, "Book", "2026-11-20T12:00:00Z", cover.as_ref()).unwrap();
+        let made = epub(
+            &world,
+            "Book",
+            "2026-11-20T12:00:00Z",
+            cover.as_ref(),
+            details,
+        )
+        .unwrap();
         let mut archive = zip::ZipArchive::new(Cursor::new(made.bytes.clone())).unwrap();
         let mut names = Vec::new();
         let mut files = HashMap::new();
@@ -562,7 +698,14 @@ mod tests {
             root.clone(),
             Path::new("main.typ"),
         );
-        let made = epub(&world, "Book", "2026-11-20T12:00:00Z", None).unwrap();
+        let made = epub(
+            &world,
+            "Book",
+            "2026-11-20T12:00:00Z",
+            None,
+            Publication::of_folder(&root),
+        )
+        .unwrap();
         std::fs::write(root.join("main.epub"), made.bytes).unwrap();
         eprintln!("{:#?}", made.problems);
     }
@@ -621,6 +764,69 @@ mod tests {
     }
 
     #[test]
+    fn the_details_of_the_book_go_into_the_package() {
+        let details = Publication {
+            publisher: "Field & Press".to_owned(),
+            ebook_isbn: "978-3-16-148410-0".to_owned(),
+            published: "2027-03-01".to_owned(),
+            subjects: vec!["Printing".to_owned(), "Paper".to_owned()],
+            description: "A handbook.".to_owned(),
+            rights: "© 2027 Ann".to_owned(),
+            ..Publication::default()
+        };
+
+        let (files, _, _) = made_with(BOOK, details);
+
+        let package = &files["EPUB/book.opf"];
+        for part in [
+            "<dc:identifier id=\"book\">urn:isbn:9783161484100</dc:identifier>",
+            "<dc:publisher>Field &amp; Press</dc:publisher>",
+            "<dc:date>2027-03-01</dc:date>",
+            "<dc:subject>Printing</dc:subject><dc:subject>Paper</dc:subject>",
+            "<dc:description>A handbook.</dc:description>",
+            "<dc:rights>© 2027 Ann</dc:rights>",
+        ] {
+            assert!(package.contains(part), "{part} is not in {package}");
+        }
+    }
+
+    #[test]
+    fn the_notes_have_a_title_in_the_language_of_the_book() {
+        let (files, _, _) = made("#set text(lang: \"de\")\n= Papier\nText.#footnote[Mehr.]");
+        assert!(files["EPUB/notes.xhtml"].contains("<title>Anmerkungen</title>"));
+        assert!(files["EPUB/nav.xhtml"].contains(">Anmerkungen</a>"));
+
+        assert_eq!(notes_title("pt-BR"), "Notas");
+        assert_eq!(notes_title("en"), "Notes");
+        assert_eq!(notes_title("tlh"), "Notes");
+    }
+
+    #[test]
+    fn the_package_tells_how_accessible_the_book_is() {
+        let property =
+            |name: &str, value: &str| format!("<meta property=\"schema:{name}\">{value}</meta>");
+        let (files, _, _) = made(BOOK);
+        let package = &files["EPUB/book.opf"];
+        for (name, value) in [
+            ("accessMode", "textual"),
+            ("accessMode", "visual"),
+            ("accessibilityFeature", "structuralNavigation"),
+            ("accessibilityFeature", "MathML"),
+            ("accessibilityHazard", "none"),
+        ] {
+            assert!(package.contains(&property(name, value)), "{name} {value}");
+        }
+        assert!(!package.contains("accessModeSufficient"));
+        assert!(!package.contains("alternativeText"));
+
+        let (files, _, _) = made("= One\n#image(\"dot.png\", alt: \"A dot\")");
+        let package = &files["EPUB/book.opf"];
+        assert!(package.contains(&property("accessModeSufficient", "textual")));
+        assert!(package.contains(&property("accessibilityFeature", "alternativeText")));
+        assert!(!package.contains("MathML"));
+    }
+
+    #[test]
     fn links_go_to_the_file_of_their_target() {
         let (files, _, _) = made(BOOK);
 
@@ -633,6 +839,7 @@ mod tests {
         assert!(files["EPUB/front.xhtml"].contains("href=\"chapter-01.xhtml#paper\""));
         assert!(files["EPUB/notes.xhtml"].contains("href=\"chapter-01.xhtml#"));
         assert!(files["EPUB/notes.xhtml"].contains("Dry it first."));
+        assert!(files["EPUB/notes.xhtml"].contains("epub:type=\"footnote\""));
     }
 
     #[test]
@@ -700,7 +907,7 @@ mod tests {
         world.set_main_text("#unknown");
 
         assert!(matches!(
-            epub(&world, "Book", "", None),
+            epub(&world, "Book", "", None, Publication::default()),
             Err(ExportError::Failed(messages)) if messages[0].contains("unknown")
         ));
     }

@@ -160,6 +160,7 @@ impl App {
             || self.dialogs.math.is_some()
             || self.dialogs.rename.is_some()
             || self.dialogs.cover.is_some()
+            || self.dialogs.details.is_some()
         {
             event::listen_with(escape_key)
         } else if self.file_panel.is_busy() {

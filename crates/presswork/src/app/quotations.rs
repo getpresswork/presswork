@@ -2,6 +2,8 @@ use std::ops::Range;
 use std::path::PathBuf;
 
 use iced::Task;
+use presswork_editor::{Mark, MarkKind};
+use presswork_text::Position;
 use presswork_typst::{Analysis, SourceRange};
 
 use super::{App, Message};
@@ -13,7 +15,10 @@ impl App {
     pub(super) fn quotation_message(&mut self, message: quotation_view::Message) -> Task<Message> {
         let quotations = self.library.as_ref().map(LibraryView::quotations);
         match message {
-            quotation_view::Message::Check => self.check_quotations(true),
+            quotation_view::Message::Check => {
+                let quotes = self.follow_new_quotes();
+                Task::batch([self.check_quotations(true), quotes])
+            }
             quotation_view::Message::Go(place) => {
                 let Some(source) = quotations.and_then(|found| found.source(place)) else {
                     return Task::none();
@@ -43,6 +48,54 @@ impl App {
         } else {
             Task::none()
         }
+    }
+
+    pub(super) fn follow_new_quotes(&mut self) -> Task<Message> {
+        if let Some(library) = &mut self.library {
+            library.forget_quotes();
+        }
+        self.follow_quotes()
+    }
+
+    pub(super) fn follow_quotes(&mut self) -> Task<Message> {
+        let (Some(analysis), Some(revisions)) = (self.pages_analysis.as_ref(), self.revisions())
+        else {
+            return Task::none();
+        };
+        let Some(library) = self.library.as_mut().filter(|_| self.live.is_some()) else {
+            return Task::none();
+        };
+        library
+            .follow_quotes(analysis.quotations(), revisions)
+            .map(Message::Library)
+    }
+
+    pub(super) fn quote_marks(&self) -> Vec<Mark> {
+        let Some(library) = &self.library else {
+            return Vec::new();
+        };
+        let map = self.pages_map_of_active();
+        library
+            .quotes()
+            .ranges(self.active_file(), self.editor.revision())
+            .into_iter()
+            .map(|range| {
+                let mark = Mark {
+                    range: Position::new(range.start)..Position::new(range.end),
+                    kind: MarkKind::Style,
+                };
+                Self::mapped_mark(&map, &mark)
+            })
+            .collect()
+    }
+
+    pub(super) fn quote_tip(&self, offset: usize) -> Option<String> {
+        self.library.as_ref()?.quotes().tooltip(
+            &self.localizer,
+            self.active_file(),
+            self.editor.revision(),
+            self.pages_map_of_active().to_compiled(offset),
+        )
     }
 
     fn check_quotations(&mut self, again: bool) -> Task<Message> {
@@ -116,6 +169,7 @@ mod tests {
     use super::*;
     use crate::library_view::Part;
     use crate::live_session::LiveSession;
+    use crate::quote_marks;
     use crate::server_dialog::Connection;
 
     const PRESS: Uuid = Uuid::from_u128(1);
@@ -250,6 +304,49 @@ mod tests {
             app.notice.as_deref(),
             Some("The citation changed after the check. Check the quotations again.")
         );
+    }
+
+    #[test]
+    fn a_wrong_quotation_has_a_mark_and_a_tooltip_in_the_editor() {
+        let (mut app, _folder) = opened();
+        send(&mut app, Message::SelectWorkspace(Workspace::Write));
+        assert_eq!(app.quote_marks(), []);
+        let mark_all = |app: &mut App| {
+            let checks = vec![QuotationCheck {
+                state: QuotationState::OtherPage,
+                edition_id: Some(EDITION),
+                page: Some(2),
+                label: Some("2".to_owned()),
+                text: None,
+            }];
+            let quotes = app.library.as_ref().unwrap().quotes();
+            let message = quote_marks::Message::Checked(quotes.unknown(), Ok(checks));
+            let message = library_view::Message::Quotes(message);
+            send(app, Message::Library(message));
+        };
+
+        mark_all(&mut app);
+
+        let marks = app.quote_marks();
+        assert_eq!(marks.len(), 1);
+        assert_eq!(marks[0].range, Position::new(10)..Position::new(28));
+        assert!(app.marks().contains(&marks[0]));
+        send(
+            &mut app,
+            Message::Editor(presswork_editor::Action::MoveTo {
+                position: Position::new(0),
+                extend: false,
+                goal: None,
+            }),
+        );
+        let _ = app.hover(Some(Position::new(12)));
+        assert_eq!(
+            app.tooltip.as_ref().map(|tip| tip.text.as_str()),
+            Some("The words are on page 2, not on the cited page.")
+        );
+
+        send(&mut app, quotation(quotation_view::Message::Check));
+        assert_eq!(app.quote_marks(), []);
     }
 
     #[test]

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{ProfileProblem, ProjectError};
 use crate::measure::{Length, PageSize};
 use crate::project::is_inside;
+use crate::publication::Publication;
 
 pub const MANIFEST: &str = "presswork.toml";
 pub const WORD_LIST: &str = "presswork-words.txt";
@@ -27,6 +28,7 @@ pub struct Manifest {
     pub typst: Option<String>,
     pub exports: Vec<ExportProfile>,
     pub typeset: TypesetSettings,
+    pub publication: Publication,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -310,6 +312,8 @@ struct File {
     #[serde(default, rename = "export")]
     exports: Vec<ExportProfile>,
     #[serde(default)]
+    publication: Publication,
+    #[serde(default)]
     typeset: TypesetSettings,
 }
 
@@ -356,13 +360,13 @@ fn no_export_table() -> ProjectError {
     ProjectError::InvalidManifest("the export profiles must be [[export]] tables".to_owned())
 }
 
-fn editable(text: &str) -> Result<toml_edit::DocumentMut, ProjectError> {
+pub(crate) fn editable(text: &str) -> Result<toml_edit::DocumentMut, ProjectError> {
     text.parse().map_err(|error: toml_edit::TomlError| {
         ProjectError::InvalidManifest(error.message().to_owned())
     })
 }
 
-fn set_value(table: &mut dyn toml_edit::TableLike, key: &str, value: toml_edit::Value) {
+pub(crate) fn set_value(table: &mut dyn toml_edit::TableLike, key: &str, value: toml_edit::Value) {
     match table.get_mut(key).and_then(toml_edit::Item::as_value_mut) {
         Some(old) => {
             let decor = old.decor().clone();
@@ -572,6 +576,7 @@ impl Manifest {
             typst: file.project.typst,
             exports: file.exports,
             typeset: file.typeset,
+            publication: file.publication,
         })
     }
 }
@@ -596,6 +601,7 @@ mod tests {
                 typst: Some("0.15".to_owned()),
                 exports: Vec::new(),
                 typeset: TypesetSettings::default(),
+                publication: Publication::default(),
             }
         );
     }
