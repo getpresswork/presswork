@@ -82,6 +82,18 @@ impl HouseStyle {
     }
 
     #[must_use]
+    pub fn joined(first: &Self, second: &Self) -> Self {
+        Self {
+            rules: first.rules.iter().chain(&second.rules).cloned().collect(),
+        }
+    }
+
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.rules.len()
+    }
+
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.rules.is_empty()
     }
@@ -315,6 +327,26 @@ mod tests {
             HouseStyle::parse("[[rule]\n"),
             Err(StyleError::File(_))
         ));
+    }
+
+    #[test]
+    fn joined_styles_keep_the_rules_and_the_messages_of_both() {
+        let organization =
+            HouseStyle::parse("[[rule]]\ntext = \"colour\"\nmessage = \"Use US spelling.\"\n")
+                .unwrap();
+        let project = HouseStyle::parse("[[rule]]\ntext = \"Atlas\"\nmessage = \"No.\"\n").unwrap();
+
+        let joined = HouseStyle::joined(&organization, &project);
+        let rules: Vec<usize> = joined
+            .check("Atlas has colour")
+            .iter()
+            .map(|found| found.rule)
+            .collect();
+
+        assert_eq!(rules, [1, 0]);
+        assert_eq!(joined.message(0), Some("Use US spelling."));
+        assert_eq!(joined.message(1), Some("No."));
+        assert!(HouseStyle::joined(&HouseStyle::default(), &HouseStyle::default()).is_empty());
     }
 
     #[test]

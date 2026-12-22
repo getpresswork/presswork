@@ -27,6 +27,7 @@ lettre.workspace = true
 object_store = { workspace = true, features = ["aws"] }
 presswork-api.workspace = true
 presswork-domain.workspace = true
+presswork-language.workspace = true
 presswork-library.workspace = true
 presswork-ocr.workspace = true
 presswork-search.workspace = true

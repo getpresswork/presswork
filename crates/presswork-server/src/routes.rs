@@ -26,8 +26,8 @@ use presswork_api::{
     ServerUser, SummaryEmail,
 };
 use presswork_api::{
-    CreatedProof, NewProof, PathChange, ProjectFile, Proof, ProofComment, RecoveryCodes,
-    TwoFactorCode, TwoFactorSetup,
+    CreatedProof, HouseStyleChange, HouseStyleText, NewProof, PathChange, ProjectFile, Proof,
+    ProofComment, RecoveryCodes, TwoFactorCode, TwoFactorSetup,
 };
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -38,6 +38,7 @@ use uuid::Uuid;
 use presswork_domain::{Action, allowed};
 
 use crate::accounts::AccountError;
+use crate::house_styles;
 use crate::http::{Caller, ClientAddress, HttpError};
 use crate::hub::Hub;
 use crate::jobs::Jobs;
@@ -114,6 +115,8 @@ const MAX_READ: usize = 200;
         proof_routes::put_proof_page,
         proof_routes::close_proof,
         proof_routes::list_proof_comments,
+        house_styles::read_house_style,
+        house_styles::write_house_style,
         list_revisions,
         create_revision,
         revision_text,
@@ -210,6 +213,8 @@ const MAX_READ: usize = 200;
         NewProof,
         CreatedProof,
         ProofComment,
+        HouseStyleText,
+        HouseStyleChange,
         ProjectFile,
         PathChange,
         Revision,
@@ -450,6 +455,7 @@ pub fn router(state: AppState) -> Router {
         .merge(task_routes())
         .merge(proof_routes::routes())
         .merge(project_file_routes::routes())
+        .merge(house_styles::routes())
         .route(
             "/api/v1/documents/{id}/tickets",
             get(list_tickets).post(create_ticket),
@@ -4554,6 +4560,8 @@ mod tests {
             ("/api/v1/projects/{id}", "patch"),
             ("/api/v1/organizations/{id}/stages", "get"),
             ("/api/v1/projects/{id}/stage", "put"),
+            ("/api/v1/organizations/{id}/house-style", "get"),
+            ("/api/v1/organizations/{id}/house-style", "put"),
             ("/api/v1/projects/{id}/tasks", "get"),
             ("/api/v1/projects/{id}/tasks", "post"),
             ("/api/v1/tasks", "get"),

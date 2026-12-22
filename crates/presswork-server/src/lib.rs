@@ -9,6 +9,7 @@ pub mod cli;
 mod config;
 mod database;
 pub mod documents;
+mod house_styles;
 mod http;
 mod hub;
 mod jobs;

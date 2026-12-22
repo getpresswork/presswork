@@ -3,6 +3,7 @@ mod chat;
 mod document;
 mod error;
 mod health;
+mod house_style;
 mod library;
 pub mod live;
 mod notification;
@@ -20,6 +21,7 @@ pub use chat::{Channel, NewChannel, NewChannelMembers, NewChatMessage, NewDirect
 pub use document::{Document, NewDocument, PathChange, ProjectFile};
 pub use error::ApiError;
 pub use health::{Health, Status};
+pub use house_style::{HouseStyleChange, HouseStyleText, MAX_HOUSE_STYLE_BYTES};
 pub use library::{
     Edition, FileState, LabelStyle, LibraryFile, NewEdition, NewWork, PageMap, PageRange,
     SearchHit, Work,

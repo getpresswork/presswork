@@ -24,6 +24,7 @@ use presswork_api::{
     CreatedProof, NewProof, PathChange, ProjectFile, Proof, ProofComment, RecoveryCodes,
     TwoFactorCode, TwoFactorSetup,
 };
+use presswork_api::{HouseStyleChange, HouseStyleText};
 use presswork_api::{ProjectStage, StageChange};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
@@ -366,6 +367,34 @@ impl Api {
                 .put(self.url(&path))
                 .bearer_auth(token)
                 .json(change),
+        )
+        .await
+    }
+
+    pub async fn house_style(
+        &self,
+        token: &str,
+        organization: Uuid,
+    ) -> Result<HouseStyleText, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/house-style");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn set_house_style(
+        &self,
+        token: &str,
+        organization: Uuid,
+        text: &str,
+    ) -> Result<HouseStyleText, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/house-style");
+        let change = HouseStyleChange {
+            text: text.to_owned(),
+        };
+        answer(
+            self.http
+                .put(self.url(&path))
+                .bearer_auth(token)
+                .json(&change),
         )
         .await
     }
@@ -3236,6 +3265,39 @@ mod tests {
         assert_eq!(stages[0].stage, Stage::Proofs);
         assert_eq!(changed.stage, Stage::Printing);
         assert_eq!(changed.due_date, Some(jiff::civil::date(2027, 1, 5)));
+    }
+
+    #[tokio::test]
+    async fn the_house_style_of_an_organization_comes_and_changes() {
+        let styles = Router::new().route(
+            "/api/v1/organizations/{id}/house-style",
+            get(|Path(id): Path<Uuid>| async move {
+                assert_eq!(id, PRESS);
+                Json(HouseStyleText {
+                    text: "[[rule]]\ntext = \"colour\"\n".to_owned(),
+                    updated_at: None,
+                    updated_by_name: Some("Ann".to_owned()),
+                })
+            })
+            .put(|Json(change): Json<HouseStyleChange>| async move {
+                Json(HouseStyleText {
+                    text: change.text,
+                    updated_at: None,
+                    updated_by_name: Some("Ann".to_owned()),
+                })
+            }),
+        );
+        let api = Api::new(&serve(styles).await).unwrap();
+
+        let style = api.house_style("pws_ann", PRESS).await.unwrap();
+        let changed = api
+            .set_house_style("pws_ann", PRESS, "[[rule]]\ntext = \"b\"\n")
+            .await
+            .unwrap();
+
+        assert_eq!(style.text, "[[rule]]\ntext = \"colour\"\n");
+        assert_eq!(changed.text, "[[rule]]\ntext = \"b\"\n");
+        assert_eq!(changed.updated_by_name.as_deref(), Some("Ann"));
     }
 
     #[tokio::test]
