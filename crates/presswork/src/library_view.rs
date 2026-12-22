@@ -24,7 +24,7 @@ use crate::library_forms::{Draft, LOOKUP_INPUT, Lookup, PageForm};
 pub(crate) use crate::library_forms::{PickedFile, Target};
 use crate::library_keys::{Key, keys};
 use crate::library_list::{self, LIST, Sort, WorkList, clipped, hint, icon_button, readable};
-use crate::pdf_view::{self, PdfView};
+use crate::pdf_view::{self, Insertion, PdfView};
 use crate::proofreading::Revisions;
 use crate::quotation_view::{self, Quotations};
 use crate::quote_marks::{self, QuoteMarks};
@@ -698,6 +698,35 @@ impl LibraryView {
             .map(move |message| Message::Reader(id, message));
         self.reader = Some(reader);
         load
+    }
+
+    pub(crate) fn has_reader(&self) -> bool {
+        self.reader.is_some()
+    }
+
+    pub(crate) fn reader_title(&self) -> Option<&str> {
+        self.reader.as_ref().map(PdfView::title)
+    }
+
+    pub(crate) fn insertion(&self) -> Option<Insertion> {
+        self.reader.as_ref()?.insertion()
+    }
+
+    pub(crate) fn show_next_page(&mut self) -> Task<Message> {
+        let Some(reader) = &mut self.reader else {
+            return Task::none();
+        };
+        let edition = reader.edition();
+        reader
+            .show_next_page()
+            .map(move |message| Message::Reader(edition, message))
+    }
+
+    pub(crate) fn view_beside<'a>(&'a self, localizer: &Localizer) -> Option<Element<'a, Message>> {
+        let reader = self.reader.as_ref()?;
+        let edition = reader.edition();
+        let pages = reader.view_beside(localizer);
+        Some(pages.map(move |message| Message::Reader(edition, message)))
     }
 
     pub(crate) fn reader_citation(&self) -> Option<String> {

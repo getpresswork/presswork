@@ -18,6 +18,7 @@ pub(crate) const PREVIEW: &str = "strip-preview";
 pub(crate) const DOCS: &str = "strip-docs";
 pub(crate) const PACKAGES: &str = "strip-packages";
 pub(crate) const HISTORY: &str = "strip-history";
+pub(crate) const SOURCE: &str = "strip-source";
 pub(crate) const CHAT: &str = "strip-chat";
 pub(crate) const INBOX: &str = "strip-inbox";
 pub(crate) const NOTIFICATIONS: &str = "strip-notifications";

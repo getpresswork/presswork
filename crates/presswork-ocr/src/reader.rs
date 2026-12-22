@@ -9,6 +9,7 @@ use hayro_interpret::InterpreterCache;
 use presswork_api::PageRange;
 
 use crate::labels::label_ranges;
+use crate::paragraphs::{Line, PageParagraphs, paragraphs};
 use crate::render::draw_page;
 use crate::text_layer::{ReadError, open, read_page};
 
@@ -115,6 +116,29 @@ impl PageText {
     }
 
     #[must_use]
+    pub fn paragraphs(&self) -> PageParagraphs {
+        let mut lines: Vec<(Range<usize>, Area)> = Vec::new();
+        for letter in &self.letters {
+            match lines.last_mut() {
+                Some((range, area)) if area.shares_line_with(letter.area) => {
+                    range.end = letter.range.end;
+                    *area = area.joined(letter.area);
+                }
+                _ => lines.push((letter.range.clone(), letter.area)),
+            }
+        }
+        paragraphs(
+            lines
+                .into_iter()
+                .map(|(range, area)| Line {
+                    text: self.text.get(range).unwrap_or_default().to_owned(),
+                    area,
+                })
+                .collect(),
+        )
+    }
+
+    #[must_use]
     pub fn areas(&self, from: usize, to: usize) -> Vec<Area> {
         let mut lines: Vec<Area> = Vec::new();
         let chosen = self
@@ -183,7 +207,7 @@ fn folded(text: &str) -> Vec<(usize, char)> {
     letters
 }
 
-fn flowing(text: &str) -> String {
+pub(crate) fn flowing(text: &str) -> String {
     let mut joined = String::with_capacity(text.len());
     for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
         let goes_on = line.starts_with(char::is_lowercase);
@@ -381,6 +405,17 @@ mod tests {
         assert_eq!(text.selected(last, 0), text.selected(0, last));
         assert_eq!(text.areas(0, last).len(), 2);
         assert_eq!(text.selected(0, 9999), "");
+    }
+
+    #[test]
+    fn a_page_gives_its_paragraphs() {
+        let found = text_of(&book(), 0).paragraphs();
+
+        assert!(!found.continues);
+        assert_eq!(
+            found.paragraphs,
+            ["Good books start with good paper. Test each sheet."]
+        );
     }
 
     #[test]

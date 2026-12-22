@@ -10,6 +10,7 @@ use super::{App, Message, Pane, Positions};
 use crate::compiler;
 use crate::files;
 use crate::i18n::FluentArgs;
+use crate::library_view::LibraryView;
 use crate::workspace::Workspace;
 
 #[derive(Debug, Clone)]
@@ -193,7 +194,10 @@ impl App {
                 args.set("file", files::display_path(file));
                 self.localizer.format("pane-preview-of", &args)
             }
-            _ => self.localizer.text(self.pane.text_id()),
+            _ => match self.library.as_ref().and_then(LibraryView::reader_title) {
+                Some(title) if self.pane == Pane::Source => title.to_owned(),
+                _ => self.localizer.text(self.pane.text_id()),
+            },
         }
     }
 }

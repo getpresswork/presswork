@@ -332,10 +332,7 @@ impl Proofreader {
         let misspellings = findings
             .into_iter()
             .flat_map(|findings| &findings.spelling.misspellings)
-            .filter(|misspelling| {
-                !self.words.contains(&misspelling.word)
-                    && !self.personal.contains(&misspelling.word)
-            })
+            .filter(|misspelling| !self.is_known(&misspelling.word))
             .filter_map(move |misspelling| {
                 Some((
                     range_in(&misspelling.source, file)?,
@@ -349,6 +346,24 @@ impl Proofreader {
                 Some((range_in(&problem.source, file)?, Finding::Style(problem)))
             });
         misspellings.chain(style)
+    }
+
+    pub(crate) fn sources(&self) -> impl Iterator<Item = &SourceRange> {
+        let findings = self.checked.as_ref().map(|(_, findings)| findings.as_ref());
+        let misspellings = findings
+            .into_iter()
+            .flat_map(|findings| &findings.spelling.misspellings)
+            .filter(|misspelling| !self.is_known(&misspelling.word))
+            .map(|misspelling| &misspelling.source);
+        let style = findings
+            .into_iter()
+            .flat_map(|findings| &findings.style)
+            .map(|problem| &problem.source);
+        misspellings.chain(style)
+    }
+
+    fn is_known(&self, word: &str) -> bool {
+        self.words.contains(word) || self.personal.contains(word)
     }
 
     #[cfg(test)]

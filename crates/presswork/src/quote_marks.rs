@@ -5,11 +5,12 @@ use std::time::Duration;
 
 use iced::Task;
 use presswork_api::{Quotation, QuotationCheck, QuotationState};
+use presswork_library::page_citation;
 use presswork_typst::{QuotedText, SourceRange};
 use uuid::Uuid;
 
 use crate::i18n::Localizer;
-use crate::proofreading::Revisions;
+use crate::proofreading::{Correction, Revisions};
 use crate::quotation_view::problem_sentence;
 use crate::server_dialog::{Connection, Problem, problem};
 
@@ -30,9 +31,17 @@ pub(crate) enum Message {
     Checked(Vec<Quoted>, Result<Vec<QuotationCheck>, Problem>),
 }
 
+#[derive(Debug)]
+struct Place {
+    source: SourceRange,
+    quoted: Quoted,
+    citation: SourceRange,
+    can_change: bool,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct QuoteMarks {
-    places: Vec<(SourceRange, Quoted)>,
+    places: Vec<Place>,
     revisions: Revisions,
     known: HashMap<Quoted, QuotationCheck>,
     run: u64,
@@ -50,13 +59,15 @@ impl QuoteMarks {
     ) -> Task<Message> {
         self.places = quotations
             .into_iter()
-            .map(|quotation| {
-                let quoted = Quoted {
+            .map(|quotation| Place {
+                source: quotation.source,
+                can_change: quotation.citation_text.starts_with('@'),
+                citation: quotation.citation_source,
+                quoted: Quoted {
                     key: quotation.key,
                     citation: quotation.citation,
                     text: quotation.text,
-                };
-                (quotation.source, quoted)
+                },
             })
             .collect();
         self.revisions = revisions;
@@ -72,7 +83,7 @@ impl QuoteMarks {
 
     pub(crate) fn unknown(&self) -> Vec<Quoted> {
         let mut unknown: Vec<Quoted> = Vec::new();
-        for (_, quoted) in &self.places {
+        for Place { quoted, .. } in &self.places {
             let is_new = !self.known.contains_key(quoted) && !unknown.contains(quoted);
             if is_new && quoted.text.chars().count() <= LONGEST {
                 unknown.push(quoted.clone());
@@ -96,7 +107,7 @@ impl QuoteMarks {
             Message::Checked(asked, Ok(checks)) => {
                 let places = &self.places;
                 self.known
-                    .retain(|quoted, _| places.iter().any(|(_, place)| place == quoted));
+                    .retain(|quoted, _| places.iter().any(|place| place.quoted == *quoted));
                 self.known.extend(asked.into_iter().zip(checks));
                 Task::none()
             }
@@ -135,28 +146,37 @@ impl QuoteMarks {
         &self,
         file: Option<&Path>,
         revision: u64,
-    ) -> impl Iterator<Item = (Range<usize>, &QuotationCheck)> {
+    ) -> impl Iterator<Item = (Range<usize>, &Place, &QuotationCheck)> {
         let is_current = self.revisions.of(file) == Some(revision);
         self.places
             .iter()
             .filter(move |_| is_current)
-            .filter_map(move |(source, quoted)| {
-                let range = match (source, file) {
-                    (SourceRange::Main(range), None) => range,
-                    (SourceRange::File(path, range), Some(file)) if path == file => range,
-                    _ => return None,
-                };
-                let check = self.known.get(quoted)?;
-                let is_wrong = !matches!(
-                    check.state,
-                    QuotationState::Correct | QuotationState::NoText
-                );
-                is_wrong.then(|| (range.clone(), check))
+            .filter_map(move |place| {
+                let range = range_in(&place.source, file)?;
+                Some((range, place, self.problem(place)?))
             })
     }
 
+    fn problem(&self, place: &Place) -> Option<&QuotationCheck> {
+        self.known.get(&place.quoted).filter(|check| {
+            !matches!(
+                check.state,
+                QuotationState::Correct | QuotationState::NoText
+            )
+        })
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.places
+            .iter()
+            .filter(|place| self.problem(place).is_some())
+            .count()
+    }
+
     pub(crate) fn ranges(&self, file: Option<&Path>, revision: u64) -> Vec<Range<usize>> {
-        self.wrong(file, revision).map(|(range, _)| range).collect()
+        self.wrong(file, revision)
+            .map(|(range, ..)| range)
+            .collect()
     }
 
     pub(crate) fn tooltip(
@@ -167,8 +187,38 @@ impl QuoteMarks {
         offset: usize,
     ) -> Option<String> {
         self.wrong(file, revision)
-            .find(|(range, _)| range.contains(&offset))
-            .map(|(_, check)| problem_sentence(check, localizer))
+            .find(|(range, ..)| range.contains(&offset))
+            .map(|(.., check)| problem_sentence(check, localizer))
+    }
+
+    pub(crate) fn correction(
+        &self,
+        file: Option<&Path>,
+        revision: u64,
+        offset: usize,
+    ) -> Option<Correction> {
+        self.wrong(file, revision)
+            .find_map(|(range, place, check)| {
+                let citation = range_in(&place.citation, file)?;
+                let is_here = |range: &Range<usize>| range.start <= offset && offset <= range.end;
+                let can_change = place.can_change && check.state == QuotationState::OtherPage;
+                if !can_change || !(is_here(&range) || is_here(&citation)) {
+                    return None;
+                }
+                let page = page_citation(place.quoted.citation.as_deref(), check.label.as_deref()?);
+                Some(Correction::Replacement {
+                    range: citation,
+                    text: format!("@{}[{page}]", place.quoted.key),
+                })
+            })
+    }
+}
+
+fn range_in(source: &SourceRange, file: Option<&Path>) -> Option<Range<usize>> {
+    match (source, file) {
+        (SourceRange::Main(range), None) => Some(range.clone()),
+        (SourceRange::File(path, range), Some(file)) if path == file => Some(range.clone()),
+        _ => None,
     }
 }
 
@@ -258,6 +308,7 @@ mod tests {
         answer(&mut marks);
 
         assert_eq!(starts(&marks, None, 7), vec![10_usize]);
+        assert_eq!(marks.count(), 2);
         assert_eq!(starts(&marks, Some(Path::new("two.typ")), 3), vec![5_usize]);
         assert_eq!(
             starts(&marks, Some(Path::new("one.typ")), 3),

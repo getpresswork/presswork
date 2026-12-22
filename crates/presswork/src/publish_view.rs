@@ -5,7 +5,7 @@ use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{button, column, container, row, rule, text};
 use iced::{Element, Fill};
 use presswork_project::{ExportFormat, ExportProfile, ProfileChange, ProfileChangeError, Project};
-use presswork_typst::Problem;
+use presswork_typst::{Problem, SourceRange};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog_button, scrollable, small_button};
@@ -60,9 +60,18 @@ pub(crate) struct PublishView {
     form: Option<ExportForm>,
     removing: Option<usize>,
     trouble: Option<Trouble>,
+    found: Vec<Option<SourceRange>>,
 }
 
 impl PublishView {
+    pub(crate) fn set_found(&mut self, found: Vec<Option<SourceRange>>) {
+        self.found = found;
+    }
+
+    pub(crate) fn found(&self) -> &[Option<SourceRange>] {
+        &self.found
+    }
+
     pub(crate) fn start(&mut self, index: usize) -> Option<u64> {
         if self.is_running(index) {
             return None;

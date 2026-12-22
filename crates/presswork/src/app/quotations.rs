@@ -8,6 +8,7 @@ use presswork_typst::{Analysis, SourceRange};
 
 use super::{App, Message};
 use crate::library_view::{self, LibraryView};
+use crate::proofreading::Correction;
 use crate::quotation_view;
 use crate::workspace::Workspace;
 
@@ -87,6 +88,11 @@ impl App {
                 Self::mapped_mark(&map, &mark)
             })
             .collect()
+    }
+
+    pub(super) fn quote_correction(&self, revision: u64, offset: usize) -> Option<Correction> {
+        let quotes = self.library.as_ref()?.quotes();
+        quotes.correction(self.active_file(), revision, offset)
     }
 
     pub(super) fn quote_tip(&self, offset: usize) -> Option<String> {
@@ -344,6 +350,19 @@ mod tests {
             app.tooltip.as_ref().map(|tip| tip.text.as_str()),
             Some("The words are on page 2, not on the cited page.")
         );
+
+        send(
+            &mut app,
+            Message::Editor(presswork_editor::Action::MoveTo {
+                position: Position::new(14),
+                extend: false,
+                goal: None,
+            }),
+        );
+        let _ = app.request_corrections();
+        let list = app.completions.as_ref().unwrap();
+        assert_eq!(list.items[0].text, "@field-notes[p. 2]");
+        assert_eq!(list.from, Position::new(TEXT.find('@').unwrap()));
 
         send(&mut app, quotation(quotation_view::Message::Check));
         assert_eq!(app.quote_marks(), []);

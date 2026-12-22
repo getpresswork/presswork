@@ -1,7 +1,8 @@
 use std::fs;
 use std::path::Path;
 
-use serde::Deserialize;
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
 
 use crate::error::ProjectError;
 use crate::manifest::{MANIFEST, Manifest, editable, set_value};
@@ -13,8 +14,11 @@ const ISBN_DIGITS: usize = 13;
 #[serde(default, rename_all = "kebab-case")]
 pub struct Publication {
     pub publisher: String,
+    #[serde(deserialize_with = "text_of_value")]
     pub isbn: String,
+    #[serde(deserialize_with = "text_of_value")]
     pub ebook_isbn: String,
+    #[serde(deserialize_with = "text_of_value")]
     pub published: String,
     pub subjects: Vec<String>,
     pub description: String,
@@ -55,6 +59,18 @@ impl Publication {
             problems.push(PublicationProblem::Published);
         }
         problems
+    }
+}
+
+fn text_of_value<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    match toml::Value::deserialize(deserializer)? {
+        toml::Value::String(text) => Ok(text),
+        toml::Value::Integer(number) => Ok(number.to_string()),
+        toml::Value::Datetime(date) => Ok(date.to_string()),
+        other => Err(D::Error::custom(format!(
+            "expected a text, found {}",
+            other.type_str()
+        ))),
     }
 }
 
@@ -199,6 +215,18 @@ mod tests {
 
         assert_eq!(changed, text);
         assert!(with_publication("publication = 3\n", &book()).is_err());
+    }
+
+    #[test]
+    fn a_number_and_a_date_can_have_no_quotation_marks() {
+        let text = "[project]\nname = \"Notes\"\n\n[publication]\nisbn = 9780306406157\npublished = 2027-03-01\n";
+
+        let publication = Manifest::parse(text).unwrap().publication;
+
+        assert_eq!(publication.isbn, "9780306406157");
+        assert_eq!(publication.published, "2027-03-01");
+        assert_eq!(publication.problems(), []);
+        assert!(Manifest::parse(&text.replace("9780306406157", "true")).is_err());
     }
 
     #[test]

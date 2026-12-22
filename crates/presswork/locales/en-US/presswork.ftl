@@ -513,6 +513,10 @@ notes-cite = Cite
 notes-save = Save
 notes-cancel = Cancel
 notes-placeholder = A note about this text
+reader-beside = Show next to the text
+reader-insert = Insert the text
+reader-insert-page = Insert the page
+reader-no-text = This page has no text. If the file is a scan, wait until the server has its text.
 reader-copy = Copy
 reader-cite-page = Cite this page
 reader-cite-quotation = Cite the quotation
@@ -864,6 +868,7 @@ files-delete-error = Presswork cannot move { $file } to the trash. The file stay
 
 pane-preview = Preview
 pane-preview-of = Preview of { $file }
+pane-source = Source
 pane-docs = Docs
 pane-packages = Packages
 pane-history = History
@@ -1018,7 +1023,7 @@ cover-cancel = Cancel
 cover-save = Save
 cover-profile-name = Cover
 cover-needs-project = Open a project first. The cover is a file of the project.
-cover-file-taken = The project has a file with the name cover.typ that Presswork did not make. Rename that file, then open the cover again.
+cover-file-taken = The dialog cannot read the file cover.typ of the project. Change the cover in the editor. For a new cover, rename that file, then open the dialog again.
 rename-title = Rename the label { $name }
 rename-places = Places: { $places }. Files: { $files }.
 rename-not-valid = Use only letters, digits, and the characters - _ : and . for a label. Do not put : or . at the end.
@@ -1078,6 +1083,31 @@ proofs-comments = { $count ->
 }
 proofs-close = Close the link
 proofs-page = Page { $page }
+
+readiness-title = Before you publish
+readiness-none = The checks found no problems.
+readiness-errors = { $count ->
+    [one] 1 error stops the export
+   *[other] { $count } errors stop the export
+}
+readiness-print = { $count ->
+    [one] 1 problem for the export profiles
+   *[other] { $count } problems for the export profiles
+}
+readiness-layout = { $count ->
+    [one] 1 problem in the layout
+   *[other] { $count } problems in the layout
+}
+readiness-words = { $count ->
+    [one] 1 place to check for spelling and house style
+   *[other] { $count } places to check for spelling and house style
+}
+readiness-quotations = { $count ->
+    [one] 1 quotation does not agree with its source
+   *[other] { $count } quotations do not agree with their sources
+}
+readiness-isbn = The book has a cover and no ISBN
+readiness-cover = The book has an ISBN and no cover
 
 publish-title = Export
 publish-default-note = The project has no export profiles. Presswork uses one PDF profile. Click Add profile or Edit to make your own profiles.

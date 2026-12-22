@@ -1634,6 +1634,10 @@ fn render_reader_notes(app: &mut App, edition: Uuid) {
         );
     }
     render(app, "server-library-notes");
+    let beside = LibraryMessage::Reader(edition, ReaderMessage::Beside);
+    send(app, Message::Library(beside));
+    render(app, "source-beside");
+    send(app, Message::SelectWorkspace(Workspace::Research));
 }
 
 fn render_import(app: &mut App) {

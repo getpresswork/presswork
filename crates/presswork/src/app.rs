@@ -126,9 +126,11 @@ mod focus;
 mod organizations;
 mod places;
 mod quotations;
+mod readiness;
 mod rename;
 mod search;
 mod server_projects;
+mod sources;
 mod tabs;
 mod tool_windows;
 mod windowing;
@@ -285,10 +287,17 @@ pub(crate) enum Pane {
     Docs,
     Packages,
     History,
+    Source,
 }
 
 impl Pane {
-    const ALL: [Self; 4] = [Self::Preview, Self::Docs, Self::Packages, Self::History];
+    const ALL: [Self; 5] = [
+        Self::Preview,
+        Self::Docs,
+        Self::Packages,
+        Self::History,
+        Self::Source,
+    ];
 
     fn text_id(self) -> &'static str {
         match self {
@@ -296,6 +305,7 @@ impl Pane {
             Self::Docs => "pane-docs",
             Self::Packages => "pane-packages",
             Self::History => "pane-history",
+            Self::Source => "pane-source",
         }
     }
 
@@ -305,6 +315,7 @@ impl Pane {
             Self::Docs => strip::DOCS,
             Self::Packages => strip::PACKAGES,
             Self::History => strip::HISTORY,
+            Self::Source => strip::SOURCE,
         }
     }
 
@@ -314,6 +325,7 @@ impl Pane {
             Self::Docs => Icon::BookText,
             Self::Packages => Icon::PackageSearch,
             Self::History => Icon::History,
+            Self::Source => Icon::BookOpenText,
         }
     }
 }
@@ -456,6 +468,7 @@ pub(crate) enum Message {
     Cover(cover_dialog::Message),
     Details(book_details::Message),
     Document(documents::DocumentMessage),
+    ShowCheck(readiness::Check),
     NewProject(new_project::Message),
     Math(math_builder::Message),
     Vim(VimKey),
@@ -1676,7 +1689,7 @@ impl App {
         }
         let workspace = self.select_workspace(Workspace::Write);
         let shown = match pane {
-            Pane::Preview | Pane::Docs | Pane::History => Task::none(),
+            Pane::Preview | Pane::Docs | Pane::History | Pane::Source => Task::none(),
             Pane::Packages => self
                 .packages_view
                 .open(self.packages.as_ref())
@@ -1727,7 +1740,7 @@ impl App {
     fn open_pane(&mut self, pane: Pane) -> Task<Message> {
         let shown = self.show_pane(pane);
         let search = match pane {
-            Pane::Preview | Pane::History => return shown,
+            Pane::Preview | Pane::History | Pane::Source => return shown,
             Pane::Docs => docs_view::SEARCH_INPUT,
             Pane::Packages => packages_view::SEARCH_INPUT,
         };
@@ -2118,6 +2131,16 @@ impl App {
                 .as_ref()
                 .and_then(|library| library.note_citation(*note));
             return citation.map_or_else(Task::none, |citation| self.cite(&citation));
+        }
+        if let library_view::Message::Reader(_, message) = &message {
+            match message {
+                pdf_view::Message::Insert => return self.insert_from_source(),
+                pdf_view::Message::Beside => return self.show_pane(Pane::Source),
+                pdf_view::Message::Close if self.pane == Pane::Source => {
+                    self.pane = Pane::Preview;
+                }
+                _ => {}
+            }
         }
         if let library_view::Message::CiteWork(key) = &message {
             return self.cite(&format!("@{key}"));
@@ -3173,11 +3196,11 @@ impl App {
 
     fn correction_here(&self, revision: u64) -> Option<Correction> {
         let map = self.pages_map_of_active();
-        let correction = self.proofreader.correction_at(
-            self.active_file(),
-            revision,
-            map.to_compiled(self.cursor().offset()),
-        )?;
+        let place = map.to_compiled(self.cursor().offset());
+        let correction = self
+            .proofreader
+            .correction_at(self.active_file(), revision, place)
+            .or_else(|| self.quote_correction(revision, place))?;
         Some(match correction {
             Correction::Replacement { range, text } => Correction::Replacement {
                 range: map.range_to_editor(range),
@@ -4112,6 +4135,7 @@ impl App {
             Message::Cover(message) => return self.cover_message(message),
             Message::Details(message) => return self.details_message(message),
             Message::Document(message) => return self.document_message(message),
+            Message::ShowCheck(check) => return self.show_check(check),
             Message::NewProject(message) => return self.new_project_message(&message),
             Message::Math(message) => return self.math_message(message),
             _ => {}
@@ -4830,6 +4854,9 @@ impl App {
         self.shown_problem = None;
         let marks = self.problem_marks(&checks.preflight);
         self.preview.set_problem_marks(marks);
+        let found = checks.preflight.into_iter();
+        self.publish
+            .set_found(found.map(|(_, problem)| problem.source).collect());
     }
 
     fn typeset_settings(&self) -> TypesetSettings {
@@ -5273,6 +5300,7 @@ impl App {
             | Message::Cover(_)
             | Message::Details(_)
             | Message::Document(_)
+            | Message::ShowCheck(_)
             | Message::NewProject(_)
             | Message::Math(_)) => return self.team_message(message),
             Message::Tasks(message) => return self.task_message(message),
@@ -6158,7 +6186,11 @@ impl App {
             top.extend(
                 Pane::ALL
                     .into_iter()
-                    .filter(|pane| *pane != Pane::History || self.history.is_some())
+                    .filter(|pane| match pane {
+                        Pane::History => self.history.is_some(),
+                        Pane::Source => self.has_source(),
+                        Pane::Preview | Pane::Docs | Pane::Packages => true,
+                    })
                     .map(|pane| Tool {
                         id: pane.strip_id(),
                         symbol: pane.icon(),
@@ -6591,6 +6623,11 @@ impl App {
                     .map(Message::History),
                 None => self.preview_area(),
             },
+            Pane::Source => self
+                .library
+                .as_ref()
+                .and_then(|library| library.view_beside(&self.localizer))
+                .map_or_else(|| self.preview_area(), |pages| pages.map(Message::Library)),
         };
         column![header, hairline(), body].into()
     }
@@ -6661,7 +6698,8 @@ impl App {
                 pinned.as_deref(),
             )
             .map(Message::Publish);
-        publish_view::page(std::iter::once(export).chain(proofs))
+        let ready = self.readiness_area();
+        publish_view::page(ready.into_iter().chain([export]).chain(proofs))
     }
 
     fn location(&self) -> String {

@@ -6,7 +6,7 @@ use iced::alignment::{Horizontal, Vertical};
 use iced::futures::channel::oneshot;
 use iced::widget::scrollable::{AbsoluteOffset, Direction, Viewport as ScrollView};
 use iced::widget::{
-    button, column, container, image, operation, responsive, row, rule, space, stack, text,
+    Column, button, column, container, image, operation, responsive, row, rule, space, stack, text,
     text_input, tooltip,
 };
 use iced::{Color, ContentFit, Element, Fill, Point, Rectangle, Size, Task, window};
@@ -14,10 +14,11 @@ use presswork_api::{Edition, PageArea, PageRange};
 use presswork_library::page_labels;
 use presswork_ocr::{Area, PageImage, PageText, PdfReader};
 use presswork_preview::Zoom;
+use presswork_typst::markup_text;
 use presswork_ui::color::LIGHT;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{dialog_button, scrollable, scrollbar};
+use presswork_ui::widget::{dialog_button, scrollable, scrollbar, small_button};
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
@@ -54,7 +55,11 @@ const HIGHLIGHT_ALPHA: f32 = 0.35;
 const SELECTED_HIGHLIGHT_ALPHA: f32 = 0.65;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 13] = [
+pub(crate) const TEXT_IDS: [&str; 17] = [
+    "reader-beside",
+    "reader-insert",
+    "reader-insert-page",
+    "reader-no-text",
     "library-read",
     "library-open-page",
     "reader-back",
@@ -117,7 +122,16 @@ pub(crate) enum Message {
     Highlight,
     Notes(pdf_notes::Message),
     Cite,
+    Insert,
+    Beside,
     Close,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Insertion {
+    pub(crate) text: String,
+    pub(crate) is_page: bool,
+    pub(crate) starts_paragraph: bool,
 }
 
 #[derive(Debug)]
@@ -259,6 +273,50 @@ impl PdfView {
         Some(quotation(&words, &page))
     }
 
+    pub(crate) fn title(&self) -> &str {
+        &self.title
+    }
+
+    pub(crate) fn insertion(&self) -> Option<Insertion> {
+        let words = self.selected_text();
+        if !words.is_empty() {
+            return Some(Insertion {
+                text: markup_text(&words),
+                is_page: false,
+                starts_paragraph: false,
+            });
+        }
+        let page = self.current_page();
+        let found = self.texts.get(&page)?.paragraphs();
+        if found.paragraphs.is_empty() {
+            return None;
+        }
+        let paragraphs: Vec<String> = found
+            .paragraphs
+            .iter()
+            .map(|paragraph| markup_text(paragraph))
+            .collect();
+        Some(Insertion {
+            text: format!(
+                "// {}, p. {}\n{}\n",
+                self.title,
+                self.label(page),
+                paragraphs.join("\n\n")
+            ),
+            is_page: true,
+            starts_paragraph: !found.continues,
+        })
+    }
+
+    pub(crate) fn show_next_page(&mut self) -> Task<Message> {
+        let next = self.current_page() + 1;
+        if next >= self.sizes().len() {
+            return Task::none();
+        }
+        let shown = self.show(next, 0.0);
+        Task::batch([shown, self.fetch_near()])
+    }
+
     pub(crate) fn note_citation(&self, note: Uuid) -> Option<String> {
         let key = self.key.as_ref()?;
         let note = self.notes.find(note)?;
@@ -327,7 +385,7 @@ impl PdfView {
             },
             Message::Highlight => self.highlight(),
             Message::Notes(message) => self.notes_message(message),
-            Message::Cite | Message::Close => Task::none(),
+            Message::Cite | Message::Insert | Message::Beside | Message::Close => Task::none(),
         };
         Task::batch([task, self.fetch_near()])
     }
@@ -739,6 +797,20 @@ impl PdfView {
     }
 
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        let tools = matches!(self.state, State::Ready(_)).then(|| self.tools(localizer));
+        self.framed(column![self.header(localizer)].push(tools), localizer)
+    }
+
+    pub(crate) fn view_beside<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        let tools = matches!(self.state, State::Ready(_)).then(|| self.tools_beside(localizer));
+        self.framed(column![].push(tools), localizer)
+    }
+
+    fn framed<'a>(
+        &'a self,
+        content: Column<'a, Message>,
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
         let body: Element<'a, Message> = match &self.state {
             State::Loading => note(localizer.text("reader-loading"), None),
             State::Failed(Trouble::File) => {
@@ -764,10 +836,6 @@ impl PdfView {
                 }
             }
         };
-        let mut content = column![self.header(localizer)];
-        if matches!(self.state, State::Ready(_)) {
-            content = content.push(self.tools(localizer));
-        }
         container(
             content
                 .push(rule::horizontal(1).style(style::hairline))
@@ -819,6 +887,45 @@ impl PdfView {
         header.into()
     }
 
+    fn tools_beside<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        let action = |id: &str, message: Message| {
+            small_button(localizer.text(id), style::secondary).on_press(message)
+        };
+        let mut actions = row![].spacing(gap::S).align_y(Vertical::Center);
+        if self.selection.is_some() {
+            actions = actions
+                .push(action("reader-insert", Message::Insert))
+                .push(action("reader-highlight", Message::Highlight))
+                .push(action("reader-copy", Message::Copy));
+        } else {
+            actions = actions.push(action("reader-insert-page", Message::Insert));
+        }
+        if self.key.is_some() {
+            let words = if self.selection.is_some() {
+                "reader-cite-quotation"
+            } else {
+                "reader-cite-page"
+            };
+            actions = actions
+                .push(small_button(localizer.text(words), style::primary).on_press(Message::Cite));
+        }
+        column![
+            row![
+                self.page_tools(localizer),
+                self.zoom_tools(),
+                space::horizontal(),
+                self.notes_tool(localizer),
+            ]
+            .spacing(gap::M)
+            .align_y(Vertical::Center),
+            self.find_tools(localizer),
+            actions.wrap(),
+        ]
+        .spacing(gap::S)
+        .padding([gap::S, gap::M])
+        .into()
+    }
+
     fn cite_button<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
         if self.key.is_none() {
             return text(localizer.text("library-other-edition"))
@@ -836,15 +943,14 @@ impl PdfView {
             .into()
     }
 
-    fn tools<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+    fn page_tools<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
         let mut args = FluentArgs::new();
         args.set("pages", self.sizes().len());
         let shown = self
             .page_input
             .clone()
             .unwrap_or_else(|| self.label(self.current_page()));
-        let percent = 100.0 * self.known_scale() / PX_PER_PT;
-        let pages = row![
+        row![
             text_input("", &shown)
                 .on_input(Message::PageInput)
                 .on_submit(Message::GoToPage)
@@ -858,8 +964,13 @@ impl PdfView {
                 .style(style::muted),
         ]
         .spacing(gap::S)
-        .align_y(Vertical::Center);
-        let zoom = row![
+        .align_y(Vertical::Center)
+        .into()
+    }
+
+    fn zoom_tools<'a>(&self) -> Element<'a, Message> {
+        let percent = 100.0 * self.known_scale() / PX_PER_PT;
+        row![
             tool(Icon::ZoomOut, false, Some(Message::ZoomOut)),
             text(format!("{percent:.0}%"))
                 .size(font_size::SMALL)
@@ -874,25 +985,38 @@ impl PdfView {
                 Some(Message::FitWidth)
             ),
         ]
-        .align_y(Vertical::Center);
+        .align_y(Vertical::Center)
+        .into()
+    }
+
+    fn notes_tool<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
         let mut notes = row![icon(Icon::StickyNote)].spacing(gap::XS);
         if self.notes.count() > 0 {
             notes = notes.push(text(self.notes.count()).size(font_size::SMALL));
         }
-        let notes = chrome::tip(
+        chrome::tip(
             button(notes.align_y(Vertical::Center))
                 .padding(gap::XS)
                 .style(style::tab(self.notes.is_open()))
                 .on_press(Message::Notes(pdf_notes::Message::Toggle)),
             localizer.text("reader-notes"),
             tooltip::Position::Bottom,
+        )
+    }
+
+    fn tools<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        let beside = chrome::tip(
+            tool(Icon::PanelRight, false, Some(Message::Beside)),
+            localizer.text("reader-beside"),
+            tooltip::Position::Bottom,
         );
         row![
-            pages,
-            zoom,
+            self.page_tools(localizer),
+            self.zoom_tools(),
             space::horizontal(),
             self.find_tools(localizer),
-            notes
+            self.notes_tool(localizer),
+            beside,
         ]
         .spacing(gap::L)
         .padding([gap::XS, gap::M])
