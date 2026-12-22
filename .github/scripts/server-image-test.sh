@@ -10,9 +10,17 @@ mkdir -p "${work}/bin"
 cat > "${work}/bin/docker" << 'EOF'
 #!/usr/bin/env bash
 echo "docker $*" >> "${DOCKER_LOG}"
+left="$(cat "${DOCKER_FAILURES}")"
+if [[ "$1" != tag && "${left}" -gt 0 ]]; then
+  echo "$((left - 1))" > "${DOCKER_FAILURES}"
+  exit 1
+fi
 EOF
 chmod +x "${work}/bin/docker"
 export DOCKER_LOG="${work}/docker.log"
+export DOCKER_FAILURES="${work}/failures"
+export RETRY_PAUSE=0
+echo 0 > "${DOCKER_FAILURES}"
 repository="ghcr.io/getpresswork/presswork-server"
 
 expect() {
@@ -49,12 +57,35 @@ docker push ${repository}:nightly-amd64" "$(cat "${DOCKER_LOG}")"
 PATH="${work}/bin:${PATH}" bash "${folder}/publish-server-image.sh" v0.1.0
 expect "the publication joins the two architectures under all tags" "docker buildx imagetools create --tag ${repository}:0.1.0 --tag ${repository}:0.1 --tag ${repository}:latest ${repository}:0.1.0-amd64 ${repository}:0.1.0-arm64" "$(cat "${DOCKER_LOG}")"
 
+calls() {
+  grep -c -- "$1" "${DOCKER_LOG}" || true
+}
+
+: > "${DOCKER_LOG}"
+echo 2 > "${DOCKER_FAILURES}"
+PATH="${work}/bin:${PATH}" bash "${folder}/push-server-image.sh" presswork-server:check x86_64-unknown-linux-gnu nightly 2> /dev/null
+expect "a push that fails two times starts again" "3" "$(calls "docker push")"
+
+: > "${DOCKER_LOG}"
+echo 1 > "${DOCKER_FAILURES}"
+PATH="${work}/bin:${PATH}" bash "${folder}/publish-server-image.sh" nightly 2> /dev/null
+expect "a publication that fails one time starts again" "2" "$(calls "imagetools create")"
+
+: > "${DOCKER_LOG}"
+echo 9 > "${DOCKER_FAILURES}"
+if PATH="${work}/bin:${PATH}" bash "${folder}/push-server-image.sh" presswork-server:check x86_64-unknown-linux-gnu nightly 2> /dev/null; then
+  echo "Failed: a push that always fails stops the build."
+  failures=$((failures + 1))
+fi
+expect "a push has four attempts" "4" "$(calls "docker push")"
+echo 0 > "${DOCKER_FAILURES}"
+
 if PATH="${work}/bin:${PATH}" bash "${folder}/push-server-image.sh" presswork-server:check x86_64-pc-windows-msvc v0.1.0 2> /dev/null; then
   echo "Failed: a target without a server image stops the push."
   failures=$((failures + 1))
 fi
 
-for script in server-image-tags.sh push-server-image.sh publish-server-image.sh; do
+for script in server-image-tags.sh push-server-image.sh publish-server-image.sh retry.sh; do
   if bash "${folder}/${script}" 2> /dev/null; then
     echo "Failed: ${script} needs its arguments."
     failures=$((failures + 1))

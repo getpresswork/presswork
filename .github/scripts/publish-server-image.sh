@@ -14,5 +14,5 @@ arguments=()
 for tag in "${tags[@]}"; do
   arguments+=(--tag "${repository}:${tag}")
 done
-docker buildx imagetools create "${arguments[@]}" \
+bash "$(dirname "$0")/retry.sh" docker buildx imagetools create "${arguments[@]}" \
   "${repository}:${tags[0]}-amd64" "${repository}:${tags[0]}-arm64"

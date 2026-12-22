@@ -23,4 +23,4 @@ esac
 mapfile -t tags < <(bash "$(dirname "$0")/server-image-tags.sh" "${label}")
 remote="${repository}:${tags[0]}-${arch}"
 docker tag "${image}" "${remote}"
-docker push "${remote}"
+bash "$(dirname "$0")/retry.sh" docker push "${remote}"
