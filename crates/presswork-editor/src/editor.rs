@@ -9,7 +9,7 @@ use presswork_text::{
 };
 
 use crate::action::{Action, Deletion, Motion};
-use crate::{boundary, suggest};
+use crate::{boundary, suggest, writing};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -198,16 +198,12 @@ impl Editor {
                 self.unfold(&hidden);
                 Ok(None)
             }
-            Action::Newline => self.replace_each(
-                |_, buffer, range| {
-                    format!(
-                        "{}{}",
-                        boundary::line_break(buffer),
-                        boundary::indentation(buffer, range.head)
-                    )
-                },
-                now,
-            ),
+            action @ (Action::Newline
+            | Action::Surround(_)
+            | Action::Comment(_)
+            | Action::Indent { .. }
+            | Action::MoveLines { .. }
+            | Action::Duplicate) => self.write(&action, now),
             Action::Delete(deletion) => self.delete(deletion, now),
             Action::Accept(range) => self.resolve(&range, true, now),
             Action::Reject(range) => self.resolve(&range, false, now),
@@ -222,6 +218,34 @@ impl Editor {
                 Ok(changes)
             }
         }
+    }
+
+    fn write(&mut self, action: &Action, now: Instant) -> Result<Option<ChangeSet>, TextError> {
+        let buffer = self.document.buffer();
+        let selection = self.document.selection();
+        let ranges = selection.ranges();
+        let rewrite = match action {
+            Action::Surround(emphasis) => writing::surround(buffer, ranges, *emphasis),
+            Action::Comment(sign) => writing::comment(buffer, ranges, sign),
+            Action::MoveLines { down } => writing::move_lines(buffer, ranges, *down),
+            Action::Duplicate => writing::duplicate(buffer, ranges),
+            Action::Indent { out } if *out || writing::spans_lines(buffer, ranges) => {
+                writing::indent(buffer, ranges, *out)
+            }
+            Action::Indent { .. } => return self.replace_selection(writing::INDENT, now),
+            _ => writing::newline(buffer, ranges),
+        }?;
+        if rewrite.changes.is_empty() {
+            return Ok(None);
+        }
+        let selection = Selection::new(rewrite.ranges, selection.primary_index());
+        if *action != Action::Newline {
+            self.document.break_group();
+        }
+        self.change(
+            Transaction::new(rewrite.changes).with_selection(selection),
+            now,
+        )
     }
 
     fn count(&mut self, changes: Option<&ChangeSet>) {
@@ -758,7 +782,7 @@ mod tests {
     use presswork_text::{Position, SuggestionKind};
 
     use super::*;
-    use crate::action::{Deletion, Motion};
+    use crate::action::{Deletion, Emphasis, Motion};
 
     fn editor(marked: &str) -> Editor {
         let mut text = String::new();
@@ -1224,6 +1248,21 @@ mod tests {
     #[test]
     fn newline_keeps_the_indentation() {
         assert_eq!(after("  ab|c", &[Action::Newline]), "  ab\n  |c");
+    }
+
+    #[test]
+    fn a_change_of_the_lines_is_one_undo_step() {
+        let bold = Action::Surround(Emphasis::Strong);
+        assert_eq!(after("a b|", std::slice::from_ref(&bold)), "a *b|*");
+        assert_eq!(after("a b|", &[insert("c"), bold, Action::Undo]), "a bc|");
+        let down = Action::MoveLines { down: true };
+        assert_eq!(after("a|\nb", &[down.clone(), down]), "b\na|");
+        assert_eq!(after("a|\nb", &[Action::Duplicate]), "a\na|\nb");
+        assert_eq!(after("a|", &[Action::Comment("//".to_owned())]), "// a|");
+        let tab = Action::Indent { out: false };
+        assert_eq!(after("a|", std::slice::from_ref(&tab)), "a  |");
+        assert_eq!(after("[a\nb|", &[tab]), "[  a\n  b|");
+        assert_eq!(after("  a|", &[Action::Indent { out: true }]), "a|");
     }
 
     #[test]

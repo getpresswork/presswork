@@ -18,7 +18,7 @@ use presswork_ui::color::Colors;
 use presswork_ui::font;
 use presswork_ui::icon::Icon;
 
-use crate::action::{Action, Deletion, Motion};
+use crate::action::{Action, Deletion, Emphasis, Motion};
 use crate::boundary;
 use crate::complete::{self, CompletionEvent, CompletionList};
 use crate::editor::Editor;
@@ -27,6 +27,7 @@ use crate::highlight::Highlighter;
 use crate::layout::{LINE_HEIGHT, Layout, TEXT_SIZE, row_height};
 use crate::vim::{Vim, VimKey, VimMode};
 
+const COMMENT: &str = "//";
 const PADDING_TOP: f32 = 16.0;
 const PADDING_BOTTOM: f32 = 120.0;
 const PADDING_RIGHT: f32 = 24.0;
@@ -50,7 +51,6 @@ const SUGGESTION_TINT: f32 = 0.14;
 const STRIKE_HEIGHT: f32 = 0.55;
 const DOT: f32 = 2.0;
 const EMPTY_MARK_WIDTH: f32 = 6.0;
-const TAB: &str = "  ";
 const HOVER_DELAY: Duration = Duration::from_millis(500);
 const TOOLTIP_WIDTH: f32 = 420.0;
 const TOOLTIP_PADDING: f32 = 8.0;
@@ -1223,6 +1223,10 @@ fn command(
     if modifiers.command() {
         let shortcut = match key.to_latin(physical_key) {
             Some('a') => Some(Command::Act(Action::SelectAll)),
+            Some('b') if !extend => Some(Command::Act(Action::Surround(Emphasis::Strong))),
+            Some('i') if !extend => Some(Command::Act(Action::Surround(Emphasis::Emph))),
+            Some('/') => Some(Command::Act(Action::Comment(COMMENT.to_owned()))),
+            Some('d') if extend => Some(Command::Act(Action::Duplicate)),
             Some('d') => Some(Command::Act(Action::SelectNext)),
             Some('l') if extend => Some(Command::Act(Action::SelectEvery)),
             Some('c') => Some(Command::Copy),
@@ -1255,8 +1259,14 @@ fn command(
         Key::Named(Named::ArrowDown) if cursor_line => {
             Some(Command::Act(Action::AddCursorLine { down: true }))
         }
+        Key::Named(Named::ArrowUp) if modifiers.alt() && !modifiers.command() => {
+            Some(Command::Act(Action::MoveLines { down: false }))
+        }
+        Key::Named(Named::ArrowDown) if modifiers.alt() && !modifiers.command() => {
+            Some(Command::Act(Action::MoveLines { down: true }))
+        }
         Key::Named(Named::Enter) => Some(Command::Act(Action::Newline)),
-        Key::Named(Named::Tab) => Some(Command::Act(Action::Insert(TAB.to_owned()))),
+        Key::Named(Named::Tab) => Some(Command::Act(Action::Indent { out: extend })),
         Key::Named(Named::Backspace) => deletion(Deletion::WordBackward, Deletion::Backward),
         Key::Named(Named::Delete) => deletion(Deletion::WordForward, Deletion::Forward),
         Key::Named(Named::ArrowLeft) if line => step(Motion::LineStart),
@@ -2936,7 +2946,32 @@ mod tests {
 
         assert_eq!(
             key_command(&named(Named::Tab), none, None),
-            Some(Command::Act(Action::Insert(TAB.to_owned())))
+            Some(Command::Act(Action::Indent { out: false }))
+        );
+        assert_eq!(
+            key_command(&named(Named::Tab), Modifiers::SHIFT, None),
+            Some(Command::Act(Action::Indent { out: true }))
+        );
+        for (down, arrow) in [(false, Named::ArrowUp), (true, Named::ArrowDown)] {
+            assert_eq!(
+                key_command(&named(arrow), Modifiers::ALT, None),
+                Some(Command::Act(Action::MoveLines { down }))
+            );
+        }
+        for (key, action) in [
+            ("b", Action::Surround(Emphasis::Strong)),
+            ("i", Action::Surround(Emphasis::Emph)),
+            ("/", Action::Comment("//".to_owned())),
+            ("d", Action::SelectNext),
+        ] {
+            assert_eq!(
+                key_command(&letter(key), Modifiers::COMMAND, None),
+                Some(Command::Act(action))
+            );
+        }
+        assert_eq!(
+            key_command(&letter("d"), Modifiers::COMMAND | Modifiers::SHIFT, None),
+            Some(Command::Act(Action::Duplicate))
         );
         assert_eq!(
             key_command(&named(Named::Backspace), jump(), None),

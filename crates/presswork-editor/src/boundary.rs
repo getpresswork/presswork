@@ -146,15 +146,6 @@ pub(crate) fn line_at(buffer: &Buffer, position: Position) -> Range<Position> {
     buffer.line_start(line)..buffer.line_start(line + 1)
 }
 
-pub(crate) fn indentation(buffer: &Buffer, position: Position) -> String {
-    let start = buffer.line_start(buffer.line_of(position));
-    buffer
-        .slice(start..position)
-        .chars()
-        .take_while(|char| char.is_whitespace())
-        .collect()
-}
-
 pub(crate) fn line_break(buffer: &Buffer) -> &'static str {
     let first_break = buffer.line_end(0)..buffer.line_start(1);
     if buffer.line_count() > 1 && buffer.slice(first_break) == "\r\n" {

@@ -39,11 +39,35 @@ pub enum Action {
     SelectLine(Position),
     Insert(String),
     Newline,
+    Surround(Emphasis),
+    Comment(String),
+    Indent {
+        out: bool,
+    },
+    MoveLines {
+        down: bool,
+    },
+    Duplicate,
     Delete(Deletion),
     Accept(Range<Position>),
     Reject(Range<Position>),
     Undo,
     Redo,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Emphasis {
+    Strong,
+    Emph,
+}
+
+impl Emphasis {
+    pub(crate) fn marks(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Strong => ("*", "#strong["),
+            Self::Emph => ("_", "#emph["),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

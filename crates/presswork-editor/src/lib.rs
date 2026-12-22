@@ -9,8 +9,9 @@ mod suggest;
 mod view;
 mod vim;
 mod vim_text;
+mod writing;
 
-pub use action::{Action, Deletion, Motion};
+pub use action::{Action, Deletion, Emphasis, Motion};
 pub use complete::{CompletionEvent, CompletionItem, CompletionList};
 pub use editor::Editor;
 pub use highlight::{Highlighter, Role, Style};
