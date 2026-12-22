@@ -1,5 +1,7 @@
 # Make a cover
 
+![The cover dialog with the picture of the back, the spine, and the front](../images/cover.png)
+
 Presswork makes the full cover of a printed book, with the back, the spine, and the front on one page.
 
 1. Select the **Publish** workspace and click **Cover…**.
@@ -35,6 +37,8 @@ The color of the cover goes past the edge of the page on each side. The printer 
 ## Your own design
 
 The file `cover.typ` is a usual Typst file. Open it in the Write workspace to change the font, move the title, or add an image. The preview then shows the cover instead of the book, and a click on the cover goes to its place in the file. Presswork changes only the values at the start of the file and keeps the other parts.
+
+![The cover file in the editor, with its preview at the right](../images/cover-preview.png)
 
 The function `barcode` in this file draws only the barcode:
 

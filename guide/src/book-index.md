@@ -2,6 +2,8 @@
 
 A book index lists the important terms of a book with their pages. You mark the terms in the text, and Typst makes the index with the correct page numbers.
 
+![The Book index tool window with its terms and their pages](../images/book-index.png)
+
 ## Mark a term
 
 1. Open a project and a Typst file.

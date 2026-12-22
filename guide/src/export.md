@@ -100,6 +100,8 @@ Then write `#figure-frame[…]` around the drawing. PDF files get the drawing it
 
 Shops and e-book readers show details that are not in the text of your book. In the **Publish** workspace, click **Book details…** and fill in the fields that you know. An e-book gets the publisher, the date, the subjects, the description, the rights, and its International Standard Book Number (ISBN).
 
+![The dialog with the details of the book](../images/book-details.png)
+
 Presswork writes the details to the table `[publication]` in `presswork.toml`. Your text can use them too, for example on the copyright page:
 
 ```typst

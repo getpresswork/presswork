@@ -154,6 +154,8 @@ If the document has no bibliography, Presswork adds `#bibliography("library.yml"
 
 You can mark text on the pages of a source and write a note about it.
 
+![A source with highlights, and the list of the notes at the right](../images/notes.png)
+
 1. Select text on a page, then click **Highlight**.
 2. Write a note, then click **Save**. If you do not need a note, click **Cancel**. The highlight stays.
 
@@ -166,6 +168,8 @@ A new note is private, and only you see it. Click **Share with the team** to sho
 ### Check the quotations
 
 Presswork can compare the quotations in your document with the pages of the library.
+
+![The list of the quotations, and a quotation with different words](../images/quotations.png)
 
 1. Open the project, then the **Research** workspace.
 2. Click **Quotations** above the list. Presswork finds each quotation that has a citation, for example `"Good paper" @field-notes[p. 12]` or `#quote[Good paper] @field-notes[p. 12]`.
