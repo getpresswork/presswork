@@ -5740,6 +5740,169 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
+    async fn new_edition(pool: &PgPool, team: &Team) -> String {
+        let (status, work) = send(
+            app(pool),
+            "POST",
+            &format!("/api/v1/organizations/{}/works", team.organization),
+            Some(&team.member),
+            Some(json!({ "key": "field-notes", "title": "Field Notes" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        work["editions"][0]["id"].as_str().unwrap().to_owned()
+    }
+
+    #[tokio::test]
+    async fn a_member_makes_changes_and_deletes_an_annotation() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let edition = new_edition(pool, &team).await;
+        let list = format!("/api/v1/editions/{edition}/annotations");
+        let note = |page: u32| {
+            json!({
+                "page": page,
+                "areas": [{ "x": 10.0, "y": 20.0, "width": 80.0, "height": 12.0 }],
+                "quote": "Good paper",
+                "note": "Check this.",
+                "shared": false
+            })
+        };
+
+        let (status, made) =
+            send(app(pool), "POST", &list, Some(&team.member), Some(note(1))).await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(made["own"], true);
+        let (status, _) = send(app(pool), "POST", &list, Some(&team.member), Some(note(0))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (status, _) = send(
+            app(pool),
+            "POST",
+            &list,
+            Some(&team.outsider),
+            Some(note(1)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (_, seen) = send(app(pool), "GET", &list, Some(&team.administrator), None).await;
+        assert_eq!(seen, json!([]));
+
+        let one = format!("/api/v1/annotations/{}", made["id"].as_str().unwrap());
+        let shared = json!({ "shared": true });
+        let (status, _) = send(
+            app(pool),
+            "PATCH",
+            &one,
+            Some(&team.administrator),
+            Some(shared.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, changed) =
+            send(app(pool), "PATCH", &one, Some(&team.member), Some(shared)).await;
+        assert_eq!((status, &changed["shared"]), (StatusCode::OK, &json!(true)));
+        let long = json!({ "note": "a".repeat(4_001) });
+        let (status, _) = send(app(pool), "PATCH", &one, Some(&team.member), Some(long)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (_, seen) = send(app(pool), "GET", &list, Some(&team.administrator), None).await;
+        assert_eq!(seen[0]["note"], "Check this.");
+        assert_eq!(seen[0]["own"], false);
+
+        let (status, _) = send(app(pool), "DELETE", &one, Some(&team.administrator), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _) = send(app(pool), "DELETE", &one, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+
+    #[tokio::test]
+    async fn only_members_compare_quotations_with_the_library() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        new_edition(pool, &team).await;
+        let path = format!(
+            "/api/v1/organizations/{}/library/quotations",
+            team.organization
+        );
+        let quotation =
+            |text: &str| json!({ "key": "field-notes", "citation": "p. 1", "text": text });
+
+        let (status, checks) = send(
+            app(pool),
+            "POST",
+            &path,
+            Some(&team.member),
+            Some(json!([quotation("Good paper")])),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(checks[0]["state"], "no_text");
+        for wrong in [
+            json!([quotation(&"a".repeat(10_001))]),
+            Value::Array(vec![quotation("a"); 1_001]),
+        ] {
+            let (status, _) = send(app(pool), "POST", &path, Some(&team.member), Some(wrong)).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+        }
+        let (status, _) = send(
+            app(pool),
+            "POST",
+            &path,
+            Some(&team.outsider),
+            Some(json!([])),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn only_administrators_change_the_house_style() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let path = format!("/api/v1/organizations/{}/house-style", team.organization);
+        let rules = json!({ "text": "[[rule]]\ntext = \"colour\"\n" });
+
+        let (status, _) = send(
+            app(pool),
+            "PUT",
+            &path,
+            Some(&team.member),
+            Some(rules.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, saved) = send(
+            app(pool),
+            "PUT",
+            &path,
+            Some(&team.administrator),
+            Some(rules.clone()),
+        )
+        .await;
+        assert_eq!((status, &saved["text"]), (StatusCode::OK, &rules["text"]));
+        let (status, _) = send(
+            app(pool),
+            "PUT",
+            &path,
+            Some(&team.administrator),
+            Some(json!({ "text": "[[rule]]\npattern = \"(\"\n" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (_, read) = send(app(pool), "GET", &path, Some(&team.member), None).await;
+        assert_eq!(read["text"], rules["text"]);
+        let (status, _) = send(app(pool), "GET", &path, Some(&team.outsider), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
     #[tokio::test]
     async fn members_add_editions_and_select_the_standard_edition() {
         let Some(database) = test_database().await else {
