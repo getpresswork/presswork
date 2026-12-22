@@ -7,7 +7,7 @@ use crate::chrome::{self, Controls};
 
 impl App {
     pub(super) fn main_window_settings(&self) -> window::Settings {
-        self.window_place.place().settings(window::Settings {
+        self.places.current.place().settings(window::Settings {
             position: window::Position::Centered,
             ..chrome::settings(MAIN_WINDOW, Controls::CURRENT)
         })
@@ -17,7 +17,7 @@ impl App {
         let Some(place) = self.places.place(root) else {
             return Task::none();
         };
-        self.window_place.restore(place);
+        self.places.current.restore(place);
         place.restore(self.main_window)
     }
 
@@ -25,18 +25,18 @@ impl App {
         if id != self.main_window {
             return Task::none();
         }
-        self.window_place.moved(position);
+        self.places.current.moved(position);
         window::is_maximized(id).map(move |maximized| Message::Maximized(id, maximized))
     }
 
     pub(super) fn settle_place(&mut self, id: window::Id, maximized: bool) {
         if id == self.main_window {
-            self.window_place.settle(maximized);
+            self.places.current.settle(maximized);
         }
     }
 
     pub(super) fn keep_place(&mut self) {
-        let place = self.window_place.place();
+        let place = self.places.current.place();
         if place.size.is_none() {
             return;
         }
@@ -116,7 +116,7 @@ mod tests {
 
         open(&mut app, &folder);
 
-        assert_eq!(app.window_place.place(), KEPT);
+        assert_eq!(app.places.current.place(), KEPT);
         assert_eq!(app.restore_place(&root).units(), 3);
         let settings = app.main_window_settings();
         assert_eq!(settings.size, Size::new(900.0, 700.0));
@@ -132,7 +132,7 @@ mod tests {
         let mut app = app(&data.path().join("places.json"));
 
         assert_eq!(app.restore_place(Path::new("/books/none")).units(), 0);
-        assert_eq!(app.window_place.place(), Place::default());
+        assert_eq!(app.places.current.place(), Place::default());
         assert!(matches!(
             app.main_window_settings().position,
             window::Position::Centered
@@ -153,7 +153,7 @@ mod tests {
 
         kept_change(&mut app);
 
-        assert_eq!(app.window_place.place(), KEPT);
+        assert_eq!(app.places.current.place(), KEPT);
         assert!(!file.exists());
     }
 

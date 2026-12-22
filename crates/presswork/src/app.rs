@@ -59,6 +59,7 @@ use crate::home_view;
 use crate::house_style_panel;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::inbox_panel::{self, InboxPanel};
+use crate::index_panel::{self, IndexPanel};
 use crate::instance;
 use crate::invite_link::InviteLink;
 use crate::library_view::{self, LibraryView};
@@ -107,12 +108,13 @@ use crate::toolchain_panel::{self, Choice, ToolchainPanel, sentence, toolchain_d
 use crate::typeset_view;
 use crate::unsaved;
 use crate::update_check;
-use crate::window_places::{self, Tracker, WindowPlaces};
+use crate::window_places::{self, WindowPlaces};
 use crate::windows::{Opened, Request};
 use crate::workspace::Workspace;
 use crate::your_tasks::{self, YourTasks};
 
 mod book_board;
+mod book_index;
 mod organizations;
 mod places;
 mod quotations;
@@ -154,6 +156,7 @@ pub(crate) struct App {
     pages_analysis: Option<Analysis>,
     page_comments: Option<Vec<uuid::Uuid>>,
     outline: OutlinePanel,
+    index: IndexPanel,
     people: People,
     tickets: TicketPanel,
     history: Option<HistoryView>,
@@ -233,7 +236,6 @@ pub(crate) struct App {
     server_project: Option<ServerProject>,
     server_folder: Option<PathBuf>,
     places: WindowPlaces,
-    window_place: Tracker,
     #[cfg(test)]
     test_folder: Option<tempfile::TempDir>,
 }
@@ -391,6 +393,7 @@ pub(crate) enum Message {
         checks: Option<Checks>,
     },
     Outline(outline_panel::Message),
+    Index(index_panel::Message),
     People(people::Message),
     Tickets(ticket_panel::Message),
     History(history_view::Message),
@@ -513,6 +516,7 @@ impl App {
             pages_analysis: None,
             page_comments: None,
             outline: OutlinePanel::default(),
+            index: IndexPanel::default(),
             people: People::default(),
             tickets: TicketPanel::default(),
             history: None,
@@ -591,7 +595,6 @@ impl App {
             server_project: None,
             server_folder: None,
             places: WindowPlaces::default(),
-            window_place: Tracker::default(),
             #[cfg(test)]
             test_folder: None,
         }
@@ -1669,6 +1672,7 @@ impl App {
     fn has_side_panel(&self) -> bool {
         self.tickets.is_open()
             || self.outline.is_open()
+            || (self.index.is_open() && self.project.is_some())
             || (self.related.is_open() && self.tickets.document().is_some())
             || (self.project.is_some()
                 && (self.file_panel.is_open() || self.project_search.is_open()))
@@ -2051,6 +2055,7 @@ impl App {
         self.compiled_revision = None;
         self.pages_analysis = None;
         self.outline.set_analysis(None);
+        self.show_index();
         self.quality.clear();
         self.shown_problem = None;
         self.compiled_map = SourceMap::default();
@@ -4694,6 +4699,7 @@ impl App {
             self.pages_map.clone_from(&self.compiled_map);
             self.page_comments = None;
             self.outline.set_analysis(self.pages_analysis.as_ref());
+            self.show_index();
             checks = self.start_checks(Arc::clone(&output));
         }
         let proofread = if output.has_pages() {
@@ -5200,6 +5206,7 @@ impl App {
             Message::PagesRendered(rendered) => return self.pages_rendered(rendered),
             Message::Checked { run, checks } => self.apply_checks(run, checks),
             Message::Outline(message) => return self.outline_message(message),
+            Message::Index(message) => return self.index_message(message),
             Message::People(message) => self.people.update(message),
             Message::Tickets(message) => return self.ticket_message(message),
             Message::History(message) => return self.history_message(message),
@@ -5255,7 +5262,7 @@ impl App {
             Message::WindowResized(id, size) => {
                 if id == self.main_window {
                     self.room = self.room.resized(size.width);
-                    self.window_place.resized(size);
+                    self.places.current.resized(size);
                 }
                 return window::is_maximized(id)
                     .map(move |maximized| Message::Maximized(id, maximized));
@@ -5758,6 +5765,7 @@ impl App {
                 let workspace = self.select_workspace(Workspace::Write);
                 Task::batch([workspace, drawn.map(Message::Math)])
             }
+            menu::Item::Index => self.mark_for_index(),
             menu::Item::Design => {
                 let text = self.editor.document().buffer().to_string();
                 self.design = Some(DesignDialog::open(&text, compiler::font_families()));
@@ -5991,6 +5999,16 @@ impl App {
                 open: shows_side && self.outline.is_open(),
                 message: Message::Outline(outline_panel::Message::Toggle),
             });
+            if self.project.is_some() {
+                top.push(Tool {
+                    id: strip::INDEX,
+                    symbol: Icon::BookA,
+                    words: self.localizer.text("index-toggle"),
+                    unread: 0,
+                    open: shows_side && self.index.is_open(),
+                    message: Message::Index(index_panel::Message::Toggle),
+                });
+            }
             if self.tickets.document().is_some() {
                 top.push(Tool {
                     id: strip::TICKETS,
@@ -6238,6 +6256,12 @@ impl App {
                 .then(|| self.pages_map.to_compiled(self.cursor().offset()));
             let outline = self.outline.view(&self.localizer, cursor, note);
             side.push(("outline", outline.map(Message::Outline)));
+        }
+        if self.index.is_open() && self.project.is_some() {
+            let note = (self.compiler.backend() != &Backend::Embedded)
+                .then(|| self.localizer.text("index-needs-engine"));
+            let index = self.index.view(&self.localizer, note);
+            side.push(("index", index.map(Message::Index)));
         }
         (!side.is_empty()).then(|| {
             let panels = side.into_iter().enumerate().map(|(index, (name, panel))| {

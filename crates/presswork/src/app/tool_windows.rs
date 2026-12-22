@@ -4,11 +4,12 @@ use iced::{Element, Task, keyboard};
 use super::{App, Message, hairline};
 use crate::strip;
 
-const HIDDEN: [&str; 9] = [
+const HIDDEN: [&str; 10] = [
     strip::NOTIFICATIONS,
     strip::FILES,
     strip::SEARCH,
     strip::OUTLINE,
+    strip::INDEX,
     strip::TICKETS,
     strip::RELATED,
     strip::LOGS,
@@ -25,6 +26,9 @@ impl App {
     ) -> Option<Task<Message>> {
         if *key == keyboard::Key::Named(keyboard::key::Named::Escape) && modifiers.shift() {
             return Some(self.hide_tool_windows());
+        }
+        if marks_for_index(modifiers) && key.to_latin(physical) == Some('x') {
+            return Some(self.mark_for_index());
         }
         if !strip::jumps(modifiers) {
             return None;
@@ -66,6 +70,14 @@ impl App {
             self.outline.trail_view(&trail).map(Message::Outline)
         ]
         .into()
+    }
+}
+
+fn marks_for_index(modifiers: keyboard::Modifiers) -> bool {
+    if cfg!(target_os = "macos") {
+        modifiers.logo() && modifiers.shift() && !modifiers.alt()
+    } else {
+        modifiers.alt() && modifiers.shift() && !modifiers.control()
     }
 }
 
@@ -120,6 +132,30 @@ mod tests {
         } else {
             keyboard::Modifiers::ALT
         }
+    }
+
+    #[test]
+    fn alt_shift_x_marks_the_word_at_the_cursor_for_the_index() {
+        let (mut app, folder) = opened();
+        let keys = if cfg!(target_os = "macos") {
+            keyboard::Modifiers::COMMAND | keyboard::Modifiers::SHIFT
+        } else {
+            keyboard::Modifiers::ALT | keyboard::Modifiers::SHIFT
+        };
+        send(
+            &mut app,
+            Message::Editor(presswork_editor::Action::MoveTo {
+                position: presswork_text::Position::new(21),
+                extend: false,
+                goal: None,
+            }),
+        );
+
+        press(&mut app, "x", keys);
+
+        let text = app.editor.document().buffer().to_string();
+        assert!(text.ends_with("Text#index(\"Text\").\n"), "{text}");
+        assert!(folder.path().join("index.typ").exists());
     }
 
     #[test]

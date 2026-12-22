@@ -103,6 +103,7 @@ struct KeptPlace {
 
 #[derive(Debug, Default)]
 pub(crate) struct WindowPlaces {
+    pub(crate) current: Tracker,
     file: Option<PathBuf>,
     kept: Vec<KeptPlace>,
 }
@@ -110,7 +111,11 @@ pub(crate) struct WindowPlaces {
 impl WindowPlaces {
     pub(crate) fn load(file: Option<PathBuf>) -> Self {
         let kept = read(file.as_deref());
-        Self { file, kept }
+        Self {
+            current: Tracker::default(),
+            file,
+            kept,
+        }
     }
 
     pub(crate) fn place(&self, folder: &Path) -> Option<Place> {

@@ -36,6 +36,7 @@ use crate::find_bar::Message as FindMessage;
 use crate::history_view::Message as HistoryMessage;
 use crate::house_style_panel::Message as HouseStyleMessage;
 use crate::inbox_panel::Message as InboxMessage;
+use crate::index_panel::Message as IndexMessage;
 use crate::library_view::{
     Imported, Menu as LibraryMenu, Message as LibraryMessage, Part as LibraryPart, PickedFile,
     Target,
@@ -314,7 +315,36 @@ fn render_screens() {
     render_server_suggestions(&mut app);
     render_packages(&mut app);
     render_files(&mut app);
+    render_index();
     render_home();
+}
+
+fn render_index() {
+    let mut text = BOOK.replace(
+        "Good books start with good paper.",
+        "Good books start with good paper#index(\"paper\"). The weight#index(\"paper\", \"weight\"), the grain#index(\"paper\", \"grain\"), and",
+    );
+    text.insert_str(0, "#import \"index.typ\": index, print-index\n");
+    text.push_str(
+        "\n#index(\"stock\", see: \"paper\")\n#pagebreak()\n= Presses\nA wooden press#index(\"press\") needs \
+         damp paper#index(\"paper\"), and an iron press#index(\"press\", \"iron\") does not.\n\
+         #pagebreak()\n#print-index()\n",
+    );
+    let book = folder(&[
+        ("presswork.toml", "[project]\nname = \"Field Notes\"\n"),
+        ("main.typ", &text),
+        ("index.typ", presswork_typst::INDEX_SOURCE),
+    ]);
+    let mut app = App::with_toolchains(sample_store(), None);
+    open_folder(&mut app, book.path());
+    app.compile_now();
+    send(
+        &mut app,
+        Message::Outline(crate::outline_panel::Message::Toggle),
+    );
+    send(&mut app, Message::Index(IndexMessage::Toggle));
+    send(&mut app, Message::Index(IndexMessage::Go(1)));
+    render(&mut app, "book-index");
 }
 
 fn render_notice(app: &mut App) {

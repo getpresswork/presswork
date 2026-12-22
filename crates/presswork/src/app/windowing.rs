@@ -11,7 +11,7 @@ use crate::scratchpad::Scratchpad;
 use crate::search_everywhere;
 use crate::windows::{Opened, Request};
 use crate::workspace::Workspace;
-use crate::{file_panel, menu, unsaved};
+use crate::{file_panel, index_panel, menu, unsaved};
 
 impl App {
     pub(crate) fn another(store: LogStore) -> Self {
@@ -162,6 +162,8 @@ impl App {
             event::listen_with(escape_key)
         } else if self.file_panel.is_busy() {
             event::listen_with(file_panel::panel_key).map(Message::Files)
+        } else if self.index.is_renaming() {
+            event::listen_with(index_panel::panel_key).map(Message::Index)
         } else if self.find.is_open() && !self.menu_open {
             event::listen_with(escape_key)
         } else {

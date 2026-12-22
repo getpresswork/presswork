@@ -621,6 +621,14 @@ impl App {
         Task::batch([self.request_compile(), files])
     }
 
+    pub(super) fn share_new_file(&mut self, path: &Path, text: &str) -> Task<Message> {
+        if self.server_project.is_none() {
+            return Task::none();
+        }
+        self.others.insert(path.to_path_buf(), new_file(text));
+        self.make_on_server(path)
+    }
+
     pub(super) fn make_on_server(&mut self, path: &Path) -> Task<Message> {
         let Some(connection) = self.connection() else {
             return Task::none();

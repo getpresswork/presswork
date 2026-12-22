@@ -10,6 +10,7 @@ use crate::chrome;
 pub(crate) const FILES: &str = "strip-files";
 pub(crate) const SEARCH: &str = "strip-search";
 pub(crate) const OUTLINE: &str = "strip-outline";
+pub(crate) const INDEX: &str = "strip-index";
 pub(crate) const TICKETS: &str = "strip-tickets";
 pub(crate) const RELATED: &str = "strip-related";
 pub(crate) const LOGS: &str = "strip-logs";
@@ -23,10 +24,11 @@ pub(crate) const NOTIFICATIONS: &str = "strip-notifications";
 
 const MARK: f32 = 6.0;
 
-pub(crate) const KEYS: [(&str, char); 8] = [
+pub(crate) const KEYS: [(&str, char); 9] = [
     (FILES, '1'),
     (SEARCH, '3'),
     (LOGS, '4'),
+    (INDEX, '5'),
     (TICKETS, '6'),
     (OUTLINE, '7'),
     (RELATED, '8'),

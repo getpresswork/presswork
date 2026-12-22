@@ -100,7 +100,7 @@ fn parts(path: &Path) -> Vec<String> {
         .collect()
 }
 
-fn resolve(from: &Path, literal: &str) -> Option<PathBuf> {
+pub(crate) fn resolve(from: &Path, literal: &str) -> Option<PathBuf> {
     let (mut resolved, rest) = match literal.strip_prefix('/') {
         Some(rest) => (Vec::new(), rest),
         None => (parts(from), literal),
@@ -117,7 +117,7 @@ fn resolve(from: &Path, literal: &str) -> Option<PathBuf> {
     Some(resolved.iter().collect())
 }
 
-fn written(literal: &str, folder: &Path, target: &Path) -> String {
+pub(crate) fn written(literal: &str, folder: &Path, target: &Path) -> String {
     let target = parts(target);
     if literal.starts_with('/') {
         return format!("/{}", target.join("/"));
@@ -138,7 +138,7 @@ fn written(literal: &str, folder: &Path, target: &Path) -> String {
     }
 }
 
-fn quoted(path: &str) -> String {
+pub(crate) fn quoted(path: &str) -> String {
     format!("\"{}\"", path.replace('\\', "\\\\").replace('"', "\\\""))
 }
 

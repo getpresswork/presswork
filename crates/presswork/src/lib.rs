@@ -31,6 +31,7 @@ mod house_style_panel;
 mod i18n;
 mod icons;
 mod inbox_panel;
+mod index_panel;
 mod instance;
 mod invite_link;
 mod library_details;

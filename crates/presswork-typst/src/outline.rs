@@ -181,7 +181,7 @@ pub(crate) fn source_range(world: &World, span: impl Into<DiagSpan>) -> Option<S
     }
 }
 
-fn point_of(document: &PagedDocument, element: &Content) -> Option<PagePoint> {
+pub(crate) fn point_of(document: &PagedDocument, element: &Content) -> Option<PagePoint> {
     let location = element.location()?;
     document
         .introspector()
@@ -189,7 +189,7 @@ fn point_of(document: &PagedDocument, element: &Content) -> Option<PagePoint> {
         .map(PagePoint::from)
 }
 
-fn page_label(document: &PagedDocument, index: usize) -> Option<String> {
+pub(crate) fn page_label(document: &PagedDocument, index: usize) -> Option<String> {
     let page = document.pages().get(index)?;
     let printed = match &page.numbering {
         Some(Numbering::Pattern(pattern)) => pattern
