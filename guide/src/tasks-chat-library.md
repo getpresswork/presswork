@@ -152,6 +152,8 @@ If the document has no bibliography, Presswork adds `#bibliography("library.yml"
 
 ### Write next to a source
 
+![A source with its notes at the right, next to the text of the document](../images/source.png)
+
 To see a source next to your text, click the button with the panel sign at the top right of the reader. The **Write** workspace opens, and the right pane shows the pages. The button **Source** at the right edge shows and hides them. If the list of the notes is open, it is below the pages. The source stays open until you go back to the library.
 
 A PDF file in the folder of your project opens in the same pane. Click it in the **Files** tool window. This also works without a server, but such a file has no notes and no citation.
