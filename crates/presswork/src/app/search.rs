@@ -13,7 +13,7 @@ use crate::search_everywhere::{
 };
 use crate::workspace::Workspace;
 
-const COMMANDS: [Item; 16] = [
+const COMMANDS: [Item; 18] = [
     Item::NewWindow,
     Item::Typst,
     Item::Documentation,
@@ -23,6 +23,8 @@ const COMMANDS: [Item; 16] = [
     Item::Design,
     Item::Math,
     Item::Index,
+    Item::RenameLabel,
+    Item::Focus,
     Item::Settings,
     Item::Vim,
     Item::Motion,

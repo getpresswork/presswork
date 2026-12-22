@@ -196,11 +196,13 @@ impl App {
             let Some(text) = self.project_text(&root, &file) else {
                 continue;
             };
-            for (range, words) in renamed_index_terms(&text, &path, &name).into_iter().rev() {
-                if let Some(problem) = self.edit_project_file(&root, &file, range, words) {
-                    self.notice = Some(problem);
-                    break;
-                }
+            let edits = renamed_index_terms(&text, &path, &name);
+            if edits.is_empty() {
+                continue;
+            }
+            if let Some(problem) = self.edit_project_ranges(&root, &file, edits) {
+                self.notice = Some(problem);
+                break;
             }
         }
         self.request_compile()

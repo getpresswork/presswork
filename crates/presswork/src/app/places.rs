@@ -25,7 +25,9 @@ impl App {
         if id != self.main_window {
             return Task::none();
         }
-        self.places.current.moved(position);
+        if !self.shows_only_text() {
+            self.places.current.moved(position);
+        }
         window::is_maximized(id).map(move |maximized| Message::Maximized(id, maximized))
     }
 

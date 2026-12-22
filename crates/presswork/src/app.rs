@@ -78,6 +78,7 @@ use crate::outline_panel::{self, OutlinePanel};
 use crate::packages_view::{self, PackagesView};
 use crate::page_comments;
 use crate::page_compare_view;
+use crate::pdf_notes;
 use crate::pdf_view;
 use crate::people::{self, People};
 use crate::problems::problem_sentence;
@@ -88,6 +89,7 @@ use crate::publish_view::{self, PublishView};
 use crate::recent::RecentProjects;
 use crate::recovery::{self, Recovery};
 use crate::related_panel::{self, RelatedPanel};
+use crate::rename_dialog::{self, RenameDialog};
 use crate::room::Room;
 use crate::saved_session::{self, SavedSession, SessionStore};
 use crate::scratchpad::{self, Scratchpad};
@@ -115,9 +117,11 @@ use crate::your_tasks::{self, YourTasks};
 
 mod book_board;
 mod book_index;
+mod focus;
 mod organizations;
 mod places;
 mod quotations;
+mod rename;
 mod search;
 mod server_projects;
 mod tabs;
@@ -139,6 +143,14 @@ const ROOMY_STATUS_BAR: f32 = 1800.0;
 const NARROW_STATUS_BAR: f32 = 1350.0;
 const COMPACT_STATUS_BAR: f32 = 900.0;
 const BIBLIOGRAPHY_FILE: &str = local_bibliography::FILE;
+
+#[derive(Debug, Default)]
+struct Dialogs {
+    table: Option<TableBuilder>,
+    design: Option<DesignDialog>,
+    math: Option<MathBuilder>,
+    rename: Option<RenameDialog>,
+}
 
 pub(crate) struct App {
     localizer: Localizer,
@@ -212,10 +224,9 @@ pub(crate) struct App {
     server_dialog: ServerDialog,
     admin: Option<AdminPanel>,
     support: Option<SupportDialog>,
-    table: Option<TableBuilder>,
-    design: Option<DesignDialog>,
+    dialogs: Dialogs,
+    shown: focus::Shown,
     new_project: Option<NewProject>,
-    math: Option<MathBuilder>,
     vim: Option<Vim>,
     log_folder: Option<PathBuf>,
     live: Option<LiveSession>,
@@ -394,6 +405,7 @@ pub(crate) enum Message {
     },
     Outline(outline_panel::Message),
     Index(index_panel::Message),
+    Rename(rename_dialog::Message),
     People(people::Message),
     Tickets(ticket_panel::Message),
     History(history_view::Message),
@@ -571,10 +583,9 @@ impl App {
             server_dialog: ServerDialog::default(),
             admin: None,
             support: None,
-            table: None,
-            design: None,
+            dialogs: Dialogs::default(),
+            shown: focus::Shown::default(),
             new_project: None,
-            math: None,
             vim: None,
             log_folder: None,
             live: None,
@@ -2084,6 +2095,17 @@ impl App {
             let citation = self.library.as_ref().and_then(LibraryView::reader_citation);
             return citation.map_or_else(Task::none, |citation| self.cite(&citation));
         }
+        if let library_view::Message::Reader(
+            _,
+            pdf_view::Message::Notes(pdf_notes::Message::Cite(note)),
+        ) = &message
+        {
+            let citation = self
+                .library
+                .as_ref()
+                .and_then(|library| library.note_citation(*note));
+            return citation.map_or_else(Task::none, |citation| self.cite(&citation));
+        }
         if let library_view::Message::CiteWork(key) = &message {
             return self.cite(&format!("@{key}"));
         }
@@ -2279,7 +2301,19 @@ impl App {
         range: std::ops::Range<usize>,
         words: String,
     ) -> Option<String> {
-        let edits = vec![(Position::new(range.start)..Position::new(range.end), words)];
+        self.edit_project_ranges(root, file, vec![(range, words)])
+    }
+
+    fn edit_project_ranges(
+        &mut self,
+        root: &Path,
+        file: &Path,
+        edits: Vec<(std::ops::Range<usize>, String)>,
+    ) -> Option<String> {
+        let edits = edits
+            .into_iter()
+            .map(|(range, words)| (Position::new(range.start)..Position::new(range.end), words))
+            .collect();
         if self.file.as_deref() == Some(file) {
             let (editor, saved) = (&mut self.editor, &mut self.saved);
             let replaced = change_editor(root, file, editor, saved, edits, &self.localizer);
@@ -2448,10 +2482,10 @@ impl App {
         if key != keyboard::Key::Named(keyboard::key::Named::Shift) {
             self.last_shift = None;
         }
-        if key == keyboard::Key::Named(keyboard::key::Named::Tab) && self.table.is_some() {
+        if key == keyboard::Key::Named(keyboard::key::Named::Tab) && self.dialogs.table.is_some() {
             return TableBuilder::step(modifiers.shift()).map(Message::Table);
         }
-        if key == keyboard::Key::Named(keyboard::key::Named::Tab) && self.design.is_some() {
+        if key == keyboard::Key::Named(keyboard::key::Named::Tab) && self.dialogs.design.is_some() {
             return DesignDialog::step(modifiers.shift()).map(Message::Design);
         }
         if key == keyboard::Key::Named(keyboard::key::Named::F1) {
@@ -5207,6 +5241,7 @@ impl App {
             Message::Checked { run, checks } => self.apply_checks(run, checks),
             Message::Outline(message) => return self.outline_message(message),
             Message::Index(message) => return self.index_message(message),
+            Message::Rename(message) => return self.rename_message(message),
             Message::People(message) => self.people.update(message),
             Message::Tickets(message) => return self.ticket_message(message),
             Message::History(message) => return self.history_message(message),
@@ -5262,7 +5297,9 @@ impl App {
             Message::WindowResized(id, size) => {
                 if id == self.main_window {
                     self.room = self.room.resized(size.width);
-                    self.places.current.resized(size);
+                    if !self.shows_only_text() {
+                        self.places.current.resized(size);
+                    }
                 }
                 return window::is_maximized(id)
                     .map(move |maximized| Message::Maximized(id, maximized));
@@ -5319,17 +5356,19 @@ impl App {
             Message::MenuItem(menu::Item::Settings)
         } else if self.support.is_some() {
             Message::Support(support_bundle::Message::Cancel)
-        } else if self.table.is_some() {
+        } else if self.dialogs.table.is_some() {
             Message::Table(table_builder::Message::Cancel)
-        } else if self.design.is_some() {
+        } else if self.dialogs.design.is_some() {
             Message::Design(design_dialog::Message::Cancel)
         } else if self.publish.has_form() {
             let cancel = crate::export_form::Message::Cancel;
             Message::Publish(publish_view::Message::Form(cancel))
         } else if self.new_project.is_some() {
             Message::NewProject(new_project::Message::Cancel)
-        } else if self.math.is_some() {
+        } else if self.dialogs.math.is_some() {
             Message::Math(math_builder::Message::Cancel)
+        } else if self.dialogs.rename.is_some() {
+            Message::Rename(rename_dialog::Message::Cancel)
         } else if self.admin.is_some() {
             Message::Admin(admin_panel::Message::Close)
         } else if self.workspace == Workspace::Research
@@ -5554,13 +5593,13 @@ impl App {
 
     #[cfg(test)]
     pub(crate) fn draw_equation(&mut self) {
-        if let Some(math) = &mut self.math {
+        if let Some(math) = &mut self.dialogs.math {
             math.draw_now();
         }
     }
 
     fn math_message(&mut self, message: math_builder::Message) -> Task<Message> {
-        let Some(math) = &mut self.math else {
+        let Some(math) = &mut self.dialogs.math else {
             return Task::none();
         };
         let edited = match message {
@@ -5583,7 +5622,7 @@ impl App {
             math_builder::Message::Cancel => Task::none(),
             message => return math.update(message).map(Message::Math),
         };
-        self.math = None;
+        self.dialogs.math = None;
         Task::batch([edited, operation::focus(EDITOR)])
     }
 
@@ -5593,7 +5632,7 @@ impl App {
     }
 
     fn design_message(&mut self, message: design_dialog::Message) -> Task<Message> {
-        let Some(design) = &mut self.design else {
+        let Some(design) = &mut self.dialogs.design else {
             return Task::none();
         };
         let applies = matches!(message, design_dialog::Message::Apply);
@@ -5617,10 +5656,10 @@ impl App {
         };
         if applies {
             let text = self.editor.document().buffer().to_string();
-            self.design = Some(DesignDialog::open(&text, compiler::font_families()));
+            self.dialogs.design = Some(DesignDialog::open(&text, compiler::font_families()));
             return edited;
         }
-        self.design = None;
+        self.dialogs.design = None;
         Task::batch([edited, operation::focus(EDITOR)])
     }
 
@@ -5691,8 +5730,8 @@ impl App {
     fn open_table(&mut self) -> Task<Message> {
         let workspace = self.select_workspace(Workspace::Write);
         let text = self.editor.document().buffer().to_string();
-        self.table = TableBuilder::open(&text, self.cursor().offset());
-        if self.table.is_none() {
+        self.dialogs.table = TableBuilder::open(&text, self.cursor().offset());
+        if self.dialogs.table.is_none() {
             self.notice = Some(self.localizer.text("table-not-editable"));
             return workspace;
         }
@@ -5700,7 +5739,7 @@ impl App {
     }
 
     fn table_message(&mut self, message: table_builder::Message) -> Task<Message> {
-        let Some(table) = &mut self.table else {
+        let Some(table) = &mut self.dialogs.table else {
             return Task::none();
         };
         let edited = match message {
@@ -5723,7 +5762,7 @@ impl App {
             table_builder::Message::Cancel => Task::none(),
             message => return table.update(message).map(Message::Table),
         };
-        self.table = None;
+        self.dialogs.table = None;
         Task::batch([edited, operation::focus(EDITOR)])
     }
 
@@ -5761,14 +5800,16 @@ impl App {
             menu::Item::Math => {
                 let text = self.editor.document().buffer().to_string();
                 let (math, drawn) = MathBuilder::open(&text, self.cursor().offset());
-                self.math = Some(math);
+                self.dialogs.math = Some(math);
                 let workspace = self.select_workspace(Workspace::Write);
                 Task::batch([workspace, drawn.map(Message::Math)])
             }
             menu::Item::Index => self.mark_for_index(),
+            menu::Item::RenameLabel => self.start_rename(),
+            menu::Item::Focus => self.toggle_focus(),
             menu::Item::Design => {
                 let text = self.editor.document().buffer().to_string();
-                self.design = Some(DesignDialog::open(&text, compiler::font_families()));
+                self.dialogs.design = Some(DesignDialog::open(&text, compiler::font_families()));
                 self.select_workspace(Workspace::Write)
             }
             menu::Item::PersonalWords => {
@@ -5814,8 +5855,7 @@ impl App {
         }
     }
 
-    pub(crate) fn view(&self) -> Element<'_, Message> {
-        set_motion(self.appearance.motion());
+    fn whole_window(&self) -> Element<'_, Message> {
         let mut islands = column![self.main_area()].spacing(size::ISLAND_GAP);
         if self.logs.is_open() {
             let logs = self.logs.view(&self.localizer).map(Message::Logs);
@@ -5862,11 +5902,21 @@ impl App {
                 .height(Fill),
             self.right_strip()
         ];
-        let content = column![
+        column![
             self.top_bar(),
             container(middle).style(style::chrome),
             self.status_bar()
-        ];
+        ]
+        .into()
+    }
+
+    pub(crate) fn view(&self) -> Element<'_, Message> {
+        set_motion(self.appearance.motion());
+        let content = if self.shows_only_text() {
+            self.text_area()
+        } else {
+            self.whole_window()
+        };
         let mut layers = stack![content];
         if let Some(balloon) = self.notice_balloon() {
             layers = layers.push(balloon);
@@ -5892,10 +5942,10 @@ impl App {
         if let Some(support) = &self.support {
             layers = layers.push(support.view(&self.localizer).map(Message::Support));
         }
-        if let Some(table) = &self.table {
+        if let Some(table) = &self.dialogs.table {
             layers = layers.push(table.view(&self.localizer).map(Message::Table));
         }
-        if let Some(design) = &self.design {
+        if let Some(design) = &self.dialogs.design {
             layers = layers.push(design.view(&self.localizer).map(Message::Design));
         }
         if let Some(form) = self.publish.dialog(&self.localizer) {
@@ -5904,7 +5954,7 @@ impl App {
         if let Some(dialog) = &self.new_project {
             layers = layers.push(dialog.view(&self.localizer).map(Message::NewProject));
         }
-        if let Some(math) = &self.math {
+        if let Some(math) = &self.dialogs.math {
             layers = layers.push(math.view(&self.localizer).map(Message::Math));
         }
         for layer in self.question_layers() {
@@ -5915,6 +5965,9 @@ impl App {
 
     fn question_layers(&self) -> Vec<Element<'_, Message>> {
         let mut layers = Vec::new();
+        if let Some(rename) = &self.dialogs.rename {
+            layers.push(rename.view(&self.localizer).map(Message::Rename));
+        }
         if let Some(search) = &self.search {
             let entries = self.search_entries();
             layers.push(search.view(&entries, &self.localizer).map(Message::Search));
@@ -6292,6 +6345,33 @@ impl App {
         home_view::view(&self.localizer, &home)
     }
 
+    fn editor_text(&self) -> Element<'_, Message> {
+        let colors = ui_theme::colors(&self.theme());
+        presswork_editor::view(&self.editor, colors, Message::Editor)
+            .id(EDITOR)
+            .autofocus(true)
+            .marks(self.marks())
+            .on_hover(Message::Hover)
+            .tooltip(self.tooltip.as_ref())
+            .on_complete(Message::Complete)
+            .completions(self.completions.as_ref())
+            .on_definition(Message::Definition)
+            .remote_cursors(self.people.cursors())
+            .on_view(|line| Message::People(people::Message::Top(line)))
+            .scroll_to(self.people.scroll())
+            .vim(self.vim.as_ref(), Message::Vim)
+            .into()
+    }
+
+    fn find_area(&self) -> Option<Element<'_, Message>> {
+        self.find.is_open().then(|| {
+            let (start, end) = self.selection_bounds();
+            self.find
+                .view(&self.localizer, &(start..end))
+                .map(Message::Find)
+        })
+    }
+
     fn workspace_area(&self) -> Element<'_, Message> {
         if let Some(admin) = &self.admin {
             return island(admin.view(&self.localizer).map(Message::Admin));
@@ -6317,36 +6397,11 @@ impl App {
             return self.typeset_area();
         }
         if workspace == Workspace::Write {
-            let colors = ui_theme::colors(&self.theme());
-            let editor = presswork_editor::view(&self.editor, colors, Message::Editor)
-                .id(EDITOR)
-                .autofocus(true)
-                .marks(self.marks())
-                .on_hover(Message::Hover)
-                .tooltip(self.tooltip.as_ref())
-                .on_complete(Message::Complete)
-                .completions(self.completions.as_ref())
-                .on_definition(Message::Definition)
-                .remote_cursors(self.people.cursors())
-                .on_view(|line| Message::People(people::Message::Top(line)))
-                .scroll_to(self.people.scroll())
-                .vim(self.vim.as_ref(), Message::Vim);
-            let editor: Element<'_, Message> = if self.find.is_open() {
-                let (start, end) = self.selection_bounds();
-                column![
-                    self.editor_bar(),
-                    hairline(),
-                    self.find
-                        .view(&self.localizer, &(start..end))
-                        .map(Message::Find),
-                    hairline(),
-                    editor
-                ]
-                .into()
-            } else {
-                column![self.editor_bar(), hairline(), editor].into()
-            };
-            let editor = self.with_breadcrumbs(editor);
+            let editor = column![self.editor_bar(), hairline()]
+                .push(self.find_area())
+                .push(self.find.is_open().then(hairline))
+                .push(self.editor_text());
+            let editor = self.with_breadcrumbs(editor.into());
             let mut panes = row![].spacing(size::ISLAND_GAP);
             if let Some(side) = self.side_panels() {
                 panes = panes.push(side);
@@ -9480,12 +9535,12 @@ mod tests {
         for item in [menu::Item::Design, menu::Item::Table, menu::Item::Math] {
             send(&mut app, Message::MenuItem(item));
 
-            assert!(app.design.is_none() && app.table.is_none());
+            assert!(app.dialogs.design.is_none() && app.dialogs.table.is_none());
             assert!(app.notice.is_some());
         }
         open_file(&mut app, "chapters/one.typ");
         send(&mut app, Message::MenuItem(menu::Item::Design));
-        assert!(app.design.is_some());
+        assert!(app.dialogs.design.is_some());
     }
 
     #[test]

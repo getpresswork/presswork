@@ -656,7 +656,7 @@ impl LibraryView {
             return Task::none();
         };
         let key = edition.standard.then(|| work.key.clone());
-        let reader = PdfView::new(edition, work.title.clone(), key, page);
+        let mut reader = PdfView::new(edition, work.title.clone(), key, page);
         let load = reader
             .load(connection)
             .map(move |message| Message::Reader(id, message));
@@ -666,6 +666,10 @@ impl LibraryView {
 
     pub(crate) fn reader_citation(&self) -> Option<String> {
         self.reader.as_ref()?.citation()
+    }
+
+    pub(crate) fn note_citation(&self, note: Uuid) -> Option<String> {
+        self.reader.as_ref()?.note_citation(note)
     }
 
     pub(crate) fn close_reader(&self) -> Option<Message> {
@@ -1515,6 +1519,7 @@ mod tests {
     use iced::keyboard::key::Named;
     use iced_test::{selector, simulator};
     use presswork_api::{FileState, LibraryFile, NewEdition, PageRange};
+    use presswork_api::{QuotationCheck, QuotationState};
     use presswork_client::Api;
 
     use super::*;
@@ -2505,6 +2510,113 @@ mod tests {
         );
     }
 
+    fn is_about_notes(message: &Message) -> bool {
+        matches!(message, Message::Reader(_, pdf_view::Message::Notes(_)))
+    }
+
+    fn quotation(key: &str) -> QuotedText {
+        QuotedText {
+            key: key.to_owned(),
+            citation: Some("p. 1".to_owned()),
+            text: "Good paper".to_owned(),
+            source: presswork_typst::SourceRange::Main(0..12),
+            citation_text: format!("@{key}[p. 1]"),
+            citation_source: presswork_typst::SourceRange::Main(13..30),
+        }
+    }
+
+    fn with_quotations(state: QuotationState) -> LibraryView {
+        let connection = connection();
+        let mut view = loaded();
+        let _ = view.update(Message::Show(Part::Quotations), &connection);
+        let known = vec![quotation("field-notes"), quotation("lost")];
+        let _ = view.check_quotations(known, false, &connection);
+        assert!(shows(
+            &view,
+            "The server compares the quotations with the library."
+        ));
+        let checks = vec![QuotationCheck {
+            state,
+            edition_id: Some(NOTES_1455),
+            page: Some(2),
+            label: Some("2".to_owned()),
+            text: None,
+        }];
+        let checked = quotation_view::Message::Checked(view.quotations().run(), Ok(checks));
+        let _ = view.update(Message::Quotations(checked), &connection);
+        view
+    }
+
+    #[test]
+    fn the_quotations_have_their_own_list_in_the_library() {
+        let mut view = with_quotations(QuotationState::OtherPage);
+
+        assert!(view.shows_quotations());
+        assert!(shows(&view, "1 of 1 need a check"));
+        assert!(shows(
+            &view,
+            "Select a quotation to compare it with the page."
+        ));
+        assert!(matches!(
+            clicks(&view, "Good paper").as_slice(),
+            [Message::Quotations(quotation_view::Message::Select(0))]
+        ));
+        assert!(matches!(
+            clicks_on(&view, "quotations-check-again").as_slice(),
+            [Message::Quotations(quotation_view::Message::Check)]
+        ));
+        let same = view.check_quotations(vec![quotation("field-notes")], false, &connection());
+        assert_eq!(run_task(same).len(), 0);
+
+        let checked = quotation_view::Message::Checked(
+            view.quotations().run(),
+            Err(Problem::Refused("The server is busy.".to_owned())),
+        );
+        let _ = view.update(Message::Quotations(checked), &connection());
+        assert!(shows(&view, "The server is busy."));
+    }
+
+    #[test]
+    fn the_keys_move_through_the_quotations() {
+        let mut view = with_quotations(QuotationState::NotFound);
+
+        assert!(view.on_key(Key::Open, false).is_none());
+        assert!(view.on_key(Key::Words("a".to_owned()), false).is_none());
+        let Some(select) = view.on_key(Key::Move(1), false) else {
+            panic!("the arrow selects the quotation");
+        };
+        let _ = view.update(select, &connection());
+        assert!(matches!(
+            view.on_key(Key::Open, false),
+            Some(Message::Quotations(quotation_view::Message::Go(0)))
+        ));
+        assert!(matches!(
+            view.on_key(Key::Escape, false),
+            Some(Message::Show(Part::Works))
+        ));
+    }
+
+    #[test]
+    fn a_narrow_window_shows_the_quotation_in_place_of_the_list() {
+        let localizer = Localizer::english();
+        let mut view = with_quotations(QuotationState::NotFound);
+        let select = Message::Quotations(quotation_view::Message::Select(0));
+        let _ = view.update(select, &connection());
+
+        let mut ui = in_size(&view, NARROW, &localizer);
+        assert!(ui.find("In the document").is_ok());
+        ui.click("All works").unwrap();
+        let back: Vec<Message> = ui.into_messages().collect();
+        assert!(matches!(back.as_slice(), [Message::Back]), "{back:?}");
+
+        let _ = view.update(Message::Back, &connection());
+        assert!(
+            in_size(&view, NARROW, &localizer)
+                .find("In the document")
+                .is_err()
+        );
+    }
+
     #[test]
     fn a_file_opens_in_the_reader_and_closes_again() {
         let connection = server();
@@ -2516,7 +2628,8 @@ mod tests {
 
         let task = view.update(Message::Read(NOTES_1455, None), &connection);
         assert!(shows(&view, "Presswork gets the file."));
-        let opened = run_task(task);
+        let mut opened = run_task(task);
+        opened.retain(|message| !is_about_notes(message));
         assert!(
             matches!(
                 opened.as_slice(),
@@ -2566,7 +2679,8 @@ mod tests {
         let mut view = loaded();
         let _ = view.update(Message::Changed(Ok(both_editions())), &connection);
 
-        let failed = run_task(view.update(Message::Read(NOTES_1922, None), &connection));
+        let mut failed = run_task(view.update(Message::Read(NOTES_1922, None), &connection));
+        failed.retain(|message| !is_about_notes(message));
 
         assert!(matches!(
             failed.as_slice(),

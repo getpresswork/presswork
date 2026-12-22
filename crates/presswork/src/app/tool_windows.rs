@@ -30,6 +30,12 @@ impl App {
         if marks_for_index(modifiers) && key.to_latin(physical) == Some('x') {
             return Some(self.mark_for_index());
         }
+        if *key == keyboard::Key::Named(keyboard::key::Named::F11) && modifiers.is_empty() {
+            return Some(self.toggle_focus());
+        }
+        if *key == keyboard::Key::Named(keyboard::key::Named::F6) && modifiers.shift() {
+            return Some(self.start_rename());
+        }
         if !strip::jumps(modifiers) {
             return None;
         }

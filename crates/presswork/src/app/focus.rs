@@ -1,0 +1,139 @@
+use iced::alignment::Horizontal;
+use iced::widget::{column, container, operation, text};
+use iced::{Element, Fill, Task, window};
+use presswork_ui::{font_size, space as gap, style};
+
+use super::{App, EDITOR, Message, hairline};
+use crate::workspace::Workspace;
+
+const TEXT_WIDTH: f32 = 880.0;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Shown {
+    #[default]
+    Window,
+    Text,
+}
+
+impl App {
+    pub(super) fn toggle_focus(&mut self) -> Task<Message> {
+        let (shown, mode) = match self.shown {
+            Shown::Window => (Shown::Text, window::Mode::Fullscreen),
+            Shown::Text => (Shown::Window, window::Mode::Windowed),
+        };
+        tracing::debug!(?shown, "Focus mode changed");
+        self.shown = shown;
+        let workspace = self.select_workspace(Workspace::Write);
+        Task::batch([
+            workspace,
+            window::set_mode(self.main_window, mode),
+            operation::focus(EDITOR),
+        ])
+    }
+
+    pub(super) fn shows_only_text(&self) -> bool {
+        self.shown == Shown::Text && self.shows_write()
+    }
+
+    pub(super) fn text_area(&self) -> Element<'_, Message> {
+        let page = column![]
+            .push(self.find_area())
+            .push(self.find.is_open().then(hairline))
+            .push(self.editor_text());
+        let hint = text(self.localizer.text("focus-leave"))
+            .size(font_size::CAPTION)
+            .style(style::muted);
+        container(
+            column![container(page).max_width(TEXT_WIDTH).height(Fill), hint]
+                .spacing(gap::S)
+                .align_x(Horizontal::Center),
+        )
+        .center_x(Fill)
+        .height(Fill)
+        .padding([gap::L, gap::M])
+        .style(style::page)
+        .into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use iced::{Size, keyboard};
+    use iced_test::simulator;
+
+    use super::super::send;
+    use super::*;
+    use crate::menu::Item;
+
+    fn app() -> App {
+        App::with_toolchains(presswork_log::LogStore::with_capacity(10), None)
+    }
+
+    fn shows(app: &App, words: &str) -> bool {
+        simulator(app.view()).find(words).is_ok()
+    }
+
+    #[test]
+    fn focus_mode_shows_only_the_text() {
+        let mut app = app();
+        assert!(shows(&app, "Research") && shows(&app, "Structure"));
+
+        send(&mut app, Message::MenuItem(Item::Focus));
+
+        assert!(app.shows_only_text());
+        assert!(!shows(&app, "Research") && !shows(&app, "Structure"));
+        assert!(shows(&app, "Push F11 to leave focus mode."));
+
+        send(&mut app, Message::MenuItem(Item::Focus));
+        assert!(!app.shows_only_text());
+        assert!(shows(&app, "Research"));
+    }
+
+    #[test]
+    fn f11_starts_and_stops_focus_mode() {
+        let mut app = app();
+        for on in [true, false] {
+            send(
+                &mut app,
+                Message::Key(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(keyboard::key::Named::F11),
+                    modified_key: keyboard::Key::Named(keyboard::key::Named::F11),
+                    physical_key: keyboard::key::Physical::Code(keyboard::key::Code::F11),
+                    location: keyboard::Location::Standard,
+                    modifiers: keyboard::Modifiers::empty(),
+                    text: None,
+                    repeat: false,
+                }),
+            );
+            assert_eq!(app.shows_only_text(), on);
+        }
+    }
+
+    #[test]
+    fn a_different_workspace_shows_the_whole_window() {
+        let mut app = app();
+        send(&mut app, Message::MenuItem(Item::Focus));
+
+        send(&mut app, Message::SelectWorkspace(Workspace::Home));
+
+        assert!(!app.shows_only_text());
+    }
+
+    #[test]
+    fn the_size_of_the_full_screen_is_not_the_place_of_the_window() {
+        let mut app = app();
+        let window = app.main_window();
+        let resize = |app: &mut App, width: f32| {
+            send(app, Message::WindowResized(window, Size::new(width, 900.0)));
+        };
+        resize(&mut app, 1200.0);
+        app.places.current.settle(false);
+        let place = app.places.current.place();
+
+        send(&mut app, Message::MenuItem(Item::Focus));
+        resize(&mut app, 2560.0);
+        app.places.current.settle(false);
+
+        assert_eq!(app.places.current.place(), place);
+    }
+}

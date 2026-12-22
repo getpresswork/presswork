@@ -34,6 +34,8 @@ pub(crate) enum Item {
     Design,
     Math,
     Index,
+    RenameLabel,
+    Focus,
     Settings,
     Scheme(Scheme),
     Brightness(Brightness),
@@ -65,6 +67,8 @@ impl Item {
             Self::Design => "menu-design",
             Self::Math => "menu-math",
             Self::Index => "menu-index",
+            Self::RenameLabel => "menu-rename-label",
+            Self::Focus => "menu-focus",
             Self::Settings => "menu-settings",
             Self::Scheme(Scheme::Islands) => "settings-islands",
             Self::Scheme(Scheme::Adwaita) => "settings-adwaita",
@@ -99,6 +103,8 @@ impl Item {
             Self::Design => Icon::Ruler,
             Self::Math => Icon::Sigma,
             Self::Index => Icon::BookA,
+            Self::RenameLabel => Icon::Tag,
+            Self::Focus => Icon::Maximize,
             Self::Settings => Icon::Settings,
             Self::Scheme(_) | Self::Brightness(_) => Icon::Palette,
             Self::Vim => Icon::Keyboard,
@@ -129,6 +135,8 @@ impl Item {
             | Self::Design
             | Self::Math
             | Self::Index
+            | Self::RenameLabel
+            | Self::Focus
             | Self::Settings
             | Self::Scheme(_)
             | Self::Brightness(_)

@@ -7,10 +7,10 @@ use iced::futures::channel::oneshot;
 use iced::widget::scrollable::{AbsoluteOffset, Direction, Viewport as ScrollView};
 use iced::widget::{
     button, column, container, image, operation, responsive, row, rule, space, stack, text,
-    text_input,
+    text_input, tooltip,
 };
 use iced::{Color, ContentFit, Element, Fill, Point, Rectangle, Size, Task, window};
-use presswork_api::{Edition, PageRange};
+use presswork_api::{Edition, PageArea, PageRange};
 use presswork_library::page_labels;
 use presswork_ocr::{Area, PageImage, PageText, PdfReader};
 use presswork_preview::Zoom;
@@ -21,7 +21,9 @@ use presswork_ui::widget::{dialog_button, scrollable, scrollbar};
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
+use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
+use crate::pdf_notes::{self, Notes, place_of};
 use crate::pdf_page::{self, Gesture};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
@@ -47,6 +49,9 @@ const FIND_WIDTH: f32 = 220.0;
 const SELECTION_ALPHA: f32 = 0.3;
 const MATCH_ALPHA: f32 = 0.25;
 const CURRENT_MATCH_ALPHA: f32 = 0.55;
+const HIGHLIGHT: Color = Color::from_rgb(1.0, 0.84, 0.1);
+const HIGHLIGHT_ALPHA: f32 = 0.35;
+const SELECTED_HIGHLIGHT_ALPHA: f32 = 0.65;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 13] = [
@@ -109,6 +114,8 @@ pub(crate) enum Message {
     NextMatch,
     PreviousMatch,
     Copy,
+    Highlight,
+    Notes(pdf_notes::Message),
     Cite,
     Close,
 }
@@ -164,6 +171,7 @@ pub(crate) struct PdfView {
     page_input: Option<String>,
     query: String,
     search: Option<Search>,
+    notes: Notes,
 }
 
 impl PdfView {
@@ -197,10 +205,15 @@ impl PdfView {
             page_input: None,
             query: String::new(),
             search: None,
+            notes: Notes::default(),
         }
     }
 
-    pub(crate) fn load(&self, connection: &Connection) -> Task<Message> {
+    pub(crate) fn load(&mut self, connection: &Connection) -> Task<Message> {
+        let notes = self
+            .notes
+            .load(self.edition, connection)
+            .map(Message::Notes);
         let Connection { api, token, .. } = connection.clone();
         let edition = self.edition;
         let density = window::oldest()
@@ -226,7 +239,7 @@ impl PdfView {
             },
             Message::Opened,
         );
-        Task::batch([density, file])
+        Task::batch([density, file, notes])
     }
 
     pub(crate) fn edition(&self) -> Uuid {
@@ -243,8 +256,14 @@ impl PdfView {
         if words.is_empty() {
             return Some(page);
         }
-        let words = words.replace('\\', "\\\\").replace('"', "\\\"");
-        Some(format!("#quote(\"{words}\") {page}"))
+        Some(quotation(&words, &page))
+    }
+
+    pub(crate) fn note_citation(&self, note: Uuid) -> Option<String> {
+        let key = self.key.as_ref()?;
+        let note = self.notes.find(note)?;
+        let page = format!("@{key}[p. {}]", self.label(place_of(note)));
+        Some(quotation(&note.quote, &page))
     }
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
@@ -306,9 +325,51 @@ impl PdfView {
                 words if words.is_empty() => Task::none(),
                 words => iced::clipboard::write(words),
             },
+            Message::Highlight => self.highlight(),
+            Message::Notes(message) => self.notes_message(message),
             Message::Cite | Message::Close => Task::none(),
         };
         Task::batch([task, self.fetch_near()])
+    }
+
+    fn highlight(&mut self) -> Task<Message> {
+        let quote = self.selected_text();
+        let Some(chosen) = self.selection.take() else {
+            return Task::none();
+        };
+        let areas = self.texts.get(&chosen.page).map_or_else(Vec::new, |text| {
+            text.areas(chosen.from, chosen.to)
+                .into_iter()
+                .map(|area| PageArea {
+                    x: area.x,
+                    y: area.y,
+                    width: area.width,
+                    height: area.height,
+                })
+                .collect()
+        });
+        self.notes
+            .add(self.edition, chosen.page, areas, quote)
+            .map(Message::Notes)
+    }
+
+    fn notes_message(&mut self, message: pdf_notes::Message) -> Task<Message> {
+        let place = match &message {
+            pdf_notes::Message::Select(id) => self.notes.find(*id).map(|note| {
+                let top = note.areas.first().map_or(0.0, |area| area.y);
+                (place_of(note), top)
+            }),
+            _ => None,
+        };
+        let task = self.notes.update(message).map(Message::Notes);
+        let Some((page, top)) = place else {
+            return task;
+        };
+        let above = self
+            .viewport
+            .map_or(0.0, |viewport| viewport.height * READ_AT);
+        let shown = self.show(page, top * self.known_scale() - above);
+        Task::batch([task, shown])
     }
 
     fn opened(&mut self, reader: PdfReader) {
@@ -492,6 +553,9 @@ impl PdfView {
     }
 
     fn gesture(&mut self, page: usize, gesture: Gesture) {
+        if let Gesture::Press(place) = gesture {
+            self.notes.select_at(page, place);
+        }
         let Some(text) = self.texts.get(&page) else {
             return;
         };
@@ -683,7 +747,22 @@ impl PdfView {
             State::Failed(Trouble::Server(problem)) => {
                 note(problem_text(problem, localizer), Some(Tone::Danger))
             }
-            State::Ready(_) => responsive(move |size| self.pages_view(size)).into(),
+            State::Ready(_) => {
+                let pages = responsive(move |size| self.pages_view(size));
+                if self.notes.is_open() {
+                    let notes =
+                        self.notes
+                            .view(|page| self.label(page), self.key.is_some(), localizer);
+                    row![
+                        pages,
+                        rule::vertical(1).style(style::hairline),
+                        notes.map(Message::Notes)
+                    ]
+                    .into()
+                } else {
+                    pages.into()
+                }
+            }
         };
         let mut content = column![self.header(localizer)];
         if matches!(self.state, State::Ready(_)) {
@@ -725,10 +804,15 @@ impl PdfView {
             .align_y(Vertical::Center);
         if matches!(self.state, State::Ready(_)) {
             if self.selection.is_some() {
-                header = header.push(
-                    dialog_button(localizer.text("reader-copy"), style::secondary)
-                        .on_press(Message::Copy),
-                );
+                header = header
+                    .push(
+                        dialog_button(localizer.text("reader-highlight"), style::secondary)
+                            .on_press(Message::Highlight),
+                    )
+                    .push(
+                        dialog_button(localizer.text("reader-copy"), style::secondary)
+                            .on_press(Message::Copy),
+                    );
             }
             header = header.push(self.cite_button(localizer));
         }
@@ -791,11 +875,29 @@ impl PdfView {
             ),
         ]
         .align_y(Vertical::Center);
-        row![pages, zoom, space::horizontal(), self.find_tools(localizer)]
-            .spacing(gap::L)
-            .padding([gap::XS, gap::M])
-            .align_y(Vertical::Center)
-            .into()
+        let mut notes = row![icon(Icon::StickyNote)].spacing(gap::XS);
+        if self.notes.count() > 0 {
+            notes = notes.push(text(self.notes.count()).size(font_size::SMALL));
+        }
+        let notes = chrome::tip(
+            button(notes.align_y(Vertical::Center))
+                .padding(gap::XS)
+                .style(style::tab(self.notes.is_open()))
+                .on_press(Message::Notes(pdf_notes::Message::Toggle)),
+            localizer.text("reader-notes"),
+            tooltip::Position::Bottom,
+        );
+        row![
+            pages,
+            zoom,
+            space::horizontal(),
+            self.find_tools(localizer),
+            notes
+        ]
+        .spacing(gap::L)
+        .padding([gap::XS, gap::M])
+        .align_y(Vertical::Center)
+        .into()
     }
 
     fn find_tools<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
@@ -901,9 +1003,30 @@ impl PdfView {
         stack![paper(picture, size), edge, letters].into()
     }
 
+    fn highlights(&self, page: usize, scale: f32) -> Vec<(Rectangle, Color)> {
+        self.notes
+            .on_page(page)
+            .map(|(area, selected)| {
+                let alpha = if selected {
+                    SELECTED_HIGHLIGHT_ALPHA
+                } else {
+                    HIGHLIGHT_ALPHA
+                };
+                let area = Rectangle {
+                    x: area.x * scale,
+                    y: area.y * scale,
+                    width: area.width * scale,
+                    height: area.height * scale,
+                };
+                (area, HIGHLIGHT.scale_alpha(alpha))
+            })
+            .collect()
+    }
+
     fn marks(&self, page: usize, scale: f32) -> Vec<(Rectangle, Color)> {
+        let mut marks = self.highlights(page, scale);
         let Some(text) = self.texts.get(&page) else {
-            return Vec::new();
+            return marks;
         };
         let current = self.current_match();
         let found = self
@@ -923,15 +1046,18 @@ impl PdfView {
             .selection
             .filter(|selection| selection.page == page)
             .map(|selection| (selection, LIGHT.accent.scale_alpha(SELECTION_ALPHA)));
-        found
-            .chain(selected)
-            .flat_map(|(letters, color)| {
-                text.areas(letters.from, letters.to)
-                    .into_iter()
-                    .map(move |area| (scaled(area, scale), color))
-            })
-            .collect()
+        marks.extend(found.chain(selected).flat_map(|(letters, color)| {
+            text.areas(letters.from, letters.to)
+                .into_iter()
+                .map(move |area| (scaled(area, scale), color))
+        }));
+        marks
     }
+}
+
+fn quotation(words: &str, citation: &str) -> String {
+    let words = words.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("#quote(\"{words}\") {citation}")
 }
 
 fn matches_on(page: usize, text: &PageText, words: &str) -> Vec<Letters> {
@@ -993,11 +1119,12 @@ fn tool<'a>(symbol: Icon, selected: bool, message: Option<Message>) -> Element<'
 #[cfg(test)]
 mod tests {
     use iced_test::simulator;
-    use presswork_api::LabelStyle;
+    use presswork_api::{Annotation, LabelStyle};
+    use presswork_client::Api;
     use presswork_ocr::testing::{lines, pdf};
 
     use super::*;
-    use crate::testing::run_task;
+    use crate::testing::{Route, run_task, serve};
 
     fn edition(corrections: Vec<PageRange>) -> Edition {
         Edition {
@@ -1144,6 +1271,68 @@ mod tests {
         );
         assert!(shows(&view, "Copy"));
         assert!(shows(&view, "Cite the quotation"));
+    }
+
+    #[test]
+    fn a_selection_becomes_a_highlight_with_a_note() {
+        let base = serve(vec![Route::new(
+            &format!("POST /api/v1/editions/{}/annotations", Uuid::from_u128(20)),
+            "{}",
+        )]);
+        let connection = Connection {
+            api: Api::new(&base).unwrap(),
+            token: "pws_ann".to_owned(),
+            user_name: "Ann".to_owned(),
+        };
+        let mut view = reading();
+        let _ = view.load(&connection);
+        select(&mut view, 1, "ink must");
+        assert!(shows(&view, "Highlight"));
+
+        let sent = run_task(view.update(Message::Highlight));
+
+        assert_eq!(view.selection, None);
+        assert!(
+            sent.iter()
+                .any(|message| matches!(message, Message::Notes(pdf_notes::Message::Added(_)))),
+            "{sent:?}"
+        );
+        let area = view.texts[&1].areas(4, 6)[0];
+        let note = Annotation {
+            id: Uuid::from_u128(1),
+            edition_id: Uuid::from_u128(20),
+            page: 2,
+            areas: vec![PageArea {
+                x: area.x,
+                y: area.y,
+                width: area.width,
+                height: area.height,
+            }],
+            quote: "ink must".to_owned(),
+            note: String::new(),
+            shared: false,
+            own: true,
+            author_id: None,
+            author_name: "Ann".to_owned(),
+            created_at: jiff::Timestamp::UNIX_EPOCH,
+        };
+        let _ = view.update(Message::Notes(pdf_notes::Message::Added(Ok(note))));
+        assert!(shows(&view, "Page iv"));
+        assert_eq!(view.highlights(1, 1.0).len(), 1);
+        assert_eq!(view.highlights(0, 1.0).len(), 0);
+        assert_eq!(
+            view.note_citation(Uuid::from_u128(1)).as_deref(),
+            Some("#quote(\"ink must\") @field-notes[p. iv]")
+        );
+        assert_eq!(view.note_citation(Uuid::from_u128(9)), None);
+
+        let _ = view.update(viewport(0.0));
+        let start = view.place;
+        let select = pdf_notes::Message::Select(Uuid::from_u128(1));
+        let _ = view.update(Message::Notes(select));
+        assert_ne!(view.place, start);
+        let _ = view.update(Message::Highlight);
+        assert_eq!(view.notes.count(), 1);
     }
 
     #[test]

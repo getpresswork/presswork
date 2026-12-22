@@ -154,10 +154,11 @@ impl App {
             || self.admin.is_some()
             || self.settings.is_open()
             || self.support.is_some()
-            || self.table.is_some()
-            || self.design.is_some()
+            || self.dialogs.table.is_some()
+            || self.dialogs.design.is_some()
             || self.new_project.is_some()
-            || self.math.is_some()
+            || self.dialogs.math.is_some()
+            || self.dialogs.rename.is_some()
         {
             event::listen_with(escape_key)
         } else if self.file_panel.is_busy() {

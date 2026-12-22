@@ -12,8 +12,8 @@ use presswork_ui::{font, font_size};
 
 use presswork_api::live::{ChatMessage, ServerMessage as LiveMessage};
 use presswork_api::{
-    Comment, Document, Edition, FileState, LabelStyle, LibraryFile, Project, QuotationCheck,
-    QuotationState, SearchHit, Task, TaskState, Work,
+    Annotation, Comment, Document, Edition, FileState, LabelStyle, LibraryFile, PageArea, Project,
+    QuotationCheck, QuotationState, SearchHit, Task, TaskState, Work,
 };
 use presswork_client::Api;
 use presswork_editor::{Action as EditorAction, Motion, VimKey};
@@ -45,6 +45,7 @@ use crate::live_session::Event as LiveEvent;
 use crate::math_builder::Message as MathMessage;
 use crate::notifications::Message as NotificationsMessage;
 use crate::packages_view::Message as PackagesMessage;
+use crate::pdf_notes::Message as NotesMessage;
 use crate::pdf_page::Gesture;
 use crate::pdf_view::Message as ReaderMessage;
 use crate::project_search::Message as SearchMessage;
@@ -321,8 +322,9 @@ fn render_screens() {
 
 fn render_index() {
     let mut text = BOOK.replace(
-        "Good books start with good paper.",
-        "Good books start with good paper#index(\"paper\"). The weight#index(\"paper\", \"weight\"), the grain#index(\"paper\", \"grain\"), and",
+        "Good books start with good paper. The weight, the grain,",
+        "Good books start with good paper#index(\"paper\"). The weight#index(\"paper\", \"weight\"), \
+         the grain#index(\"paper\", \"grain\"),",
     );
     text.insert_str(0, "#import \"index.typ\": index, print-index\n");
     text.push_str(
@@ -1511,10 +1513,75 @@ fn render_reader(app: &mut App) {
     }
     render(app, "server-library-reader");
     render_window(app, "server-library-reader-narrow", None, NARROW);
+    render_reader_notes(app, edition);
     send(
         app,
         Message::Library(LibraryMessage::Reader(edition, ReaderMessage::Close)),
     );
+}
+
+fn render_reader_notes(app: &mut App, edition: Uuid) {
+    let note = |id: u128, page: u32, top: f32, quote: &str, note: &str, author: &str, own: bool| {
+        Annotation {
+            id: Uuid::from_u128(id),
+            edition_id: edition,
+            page,
+            areas: vec![PageArea {
+                x: 51.0,
+                y: top,
+                width: 280.0,
+                height: 12.0,
+            }],
+            quote: quote.to_owned(),
+            note: note.to_owned(),
+            shared: !own,
+            own,
+            author_id: None,
+            author_name: author.to_owned(),
+            created_at: Timestamp::UNIX_EPOCH,
+        }
+    };
+    let notes = vec![
+        note(
+            1,
+            1,
+            76.0,
+            "Good books start with good paper. The fine grain of the paper gives the page its color",
+            "Use this in the first chapter.",
+            "Ann",
+            true,
+        ),
+        note(
+            2,
+            1,
+            190.0,
+            "Fold a sheet two times, one time in each direction.",
+            "",
+            "Cleo",
+            false,
+        ),
+        note(
+            3,
+            2,
+            76.0,
+            "Black ink is not one color.",
+            "Dev, can you check the older edition?",
+            "Cleo",
+            false,
+        ),
+    ];
+    for message in [
+        NotesMessage::Loaded(Ok(notes)),
+        NotesMessage::Toggle,
+        NotesMessage::Select(Uuid::from_u128(1)),
+    ] {
+        let message = ReaderMessage::Notes(message);
+        send(
+            app,
+            Message::Library(LibraryMessage::Reader(edition, message)),
+        );
+    }
+    render(app, "server-library-notes");
 }
 
 fn render_import(app: &mut App) {
