@@ -25,6 +25,7 @@ mod project_files;
 mod proof_page;
 mod proof_routes;
 mod proofs;
+mod quotations;
 pub mod references;
 pub mod revisions;
 mod routes;

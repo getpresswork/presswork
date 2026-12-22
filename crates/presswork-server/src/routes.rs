@@ -29,6 +29,7 @@ use presswork_api::{
     CreatedProof, HouseStyleChange, HouseStyleText, NewProof, PathChange, ProjectFile, Proof,
     ProofComment, RecoveryCodes, TwoFactorCode, TwoFactorSetup,
 };
+use presswork_api::{Quotation, QuotationCheck, QuotationState};
 use serde::Deserialize;
 use sqlx::PgPool;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
@@ -48,6 +49,7 @@ use crate::mail::{Mail, Mailer, invite_mail, reset_mail};
 use crate::notifications::InboxQuery;
 use crate::project_file_routes;
 use crate::proof_routes;
+use crate::quotations;
 use crate::tickets::TicketError;
 use crate::{
     access_tokens, accounts, admin, audit, chat, chat_files, database, documents, links,
@@ -115,6 +117,7 @@ const MAX_READ: usize = 200;
         proof_routes::put_proof_page,
         proof_routes::close_proof,
         proof_routes::list_proof_comments,
+        quotations::check_quotations,
         house_styles::read_house_style,
         house_styles::write_house_style,
         list_revisions,
@@ -215,6 +218,9 @@ const MAX_READ: usize = 200;
         ProofComment,
         HouseStyleText,
         HouseStyleChange,
+        Quotation,
+        QuotationState,
+        QuotationCheck,
         ProjectFile,
         PathChange,
         Revision,
@@ -456,6 +462,7 @@ pub fn router(state: AppState) -> Router {
         .merge(proof_routes::routes())
         .merge(project_file_routes::routes())
         .merge(house_styles::routes())
+        .merge(quotations::routes())
         .route(
             "/api/v1/documents/{id}/tickets",
             get(list_tickets).post(create_ticket),
@@ -4560,6 +4567,7 @@ mod tests {
             ("/api/v1/projects/{id}", "patch"),
             ("/api/v1/organizations/{id}/stages", "get"),
             ("/api/v1/projects/{id}/stage", "put"),
+            ("/api/v1/organizations/{id}/library/quotations", "post"),
             ("/api/v1/organizations/{id}/house-style", "get"),
             ("/api/v1/organizations/{id}/house-style", "put"),
             ("/api/v1/projects/{id}/tasks", "get"),

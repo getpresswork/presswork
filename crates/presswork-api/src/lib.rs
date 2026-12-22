@@ -24,7 +24,7 @@ pub use health::{Health, Status};
 pub use house_style::{HouseStyleChange, HouseStyleText, MAX_HOUSE_STYLE_BYTES};
 pub use library::{
     Edition, FileState, LabelStyle, LibraryFile, NewEdition, NewWork, PageMap, PageRange,
-    SearchHit, Work,
+    Quotation, QuotationCheck, QuotationState, SearchHit, Work,
 };
 pub use notification::{
     ChatNotice, Notification, NotificationKind, ProofNotice, ReadNotifications, TaskNotice,

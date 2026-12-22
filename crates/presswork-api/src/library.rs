@@ -169,6 +169,33 @@ pub struct SearchHit {
     pub standard: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct Quotation {
+    pub key: String,
+    #[serde(default)]
+    pub citation: Option<String>,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum QuotationState {
+    Correct,
+    OtherWords,
+    OtherPage,
+    NotFound,
+    NoText,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct QuotationCheck {
+    pub state: QuotationState,
+    pub edition_id: Option<Uuid>,
+    pub page: Option<u32>,
+    pub label: Option<String>,
+    pub text: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

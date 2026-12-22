@@ -24,7 +24,7 @@ use presswork_api::{
     CreatedProof, NewProof, PathChange, ProjectFile, Proof, ProofComment, RecoveryCodes,
     TwoFactorCode, TwoFactorSetup,
 };
-use presswork_api::{HouseStyleChange, HouseStyleText};
+use presswork_api::{HouseStyleChange, HouseStyleText, Quotation, QuotationCheck};
 use presswork_api::{ProjectStage, StageChange};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{RequestBuilder, Url};
@@ -367,6 +367,22 @@ impl Api {
                 .put(self.url(&path))
                 .bearer_auth(token)
                 .json(change),
+        )
+        .await
+    }
+
+    pub async fn check_quotations(
+        &self,
+        token: &str,
+        organization: Uuid,
+        quotations: &[Quotation],
+    ) -> Result<Vec<QuotationCheck>, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/library/quotations");
+        answer(
+            self.http
+                .post(self.url(&path))
+                .bearer_auth(token)
+                .json(quotations),
         )
         .await
     }
@@ -3265,6 +3281,41 @@ mod tests {
         assert_eq!(stages[0].stage, Stage::Proofs);
         assert_eq!(changed.stage, Stage::Printing);
         assert_eq!(changed.due_date, Some(jiff::civil::date(2027, 1, 5)));
+    }
+
+    #[tokio::test]
+    async fn the_quotations_go_to_the_server_and_come_back_with_their_pages() {
+        let library = Router::new().route(
+            "/api/v1/organizations/{id}/library/quotations",
+            post(|Json(asked): Json<Vec<Quotation>>| async move {
+                let checks: Vec<QuotationCheck> = asked
+                    .iter()
+                    .map(|quotation| QuotationCheck {
+                        state: presswork_api::QuotationState::OtherPage,
+                        edition_id: Some(PRESS),
+                        page: Some(14),
+                        label: Some("xiv".to_owned()),
+                        text: Some(quotation.text.clone()),
+                    })
+                    .collect();
+                Json(checks)
+            }),
+        );
+        let api = Api::new(&serve(library).await).unwrap();
+        let quotation = Quotation {
+            key: "field-notes".to_owned(),
+            citation: Some("p. 12".to_owned()),
+            text: "Good paper".to_owned(),
+        };
+
+        let checks = api
+            .check_quotations("pws_ann", PRESS, &[quotation])
+            .await
+            .unwrap();
+
+        assert_eq!(checks.len(), 1);
+        assert_eq!(checks[0].label.as_deref(), Some("xiv"));
+        assert_eq!(checks[0].text.as_deref(), Some("Good paper"));
     }
 
     #[tokio::test]

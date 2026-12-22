@@ -41,7 +41,10 @@ impl Prose {
     }
 
     pub(crate) fn place(&self, run: &Run, range: Range<usize>) -> Option<SourceRange> {
-        let range = run.range.start + range.start..run.range.start + range.end;
+        self.source_range(run.range.start + range.start..run.range.start + range.end)
+    }
+
+    pub(crate) fn source_range(&self, range: Range<usize>) -> Option<SourceRange> {
         if self.main {
             return Some(SourceRange::Main(range));
         }
