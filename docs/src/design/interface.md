@@ -259,12 +259,17 @@ The manifest can also have `[[export]]` tables. Each table is an export profile:
 | Key | Value | Default |
 | --- | --- | --- |
 | `name` | The name of the profile, for example `print`. | No default. This key is necessary. |
-| `format` | `pdf`, `png`, or `svg`. | `pdf` |
+| `format` | `pdf`, `png`, `svg`, or `epub`. | `pdf` |
+| `main` | A different Typst file of the project, for example `"cover.typ"` (D326). | The main file of the project |
 | `standards` | The PDF standards of the file, for example `["a-2b", "ua-1"]`. | No standards |
 | `output` | The path of the file, relative to the project folder. For PNG and SVG, `{p}` is the page number. `{0p}` is the page number with zeros at the start, so that all names have the same length. | The name of the main file next to the main file, with the extension of the format. For PNG and SVG, `-{p}` comes before the extension. |
 | `ppi` | The resolution of PNG files. | `144` |
 | `image-ppi` | The lowest resolution of images that preflight accepts. | No check |
 | `page-size` | The trim size of each page, as width x height with a unit: `mm`, `cm`, `in`, or `pt`. For example `"148mm x 210mm"` or `"6in x 9in"`. | No check |
+| `bleed` | The smallest bleed on each side of each page, for example `"3mm"` (D308). | No check |
+| `safe-margin` | The smallest distance between a text and the edge of the page (D328). | No check |
+| `max-ink` | The largest sum of the inks of a color in percent (D328). | No check |
+| `cover` | The cover image of an e-book, or the Typst file of the print cover (D324, D326). | No cover |
 | `colors` | The colors that preflight accepts: `cmyk` for cyan, magenta, yellow, and black (CMYK), gray, and spot colors, or `gray` for gray colors only. | No check |
 
 The names of the standards are `1.4`, `1.5`, `1.6`, `1.7`, `2.0`, `a-1b`, `a-1a`, `a-2b`, `a-2u`, `a-2a`, `a-3b`, `a-3u`, `a-3a`, `a-4`, `a-4f`, `a-4e`, and `ua-1`.

@@ -28,6 +28,8 @@ The cover tool makes print covers and ebook covers:
 - It makes a European Article Number (EAN) barcode with 13 digits from the International Standard Book Number (ISBN), with an optional price code.
 - It exports a print cover PDF and an ebook cover image.
 
+The cover tool is the dialog **Cover of the book** in the Publish workspace (D326). Covers for hardback books come later.
+
 ## Identifiers and metadata
 
 - The ISBN pool keeps the ISBNs of the publisher. Presswork assigns an ISBN to each format of a publication. It checks each check digit.

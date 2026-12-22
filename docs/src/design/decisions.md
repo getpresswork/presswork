@@ -3054,3 +3054,44 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** With four open windows, each window had the height of some lines, and the ticket text did not fit. The JetBrains IDEs have the same two groups at each side.
 - **Not in this version:** Moving a tool window to a different group or side. The old window does not come back when the new one closes.
 - **Other options:** A border between the windows that the user can move. The windows stay too small on a normal screen.
+
+## D326. Cover of a printed book
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - The Publish workspace has the button **Cover…**. Its dialog asks for the text, the ISBN, the paper, and the colors. A picture shows the back, the spine, and the front.
+  - The result is the file `cover.typ` next to the main file, and an export profile. The values are `#let` lines at the start of the file. The dialog reads them again and changes only them, so the design below them stays.
+  - If the project has a different file with the name `cover.typ`, Presswork does not change it and tells the reason.
+  - An export profile gets the key `main` for a Typst file that is not the main file. At the export, this file gets the number of pages of the book as the input `pages`. So the width of the spine is always correct.
+  - The width of the spine is the number of sheets multiplied by the thickness of one sheet, with an optional extra width. The list of papers has the three papers of Amazon Kindle Direct Publishing (KDP) and the paperbacks of Lulu.
+  - Typst code in the file draws the barcode of the ISBN, with an optional price code of five digits. The dialog checks the last digit of the ISBN.
+  - With Typst 0.15 or later, the page has a bleed and the PDF file has a trim box. In an older version, the page contains the bleed. The two files have the same size.
+  - The key `cover` of an EPUB profile can be `cover.typ`. Presswork then makes an image of the front with a height of 2560 pixels.
+  - `presswork-cli build` writes the cover too, and `check` examines it.
+- **Reason:** Each printed book needs a cover with the correct spine. Now an author calculates the width by hand after each change of the page count, and gets the barcode from a website.
+- **Not in this version:** Covers for hardback books. Problems of the cover in the Problems panel before an export. The unsaved text of the cover, if a pinned Typst version does the export.
+- **Other options:** A cover as an image from a drawing program. It does not follow the page count. A package on Typst Universe for the barcode. The project then needs a download at the first compilation.
+
+## D327. Preview of a different document
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - If the open file is the `main` file of an export profile, the preview shows that document and not the book. The title of the preview has the name of the file.
+  - After each compilation of the book, Presswork compiles the open document too. The document gets the number of pages of the book, and the text of all open files.
+  - The preview has the same buttons as for the book. A click on a page goes to the source. An error keeps the last pages and shows its message.
+  - Another file in the editor shows the book again. The Typeset workspace and the window of the preview always show the book.
+- **Reason:** The cover (D326) is a Typst file that people change by hand. Without its pages next to the text, each change needs an export.
+- **Not in this version:** Marks for errors and for preflight problems of the document in the editor. A preview of one chapter.
+- **Other options:** A list in the preview to select the document. It adds a control that most projects do not need. A second main file for the whole application. Then the outline, the checks, and the tickets also change, and these belong to the book.
+
+## D328. Checks for ink and for the safety margin
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - An export profile gets the key `max-ink`. Preflight adds the cyan, magenta, yellow, and black (CMYK) parts of each color in the document. A sum above the limit is a problem, one time for each color.
+  - The key `safe-margin` gives the smallest distance between a text and the edge of the page. Preflight tells the text of each page that is nearest to an edge, if it is too near.
+  - The color checks now include the fill of the page.
+  - The profile that the cover dialog makes has `colors = "cmyk"` and the bleed of the cover.
+- **Reason:** Printers refuse files with too much ink, because the paper does not dry. A cut that is not exact goes through text near the edge. Now the publisher finds these problems by hand, or in the rejection from the printer.
+- **Not in this version:** The ink of images. The folds of a cover. Pictures and lines near the edge.
+- **Other options:** A fixed limit of 240 percent. The limits of printers are different, and a document for the screen has no limit.

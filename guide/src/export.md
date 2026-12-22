@@ -63,13 +63,16 @@ output = "out/pages/page-{0p}.png"
 | --- | --- | --- |
 | `name` | The name of the profile. This key is necessary. | |
 | `format` | `pdf`, `png`, `svg`, or `epub`. | `pdf` |
+| `main` | A different Typst file of the project, for example `"cover.typ"`. It gets the number of pages of the book as `sys.inputs.pages`. While this file is open in the editor, the preview shows it. | The main file |
 | `standards` | PDF standards, for example `["a-2b", "ua-1"]`. | None |
 | `output` | The path of the file in the project folder. For PNG and SVG, `{p}` is the page number, and `{0p}` is the page number with zeros at the start. | Next to the main file |
 | `ppi` | The resolution of PNG files. | `144` |
-| `cover` | The cover image of an e-book, for example `"art/cover.png"`. | No cover |
+| `cover` | The cover image of an e-book, for example `"art/cover.png"`. The value `"cover.typ"` uses the front of the [print cover](cover.md). | No cover |
 | `image-ppi` | Preflight: the lowest resolution of images. | No check |
 | `page-size` | Preflight: the trim size of each page, for example `"6in x 9in"`. | No check |
 | `bleed` | Preflight: the smallest bleed on each side of each page, for example `"3mm"`. Set the bleed of the pages with `#set page(bleed: 3mm)`. | No check |
+| `safe-margin` | Preflight: the smallest distance between a text and the edge of the page, for example `"0.5in"`. | No check |
+| `max-ink` | Preflight: the largest sum of the four inks of a color in percent, for example `240`. Your printer tells this limit. The check does not include images. | No check |
 | `colors` | Preflight: `cmyk` permits cyan, magenta, yellow, and black (CMYK), gray, and spot colors. `gray` permits only gray. | No check |
 
 The standards are `1.4`, `1.5`, `1.6`, `1.7`, `2.0`, `a-1b`, `a-1a`, `a-2b`, `a-2u`, `a-2a`, `a-3b`, `a-3u`, `a-3a`, `a-4`, `a-4f`, `a-4e`, and `ua-1`.
@@ -95,7 +98,7 @@ Then write `#figure-frame[…]` around the drawing. PDF files get the drawing it
 
 ## Preflight
 
-Preflight examines each export for the limits of its profile. It finds images with a lower resolution, pages with a different size, and pages with less bleed. It also finds colors that the profile does not permit. It also finds fonts and characters that are missing. In the Write workspace, the preview puts a box in the error color around each preflight problem.
+Preflight examines each export for the limits of its profile. It finds images with a lower resolution, pages with a different size, and pages with less bleed. It also finds text that is too near to the edge of the page. It finds colors with too much ink and colors that the profile does not permit. It also finds fonts and characters that are missing. In the Write workspace, the preview puts a box in the error color around each preflight problem.
 
 Preflight also examines the document for readers who use a screen reader. It finds images without alternative text and tables without a header row. It also finds headings that skip a level, for example a level 3 heading after a level 1 heading. Add the header row with `table.header()`. The table builder adds it for you. Presswork makes tagged PDF files, which screen readers can use.
 
