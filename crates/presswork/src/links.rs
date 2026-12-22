@@ -1,11 +1,14 @@
 use std::path::Path;
 use std::process::Command;
 
+use crate::clipboard_image::{self, Pasted};
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Opener {
     pub(crate) link: fn(&str) -> bool,
     pub(crate) file: fn(&Path) -> bool,
     pub(crate) folder: fn(&Path) -> bool,
+    pub(crate) clipboard: fn() -> Option<Pasted>,
 }
 
 impl Opener {
@@ -13,6 +16,7 @@ impl Opener {
         link: open,
         file: open_file,
         folder: show_in_folder,
+        clipboard: clipboard_image::read,
     };
 }
 
@@ -22,6 +26,7 @@ impl Default for Opener {
             link: |_| false,
             file: |_| false,
             folder: |_| false,
+            clipboard: || None,
         }
     }
 }

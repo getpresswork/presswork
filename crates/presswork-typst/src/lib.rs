@@ -36,6 +36,7 @@ mod spelling;
 mod style;
 mod table;
 mod version;
+mod word_count;
 mod world;
 
 pub use area::Area;
@@ -79,4 +80,5 @@ pub use table::{CellAlign, Table, TableCell, TableColumn, TableSource, is_code, 
 pub use typst::foundations::Datetime;
 pub use typst_layout::PagedDocument;
 pub use version::version;
+pub use word_count::count_words;
 pub use world::World;

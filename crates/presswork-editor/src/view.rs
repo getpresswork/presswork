@@ -82,6 +82,7 @@ pub struct EditorView<'a, Message> {
     on_complete: Option<Box<dyn Fn(CompletionEvent) -> Message + 'a>>,
     completions: Option<&'a CompletionList>,
     on_definition: Option<Box<dyn Fn(Position) -> Message + 'a>>,
+    on_other_paste: Option<Box<dyn Fn() -> Message + 'a>>,
     remote_cursors: &'a [RemoteCursor],
     on_view: Option<Box<dyn Fn(usize) -> Message + 'a>>,
     scroll_to: Option<(u64, usize)>,
@@ -130,6 +131,7 @@ pub fn view<'a, Message>(
         on_complete: None,
         completions: None,
         on_definition: None,
+        on_other_paste: None,
         remote_cursors: &[],
         on_view: None,
         scroll_to: None,
@@ -184,6 +186,12 @@ impl<'a, Message> EditorView<'a, Message> {
     #[must_use]
     pub fn on_definition(mut self, on_definition: impl Fn(Position) -> Message + 'a) -> Self {
         self.on_definition = Some(Box::new(on_definition));
+        self
+    }
+
+    #[must_use]
+    pub fn on_other_paste(mut self, on_other_paste: impl Fn() -> Message + 'a) -> Self {
+        self.on_other_paste = Some(Box::new(on_other_paste));
         self
     }
 
@@ -1136,10 +1144,18 @@ impl<'a, Message> EditorView<'a, Message> {
                 }
                 Action::Delete(Deletion::Backward)
             }
-            Command::Paste => match clipboard.read(clipboard::Kind::Standard) {
-                Some(text) => Action::Paste(text),
-                None => return,
-            },
+            Command::Paste => {
+                let text = clipboard
+                    .read(clipboard::Kind::Standard)
+                    .filter(|text| !text.is_empty());
+                let Some(text) = text else {
+                    if let Some(on_other_paste) = &self.on_other_paste {
+                        shell.publish(on_other_paste());
+                    }
+                    return;
+                };
+                Action::Paste(text)
+            }
         };
         shell.publish((self.on_action)(action));
     }

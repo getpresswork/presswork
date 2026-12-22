@@ -825,6 +825,11 @@ suggestion-insertion-tip = Insertion from { $author } · { $time }
 suggestion-deletion-tip = Deletion from { $author } · { $time }
 suggestion-unknown-author = an unknown author
 status-position = Line { $line }, column { $column }
+status-words = { $count ->
+    [one] { $words } word
+   *[other] { $words } words
+}
+status-words-selected = { $selected } of { $words } words
 status-compiled = Compiled in { $milliseconds } ms
 
 preview-empty = The preview shows the pages after the first compilation.

@@ -6,6 +6,7 @@ use presswork_editor::Action;
 use presswork_text::Position;
 
 use super::{App, EDITOR, Message};
+use crate::clipboard_image::Pasted;
 use crate::files;
 use crate::image_dialog::{self, CAPTION_INPUT, ImageDialog};
 use crate::workspace::Workspace;
@@ -21,7 +22,15 @@ impl App {
         })
     }
 
-    fn open_image(&mut self, source: PathBuf) -> Task<Message> {
+    pub(super) fn paste_other(&self) -> Task<Message> {
+        let read = self.opener.clipboard;
+        Task::perform(
+            async move { tokio::task::spawn_blocking(read).await.ok().flatten() },
+            |found| Message::Image(image_dialog::Message::Pasted(found)),
+        )
+    }
+
+    fn open_image(&mut self, source: Pasted) -> Task<Message> {
         if self.project.is_none() {
             return self.tell("image-needs-project");
         }
@@ -38,7 +47,7 @@ impl App {
             return self.open_recent(file);
         }
         if image_dialog::is_image(&file) {
-            return self.open_image(file);
+            return self.open_image(Pasted::File(file));
         }
         if self.project.is_none() {
             return self.tell("image-needs-project");
@@ -48,8 +57,15 @@ impl App {
 
     pub(super) fn image_message(&mut self, message: image_dialog::Message) -> Task<Message> {
         match message {
-            image_dialog::Message::Picked(None) => Task::none(),
-            image_dialog::Message::Picked(Some(source)) => self.open_image(source),
+            image_dialog::Message::Picked(None) | image_dialog::Message::Pasted(None) => {
+                Task::none()
+            }
+            image_dialog::Message::Picked(Some(file)) => self.open_image(Pasted::File(file)),
+            image_dialog::Message::Pasted(Some(Pasted::File(file))) if file.is_dir() => {
+                Task::none()
+            }
+            image_dialog::Message::Pasted(Some(Pasted::File(file))) => self.file_dropped(file),
+            image_dialog::Message::Pasted(Some(image)) => self.open_image(image),
             image_dialog::Message::Insert => self.insert_image(),
             image_dialog::Message::Cancel => {
                 self.dialogs.image = None;
@@ -76,12 +92,11 @@ impl App {
             .file
             .clone()
             .unwrap_or_else(|| project.manifest().main.clone());
-        let source = dialog.source().to_path_buf();
-        let (file, is_new) = match files::place_image(&root, &source) {
+        let (file, is_new) = match dialog.place(&root) {
             Ok(placed) => placed,
             Err(error) => {
-                let name = source.file_name().unwrap_or_default().to_string_lossy();
-                dialog.refuse(files::file_error_text(&self.localizer, error, &name));
+                let words = files::file_error_text(&self.localizer, error, &dialog.name());
+                dialog.refuse(words);
                 return Task::none();
             }
         };
@@ -174,6 +189,41 @@ mod tests {
         dropped(&mut app, photo);
         image(&mut app, image_dialog::Message::Insert);
         assert!(text_of(&app).contains("#image(\"images/cat-2.png\")"));
+    }
+
+    #[test]
+    fn an_image_of_the_clipboard_goes_into_the_project() {
+        let (mut app, folder) = opened("");
+        app.opener.clipboard = || Some(Pasted::Image([7, 8].into()));
+
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let _guard = runtime.enter();
+        for message in crate::testing::run_task(app.update(Message::PasteOther)) {
+            send(&mut app, message);
+        }
+        image(&mut app, image_dialog::Message::Insert);
+
+        assert_eq!(text_of(&app), "#image(\"images/pasted-image.png\")\n");
+        let pasted = folder.path().join("images").join("pasted-image.png");
+        assert_eq!(fs::read(pasted).unwrap(), [7, 8]);
+    }
+
+    #[test]
+    fn a_file_of_the_clipboard_works_as_a_dropped_file() {
+        let (mut app, folder) = opened("");
+        let outside = tempfile::tempdir().unwrap();
+        let photo = outside.path().join("cat.png");
+        fs::write(&photo, [1]).unwrap();
+        let pasted =
+            |file: &Path| image_dialog::Message::Pasted(Some(Pasted::File(file.to_path_buf())));
+
+        image(&mut app, image_dialog::Message::Pasted(None));
+        image(&mut app, pasted(outside.path()));
+        assert!(app.dialogs.image.is_none());
+        assert_eq!(app.project.as_ref().unwrap().root(), folder.path());
+        image(&mut app, pasted(&photo));
+
+        assert!(app.dialogs.image.is_some());
     }
 
     #[test]

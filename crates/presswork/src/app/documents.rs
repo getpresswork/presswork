@@ -13,6 +13,7 @@ use crate::i18n::FluentArgs;
 use crate::pdf_view::PdfView;
 use crate::text_recognition::TextRecognition;
 use crate::versions::Versions;
+use crate::word_count::WordCount;
 use crate::workspace::Workspace;
 
 #[derive(Debug, Clone)]
@@ -28,6 +29,7 @@ pub(super) struct Beside {
     pub(super) source: Option<PdfView>,
     pub(super) recognition: TextRecognition,
     pub(super) versions: Versions,
+    pub(super) words: WordCount,
 }
 
 #[derive(Debug, Default)]

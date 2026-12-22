@@ -182,13 +182,23 @@ pub(crate) fn copy_into(root: &Path, folder: &Path, source: &Path) -> Result<Pat
 }
 
 pub(crate) fn place_image(root: &Path, source: &Path) -> Result<(PathBuf, bool), FileError> {
+    if let Ok(inside) = source.strip_prefix(root)
+        && source.is_file()
+    {
+        return Ok((inside.to_path_buf(), false));
+    }
     let bytes = fs::read(source).map_err(|error| {
         tracing::warn!(%error, "The image was not read");
         FileError::ReadFailed
     })?;
-    if let Ok(inside) = source.strip_prefix(root) {
-        return Ok((inside.to_path_buf(), false));
-    }
+    place_bytes(root, source, &bytes)
+}
+
+pub(crate) fn place_bytes(
+    root: &Path,
+    source: &Path,
+    bytes: &[u8],
+) -> Result<(PathBuf, bool), FileError> {
     let part = |part: Option<&std::ffi::OsStr>| {
         part.map(|part| part.to_string_lossy().into_owned())
             .ok_or(FileError::Invalid)
@@ -206,7 +216,7 @@ pub(crate) fn place_image(root: &Path, source: &Path) -> Result<(PathBuf, bool),
             Ok(_) => {}
             Err(_) => {
                 make_file(root, &path)?;
-                return fs::write(root.join(&path), &bytes)
+                return fs::write(root.join(&path), bytes)
                     .map(|()| (path, true))
                     .map_err(|_| FileError::MakeFailed);
             }

@@ -12,6 +12,7 @@ homepage = "https://getpresswork.github.io/presswork/"
 publish = false
 
 [workspace.dependencies]
+arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }
 presswork-api = { path = "crates/presswork-api" }
 presswork-client = { path = "crates/presswork-client" }
 presswork-domain = { path = "crates/presswork-domain" }

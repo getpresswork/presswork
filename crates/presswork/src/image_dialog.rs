@@ -8,10 +8,13 @@ use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog, dialog_button};
 use presswork_ui::{font, font_size, space as gap};
 
+use crate::clipboard_image::Pasted;
+use crate::files::{self, FileError};
 use crate::i18n::Localizer;
 
 pub(crate) const CAPTION_INPUT: &str = "image-caption";
 const EXTENSIONS: [&str; 6] = ["gif", "jpeg", "jpg", "png", "svg", "webp"];
+const PASTED_NAME: &str = "pasted-image.png";
 const DIALOG_WIDTH: f32 = 520.0;
 const LABEL_WIDTH: f32 = 130.0;
 
@@ -76,6 +79,7 @@ impl Width {
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
     Picked(Option<PathBuf>),
+    Pasted(Option<Pasted>),
     Caption(String),
     Alt(String),
     Width(Width),
@@ -85,7 +89,7 @@ pub(crate) enum Message {
 
 #[derive(Debug)]
 pub(crate) struct ImageDialog {
-    source: PathBuf,
+    source: Pasted,
     caption: String,
     alt: String,
     width: Width,
@@ -93,7 +97,7 @@ pub(crate) struct ImageDialog {
 }
 
 impl ImageDialog {
-    pub(crate) fn new(source: PathBuf) -> Self {
+    pub(crate) fn new(source: Pasted) -> Self {
         Self {
             source,
             caption: String::new(),
@@ -103,8 +107,22 @@ impl ImageDialog {
         }
     }
 
-    pub(crate) fn source(&self) -> &Path {
-        &self.source
+    pub(crate) fn name(&self) -> String {
+        match &self.source {
+            Pasted::File(file) => file
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            Pasted::Image(_) => PASTED_NAME.to_owned(),
+        }
+    }
+
+    pub(crate) fn place(&self, root: &Path) -> Result<(PathBuf, bool), FileError> {
+        match &self.source {
+            Pasted::File(file) => files::place_image(root, file),
+            Pasted::Image(bytes) => files::place_bytes(root, Path::new(PASTED_NAME), bytes),
+        }
     }
 
     pub(crate) fn update(&mut self, message: Message) {
@@ -112,7 +130,7 @@ impl ImageDialog {
             Message::Caption(caption) => self.caption = caption,
             Message::Alt(alt) => self.alt = alt,
             Message::Width(width) => self.width = width,
-            Message::Picked(_) | Message::Insert | Message::Cancel => {}
+            Message::Picked(_) | Message::Pasted(_) | Message::Insert | Message::Cancel => {}
         }
     }
 
@@ -134,12 +152,7 @@ impl ImageDialog {
     }
 
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
-        let name = self
-            .source
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
+        let name = self.name();
         let small = |words: String| text(words).size(font_size::SMALL);
         let is_ready = self.is_ready();
         let field = |value: &str, is_right: bool, change: fn(String) -> Message| {
@@ -246,7 +259,7 @@ mod tests {
 
     #[test]
     fn the_dialog_gives_the_image_with_its_values() {
-        let mut dialog = ImageDialog::new(PathBuf::from("photos/cat.png"));
+        let mut dialog = ImageDialog::new(Pasted::File(PathBuf::from("photos/cat.png")));
         for message in [
             Message::Caption("The cat".to_owned()),
             Message::Alt("A grey cat".to_owned()),
@@ -276,7 +289,7 @@ mod tests {
 
     #[test]
     fn a_wrong_caption_shows_a_problem_and_cannot_go_in() {
-        let mut dialog = ImageDialog::new(PathBuf::from("cat.png"));
+        let mut dialog = ImageDialog::new(Pasted::File(PathBuf::from("cat.png")));
         dialog.update(Message::Caption("The *cat".to_owned()));
         dialog.refuse("The disk is full.".to_owned());
 

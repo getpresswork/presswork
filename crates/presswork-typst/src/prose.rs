@@ -118,7 +118,7 @@ fn collect_languages(frame: &Frame, languages: &mut HashMap<Span, Language>) {
     }
 }
 
-fn runs(source: &Source) -> Vec<(Range<usize>, Vec<Span>)> {
+pub(crate) fn runs(source: &Source) -> Vec<(Range<usize>, Vec<Span>)> {
     let mut runs = Vec::new();
     collect_runs(&LinkedNode::new(source.root()), &mut runs);
     runs

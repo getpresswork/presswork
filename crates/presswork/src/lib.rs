@@ -9,6 +9,7 @@ mod books;
 mod chat_files;
 mod chat_panel;
 mod chrome;
+mod clipboard_image;
 mod compiler;
 mod cover_dialog;
 mod crash;
@@ -104,6 +105,7 @@ mod update_check;
 mod versions;
 mod window_places;
 mod windows;
+mod word_count;
 mod workspace;
 mod your_tasks;
 

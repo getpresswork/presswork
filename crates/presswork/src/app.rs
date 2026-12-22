@@ -482,6 +482,7 @@ pub(crate) enum Message {
     Image(image_dialog::Message),
     FileDropped(window::Id, PathBuf),
     Measure,
+    PasteOther,
     NewProject(new_project::Message),
     Math(math_builder::Message),
     Vim(VimKey),
@@ -4219,6 +4220,7 @@ impl App {
             Message::Versions(message) => return self.versions_message(&message),
             Message::Image(message) => return self.image_message(message),
             Message::Measure => return self.measure(),
+            Message::PasteOther => return self.paste_other(),
             Message::FileDropped(window, file) => {
                 if window == self.main_window {
                     return self.file_dropped(file);
@@ -4938,6 +4940,7 @@ impl App {
             return;
         };
         self.quality = checks.quality;
+        self.beside.words.set_document(checks.words);
         self.preview.set_baseline_grid(checks.grid);
         self.shown_problem = None;
         let marks = self.problem_marks(&checks.preflight);
@@ -5162,6 +5165,7 @@ impl App {
             history.refresh(&self.editor);
         }
         self.follow_versions();
+        self.beside.words.refresh(&self.editor);
         self.numbers.refresh(&self.editor);
         self.related.refresh(&self.editor);
         self.refresh_page_comments();
@@ -6532,6 +6536,7 @@ impl App {
             .on_complete(Message::Complete)
             .completions(self.completions.as_ref())
             .on_definition(Message::Definition)
+            .on_other_paste(|| Message::PasteOther)
             .remote_cursors(self.people.cursors())
             .on_view(|line| Message::People(people::Message::Top(line)))
             .scroll_to(self.people.scroll())
@@ -6965,6 +6970,10 @@ impl App {
                 indicators =
                     indicators.push(status_text(self.localizer.format("status-compiled", &args)));
             }
+            if width >= COMPACT_STATUS_BAR && (!busy || width >= NARROW_STATUS_BAR) {
+                let words = self.beside.words.text(&self.localizer);
+                indicators = indicators.push(words.map(status_text));
+            }
             if !busy || width >= NARROW_STATUS_BAR {
                 indicators = indicators.push(status_text(self.cursor_position()));
             }
@@ -7052,12 +7061,14 @@ pub(crate) struct Checks {
     quality: Vec<Problem>,
     grid: Option<presswork_typst::Grid>,
     preflight: Vec<(String, Problem)>,
+    words: Option<usize>,
 }
 
 fn run_checks(output: &Output, settings: &TypesetSettings, profiles: &[ExportProfile]) -> Checks {
     let analysis = output.analysis.as_ref();
     Checks {
         quality: analysis.map_or_else(Vec::new, |analysis| analysis.quality(settings)),
+        words: analysis.map(presswork_typst::Analysis::word_count),
         grid: analysis.and_then(|analysis| analysis.baseline_grid(settings)),
         preflight: output
             .preflight_profiles(profiles)
@@ -11814,6 +11825,22 @@ mod tests {
         ui.typewrite("x");
 
         assert_eq!(ui.into_messages().count(), 0);
+    }
+
+    #[test]
+    fn status_bar_counts_the_words_of_the_document_and_the_selection() {
+        let mut app = app();
+        app.editor = Editor::new("= Paper\nGood *paper* and ink.");
+        app.compile_now();
+        send(&mut app, move_to(0));
+        assert!(simulator(app.view()).find("5 words").is_ok());
+
+        send(
+            &mut app,
+            Message::Editor(presswork_editor::Action::SelectLine(Position::new(0))),
+        );
+
+        assert!(simulator(app.view()).find("1 of 5 words").is_ok());
     }
 
     #[test]
