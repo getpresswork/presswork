@@ -17,6 +17,7 @@ use presswork_api::{
     Role, SearchHit, Session, SignIn, SignedIn, Stage, StageChange, Status, Task, TaskChange,
     TaskState, Ticket, TicketChange, TicketState, Work,
 };
+use presswork_api::{Annotation, AnnotationChange, NewAnnotation, PageArea};
 use presswork_api::{
     AuditAction, AuditEvent, Backlink, BackupFile, BackupState, Channel, CreatedOrganization,
     FailedJob, JobCounts, Me, MeChange, Member, NewChannel, NewChannelMembers, NewChatMessage,
@@ -39,6 +40,7 @@ use uuid::Uuid;
 use presswork_domain::{Action, allowed};
 
 use crate::accounts::AccountError;
+use crate::annotations;
 use crate::house_styles;
 use crate::http::{Caller, ClientAddress, HttpError};
 use crate::hub::Hub;
@@ -117,6 +119,10 @@ const MAX_READ: usize = 200;
         proof_routes::put_proof_page,
         proof_routes::close_proof,
         proof_routes::list_proof_comments,
+        annotations::list_annotations,
+        annotations::add_annotation,
+        annotations::change_annotation,
+        annotations::delete_annotation,
         quotations::check_quotations,
         house_styles::read_house_style,
         house_styles::write_house_style,
@@ -218,6 +224,10 @@ const MAX_READ: usize = 200;
         ProofComment,
         HouseStyleText,
         HouseStyleChange,
+        Annotation,
+        AnnotationChange,
+        NewAnnotation,
+        PageArea,
         Quotation,
         QuotationState,
         QuotationCheck,
@@ -395,6 +405,13 @@ fn chat_routes() -> Router<AppState> {
         )
 }
 
+fn library_routes() -> Router<AppState> {
+    Router::new()
+        .merge(house_styles::routes())
+        .merge(quotations::routes())
+        .merge(annotations::routes())
+}
+
 fn task_routes() -> Router<AppState> {
     Router::new()
         .route(
@@ -461,8 +478,7 @@ pub fn router(state: AppState) -> Router {
         .merge(task_routes())
         .merge(proof_routes::routes())
         .merge(project_file_routes::routes())
-        .merge(house_styles::routes())
-        .merge(quotations::routes())
+        .merge(library_routes())
         .route(
             "/api/v1/documents/{id}/tickets",
             get(list_tickets).post(create_ticket),
@@ -4568,6 +4584,10 @@ mod tests {
             ("/api/v1/organizations/{id}/stages", "get"),
             ("/api/v1/projects/{id}/stage", "put"),
             ("/api/v1/organizations/{id}/library/quotations", "post"),
+            ("/api/v1/editions/{id}/annotations", "get"),
+            ("/api/v1/editions/{id}/annotations", "post"),
+            ("/api/v1/annotations/{id}", "patch"),
+            ("/api/v1/annotations/{id}", "delete"),
             ("/api/v1/organizations/{id}/house-style", "get"),
             ("/api/v1/organizations/{id}/house-style", "put"),
             ("/api/v1/projects/{id}/tasks", "get"),

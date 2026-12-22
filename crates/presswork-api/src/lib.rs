@@ -1,3 +1,4 @@
+mod annotation;
 mod audit;
 mod chat;
 mod document;
@@ -16,6 +17,7 @@ mod session;
 mod ticket;
 mod work;
 
+pub use annotation::{Annotation, AnnotationChange, NewAnnotation, PageArea};
 pub use audit::{AuditAction, AuditEvent};
 pub use chat::{Channel, NewChannel, NewChannelMembers, NewChatMessage, NewDirectChannel};
 pub use document::{Document, NewDocument, PathChange, ProjectFile};

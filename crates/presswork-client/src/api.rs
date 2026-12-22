@@ -5,6 +5,7 @@ use presswork_api::{
     AcceptInvite, AssignedTask, AuditEvent, Comment, Joined, NewPassword, ResetRequest, Session,
 };
 use presswork_api::{AccessToken, CreatedAccessToken, NewAccessToken, PasswordChange};
+use presswork_api::{Annotation, AnnotationChange, NewAnnotation};
 use presswork_api::{
     ApiError, Document, EditStep, EditText, Edition, Membership, NewComment, NewDocument,
     NewEdition, NewProject, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange, Project,
@@ -369,6 +370,56 @@ impl Api {
                 .json(change),
         )
         .await
+    }
+
+    pub async fn annotations(
+        &self,
+        token: &str,
+        edition: Uuid,
+    ) -> Result<Vec<Annotation>, ClientError> {
+        let path = format!("/api/v1/editions/{edition}/annotations");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn add_annotation(
+        &self,
+        token: &str,
+        edition: Uuid,
+        annotation: &NewAnnotation,
+    ) -> Result<Annotation, ClientError> {
+        let path = format!("/api/v1/editions/{edition}/annotations");
+        answer(
+            self.http
+                .post(self.url(&path))
+                .bearer_auth(token)
+                .json(annotation),
+        )
+        .await
+    }
+
+    pub async fn change_annotation(
+        &self,
+        token: &str,
+        annotation: Uuid,
+        change: &AnnotationChange,
+    ) -> Result<Annotation, ClientError> {
+        let path = format!("/api/v1/annotations/{annotation}");
+        answer(
+            self.http
+                .patch(self.url(&path))
+                .bearer_auth(token)
+                .json(change),
+        )
+        .await
+    }
+
+    pub async fn delete_annotation(
+        &self,
+        token: &str,
+        annotation: Uuid,
+    ) -> Result<(), ClientError> {
+        let address = self.url(&format!("/api/v1/annotations/{annotation}"));
+        nothing(self.http.delete(address).bearer_auth(token)).await
     }
 
     pub async fn check_quotations(
@@ -3281,6 +3332,65 @@ mod tests {
         assert_eq!(stages[0].stage, Stage::Proofs);
         assert_eq!(changed.stage, Stage::Printing);
         assert_eq!(changed.due_date, Some(jiff::civil::date(2027, 1, 5)));
+    }
+
+    fn annotation(note: &str, shared: bool) -> Annotation {
+        Annotation {
+            id: NOTES,
+            edition_id: PRESS,
+            page: 2,
+            areas: Vec::new(),
+            quote: "Good paper".to_owned(),
+            note: note.to_owned(),
+            shared,
+            own: true,
+            author_id: None,
+            author_name: "Ann".to_owned(),
+            created_at: "2026-12-21T14:03:00Z".parse().unwrap(),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_annotations_of_an_edition_come_change_and_go() {
+        let library = Router::new()
+            .route(
+                "/api/v1/editions/{id}/annotations",
+                get(|| async { Json(vec![annotation("", false)]) }).post(
+                    |Json(new): Json<NewAnnotation>| async move {
+                        Json(annotation(&new.note, new.shared))
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/annotations/{id}",
+                patch(|Json(change): Json<AnnotationChange>| async move {
+                    assert_eq!(change.note, None);
+                    Json(annotation("", change.shared.unwrap()))
+                })
+                .delete(|| async { StatusCode::NO_CONTENT }),
+            );
+        let api = Api::new(&serve(library).await).unwrap();
+        let token = "pws_ann";
+        let new = NewAnnotation {
+            page: 2,
+            areas: Vec::new(),
+            quote: "Good paper".to_owned(),
+            note: "Check this.".to_owned(),
+            shared: true,
+        };
+        let change = AnnotationChange {
+            note: None,
+            shared: Some(true),
+        };
+
+        let listed = api.annotations(token, PRESS).await.unwrap();
+        let added = api.add_annotation(token, PRESS, &new).await.unwrap();
+        let changed = api.change_annotation(token, NOTES, &change).await.unwrap();
+
+        assert_eq!(listed, [annotation("", false)]);
+        assert_eq!(added, annotation("Check this.", true));
+        assert!(changed.shared);
+        api.delete_annotation(token, NOTES).await.unwrap();
     }
 
     #[tokio::test]
