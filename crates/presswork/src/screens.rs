@@ -40,6 +40,7 @@ use crate::library_view::{
 };
 use crate::live_session::Event as LiveEvent;
 use crate::math_builder::Message as MathMessage;
+use crate::notifications::Message as NotificationsMessage;
 use crate::packages_view::Message as PackagesMessage;
 use crate::pdf_page::Gesture;
 use crate::pdf_view::Message as ReaderMessage;
@@ -49,6 +50,7 @@ use crate::proofs_view::Message as ProofsMessage;
 use crate::publish_view::Message as PublishMessage;
 use crate::server_dialog::{Connection, Listed, Message as ServerMessage, Shelf};
 use crate::server_panel::Message as ServerPanelMessage;
+use crate::settings_dialog::Message as SettingsMessage;
 use crate::support_bundle::Message as SupportMessage;
 use crate::table_builder::Message as TableMessage;
 use crate::task_list::{Layout as TaskLayout, Message as TaskListMessage};
@@ -276,6 +278,15 @@ fn render_screens() {
     let notes = folder(&[("notes.txt", "")]);
     open_folder(&mut app, notes.path());
     render(&mut app, "notice");
+    send(
+        &mut app,
+        Message::Notifications(NotificationsMessage::Toggle),
+    );
+    render(&mut app, "notifications");
+    send(
+        &mut app,
+        Message::Notifications(NotificationsMessage::Toggle),
+    );
 
     send(&mut app, Message::DismissNotice);
     send(&mut app, Message::SelectWorkspace(Workspace::Plan));
@@ -319,6 +330,11 @@ fn render_screens() {
 fn render_settings(app: &mut App) {
     send(app, Message::MenuItem(menu::Item::Settings));
     render(app, "settings");
+    send(
+        app,
+        Message::Settings(SettingsMessage::Query("dark".to_owned())),
+    );
+    render(app, "settings-search");
     send(app, Message::MenuItem(menu::Item::Settings));
 }
 
@@ -2143,12 +2159,15 @@ Good books start with good paper. The weight, the grain, and the color of the pa
 
 == Weights
 
-#table(
-  columns: 3,
-  [*Use*], [*Weight*], [*Feel*],
-  [Text], [90 g/m²], [Soft],
-  [Cover], [250 g/m²], [Firm],
-  [Plates], [150 g/m²], [Smooth],
+#figure(
+  table(
+    columns: 3,
+    table.header([*Use*], [*Weight*], [*Feel*]),
+    [Text], [90 g/m²], [Soft],
+    [Cover], [250 g/m²], [Firm],
+    [Plates], [150 g/m²], [Smooth],
+  ),
+  caption: [Paper weights],
 )
 
 == Ink
