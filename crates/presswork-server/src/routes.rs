@@ -132,6 +132,7 @@ const MAX_READ: usize = 200;
         list_edits,
         edit_text,
         list_tickets,
+        list_project_tickets,
         create_ticket,
         add_ticket_comment,
         change_ticket,
@@ -483,6 +484,7 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/documents/{id}/tickets",
             get(list_tickets).post(create_ticket),
         )
+        .route("/api/v1/projects/{id}/tickets", get(list_project_tickets))
         .route(
             "/api/v1/projects/{id}/revisions",
             get(list_revisions).post(create_revision),
@@ -1371,6 +1373,27 @@ async fn list_tickets(
     let organization = document_organization(&state, id).await?;
     authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(tickets::tickets(&state.database, id).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/projects/{id}/tickets",
+    tag = "tickets",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the project.")),
+    responses(
+        (status = 200, description = "The open tickets of all documents of the project, with their comments, in the sequence of the paths.", body = [Ticket]),
+        (status = 404, description = "The project does not exist for this user.", body = ApiError)
+    )
+)]
+async fn list_project_tickets(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<Ticket>>, HttpError> {
+    let organization = project_organization(&state, id).await?;
+    authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
+    Ok(Json(tickets::open_tickets(&state.database, id).await?))
 }
 
 #[utoipa::path(
@@ -4664,6 +4687,61 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_open_tickets_of_a_project_come_in_the_sequence_of_its_files() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let mut ids = Vec::new();
+        for (path, words) in [
+            ("main.typ", "Done?"),
+            ("chapters/two.typ", "Which paper?"),
+            ("chapters/one.typ", "Which ink?"),
+        ] {
+            let (_, document) = document(pool, &project, &team.member, path).await;
+            let (_, ticket) = send(
+                app(pool),
+                "POST",
+                &format!(
+                    "/api/v1/documents/{}/tickets",
+                    document["id"].as_str().unwrap()
+                ),
+                Some(&team.member),
+                Some(json!({
+                    "anchor": { "start": [1], "end": [2], "quote": "text" },
+                    "text": words
+                })),
+            )
+            .await;
+            ids.push(ticket["id"].as_str().unwrap().to_owned());
+        }
+        send(
+            app(pool),
+            "PATCH",
+            &format!("/api/v1/tickets/{}", ids[0]),
+            Some(&team.member),
+            Some(json!({ "state": "resolved" })),
+        )
+        .await;
+        let path = format!("/api/v1/projects/{project}/tickets");
+
+        let (status, open) = send(app(pool), "GET", &path, Some(&team.member), None).await;
+
+        assert_eq!(status, StatusCode::OK);
+        let words: Vec<&str> = open
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|ticket| ticket["comments"][0]["text"].as_str().unwrap())
+            .collect();
+        assert_eq!(words, ["Which ink?", "Which paper?"]);
+        let (status, _) = send(app(pool), "GET", &path, Some(&team.outsider), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
     async fn assignments_mentions_and_replies_go_to_the_inbox() {
         let Some(database) = test_database().await else {
             return;
@@ -5368,6 +5446,7 @@ mod tests {
             ("/api/v1/revisions/{id}/documents/{document}", "get"),
             ("/api/v1/documents/{id}/tickets", "get"),
             ("/api/v1/documents/{id}/tickets", "post"),
+            ("/api/v1/projects/{id}/tickets", "get"),
             ("/api/v1/tickets/{id}", "patch"),
             ("/api/v1/tickets/{id}/comments", "post"),
             ("/api/v1/organizations/{id}/members", "get"),

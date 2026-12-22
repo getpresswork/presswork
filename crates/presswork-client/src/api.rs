@@ -691,6 +691,15 @@ impl Api {
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
     }
 
+    pub async fn project_tickets(
+        &self,
+        token: &str,
+        project: Uuid,
+    ) -> Result<Vec<Ticket>, ClientError> {
+        let path = format!("/api/v1/projects/{project}/tickets");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
     pub async fn create_ticket(
         &self,
         token: &str,
@@ -1877,6 +1886,15 @@ mod tests {
         const QUERY: Uuid = Uuid::from_u128(8);
         Router::new()
             .route(
+                "/api/v1/projects/{id}/tickets",
+                get(|headers: HeaderMap, Path(project): Path<Uuid>| async move {
+                    if !signed_in(&headers) || project != NOTES {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![ticket(QUERY, MAIN, &["Which?"], TicketState::Open)]))
+                }),
+            )
+            .route(
                 "/api/v1/documents/{id}/tickets",
                 get(|headers: HeaderMap, Path(document): Path<Uuid>| async move {
                     if !signed_in(&headers) {
@@ -2597,6 +2615,9 @@ mod tests {
             Some("Bob".to_owned())
         );
         assert!(api.tickets("pws_bob", MAIN).await.is_err());
+        let open = api.project_tickets("pws_ann", NOTES).await.unwrap();
+        assert_eq!(open[0].comments[0].text, "Which?");
+        assert!(api.project_tickets("pws_bob", NOTES).await.is_err());
     }
 
     fn revision(id: Uuid, project: Uuid, message: &str) -> Revision {

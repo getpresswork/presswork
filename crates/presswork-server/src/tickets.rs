@@ -214,6 +214,40 @@ pub async fn find(pool: &PgPool, ticket_id: Uuid) -> Result<Option<Ticket>, Tick
     )))
 }
 
+pub async fn open_tickets(pool: &PgPool, project_id: Uuid) -> Result<Vec<Ticket>, TicketError> {
+    let rows: Vec<TicketRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{TICKET_SELECT} JOIN documents ON documents.id = tickets.document_id \
+         WHERE documents.project_id = $1 AND documents.deleted_at IS NULL \
+         AND tickets.state = $2 ORDER BY documents.path, tickets.number, tickets.id"
+    )))
+    .bind(project_id)
+    .bind(TicketState::Open.as_str())
+    .fetch_all(pool)
+    .await?;
+    let ids: Vec<Uuid> = rows.iter().map(|row| row.0).collect();
+    let comments: Vec<CommentRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{COMMENT_SELECT} WHERE ticket_comments.ticket_id = ANY($1) \
+         ORDER BY ticket_comments.created_at, ticket_comments.id"
+    )))
+    .bind(&ids)
+    .fetch_all(pool)
+    .await?;
+    Ok(with_comments(rows, comments))
+}
+
+fn with_comments(rows: Vec<TicketRow>, comments: Vec<CommentRow>) -> Vec<Ticket> {
+    let mut grouped: HashMap<Uuid, Vec<Comment>> = HashMap::new();
+    for row in comments {
+        grouped.entry(row.0).or_default().push(comment(row));
+    }
+    rows.into_iter()
+        .map(|row| {
+            let comments = grouped.remove(&row.0).unwrap_or_default();
+            ticket(row, comments)
+        })
+        .collect()
+}
+
 pub async fn tickets(pool: &PgPool, document_id: Uuid) -> Result<Vec<Ticket>, TicketError> {
     let rows: Vec<TicketRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{TICKET_SELECT} WHERE tickets.document_id = $1 ORDER BY tickets.created_at, tickets.id"
@@ -229,17 +263,7 @@ pub async fn tickets(pool: &PgPool, document_id: Uuid) -> Result<Vec<Ticket>, Ti
     .bind(document_id)
     .fetch_all(pool)
     .await?;
-    let mut grouped: HashMap<Uuid, Vec<Comment>> = HashMap::new();
-    for row in comments {
-        grouped.entry(row.0).or_default().push(comment(row));
-    }
-    Ok(rows
-        .into_iter()
-        .map(|row| {
-            let comments = grouped.remove(&row.0).unwrap_or_default();
-            ticket(row, comments)
-        })
-        .collect())
+    Ok(with_comments(rows, comments))
 }
 
 pub async fn ticket_place(
