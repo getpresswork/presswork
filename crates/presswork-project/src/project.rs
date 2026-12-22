@@ -464,6 +464,37 @@ mod tests {
     }
 
     #[test]
+    fn a_new_profile_needs_a_name_that_no_profile_has() {
+        let folder = folder(&[(MANIFEST, PROFILES), ("main.typ", "")]);
+        let mut project = Project::open(folder.path()).unwrap();
+
+        for name in ["print", "screen"] {
+            let profile = ExportProfile::named(name, ExportFormat::Pdf);
+            let result = project.change_profiles(&ProfileChange::Add(profile));
+            let Err(ProfileChangeError::NotValid(problems)) = result else {
+                panic!("{name}: {result:?}");
+            };
+            assert_eq!(problems, [ProfileProblem::NameUsed]);
+        }
+    }
+
+    #[test]
+    fn the_details_of_the_book_go_into_the_manifest_file_and_the_project() {
+        let folder = folder(&[(MANIFEST, PROFILES), ("main.typ", "")]);
+        let mut project = Project::open(folder.path()).unwrap();
+        let details = Publication {
+            publisher: "Field Press".to_owned(),
+            ..Publication::default()
+        };
+
+        project.change_publication(&details).unwrap();
+
+        assert_eq!(project.manifest().publication, details);
+        assert_eq!(Publication::of_folder(folder.path()), details);
+        assert!(manifest_file(&folder).starts_with(PROFILES));
+    }
+
+    #[test]
     fn a_profile_keeps_its_name_in_an_edit() {
         let folder = folder(&[(MANIFEST, PROFILES), ("main.typ", "")]);
         let mut project = Project::open(folder.path()).unwrap();
@@ -691,7 +722,11 @@ mod tests {
             fs::create_dir(&root).unwrap();
             Project::create(&root, template).unwrap();
 
-            for (path, text) in template_files(template, "Field #Notes") {
+            let files = template_files(template, "Field #Notes");
+            for name in [MANIFEST, "main.typ"] {
+                assert!(files.iter().any(|(path, _)| path == Path::new(name)));
+            }
+            for (path, text) in files {
                 assert_eq!(fs::read_to_string(root.join(&path)).unwrap(), text);
             }
         }

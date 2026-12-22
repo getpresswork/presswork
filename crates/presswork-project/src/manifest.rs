@@ -933,6 +933,25 @@ mod tests {
     }
 
     #[test]
+    fn a_profile_at_the_edges_of_the_manifest_goes_in_and_out() {
+        let add = ProfileChange::Add(ExportProfile::named("web", ExportFormat::Pdf));
+        assert_eq!(
+            with_profile_change(
+                "[project]\nname = \"A\"\n\n[[export]]\nname = \"print\"",
+                &add
+            )
+            .unwrap(),
+            "[project]\nname = \"A\"\n\n[[export]]\nname = \"print\"\n\n[[export]]\nname = \"web\"\n"
+        );
+
+        let first = "# For the printer\n[[export]]\nname = \"print\"\n\n[project]\nname = \"A\"\n";
+        assert_eq!(
+            with_profile_change(first, &ProfileChange::Remove(0)).unwrap(),
+            "[project]\nname = \"A\"\n"
+        );
+    }
+
+    #[test]
     fn a_change_keeps_the_line_ends_of_windows() {
         let text = COMMENTED.replace('\n', "\r\n");
         let mut screen = profile(COMMENTED, 1);
@@ -991,6 +1010,17 @@ mod tests {
             problems(|profile| profile.image_ppi = Some(70_000)),
             [ProfileProblem::ImagePpi]
         );
+        let unknown = vec!["x-9".to_owned()];
+        for (format, found) in [
+            (ExportFormat::Pdf, vec![ProfileProblem::Standards]),
+            (ExportFormat::Svg, Vec::new()),
+        ] {
+            let profile = ExportProfile {
+                standards: unknown.clone(),
+                ..ExportProfile::named("screen", format)
+            };
+            assert_eq!(profile.problems(&others, main), found, "{format:?}");
+        }
     }
 
     #[test]
@@ -1027,7 +1057,9 @@ mod tests {
             &["1.7", "a-3u", "ua-1"],
             &["2.0", "a-4"],
         ];
-        let wrong: [&[&str]; 7] = [
+        let wrong: [&[&str]; 9] = [
+            &["2.0", "a-2b"],
+            &["2.0", "a-3b"],
             &["x-9"],
             &["a-2b", "a-3b"],
             &["1.4", "1.7"],
