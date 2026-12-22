@@ -10,7 +10,7 @@ A Presswork project is a folder with these files. All of them are optional, exce
 | `index.typ` | The functions of the [book index](book-index.md). Presswork makes it at the first mark. |
 | `presswork-style.toml` | The house style rules. Refer to [Spelling and house style](spelling.md#house-style). |
 | `library.yml` | The works of the library that you cited in the project. Refer to [Citations](#citations). |
-| `.presswork/` | Local data, for example the open suggestions. Do not add it to version control. |
+| `.presswork/` | Local data, for example the open suggestions and the [earlier versions](history.md#earlier-versions-of-a-local-file) of the files. Do not add it to version control. |
 
 ## presswork.toml
 
@@ -56,7 +56,7 @@ Keep `library.yml` in version control, because the citations need it.
 
 ## Version control
 
-A project works well with Git. Add this line to the `.gitignore` file of the project:
+A project works well with Git. Presswork writes the file `.presswork/.gitignore`, so Git ignores the local data. If your project has no such file, add this line to the `.gitignore` file of the project:
 
 ```text
 .presswork/

@@ -13,6 +13,7 @@ The **Publish** workspace starts with a list of the open problems of the documen
 | Problems in the layout | The [typesetting QA](typesetting-qa.md) found for example widows or loose lines. |
 | Spelling and house style | The [spell checker and the house style](spelling.md) found words in any file of the project. |
 | Quotations | The words or the page are different in the [library](tasks-chat-library.md#check-the-quotations). |
+| Tickets | The project has open [tickets](tickets.md) on the server. |
 | Number and cover | The [details of the book](#details-of-the-book) and the [cover](cover.md) are not complete. |
 
 You can export with open problems, except errors.

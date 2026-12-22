@@ -24,7 +24,7 @@ If the text has an error, the preview keeps the last good pages. A bar above the
 
 ## Right pane
 
-At the right edge of the window, the icons **Preview**, **Docs**, and **Packages** select what the right pane shows. Click the icon of the open item to close the pane and give more space to the editor. Refer to [Typst documentation and packages](docs-and-packages.md). With a server document, the **History** icon also shows. Refer to [Revisions and history](history.md).
+At the right edge of the window, the icons **Preview**, **Docs**, and **Packages** select what the right pane shows. Click the icon of the open item to close the pane and give more space to the editor. Refer to [Typst documentation and packages](docs-and-packages.md). If a project is open, the **History** icon also shows. Refer to [Revisions and history](history.md).
 
 ## Limits
 

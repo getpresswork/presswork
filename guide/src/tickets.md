@@ -33,6 +33,8 @@ The text of each open ticket has a tint in the editor. The ticket stays on its t
 
 The tickets of the other persons appear at once.
 
+Below the tickets of the open file, **In the other files** shows the open tickets of the other files of the project. Click one to open its file and to select its text.
+
 ### Give a ticket to a member
 
 Click a ticket, and select a member in **Assign to**. Select **Nobody** to remove the assignee. The ticket shows "Assigned to" and the name.

@@ -6,7 +6,7 @@ On macOS, use Cmd in place of Ctrl, and Option in place of Alt, with the excepti
 
 | Keys | Action |
 | --- | --- |
-| Shift two times | Search everywhere: find a file of the project, a command, a workspace, or a recent project. |
+| Shift two times | Search everywhere: find a file of the project, a heading, a figure, a command, a workspace, or a recent project. |
 | Ctrl+E | Show the recent files of the project. The file before the open file is selected, so Enter goes back to it. |
 | Ctrl+O | Open a project folder. |
 | Ctrl+S | Save the file in the editor. |

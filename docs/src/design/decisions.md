@@ -3215,3 +3215,44 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A book now has files for the printer, for the cover, and for e-book readers (D324, D326). A publisher makes them together after each change. The result told only the path, so a person had to find the file.
 - **Not in this version:** An export of selected profiles. The upload to a printer.
 - **Other options:** Open each file after its export without a question. With five profiles, five windows then open.
+
+## D340. The open tickets of the whole project
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - The tickets panel has a second part, **In the other files**. It shows the open tickets of the other files of the project, with the path of each file. A click opens the file and selects the text of the ticket.
+  - The list **Before you publish** (D336) shows the number of open tickets in all files of the project.
+  - The server gives the open tickets of a project with `GET /api/v1/projects/{id}/tickets`. The live connection tells about each change, because the desktop subscribes to all documents of the project.
+  - If the inbox or a reference opens a ticket, the editor now also selects its text.
+- **Reason:** A book has one file for each chapter. An editor had to open each file to find the open questions. A book could go to the printer with a question that nobody saw.
+- **Not in this version:** The resolved tickets of the other files. A filter for a person.
+- **Other options:** A view of its own in the Plan workspace. The tickets are about the text, so a person needs the text next to them.
+
+## D341. Earlier versions of a local file
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - In a project without a server, Presswork keeps earlier versions of each text file. The chapter about quality promises this local history.
+  - Before a save, Presswork copies the text that is on the disk to `.presswork/history/<file>/<time>.txt`. So the first version is the text before the first change.
+  - It makes a copy if the newest version is 5 minutes older than the text or more. It also makes a copy if nobody changed the file for 5 minutes, or if the save removes 200 bytes or more.
+  - After 7 days, the last version of each day stays. After one year, Presswork deletes it.
+  - The **History** pane shows the versions of the open file. A click compares a version with the text in the editor. A button restores it as suggestions, as for a server document (D224).
+  - A new name of a file takes the versions along. The versions of a deleted file stay.
+  - Presswork writes `.presswork/.gitignore`, so the local data does not go into the Git repository of a user.
+- **Reason:** Presswork saves without a question, and Undo ends with the session. An author who deleted a page the day before had no way back without Git or a server.
+- **Not in this version:** A name for a version. The comparison of the typeset pages. A list of the deleted files.
+- **Other options:** A Git repository that Presswork makes. It is in the way of a repository of the user. Each save as a version. Presswork saves each second while a person types, so the list is then too long to use.
+
+## D342. Folders without the name of the account
+
+- **Status:** Default, 2026-12-22.
+- **Decision:** The Home tab, the search, and the messages show a folder of the user with `~` at its start, for example `~/books/field-notes`. The log and the files of Presswork keep the full path.
+- **Reason:** The path is shorter. A picture of the window does not show the account name of the person.
+- **Other options:** Only the name of the folder. Two projects can have folders with the same name.
+
+## D343. Headings and figures in Search everywhere
+
+- **Status:** Default, 2026-12-22.
+- **Decision:** Search everywhere (D306) also finds the headings and the figures of the document. A result shows its page. A click or Enter goes to its text. A heading shows only if it contains the typed words, so the list stays short.
+- **Reason:** A person who writes a long book remembers the name of a chapter, but often not the name of its file. In JetBrains IDEs, the same window finds the names in the code.
+- **Other options:** A search of its own for headings. The person must then know a second shortcut.
