@@ -294,7 +294,13 @@ impl PublishView {
         let rows = profiles.iter().enumerate().map(|(index, profile)| {
             column![
                 rule::horizontal(1).style(style::hairline),
-                self.profile_view(index, profile, main, from_manifest, localizer),
+                self.profile_view(
+                    index,
+                    profile,
+                    main,
+                    (from_manifest, profiles.len() == 1),
+                    localizer,
+                ),
             ]
             .spacing(gap::M)
             .into()
@@ -310,6 +316,7 @@ impl PublishView {
         index: usize,
         name: &str,
         from_manifest: bool,
+        is_only: bool,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
         let mut buttons = row![].spacing(gap::S).align_y(Vertical::Center);
@@ -340,10 +347,16 @@ impl PublishView {
                     .on_press(Message::Remove(index)),
             );
         }
-        let export = button(text(localizer.text("publish-export")))
-            .padding([gap::XS + gap::XXS, gap::M])
-            .style(style::primary)
-            .on_press_maybe((!self.is_running(index)).then_some(Message::Export(index)));
+        let words = localizer.text("publish-export");
+        let export = if is_only {
+            button(text(words))
+                .padding([gap::XS + gap::XXS, gap::M])
+                .style(style::primary)
+        } else {
+            small_button(words, style::secondary)
+        };
+        let export =
+            export.on_press_maybe((!self.is_running(index)).then_some(Message::Export(index)));
         buttons.push(container(export).id(export_id(index))).into()
     }
 
@@ -352,7 +365,7 @@ impl PublishView {
         index: usize,
         profile: &ExportProfile,
         main: &Path,
-        from_manifest: bool,
+        (from_manifest, is_only): (bool, bool),
         localizer: &Localizer,
     ) -> Element<'a, Message> {
         let output = profile.template(main).display().to_string();
@@ -373,7 +386,7 @@ impl PublishView {
             ]
             .spacing(gap::XXS)
             .width(Fill),
-            self.buttons(index, &profile.name, from_manifest, localizer),
+            self.buttons(index, &profile.name, from_manifest, is_only, localizer),
         ]
         .spacing(gap::M)
         .align_y(Vertical::Center);

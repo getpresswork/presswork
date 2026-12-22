@@ -462,8 +462,37 @@ fn render_files(app: &mut App) {
         ))),
     );
     render(app, "files-image");
+    render_versions(app);
 }
 
+fn render_versions(app: &mut App) {
+    let book = folder(&[
+        ("presswork.toml", "[project]\nname = \"Field Notes\"\n"),
+        ("main.typ", HANDBOOK),
+    ]);
+    let versions = book.path().join(".presswork/history/main.typ");
+    std::fs::create_dir_all(&versions).unwrap();
+    let ink = HANDBOOK.find("#pagebreak()").unwrap();
+    let edited = HANDBOOK
+        .replace(" Then print ten sheets and compare them.", "")
+        .replace("Hold each sheet to the light", "Look at each sheet");
+    for (second, text) in [
+        (1_797_674_400, &HANDBOOK[..ink]),
+        (1_797_847_200, edited.as_str()),
+        (1_797_849_900, edited.as_str()),
+    ] {
+        std::fs::write(versions.join(format!("{second}.txt")), text).unwrap();
+    }
+    open_folder(app, book.path());
+    app.compile_now();
+    send(app, Message::Pane(Pane::History));
+    render(app, "versions");
+    let version = Timestamp::from_second(1_797_849_900).unwrap();
+    let select = crate::versions::Message::Select(version);
+    send(app, Message::Versions(select));
+    render(app, "version-changes");
+    send(app, Message::Pane(Pane::Preview));
+}
 const PACKAGE_README: &str = "# Sketch\n\nSketch draws figures with Typst.\n\n\
                               ## Usage\n\n\
                               ```typ\n#import \"@preview/sketch:0.3.4\"\n\
@@ -540,6 +569,29 @@ const LIVE_SUGGESTED: &str = "#set text(font: \"Libertinus Serif\")\n= Paper\n\n
                               The press prints fourtwelve sheets in an hour. \
                               Each proof goes to the author.\n";
 
+const SERVER_MAIN: &str = "#set page(width: 105mm, height: 148mm, margin: 14mm)\n\
+                           #set text(size: 9pt)\n#include \"chapters/paper.typ\"\n";
+
+fn main_arrives(app: &mut App) {
+    let mut server = TextDocument::new();
+    server
+        .apply(
+            &ChangeSet::new(0, [Edit::insert(Position::new(0), SERVER_MAIN)]).unwrap(),
+            None,
+        )
+        .unwrap();
+    send(
+        app,
+        Message::Live(LiveEvent::Received(LiveMessage::Subscribed {
+            document: Uuid::from_u128(201),
+            version: server.version(),
+            data: server
+                .updates_since(&TextDocument::new().version())
+                .unwrap(),
+        })),
+    );
+}
+
 fn render_server_suggestions(app: &mut App) {
     let id = Uuid::from_u128(202);
     let document = Document {
@@ -584,6 +636,7 @@ fn render_server_suggestions(app: &mut App) {
                 .unwrap(),
         })),
     );
+    main_arrives(app);
     let author = LIVE_SUGGESTED.find("the author").unwrap() + "the author".len();
     select(app, author, author);
     send(
@@ -630,6 +683,27 @@ fn render_presence(app: &mut App, id: Uuid, server: &TextDocument) {
         send(app, Message::Live(LiveEvent::Received(presence)));
     }
     render(app, "presence");
+}
+
+fn tickets_of_the_project(
+    ticket: &presswork_api::Ticket,
+    question: presswork_api::Comment,
+) -> Message {
+    let elsewhere = presswork_api::Ticket {
+        id: Uuid::from_u128(52),
+        document_id: Uuid::from_u128(201),
+        anchor: presswork_api::Anchor {
+            start: vec![1],
+            end: vec![2],
+            quote: "First edition".to_owned(),
+        },
+        comments: vec![question],
+        assignee: None,
+        number: 15,
+        ..ticket.clone()
+    };
+    let open = vec![ticket.clone(), elsewhere];
+    Message::Tickets(TicketMessage::ProjectLoaded(Uuid::from_u128(2), Ok(open)))
 }
 
 fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
@@ -679,6 +753,8 @@ fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
         app,
         Message::Tickets(TicketMessage::MembersLoaded(Ok(members))),
     );
+    let question = comment("Dev", "Is this the second edition?");
+    send(app, tickets_of_the_project(&ticket, question));
     send(
         app,
         Message::Tickets(TicketMessage::Loaded(Ok(vec![ticket]))),
@@ -708,7 +784,10 @@ fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
         app,
         Message::Tickets(TicketMessage::ReplyDraft("Thanks. @d".to_owned())),
     );
+    let structure = || Message::Outline(crate::outline_panel::Message::Toggle);
+    send(app, structure());
     render(app, "tickets");
+    send(app, structure());
     app.compile_now();
     send(app, Message::Preview(PreviewAction::Comments));
     render(app, "page-comments");
@@ -1549,6 +1628,7 @@ fn render_reader(app: &mut App) {
         .unwrap()
         .remove(0);
     let reader = presswork_ocr::PdfReader::open(file).unwrap();
+    let pages = [page_text(&reader, 0), page_text(&reader, 1)];
     send(app, Message::Library(LibraryMessage::Read(edition, None)));
     for message in [
         ReaderMessage::Opened(Ok(reader)),
@@ -1564,44 +1644,50 @@ fn render_reader(app: &mut App) {
     }
     render(app, "server-library-reader");
     render_window(app, "server-library-reader-narrow", None, NARROW);
-    render_reader_notes(app, edition);
+    render_reader_notes(app, edition, &pages);
     send(
         app,
         Message::Library(LibraryMessage::Reader(edition, ReaderMessage::Close)),
     );
 }
 
-fn render_reader_notes(app: &mut App, edition: Uuid) {
-    let note =
-        |id: u128, page: u32, lines: &[(f32, f32)], quote: &str, note: &str, author: &str| {
-            let own = author == "Ann";
-            Annotation {
-                id: Uuid::from_u128(id),
-                edition_id: edition,
-                page,
-                areas: lines
-                    .iter()
-                    .map(|(y, width)| PageArea {
-                        x: 53.6,
-                        y: *y,
-                        width: *width,
-                        height: 10.5,
-                    })
-                    .collect(),
-                quote: quote.to_owned(),
-                note: note.to_owned(),
-                shared: !own,
-                own,
-                author_id: None,
-                author_name: author.to_owned(),
-                created_at: Timestamp::UNIX_EPOCH,
-            }
-        };
+fn page_text(reader: &presswork_ocr::PdfReader, page: usize) -> presswork_ocr::PageText {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    reader.text(page, move |text| {
+        let _ = sender.send(text);
+    });
+    receiver.recv().unwrap()
+}
+
+fn render_reader_notes(app: &mut App, edition: Uuid, pages: &[presswork_ocr::PageText]) {
+    let note = |id: u128, page: u32, quote: &str, note: &str, author: &str| {
+        let own = author == "Ann";
+        let text = &pages[page as usize - 1];
+        let (from, to) = text.find(quote)[0];
+        let areas = text.areas(from, to).into_iter().map(|area| PageArea {
+            x: area.x,
+            y: area.y,
+            width: area.width,
+            height: area.height,
+        });
+        Annotation {
+            id: Uuid::from_u128(id),
+            edition_id: edition,
+            page,
+            areas: areas.collect(),
+            quote: quote.to_owned(),
+            note: note.to_owned(),
+            shared: !own,
+            own,
+            author_id: None,
+            author_name: author.to_owned(),
+            created_at: Timestamp::UNIX_EPOCH,
+        }
+    };
     let notes = vec![
         note(
             1,
             1,
-            &[(69.9, 312.0), (83.7, 55.0)],
             "Good books start with good paper. The fine grain of the paper gives the page its color",
             "Use this in the first chapter.",
             "Ann",
@@ -1609,7 +1695,6 @@ fn render_reader_notes(app: &mut App, edition: Uuid) {
         note(
             2,
             1,
-            &[(183.3, 211.0)],
             "Fold a sheet two times, one time in each direction.",
             "",
             "Cleo",
@@ -1617,7 +1702,6 @@ fn render_reader_notes(app: &mut App, edition: Uuid) {
         note(
             3,
             2,
-            &[(69.9, 130.0)],
             "Black ink is not one color.",
             "Dev, can you check the older edition?",
             "Cleo",

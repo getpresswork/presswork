@@ -126,6 +126,7 @@ mod documents;
 mod focus;
 mod organizations;
 mod places;
+mod project_tickets;
 mod quotations;
 mod readiness;
 mod rename;
@@ -134,6 +135,7 @@ mod server_projects;
 mod sources;
 mod tabs;
 mod tool_windows;
+mod versions;
 mod windowing;
 
 const MARK_SIZE: f32 = 16.0;
@@ -472,6 +474,7 @@ pub(crate) enum Message {
     ShowCheck(readiness::Check),
     Source(pdf_view::Message),
     Recognition(text_recognition::Message),
+    Versions(crate::versions::Message),
     NewProject(new_project::Message),
     Math(math_builder::Message),
     Vim(VimKey),
@@ -892,6 +895,18 @@ impl App {
             .cloned()
     }
 
+    pub(crate) fn sources_with(&self, text: &str) -> Sources {
+        let mut sources = self.compile_sources().0;
+        match self.active_file() {
+            None => text.clone_into(&mut sources.main),
+            Some(file) => {
+                sources.files.retain(|(path, _)| path != file);
+                sources.files.push((file.to_path_buf(), text.to_owned()));
+            }
+        }
+        sources
+    }
+
     fn page_work(&mut self) -> Task<Message> {
         let marks = page_compare_view::Marks::new(ui_theme::colors(&self.theme()));
         let after = self.typeset_document();
@@ -902,7 +917,7 @@ impl App {
             PageWork::Start { revision, text } => match after {
                 Some(after) => page_compare_view::compile_and_compare(
                     revision,
-                    self.compiler.job(Sources::main(&text)),
+                    self.compiler.job(self.sources_with(&text)),
                     after,
                     marks,
                 ),
@@ -970,6 +985,9 @@ impl App {
         if let ticket_panel::Message::OpenBacklink(link) = message {
             return self.open_ticket(link.document_id, link.project_id, link.path, link.ticket_id);
         }
+        if let ticket_panel::Message::OpenElsewhere(document, ticket) = message {
+            return self.open_project_ticket(document, ticket);
+        }
         if matches!(message, ticket_panel::Message::Toggle)
             && !self.side_toggles(self.tickets.is_open())
         {
@@ -988,10 +1006,14 @@ impl App {
                 .filter(|range| !range.is_empty()),
             _ => None,
         };
+        let loads = matches!(message, ticket_panel::Message::Loaded(_));
         let task = self
             .tickets
             .update(message, &connection)
             .map(Message::Tickets);
+        if loads {
+            return Task::batch([task, self.show_ticket_text()]);
+        }
         match select {
             Some(range) => Task::batch([
                 task,
@@ -1157,7 +1179,7 @@ impl App {
             return self.update(Message::FolderPicked(Some(folder)));
         }
         let mut args = FluentArgs::new();
-        args.set("folder", folder.display().to_string());
+        args.set("folder", files::folder_text(&folder));
         self.notice = Some(self.localizer.format("home-folder-missing", &args));
         Task::none()
     }
@@ -4180,6 +4202,7 @@ impl App {
             Message::ShowCheck(check) => return self.show_check(check),
             Message::Source(message) => return self.source_message(message),
             Message::Recognition(message) => return self.recognition_message(message),
+            Message::Versions(message) => return self.versions_message(&message),
             Message::NewProject(message) => return self.new_project_message(&message),
             Message::Math(message) => return self.math_message(message),
             _ => {}
@@ -4368,7 +4391,7 @@ impl App {
             .and_then(LiveSession::document)
             .is_some_and(|document| document.id == document_id);
         if open {
-            return Task::none();
+            return self.show_ticket_text();
         }
         let document = Document {
             id: document_id,
@@ -5117,6 +5140,7 @@ impl App {
         if let Some(history) = &mut self.history {
             history.refresh(&self.editor);
         }
+        self.follow_versions();
         self.numbers.refresh(&self.editor);
         self.related.refresh(&self.editor);
         self.refresh_page_comments();
@@ -6214,7 +6238,7 @@ impl App {
                 Pane::ALL
                     .into_iter()
                     .filter(|pane| match pane {
-                        Pane::History => self.history.is_some(),
+                        Pane::History => self.history.is_some() || self.has_versions(),
                         Pane::Source => self.has_source(),
                         Pane::Preview | Pane::Docs | Pane::Packages => true,
                     })
@@ -6399,8 +6423,7 @@ impl App {
             side.push(("search", search.map(Message::ProjectSearch)));
         }
         if self.tickets.is_open() {
-            let tickets = self.tickets.view(&self.localizer, &self.detached_tickets());
-            side.push(("tickets", tickets.map(Message::Tickets)));
+            side.push(("tickets", self.ticket_area().map(Message::Tickets)));
         }
         if let Some(project) = self.project.as_ref().filter(|_| self.file_panel.is_open()) {
             side.push((
@@ -6648,6 +6671,7 @@ impl App {
                 Some(history) => history
                     .view(&self.localizer, ui_theme::colors(&self.theme()))
                     .map(Message::History),
+                None if self.has_versions() => self.versions_area(),
                 None => self.preview_area(),
             },
             Pane::Source => self.source_area().unwrap_or_else(|| self.preview_area()),
@@ -6659,14 +6683,12 @@ impl App {
         let available = self.compiler.backend() == &Backend::Embedded;
         let detached = self.preview_window.is_some();
         let tickets = self.preview.is_commenting().then(|| {
-            self.tickets
-                .view(&self.localizer, &self.detached_tickets())
-                .map(|message| match message {
-                    ticket_panel::Message::Toggle => {
-                        Message::Preview(presswork_preview::Action::Comments)
-                    }
-                    message => Message::Tickets(message),
-                })
+            self.ticket_area().map(|message| match message {
+                ticket_panel::Message::Toggle => {
+                    Message::Preview(presswork_preview::Action::Comments)
+                }
+                message => Message::Tickets(message),
+            })
         });
         let width = if detached {
             Length::Fill
@@ -7110,8 +7132,12 @@ fn write_file(root: &Path, file: &Path, editor: &Editor) -> Result<(), SaveError
     let path = root.join(file);
     let text = editor.document().buffer().to_string();
     let suggestions = editor.document().suggestions();
-    let written = fs::write(&path, sidecar::file_text(&text, suggestions))
-        .and_then(|()| sidecar::save(root, file, &text, suggestions));
+    let on_disk = sidecar::file_text(&text, suggestions);
+    if let Err(error) = crate::versions::keep(root, file, &on_disk) {
+        tracing::warn!(%error, "The earlier version was not kept");
+    }
+    let written =
+        fs::write(&path, on_disk).and_then(|()| sidecar::save(root, file, &text, suggestions));
     match written {
         Ok(()) => {
             tracing::info!(path = %path.display(), "File saved");

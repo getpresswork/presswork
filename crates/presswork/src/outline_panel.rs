@@ -60,6 +60,14 @@ impl OutlinePanel {
         self.figures = analysis.map_or_else(Vec::new, Analysis::figures);
     }
 
+    pub(crate) fn headings(&self) -> &[Heading] {
+        &self.headings
+    }
+
+    pub(crate) fn figures(&self) -> &[Figure] {
+        &self.figures
+    }
+
     pub(crate) fn heading(&self, index: usize) -> Option<&Heading> {
         self.headings.get(index)
     }
@@ -199,12 +207,7 @@ fn comes_before(figure: Option<PagePoint>, heading: Option<PagePoint>) -> bool {
     }
 }
 
-fn figure_row<'a>(
-    index: usize,
-    figure: &'a Figure,
-    level: usize,
-    localizer: &Localizer,
-) -> Element<'a, Message> {
+pub(crate) fn figure_text(figure: &Figure, localizer: &Localizer) -> (Icon, String) {
     let (symbol, kind) = match figure.kind {
         LabelKind::Table => (Icon::Table, "outline-table"),
         LabelKind::Listing => (Icon::Code, "outline-listing"),
@@ -218,6 +221,23 @@ fn figure_row<'a>(
     } else {
         figure.caption.clone()
     };
+    (symbol, title)
+}
+
+pub(crate) fn heading_text(heading: &Heading) -> String {
+    match &heading.number {
+        Some(number) => format!("{number} {}", heading.title),
+        None => heading.title.clone(),
+    }
+}
+
+fn figure_row<'a>(
+    index: usize,
+    figure: &'a Figure,
+    level: usize,
+    localizer: &Localizer,
+) -> Element<'a, Message> {
+    let (symbol, title) = figure_text(figure, localizer);
     let depth = u16::try_from(level)
         .unwrap_or(MAX_INDENT_LEVEL)
         .min(MAX_INDENT_LEVEL);
@@ -251,10 +271,7 @@ fn figure_row<'a>(
 }
 
 fn heading_row(index: usize, heading: &Heading, current: bool) -> Element<'_, Message> {
-    let title = match &heading.number {
-        Some(number) => format!("{number} {}", heading.title),
-        None => heading.title.clone(),
-    };
+    let title = heading_text(heading);
     let depth = u16::try_from(heading.level.saturating_sub(1))
         .unwrap_or(MAX_INDENT_LEVEL)
         .min(MAX_INDENT_LEVEL);

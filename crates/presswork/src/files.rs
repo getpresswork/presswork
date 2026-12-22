@@ -7,6 +7,7 @@ use presswork_project::{Project, ProjectError};
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::sidecar;
+use crate::versions;
 
 const RESERVED: [char; 7] = ['<', '>', ':', '"', '|', '?', '*'];
 
@@ -80,6 +81,9 @@ pub(crate) fn rename_file(root: &Path, old: &Path, new: &Path) -> Result<(), Fil
     if let Err(error) = sidecar::rename(root, old, new) {
         tracing::warn!(%error, "The suggestions did not move with the file");
     }
+    if let Err(error) = versions::rename(root, old, new) {
+        tracing::warn!(%error, "The earlier versions did not move with the file");
+    }
     Ok(())
 }
 
@@ -142,6 +146,22 @@ pub(crate) fn display_path(path: &Path) -> String {
         .map(|part| part.as_os_str().to_string_lossy())
         .collect::<Vec<_>>()
         .join("/")
+}
+
+pub(crate) fn folder_text(folder: &Path) -> String {
+    let folders = directories::BaseDirs::new();
+    short_folder(
+        folder,
+        folders.as_ref().map(directories::BaseDirs::home_dir),
+    )
+}
+
+fn short_folder(folder: &Path, home: Option<&Path>) -> String {
+    match home.and_then(|home| folder.strip_prefix(home).ok()) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
+        Some(rest) => Path::new("~").join(rest).display().to_string(),
+        None => folder.display().to_string(),
+    }
 }
 
 pub(crate) fn copy_into(root: &Path, folder: &Path, source: &Path) -> Result<PathBuf, FileError> {
@@ -213,6 +233,19 @@ pub(crate) fn error_text(localizer: &Localizer, error: &ProjectError) -> String 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_of_the_user_shows_without_the_account_name() {
+        let home = Path::new("people").join("ann");
+        let short = |folder: &Path| short_folder(folder, Some(&home));
+
+        let books = Path::new("~").join("books").display().to_string();
+        assert_eq!(short(&home.join("books")), books);
+        assert_eq!(short(&home), "~");
+        let other = Path::new("people").join("anna");
+        assert_eq!(short(&other), other.display().to_string());
+        assert_eq!(short_folder(&home, None), home.display().to_string());
+    }
 
     #[test]
     fn each_project_error_has_english_text() {

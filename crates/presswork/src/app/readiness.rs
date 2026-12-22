@@ -14,7 +14,8 @@ use crate::library_view::{self, Part};
 use crate::workspace::Workspace;
 
 #[cfg(test)]
-const TEXT_IDS: [&str; 9] = [
+const TEXT_IDS: [&str; 10] = [
+    "readiness-tickets",
     "readiness-title",
     "readiness-none",
     "readiness-errors",
@@ -33,6 +34,7 @@ pub(crate) enum Check {
     Layout,
     Words,
     Quotations,
+    Tickets,
     Isbn,
     Cover,
 }
@@ -45,6 +47,7 @@ impl Check {
             Self::Layout => "readiness-layout",
             Self::Words => "readiness-words",
             Self::Quotations => "readiness-quotations",
+            Self::Tickets => "readiness-tickets",
             Self::Isbn => "readiness-isbn",
             Self::Cover => "readiness-cover",
         }
@@ -54,7 +57,7 @@ impl Check {
         match self {
             Self::Errors => (Icon::CircleX, Tone::Danger),
             Self::Isbn | Self::Cover => (Icon::Info, Tone::Neutral),
-            Self::Print | Self::Layout | Self::Words | Self::Quotations => {
+            Self::Print | Self::Layout | Self::Words | Self::Quotations | Self::Tickets => {
                 (Icon::TriangleAlert, Tone::Warning)
             }
         }
@@ -84,6 +87,7 @@ impl App {
             (Check::Layout, self.quality.len()),
             (Check::Words, self.proofreader.sources().count()),
             (Check::Quotations, quotations),
+            (Check::Tickets, self.project_tickets().len()),
         ];
         if let Some(project) = &self.project {
             let manifest = project.manifest();
@@ -114,6 +118,7 @@ impl App {
                 let list = Message::Library(library_view::Message::Show(Part::Quotations));
                 return Task::batch([shown, self.update(list)]);
             }
+            Check::Tickets => return self.open_first_ticket(),
             Check::Isbn => return self.open_details(),
             Check::Cover => return self.open_cover(),
         };

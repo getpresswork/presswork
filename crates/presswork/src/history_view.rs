@@ -312,9 +312,7 @@ impl HistoryView {
         };
         let version = Some((editor.id(), editor.revision()));
         if compared.editor != version {
-            let kept = crate::app::removed(editor, SuggestionKind::Deletion);
-            let text = kept.text(&editor.document().buffer().to_string());
-            compared.lines = compare_lines(old, &text);
+            compared.lines = compared_with_editor(old, editor);
             compared.editor = version;
         }
     }
@@ -493,9 +491,7 @@ impl HistoryView {
                 .spacing(gap::S)
                 .into();
         }
-        let added = count(&compared.lines, LineChange::Added);
-        let removed = count(&compared.lines, LineChange::Removed);
-        if added == 0 && removed == 0 {
+        if !has_changes(&compared.lines) {
             return column![
                 header,
                 text(localizer.text("history-no-changes")).style(style::muted)
@@ -581,11 +577,7 @@ impl HistoryView {
                 .style(style::secondary)
                 .on_press(Message::Restore),
         );
-        if !edits
-            .lines
-            .iter()
-            .any(|line| line.change != LineChange::Same)
-        {
+        if !has_changes(&edits.lines) {
             return content
                 .push(text(localizer.text("history-step-no-changes")).style(style::muted))
                 .into();
@@ -602,11 +594,20 @@ impl HistoryView {
     }
 }
 
-fn changed_lines<'a>(
+pub(crate) fn compared_with_editor(old: &str, editor: &Editor) -> Vec<ComparedLine> {
+    let kept = crate::app::removed(editor, SuggestionKind::Deletion);
+    compare_lines(old, &kept.text(&editor.document().buffer().to_string()))
+}
+
+pub(crate) fn has_changes(lines: &[ComparedLine]) -> bool {
+    lines.iter().any(|line| line.change != LineChange::Same)
+}
+
+pub(crate) fn changed_lines<'a, M: 'a>(
     lines: &'a [ComparedLine],
     localizer: &Localizer,
     colors: &Colors,
-) -> Element<'a, Message> {
+) -> Element<'a, M> {
     let mut args = FluentArgs::new();
     args.set("added", count(lines, LineChange::Added));
     args.set("removed", count(lines, LineChange::Removed));
@@ -650,7 +651,7 @@ fn shown(lines: &[ComparedLine]) -> Vec<Option<&ComparedLine>> {
     shown
 }
 
-fn line_row<'a>(line: &'a ComparedLine, colors: &Colors) -> Element<'a, Message> {
+fn line_row<'a, M: 'a>(line: &'a ComparedLine, colors: &Colors) -> Element<'a, M> {
     let (sign, number, tint) = match line.change {
         LineChange::Same => (' ', line.new, None),
         LineChange::Removed => ('-', line.old, Some(colors.danger)),

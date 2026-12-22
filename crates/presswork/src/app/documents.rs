@@ -12,6 +12,7 @@ use crate::files;
 use crate::i18n::FluentArgs;
 use crate::pdf_view::PdfView;
 use crate::text_recognition::TextRecognition;
+use crate::versions::Versions;
 use crate::workspace::Workspace;
 
 #[derive(Debug, Clone)]
@@ -26,6 +27,7 @@ pub(super) struct Beside {
     pub(super) document: DocumentPreview,
     pub(super) source: Option<PdfView>,
     pub(super) recognition: TextRecognition,
+    pub(super) versions: Versions,
 }
 
 #[derive(Debug, Default)]

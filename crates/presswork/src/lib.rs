@@ -100,6 +100,7 @@ mod toolchain_panel;
 mod typeset_view;
 mod unsaved;
 mod update_check;
+mod versions;
 mod window_places;
 mod windows;
 mod workspace;

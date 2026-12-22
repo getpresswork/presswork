@@ -11,6 +11,7 @@ use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::app::Message;
 use crate::chrome;
+use crate::files::folder_text;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::menu;
 use crate::recent::RecentProject;
@@ -303,7 +304,7 @@ fn recent_row<'a>(
 ) -> Element<'a, Message> {
     let mut details = column![
         text(&project.name).font(font::UI_SEMIBOLD),
-        text(project.folder.display().to_string())
+        text(folder_text(&project.folder))
             .size(font_size::SMALL)
             .style(style::muted)
     ]
@@ -587,7 +588,7 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_shows_as_the_system_writes_it() {
+    fn each_project_shows_its_folder() {
         let folder = std::env::temp_dir().join("books").join("notes");
         let projects = [RecentProject {
             name: "Field Notes".to_owned(),
@@ -596,7 +597,7 @@ mod tests {
         }];
         let mut ui = simulator(local(&projects, ""));
 
-        assert!(ui.find(folder.display().to_string()).is_ok());
+        assert!(ui.find(folder_text(&folder)).is_ok());
     }
 
     #[test]

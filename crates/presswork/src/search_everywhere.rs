@@ -19,11 +19,14 @@ pub(crate) const INPUT: &str = "search-everywhere";
 pub(crate) const DOUBLE_SHIFT: Duration = Duration::from_millis(400);
 const EACH_KIND: usize = 6;
 const RECENT: usize = 15;
+const LOOSE: u32 = 100;
 const WIDTH: f32 = 600.0;
 const LIST_HEIGHT: f32 = 420.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 10] = [
+pub(crate) const TEXT_IDS: [&str; 12] = [
+    "search-structure",
+    "search-page",
     "search-everywhere",
     "search-recent-files",
     "search-recent-placeholder",
@@ -42,12 +45,15 @@ pub(crate) enum Target {
     Action(menu::Item),
     Workspace(Workspace),
     Project(PathBuf),
+    Heading(usize),
+    Figure(usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Kind {
     Recent,
     Files,
+    Structure,
     Commands,
     Projects,
 }
@@ -57,6 +63,7 @@ impl Kind {
         match self {
             Self::Recent => "search-recent-files",
             Self::Files => "search-files",
+            Self::Structure => "search-structure",
             Self::Commands => "search-commands",
             Self::Projects => "search-projects",
         }
@@ -232,12 +239,22 @@ pub(crate) fn matches(entries: &[Entry], query: &str) -> Vec<usize> {
         .enumerate()
         .filter_map(|(index, entry)| {
             let words = match entry.target {
-                Target::Action(_) | Target::Workspace(_) => entry.label.clone(),
+                Target::Action(_)
+                | Target::Workspace(_)
+                | Target::Heading(_)
+                | Target::Figure(_) => entry.label.clone(),
                 Target::File(_) | Target::Project(_) => {
                     format!("{} {}", entry.label, entry.detail)
                 }
             };
-            score(&words, query).map(|score| (entry.kind, Reverse(score), index))
+            let least = if entry.kind == Kind::Structure {
+                LOOSE + 1
+            } else {
+                0
+            };
+            score(&words, query)
+                .filter(|score| *score >= least)
+                .map(|score| (entry.kind, Reverse(score), index))
         })
         .collect();
     found.sort();
@@ -286,7 +303,7 @@ fn score(words: &str, query: &str) -> Option<u32> {
         .chars()
         .filter(|wanted| !wanted.is_whitespace())
         .all(|wanted| rest.any(|found| found == wanted))
-        .then_some(100)
+        .then_some(LOOSE)
 }
 
 pub(crate) fn key(event: Event, _status: event::Status, _window: window::Id) -> Option<Message> {
@@ -367,6 +384,22 @@ mod tests {
         for id in TEXT_IDS {
             assert_ne!(localizer.text(id), id, "{id} has no English text");
         }
+    }
+
+    #[test]
+    fn a_heading_shows_only_with_words_that_it_contains() {
+        let mut entries = entries();
+        for (index, title) in ["1 Paper and ink", "2 Printing a page"].iter().enumerate() {
+            entries.push(entry(Kind::Structure, title, "", Target::Heading(index)));
+        }
+
+        assert!(!labels(&entries, "").contains(&"1 Paper and ink".to_owned()));
+        assert_eq!(labels(&entries, "ink"), ["1 Paper and ink"]);
+        assert_eq!(
+            labels(&entries, "pa"),
+            ["press.typ", "1 Paper and ink", "2 Printing a page"]
+        );
+        assert_eq!(labels(&entries, "pink"), [] as [&str; 0]);
     }
 
     #[test]

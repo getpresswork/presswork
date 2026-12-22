@@ -679,6 +679,7 @@ tickets-select-text = Select the text for the ticket first.
 tickets-assignee = Assigned to { $name }
 tickets-assign = Assign to
 tickets-nobody = Nobody
+tickets-elsewhere = In the other files
 tickets-mentioned-in = Mentioned in
 related-toggle = Related
 related-title = Related
@@ -899,6 +900,10 @@ history-earlier = Earlier
 history-later = Later
 history-restore = Restore this text as suggestions
 history-step-no-changes = This step changed no lines.
+versions-empty = This file has no earlier versions. Presswork keeps the first one when you change the text.
+versions-changes = Changes since { $time }
+versions-no-changes = The text has no changes since this version.
+versions-unreadable = Presswork cannot read this version.
 pane-preview-in-window = The preview is in its own window.
 
 packages-search = Search the Typst packages
@@ -1110,6 +1115,10 @@ readiness-words = { $count ->
 readiness-quotations = { $count ->
     [one] 1 quotation does not agree with its source
    *[other] { $count } quotations do not agree with their sources
+}
+readiness-tickets = { $count ->
+    [one] 1 ticket is open
+   *[other] { $count } tickets are open
 }
 readiness-isbn = The book has a cover and no ISBN
 readiness-cover = The book has an ISBN and no cover
@@ -1352,8 +1361,10 @@ preview-comment = Comment on the page
 
 search-everywhere = Search everywhere
 search-everywhere-tip = Search everywhere (Shift two times)
-search-everywhere-placeholder = Type the name of a file, a command, or a project
+search-everywhere-placeholder = Type the name of a file, a heading, a command, or a project
 search-files = Files
+search-structure = Structure
+search-page = Page { $page }
 search-commands = Commands
 search-projects = Recent projects
 search-nothing = Nothing found

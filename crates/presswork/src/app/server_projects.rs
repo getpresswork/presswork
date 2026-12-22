@@ -185,6 +185,7 @@ impl App {
         self.tickets.set_organization(organization);
         self.numbers.set_organization(organization);
         let tickets = self.tickets.load(&connection).map(Message::Tickets);
+        let elsewhere = self.load_project_tickets();
         let history = HistoryView::new(
             document.project_id,
             document.id,
@@ -192,7 +193,7 @@ impl App {
         );
         let revisions = history.load(&connection).map(Message::History);
         self.history = Some(history);
-        Task::batch([manifest, tickets, revisions])
+        Task::batch([manifest, tickets, elsewhere, revisions])
     }
 
     fn read_server_manifest(&mut self) -> Task<Message> {
@@ -732,7 +733,7 @@ fn new_file(text: &str) -> OpenFile {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use futures::channel::mpsc;
     use presswork_api::live::{ClientMessage, ServerMessage};
     use presswork_api::{Membership, ProjectFile, Role};
@@ -746,10 +747,10 @@ mod tests {
     use crate::server_dialog::{self, Listed, Shelf};
     use crate::{menu, new_project};
 
-    const PROJECT: Uuid = Uuid::from_u128(2);
+    pub(in crate::app) const PROJECT: Uuid = Uuid::from_u128(2);
     const PRESS: Uuid = Uuid::from_u128(1);
-    const MAIN: Uuid = Uuid::from_u128(4);
-    const CHAPTER: Uuid = Uuid::from_u128(5);
+    pub(in crate::app) const MAIN: Uuid = Uuid::from_u128(4);
+    pub(in crate::app) const CHAPTER: Uuid = Uuid::from_u128(5);
     const SETTINGS: Uuid = Uuid::from_u128(6);
 
     fn document(id: Uuid, path: &str) -> Document {
@@ -768,7 +769,7 @@ mod tests {
         ]
     }
 
-    fn opened() -> (App, mpsc::UnboundedReceiver<ClientMessage>) {
+    pub(in crate::app) fn opened() -> (App, mpsc::UnboundedReceiver<ClientMessage>) {
         let mut app = App::with_toolchains(presswork_log::LogStore::with_capacity(10), None);
         app.live = Some(LiveSession::new(Connection {
             api: Api::new("https://press.example.com").unwrap(),
@@ -842,7 +843,7 @@ mod tests {
         );
     }
 
-    fn all_arrive(app: &mut App) -> TextDocument {
+    pub(in crate::app) fn all_arrive(app: &mut App) -> TextDocument {
         let chapter = server_text("= On paper");
         arrives(app, CHAPTER, &chapter);
         arrives(
@@ -862,7 +863,7 @@ mod tests {
         Path::new("chapters").join("one.typ")
     }
 
-    fn text_of(app: &App) -> String {
+    pub(in crate::app) fn text_of(app: &App) -> String {
         app.editor.document().buffer().to_string()
     }
 

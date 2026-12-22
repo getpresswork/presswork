@@ -7,7 +7,9 @@ use presswork_ui::icon::Icon;
 use super::{App, Message};
 use crate::file_panel;
 use crate::files;
+use crate::i18n::FluentArgs;
 use crate::menu::Item;
+use crate::outline_panel;
 use crate::search_everywhere::{
     self, DOUBLE_SHIFT, Entry, Kind, Outcome, SearchEverywhere, Target,
 };
@@ -58,6 +60,7 @@ impl App {
                 target: Target::File(path.clone()),
             }));
         }
+        entries.extend(self.structure_entries());
         let place = self.localizer.text("search-workspace");
         entries.extend(Workspace::shown().map(|workspace| Entry {
             kind: Kind::Commands,
@@ -77,10 +80,40 @@ impl App {
             kind: Kind::Projects,
             icon: Icon::FolderOpen,
             label: recent.name.clone(),
-            detail: recent.folder.display().to_string(),
+            detail: crate::files::folder_text(&recent.folder),
             target: Target::Project(recent.folder.clone()),
         }));
         entries
+    }
+
+    fn structure_entries(&self) -> impl Iterator<Item = Entry> {
+        let page = |page: Option<&String>| {
+            page.map_or_else(String::new, |page| {
+                let mut args = FluentArgs::new();
+                args.set("page", page.clone());
+                self.localizer.format("search-page", &args)
+            })
+        };
+        let headings = self.outline.headings().iter().enumerate();
+        let figures = self.outline.figures().iter().enumerate();
+        headings
+            .map(move |(index, heading)| Entry {
+                kind: Kind::Structure,
+                icon: Icon::TableOfContents,
+                label: outline_panel::heading_text(heading),
+                detail: page(heading.page.as_ref()),
+                target: Target::Heading(index),
+            })
+            .chain(figures.map(move |(index, figure)| {
+                let (icon, label) = outline_panel::figure_text(figure, &self.localizer);
+                Entry {
+                    kind: Kind::Structure,
+                    icon,
+                    label,
+                    detail: page(figure.page.as_ref()),
+                    target: Target::Figure(index),
+                }
+            }))
     }
 
     fn recent_entries(&self) -> Vec<Entry> {
@@ -158,6 +191,11 @@ impl App {
         }
     }
 
+    fn show_structure(&mut self, message: outline_panel::Message) -> Task<Message> {
+        let shown = self.select_workspace(Workspace::Write);
+        Task::batch([shown, self.outline_message(message)])
+    }
+
     fn run_target(&mut self, target: Target) -> Task<Message> {
         match target {
             Target::File(path) => {
@@ -167,6 +205,10 @@ impl App {
             Target::Action(item) => self.choose(item),
             Target::Workspace(workspace) => self.select_workspace(workspace),
             Target::Project(folder) => self.open_recent(folder),
+            Target::Heading(index) => self.show_structure(outline_panel::Message::Select(index)),
+            Target::Figure(index) => {
+                self.show_structure(outline_panel::Message::SelectFigure(index))
+            }
         }
     }
 }
@@ -245,6 +287,29 @@ mod tests {
 
         assert!(app.search.is_none());
         assert!(app.logs.is_open());
+    }
+
+    #[test]
+    fn a_heading_or_a_figure_from_the_search_opens_its_text() {
+        let mut app = app();
+        let text = "= Paper\n\nText.\n\n= Ink\n\n#figure(table[A], caption: [Weights])";
+        app.editor = presswork_editor::Editor::new(text);
+        app.compile_now();
+        send(&mut app, Message::SelectWorkspace(Workspace::Publish));
+
+        for (query, place) in [("ink", "Ink"), ("weights", "#figure")] {
+            let _ = app.open_search();
+            send(&mut app, Message::Search(Search::Query(query.to_owned())));
+            send(&mut app, Message::Search(Search::Submit));
+
+            assert_eq!(app.workspace, Workspace::Write);
+            let at = app.cursor().offset();
+            let line = text[..at].matches('\n').count();
+            assert!(
+                text.lines().nth(line).unwrap().contains(place),
+                "{query} {at}"
+            );
+        }
     }
 
     #[test]

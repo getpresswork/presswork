@@ -15,7 +15,7 @@ use crate::files;
 use crate::server_dialog::{Connection, Problem, Shelf, problem};
 
 const FOLDER: &str = "server-projects";
-const INDEX: &str = ".presswork/server.json";
+pub(crate) const INDEX: &str = ".presswork/server.json";
 const MAIN_FILE: &str = "main.typ";
 const TEXT_FILES: [&str; 12] = [
     "bib", "csv", "html", "json", "md", "tex", "toml", "txt", "typ", "xml", "yaml", "yml",

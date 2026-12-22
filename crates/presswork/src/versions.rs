@@ -1,0 +1,466 @@
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use iced::alignment::Vertical;
+use iced::widget::{button, column, container, row, text};
+use iced::{Element, Fill};
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
+use presswork_editor::Editor;
+use presswork_text::ComparedLine;
+use presswork_ui::color::Colors;
+use presswork_ui::style;
+use presswork_ui::widget::scrollable;
+use presswork_ui::{font, font_size, space as gap};
+
+use crate::history_view::{changed_lines, compared_with_editor, has_changes};
+use crate::i18n::{FluentArgs, Localizer};
+use crate::server_project;
+
+const LOCAL_DATA: &str = ".presswork";
+const FOLDER: &str = ".presswork/history";
+const EXTENSION: &str = "txt";
+const SPACE: SignedDuration = SignedDuration::from_mins(5);
+const EACH_VERSION: SignedDuration = SignedDuration::from_hours(7 * 24);
+const EACH_DAY: SignedDuration = SignedDuration::from_hours(365 * 24);
+const LARGE_REMOVAL: usize = 200;
+
+#[cfg(test)]
+pub(crate) const TEXT_IDS: [&str; 5] = [
+    "versions-empty",
+    "versions-changes",
+    "versions-no-changes",
+    "versions-unreadable",
+    "history-restore",
+];
+
+struct Old<'a> {
+    text: &'a str,
+    time: Timestamp,
+}
+
+pub(crate) fn keep(root: &Path, file: &Path, text: &str) -> io::Result<()> {
+    if root.join(server_project::INDEX).is_file() {
+        return Ok(());
+    }
+    let path = root.join(file);
+    let old = match fs::read_to_string(&path) {
+        Ok(old) => old,
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::InvalidData
+            ) =>
+        {
+            return Ok(());
+        }
+        Err(error) => return Err(error),
+    };
+    let now = Timestamp::now();
+    let time = Timestamp::try_from(fs::metadata(&path)?.modified()?).unwrap_or(now);
+    keep_old(root, file, &Old { text: &old, time }, text, now)
+}
+
+fn keep_old(root: &Path, file: &Path, old: &Old<'_>, new: &str, now: Timestamp) -> io::Result<()> {
+    if old.text == new || old.text.trim().is_empty() {
+        return Ok(());
+    }
+    let newest = list(root, file).first().copied();
+    if let Some(newest) = newest {
+        let is_far = |from: Timestamp, to: Timestamp| to.duration_since(from) >= SPACE;
+        let is_wanted = is_far(newest, old.time)
+            || is_far(old.time, now)
+            || old.text.len() >= new.len() + LARGE_REMOVAL;
+        if !is_wanted || read(root, file, newest).is_ok_and(|kept| kept == old.text) {
+            return Ok(());
+        }
+    }
+    let second = newest.map_or(old.time.as_second(), |newest| {
+        old.time.as_second().max(newest.as_second() + 1)
+    });
+    fs::create_dir_all(folder(root, file))?;
+    keep_out_of_git(root)?;
+    fs::write(folder(root, file).join(name(second)), old.text)?;
+    for version in superfluous(&list(root, file), now) {
+        fs::remove_file(folder(root, file).join(name(version.as_second())))?;
+    }
+    Ok(())
+}
+
+fn keep_out_of_git(root: &Path) -> io::Result<()> {
+    let rules = root.join(LOCAL_DATA).join(".gitignore");
+    if rules.exists() {
+        return Ok(());
+    }
+    fs::write(rules, "*\n")
+}
+
+fn superfluous(versions: &[Timestamp], now: Timestamp) -> Vec<Timestamp> {
+    let mut day = None;
+    versions
+        .iter()
+        .copied()
+        .filter(|version| {
+            let age = now.duration_since(*version);
+            if age < EACH_VERSION {
+                return false;
+            }
+            let date = version.to_zoned_datetime(TimeZone::UTC).date();
+            let is_last_of_day = day.replace(date) != Some(date);
+            !is_last_of_day || age >= EACH_DAY
+        })
+        .collect()
+}
+
+fn folder(root: &Path, file: &Path) -> PathBuf {
+    root.join(FOLDER).join(file)
+}
+
+fn name(second: i64) -> String {
+    format!("{second}.{EXTENSION}")
+}
+
+pub(crate) fn list(root: &Path, file: &Path) -> Vec<Timestamp> {
+    let Ok(entries) = fs::read_dir(folder(root, file)) else {
+        return Vec::new();
+    };
+    let mut versions: Vec<Timestamp> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let is_version = path
+                .extension()
+                .is_some_and(|extension| extension == EXTENSION);
+            let second = path.file_stem()?.to_str()?.parse().ok()?;
+            is_version.then(|| Timestamp::from_second(second).ok())?
+        })
+        .collect();
+    versions.sort_unstable_by(|one, other| other.cmp(one));
+    versions
+}
+
+pub(crate) fn read(root: &Path, file: &Path, version: Timestamp) -> io::Result<String> {
+    fs::read_to_string(folder(root, file).join(name(version.as_second())))
+}
+
+pub(crate) fn rename(root: &Path, old: &Path, new: &Path) -> io::Result<()> {
+    let versions = list(root, old);
+    if versions.is_empty() {
+        return Ok(());
+    }
+    let (from, to) = (folder(root, old), folder(root, new));
+    fs::create_dir_all(&to)?;
+    for version in versions {
+        let name = name(version.as_second());
+        fs::rename(from.join(&name), to.join(&name))?;
+    }
+    fs::remove_dir(from)
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum Message {
+    Select(Timestamp),
+    Back,
+    Restore,
+}
+
+#[derive(Debug)]
+struct Compared {
+    version: Timestamp,
+    old: String,
+    lines: Vec<ComparedLine>,
+    editor: Option<(u64, u64)>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Versions {
+    shown: Option<(PathBuf, u64)>,
+    times: Vec<Timestamp>,
+    compared: Option<Compared>,
+}
+
+impl Versions {
+    pub(crate) fn follow(&mut self, root: &Path, file: &Path, saved: u64) {
+        let is_same = |(path, revision): &(PathBuf, u64)| path == file && *revision == saved;
+        if self.shown.as_ref().is_some_and(is_same) {
+            return;
+        }
+        if self.shown.as_ref().is_none_or(|(path, _)| path != file) {
+            self.compared = None;
+        }
+        self.shown = Some((file.to_path_buf(), saved));
+        self.times = list(root, file);
+    }
+
+    pub(crate) fn compare(&mut self, version: Timestamp, old: String) {
+        self.compared = Some(Compared {
+            version,
+            old,
+            lines: Vec::new(),
+            editor: None,
+        });
+    }
+
+    pub(crate) fn refresh(&mut self, editor: &Editor) {
+        let Some(compared) = &mut self.compared else {
+            return;
+        };
+        let version = Some((editor.id(), editor.revision()));
+        if compared.editor != version {
+            compared.lines = compared_with_editor(&compared.old, editor);
+            compared.editor = version;
+        }
+    }
+
+    pub(crate) fn back(&mut self) {
+        self.compared = None;
+    }
+
+    pub(crate) fn old_text(&self) -> Option<&str> {
+        self.compared.as_ref().map(|compared| compared.old.as_str())
+    }
+
+    pub(crate) fn view<'a>(
+        &'a self,
+        localizer: &Localizer,
+        colors: &Colors,
+    ) -> Element<'a, Message> {
+        let content = match &self.compared {
+            Some(compared) => comparison(compared, localizer, colors),
+            None if self.times.is_empty() => text(localizer.text("versions-empty"))
+                .style(style::muted)
+                .into(),
+            None => self.list_view(),
+        };
+        container(content)
+            .padding(gap::L)
+            .width(Fill)
+            .height(Fill)
+            .style(style::page)
+            .into()
+    }
+
+    fn list_view<'a>(&self) -> Element<'a, Message> {
+        let mut rows = column![].spacing(gap::XXS);
+        let mut shown = String::new();
+        for version in &self.times {
+            let day = local(*version, "%-d %B %Y");
+            if day != shown {
+                shown.clone_from(&day);
+                rows = rows.push(
+                    container(text(day).font(font::UI_SEMIBOLD).size(font_size::SMALL))
+                        .padding([gap::XS, gap::S]),
+                );
+            }
+            rows = rows.push(
+                button(text(local(*version, "%H:%M")))
+                    .padding([gap::XS, gap::S])
+                    .width(Fill)
+                    .style(style::list_item(false))
+                    .on_press(Message::Select(*version)),
+            );
+        }
+        scrollable(rows).height(Fill).into()
+    }
+}
+
+fn local(time: Timestamp, format: &str) -> String {
+    time.to_zoned_datetime(TimeZone::system())
+        .strftime(format)
+        .to_string()
+}
+
+fn comparison<'a>(
+    compared: &'a Compared,
+    localizer: &Localizer,
+    colors: &Colors,
+) -> Element<'a, Message> {
+    let mut args = FluentArgs::new();
+    args.set("time", local(compared.version, "%-d %B %Y, %H:%M"));
+    let small = |words: String| text(words).size(font_size::SMALL);
+    let header = row![
+        text(localizer.format("versions-changes", &args))
+            .font(font::UI_SEMIBOLD)
+            .width(Fill),
+        button(small(localizer.text("history-back")))
+            .padding([gap::XXS, gap::S])
+            .style(style::link)
+            .on_press(Message::Back),
+    ]
+    .align_y(Vertical::Center);
+    let content = column![header].spacing(gap::S);
+    if !has_changes(&compared.lines) {
+        return content
+            .push(text(localizer.text("versions-no-changes")).style(style::muted))
+            .into();
+    }
+    content
+        .push(
+            button(small(localizer.text("history-restore")))
+                .padding([gap::XXS, gap::S])
+                .style(style::secondary)
+                .on_press(Message::Restore),
+        )
+        .push(changed_lines(&compared.lines, localizer, colors))
+        .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const START: i64 = 1_766_000_000;
+
+    fn at(seconds: i64) -> Timestamp {
+        Timestamp::from_second(START + seconds).unwrap()
+    }
+
+    fn chapter() -> PathBuf {
+        Path::new("chapters").join("one.typ")
+    }
+
+    fn save(root: &Path, (text, time): (&str, i64), new: &str, now: i64) {
+        let old = Old {
+            text,
+            time: at(time),
+        };
+        keep_old(root, &chapter(), &old, new, at(now)).unwrap();
+    }
+
+    fn texts(root: &Path) -> Vec<String> {
+        list(root, &chapter())
+            .into_iter()
+            .map(|version| read(root, &chapter(), version).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn each_text_of_the_versions_is_in_the_english_messages() {
+        let localizer = Localizer::english();
+
+        for id in TEXT_IDS {
+            assert_ne!(localizer.text(id), id, "{id} has no English text");
+        }
+    }
+
+    #[test]
+    fn a_version_stays_each_five_minutes() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+
+        save(root, ("one", 0), "one t", 10_000);
+        save(root, ("one t", 10_000), "one tw", 10_001);
+        save(root, ("one tw", 10_001), "one two", 10_002);
+        save(root, ("one two", 10_290), "one two three", 10_291);
+        save(
+            root,
+            ("one two three", 10_300),
+            "one two three four",
+            10_301,
+        );
+
+        assert_eq!(texts(root), ["one two three", "one t", "one"]);
+        assert_eq!(list(root, &chapter())[2], at(0));
+    }
+
+    #[test]
+    fn the_text_of_the_last_session_and_a_removed_part_stay() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let long = "words ".repeat(50);
+
+        save(root, ("start", 0), "a", 1);
+        save(root, ("last words", 60), "last word", 9_000);
+        assert_eq!(texts(root), ["last words", "start"]);
+        save(root, (&long, 61), "", 62);
+
+        assert_eq!(texts(root), [long.as_str(), "last words", "start"]);
+        assert_eq!(list(root, &chapter())[0], at(61));
+    }
+
+    #[test]
+    fn the_same_text_or_an_empty_text_makes_no_version() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+
+        save(root, ("same", 0), "same", 1);
+        save(root, (" \n", 0), "new", 1);
+        assert_eq!(texts(root), [] as [&str; 0]);
+        save(root, ("same", 0), "other", 1);
+        save(root, ("same", 5_000), "different", 90_000);
+
+        assert_eq!(texts(root), ["same"]);
+    }
+
+    #[test]
+    fn old_versions_stay_one_for_each_day() {
+        let day = 86_400;
+        let now = at(0);
+        let versions: Vec<Timestamp> =
+            [-60, -6 * day, -8 * day, -8 * day - 60, -9 * day, -400 * day]
+                .map(at)
+                .to_vec();
+
+        assert_eq!(superfluous(&versions, now), [versions[3], versions[5]]);
+    }
+
+    #[test]
+    fn a_save_keeps_the_text_that_was_on_the_disk() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let main = Path::new("main.typ");
+
+        keep(root, main, "new").unwrap();
+        fs::write(root.join(main), [0xff, 0xfe]).unwrap();
+        keep(root, main, "new").unwrap();
+        assert_eq!(list(root, main), []);
+        fs::write(root.join(main), "old").unwrap();
+        keep(root, main, "new").unwrap();
+
+        let versions = list(root, main);
+        assert_eq!(read(root, main, versions[0]).unwrap(), "old");
+    }
+
+    #[test]
+    fn git_ignores_the_local_data() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let rules = root.join(".presswork").join(".gitignore");
+
+        save(root, ("one", 0), "one t", 10_000);
+        assert_eq!(fs::read_to_string(&rules).unwrap(), "*\n");
+        fs::write(&rules, "history/\n").unwrap();
+        save(root, ("one t", 10_000), "two", 20_000);
+
+        assert_eq!(fs::read_to_string(&rules).unwrap(), "history/\n");
+    }
+
+    #[test]
+    fn a_project_of_the_server_keeps_no_local_versions() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let index = root.join(server_project::INDEX);
+        fs::create_dir_all(index.parent().unwrap()).unwrap();
+        fs::write(index, "{}").unwrap();
+        fs::write(root.join("main.typ"), "old").unwrap();
+
+        keep(root, Path::new("main.typ"), "new").unwrap();
+
+        assert_eq!(list(root, Path::new("main.typ")), []);
+    }
+
+    #[test]
+    fn the_versions_follow_a_new_file_name() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let new = Path::new("two.typ");
+        save(root, ("one", 0), "one t", 10_000);
+
+        rename(root, &chapter(), new).unwrap();
+        rename(root, Path::new("none.typ"), new).unwrap();
+
+        assert_eq!(list(root, &chapter()), []);
+        assert_eq!(read(root, new, at(0)).unwrap(), "one");
+    }
+}

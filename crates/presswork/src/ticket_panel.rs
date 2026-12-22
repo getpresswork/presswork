@@ -26,7 +26,8 @@ const ADD: &str = "tickets-add-button";
 const QUOTE_CHARACTERS: usize = 80;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 18] = [
+pub(crate) const TEXT_IDS: [&str; 19] = [
+    "tickets-elsewhere",
     "tickets-mentioned-in",
     "tickets-assignee",
     "tickets-assign",
@@ -70,6 +71,8 @@ pub(crate) enum Message {
     OpenBacklink(Backlink),
     Link(TextLink),
     Queued(Change),
+    ProjectLoaded(Uuid, Result<Vec<Ticket>, Problem>),
+    OpenElsewhere(Uuid, Uuid),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +108,8 @@ pub(crate) struct TicketPanel {
     problem: Option<Problem>,
     organization: Option<Uuid>,
     backlinks: HashMap<Uuid, Vec<Backlink>>,
+    project: Option<(Uuid, Vec<Ticket>)>,
+    revealed: Option<Uuid>,
 }
 
 impl TicketPanel {
@@ -116,6 +121,7 @@ impl TicketPanel {
             show_resolved: self.show_resolved,
             members: std::mem::take(&mut self.members),
             organization: self.organization,
+            project: self.project.take(),
             wanted,
             ..Self::default()
         };
@@ -146,8 +152,44 @@ impl TicketPanel {
                 self.show_resolved = true;
             }
             self.selected = Some(ticket);
+            self.revealed = Some(ticket);
             self.reply.clear();
         }
+    }
+
+    pub(crate) fn take_revealed(&mut self) -> Option<Uuid> {
+        self.revealed.take()
+    }
+
+    pub(crate) fn of_project(&self, project: Uuid) -> &[Ticket] {
+        match &self.project {
+            Some((id, tickets)) if *id == project => tickets,
+            _ => &[],
+        }
+    }
+
+    pub(crate) fn load_project(&mut self, project: Uuid, connection: &Connection) -> Task<Message> {
+        if self.project.as_ref().is_none_or(|(id, _)| *id != project) {
+            self.project = Some((project, Vec::new()));
+        }
+        let Connection { api, token, .. } = connection.clone();
+        Task::perform(
+            async move { api.project_tickets(&token, project).await.map_err(problem) },
+            move |result| Message::ProjectLoaded(project, result),
+        )
+    }
+
+    fn keep_open(&mut self, document: Option<Uuid>) {
+        let Some((_, open)) = &mut self.project else {
+            return;
+        };
+        open.retain(|ticket| Some(ticket.document_id) != document);
+        let of_document = self.tickets.iter().flatten();
+        open.extend(
+            of_document
+                .filter(|ticket| ticket.state == TicketState::Open)
+                .cloned(),
+        );
     }
 
     pub(crate) fn load_members(connection: &Connection, organization: Uuid) -> Task<Message> {
@@ -201,6 +243,12 @@ impl TicketPanel {
     }
 
     pub(crate) fn changed(&mut self, ticket: Ticket) {
+        if let Some((_, open)) = &mut self.project {
+            open.retain(|known| known.id != ticket.id);
+            if ticket.state == TicketState::Open {
+                open.push(ticket.clone());
+            }
+        }
         if Some(ticket.document_id) != self.document {
             return;
         }
@@ -229,7 +277,18 @@ impl TicketPanel {
             Message::Toggle => self.open = !self.open,
             Message::Loaded(Ok(tickets)) => {
                 self.tickets = Some(tickets);
+                self.keep_open(self.document);
                 self.select_wanted();
+            }
+            Message::ProjectLoaded(project, Ok(tickets)) => {
+                if let Some((id, open)) = &mut self.project
+                    && *id == project
+                {
+                    *open = tickets;
+                }
+            }
+            Message::ProjectLoaded(_, Err(problem)) => {
+                tracing::warn!(?problem, "The tickets of the project did not load");
             }
             Message::MembersLoaded(Ok(members)) => self.members = members,
             Message::Mention(field, id) => {
@@ -292,7 +351,11 @@ impl TicketPanel {
             }
             Message::Changed(Ok(ticket)) => self.changed(ticket),
             Message::ShowResolved(show) => self.show_resolved = show,
-            Message::Start | Message::OpenBacklink(_) | Message::Link(_) | Message::Queued(_) => {}
+            Message::Start
+            | Message::OpenBacklink(_)
+            | Message::OpenElsewhere(..)
+            | Message::Link(_)
+            | Message::Queued(_) => {}
         }
         Task::none()
     }
@@ -382,6 +445,7 @@ impl TicketPanel {
         &'a self,
         localizer: &Localizer,
         detached: &[Uuid],
+        elsewhere: Vec<(String, &'a Ticket)>,
     ) -> Element<'a, Message> {
         let header = tool_header::view(
             localizer,
@@ -411,27 +475,20 @@ impl TicketPanel {
             .iter()
             .filter(|ticket| self.show_resolved || ticket.state == TicketState::Open)
             .collect();
-        let body: Element<'a, Message> = match &self.tickets {
-            None => text(localizer.text("tickets-loading"))
-                .size(font_size::SMALL)
-                .style(style::muted)
-                .into(),
-            Some(_) if shown.is_empty() => text(localizer.text("tickets-empty"))
-                .size(font_size::SMALL)
-                .style(style::muted)
-                .into(),
-            Some(_) => scrollable(
-                column(
-                    shown
-                        .into_iter()
-                        .map(|ticket| self.card(ticket, detached.contains(&ticket.id), localizer)),
-                )
-                .spacing(gap::S),
-            )
-            .height(Fill)
-            .into(),
+        let note = |words: String| text(words).size(font_size::SMALL).style(style::muted);
+        let list = match &self.tickets {
+            None => column![note(localizer.text("tickets-loading"))],
+            Some(_) if shown.is_empty() => column![note(localizer.text("tickets-empty"))],
+            Some(_) => column(
+                shown
+                    .into_iter()
+                    .map(|ticket| self.card(ticket, detached.contains(&ticket.id), localizer)),
+            ),
         };
-        content = content.push(body).push(
+        let list = list
+            .push(elsewhere_list(elsewhere, localizer))
+            .spacing(gap::S);
+        content = content.push(scrollable(list).height(Fill)).push(
             checkbox(self.show_resolved)
                 .label(localizer.text("tickets-show-resolved"))
                 .text_size(font_size::SMALL)
@@ -619,6 +676,49 @@ impl TicketPanel {
     }
 }
 
+fn elsewhere_list<'a>(
+    tickets: Vec<(String, &'a Ticket)>,
+    localizer: &Localizer,
+) -> Option<Element<'a, Message>> {
+    if tickets.is_empty() {
+        return None;
+    }
+    let mut list = column![
+        text(localizer.text("tickets-elsewhere"))
+            .size(font_size::SMALL)
+            .font(font::UI_SEMIBOLD)
+    ]
+    .spacing(gap::XS);
+    let mut file = String::new();
+    for (path, ticket) in tickets {
+        if path != file {
+            file.clone_from(&path);
+            list = list.push(text(path).size(font_size::SMALL).style(style::muted));
+        }
+        let words = ticket.comments.first().map(|comment| short(&comment.text));
+        list = list.push(
+            button(
+                column![heading(ticket, false, localizer)]
+                    .push(words.map(|words| text(words).size(font_size::SMALL)))
+                    .spacing(gap::XXS),
+            )
+            .padding([gap::XS, gap::S])
+            .width(Fill)
+            .style(style::list_item(false))
+            .on_press(Message::OpenElsewhere(ticket.document_id, ticket.id)),
+        );
+    }
+    Some(list.into())
+}
+
+fn short(words: &str) -> String {
+    let mut short: String = words.chars().take(QUOTE_CHARACTERS).collect();
+    if words.chars().count() > QUOTE_CHARACTERS {
+        short.push('…');
+    }
+    short
+}
+
 fn heading<'a>(ticket: &Ticket, detached: bool, localizer: &Localizer) -> Element<'a, Message> {
     let mut heading = row![].spacing(gap::XS).align_y(Vertical::Center);
     if ticket.number > 0 {
@@ -635,10 +735,7 @@ fn heading<'a>(ticket: &Ticket, detached: bool, localizer: &Localizer) -> Elemen
 }
 
 fn quote<'a>(quote: &str, detached: bool, localizer: &Localizer) -> Element<'a, Message> {
-    let mut short: String = quote.chars().take(QUOTE_CHARACTERS).collect();
-    if quote.chars().count() > QUOTE_CHARACTERS {
-        short.push('…');
-    }
+    let short = short(quote);
     let words = if detached {
         let mut args = FluentArgs::new();
         args.set("quote", short);
@@ -733,14 +830,14 @@ mod tests {
 
     fn shows(panel: &TicketPanel, words: &str, detached: &[Uuid]) -> bool {
         let localizer = Localizer::english();
-        simulator(panel.view(&localizer, detached))
+        simulator(panel.view(&localizer, detached, Vec::new()))
             .find(words)
             .is_ok()
     }
 
     fn clicks(panel: &TicketPanel, label: &str) -> Vec<Message> {
         let localizer = Localizer::english();
-        let mut ui = simulator(panel.view(&localizer, &[]));
+        let mut ui = simulator(panel.view(&localizer, &[], Vec::new()));
         ui.click(label).unwrap();
         ui.into_messages().collect()
     }
@@ -757,7 +854,7 @@ mod tests {
     #[test]
     fn the_hide_button_closes_the_panel() {
         let panel = loaded();
-        let mut ui = simulator(panel.view(&Localizer::english(), &[]));
+        let mut ui = simulator(panel.view(&Localizer::english(), &[], Vec::new()));
 
         ui.click(iced_test::selector::id(tool_header::hide_id("tickets")))
             .unwrap();
@@ -794,7 +891,7 @@ mod tests {
     #[test]
     fn a_new_ticket_waits_for_its_text_and_then_shows() {
         let mut panel = loaded();
-        let mut ui = simulator(panel.view(&Localizer::english(), &[]));
+        let mut ui = simulator(panel.view(&Localizer::english(), &[], Vec::new()));
         ui.click(iced_test::selector::id(ADD)).unwrap();
         assert!(matches!(
             ui.into_messages().collect::<Vec<_>>().as_slice(),
