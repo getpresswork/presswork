@@ -3015,3 +3015,16 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Authors who write a long text want no other things on the screen. The JetBrains IDEs have the Zen mode for this.
 - **Not in this version:** A setting for the width of the text. The mode at the next start of Presswork.
 - **Other options:** Only hide the tool windows. Shift+Escape already does this.
+
+## D323. Highlights and notes in the library
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - A member can highlight selected text in the reader and write a note of 4000 characters or less. The server keeps the page, the text, and the areas of the highlight.
+  - The areas are rectangles in points from the top left corner of the page. They stay correct at each zoom, and also when a later version of Presswork reads the letters of the page differently.
+  - An annotation is private until its author shares it with the organization. The next annotations then start as shared too, until the author makes one private. Only the author can change or delete an annotation.
+  - A list at the right of the pages shows the annotations in the sequence of the pages, with the printed page numbers. A click on a note goes to its page, and a click on a highlight selects its note.
+  - **Cite** puts the text of the annotation and its citation into the document.
+- **Reason:** Researchers mark the places that they want to cite. Without this function, they must use a different PDF program, and their notes do not get to the team.
+- **Not in this version:** A drag into the editor. Colors. Highlights over more than one page. Replies. The reader gets the new annotations of the other members only when it opens a file.
+- **Other options:** Write the annotations into the PDF file. Then each change makes a new file, and private notes cannot be in it.

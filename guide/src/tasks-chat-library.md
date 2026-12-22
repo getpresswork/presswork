@@ -150,6 +150,19 @@ In a scanned file, you can select and find text after the server reads its pages
 
 If the document has no bibliography, Presswork adds `#bibliography("library.yml")` at the end. The file `library.yml` has the standard editions of the works, so the citations compile in the preview.
 
+### Highlights and notes
+
+You can mark text on the pages of a source and write a note about it.
+
+1. Select text on a page, then click **Highlight**.
+2. Write a note, then click **Save**. If you do not need a note, click **Cancel**. The highlight stays.
+
+The button with the note sign shows or hides the list of the notes. Click a note to go to its place on the page. Click a highlight on a page to select its note.
+
+A new note is private, and only you see it. Click **Share with the team** to show it to all members of the organization. The next notes are then shared too, until you click **Make private**. Only the author of a note can change or delete it.
+
+**Cite** puts the marked text and its citation at the cursor of your document.
+
 ### Check the quotations
 
 Presswork can compare the quotations in your document with the pages of the library.
