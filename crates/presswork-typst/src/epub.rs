@@ -215,13 +215,31 @@ fn book(
     for chapter in &chapters {
         add(
             &format!("EPUB/{}", chapter.file),
-            page(&about.language, &chapter.title, &chapter.nodes).as_bytes(),
+            page(
+                &about.language,
+                &named_or(&chapter.title, &about.title),
+                &chapter.nodes,
+            )
+            .as_bytes(),
         )?;
     }
     for picture in pictures.iter().chain(cover) {
         add(&format!("EPUB/{}", picture.name), &picture.bytes)?;
     }
     Ok(archive.finish()?.into_inner())
+}
+
+fn title_of(nodes: &[Node]) -> String {
+    nodes
+        .iter()
+        .map(|node| match node {
+            Node::Text(text) => text.clone(),
+            Node::Element(element) if element.attribute("role") == Some("doc-noteref") => {
+                String::new()
+            }
+            Node::Element(element) => title_of(&element.children),
+        })
+        .collect()
 }
 
 fn take_pictures(nodes: &mut [Node]) -> Vec<Picture> {
@@ -289,7 +307,7 @@ fn chapters(nodes: Vec<Node>, title: &str, end_title: &str) -> Vec<Chapter> {
                 count += 1;
                 chapters.push(named(
                     &format!("chapter-{count:02}"),
-                    text_of(&element.children),
+                    title_of(&element.children),
                 ));
             }
         }
@@ -396,7 +414,7 @@ fn entry(chapter: &Chapter) -> Entry {
             && let Some(id) = element.attribute("id")
         {
             let target = format!("{}#{id}", chapter.file);
-            sections.push((text_of(&element.children), target));
+            sections.push((title_of(&element.children), target));
         }
     });
     Entry {
@@ -738,6 +756,22 @@ mod tests {
         );
         assert!(nav.contains(">Weights</a></li></ol></li>"), "{nav}");
         assert!(files["EPUB/chapter-02.xhtml"].contains("<title>Ink</title>"));
+    }
+
+    #[test]
+    fn the_title_of_a_chapter_has_no_note_number_and_is_never_empty() {
+        let (files, ..) = made(
+            "#set document(title: \"Field Notes\")\n= Paper#footnote[Dry it.]\nText.\n\
+             == Ink#footnote[Black.]\n#heading(level: 1)[]\nMore.",
+        );
+
+        let nav = &files["EPUB/nav.xhtml"];
+        assert!(
+            nav.contains(">Paper</a>") && nav.contains(">Ink</a>"),
+            "{nav}"
+        );
+        assert!(files["EPUB/chapter-01.xhtml"].contains("<title>Paper</title>"));
+        assert!(files["EPUB/chapter-02.xhtml"].contains("<title>Field Notes</title>"));
     }
 
     #[test]
