@@ -3283,7 +3283,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - In a server project, the image also goes to the server.
   - If a person drops a folder, it opens as a project. A different file goes into the project folder.
 - **Reason:** A book has images, and before this decision a person had to copy the file and type its path. The description is a field in the dialog, because the accessibility check (D309) finds each image without one.
-- **Not in this version:** An image from the clipboard. The clipboard of iced has only text, so this needs a new crate. A label for the figure. A preview of the image in the dialog.
+- **Not in this version:** A label for the figure. A preview of the image in the dialog. D349 adds the images of the clipboard.
 - **Other options:** Insert the image without a dialog. The description then stays empty in most documents.
 
 
@@ -3307,3 +3307,25 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The chapter about quality promises this theme. Persons with weak eyes need it, and it helps in bright light.
 - **Not in this version:** Presswork does not follow the high-contrast setting of the operating system, because iced does not tell about it.
 - **Other options:** Stronger colors for all users. The Islands scheme then does not look like the JetBrains IDEs.
+
+
+## D348. The number of words
+
+- **Status:** Accepted, 2026-12-22. **Origin:** Project owner.
+- **Decision:**
+  - The status bar of the Write workspace shows the number of words in the document, and in the selection if there is one.
+  - The count has the text that shows on the pages, from all files of the document. It does not have code, equations, raw text, comments, and page numbers. A heading that also shows in the table of contents counts one time.
+  - A word is a part between spaces that has a letter or a digit, as in word processors. Each Chinese character and each Japanese character counts as one word.
+- **Reason:** Authors and journals agree on the length of a text in words.
+- **Not in this version:** Writing goals. A count for each chapter.
+- **Other options:** The words of the typeset pages. They include the page numbers, the running heads, and the parts of divided words.
+
+## D349. Images from the clipboard
+
+- **Status:** Accepted, 2026-12-22. **Origin:** Project owner.
+- **Decision:**
+  - If the clipboard has no text, Ctrl+V in the editor looks for an image or a file. An image opens the dialog of D345, and Presswork writes it as `images/pasted-image.png`. A copied file works as a dropped file. A copied folder does nothing.
+  - The crate `arboard` reads the clipboard. Only its image function is on. It adds three crates to the lock file.
+- **Reason:** A screenshot is in the clipboard first, and before this decision a person had to save it as a file.
+- **Not in this version:** The Wayland protocol of the crate. On Wayland, the crate uses the clipboard of the X11 layer.
+- **Other options:** A clipboard in Presswork for each system. That code exists in the crate already.

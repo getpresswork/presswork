@@ -23,6 +23,7 @@ A click on a PDF file shows its pages in the right pane. Refer to [Write next to
 - Push Ctrl+/ to change the lines into a comment. Typst does not print a comment. Push the keys again to get the text back.
 - Alt+Up and Alt+Down move the lines of the selection. Ctrl+Shift+D makes a copy of them.
 - Push Ctrl+G, type a number, and push Enter to go to a line.
+- The status bar shows the number of words in the document. If you select text, it also shows the number of words in the selection. The count has the text of all files that the reader sees. It does not have code, equations, comments, and page numbers.
 
 ## Completion and tooltips
 
@@ -61,7 +62,7 @@ To find text in all files of the project, push Ctrl+Shift+F. Click a result to o
 
 ![The dialog for an image, with a caption, a description, and a width](../images/image-dialog.png)
 
-- Click **Image…** above the editor, or drop an image from your file manager on the window. On Linux with Wayland, dropping does not work, so use the button.
+- Click **Image…** above the editor, or drop an image from your file manager on the window. You can also copy a screenshot or an image file and paste it into the text with Ctrl+V. On Linux with Wayland, dropping does not work, so use the button.
 - Type a caption if the image needs a number, for example "Figure 1". Tell in **Description** what the image shows. Screen readers and e-book shops use it.
 - Select a width, or keep **Automatic** for the size of the image.
 - Presswork copies the image into the folder `images` of the project. An image that is already in the project stays at its place.
