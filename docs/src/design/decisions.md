@@ -3181,3 +3181,37 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Each check shows its problems in a different place. Before this list, a publisher had to visit four workspaces to know if a book is ready.
 - **Not in this version:** Open tickets and suggestions. Items that a person marks as done. A list that an organization defines for all its books.
 - **Other options:** A question before each export. People then click it away, also when a problem is important.
+
+## D337. PDF files of the project as sources
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - A click on a PDF file in the files panel shows it in the right pane, in the reader of the library (D333). It has the pages, the search, and the buttons to insert text (D334).
+  - Notes, highlights, and citations are not available, because they belong to an edition in the library.
+  - The pane shows one source at a time. A source from the library takes the place of the file, and the opposite.
+- **Reason:** An author without a server keeps the sources in the project folder. Before this decision, a click on such a file did nothing.
+- **Not in this version:** Files outside the project folder.
+- **Other options:** The PDF program of the system. The author then has two windows, and the text does not go into the document.
+
+## D338. Text recognition on the desktop
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - The desktop reads the text of scanned pages with the ocrs engine, as D29 tells. D154 kept the engine without a screen until now.
+  - It works for the PDF files of a project (D337). The files of the library get their text from the server.
+  - If the page is a picture, the pane shows the button **Read the text**. The first click downloads the two model files of ocrs, 12 MB, from the address of the ocrs project. Presswork compares their SHA-256 digests with the digests in its source.
+  - After that, Presswork reads each scanned page when it shows. It draws the page at 200 dots for each inch. The letters get their places, so the search, the selection, and the paragraphs (D334) work as for a normal page.
+  - Presswork does not write the recognized text to the disk. It reads a page again when the file opens the next time.
+- **Reason:** Books that a press sets again are scans. Without a server, their text was not available in Presswork.
+- **Not in this version:** Letters with accents and other alphabets. A text layer in the PDF file.
+- **Other options:** The model files in the installer. All users then download 12 MB for a function that some people use. Tesseract. It is a program that the user must install.
+
+## D339. Export all profiles and open the files
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - If a project has more than one export profile, the button **Export all** starts all exports. Each profile shows its own result.
+  - The result of an export has the button **Show in folder**. If the export made one file, it also has the button **Open**, which uses the program of the system for this kind of file.
+- **Reason:** A book now has files for the printer, for the cover, and for e-book readers (D324, D326). A publisher makes them together after each change. The result told only the path, so a person had to find the file.
+- **Not in this version:** An export of selected profiles. The upload to a printer.
+- **Other options:** Open each file after its export without a question. With five profiles, five windows then open.

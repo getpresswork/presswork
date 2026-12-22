@@ -152,7 +152,11 @@ If the document has no bibliography, Presswork adds `#bibliography("library.yml"
 
 ### Write next to a source
 
-To see a source next to your text, click the button with the panel sign at the top right of the reader. The **Write** workspace opens, and the right pane shows the pages. The button **Source** at the right edge shows and hides them. The source stays open until you go back to the library.
+To see a source next to your text, click the button with the panel sign at the top right of the reader. The **Write** workspace opens, and the right pane shows the pages. The button **Source** at the right edge shows and hides them. If the list of the notes is open, it is below the pages. The source stays open until you go back to the library.
+
+A PDF file in the folder of your project opens in the same pane. Click it in the **Files** tool window. This also works without a server, but such a file has no notes and no citation.
+
+If a page of such a file is a picture, for example in a scan, click **Read the text**. The first time, Presswork downloads two files with 12 MB for the text recognition. After that, it reads each page that you look at, and it works without the network. Nothing of your file leaves your computer. The text recognition knows only the letters A to Z without accents, so it is best for English.
 
 In this pane, **Cite the page** and **Cite the quotation** work as in the reader. Two more buttons help you to transcribe or translate a source:
 

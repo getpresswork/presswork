@@ -19,6 +19,7 @@ Presswork keeps its data in these folders:
 | The changes that wait for the server | `offline-queue.json` |
 | The installed Typst versions | `toolchains` |
 | The downloaded dictionaries | `dictionaries` |
+| The files for the text recognition | `text-recognition` |
 | The log files | `logs` |
 
 Your server session is not in these folders. Presswork keeps it in the credential store of the system, with the name `io.github.getpresswork.Presswork`. Refer to [Connect to a server](connect.md#sign-in).
@@ -36,6 +37,7 @@ The desktop application connects to the network only for these actions:
 | `api.github.com` | Presswork starts and looks for a new release. Refer to [Updates](install.md#updates). |
 | `api.github.com` and `github.com` | You open the Toolchains panel, install a Typst version, or download a dictionary. |
 | `packages.typst.org` | A document imports a package that is not on your computer, or you use the Packages tab. |
+| `ocrs-models.s3-accelerate.amazonaws.com` | You click **Read the text** for a scan for the first time. |
 | Your Presswork server | You sign in to a server. |
 
 The requests contain no personal data. They identify the application as "Presswork" with its version. The Typst documentation is built in and does not use the network.

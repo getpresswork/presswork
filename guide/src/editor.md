@@ -14,6 +14,8 @@ The Write workspace shows the editor in the middle. The editor knows Typst: it c
 
 The tool windows at the left have two groups, with a line between their buttons. The upper group has Files, Search, and Tickets. The lower group has Structure, Book index, and Related. One window of each group shows at a time.
 
+A click on a PDF file shows its pages in the right pane. Refer to [Write next to a source](tasks-chat-library.md#write-next-to-a-source).
+
 ## Completion and tooltips
 
 - While you type code, for example after `#`, the editor shows completions. Push Ctrl+Space to see the completions at the cursor.

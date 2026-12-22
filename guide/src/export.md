@@ -22,7 +22,10 @@ You can export with open problems, except errors.
 1. Select the **Publish** workspace. It shows the export profiles of the project.
 2. Click **Export** next to a profile.
 3. Read the result below the profile. It shows the files, the build report, and the preflight problems.
-4. Click a problem to open its source in the Write workspace.
+4. Click **Open** to open the file in its program, or **Show in folder** to see it in the file manager.
+5. Click a problem to open its source in the Write workspace.
+
+**Export all** makes the files of all profiles, for example the book, the cover, and the e-book.
 
 The export uses the text in the editor, also the changes that you did not save. Presswork writes export files only in the project folder.
 
