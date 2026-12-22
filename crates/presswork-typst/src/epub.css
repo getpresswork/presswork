@@ -1,0 +1,62 @@
+body {
+  margin: 0 5%;
+  line-height: 1.5;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  line-height: 1.2;
+  break-after: avoid;
+}
+
+h2 {
+  margin: 2em 0 1em;
+}
+
+p {
+  margin: 0 0 0.8em;
+}
+
+figure {
+  margin: 1.5em 0;
+  text-align: center;
+  break-inside: avoid;
+}
+
+figure table {
+  margin: 0 auto;
+}
+
+figcaption {
+  margin-top: 0.5em;
+  font-size: 0.9em;
+}
+
+img, svg {
+  max-width: 100%;
+  height: auto;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+th, td {
+  border: 1px solid;
+  padding: 0.25em 0.6em;
+  vertical-align: top;
+}
+
+blockquote {
+  margin: 1em 2em;
+}
+
+pre {
+  white-space: pre-wrap;
+  font-size: 0.9em;
+}
+
+sup[role="doc-noteref"] a,
+sup[role="doc-backlink"] a {
+  text-decoration: none;
+}
+

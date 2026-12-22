@@ -17,6 +17,7 @@ problem-on-page = Page { $page }: { $problem }
 problem-resolution = The image has { $ppi } ppi. The profile { $profile } needs { $minimum } ppi.
 problem-alt = The image has no alternative text.
 problem-heading-level = A heading of level { $level } comes after a heading of level { $previous }. Screen readers use the levels to move through the document.
+problem-epub = The EPUB file does not have this { $element }. Put it in html.frame() to add it as an image.
 problem-table-header = The table has no header row. Add table.header() with the names of the columns.
 problem-font = The font family { $family } is not available. Typst uses a different font.
 problem-glyphs = No font has these characters: { $characters }

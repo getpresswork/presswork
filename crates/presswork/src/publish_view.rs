@@ -409,6 +409,7 @@ fn summary(profile: &ExportProfile, localizer: &Localizer) -> String {
             localizer.format("publish-format-png", &args)
         }
         ExportFormat::Svg => localizer.text("publish-format-svg"),
+        ExportFormat::Epub => localizer.text("publish-format-epub"),
     }
 }
 

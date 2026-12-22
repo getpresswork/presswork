@@ -20,7 +20,7 @@ const LABEL_WIDTH: f32 = 180.0;
 const FORM_HEIGHT: f32 = 480.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 46] = [
+pub(crate) const TEXT_IDS: [&str; 50] = [
     "export-form-add-title",
     "export-form-edit-title",
     "export-form-cancel",
@@ -31,6 +31,10 @@ pub(crate) const TEXT_IDS: [&str; 46] = [
     "export-form-format-pdf",
     "export-form-format-png",
     "export-form-format-svg",
+    "export-form-format-epub",
+    "export-form-cover",
+    "export-form-cover-hint",
+    "export-form-cover-problem",
     "export-form-output",
     "export-form-output-hint",
     "export-form-output-pages-hint",
@@ -81,6 +85,7 @@ pub(crate) enum Field {
     PageSize,
     Bleed,
     Colors,
+    Cover,
 }
 
 #[derive(Debug, Clone)]
@@ -108,6 +113,7 @@ pub(crate) struct ExportForm {
     page_size: String,
     bleed: String,
     colors: Option<Colors>,
+    cover: String,
     tried: bool,
 }
 
@@ -165,6 +171,10 @@ impl ExportForm {
                 .bleed
                 .map_or_else(String::new, |bleed| bleed.to_string()),
             colors: original.colors,
+            cover: original
+                .cover
+                .as_deref()
+                .map_or_else(String::new, shown_path),
             main: main.to_path_buf(),
             tried: false,
             original,
@@ -191,6 +201,7 @@ impl ExportForm {
             Field::ImagePpi => self.image_ppi = text,
             Field::PageSize => self.page_size = text,
             Field::Bleed => self.bleed = text,
+            Field::Cover => self.cover = text,
             Field::Colors => {
                 self.colors = COLORS
                     .into_iter()
@@ -284,17 +295,22 @@ impl ExportForm {
         if bleed.is_none() && !bleed_text.is_empty() {
             troubles.push((Field::Bleed, "export-form-bleed-problem"));
         }
-        let output = self.output.trim();
+        let path = |text: &str| {
+            let text = text.trim();
+            (!text.is_empty()).then(|| PathBuf::from(text.replace('\\', "/")))
+        };
+        let cover = path(&self.cover).filter(|_| self.format == ExportFormat::Epub);
         let profile = ExportProfile {
             name: self.name.trim().to_owned(),
             format: self.format,
             standards,
-            output: (!output.is_empty()).then(|| PathBuf::from(output.replace('\\', "/"))),
+            output: path(&self.output),
             ppi,
             image_ppi,
             page_size,
             colors: self.colors,
             bleed,
+            cover,
         };
         let problems = profile.problems(&self.others, &self.main);
         troubles.extend(problems.into_iter().map(trouble));
@@ -379,10 +395,9 @@ impl ExportForm {
             .into_iter()
             .map(|(format, id)| choice(format.extension(), localizer.text(id)))
             .collect();
-        let output_hint = if self.format == ExportFormat::Pdf {
-            "export-form-output-hint"
-        } else {
-            "export-form-output-pages-hint"
+        let output_hint = match self.format {
+            ExportFormat::Pdf | ExportFormat::Epub => "export-form-output-hint",
+            ExportFormat::Png | ExportFormat::Svg => "export-form-output-pages-hint",
         };
         let mut content = column![
             lines.line(
@@ -413,6 +428,15 @@ impl ExportForm {
                 ));
             }
             ExportFormat::Svg => {}
+            ExportFormat::Epub => {
+                return content
+                    .push(lines.line(
+                        Field::Cover,
+                        Some("export-form-cover-hint"),
+                        lines.input(Field::Cover, "cover.png", &self.cover),
+                    ))
+                    .into();
+            }
         }
         content.push(self.check_lines(&lines)).into()
     }
@@ -497,10 +521,11 @@ impl ExportForm {
     }
 }
 
-const FORMATS: [(ExportFormat, &str); 3] = [
+const FORMATS: [(ExportFormat, &str); 4] = [
     (ExportFormat::Pdf, "export-form-format-pdf"),
     (ExportFormat::Png, "export-form-format-png"),
     (ExportFormat::Svg, "export-form-format-svg"),
+    (ExportFormat::Epub, "export-form-format-epub"),
 ];
 
 const COLORS: [(&str, Option<Colors>, &str); 3] = [
@@ -620,6 +645,7 @@ fn trouble(problem: ProfileProblem) -> Trouble {
         ProfileProblem::OutputOutside => (Field::Output, "export-form-output-outside"),
         ProfileProblem::OutputName => (Field::Output, "export-form-output-name"),
         ProfileProblem::OutputExtension => (Field::Output, "export-form-output-extension"),
+        ProfileProblem::CoverOutside => (Field::Cover, "export-form-cover-problem"),
         ProfileProblem::Standards => (Field::Archive, "export-form-standards-problem"),
         ProfileProblem::Ppi => (Field::Ppi, "export-form-ppi-problem"),
         ProfileProblem::ImagePpi => (Field::ImagePpi, "export-form-ppi-problem"),
@@ -638,6 +664,7 @@ fn label_id(field: Field) -> &'static str {
         Field::PageSize => "export-form-page-size",
         Field::Bleed => "export-form-bleed",
         Field::Colors => "export-form-colors",
+        Field::Cover => "export-form-cover",
     }
 }
 
@@ -651,6 +678,32 @@ mod tests {
         standards = [\"ua-1\", \"a-2b\"]\noutput = \"out/book.pdf\"\nimage-ppi = 300\n\
         page-size = \"148mm x 210mm\"\ncolors = \"cmyk\"\n\n\
         [[export]]\nname = \"pages\"\nformat = \"png\"\n";
+
+    #[test]
+    fn an_epub_profile_asks_only_for_its_cover() {
+        let localizer = Localizer::english();
+        let mut form = edit(0);
+        form.update(Message::Set(Field::Format, "epub".to_owned()));
+        assert_eq!(form.output, "out/book.epub");
+        form.update(Message::Set(Field::Cover, "../cover.png".to_owned()));
+
+        let mut ui = simulator(form.view(&localizer, None));
+        assert!(ui.find("Cover image").is_ok());
+        assert!(ui.find("Bleed").is_err());
+        assert!(
+            ui.find("The cover image must be in the project folder.")
+                .is_ok()
+        );
+        drop(ui);
+        assert!(form.change().is_none());
+
+        form.update(Message::Set(Field::Cover, "art\\cover.png".to_owned()));
+        let Some(ProfileChange::Edit(0, profile)) = form.change() else {
+            panic!("the form is correct");
+        };
+        assert_eq!(profile.cover, Some(PathBuf::from("art/cover.png")));
+        assert_eq!(profile.standards, Vec::<String>::new());
+    }
 
     fn manifest() -> Manifest {
         Manifest::parse(PRINT).unwrap()

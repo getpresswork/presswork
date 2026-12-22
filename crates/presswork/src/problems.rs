@@ -29,6 +29,10 @@ pub(crate) fn problem_sentence(problem: &Problem, localizer: &Localizer) -> Stri
             "problem-heading-level"
         }
         ProblemKind::TableWithoutHeader => "problem-table-header",
+        ProblemKind::NotInEpub { element } => {
+            args.set("element", element.clone());
+            "problem-epub"
+        }
         ProblemKind::MissingFont { family } => {
             args.set("family", family.clone());
             "problem-font"

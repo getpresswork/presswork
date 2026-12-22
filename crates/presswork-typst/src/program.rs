@@ -20,6 +20,8 @@ use crate::render::PageImage;
 use crate::report::{Engine, Inputs};
 
 const PIXELS_PER_INCH: &str = "144";
+const NO_EPUB: &str =
+    "EPUB files need the built-in Typst engine. Remove the Typst version of the project.";
 const EXPORT_FILE: &str = "export.pdf";
 const MAIN_FILE: &str = "<stdin>";
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
@@ -159,6 +161,9 @@ impl Program {
         if let Some(path) = profile.outside(main) {
             return Err(ProfileError::Outside(path));
         }
+        if profile.format == ExportFormat::Epub {
+            return Err(ProfileError::Program(NO_EPUB.to_owned()));
+        }
         let failed = |error: &dyn std::fmt::Display| ProfileError::Program(error.to_string());
         let created = Timestamp::now();
         let start = Instant::now();
@@ -172,7 +177,7 @@ impl Program {
             return Err(ProfileError::Program(first_error(&diagnostics, &messages)));
         }
         let made = match profile.format {
-            ExportFormat::Pdf => vec![folder.path().join(EXPORT_FILE)],
+            ExportFormat::Pdf | ExportFormat::Epub => vec![folder.path().join(EXPORT_FILE)],
             ExportFormat::Png => numbered(folder.path(), "png").map_err(|error| failed(&error))?,
             ExportFormat::Svg => numbered(folder.path(), "svg").map_err(|error| failed(&error))?,
         };
@@ -229,7 +234,7 @@ impl Program {
         folder: &Path,
     ) -> Vec<OsString> {
         let (name, format) = match profile.format {
-            ExportFormat::Pdf => (EXPORT_FILE.to_owned(), "pdf"),
+            ExportFormat::Pdf | ExportFormat::Epub => (EXPORT_FILE.to_owned(), "pdf"),
             ExportFormat::Png => (page_template(self.is_modern(), "png"), "png"),
             ExportFormat::Svg => (page_template(self.is_modern(), "svg"), "svg"),
         };

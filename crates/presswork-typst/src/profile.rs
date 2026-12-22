@@ -8,6 +8,7 @@ use presswork_project::{ExportFormat, ExportProfile};
 use typst::foundations::Datetime;
 
 use crate::clock::datetime;
+use crate::epub::{Picture, epub};
 use crate::export::{ExportError, ExportSettings, Format};
 use crate::job::Output;
 use crate::preflight::{Problem, Rules};
@@ -32,6 +33,8 @@ pub enum ProfileError {
     Write { path: PathBuf, source: io::Error },
     #[error("{0}")]
     Program(String),
+    #[error("cannot read the cover image {}", .0.display())]
+    Cover(PathBuf),
 }
 
 impl Output {
@@ -48,10 +51,18 @@ impl Output {
             .analysis
             .as_ref()
             .ok_or(ProfileError::Export(ExportError::NoPages))?;
-        let problems = self.preflight(&Rules::of(profile));
+        let mut problems = self.preflight(&Rules::of(profile));
         let created = Timestamp::now();
         let start = Instant::now();
-        let contents = analysis.export(&settings(profile, datetime(created)))?;
+        let contents = if let Some(format) = page_format(profile.format) {
+            analysis.export(&settings(profile, format, datetime(created)))?
+        } else {
+            let modified = created.strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
+            let cover = cover(profile, root)?;
+            let made = epub(analysis.world(), &profile.name, &modified, cover.as_ref())?;
+            problems.extend(made.problems);
+            vec![made.bytes]
+        };
         let files = named(profile, main, contents);
         save(
             root,
@@ -111,13 +122,29 @@ fn write(root: &Path, path: &Path, bytes: &[u8]) -> Result<(), ProfileError> {
     fs::write(&full, bytes).map_err(write_error)
 }
 
-fn settings(profile: &ExportProfile, date: Option<Datetime>) -> ExportSettings {
+fn page_format(format: ExportFormat) -> Option<Format> {
+    match format {
+        ExportFormat::Pdf => Some(Format::Pdf),
+        ExportFormat::Png => Some(Format::Png),
+        ExportFormat::Svg => Some(Format::Svg),
+        ExportFormat::Epub => None,
+    }
+}
+
+fn cover(profile: &ExportProfile, root: &Path) -> Result<Option<Picture>, ProfileError> {
+    let Some(path) = &profile.cover else {
+        return Ok(None);
+    };
+    fs::read(root.join(path))
+        .ok()
+        .and_then(|bytes| Picture::cover(path, bytes))
+        .map(Some)
+        .ok_or_else(|| ProfileError::Cover(path.clone()))
+}
+
+fn settings(profile: &ExportProfile, format: Format, date: Option<Datetime>) -> ExportSettings {
     ExportSettings {
-        format: match profile.format {
-            ExportFormat::Pdf => Format::Pdf,
-            ExportFormat::Png => Format::Png,
-            ExportFormat::Svg => Format::Svg,
-        },
+        format,
         standards: profile.standards.clone(),
         pixel_per_pt: f32::from(u16::try_from(profile.resolution()).unwrap_or(u16::MAX))
             / POINTS_PER_INCH,
@@ -236,6 +263,34 @@ mod tests {
             .collect();
         assert_eq!(kinds, ["missing-font", "missing-alt-text"]);
         assert_eq!(report["problems"][1]["page"], 1);
+    }
+
+    #[test]
+    fn an_epub_profile_writes_one_book_with_its_cover() {
+        let folder = tempfile::tempdir().unwrap();
+        let output = output(folder.path(), "= One\nText.\n#rect[Box]\n= Two\nMore.");
+        let mut book = profile(ExportFormat::Epub, "out/book.epub");
+        book.cover = Some(PathBuf::from("dot.svg"));
+
+        let export = output
+            .export_profile(&book, folder.path(), Path::new("main.typ"))
+            .unwrap();
+
+        assert_eq!(export.files, [PathBuf::from("out/book.epub")]);
+        assert_eq!(
+            export.problems.last().map(|problem| &problem.kind),
+            Some(&crate::ProblemKind::NotInEpub {
+                element: "rect".to_owned()
+            })
+        );
+        let bytes = fs::read(folder.path().join("out/book.epub")).unwrap();
+        assert!(bytes.starts_with(b"PK"));
+
+        book.cover = Some(PathBuf::from("main.typ"));
+        assert!(matches!(
+            output.export_profile(&book, folder.path(), Path::new("main.typ")),
+            Err(ProfileError::Cover(path)) if path == Path::new("main.typ")
+        ));
     }
 
     #[test]

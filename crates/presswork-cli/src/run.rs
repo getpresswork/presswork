@@ -321,6 +321,10 @@ impl Console<'_> {
                 "problem-heading-level"
             }
             ProblemKind::TableWithoutHeader => "problem-table-header",
+            ProblemKind::NotInEpub { element } => {
+                args.set("element", element.clone());
+                "problem-epub"
+            }
             ProblemKind::MissingFont { family } => {
                 args.set("family", family.clone());
                 "problem-font"
@@ -477,6 +481,10 @@ impl Console<'_> {
             }
             ProfileError::Program(message) => {
                 args.set("error", message.clone());
+                "export-failed"
+            }
+            ProfileError::Cover(_) => {
+                args.set("error", format!("{error}."));
                 "export-failed"
             }
         };

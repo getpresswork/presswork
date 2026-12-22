@@ -53,6 +53,9 @@ pub enum ProblemKind {
         previous: usize,
     },
     TableWithoutHeader,
+    NotInEpub {
+        element: String,
+    },
     MissingFont {
         family: String,
     },
@@ -107,6 +110,7 @@ impl ProblemKind {
                 | Self::Color { .. }
                 | Self::GradientSpace { .. }
                 | Self::Bleed { .. }
+                | Self::NotInEpub { .. }
         )
     }
 }

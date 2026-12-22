@@ -2,14 +2,13 @@ use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use typst::Library;
-use typst::LibraryExt;
 use typst::diag::{FileError, FileResult, PackageError};
 use typst::foundations::{Bytes, Datetime, Duration};
 use typst::syntax::package::PackageSpec;
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
+use typst::{Feature, Library, LibraryExt};
 
 use crate::fonts::Fonts;
 use crate::package::{DownloadError, Downloader, PackageName, package_cache};
@@ -46,6 +45,16 @@ impl World {
             today,
             packages: package_folders(),
             downloader: None,
+        }
+    }
+
+    pub(crate) fn for_html(&self) -> Self {
+        let library = Library::builder()
+            .with_features([Feature::Html].into_iter().collect())
+            .build();
+        Self {
+            library: LazyHash::new(library),
+            ..self.clone()
         }
     }
 

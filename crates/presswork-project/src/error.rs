@@ -32,6 +32,8 @@ pub enum ProfileProblem {
     OutputName,
     #[error("the output path does not end with the extension of the format")]
     OutputExtension,
+    #[error("the cover image is outside the project folder")]
+    CoverOutside,
     #[error("the PDF standards do not agree")]
     Standards,
     #[error("the resolution of the PNG files is not between 1 and 65535 ppi")]

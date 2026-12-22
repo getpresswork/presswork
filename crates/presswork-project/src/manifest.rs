@@ -61,6 +61,7 @@ pub enum ExportFormat {
     Pdf,
     Png,
     Svg,
+    Epub,
 }
 
 impl ExportFormat {
@@ -70,6 +71,7 @@ impl ExportFormat {
             Self::Pdf => "pdf",
             Self::Png => "png",
             Self::Svg => "svg",
+            Self::Epub => "epub",
         }
     }
 }
@@ -89,6 +91,8 @@ pub struct ExportProfile {
     pub colors: Option<Colors>,
     #[serde(default)]
     pub bleed: Option<Length>,
+    #[serde(default)]
+    pub cover: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -111,6 +115,7 @@ impl ExportProfile {
             page_size: None,
             colors: None,
             bleed: None,
+            cover: None,
         }
     }
 
@@ -154,6 +159,9 @@ impl ExportProfile {
             problems.push(ProfileProblem::NameUsed);
         }
         problems.extend(self.output_problem(main));
+        if self.cover.as_ref().is_some_and(|cover| !is_inside(cover)) {
+            problems.push(ProfileProblem::CoverOutside);
+        }
         if self.format == ExportFormat::Pdf && !standards_agree(&self.standards) {
             problems.push(ProfileProblem::Standards);
         }
@@ -203,13 +211,14 @@ impl ExportProfile {
             ExportFormat::Pdf => format!("{stem}.pdf"),
             ExportFormat::Png => format!("{stem}-{{p}}.png"),
             ExportFormat::Svg => format!("{stem}-{{p}}.svg"),
+            ExportFormat::Epub => format!("{stem}.epub"),
         })
     }
 
     #[must_use]
     pub fn files(&self, main: &Path, pages: usize) -> Vec<PathBuf> {
         let template = self.template(main);
-        if self.format == ExportFormat::Pdf {
+        if matches!(self.format, ExportFormat::Pdf | ExportFormat::Epub) {
             return vec![template];
         }
         let text = template.to_string_lossy().into_owned();
@@ -453,15 +462,16 @@ fn without_table(text: &str, index: usize) -> Result<String, ProjectError> {
     ))
 }
 
-fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>); 9] {
+fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>); 10] {
     let string = |text: &str| toml_edit::Value::from(text);
     let number = |number: u32| toml_edit::Value::from(i64::from(number));
     let format = profile.format;
     let standards: toml_edit::Array = profile.standards.iter().collect();
-    let output = profile
-        .output
-        .as_ref()
-        .map(|path| path.to_string_lossy().replace('\\', "/"));
+    let written = |path: &Option<PathBuf>| {
+        path.as_ref()
+            .map(|path| path.to_string_lossy().replace('\\', "/"))
+    };
+    let (output, cover) = (written(&profile.output), written(&profile.cover));
     let colors = profile.colors.map(|colors| match colors {
         Colors::Cmyk => "cmyk",
         Colors::Gray => "gray",
@@ -485,6 +495,7 @@ fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>
             "bleed",
             profile.bleed.map(|bleed| string(&bleed.to_string())),
         ),
+        ("cover", cover.as_deref().map(string)),
     ]
 }
 
@@ -716,6 +727,7 @@ mod tests {
                     page_size: None,
                     colors: None,
                     bleed: None,
+                    cover: None,
                 },
                 ExportProfile {
                     name: "screen".to_owned(),
@@ -727,6 +739,7 @@ mod tests {
                     page_size: None,
                     colors: None,
                     bleed: None,
+                    cover: None,
                 },
             ]
         );
@@ -1011,6 +1024,31 @@ mod tests {
                 PathBuf::from("chapters/book-1.png"),
                 PathBuf::from("chapters/book-2.png")
             ]
+        );
+    }
+
+    #[test]
+    fn an_epub_profile_has_one_file_and_a_cover() {
+        let manifest = Manifest::parse(
+            "[project]\nname = \"Book\"\n\n[[export]]\nname = \"reader\"\nformat = \"epub\"\ncover = \"art/cover.png\"\n",
+        )
+        .unwrap();
+        let mut profile = manifest.export_profiles().remove(0);
+
+        assert_eq!(profile.format, ExportFormat::Epub);
+        assert_eq!(profile.cover, Some(PathBuf::from("art/cover.png")));
+        assert_eq!(
+            profile.files(Path::new("main.typ"), 12),
+            [PathBuf::from("main.epub")]
+        );
+        assert_eq!(profile.problems(&[], Path::new("main.typ")), []);
+        let (key, _) = settings(&profile).into_iter().next_back().unwrap();
+        assert_eq!(key, "cover");
+
+        profile.cover = Some(PathBuf::from("../cover.png"));
+        assert_eq!(
+            profile.problems(&[], Path::new("main.typ")),
+            [ProfileProblem::CoverOutside]
         );
     }
 

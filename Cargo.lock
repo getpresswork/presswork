@@ -5823,6 +5823,7 @@ name = "presswork-typst"
 version = "0.4.5"
 dependencies = [
  "comemo",
+ "data-encoding",
  "directories",
  "jiff",
  "png",
@@ -5836,11 +5837,13 @@ dependencies = [
  "thiserror 2.0.21",
  "typst",
  "typst-assets",
+ "typst-html",
  "typst-ide",
  "typst-layout",
  "typst-pdf",
  "typst-render",
  "typst-svg",
+ "zip",
 ]
 
 [[package]]
