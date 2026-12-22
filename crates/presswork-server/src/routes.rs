@@ -5818,6 +5818,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_person_who_left_does_not_change_an_annotation() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let edition = new_edition(pool, &team).await;
+        let list = format!("/api/v1/editions/{edition}/annotations");
+        let note = json!({
+            "page": 1,
+            "areas": [{ "x": 10.0, "y": 20.0, "width": 80.0, "height": 12.0 }],
+            "quote": "Good paper",
+            "note": "Check this.",
+            "shared": true
+        });
+        let (_, made) = send(app(pool), "POST", &list, Some(&team.member), Some(note)).await;
+        let one = format!("/api/v1/annotations/{}", made["id"].as_str().unwrap());
+        sqlx::query("DELETE FROM memberships WHERE role = $1")
+            .bind(Role::Member.as_str())
+            .execute(pool)
+            .await
+            .unwrap();
+
+        let change = json!({ "note": "Wrong." });
+        let (status, _) = send(app(pool), "PATCH", &one, Some(&team.member), Some(change)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _) = send(app(pool), "DELETE", &one, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let (_, seen) = send(app(pool), "GET", &list, Some(&team.administrator), None).await;
+        assert_eq!(seen[0]["note"], "Check this.");
+    }
+
+    #[tokio::test]
     async fn only_members_compare_quotations_with_the_library() {
         let Some(database) = test_database().await else {
             return;

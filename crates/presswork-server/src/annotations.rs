@@ -122,6 +122,7 @@ pub(crate) async fn change_annotation(
     {
         return Err(HttpError::Invalid(NOTE_TOO_LONG.to_owned()));
     }
+    may_change(&state, id, signed.user_id).await?;
     change_own(&state.database, id, signed.user_id, &change)
         .await
         .map_err(internal)?
@@ -145,6 +146,7 @@ pub(crate) async fn delete_annotation(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, HttpError> {
+    may_change(&state, id, signed.user_id).await?;
     let deleted = delete_own(&state.database, id, signed.user_id)
         .await
         .map_err(internal)?;
@@ -189,6 +191,17 @@ async fn may_read(state: &AppState, edition: Uuid, user: Uuid) -> Result<(), Htt
         .ok_or(HttpError::NotFound)?;
     authorize(state, organization, user, Action::ReadLibrary).await?;
     Ok(())
+}
+
+async fn may_change(state: &AppState, annotation: Uuid, user: Uuid) -> Result<(), HttpError> {
+    let edition: Option<Uuid> =
+        sqlx::query_scalar("SELECT edition_id FROM annotations WHERE id = $1 AND author_id = $2")
+            .bind(annotation)
+            .bind(user)
+            .fetch_optional(&state.database)
+            .await
+            .map_err(internal)?;
+    may_read(state, edition.ok_or(HttpError::NotFound)?, user).await
 }
 
 #[expect(
@@ -249,6 +262,10 @@ async fn find(pool: &PgPool, id: Uuid, user: Uuid) -> Result<Annotation, sqlx::E
     Ok(annotation(row, user))
 }
 
+fn storable(text: &str) -> String {
+    text.replace('\0', "").trim().to_owned()
+}
+
 async fn add(
     pool: &PgPool,
     edition: Uuid,
@@ -269,8 +286,8 @@ async fn add(
     .bind(edition)
     .bind(i32::try_from(new.page).unwrap_or(i32::MAX))
     .bind(&areas)
-    .bind(&new.quote)
-    .bind(new.note.trim())
+    .bind(storable(&new.quote))
+    .bind(storable(&new.note))
     .bind(new.shared)
     .bind(user)
     .execute(pool)
@@ -290,7 +307,7 @@ async fn change_own(
     )
     .bind(id)
     .bind(user)
-    .bind(change.note.as_deref().map(str::trim))
+    .bind(change.note.as_deref().map(storable))
     .bind(change.shared)
     .execute(pool)
     .await?;
@@ -348,6 +365,11 @@ mod tests {
         let mut long = new(1, "", false);
         long.quote = "a".repeat(MAX_QUOTE + 1);
         assert!(check(&long).is_err());
+    }
+
+    #[test]
+    fn the_database_can_keep_each_text_of_a_page() {
+        assert_eq!(storable(" Good\0 paper\n"), "Good paper");
     }
 
     #[tokio::test]
