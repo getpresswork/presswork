@@ -1,5 +1,5 @@
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{Id, button, column, container, space, stack, tooltip};
+use iced::widget::{Id, button, column, container, rule, space, stack, tooltip};
 use iced::{Element, Fill};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::{size, space as gap, style};
@@ -23,6 +23,8 @@ pub(crate) const INBOX: &str = "strip-inbox";
 pub(crate) const NOTIFICATIONS: &str = "strip-notifications";
 
 const MARK: f32 = 6.0;
+const DIVIDER: f32 = 20.0;
+const LOWER_GROUP: &str = OUTLINE;
 
 pub(crate) const KEYS: [(&str, char); 9] = [
     (FILES, '1'),
@@ -78,7 +80,15 @@ pub(crate) fn view<'a>(side: Side, top: Vec<Tool>, bottom: Vec<Tool>) -> Element
         return space().width(size::ISLAND_GAP).into();
     }
     let group = |tools: Vec<Tool>| {
-        column(tools.into_iter().map(|tool| tool_button(side, tool))).spacing(gap::XS)
+        let mut buttons = column![].spacing(gap::XS).align_x(Horizontal::Center);
+        for (place, tool) in tools.into_iter().enumerate() {
+            if place > 0 && tool.id == LOWER_GROUP {
+                buttons = buttons
+                    .push(container(rule::horizontal(1).style(style::hairline)).width(DIVIDER));
+            }
+            buttons = buttons.push(tool_button(side, tool));
+        }
+        buttons
     };
     column![group(top), space().height(Fill), group(bottom)]
         .width(size::STRIP)

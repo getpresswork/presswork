@@ -12,6 +12,8 @@ The Write workspace shows the editor in the middle. The editor knows Typst: it c
 - Alt and a number opens or closes a tool window, for example Alt+1 for the files and Alt+7 for the outline. Shift+Escape closes them. Refer to [Keyboard shortcuts](shortcuts.md#tool-windows).
 - Each tool window has a header with its name at the left and small icon buttons at the right. Put the pointer on an icon button to see its name. The last button, **Hide** (a minus sign), closes the tool window. The panes on the right have the same button.
 
+The tool windows at the left have two groups, with a line between their buttons. The upper group has Files, Search, and Tickets. The lower group has Structure, Book index, and Related. One window of each group shows at a time.
+
 ## Completion and tooltips
 
 - While you type code, for example after `#`, the editor shows completions. Push Ctrl+Space to see the completions at the cursor.

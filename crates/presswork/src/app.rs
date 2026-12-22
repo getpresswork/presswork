@@ -4989,7 +4989,9 @@ impl App {
     }
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
+        let side = self.open_side_tools();
         let task = self.handle(message);
+        self.keep_one_in_each_group(&side);
         self.notifications
             .record(self.notice.as_deref(), notifications::clock);
         let task = Task::batch([task, self.follow_server_project()]);
@@ -6044,6 +6046,16 @@ impl App {
                     message: Message::ProjectSearch(project_search::Message::Toggle),
                 });
             }
+            if self.tickets.document().is_some() {
+                top.push(Tool {
+                    id: strip::TICKETS,
+                    symbol: Icon::MessageSquareText,
+                    words: tickets,
+                    unread: 0,
+                    open: shows_side && self.tickets.is_open(),
+                    message: Message::Tickets(ticket_panel::Message::Toggle),
+                });
+            }
             top.push(Tool {
                 id: strip::OUTLINE,
                 symbol: Icon::TableOfContents,
@@ -6063,14 +6075,6 @@ impl App {
                 });
             }
             if self.tickets.document().is_some() {
-                top.push(Tool {
-                    id: strip::TICKETS,
-                    symbol: Icon::MessageSquareText,
-                    words: tickets,
-                    unread: 0,
-                    open: shows_side && self.tickets.is_open(),
-                    message: Message::Tickets(ticket_panel::Message::Toggle),
-                });
                 top.push(Tool {
                     id: strip::RELATED,
                     symbol: Icon::Link,
@@ -6283,10 +6287,6 @@ impl App {
             let tickets = self.tickets.view(&self.localizer, &self.detached_tickets());
             side.push(("tickets", tickets.map(Message::Tickets)));
         }
-        if self.related.is_open() && self.tickets.document().is_some() {
-            let related = RelatedPanel::view(self.collect_related(), &self.localizer);
-            side.push(("related", related.map(Message::Related)));
-        }
         if let Some(project) = self.project.as_ref().filter(|_| self.file_panel.is_open()) {
             side.push((
                 "files",
@@ -6315,6 +6315,10 @@ impl App {
                 .then(|| self.localizer.text("index-needs-engine"));
             let index = self.index.view(&self.localizer, note);
             side.push(("index", index.map(Message::Index)));
+        }
+        if self.related.is_open() && self.tickets.document().is_some() {
+            let related = RelatedPanel::view(self.collect_related(), &self.localizer);
+            side.push(("related", related.map(Message::Related)));
         }
         (!side.is_empty()).then(|| {
             let panels = side.into_iter().enumerate().map(|(index, (name, panel))| {
@@ -8702,6 +8706,7 @@ mod tests {
         search_in_project(&mut app, "press", "");
 
         rename(&mut app, "chapters/one.typ", "chapters/first.typ");
+        send(&mut app, project_search_shortcut());
         assert_eq!(
             app.project_search.found_files(),
             [PathBuf::from("chapters").join("first.typ")]

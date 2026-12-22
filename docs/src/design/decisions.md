@@ -3043,3 +3043,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Publishers sell the same book on paper and as an e-book. Without this function, they need a second program and a second source.
 - **Not in this version:** EPUBCheck. Fonts in the file. Footnotes at the end of each chapter. The word "Notes" in the language of the book. ISBN and other metadata.
 - **Other options:** Pandoc. It reads Typst source, but it does not run the functions and packages of the document.
+
+## D325. Two groups of side tool windows
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The tool windows at the left have two groups. Files, Search, and Tickets are the upper group. Structure, Book index, and Related are the lower group.
+  - One window of each group shows at a time. A window that opens takes the place of the open window of its group.
+  - The strip has a line between the buttons of the two groups.
+- **Reason:** With four open windows, each window had the height of some lines, and the ticket text did not fit. The JetBrains IDEs have the same two groups at each side.
+- **Not in this version:** Moving a tool window to a different group or side. The old window does not come back when the new one closes.
+- **Other options:** A border between the windows that the user can move. The windows stay too small on a normal screen.

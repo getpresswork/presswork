@@ -431,6 +431,7 @@ library-filter-pages = Find the words in the pages
 library-dismiss = Close the message
 library-select-hint = Select a work to see its details.
 library-back = All works
+library-all-quotations = All quotations
 library-has-file = Has a PDF file
 library-copy-key = Copy the citation key
 library-editions = Editions

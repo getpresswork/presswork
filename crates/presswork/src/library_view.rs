@@ -40,7 +40,8 @@ const FILTER_INPUT: &str = "library-filter-input";
 const SEARCH_INPUT: &str = "library-search-input";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 85] = [
+pub(crate) const TEXT_IDS: [&str; 86] = [
+    "library-all-quotations",
     "library-title",
     "library-add-source",
     "library-add",
@@ -1257,7 +1258,8 @@ impl LibraryView {
         }
         if self.part == Part::Quotations {
             let details = self.quotations.details(localizer).map(Message::Quotations);
-            let Some(back) = narrow.then(|| back_button(localizer)) else {
+            let Some(back) = narrow.then(|| back_button("library-all-quotations", localizer))
+            else {
                 return details;
             };
             return column![
@@ -1271,7 +1273,7 @@ impl LibraryView {
             let words = localizer.text("library-select-hint");
             return hint(Icon::BookOpen, words, Tone::Neutral, None);
         };
-        let back = narrow.then(|| back_button(localizer));
+        let back = narrow.then(|| back_button("library-back", localizer));
         let header = header(
             row![]
                 .push(back)
@@ -1414,10 +1416,10 @@ fn header(content: iced::widget::Row<'_, Message>) -> Element<'_, Message> {
         .into()
 }
 
-fn back_button<'a>(localizer: &Localizer) -> Element<'a, Message> {
+fn back_button<'a>(words: &str, localizer: &Localizer) -> Element<'a, Message> {
     let label = row![
         icon(Icon::ArrowLeft),
-        text(localizer.text("library-back")).size(font_size::SMALL)
+        text(localizer.text(words)).size(font_size::SMALL)
     ]
     .spacing(gap::XS)
     .align_y(Vertical::Center);
@@ -2605,7 +2607,7 @@ mod tests {
 
         let mut ui = in_size(&view, NARROW, &localizer);
         assert!(ui.find("In the document").is_ok());
-        ui.click("All works").unwrap();
+        ui.click("All quotations").unwrap();
         let back: Vec<Message> = ui.into_messages().collect();
         assert!(matches!(back.as_slice(), [Message::Back]), "{back:?}");
 

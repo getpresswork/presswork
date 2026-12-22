@@ -171,6 +171,10 @@ impl TicketPanel {
         self.open && self.document.is_some()
     }
 
+    pub(crate) fn hide(&mut self) {
+        self.open = false;
+    }
+
     pub(crate) fn show(&mut self) {
         self.open = true;
     }

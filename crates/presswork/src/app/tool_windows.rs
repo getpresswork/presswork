@@ -17,7 +17,71 @@ const HIDDEN: [&str; 10] = [
     strip::INBOX,
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SideTool {
+    Files,
+    Search,
+    Tickets,
+    Structure,
+    Index,
+    Related,
+}
+
+const GROUPS: [[SideTool; 3]; 2] = [
+    [SideTool::Files, SideTool::Search, SideTool::Tickets],
+    [SideTool::Structure, SideTool::Index, SideTool::Related],
+];
+
 impl App {
+    fn is_side_open(&self, tool: SideTool) -> bool {
+        match tool {
+            SideTool::Files => self.file_panel.is_open(),
+            SideTool::Search => self.project_search.is_open(),
+            SideTool::Tickets => self.tickets.is_open(),
+            SideTool::Structure => self.outline.is_open(),
+            SideTool::Index => self.index.is_open(),
+            SideTool::Related => self.related.is_open(),
+        }
+    }
+
+    fn close_side(&mut self, tool: SideTool) {
+        match tool {
+            SideTool::Files => self.file_panel.toggle(),
+            SideTool::Search => self.project_search.toggle(),
+            SideTool::Tickets => self.tickets.hide(),
+            SideTool::Structure => self.outline.toggle(),
+            SideTool::Index => self.index.toggle(),
+            SideTool::Related => self.related.toggle(),
+        }
+    }
+
+    pub(super) fn open_side_tools(&self) -> Vec<SideTool> {
+        GROUPS
+            .into_iter()
+            .flatten()
+            .filter(|tool| self.is_side_open(*tool))
+            .collect()
+    }
+
+    pub(super) fn keep_one_in_each_group(&mut self, before: &[SideTool]) {
+        let open = self.open_side_tools();
+        for group in GROUPS {
+            let shown: Vec<SideTool> = group
+                .into_iter()
+                .filter(|tool| open.contains(tool))
+                .collect();
+            let newest = shown.iter().find(|tool| !before.contains(tool));
+            let Some(kept) = newest.or_else(|| shown.first()).copied() else {
+                continue;
+            };
+            for tool in shown {
+                if tool != kept {
+                    self.close_side(tool);
+                }
+            }
+        }
+    }
+
     pub(super) fn tool_window_key(
         &mut self,
         key: &keyboard::Key,
@@ -162,6 +226,26 @@ mod tests {
         let text = app.editor.document().buffer().to_string();
         assert!(text.ends_with("Text#index(\"Text\").\n"), "{text}");
         assert!(folder.path().join("index.typ").exists());
+    }
+
+    #[test]
+    fn a_tool_window_takes_the_place_of_its_group() {
+        let (mut app, _folder) = opened();
+        assert_eq!(
+            app.open_side_tools(),
+            [SideTool::Files, SideTool::Structure]
+        );
+
+        press(&mut app, "3", jump());
+        assert_eq!(
+            app.open_side_tools(),
+            [SideTool::Search, SideTool::Structure]
+        );
+        press(&mut app, "5", jump());
+        assert_eq!(app.open_side_tools(), [SideTool::Search, SideTool::Index]);
+        press(&mut app, "1", jump());
+        press(&mut app, "5", jump());
+        assert_eq!(app.open_side_tools(), [SideTool::Files]);
     }
 
     #[test]

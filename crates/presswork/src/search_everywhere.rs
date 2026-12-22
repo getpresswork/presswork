@@ -231,7 +231,12 @@ pub(crate) fn matches(entries: &[Entry], query: &str) -> Vec<usize> {
         .iter()
         .enumerate()
         .filter_map(|(index, entry)| {
-            let words = format!("{} {}", entry.label, entry.detail);
+            let words = match entry.target {
+                Target::Action(_) | Target::Workspace(_) => entry.label.clone(),
+                Target::File(_) | Target::Project(_) => {
+                    format!("{} {}", entry.label, entry.detail)
+                }
+            };
             score(&words, query).map(|score| (entry.kind, Reverse(score), index))
         })
         .collect();
