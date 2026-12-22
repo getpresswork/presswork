@@ -3,9 +3,10 @@ use std::path::{Path, PathBuf};
 use iced::{Subscription, Task, event, keyboard, window};
 use presswork_editor::{Editor, Vim};
 use presswork_log::LogStore;
+use presswork_ui::scale::set_scale;
 
 use super::{App, Message, escape_key};
-use crate::appearance::Appearance;
+use crate::appearance::{Appearance, Scale};
 use crate::offline_queue::{Entry, OfflineQueue};
 use crate::scratchpad::Scratchpad;
 use crate::search_everywhere;
@@ -107,6 +108,25 @@ impl App {
         &self.appearance
     }
 
+    pub(crate) fn scale(&self) -> f32 {
+        self.appearance.scale().factor()
+    }
+
+    pub(super) fn change_scale(&mut self, change: fn(Scale) -> Scale) -> Task<Message> {
+        self.appearance.set_scale(change(self.appearance.scale()));
+        self.scaled()
+    }
+
+    pub(crate) fn scaled(&self) -> Task<Message> {
+        set_scale(self.scale());
+        Task::done(Message::Measure)
+    }
+
+    pub(super) fn measure(&self) -> Task<Message> {
+        let id = self.main_window;
+        window::size(id).map(move |size| Message::WindowResized(id, size))
+    }
+
     pub(crate) fn follow_appearance(&mut self, appearance: &Appearance) {
         if appearance.vim() != self.vim.is_some() {
             self.vim = appearance.vim().then(Vim::default);
@@ -161,6 +181,7 @@ impl App {
             || self.dialogs.rename.is_some()
             || self.dialogs.cover.is_some()
             || self.dialogs.details.is_some()
+            || self.dialogs.image.is_some()
         {
             event::listen_with(escape_key)
         } else if self.file_panel.is_busy() {
@@ -184,6 +205,32 @@ mod tests {
 
     fn app() -> App {
         App::with_toolchains(LogStore::with_capacity(10), None)
+    }
+
+    #[test]
+    fn the_keys_change_the_size_of_the_interface() {
+        use iced::keyboard::key::{Code, Physical};
+        let mut app = app();
+        let press = |key: &str| {
+            Message::Key(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Character(key.into()),
+                modified_key: keyboard::Key::Character(key.into()),
+                physical_key: Physical::Code(Code::F24),
+                location: keyboard::Location::Standard,
+                modifiers: keyboard::Modifiers::COMMAND,
+                text: None,
+                repeat: false,
+            })
+        };
+
+        for (key, percent) in [("=", 110), ("+", 125), ("-", 110)] {
+            send(&mut app, press(key));
+            assert_eq!(app.appearance.scale().percent(), percent, "{key}");
+            assert!((presswork_ui::scale::scale() - app.scale()).abs() < f32::EPSILON);
+        }
+        send(&mut app, Message::MenuItem(Item::UsualSize));
+        assert_eq!(app.appearance.scale().percent(), 100);
+        send(&mut app, Message::Measure);
     }
 
     #[test]

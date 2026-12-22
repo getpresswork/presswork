@@ -16,8 +16,8 @@ use iced::{
 use presswork_api::live::ServerMessage;
 use presswork_api::{Document, HouseStyleText};
 use presswork_editor::{
-    CompletionEvent, CompletionItem, CompletionList, Editor, Mark, MarkKind, Vim, VimEffect,
-    VimKey, VimMode,
+    CompletionEvent, CompletionItem, CompletionList, Editor, Emphasis, Mark, MarkKind, Vim,
+    VimEffect, VimKey, VimMode,
 };
 use presswork_log::{Level, LogStore};
 use presswork_preview::{CommentMark, Preview, ProblemMark};
@@ -39,7 +39,7 @@ use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::account_panel;
 use crate::admin_panel::{self, AdminPanel};
-use crate::appearance::{self, Appearance};
+use crate::appearance::{self, Appearance, Scale};
 use crate::assist;
 use crate::autosave::{self, Autosave};
 use crate::book_details::{self, BookDetails};
@@ -60,6 +60,7 @@ use crate::history_view::{self, HistoryView, PageWork};
 use crate::home_view;
 use crate::house_style_panel;
 use crate::i18n::{FluentArgs, Localizer};
+use crate::image_dialog::{self, ImageDialog};
 use crate::inbox_panel::{self, InboxPanel};
 use crate::index_panel::{self, IndexPanel};
 use crate::instance;
@@ -124,6 +125,7 @@ mod covers;
 mod details;
 mod documents;
 mod focus;
+mod images;
 mod organizations;
 mod places;
 mod project_tickets;
@@ -137,6 +139,7 @@ mod tabs;
 mod tool_windows;
 mod versions;
 mod windowing;
+mod writing;
 
 const MARK_SIZE: f32 = 16.0;
 const BRAND: &str = "presswork-menu";
@@ -146,7 +149,7 @@ const LABEL_ADVANCE: f32 = 0.58;
 const DRAG_SPACE: f32 = 48.0;
 const DESCRIPTION_WIDTH: f32 = 380.0;
 const EDITOR_BAR: f32 = 36.0;
-const EDITOR_LABELS: f32 = 400.0;
+const EDITOR_LABELS: f32 = 560.0;
 const MAIN_WINDOW: Size = Size::new(1280.0, 800.0);
 const PREVIEW_WINDOW: Size = Size::new(720.0, 900.0);
 const ROOMY_STATUS_BAR: f32 = 1800.0;
@@ -162,6 +165,7 @@ struct Dialogs {
     rename: Option<RenameDialog>,
     cover: Option<CoverDialog>,
     details: Option<BookDetails>,
+    image: Option<ImageDialog>,
 }
 
 pub(crate) struct App {
@@ -475,6 +479,9 @@ pub(crate) enum Message {
     Source(pdf_view::Message),
     Recognition(text_recognition::Message),
     Versions(crate::versions::Message),
+    Image(image_dialog::Message),
+    FileDropped(window::Id, PathBuf),
+    Measure,
     NewProject(new_project::Message),
     Math(math_builder::Message),
     Vim(VimKey),
@@ -2464,6 +2471,7 @@ impl App {
     }
 
     fn edit(&mut self, action: presswork_editor::Action) -> Task<Message> {
+        let action = self.with_comment_sign(action);
         if let Some(vim) = &mut self.vim {
             vim.typed(&action);
         }
@@ -2581,6 +2589,12 @@ impl App {
         match key.to_latin(physical_key) {
             Some('e') if modifiers.shift() => self.toggle_suggesting(),
             Some('e') => return self.open_recent_files(),
+            Some('g') => return self.open_line_search(),
+            Some('=' | '+') if !modifiers.alt() => return self.choose(menu::Item::Larger),
+            Some('-') if !modifiers.alt() => return self.choose(menu::Item::Smaller),
+            Some('0') if !modifiers.alt() && !cfg!(target_os = "macos") => {
+                return self.choose(menu::Item::UsualSize);
+            }
             Some('s') => self.save(),
             Some('o') => return self.open_folder(),
             Some('q') => return self.quit_all(),
@@ -4203,6 +4217,13 @@ impl App {
             Message::Source(message) => return self.source_message(message),
             Message::Recognition(message) => return self.recognition_message(message),
             Message::Versions(message) => return self.versions_message(&message),
+            Message::Image(message) => return self.image_message(message),
+            Message::Measure => return self.measure(),
+            Message::FileDropped(window, file) => {
+                if window == self.main_window {
+                    return self.file_dropped(file);
+                }
+            }
             Message::NewProject(message) => return self.new_project_message(&message),
             Message::Math(message) => return self.math_message(message),
             _ => {}
@@ -5487,6 +5508,8 @@ impl App {
             Message::Design(design_dialog::Message::Cancel)
         } else if self.dialogs.details.is_some() {
             Message::Details(book_details::Message::Cancel)
+        } else if self.dialogs.image.is_some() {
+            Message::Image(image_dialog::Message::Cancel)
         } else if self.dialogs.cover.is_some() {
             Message::Cover(cover_dialog::Message::Cancel)
         } else if self.publish.has_form() {
@@ -5925,6 +5948,10 @@ impl App {
                 self.notice = Some(self.localizer.text("design-needs-typst"));
                 Task::none()
             }
+            menu::Item::Bold => self.emphasize(Emphasis::Strong),
+            menu::Item::Italic => self.emphasize(Emphasis::Emph),
+            menu::Item::Comment => self.comment_lines(),
+            menu::Item::Image => self.pick_image(),
             menu::Item::Table => self.open_table(),
             menu::Item::Math => {
                 let text = self.editor.document().buffer().to_string();
@@ -5967,6 +5994,9 @@ impl App {
                 self.appearance.set_motion(!self.appearance.motion());
                 Task::none()
             }
+            menu::Item::Larger => self.change_scale(Scale::larger),
+            menu::Item::Smaller => self.change_scale(Scale::smaller),
+            menu::Item::UsualSize => self.change_scale(|_| Scale::default()),
             menu::Item::Autosave => {
                 self.appearance.set_autosave(!self.appearance.autosave());
                 Task::none()
@@ -6043,6 +6073,7 @@ impl App {
 
     pub(crate) fn view(&self) -> Element<'_, Message> {
         set_motion(self.appearance.motion());
+        presswork_ui::scale::set_scale(self.scale());
         let content = if self.shows_only_text() {
             self.text_area()
         } else {
@@ -6098,6 +6129,9 @@ impl App {
         let mut layers = Vec::new();
         if let Some(details) = &self.dialogs.details {
             layers.push(details.view(&self.localizer).map(Message::Details));
+        }
+        if let Some(image) = &self.dialogs.image {
+            layers.push(image.view(&self.localizer).map(Message::Image));
         }
         if let Some(cover) = &self.dialogs.cover {
             layers.push(cover.view(&self.localizer).map(Message::Cover));
@@ -6612,7 +6646,23 @@ impl App {
             .spacing(gap::XXS)
             .align_y(Vertical::Center);
         if self.edits_typst() {
-            for item in [menu::Item::Table, menu::Item::Math, menu::Item::Design] {
+            for item in [menu::Item::Bold, menu::Item::Italic] {
+                let mut words = self.localizer.text(item.text_id());
+                if let Some(key) = item.key() {
+                    words = format!("{words} ({})", chrome::shortcut(&self.localizer, key));
+                }
+                let tool = button(icon(item.icon()).size(size::ICON_SMALL))
+                    .padding([gap::XXS, gap::S])
+                    .style(style::ghost)
+                    .on_press(Message::MenuItem(item));
+                tools = tools.push(chrome::tip(tool, words, tooltip::Position::Bottom));
+            }
+            for item in [
+                menu::Item::Image,
+                menu::Item::Table,
+                menu::Item::Math,
+                menu::Item::Design,
+            ] {
                 let words = self.localizer.text(item.text_id());
                 let mut label = row![icon(item.icon()).size(size::ICON_SMALL)]
                     .spacing(gap::XS)
@@ -7253,6 +7303,7 @@ fn window_event((id, event): (window::Id, window::Event)) -> Option<Message> {
         window::Event::CloseRequested => Some(Message::Window(id, chrome::Action::Close)),
         window::Event::Resized(size) => Some(Message::WindowResized(id, size)),
         window::Event::Moved(position) => Some(Message::WindowMoved(id, position)),
+        window::Event::FileDropped(file) => Some(Message::FileDropped(id, file)),
         _ => None,
     }
 }

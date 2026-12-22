@@ -15,7 +15,14 @@ use crate::search_everywhere::{
 };
 use crate::workspace::Workspace;
 
-const COMMANDS: [Item; 20] = [
+const COMMANDS: [Item; 27] = [
+    Item::Larger,
+    Item::Smaller,
+    Item::UsualSize,
+    Item::Image,
+    Item::Bold,
+    Item::Italic,
+    Item::Comment,
     Item::NewWindow,
     Item::Typst,
     Item::Documentation,
@@ -46,6 +53,17 @@ impl App {
             .is_some_and(SearchEverywhere::is_recent)
         {
             return self.recent_entries();
+        }
+        if let Some(line) = self.search.as_ref().and_then(SearchEverywhere::line) {
+            let mut args = FluentArgs::new();
+            args.set("line", line);
+            return vec![Entry {
+                kind: Kind::Structure,
+                icon: Icon::TextCursor,
+                label: self.localizer.format("search-line", &args),
+                detail: String::new(),
+                target: Target::Line(line),
+            }];
         }
         let mut entries = Vec::new();
         if let Some(project) = &self.project {
@@ -205,6 +223,7 @@ impl App {
             Target::Action(item) => self.choose(item),
             Target::Workspace(workspace) => self.select_workspace(workspace),
             Target::Project(folder) => self.open_recent(folder),
+            Target::Line(line) => self.go_to_line(line),
             Target::Heading(index) => self.show_structure(outline_panel::Message::Select(index)),
             Target::Figure(index) => {
                 self.show_structure(outline_panel::Message::SelectFigure(index))

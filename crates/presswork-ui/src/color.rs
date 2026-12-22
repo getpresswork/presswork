@@ -237,6 +237,102 @@ pub const ADWAITA_DARK: Colors = Colors {
     },
 };
 
+pub const CONTRAST_LIGHT: Colors = Colors {
+    page: rgb(0xFF, 0xFF, 0xFF),
+    chrome: rgb(0xD9, 0xD9, 0xD9),
+    raised: rgb(0xFF, 0xFF, 0xFF),
+    hover: rgb(0xD0, 0xD0, 0xD0),
+    rule: rgb(0x6E, 0x6E, 0x6E),
+    rule_strong: rgb(0x00, 0x00, 0x00),
+    ink: rgb(0x00, 0x00, 0x00),
+    ink_muted: rgb(0x2B, 0x2B, 0x2B),
+    ink_faint: rgb(0x6B, 0x6B, 0x6B),
+    accent: rgb(0x00, 0x37, 0x8F),
+    accent_strong: rgb(0x00, 0x2A, 0x6E),
+    accent_soft: rgb(0xD6, 0xE4, 0xFF),
+    accent_line: rgb(0x00, 0x37, 0x8F),
+    accent_fill: rgb(0x00, 0x3E, 0x9C),
+    on_accent: rgb(0xFF, 0xFF, 0xFF),
+    danger: rgb(0x8B, 0x00, 0x00),
+    warning: rgb(0x57, 0x38, 0x00),
+    success: rgb(0x00, 0x48, 0x1D),
+    info: rgb(0x00, 0x46, 0x50),
+    close: rgb(0xA3, 0x1A, 0x0E),
+    on_close: rgb(0xFF, 0xFF, 0xFF),
+    guide: rgb(0xD6, 0x24, 0x9F),
+    people: [
+        rgb(0x00, 0x37, 0x8F),
+        rgb(0x00, 0x46, 0x50),
+        rgb(0x4A, 0x1D, 0x96),
+        rgb(0x6B, 0x28, 0x00),
+        rgb(0x00, 0x48, 0x1D),
+        rgb(0x6E, 0x00, 0x66),
+    ],
+    editor: EditorColors {
+        current_line: rgb(0xEE, 0xEE, 0xEE),
+        selection: rgb(0xBD, 0xD7, 0xFF),
+        find_match: rgb(0xFF, 0xE0, 0x8A),
+        ticket: rgb(0xC9, 0xF0, 0xE0),
+        line_number: rgb(0x3A, 0x3A, 0x3A),
+        comment: rgb(0x33, 0x33, 0x33),
+        keyword: rgb(0x00, 0x23, 0x8A),
+        function: rgb(0x00, 0x46, 0x50),
+        string: rgb(0x00, 0x48, 0x1D),
+        number: rgb(0x4A, 0x1D, 0x96),
+        operator: rgb(0x1F, 0x1F, 0x1F),
+        reference: rgb(0x6E, 0x00, 0x66),
+        error: rgb(0x8B, 0x00, 0x00),
+    },
+};
+
+pub const CONTRAST_DARK: Colors = Colors {
+    page: rgb(0x00, 0x00, 0x00),
+    chrome: rgb(0x2A, 0x2A, 0x2A),
+    raised: rgb(0x16, 0x16, 0x16),
+    hover: rgb(0x3D, 0x3D, 0x3D),
+    rule: rgb(0x8C, 0x8C, 0x8C),
+    rule_strong: rgb(0xFF, 0xFF, 0xFF),
+    ink: rgb(0xFF, 0xFF, 0xFF),
+    ink_muted: rgb(0xE0, 0xE0, 0xE0),
+    ink_faint: rgb(0x9E, 0x9E, 0x9E),
+    accent: rgb(0xA8, 0xCC, 0xFF),
+    accent_strong: rgb(0x0A, 0x45, 0x9C),
+    accent_soft: rgb(0x12, 0x2C, 0x55),
+    accent_line: rgb(0xA8, 0xCC, 0xFF),
+    accent_fill: rgb(0x0B, 0x4F, 0xB3),
+    on_accent: rgb(0xFF, 0xFF, 0xFF),
+    danger: rgb(0xFF, 0xB8, 0xB8),
+    warning: rgb(0xFF, 0xD1, 0x66),
+    success: rgb(0x8D, 0xF0, 0xAE),
+    info: rgb(0x8F, 0xE3, 0xEE),
+    close: rgb(0xA3, 0x1A, 0x0E),
+    on_close: rgb(0xFF, 0xFF, 0xFF),
+    guide: rgb(0xD6, 0x24, 0x9F),
+    people: [
+        rgb(0xA8, 0xCC, 0xFF),
+        rgb(0x8F, 0xE3, 0xEE),
+        rgb(0xDC, 0xC8, 0xFF),
+        rgb(0xFF, 0xC5, 0x9E),
+        rgb(0x8D, 0xF0, 0xAE),
+        rgb(0xFF, 0xB8, 0xDC),
+    ],
+    editor: EditorColors {
+        current_line: rgb(0x1A, 0x1A, 0x1A),
+        selection: rgb(0x12, 0x2C, 0x55),
+        find_match: rgb(0x33, 0x27, 0x00),
+        ticket: rgb(0x0F, 0x33, 0x29),
+        line_number: rgb(0xC4, 0xC4, 0xC4),
+        comment: rgb(0xD6, 0xD6, 0xD6),
+        keyword: rgb(0xFF, 0xBF, 0x9C),
+        function: rgb(0xA8, 0xCC, 0xFF),
+        string: rgb(0x8D, 0xF0, 0xAE),
+        number: rgb(0x8F, 0xE3, 0xEE),
+        operator: rgb(0xF0, 0xF0, 0xF0),
+        reference: rgb(0xF3, 0xBF, 0xFF),
+        error: rgb(0xFF, 0xB8, 0xB8),
+    },
+};
+
 pub const LIGHT: Colors = ISLANDS_LIGHT;
 pub const DARK: Colors = ISLANDS_DARK;
 
@@ -291,8 +387,12 @@ pub(crate) mod tests {
     use super::*;
 
     const TEXT_MINIMUM: f32 = 4.5;
+    const HIGH_MINIMUM: f32 = 7.0;
+    const HIGH: &str = "High contrast";
 
-    const SCHEMES: [(&str, &Colors); 4] = [
+    const SCHEMES: [(&str, &Colors); 6] = [
+        ("High contrast Light", &CONTRAST_LIGHT),
+        ("High contrast Dark", &CONTRAST_DARK),
         ("Islands Light", &ISLANDS_LIGHT),
         ("Islands Dark", &ISLANDS_DARK),
         ("Adwaita Light", &ADWAITA_LIGHT),
@@ -301,9 +401,14 @@ pub(crate) mod tests {
 
     pub(crate) fn assert_readable(name: &str, foreground: Color, background: Color) {
         let ratio = contrast(foreground, background);
+        let minimum = if name.starts_with(HIGH) {
+            HIGH_MINIMUM
+        } else {
+            TEXT_MINIMUM
+        };
         assert!(
-            ratio >= TEXT_MINIMUM,
-            "{name}: contrast {ratio:.2} is below {TEXT_MINIMUM}"
+            ratio >= minimum,
+            "{name}: contrast {ratio:.2} is below {minimum}"
         );
     }
 
@@ -329,6 +434,17 @@ pub(crate) mod tests {
         let middle = mix(rgb(0x00, 0x00, 0x00), rgb(0xFF, 0xFF, 0xFF), 0.5);
 
         assert!((middle.r - 0.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_lines_of_the_high_contrast_schemes_stand_out() {
+        for colors in [CONTRAST_LIGHT, CONTRAST_DARK] {
+            for surface in [colors.page, colors.chrome, colors.raised] {
+                for line in [colors.rule, colors.rule_strong] {
+                    assert!(contrast(line, surface) >= 3.0, "{line:?} on {surface:?}");
+                }
+            }
+        }
     }
 
     #[test]

@@ -9,6 +9,9 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::sidecar;
 use crate::versions;
 
+const IMAGES: &str = "images";
+const MOST_COPIES: usize = 99;
+
 const RESERVED: [char; 7] = ['<', '>', ':', '"', '|', '?', '*'];
 
 pub(crate) struct OpenFile {
@@ -31,6 +34,7 @@ pub(crate) enum FileError {
     Invalid,
     Exists,
     MakeFailed,
+    ReadFailed,
     RenameFailed,
     DeleteFailed,
 }
@@ -135,6 +139,7 @@ pub(crate) fn file_error_text(localizer: &Localizer, error: FileError, file: &st
         FileError::Invalid => "files-path-invalid",
         FileError::Exists => "files-exists",
         FileError::MakeFailed => "files-make-error",
+        FileError::ReadFailed => "files-read-error",
         FileError::RenameFailed => "files-rename-error",
         FileError::DeleteFailed => "files-delete-error",
     };
@@ -174,6 +179,40 @@ pub(crate) fn copy_into(root: &Path, folder: &Path, source: &Path) -> Result<Pat
         FileError::MakeFailed
     })?;
     Ok(path)
+}
+
+pub(crate) fn place_image(root: &Path, source: &Path) -> Result<(PathBuf, bool), FileError> {
+    let bytes = fs::read(source).map_err(|error| {
+        tracing::warn!(%error, "The image was not read");
+        FileError::ReadFailed
+    })?;
+    if let Ok(inside) = source.strip_prefix(root) {
+        return Ok((inside.to_path_buf(), false));
+    }
+    let part = |part: Option<&std::ffi::OsStr>| {
+        part.map(|part| part.to_string_lossy().into_owned())
+            .ok_or(FileError::Invalid)
+    };
+    let (stem, extension) = (part(source.file_stem())?, part(source.extension())?);
+    for number in 1..=MOST_COPIES {
+        let name = if number == 1 {
+            format!("{stem}.{extension}")
+        } else {
+            format!("{stem}-{number}.{extension}")
+        };
+        let path = project_path(&format!("{IMAGES}/{name}"))?;
+        match fs::read(root.join(&path)) {
+            Ok(known) if known == bytes => return Ok((path, false)),
+            Ok(_) => {}
+            Err(_) => {
+                make_file(root, &path)?;
+                return fs::write(root.join(&path), &bytes)
+                    .map(|()| (path, true))
+                    .map_err(|_| FileError::MakeFailed);
+            }
+        }
+    }
+    Err(FileError::Exists)
 }
 
 pub(crate) async fn pick_files(title: String) -> Vec<PathBuf> {
@@ -233,6 +272,24 @@ pub(crate) fn error_text(localizer: &Localizer, error: &ProjectError) -> String 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_same_image_goes_into_the_project_only_one_time() {
+        let project = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let (root, photo) = (project.path(), outside.path().join("My cat.PNG"));
+        fs::write(&photo, [1]).unwrap();
+        let first = PathBuf::from("images").join("My cat.PNG");
+
+        assert_eq!(place_image(root, &photo), Ok((first.clone(), true)));
+        assert_eq!(place_image(root, &photo), Ok((first.clone(), false)));
+        assert_eq!(place_image(root, &root.join(&first)), Ok((first, false)));
+        fs::write(&photo, [2]).unwrap();
+        let second = PathBuf::from("images").join("My cat-2.PNG");
+        assert_eq!(place_image(root, &photo), Ok((second, true)));
+        let gone = outside.path().join("none.png");
+        assert_eq!(place_image(root, &gone), Err(FileError::ReadFailed));
+    }
 
     #[test]
     fn a_folder_of_the_user_shows_without_the_account_name() {

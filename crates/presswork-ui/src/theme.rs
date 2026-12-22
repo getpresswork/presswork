@@ -4,7 +4,18 @@ pub use iced::Theme;
 pub use iced::theme::Mode;
 use iced::theme::Palette;
 
-use crate::color::{ADWAITA_DARK, ADWAITA_LIGHT, Colors, ISLANDS_DARK, ISLANDS_LIGHT};
+use crate::color::{
+    ADWAITA_DARK, ADWAITA_LIGHT, CONTRAST_DARK, CONTRAST_LIGHT, Colors, ISLANDS_DARK, ISLANDS_LIGHT,
+};
+
+const ALL_COLORS: [&Colors; 6] = [
+    &ISLANDS_LIGHT,
+    &ISLANDS_DARK,
+    &ADWAITA_LIGHT,
+    &ADWAITA_DARK,
+    &CONTRAST_LIGHT,
+    &CONTRAST_DARK,
+];
 
 static ISLANDS_LIGHT_THEME: LazyLock<Theme> =
     LazyLock::new(|| custom("Islands Light", &ISLANDS_LIGHT));
@@ -14,22 +25,28 @@ static ADWAITA_LIGHT_THEME: LazyLock<Theme> =
     LazyLock::new(|| custom("Adwaita Light", &ADWAITA_LIGHT));
 static ADWAITA_DARK_THEME: LazyLock<Theme> =
     LazyLock::new(|| custom("Adwaita Dark", &ADWAITA_DARK));
+static CONTRAST_LIGHT_THEME: LazyLock<Theme> =
+    LazyLock::new(|| custom("High Contrast Light", &CONTRAST_LIGHT));
+static CONTRAST_DARK_THEME: LazyLock<Theme> =
+    LazyLock::new(|| custom("High Contrast Dark", &CONTRAST_DARK));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Scheme {
     #[default]
     Islands,
     Adwaita,
+    HighContrast,
 }
 
 impl Scheme {
-    pub const ALL: [Self; 2] = [Self::Islands, Self::Adwaita];
+    pub const ALL: [Self; 3] = [Self::Islands, Self::Adwaita, Self::HighContrast];
 
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Self::Islands => "Islands",
             Self::Adwaita => "Adwaita",
+            Self::HighContrast => "High contrast",
         }
     }
 
@@ -40,6 +57,8 @@ impl Scheme {
             (Self::Islands, Mode::Dark) => ISLANDS_DARK_THEME.clone(),
             (Self::Adwaita, Mode::Light | Mode::None) => ADWAITA_LIGHT_THEME.clone(),
             (Self::Adwaita, Mode::Dark) => ADWAITA_DARK_THEME.clone(),
+            (Self::HighContrast, Mode::Light | Mode::None) => CONTRAST_LIGHT_THEME.clone(),
+            (Self::HighContrast, Mode::Dark) => CONTRAST_DARK_THEME.clone(),
         }
     }
 }
@@ -57,18 +76,15 @@ pub fn dark() -> Theme {
 #[must_use]
 pub fn colors(theme: &Theme) -> &'static Colors {
     let palette = theme.palette();
-    let is_adwaita = |colors: &Colors| palette == palette_of(colors);
-    if theme.extended_palette().is_dark {
-        if is_adwaita(&ADWAITA_DARK) {
-            &ADWAITA_DARK
-        } else {
-            &ISLANDS_DARK
-        }
-    } else if is_adwaita(&ADWAITA_LIGHT) {
-        &ADWAITA_LIGHT
+    let other = if theme.extended_palette().is_dark {
+        &ISLANDS_DARK
     } else {
         &ISLANDS_LIGHT
-    }
+    };
+    ALL_COLORS
+        .into_iter()
+        .find(|colors| palette == palette_of(colors))
+        .unwrap_or(other)
 }
 
 fn custom(name: &'static str, colors: &Colors) -> Theme {
@@ -122,10 +138,18 @@ mod tests {
         assert_eq!(colors(&dark()), &DARK);
         assert_eq!(colors(&Scheme::Adwaita.theme(Mode::Light)), &ADWAITA_LIGHT);
         assert_eq!(colors(&Scheme::Adwaita.theme(Mode::Dark)), &ADWAITA_DARK);
+        let contrast = |mode| colors(&Scheme::HighContrast.theme(mode));
+        assert_eq!(contrast(Mode::Light), &CONTRAST_LIGHT);
+        assert_eq!(contrast(Mode::Dark), &CONTRAST_DARK);
+        assert_eq!(colors(&Theme::Light), &LIGHT);
+        assert_eq!(colors(&Theme::Dark), &DARK);
     }
 
     #[test]
     fn each_scheme_has_its_own_name() {
-        assert_eq!(Scheme::ALL.map(Scheme::name), ["Islands", "Adwaita"]);
+        assert_eq!(
+            Scheme::ALL.map(Scheme::name),
+            ["Islands", "Adwaita", "High contrast"]
+        );
     }
 }

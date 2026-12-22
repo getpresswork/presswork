@@ -32,6 +32,7 @@ mod home_view;
 mod house_style_panel;
 mod i18n;
 mod icons;
+mod image_dialog;
 mod inbox_panel;
 mod index_panel;
 mod instance;
@@ -191,6 +192,7 @@ pub fn run() -> iced::Result {
         .settings(settings())
         .subscription(Windows::subscription)
         .theme(Windows::theme)
+        .scale_factor(Windows::scale_factor)
         .title(Windows::title)
         .run()
 }

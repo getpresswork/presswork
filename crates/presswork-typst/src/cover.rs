@@ -297,7 +297,7 @@ fn millimeters(text: &str) -> Option<f64> {
         .map(|number| number * size)
 }
 
-fn is_content(text: &str) -> bool {
+pub(crate) fn is_content(text: &str) -> bool {
     let code = format!("#[\n{text}\n]");
     let root = parse(&code);
     let mut children = root.children().skip(1);

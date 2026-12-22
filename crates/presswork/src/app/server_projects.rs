@@ -673,7 +673,7 @@ impl App {
         })
     }
 
-    fn add_files(&mut self, folder: &Path, picked: &[PathBuf]) -> Task<Message> {
+    pub(super) fn add_files(&mut self, folder: &Path, picked: &[PathBuf]) -> Task<Message> {
         let Some(root) = self
             .project
             .as_ref()
@@ -699,7 +699,7 @@ impl App {
         Task::batch(tasks)
     }
 
-    fn add_to_server(&mut self, root: &Path, path: &Path) -> Task<Message> {
+    pub(super) fn add_to_server(&mut self, root: &Path, path: &Path) -> Task<Message> {
         let Some(connection) = self.connection() else {
             return Task::none();
         };

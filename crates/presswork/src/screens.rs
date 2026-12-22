@@ -96,8 +96,13 @@ fn render(app: &mut App, name: &str) {
     render_window(app, name, None, (WIDTH, HEIGHT));
 }
 
-fn render_adwaita(app: &mut App, name: &str) {
-    send(app, Message::MenuItem(menu::Item::Scheme(Scheme::Adwaita)));
+fn render_schemes(app: &mut App) {
+    render_scheme(app, Scheme::Adwaita, "project-adwaita");
+    render_scheme(app, Scheme::HighContrast, "project-contrast");
+}
+
+fn render_scheme(app: &mut App, scheme: Scheme, name: &str) {
+    send(app, Message::MenuItem(menu::Item::Scheme(scheme)));
     render(app, name);
     send(app, Message::MenuItem(menu::Item::Scheme(Scheme::Islands)));
 }
@@ -265,7 +270,7 @@ fn render_screens() {
     let start = BOOK.find(sentence).unwrap();
     select(&mut app, start, start + sentence.len());
     render(&mut app, "project");
-    render_adwaita(&mut app, "project-adwaita");
+    render_schemes(&mut app);
 
     render_find(&mut app);
 
@@ -463,6 +468,22 @@ fn render_files(app: &mut App) {
     );
     render(app, "files-image");
     render_versions(app);
+    render_image(app);
+}
+
+fn render_image(app: &mut App) {
+    use crate::image_dialog::{Message as ImageMessage, Width};
+    let photo = PathBuf::from("photos").join("iron-press.jpg");
+    for message in [
+        ImageMessage::Picked(Some(photo)),
+        ImageMessage::Caption("The iron press of 1840".to_owned()),
+        ImageMessage::Alt("A tall press with a long handle at its right side".to_owned()),
+        ImageMessage::Width(Width::Most),
+    ] {
+        send(app, Message::Image(message));
+    }
+    render(app, "image");
+    send(app, Message::Image(ImageMessage::Cancel));
 }
 
 fn render_versions(app: &mut App) {
@@ -2229,7 +2250,7 @@ fn render_chat(app: &mut App) {
         Message::Chat(ChatPanelMessage::Draft("Noon is fine.".to_owned())),
     );
     render(app, "server-chat");
-    render_adwaita(app, "server-chat-adwaita");
+    render_scheme(app, Scheme::Adwaita, "server-chat-adwaita");
     send(app, Message::Chat(ChatPanelMessage::Toggle));
 }
 

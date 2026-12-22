@@ -1,12 +1,14 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, checkbox, column, container, row, space, text, text_input};
+use iced::widget::{button, checkbox, column, container, row, space, text, text_input, tooltip};
 use iced::{Element, Fill};
+use presswork_ui::icon::icon;
 use presswork_ui::theme::Scheme;
 use presswork_ui::widget::dialog_button;
-use presswork_ui::{font, font_size, space as gap, style};
+use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::app::Message as AppMessage;
-use crate::appearance::{Appearance, Brightness};
+use crate::appearance::{Appearance, Brightness, Scale};
+use crate::chrome;
 use crate::i18n::Localizer;
 use crate::menu::Item;
 
@@ -17,7 +19,8 @@ const PAGE_HEIGHT: f32 = 220.0;
 pub(crate) const SEARCH: &str = "settings-search";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 10] = [
+pub(crate) const TEXT_IDS: [&str; 11] = [
+    "settings-scale",
     "settings-title",
     "settings-colors",
     "settings-brightness",
@@ -55,7 +58,7 @@ impl Section {
                 .map(Item::Scheme)
                 .into_iter()
                 .chain(Brightness::ALL.map(Item::Brightness))
-                .chain([Item::Motion])
+                .chain([Item::Motion, Item::Larger, Item::Smaller, Item::UsualSize])
                 .collect(),
             Self::Editor => vec![Item::Autosave, Item::Vim],
             Self::Spelling => vec![Item::PersonalWords],
@@ -64,7 +67,12 @@ impl Section {
 
     fn labels(self) -> &'static [&'static str] {
         match self {
-            Self::Appearance => &["settings-colors", "settings-brightness", "settings-windows"],
+            Self::Appearance => &[
+                "settings-colors",
+                "settings-brightness",
+                "settings-scale",
+                "settings-windows",
+            ],
             Self::Editor => &["settings-editor"],
             Self::Spelling => &[],
         }
@@ -210,6 +218,10 @@ fn page<'a>(
                 line(localizer.text("settings-colors"), schemes),
                 line(localizer.text("settings-brightness"), brightness),
                 line(
+                    localizer.text("settings-scale"),
+                    size_row(localizer, appearance),
+                ),
+                line(
                     localizer.text("settings-windows"),
                     check(Item::Motion, appearance.motion()),
                 ),
@@ -238,6 +250,31 @@ fn page<'a>(
     .into()
 }
 
+fn size_row<'a>(localizer: &Localizer, appearance: &Appearance) -> Element<'a, AppMessage> {
+    let step = |item: Item| {
+        let symbol = button(icon(item.icon()).size(size::ICON_SMALL))
+            .padding([gap::XS, gap::S])
+            .style(style::secondary)
+            .on_press(AppMessage::MenuItem(item));
+        chrome::tip(
+            symbol,
+            localizer.text(item.text_id()),
+            tooltip::Position::Bottom,
+        )
+    };
+    let percent = appearance.scale().percent();
+    let back = (appearance.scale() != Scale::default()).then(|| step(Item::UsualSize));
+    row![
+        step(Item::Smaller),
+        text(format!("{percent}%")).size(font_size::SMALL),
+        step(Item::Larger),
+    ]
+    .push(back)
+    .spacing(gap::S)
+    .align_y(Vertical::Center)
+    .into()
+}
+
 fn line<'a>(label: String, control: impl Into<Element<'a, AppMessage>>) -> Element<'a, AppMessage> {
     row![
         text(label)
@@ -261,6 +298,22 @@ mod tests {
         dialog.update(Message::Section(section));
         dialog.update(Message::Query(query.to_owned()));
         dialog
+    }
+
+    #[test]
+    fn the_appearance_shows_the_size_of_the_interface() {
+        let localizer = Localizer::english();
+        let mut appearance = Appearance::default();
+
+        for (percent, change) in [
+            ("100%", Scale::default as fn() -> Scale),
+            ("110%", || Scale::default().larger()),
+        ] {
+            appearance.set_scale(change());
+            let dialog = dialog(Section::Appearance, "");
+            let mut ui = simulator(dialog.view(&localizer, &appearance));
+            assert!(ui.find(percent).is_ok(), "{percent}");
+        }
     }
 
     #[test]

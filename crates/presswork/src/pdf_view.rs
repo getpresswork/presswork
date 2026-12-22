@@ -18,6 +18,7 @@ use presswork_preview::Zoom;
 use presswork_typst::markup_text;
 use presswork_ui::color::LIGHT;
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::scale::scale;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog_button, scrollable, scrollbar, small_button};
 use presswork_ui::{font, font_size, space as gap};
@@ -1356,9 +1357,10 @@ fn open_reader(file: Vec<u8>) -> Result<PdfReader, Trouble> {
 }
 
 fn window_density() -> Task<Message> {
+    let scale = scale();
     window::oldest()
         .and_then(window::scale_factor)
-        .map(Message::Density)
+        .map(move |density| Message::Density(density * scale))
 }
 
 fn quotation(words: &str, citation: &str) -> String {

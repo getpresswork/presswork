@@ -20,11 +20,14 @@ pub(crate) const DOUBLE_SHIFT: Duration = Duration::from_millis(400);
 const EACH_KIND: usize = 6;
 const RECENT: usize = 15;
 const LOOSE: u32 = 100;
+const LINE: char = ':';
 const WIDTH: f32 = 600.0;
 const LIST_HEIGHT: f32 = 420.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 12] = [
+pub(crate) const TEXT_IDS: [&str; 14] = [
+    "search-line",
+    "search-line-hint",
     "search-structure",
     "search-page",
     "search-everywhere",
@@ -47,6 +50,7 @@ pub(crate) enum Target {
     Project(PathBuf),
     Heading(usize),
     Figure(usize),
+    Line(usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -109,6 +113,30 @@ impl SearchEverywhere {
             query: String::new(),
             selected: usize::from(count > 1),
             recent: true,
+        }
+    }
+
+    pub(crate) fn for_a_line() -> Self {
+        Self {
+            query: LINE.to_string(),
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn line(&self) -> Option<usize> {
+        self.query
+            .trim()
+            .strip_prefix(LINE)?
+            .trim_start()
+            .parse()
+            .ok()
+    }
+
+    fn nothing(&self) -> &'static str {
+        if self.query.trim() == LINE.to_string() {
+            "search-line-hint"
+        } else {
+            "search-nothing"
         }
     }
 
@@ -190,8 +218,7 @@ impl SearchEverywhere {
         }
         if shown.is_empty() {
             list = list.push(
-                container(text(localizer.text("search-nothing")).style(style::muted))
-                    .padding(gap::S),
+                container(text(localizer.text(self.nothing())).style(style::muted)).padding(gap::S),
             );
         }
         let card = container(column![field, scrollable(list)].spacing(gap::S))
@@ -239,6 +266,7 @@ pub(crate) fn matches(entries: &[Entry], query: &str) -> Vec<usize> {
         .enumerate()
         .filter_map(|(index, entry)| {
             let words = match entry.target {
+                Target::Line(_) => return Some((entry.kind, Reverse(0), index)),
                 Target::Action(_)
                 | Target::Workspace(_)
                 | Target::Heading(_)

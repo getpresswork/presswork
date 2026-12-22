@@ -30,6 +30,10 @@ pub(crate) enum Item {
     Documentation,
     Packages,
     PersonalWords,
+    Bold,
+    Italic,
+    Comment,
+    Image,
     Table,
     Design,
     Math,
@@ -44,6 +48,9 @@ pub(crate) enum Item {
     Vim,
     Motion,
     Autosave,
+    Larger,
+    Smaller,
+    UsualSize,
     Logs,
     SupportBundle,
     Search,
@@ -65,6 +72,10 @@ impl Item {
             Self::Documentation => "menu-docs",
             Self::Packages => "menu-packages",
             Self::PersonalWords => "settings-personal-words",
+            Self::Bold => "menu-bold",
+            Self::Italic => "menu-italic",
+            Self::Comment => "menu-comment",
+            Self::Image => "menu-image",
             Self::Table => "menu-table",
             Self::Design => "menu-design",
             Self::Math => "menu-math",
@@ -76,12 +87,16 @@ impl Item {
             Self::Settings => "menu-settings",
             Self::Scheme(Scheme::Islands) => "settings-islands",
             Self::Scheme(Scheme::Adwaita) => "settings-adwaita",
+            Self::Scheme(Scheme::HighContrast) => "settings-high-contrast",
             Self::Brightness(Brightness::System) => "settings-system",
             Self::Brightness(Brightness::Light) => "settings-light",
             Self::Brightness(Brightness::Dark) => "settings-dark",
             Self::Vim => "settings-vim",
             Self::Motion => "settings-motion",
             Self::Autosave => "settings-autosave",
+            Self::Larger => "menu-larger",
+            Self::Smaller => "menu-smaller",
+            Self::UsualSize => "menu-usual-size",
             Self::Logs => "menu-logs",
             Self::SupportBundle => "menu-support-bundle",
             Self::Search => "search-everywhere",
@@ -103,6 +118,10 @@ impl Item {
             Self::Documentation => Icon::BookText,
             Self::Packages => Icon::PackageSearch,
             Self::PersonalWords => Icon::SpellCheck,
+            Self::Bold => Icon::Bold,
+            Self::Italic => Icon::Italic,
+            Self::Comment => Icon::MessageSquareCode,
+            Self::Image => Icon::Image,
             Self::Table => Icon::Table,
             Self::Design => Icon::Ruler,
             Self::Math => Icon::Sigma,
@@ -115,6 +134,9 @@ impl Item {
             Self::Scheme(_) | Self::Brightness(_) => Icon::Palette,
             Self::Vim => Icon::Keyboard,
             Self::Motion => Icon::Sparkles,
+            Self::Larger => Icon::ZoomIn,
+            Self::Smaller => Icon::ZoomOut,
+            Self::UsualSize => Icon::Scaling,
             Self::Logs => Icon::ScrollText,
             Self::SupportBundle => Icon::LifeBuoy,
             Self::Search => Icon::Search,
@@ -122,12 +144,19 @@ impl Item {
         }
     }
 
-    fn key(self) -> Option<char> {
+    pub(crate) fn key(self) -> Option<char> {
         match self {
             Self::OpenFolder => Some('O'),
             Self::Save => Some('S'),
             Self::Quit => Some('Q'),
-            Self::NewProject
+            Self::Bold => Some('B'),
+            Self::Italic => Some('I'),
+            Self::Comment => Some('/'),
+            Self::Larger => Some('+'),
+            Self::Smaller => Some('-'),
+            Self::UsualSize if !cfg!(target_os = "macos") => Some('0'),
+            Self::UsualSize
+            | Self::NewProject
             | Self::NewWindow
             | Self::Share
             | Self::Connect
@@ -137,6 +166,7 @@ impl Item {
             | Self::Documentation
             | Self::Packages
             | Self::PersonalWords
+            | Self::Image
             | Self::Table
             | Self::Design
             | Self::Math

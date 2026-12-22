@@ -108,6 +108,12 @@ impl Windows {
             .map_or(Theme::Light, |slot| slot.app.window_theme(id))
     }
 
+    pub(crate) fn scale_factor(&self, id: window::Id) -> f32 {
+        self.owner(id)
+            .or_else(|| self.slots.first())
+            .map_or(1.0, |slot| slot.app.scale())
+    }
+
     pub(crate) fn subscription(&self) -> Subscription<Message> {
         let mut subscriptions: Vec<Subscription<Message>> = self
             .slots
@@ -159,12 +165,15 @@ impl Windows {
         let task = Self::wrap(key, run(&mut slot.app));
         let requests = slot.app.take_requests();
         let after = slot.app.appearance().clone();
+        let mut tasks = vec![task];
         if after != before {
             for other in self.slots.iter_mut().filter(|slot| slot.key != key) {
                 other.app.follow_appearance(&after);
+                if after.scale() != before.scale() {
+                    tasks.push(Self::wrap(other.key, other.app.scaled()));
+                }
             }
         }
-        let mut tasks = vec![task];
         for request in requests {
             tasks.push(self.request(key, request));
         }
@@ -383,6 +392,10 @@ mod tests {
         );
 
         assert_eq!(windows.app(0).appearance().brightness(), Brightness::Dark);
+        send(&mut windows, 1, app::Message::MenuItem(Item::Larger));
+        let main = windows.app(0).main_window();
+        assert!((windows.scale_factor(main) - 1.1).abs() < 0.001);
+        assert!((windows.scale_factor(window::Id::unique()) - 1.1).abs() < 0.001);
     }
 
     #[test]

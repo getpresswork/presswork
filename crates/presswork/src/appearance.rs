@@ -34,6 +34,50 @@ impl Brightness {
     }
 }
 
+const SCALES: [u16; 9] = [75, 80, 90, 100, 110, 125, 150, 175, 200];
+const USUAL_SCALE: u16 = 100;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Scale(u16);
+
+impl Default for Scale {
+    fn default() -> Self {
+        Self(USUAL_SCALE)
+    }
+}
+
+impl Scale {
+    fn saved(percent: u16) -> Self {
+        if SCALES.contains(&percent) {
+            Self(percent)
+        } else {
+            Self::default()
+        }
+    }
+
+    pub(crate) fn percent(self) -> u16 {
+        self.0
+    }
+
+    pub(crate) fn factor(self) -> f32 {
+        f32::from(self.0) / f32::from(USUAL_SCALE)
+    }
+
+    pub(crate) fn larger(self) -> Self {
+        SCALES
+            .into_iter()
+            .find(|percent| *percent > self.0)
+            .map_or(self, Self)
+    }
+
+    pub(crate) fn smaller(self) -> Self {
+        SCALES
+            .into_iter()
+            .rfind(|percent| *percent < self.0)
+            .map_or(self, Self)
+    }
+}
+
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct Appearance {
     file: Option<PathBuf>,
@@ -42,6 +86,7 @@ pub(crate) struct Appearance {
     vim: bool,
     motion: bool,
     autosave: bool,
+    scale: Scale,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -55,6 +100,8 @@ struct Saved {
     motion: bool,
     #[serde(default = "on")]
     autosave: bool,
+    #[serde(default)]
+    scale: Option<u16>,
 }
 
 fn on() -> bool {
@@ -70,6 +117,10 @@ impl Appearance {
         let vim = saved.as_ref().is_some_and(|saved| saved.vim);
         let motion = saved.as_ref().is_none_or(|saved| saved.motion);
         let autosave = saved.as_ref().is_none_or(|saved| saved.autosave);
+        let scale = saved
+            .as_ref()
+            .and_then(|saved| saved.scale)
+            .map_or_else(Scale::default, Scale::saved);
         let brightness = saved
             .as_ref()
             .and_then(|saved| {
@@ -92,7 +143,17 @@ impl Appearance {
             vim,
             motion,
             autosave,
+            scale,
         }
+    }
+
+    pub(crate) fn scale(&self) -> Scale {
+        self.scale
+    }
+
+    pub(crate) fn set_scale(&mut self, scale: Scale) {
+        self.scale = scale;
+        self.save();
     }
 
     pub(crate) fn scheme(&self) -> Scheme {
@@ -150,6 +211,7 @@ impl Appearance {
             vim: self.vim,
             motion: self.motion,
             autosave: self.autosave,
+            scale: Some(self.scale.percent()),
         };
         let written = file
             .parent()
@@ -172,6 +234,25 @@ pub(crate) fn appearance_file() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_size_of_the_interface_stays_and_has_limits() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join(FILE);
+        let mut appearance = Appearance::load(Some(file.clone()));
+        assert_eq!(appearance.scale().percent(), 100);
+
+        appearance.set_scale(appearance.scale().larger().larger());
+        assert_eq!(Appearance::load(Some(file.clone())).scale().percent(), 125);
+        assert!((appearance.scale().factor() - 1.25).abs() < f32::EPSILON);
+
+        let steps =
+            |change: fn(Scale) -> Scale| (0..20).fold(Scale::default(), |scale, _| change(scale));
+        assert_eq!(steps(Scale::larger).percent(), 200);
+        assert_eq!(steps(Scale::smaller).percent(), 75);
+        fs::write(&file, "{ \"scheme\": \"islands\", \"scale\": 900 }").unwrap();
+        assert_eq!(Appearance::load(Some(file)).scale(), Scale::default());
+    }
 
     #[test]
     fn the_color_scheme_comes_back_from_its_file() {
