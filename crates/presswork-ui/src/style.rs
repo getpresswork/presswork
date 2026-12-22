@@ -301,13 +301,17 @@ pub fn secondary(theme: &Theme, status: button::Status) -> button::Style {
         button::Status::Hovered | button::Status::Pressed => colors.hover,
         button::Status::Active | button::Status::Disabled => colors.raised,
     };
+    let (rule, ink) = match status {
+        button::Status::Disabled => (colors.rule, colors.ink_faint),
+        _ => (colors.rule_strong, colors.ink),
+    };
     button::Style {
         border: Border {
-            color: colors.rule_strong,
+            color: rule,
             width: 1.0,
             radius: radius::MEDIUM.into(),
         },
-        ..flat(Some(background), colors.ink)
+        ..flat(Some(background), ink)
     }
 }
 

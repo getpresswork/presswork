@@ -52,11 +52,12 @@ const PAGE_INPUT_WIDTH: f32 = 64.0;
 const PERCENT_WIDTH: f32 = 48.0;
 const FIND_WIDTH: f32 = 220.0;
 const SELECTION_ALPHA: f32 = 0.3;
-const MATCH_ALPHA: f32 = 0.25;
-const CURRENT_MATCH_ALPHA: f32 = 0.55;
+const MATCH: Color = Color::from_rgb(1.0, 0.6, 0.1);
+const MATCH_ALPHA: f32 = 0.22;
+const CURRENT_MATCH_ALPHA: f32 = 0.45;
 const HIGHLIGHT: Color = Color::from_rgb(1.0, 0.84, 0.1);
-const HIGHLIGHT_ALPHA: f32 = 0.35;
-const SELECTED_HIGHLIGHT_ALPHA: f32 = 0.65;
+const HIGHLIGHT_ALPHA: f32 = 0.22;
+const SELECTED_HIGHLIGHT_ALPHA: f32 = 0.42;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 22] = [
@@ -1332,7 +1333,7 @@ impl PdfView {
                 } else {
                     MATCH_ALPHA
                 };
-                (*found, LIGHT.warning.scale_alpha(alpha))
+                (*found, MATCH.scale_alpha(alpha))
             });
         let selected = self
             .selection
@@ -1427,6 +1428,7 @@ mod tests {
     use presswork_api::{Annotation, LabelStyle};
     use presswork_client::Api;
     use presswork_ocr::testing::{lines, pdf};
+    use presswork_ui::color::{contrast, mix};
 
     use super::*;
     use crate::testing::{Route, run_task, serve};
@@ -1576,6 +1578,22 @@ mod tests {
         );
         assert!(shows(&view, "Copy"));
         assert!(shows(&view, "Cite the quotation"));
+    }
+
+    #[test]
+    fn the_text_under_each_mark_stays_readable() {
+        for (color, alpha) in [
+            (HIGHLIGHT, HIGHLIGHT_ALPHA),
+            (HIGHLIGHT, SELECTED_HIGHLIGHT_ALPHA),
+            (MATCH, MATCH_ALPHA),
+            (MATCH, CURRENT_MATCH_ALPHA),
+            (LIGHT.accent, SELECTION_ALPHA),
+        ] {
+            let page = mix(Color::WHITE, color, alpha);
+            let ink = mix(Color::BLACK, color, alpha);
+            let ratio = contrast(ink, page);
+            assert!(ratio >= 4.5, "{color:?} at {alpha}: {ratio}");
+        }
     }
 
     #[test]
