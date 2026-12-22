@@ -309,12 +309,12 @@ pub(crate) fn icon_button<'a>(
     container(tip).id(id).into()
 }
 
-pub(crate) fn hint(
+pub(crate) fn hint<M: 'static>(
     symbol: Icon,
     words: String,
     tone: Tone,
-    action: Option<Element<'_, Message>>,
-) -> Element<'_, Message> {
+    action: Option<Element<'_, M>>,
+) -> Element<'_, M> {
     container(
         column![
             icon(symbol).size(size::ICON_LARGE).style(style::muted),

@@ -115,6 +115,7 @@ use crate::your_tasks::{self, YourTasks};
 mod book_board;
 mod organizations;
 mod places;
+mod quotations;
 mod search;
 mod server_projects;
 mod tabs;
@@ -2081,6 +2082,13 @@ impl App {
         if let library_view::Message::CiteWork(key) = &message {
             return self.cite(&format!("@{key}"));
         }
+        if let library_view::Message::Quotations(message) = message {
+            return self.quotation_message(message);
+        }
+        let shows_quotations = matches!(
+            message,
+            library_view::Message::Show(library_view::Part::Quotations)
+        );
         let works_changed = matches!(
             message,
             library_view::Message::Loaded(Ok(_))
@@ -2088,16 +2096,23 @@ impl App {
                 | library_view::Message::Changed(Ok(_))
                 | library_view::Message::Imported(_)
         );
-        let task = match (&mut self.library, &self.live) {
+        let task = self.update_library(message);
+        if works_changed && self.library.is_some() {
+            return Task::batch([task, self.give_bibliography(), self.refresh_quotations()]);
+        }
+        if shows_quotations {
+            return Task::batch([task, self.refresh_quotations()]);
+        }
+        task
+    }
+
+    fn update_library(&mut self, message: library_view::Message) -> Task<Message> {
+        match (&mut self.library, &self.live) {
             (Some(library), Some(live)) => library
                 .update(message, live.connection())
                 .map(Message::Library),
-            _ => return Task::none(),
-        };
-        if works_changed {
-            return Task::batch([task, self.give_bibliography()]);
+            _ => Task::none(),
         }
-        task
     }
 
     fn give_bibliography(&mut self) -> Task<Message> {
@@ -4689,7 +4704,7 @@ impl App {
         let typeset = output.has_pages();
         self.compiled = Some(output);
         let compare = if typeset {
-            self.compare_pages_again()
+            Task::batch([self.compare_pages_again(), self.refresh_quotations()])
         } else {
             Task::none()
         };

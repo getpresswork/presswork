@@ -64,6 +64,7 @@ mod project_search;
 mod proofreading;
 mod proofs_view;
 mod publish_view;
+mod quotation_view;
 mod recent;
 mod recovery;
 mod related_panel;

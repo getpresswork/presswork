@@ -12,8 +12,8 @@ use presswork_ui::{font, font_size};
 
 use presswork_api::live::{ChatMessage, ServerMessage as LiveMessage};
 use presswork_api::{
-    Comment, Document, Edition, FileState, LabelStyle, LibraryFile, Project, SearchHit, Task,
-    TaskState, Work,
+    Comment, Document, Edition, FileState, LabelStyle, LibraryFile, Project, QuotationCheck,
+    QuotationState, SearchHit, Task, TaskState, Work,
 };
 use presswork_client::Api;
 use presswork_editor::{Action as EditorAction, Motion, VimKey};
@@ -24,6 +24,7 @@ use presswork_text::{ChangeSet, Edit, Position, Suggestion, SuggestionKind};
 use presswork_toolchain::{
     Digest, PackageIndex, PackageInfo, Platform, Release, ReleaseFile, Version,
 };
+use presswork_typst::{QuotedText, SourceRange};
 use uuid::Uuid;
 
 use crate::admin_panel::{Message as AdminMessage, Section, Team};
@@ -49,6 +50,7 @@ use crate::project_search::Message as SearchMessage;
 use crate::proofreading::Message as ProofreadingMessage;
 use crate::proofs_view::Message as ProofsMessage;
 use crate::publish_view::Message as PublishMessage;
+use crate::quotation_view::Message as QuotationMessage;
 use crate::server_dialog::{Connection, Listed, Message as ServerMessage, Shelf};
 use crate::server_panel::Message as ServerPanelMessage;
 use crate::settings_dialog::Message as SettingsMessage;
@@ -1305,6 +1307,7 @@ fn render_library(app: &mut App) {
     render(app, "server-library");
     render_library_panels(app);
     render_library_search(app);
+    render_quotations(app);
     render_page_map(app);
     render_new_work(app);
     render_reader(app);
@@ -1364,6 +1367,67 @@ fn render_library_search(app: &mut App) {
     ];
     send(app, Message::Library(LibraryMessage::Found(Ok(hits))));
     render(app, "server-library-search");
+    send(
+        app,
+        Message::Library(LibraryMessage::Show(LibraryPart::Works)),
+    );
+}
+
+fn render_quotations(app: &mut App) {
+    send(
+        app,
+        Message::Library(LibraryMessage::Show(LibraryPart::Quotations)),
+    );
+    let quotation = |text: &str, citation: &str| QuotedText {
+        key: "field-notes".to_owned(),
+        citation: Some(citation.to_owned()),
+        text: text.to_owned(),
+        source: SourceRange::Main(0..1),
+        citation_text: format!("@field-notes[{citation}]"),
+        citation_source: SourceRange::Main(0..1),
+    };
+    let check = |state, page: Option<u32>, text: Option<&str>| QuotationCheck {
+        state,
+        edition_id: Some(Uuid::from_u128(20)),
+        page,
+        label: page.map(|page| page.to_string()),
+        text: text.map(str::to_owned),
+    };
+    let run = app.ask_quotations(vec![
+        quotation(
+            "Good books start with good paper. The fine grain of the paper gives each page its \
+             color, and the ink always follows the grain.",
+            "p. 1",
+        ),
+        quotation("Black ink is not one color.", "p. 1"),
+        quotation("A damp sheet takes less ink.", "p. 1"),
+        quotation("The wise printer never sleeps.", "p. 2"),
+    ]);
+    let checks = vec![
+        check(
+            QuotationState::OtherWords,
+            Some(1),
+            Some(
+                "Good books start with good paper. The fine grain of the paper gives the page its \
+                 color, and the ink follows the grain",
+            ),
+        ),
+        check(QuotationState::OtherPage, Some(2), None),
+        check(QuotationState::Correct, Some(1), None),
+        check(QuotationState::NotFound, None, None),
+    ];
+    for message in [
+        QuotationMessage::Checked(run, Ok(checks)),
+        QuotationMessage::Select(0),
+    ] {
+        send(app, Message::Library(LibraryMessage::Quotations(message)));
+    }
+    render(app, "server-library-quotations");
+    send(
+        app,
+        Message::Library(LibraryMessage::Quotations(QuotationMessage::Select(1))),
+    );
+    render_window(app, "server-library-quotations-narrow", None, NARROW);
     send(
         app,
         Message::Library(LibraryMessage::Show(LibraryPart::Works)),

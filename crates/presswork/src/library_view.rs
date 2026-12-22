@@ -10,6 +10,7 @@ use iced::{Element, Fill, Size, Task, padding};
 use presswork_api::{Edition, LabelStyle, NewWork, SearchHit, Work};
 use presswork_client::ClientError;
 use presswork_library::{Identifier, Import, ImportFormat, import, propose_key};
+use presswork_typst::QuotedText;
 use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
@@ -24,6 +25,7 @@ pub(crate) use crate::library_forms::{PickedFile, Target};
 use crate::library_keys::{Key, keys};
 use crate::library_list::{self, LIST, Sort, WorkList, clipped, hint, icon_button, readable};
 use crate::pdf_view::{self, PdfView};
+use crate::quotation_view::{self, Quotations};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
 pub(crate) const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
@@ -139,6 +141,7 @@ pub(crate) enum Part {
     #[default]
     Works,
     Pages,
+    Quotations,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -196,6 +199,7 @@ pub(crate) enum Message {
     CiteWork(String),
     Read(Uuid, Option<u32>),
     Reader(Uuid, pdf_view::Message),
+    Quotations(quotation_view::Message),
     PickImport,
     ImportRead(Option<Result<Import, String>>),
     Imported(Imported),
@@ -250,6 +254,7 @@ pub(crate) struct LibraryView {
     query: String,
     searching: bool,
     hits: Option<Vec<SearchHit>>,
+    quotations: Quotations,
     draft: Option<Draft>,
     page_form: Option<PageForm>,
     lookup: Option<Lookup>,
@@ -275,6 +280,7 @@ impl LibraryView {
             query: String::new(),
             searching: false,
             hits: None,
+            quotations: Quotations::default(),
             draft: None,
             page_form: None,
             lookup: None,
@@ -300,6 +306,41 @@ impl LibraryView {
 
     pub(crate) fn works(&self) -> Option<&[Work]> {
         self.works.as_deref()
+    }
+
+    pub(crate) fn quotations(&self) -> &Quotations {
+        &self.quotations
+    }
+
+    pub(crate) fn shows_quotations(&self) -> bool {
+        self.part == Part::Quotations && self.works.is_some()
+    }
+
+    pub(crate) fn check_quotations(
+        &mut self,
+        mut quotations: Vec<QuotedText>,
+        again: bool,
+        connection: &Connection,
+    ) -> Task<Message> {
+        quotations.retain(|quotation| {
+            self.known_works()
+                .iter()
+                .any(|work| work.key == quotation.key)
+        });
+        if !again && self.quotations.has(&quotations) {
+            return Task::none();
+        }
+        self.trouble = None;
+        self.quotations
+            .check(quotations, self.organization, connection)
+            .map(Message::Quotations)
+    }
+
+    fn quotation_message(&mut self, message: quotation_view::Message) {
+        self.opened |= matches!(message, quotation_view::Message::Select(_));
+        if let Some(problem) = self.quotations.update(message) {
+            self.trouble = Some(Trouble::Server(problem));
+        }
     }
 
     fn known_works(&self) -> &[Work] {
@@ -370,6 +411,7 @@ impl LibraryView {
             | Message::ImportRead(None)
             | Message::Cite(_)
             | Message::CiteWork(_) => {}
+            Message::Quotations(message) => self.quotation_message(message),
             Message::Read(..) | Message::Reader(..) => {
                 return self.reader_message(message, connection);
             }
@@ -454,6 +496,10 @@ impl LibraryView {
                 let input = match part {
                     Part::Works => FILTER_INPUT,
                     Part::Pages => SEARCH_INPUT,
+                    Part::Quotations => {
+                        self.opened = false;
+                        return Task::none();
+                    }
                 };
                 return Task::batch([self.show_selected(), operation::focus(input)]);
             }
@@ -533,6 +579,14 @@ impl LibraryView {
             Key::Escape => self.on_escape(details),
             Key::Open if self.form_is_open() => self.submit(),
             _ if self.form_is_open() || self.menu.is_some() || self.part == Part::Pages => None,
+            key if self.part == Part::Quotations => {
+                let message = match key {
+                    Key::Open => quotation_view::Message::Go(self.quotations.selected()?),
+                    Key::Move(by) => quotation_view::Message::Select(self.quotations.step(by)?),
+                    _ => return None,
+                };
+                Some(Message::Quotations(message))
+            }
             Key::Open => {
                 let edition = self.selected_work().and_then(readable)?;
                 Some(Message::Read(edition.id, None))
@@ -553,7 +607,7 @@ impl LibraryView {
             (!sending).then_some(Message::Cancel)
         } else if details {
             Some(Message::Back)
-        } else if self.part == Part::Pages {
+        } else if self.part != Part::Works {
             Some(Message::Show(Part::Works))
         } else {
             (!self.list.filter().is_empty()).then(|| Message::Filter(String::new()))
@@ -989,7 +1043,12 @@ impl LibraryView {
     fn panels<'a>(&'a self, size: Size, localizer: &'a Localizer) -> Element<'a, Message> {
         let narrow = size.width < SIDE_BY_SIDE;
         let no_works = self.known_works().is_empty();
-        let details = self.form_is_open() || (self.opened && self.selected_work().is_some());
+        let selected = if self.part == Part::Quotations {
+            self.quotations.selected().is_some()
+        } else {
+            self.selected_work().is_some()
+        };
+        let details = self.form_is_open() || (self.opened && selected);
         let mut list_width = size.width;
         let content = if narrow && details {
             self.side_panel(narrow, localizer)
@@ -1050,7 +1109,10 @@ impl LibraryView {
         }
         let body = match self.part {
             Part::Pages if !self.known_works().is_empty() => self.pages_body(localizer),
-            Part::Works | Part::Pages => self.works_body(height, localizer),
+            Part::Quotations if !self.known_works().is_empty() => {
+                self.quotations.list(localizer).map(Message::Quotations)
+            }
+            _ => self.works_body(height, localizer),
         };
         content
             .push(container(body).padding(gap::XS).height(Fill))
@@ -1067,6 +1129,7 @@ impl LibraryView {
         let mut tabs = row![
             tab("library-works", Part::Works),
             tab("library-find-pages", Part::Pages),
+            tab("library-quotations", Part::Quotations),
             space::horizontal(),
         ]
         .spacing(gap::XS)
@@ -1107,6 +1170,20 @@ impl LibraryView {
                     ),
                 ]
                 .spacing(gap::XS)
+                .align_y(Vertical::Center)
+                .into()
+            }
+            Part::Quotations => {
+                let check = (!self.quotations.is_checking())
+                    .then_some(Message::Quotations(quotation_view::Message::Check));
+                let count = self.quotations.count_text(localizer).unwrap_or_default();
+                row![
+                    text(count)
+                        .size(font_size::SMALL)
+                        .style(style::muted)
+                        .width(Fill),
+                    icon_button(Icon::RefreshCw, "quotations-check-again", check, localizer),
+                ]
                 .align_y(Vertical::Center)
                 .into()
             }
@@ -1174,22 +1251,23 @@ impl LibraryView {
         if let Some(form) = self.form_panel(localizer) {
             return form;
         }
+        if self.part == Part::Quotations {
+            let details = self.quotations.details(localizer).map(Message::Quotations);
+            let Some(back) = narrow.then(|| back_button(localizer)) else {
+                return details;
+            };
+            return column![
+                header(row![back]),
+                rule::horizontal(1).style(style::hairline),
+                details
+            ]
+            .into();
+        }
         let Some(work) = self.selected_work() else {
             let words = localizer.text("library-select-hint");
             return hint(Icon::BookOpen, words, Tone::Neutral, None);
         };
-        let back = narrow.then(|| {
-            let label = row![
-                icon(Icon::ArrowLeft),
-                text(localizer.text("library-back")).size(font_size::SMALL)
-            ]
-            .spacing(gap::XS)
-            .align_y(Vertical::Center);
-            button(label)
-                .padding([gap::XS, gap::S])
-                .style(style::ghost)
-                .on_press(Message::Back)
-        });
+        let back = narrow.then(|| back_button(localizer));
         let header = header(
             row![]
                 .push(back)
@@ -1329,6 +1407,20 @@ fn header(content: iced::widget::Row<'_, Message>) -> Element<'_, Message> {
         .height(HEADER)
         .align_y(Vertical::Center)
         .padding([0.0, gap::S])
+        .into()
+}
+
+fn back_button<'a>(localizer: &Localizer) -> Element<'a, Message> {
+    let label = row![
+        icon(Icon::ArrowLeft),
+        text(localizer.text("library-back")).size(font_size::SMALL)
+    ]
+    .spacing(gap::XS)
+    .align_y(Vertical::Center);
+    button(label)
+        .padding([gap::XS, gap::S])
+        .style(style::ghost)
+        .on_press(Message::Back)
         .into()
 }
 
