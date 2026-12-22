@@ -58,7 +58,26 @@ impl Revisions {
 pub(crate) struct Findings {
     spelling: Spelling,
     style: Vec<StyleProblem>,
-    house_style: Arc<HouseStyle>,
+    house_style: Arc<JoinedStyle>,
+}
+
+#[derive(Debug, Default)]
+struct JoinedStyle {
+    rules: HouseStyle,
+    of_project: usize,
+}
+
+impl JoinedStyle {
+    fn new(project: &HouseStyle, organization: &HouseStyle) -> Self {
+        Self {
+            rules: HouseStyle::joined(project, organization),
+            of_project: project.len(),
+        }
+    }
+
+    fn is_shared(&self, rule: usize) -> bool {
+        rule >= self.of_project
+    }
 }
 
 enum Finding<'a> {
@@ -84,8 +103,11 @@ pub(crate) struct Proofreader {
     dictionaries: Arc<Dictionaries>,
     words: WordList,
     words_text: String,
-    style: Arc<HouseStyle>,
+    style: Arc<JoinedStyle>,
+    project_style: HouseStyle,
     style_text: String,
+    organization_style: HouseStyle,
+    organization_text: String,
     checked: Option<(Revisions, Arc<Findings>)>,
     running: bool,
     queued: Option<(Analysis, Revisions)>,
@@ -151,19 +173,36 @@ impl Proofreader {
         if style == self.style_text {
             return None;
         }
-        self.checked = None;
         let parsed = HouseStyle::parse(&style);
         self.style_text = style;
-        match parsed {
-            Ok(style) => {
-                self.style = Arc::new(style);
-                None
-            }
-            Err(error) => {
-                self.style = Arc::default();
-                Some(error)
-            }
+        let (style, error) = match parsed {
+            Ok(style) => (style, None),
+            Err(error) => (HouseStyle::default(), Some(error)),
+        };
+        self.project_style = style;
+        self.join_styles();
+        error
+    }
+
+    pub(crate) fn set_organization_style(&mut self, text: &str) -> bool {
+        if text == self.organization_text {
+            return false;
         }
+        text.clone_into(&mut self.organization_text);
+        self.organization_style = HouseStyle::parse(text).unwrap_or_else(|error| {
+            tracing::warn!(%error, "The house style of the organization is not valid");
+            HouseStyle::default()
+        });
+        self.join_styles();
+        true
+    }
+
+    fn join_styles(&mut self) {
+        self.style = Arc::new(JoinedStyle::new(
+            &self.project_style,
+            &self.organization_style,
+        ));
+        self.checked = None;
     }
 
     pub(crate) fn add_word(&mut self, root: &Path, word: &str) -> std::io::Result<()> {
@@ -176,13 +215,15 @@ impl Proofreader {
     pub(crate) fn close_project(&mut self) {
         self.words = WordList::default();
         self.words_text.clear();
-        self.style = Arc::default();
+        self.project_style = HouseStyle::default();
         self.style_text.clear();
-        self.checked = None;
+        self.organization_style = HouseStyle::default();
+        self.organization_text.clear();
+        self.join_styles();
     }
 
     pub(crate) fn check(&mut self, analysis: Analysis, revisions: Revisions) -> Task<Message> {
-        if self.dictionaries.is_empty() && self.style.is_empty() {
+        if self.dictionaries.is_empty() && self.style.rules.is_empty() {
             return Task::none();
         }
         if self.running {
@@ -362,7 +403,7 @@ pub(crate) async fn suggestions(
 fn findings(
     analysis: &Analysis,
     dictionaries: &Dictionaries,
-    house_style: Arc<HouseStyle>,
+    house_style: Arc<JoinedStyle>,
 ) -> Findings {
     let spelling = if dictionaries.is_empty() {
         Spelling::default()
@@ -371,7 +412,7 @@ fn findings(
     };
     Findings {
         spelling,
-        style: analysis.style(&house_style),
+        style: analysis.style(&house_style.rules),
         house_style,
     }
 }
@@ -391,10 +432,18 @@ fn finding_text(localizer: &Localizer, findings: &Findings, finding: &Finding<'_
         }
         Finding::Style(problem) => {
             args.set("text", problem.text.clone());
-            let message = findings.house_style.message(problem.rule).map_or_else(
-                || localizer.format("proofreading-style", &args),
-                str::to_owned,
-            );
+            let mut message = findings
+                .house_style
+                .rules
+                .message(problem.rule)
+                .map_or_else(
+                    || localizer.format("proofreading-style", &args),
+                    str::to_owned,
+                );
+            if findings.house_style.is_shared(problem.rule) {
+                message.push('\n');
+                message.push_str(&localizer.text("proofreading-shared-rule"));
+            }
             match &problem.replacement {
                 Some(replacement) => {
                     args.set("replacement", replacement.clone());
@@ -418,7 +467,18 @@ fn range_in(source: &SourceRange, file: Option<&Path>) -> Option<Range<usize>> {
 pub(crate) fn style_error_text(localizer: &Localizer, error: &StyleError) -> String {
     let mut args = FluentArgs::new();
     args.set("file", HOUSE_STYLE);
-    let id = match error {
+    let id = style_error_id(error, &mut args);
+    localizer.format(id, &args)
+}
+
+pub(crate) fn shared_style_error_text(localizer: &Localizer, error: &StyleError) -> String {
+    let mut args = FluentArgs::new();
+    let id = style_error_id(error, &mut args);
+    localizer.format(&format!("house-{id}"), &args)
+}
+
+fn style_error_id(error: &StyleError, args: &mut FluentArgs<'_>) -> &'static str {
+    match error {
         StyleError::File(problem) => {
             args.set("problem", sentence(problem));
             "style-error-file"
@@ -435,8 +495,7 @@ pub(crate) fn style_error_text(localizer: &Localizer, error: &StyleError) -> Str
                 }
             }
         }
-    };
-    localizer.format(id, &args)
+    }
 }
 
 pub(crate) fn load(root: Option<&Path>) -> Dictionaries {
@@ -746,6 +805,64 @@ mod tests {
                 shortcut(&localizer, '.')
             ))
         );
+    }
+
+    #[test]
+    fn the_rules_of_the_organization_work_together_with_the_rules_of_the_project() {
+        let folder = project(&[(HOUSE_STYLE, STYLE)]);
+        let mut proofreader = proofreader(&folder, Arc::default());
+        let localizer = Localizer::english();
+
+        assert!(proofreader.set_organization_style(
+            "[[rule]]\ntext = \"sat\"\nmessage = \"Use a verb of rest.\"\n\n\
+             [[rule]]\ntext = \"mta\"\nreplacement = \"rug\"\n"
+        ));
+        proofreader.check_now(&analysis(TEXT), 7);
+
+        assert_eq!(
+            proofreader.marks(None, 7),
+            [
+                mark(4..7, MarkKind::Style),
+                mark(8..11, MarkKind::Style),
+                mark(19..22, MarkKind::Style),
+                mark(19..22, MarkKind::Style),
+            ]
+        );
+        assert_eq!(
+            proofreader.tooltip(&localizer, None, 7, 4).as_deref(),
+            Some("Name the animal.")
+        );
+        assert_eq!(
+            proofreader.tooltip(&localizer, None, 7, 8).as_deref(),
+            Some("Use a verb of rest.\nThis is a rule of the organization.")
+        );
+        assert_eq!(
+            proofreader.correction_at(None, 7, 20),
+            Some(Correction::Replacement {
+                range: 19..22,
+                text: "mat".to_owned(),
+            })
+        );
+    }
+
+    #[test]
+    fn the_rules_of_the_organization_go_away_with_the_project() {
+        let folder = project(&[]);
+        let mut proofreader = proofreader(&folder, Arc::default());
+        let rule = "[[rule]]\ntext = \"cat\"\n";
+
+        assert!(proofreader.set_organization_style(rule));
+        assert!(!proofreader.set_organization_style(rule));
+        proofreader.check_now(&analysis(TEXT), 7);
+        assert_eq!(proofreader.marks(None, 7).len(), 1);
+
+        proofreader.close_project();
+        proofreader.check_now(&analysis(TEXT), 8);
+        assert_eq!(proofreader.marks(None, 8), []);
+        assert!(proofreader.set_organization_style(rule));
+        assert!(proofreader.set_organization_style("[[rule]\n"));
+        proofreader.check_now(&analysis(TEXT), 9);
+        assert_eq!(proofreader.marks(None, 9), []);
     }
 
     #[test]

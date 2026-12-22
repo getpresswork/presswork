@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use presswork_api::Document;
+use presswork_api::{Document, HouseStyleText};
 use presswork_editor::Editor;
 use presswork_project::{MANIFEST, Project, template_files};
 use presswork_text::{ChangeSet, Edit, Position};
@@ -11,6 +11,7 @@ use uuid::Uuid;
 use super::{App, Message, Pending, replace_in_editor, write_file};
 use crate::files::{self, OpenFile};
 use crate::history_view::HistoryView;
+use crate::house_style_panel;
 use crate::i18n::FluentArgs;
 use crate::library_view::LibraryView;
 use crate::live_session::{Arrived, LiveSession};
@@ -104,6 +105,9 @@ impl App {
             self.others.insert(path.clone(), new_file(""));
         }
         let list = opened.list(&connection).map(Message::ServerProject);
+        let style = organization_id.map_or_else(Task::none, |id| {
+            house_style_panel::load(&connection, id, Message::HouseStyle)
+        });
         self.server_project = Some(opened);
         Some(Task::batch([
             self.request_compile(),
@@ -111,7 +115,31 @@ impl App {
             self.load_channels(),
             members,
             list,
+            style,
         ]))
+    }
+
+    pub(super) fn house_style_loaded(
+        &mut self,
+        organization: Uuid,
+        result: Result<HouseStyleText, Problem>,
+    ) -> Task<Message> {
+        let is_open = self
+            .server_project
+            .as_ref()
+            .and_then(ServerProject::organization)
+            .is_some_and(|(id, _)| *id == organization);
+        if !is_open {
+            return Task::none();
+        }
+        match result {
+            Ok(style) if self.proofreader.set_organization_style(&style.text) => self.proofread(),
+            Ok(_) => Task::none(),
+            Err(problem) => {
+                tracing::warn!(?problem, "The house style of the organization did not load");
+                Task::none()
+            }
+        }
     }
 
     fn server_folder(&mut self) -> Option<PathBuf> {
@@ -844,6 +872,48 @@ mod tests {
                 Ok(Listing { documents, files }),
             )),
         );
+    }
+
+    const RULE: &str = "[[rule]]\ntext = \"colour\"\nreplacement = \"color\"\n";
+
+    fn style(text: &str) -> HouseStyleText {
+        HouseStyleText {
+            text: text.to_owned(),
+            ..HouseStyleText::default()
+        }
+    }
+
+    #[test]
+    fn a_server_project_uses_the_house_style_of_its_organization() {
+        let (mut app, _receiver) = opened();
+
+        send(
+            &mut app,
+            Message::HouseStyle(PROJECT, Ok(style("# Other\n"))),
+        );
+        send(
+            &mut app,
+            Message::HouseStyle(PRESS, Err(Problem::Unreachable)),
+        );
+        assert!(app.proofreader.set_organization_style(RULE));
+        assert!(app.proofreader.set_organization_style(""));
+
+        send(&mut app, Message::HouseStyle(PRESS, Ok(style(RULE))));
+        assert!(!app.proofreader.set_organization_style(RULE));
+    }
+
+    #[test]
+    fn a_house_style_that_an_administrator_saves_works_immediately() {
+        let (mut app, _receiver) = opened();
+
+        send(
+            &mut app,
+            Message::Admin(crate::admin_panel::Message::HouseStyle(
+                house_style_panel::Message::Saved(PRESS, Ok(style(RULE))),
+            )),
+        );
+
+        assert!(!app.proofreader.set_organization_style(RULE));
     }
 
     #[test]

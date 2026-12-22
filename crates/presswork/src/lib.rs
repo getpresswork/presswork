@@ -27,6 +27,7 @@ mod film_scenes;
 mod find_bar;
 mod history_view;
 mod home_view;
+mod house_style_panel;
 mod i18n;
 mod icons;
 mod inbox_panel;

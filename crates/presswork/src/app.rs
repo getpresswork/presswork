@@ -13,8 +13,8 @@ use iced::{
     Element, Fill, FillPortion, Length, Point, Size, Subscription, Task, Theme, event, keyboard,
     padding, system, window,
 };
-use presswork_api::Document;
 use presswork_api::live::ServerMessage;
+use presswork_api::{Document, HouseStyleText};
 use presswork_editor::{
     CompletionEvent, CompletionItem, CompletionList, Editor, Mark, MarkKind, Vim, VimEffect,
     VimKey, VimMode,
@@ -56,6 +56,7 @@ use crate::files::OpenFile;
 use crate::find_bar::{self, FindBar};
 use crate::history_view::{self, HistoryView, PageWork};
 use crate::home_view;
+use crate::house_style_panel;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::inbox_panel::{self, InboxPanel};
 use crate::instance;
@@ -424,6 +425,7 @@ pub(crate) enum Message {
     Server(server_dialog::Message),
     Escape,
     Admin(admin_panel::Message),
+    HouseStyle(uuid::Uuid, Result<HouseStyleText, server_dialog::Problem>),
     Support(support_bundle::Message),
     Table(table_builder::Message),
     Design(design_dialog::Message),
@@ -4014,6 +4016,9 @@ impl App {
             Message::Offline(message) => return self.offline_message(&message),
             Message::QueueSent(id, result) => return self.queue_sent(id, result),
             Message::Admin(message) => return self.admin_message(message),
+            Message::HouseStyle(organization, result) => {
+                return self.house_style_loaded(organization, result);
+            }
             Message::Support(message) => return self.support_message(message),
             Message::Table(message) => return self.table_message(message),
             Message::Design(message) => return self.design_message(message),
@@ -5163,6 +5168,7 @@ impl App {
             | Message::Offline(_)
             | Message::QueueSent(..)
             | Message::Admin(_)
+            | Message::HouseStyle(..)
             | Message::Support(_)
             | Message::Table(_)
             | Message::Design(_)
@@ -5452,9 +5458,19 @@ impl App {
             self.admin = None;
             return Task::none();
         }
-        self.admin.as_mut().map_or_else(Task::none, |members| {
+        let check = if let admin_panel::Message::HouseStyle(house_style_panel::Message::Saved(
+            organization,
+            Ok(style),
+        )) = &message
+        {
+            self.house_style_loaded(*organization, Ok(style.clone()))
+        } else {
+            Task::none()
+        };
+        let update = self.admin.as_mut().map_or_else(Task::none, |members| {
             members.update(message).map(Message::Admin)
-        })
+        });
+        Task::batch([check, update])
     }
 
     fn support_facts(&self) -> support_bundle::Facts {

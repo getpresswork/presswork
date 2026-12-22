@@ -17,6 +17,7 @@ use presswork_ui::widget::scrollable;
 use presswork_ui::widget::small_button;
 
 use crate::account_panel::{self, AccountPanel};
+use crate::house_style_panel::{self, HouseStylePanel};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::invite_link::{InviteLink, Kind};
 use crate::server_dialog::{self, Connection, Problem};
@@ -100,6 +101,7 @@ pub(crate) enum Section {
     Overview,
     Members,
     Invites,
+    HouseStyle,
     Activity,
     Server,
     Organizations,
@@ -120,7 +122,13 @@ impl Section {
         Self::TwoFactor,
         Self::Email,
     ];
-    const ORGANIZATION: [Self; 4] = [Self::Overview, Self::Members, Self::Invites, Self::Activity];
+    const ORGANIZATION: [Self; 5] = [
+        Self::Overview,
+        Self::Members,
+        Self::Invites,
+        Self::HouseStyle,
+        Self::Activity,
+    ];
     const SERVER: [Self; 4] = [Self::Server, Self::Organizations, Self::Users, Self::Jobs];
 
     fn page(self) -> Option<Page> {
@@ -132,6 +140,7 @@ impl Section {
             Self::Overview
             | Self::Members
             | Self::Invites
+            | Self::HouseStyle
             | Self::Activity
             | Self::Sessions
             | Self::Tokens
@@ -157,6 +166,7 @@ impl Section {
             Self::Overview => "admin-section-overview",
             Self::Members => "admin-section-members",
             Self::Invites => "admin-section-invites",
+            Self::HouseStyle => "admin-section-house-style",
             Self::Activity => "admin-section-activity",
             Self::Server => "admin-section-server",
             Self::Organizations => "admin-section-organizations",
@@ -175,6 +185,7 @@ impl Section {
             Self::Overview => Icon::LayoutDashboard,
             Self::Members => Icon::Users,
             Self::Invites => Icon::MailPlus,
+            Self::HouseStyle => Icon::SpellCheck,
             Self::Activity => Icon::History,
             Self::Server => Icon::Server,
             Self::Organizations => Icon::Building2,
@@ -194,6 +205,7 @@ pub(crate) enum Message {
     Show(Section),
     Server(server_panel::Message),
     Account(account_panel::Message),
+    HouseStyle(house_style_panel::Message),
     Loaded(Uuid, Result<Team, Problem>),
     Role(Uuid, Choice<Role>),
     Changed(Result<OrganizationMember, Problem>),
@@ -217,6 +229,7 @@ pub(crate) struct AdminPanel {
     organization: Option<Uuid>,
     server: Option<ServerPanel>,
     account: AccountPanel,
+    house_style: Option<HouseStylePanel>,
     team: Option<Team>,
     email: String,
     role: Role,
@@ -254,6 +267,7 @@ impl AdminPanel {
             organization,
             server,
             account,
+            house_style: None,
             team: None,
             email: String::new(),
             role: Role::Member,
@@ -263,10 +277,25 @@ impl AdminPanel {
             zone: TimeZone::system(),
         };
         let task = panel.load();
+        let style_task = panel.open_house_style();
         (
             panel,
-            Task::batch([task, server_task, account_task.map(Message::Account)]),
+            Task::batch([
+                task,
+                style_task,
+                server_task,
+                account_task.map(Message::Account),
+            ]),
         )
+    }
+
+    fn open_house_style(&mut self) -> Task<Message> {
+        let Some(organization) = self.organization else {
+            return Task::none();
+        };
+        let (panel, task) = HouseStylePanel::open(self.connection.clone(), organization);
+        self.house_style = Some(panel);
+        task.map(Message::HouseStyle)
     }
 
     fn load(&mut self) -> Task<Message> {
@@ -302,6 +331,11 @@ impl AdminPanel {
             Message::Account(message) => {
                 return self.account.update(message).map(Message::Account);
             }
+            Message::HouseStyle(message) => {
+                if let Some(style) = &mut self.house_style {
+                    return style.update(message).map(Message::HouseStyle);
+                }
+            }
             Message::Organization(choice) => {
                 if Some(choice.value) != self.organization {
                     self.organization = Some(choice.value);
@@ -309,7 +343,7 @@ impl AdminPanel {
                     self.created = None;
                     self.removing = None;
                     self.problem = None;
-                    return self.load();
+                    return Task::batch([self.load(), self.open_house_style()]);
                 }
             }
             Message::Loaded(organization, result) => {
@@ -490,6 +524,8 @@ impl AdminPanel {
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
         let body = if let Some(page) = self.section.account_page() {
             self.account.view(page, localizer).map(Message::Account)
+        } else if let (Section::HouseStyle, Some(style)) = (self.section, &self.house_style) {
+            style.view(localizer).map(Message::HouseStyle)
         } else {
             match (self.section.page(), &self.server, &self.team) {
                 (Some(page), Some(server), _) => server.view(page, localizer).map(Message::Server),
@@ -1090,6 +1126,24 @@ mod tests {
 
         let _ = dialog.update(Message::Show(Section::Tokens));
         assert!(shows(&dialog, "Access tokens"));
+    }
+
+    #[test]
+    fn the_house_style_of_the_organization_has_its_section() {
+        let mut dialog = loaded("http://127.0.0.1:1");
+        assert!(matches!(
+            clicks(&dialog, "House style").as_slice(),
+            [Message::Show(Section::HouseStyle)]
+        ));
+
+        let _ = dialog.update(Message::Show(Section::HouseStyle));
+        assert!(shows(&dialog, "Presswork gets the house style."));
+
+        let _ = dialog.update(Message::HouseStyle(house_style_panel::Message::Loaded(
+            PRESS,
+            Ok(presswork_api::HouseStyleText::default()),
+        )));
+        assert!(shows(&dialog, "Save"));
     }
 
     #[test]

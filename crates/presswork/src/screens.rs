@@ -33,6 +33,7 @@ use crate::design_dialog::Message as DesignMessage;
 use crate::docs_view::Message as DocsMessage;
 use crate::find_bar::Message as FindMessage;
 use crate::history_view::Message as HistoryMessage;
+use crate::house_style_panel::Message as HouseStyleMessage;
 use crate::inbox_panel::Message as InboxMessage;
 use crate::library_view::{
     Imported, Menu as LibraryMenu, Message as LibraryMessage, Part as LibraryPart, PickedFile,
@@ -1797,8 +1798,30 @@ fn render_members(app: &mut App) {
     render(app, "admin-server");
     send(app, Message::Admin(AdminMessage::Show(Section::Users)));
     render(app, "admin-users");
+    render_shared_style(app);
     send(app, Message::Admin(AdminMessage::Close));
 }
+
+fn render_shared_style(app: &mut App) {
+    let rules = "[[rule]]\ntext = \"organise\"\nreplacement = \"organize\"\n\n\
+                 [[rule]]\npattern = '(\\d+)-(\\d+)'\nreplacement = '$1\u{2013}$2'\n\
+                 message = \"Use an en dash between numbers.\"\n\n\
+                 [[rule]]\ntext = \"in order to\"\nreplacement = \"to\"\n";
+    send(
+        app,
+        Message::Admin(AdminMessage::HouseStyle(HouseStyleMessage::Loaded(
+            Uuid::from_u128(1),
+            Ok(presswork_api::HouseStyleText {
+                text: rules.to_owned(),
+                updated_at: Some("2026-11-30T09:20:00Z".parse().unwrap()),
+                updated_by_name: Some("Ann".to_owned()),
+            }),
+        ))),
+    );
+    send(app, Message::Admin(AdminMessage::Show(Section::HouseStyle)));
+    render(app, "admin-house-style");
+}
+
 fn render_support(app: &mut App) {
     let logs = tempfile::tempdir().unwrap();
     for (day, size) in [
