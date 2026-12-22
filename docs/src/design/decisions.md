@@ -2961,3 +2961,19 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A press uses one house style for all its books. With a file in each project, each change must go into each project by hand, and the copies become different.
 - **Not in this version:** A project cannot turn off a rule of the organization. An open project of another member gets a change only when it opens again. `presswork-cli check` and local projects do not use the rules of an organization.
 - **Other options:** Copy the rules into each new project. Then a later change does not get to the old projects. A form with a row for each rule. It is easier for new users, but a press can then not paste its existing rules, and it needs more work.
+
+## D319. Quote checker
+
+- **Status:** Default, 2026-12-21.
+- **Decision:**
+  - The library in the Research workspace gets the list **Quotations**, next to **Works** and **Find in the pages**. It shows each quotation of the document that has a citation of a work in the library.
+  - Presswork finds the quotations in the Typst source of the pages. A quotation is a `#quote` element or a text in quotation marks. Its citation comes after it, or it is the `attribution` of the `#quote` element.
+  - `POST /api/v1/organizations/{id}/library/quotations` compares the quotations with the text of the standard editions. The server does this work because it has the text of all pages. The desktop sends only the quotations, the keys, and the page numbers.
+  - The five results are Not found, No text, Different page, Different words, and Correct. The quotations with a problem come first.
+  - The comparison uses only the letters and the digits of the text, without accents. A quotation can go on to the next page. An ellipsis or square brackets divide a quotation into parts, and the edition must have each part.
+  - If the letters are not the same, the server compares the words. It gives the text of the page if 60 percent of the words or more agree. The details then show the different words of the two texts.
+  - **Use page** puts the correct page number into the citation and keeps its form, for example `S.` for German pages.
+  - The check starts when the list opens, and again when the text changes while the list shows. A button starts it again after a change in the library.
+- **Reason:** An editor of nonfiction compares each quotation with its source by hand, page by page. The server already has the text of these pages.
+- **Not in this version:** Marks in the editor. The check in `presswork-cli`. A citation before its quotation. Editions that are not the standard edition. The order of the parts of a quotation with omissions.
+- **Other options:** Compare on the desktop. Then the desktop must get the text of whole books first. A check after each compilation. It sends the quotations to the server at each change of the text, also when nobody looks at the results.

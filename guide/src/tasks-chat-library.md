@@ -149,3 +149,29 @@ Select **Library** or push Escape to go back.
 In a scanned file, you can select and find text after the server reads its pages. You can cite only from the standard edition of a work.
 
 If the document has no bibliography, Presswork adds `#bibliography("library.yml")` at the end. The file `library.yml` has the standard editions of the works, so the citations compile in the preview.
+
+### Check the quotations
+
+Presswork can compare the quotations in your document with the pages of the library.
+
+1. Open the project, then the **Research** workspace.
+2. Click **Quotations** above the list. Presswork finds each quotation that has a citation, for example `"Good paper" @field-notes[p. 12]` or `#quote[Good paper] @field-notes[p. 12]`.
+3. The server compares each quotation with the standard edition of its work. The quotations with a problem come first.
+
+| Result | Meaning |
+| --- | --- |
+| Correct | The words agree with the cited page. |
+| Different words | The page has almost the same text. The details show the different words of the document and of the page. |
+| Different page | The words are correct, but they are on a different page. |
+| Not found | The standard edition does not have these words. |
+| No text | The library has no text for this work. |
+
+Click a quotation to see its details:
+
+- **Go to the text** shows the quotation in the editor.
+- **Read page** opens the page in the reader.
+- **Use page** puts the correct page number into the citation.
+
+These differences do not count: capital letters, accents, punctuation, spaces, hyphens, and line breaks. You can omit words with `…` or `[…]`, and you can put your own words in square brackets. In a scanned file, a different word can also be a mistake of the text recognition. Read the page before you change your text.
+
+Presswork sends only the quotations and their citations to the server.

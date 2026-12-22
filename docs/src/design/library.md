@@ -105,6 +105,8 @@ The quote checker examines each quotation in a document:
 
 A checklist item "All quotations agree with the standard edition" can use this result automatically.
 
+The first part of the quote checker is the list **Quotations** in the Research workspace (D319). The marks in the editor gutter and the checklist item come later.
+
 ## Concordance
 
 A concordance maps the page numbers of one edition to the page numbers of a different edition of the same work.

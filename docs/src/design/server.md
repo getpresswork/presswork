@@ -60,6 +60,8 @@ The API has these operations for accounts:
 | `POST /api/v1/organizations/{id}/invites` | Make an invite link. | Session of an administrator |
 | `GET /api/v1/organizations/{id}/invites` | List the invites that are not used and not expired, without the tokens. | Administrator |
 | `DELETE /api/v1/organizations/{id}/invites/{invite}` | Revoke an invite. | Administrator |
+| `GET /api/v1/organizations/{id}/house-style` | The house style rules of the organization (D318). | Member |
+| `PUT /api/v1/organizations/{id}/house-style` | Change the house style rules. | Administrator |
 | `GET /api/v1/organizations/{id}/memberships` | List the members with their email addresses, roles, and join times. | Administrator |
 | `PATCH /api/v1/organizations/{id}/memberships/{user}` | Change the role of a member. | Administrator |
 | `DELETE /api/v1/organizations/{id}/memberships/{user}` | Remove a member, and close the live connections of that person. | Administrator |
@@ -201,6 +203,7 @@ An edition has a year, a publisher, a language, translators, and one PDF file (D
 | `GET /api/v1/editions/{id}/file` | Get the PDF file of an edition (D297). If the server found text with OCR, the answer is the copy with that text. | Member |
 | `PUT /api/v1/editions/{id}/file` | Upload the PDF file of an edition, 64 MiB or less (D140, D143). A new file takes the place of the old file. The answer is 202 with the file in the state `reading`. | Member |
 | `PUT /api/v1/editions/{id}/page-map` | Replace the corrections of the page map of an edition (D147). The edition must have a file in the state `ready` or `recognizing`. | Member |
+| `POST /api/v1/organizations/{id}/library/quotations` | Compare quotations with the text of the standard editions (D319). | Member |
 | `GET /api/v1/organizations/{id}/library/search?q=…` | Find the pages that have all the words, in all editions. Each result has the printed page number and tells if its edition is the standard edition. | Member |
 
 - The upload request opens the PDF file and counts its pages (D143). It refuses a file that is not a PDF file or that is encrypted.
