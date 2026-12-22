@@ -16,6 +16,14 @@ The tool windows at the left have two groups, with a line between their buttons.
 
 A click on a PDF file shows its pages in the right pane. Refer to [Write next to a source](tasks-chat-library.md#write-next-to-a-source).
 
+## Bold, italic, lists, and comments
+
+- Select text and push `Ctrl+B` for bold or `Ctrl+I` for italic. The two buttons at the right of the file tabs do the same. Push the keys again to remove it. Without a selection, they use the word at the cursor.
+- Start a list with `- `, or with `+ ` for numbers. Enter starts the next item, and Enter in an empty item stops the list. Select the items and push Tab to put them one level deeper, or Shift+Tab to bring them back.
+- Push Ctrl+/ to change the lines into a comment. Typst does not print a comment. Push the keys again to get the text back.
+- Alt+Up and Alt+Down move the lines of the selection. Ctrl+Shift+D makes a copy of them.
+- Push Ctrl+G, type a number, and push Enter to go to a line.
+
 ## Completion and tooltips
 
 - While you type code, for example after `#`, the editor shows completions. Push Ctrl+Space to see the completions at the cursor.
@@ -48,6 +56,15 @@ To find text in all files of the project, push Ctrl+Shift+F. Click a result to o
 - Ctrl+Alt+Up and Ctrl+Alt+Down add a cursor on the line above or below.
 - Ctrl+D selects the word at the cursor. Push it again to add the next place of the same text. Ctrl+Shift+L selects all places.
 - Escape keeps only the last cursor.
+
+## Images
+
+- Click **Image…** above the editor, or drop an image from your file manager on the window. On Linux with Wayland, dropping does not work, so use the button.
+- Type a caption if the image needs a number, for example "Figure 1". Tell in **Description** what the image shows. Screen readers and e-book shops use it.
+- Select a width, or keep **Automatic** for the size of the image.
+- Presswork copies the image into the folder `images` of the project. An image that is already in the project stays at its place.
+
+If you drop a folder, Presswork opens it as a project. It copies a different file, for example `refs.bib`, into the project folder.
 
 ## Tables
 

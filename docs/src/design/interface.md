@@ -150,7 +150,7 @@ So each action has one origin, and you can use all functions with the keyboard.
 The interface follows the Islands theme of the JetBrains development tools (D275). Pages and text get the most space. Tools stay small and quiet until you use them.
 
 - The `presswork-ui` crate contains the design tokens: colors, type sizes, spacing, radii, and shadows. Widgets use only tokens. They do not use literal values.
-- Presswork has two color schemes, Islands and Adwaita. Each has a light theme and a dark theme. Presswork follows the light or dark mode of the operating system. A high-contrast theme is planned.
+- Presswork has three color schemes, Islands, Adwaita, and High contrast (D347). Each has a light theme and a dark theme. Presswork follows the light or dark mode of the operating system.
 - Presswork includes its interface fonts and its icons. So the interface looks the same on all platforms.
 
 ### Design tokens
@@ -507,7 +507,7 @@ The installers offer Presswork for Typst files and project folders (D220):
 ## Accessibility
 
 - You can use all functions with the keyboard.
-- All themes have a contrast ratio of 4.5:1 or more for text. Tests measure each text color on each surface. Disabled text is the only exception.
+- All themes have a contrast ratio of 4.5:1 or more for text. High contrast has 7:1 or more. Tests measure each text color on each surface. Disabled text is the only exception.
 - The interface scale can change from 75% to 200%.
 - iced does not have screen reader support at this time. Presswork adds it when iced gets AccessKit integration.
 

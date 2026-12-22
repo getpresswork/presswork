@@ -12,6 +12,8 @@ On macOS, use Cmd in place of Ctrl, and Option in place of Alt, with the excepti
 | Ctrl+S | Save the file in the editor. |
 | Ctrl+Shift+N | Open a new window. |
 | Ctrl+Q | Close all windows of Presswork. |
+| Ctrl+Plus and Ctrl+Minus | Make the interface larger or smaller, from 75% to 200%. |
+| Ctrl+0 | Show the interface at 100%. On macOS, use the **Settings**. |
 | F1 | Open the Typst documentation. |
 | Escape | Close the Presswork menu or a dialog. |
 
@@ -41,6 +43,7 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Home | Move to the first text of the line. Push again to go to the start of the line. |
 | End | Move to the end of the line. |
 | Ctrl+Home and Ctrl+End | Move to the start or the end of the document. |
+| Ctrl+G | Go to a line. Type its number and push Enter. |
 | Page Up and Page Down | Move by one page. |
 | Ctrl+A | Select all. |
 
@@ -49,8 +52,12 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Keys | Action |
 | --- | --- |
 | Backspace and Delete | Delete one character. With Ctrl, delete one word. |
-| Enter | Start a new line with the same indentation. |
-| Tab | Insert two spaces. |
+| `Ctrl+B` and `Ctrl+I` | Make the selected text bold or italic. Push the keys again to remove it. Without a selection, they use the word at the cursor. |
+| Ctrl+/ | Change the lines into a comment, or remove the comment. |
+| Alt+Up and Alt+Down | Move the lines up or down. |
+| Ctrl+Shift+D | Put a copy of the lines below them. |
+| Enter | Start a new line with the same indentation. In a list, start a new item. In an empty item, stop the list. |
+| Tab and Shift+Tab | Insert two spaces. If the selection has more than one line, move the lines to the right. Shift+Tab moves them back to the left. |
 | Ctrl+C, Ctrl+X, and Ctrl+V | Copy, cut, and paste. |
 | Ctrl+Z | Undo. |
 | Ctrl+Y or Ctrl+Shift+Z | Redo. |

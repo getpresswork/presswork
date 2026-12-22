@@ -107,7 +107,7 @@ The quote checker examines each quotation in a document:
 
 A checklist item "All quotations agree with the standard edition" can use this result automatically.
 
-The first part of the quote checker is the list **Quotations** in the Research workspace (D319). The editor marks the quotations with a problem (D331). The checklist item comes later.
+The first part of the quote checker is the list **Quotations** in the Research workspace (D319). The editor marks the quotations with a problem (D331). The list **Before you publish** shows the number of quotations with a problem (D336).
 
 ## Concordance
 

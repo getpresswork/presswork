@@ -3256,3 +3256,54 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** Search everywhere (D306) also finds the headings and the figures of the document. A result shows its page. A click or Enter goes to its text. A heading shows only if it contains the typed words, so the list stays short.
 - **Reason:** A person who writes a long book remembers the name of a chapter, but often not the name of its file. In JetBrains IDEs, the same window finds the names in the code.
 - **Other options:** A search of its own for headings. The person must then know a second shortcut.
+
+## D344. Keys for writing
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - `Ctrl+B` and `Ctrl+I` put the marks of Typst for bold and italic around the selection, or remove them. Without a selection, they use the word at the cursor. The editor bar has two buttons for this.
+  - Typst does not read a mark inside a word. For a part of a word, Presswork writes `#strong[ ]` or `#emph[ ]`.
+  - The marks stay inside each paragraph, each heading, and each list item, because Typst needs this.
+  - Ctrl+/ changes the lines into a comment and back. The sign agrees with the type of the file.
+  - Alt+Up and Alt+Down move the lines. Ctrl+Shift+D makes a copy of them. Tab and Shift+Tab move the lines of a selection to the right and to the left.
+  - Enter in a list starts the next item. Enter in an empty item stops the list.
+  - Ctrl+G goes to a line. It uses Search everywhere (D306) with a colon before the number.
+- **Reason:** All programs for writing have these keys, and a new user tries them in the first minutes. Before this decision, Ctrl+B did nothing.
+- **Not in this version:** Keys for headings. New numbers for the items after a new item. Underlined text.
+- **Other options:** Ctrl+D for the copy of a line, as in JetBrains IDEs. This key already selects the next place of the same text.
+
+
+## D345. Images in the text
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - The button **Image…** and the command in Search everywhere open a file dialog. An image that a person drops on the window opens the same next step.
+  - A dialog asks for the caption, the description for screen readers, and the width. All of them can stay empty. With a caption, Presswork writes a `#figure`, and without a caption an `#image`.
+  - Presswork copies the image into the folder `images` of the project and writes the path from the open file. The same image goes in only one time. A different image with the same name gets a number.
+  - In a server project, the image also goes to the server.
+  - If a person drops a folder, it opens as a project. A different file goes into the project folder.
+- **Reason:** A book has images, and before this decision a person had to copy the file and type its path. The description is a field in the dialog, because the accessibility check (D309) finds each image without one.
+- **Not in this version:** An image from the clipboard. The clipboard of iced has only text, so this needs a new crate. A label for the figure. A preview of the image in the dialog.
+- **Other options:** Insert the image without a dialog. The description then stays empty in most documents.
+
+
+## D346. The size of the interface
+
+- **Status:** Default, 2026-12-22.
+- **Decision:**
+  - A person can change the size of the interface from 75% to 200%, as the chapter about the interface tells. The steps are 75, 80, 90, 100, 110, 125, 150, 175, and 200 percent.
+  - Ctrl+Plus and Ctrl+Minus change the size, and Ctrl+0 goes back to 100%. The **Settings** have the same buttons, and Search everywhere finds them.
+  - The size is the same in all windows, and Presswork keeps it for the next start.
+  - The PDF reader draws its pages for the new size, so that they stay sharp.
+- **Reason:** Persons with weak eyes need larger text, and a small display needs a smaller interface.
+- **Not in this version:** A size for only the text of the editor.
+- **Other options:** Only the size of the text. The buttons and the icons then stay small, and each view needs new measures.
+
+
+## D347. A high-contrast color scheme
+
+- **Status:** Default, 2026-12-22.
+- **Decision:** The **Settings** have a third color scheme, **High contrast**, with a light theme and a dark theme. Text has a contrast ratio of 7:1 or more, and the lines around fields and buttons have 3:1 or more. The tests that measure the other schemes measure this one also.
+- **Reason:** The chapter about quality promises this theme. Persons with weak eyes need it, and it helps in bright light.
+- **Not in this version:** Presswork does not follow the high-contrast setting of the operating system, because iced does not tell about it.
+- **Other options:** Stronger colors for all users. The Islands scheme then does not look like the JetBrains IDEs.
