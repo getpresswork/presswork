@@ -21,7 +21,7 @@ A click on a PDF file shows its pages in the right pane. Refer to [Write next to
 - Select text and push `Ctrl+B` for bold or `Ctrl+I` for italic. The two buttons at the right of the file tabs do the same. Push the keys again to remove it. Without a selection, they use the word at the cursor.
 - Start a list with `- `, or with `+ ` for numbers. Enter starts the next item, and Enter in an empty item stops the list. Select the items and push Tab to put them one level deeper, or Shift+Tab to bring them back.
 - Push Ctrl+/ to change the lines into a comment. Typst does not print a comment. Push the keys again to get the text back.
-- Alt+Up and Alt+Down move the lines of the selection. Ctrl+Shift+D makes a copy of them.
+- Alt+Up and Alt+Down move the lines of the selection. Ctrl+D makes a copy of the line, or of the selected words.
 - Push Ctrl+G, type a number, and push Enter to go to a line.
 - The status bar shows the number of words in the document. If you select text, it also shows the number of words in the selection. The count has the text of all files that the reader sees. It does not have code, equations, comments, and page numbers.
 
@@ -55,7 +55,7 @@ To find text in all files of the project, push Ctrl+Shift+F. Click a result to o
 
 - Alt+click to add a cursor. Alt+click a cursor to remove it.
 - Ctrl+Alt+Up and Ctrl+Alt+Down add a cursor on the line above or below.
-- Ctrl+D selects the word at the cursor. Push it again to add the next place of the same text. Ctrl+Shift+L selects all places.
+- Alt+J (Ctrl+G on macOS) selects the word at the cursor. Push it again to add the next place of the same text. Ctrl+Shift+L selects all places.
 - Escape keeps only the last cursor.
 
 ## Images

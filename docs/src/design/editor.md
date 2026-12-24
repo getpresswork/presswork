@@ -75,7 +75,8 @@ Until the project model is ready, the Write workspace shows a scratch document. 
 | Ctrl+H | Open the find bar with the replace row. |
 | Ctrl+Shift+F | Find text in all files of the project. |
 | F3 and Shift+F3 | Go to the next or the previous result of the find bar. |
-| Ctrl+D | Select the word at the cursor. Then add the next place of the same text. |
+| Ctrl+D | Make a copy of the line or of the selection (D352). |
+| Alt+J | Select the word at the cursor. Then add the next place of the same text. |
 | Ctrl+Shift+L | Select all places of the selected text. |
 | Ctrl+Alt+Up and Ctrl+Alt+Down | Add a cursor on the line above or below. |
 | Escape | With two or more cursors, keep only the primary cursor. |
@@ -83,7 +84,7 @@ Until the project model is ready, the Write workspace shows a scratch document. 
 
 On macOS, Cmd replaces Ctrl in shortcuts, and Alt replaces Ctrl for word movement and word deletion. Cmd+Left and Cmd+Right move to the start or the end of the line.
 
-Ctrl+Space stays Ctrl+Space, because Cmd+Space opens Spotlight. Cmd+Option+F opens the replace row, because Cmd+H hides the application. Cmd+Option+Up and Cmd+Option+Down add cursors. Cmd+Option+[ and Cmd+Option+] fold and unfold. Shift+Cmd+E starts or stops suggestion mode.
+Ctrl+Space stays Ctrl+Space, because Cmd+Space opens Spotlight. Cmd+Option+F opens the replace row, because Cmd+H hides the application. Cmd+Option+Up and Cmd+Option+Down add cursors. Ctrl+G replaces Alt+J. Cmd+Option+[ and Cmd+Option+] fold and unfold. Shift+Cmd+E starts or stops suggestion mode.
 
 Click to move the cursor. Double-click to select a word, and triple-click to select a line. Drag to select text. Shift+click extends the selection.
 
@@ -152,7 +153,7 @@ You can edit the text at two or more places at the same time (D178).
 
 - Alt+click a place to add a cursor. Alt+click a cursor to remove it. Some Linux desktops use Alt+click to move windows. Then use the keys.
 - Ctrl+Alt+Up adds a cursor above the first cursor, and Ctrl+Alt+Down adds a cursor below the last cursor, at the same column.
-- Ctrl+D selects the word at the cursor. Push Ctrl+D again to add the next place of the same word. If you selected the text in a different way, Ctrl+D also finds the text in longer words. Ctrl+Shift+L selects all places at one time. These keys find only text with the same capital and small letters.
+- Alt+J selects the word at the cursor. Push Alt+J again to add the next place of the same word. If you selected the text in a different way, Alt+J also finds the text in longer words. Ctrl+Shift+L selects all places at one time. These keys find only text with the same capital and small letters.
 - Typing, deletion, new lines, and movement apply at each cursor. A new line keeps the indent of its own line.
 - If you paste the same number of lines as there are cursors, each cursor gets one line. Otherwise, each cursor gets all of the text.
 - Escape keeps only the primary cursor. The primary cursor is the cursor that you added last. Undo restores all the cursors.

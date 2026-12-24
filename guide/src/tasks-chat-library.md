@@ -178,7 +178,7 @@ You can mark text on the pages of a source and write a note about it.
 
 The button with the note sign shows or hides the list of the notes. Click a note to go to its place on the page. Click a highlight on a page to select its note.
 
-A new note is private, and only you see it. Click **Share with the team** to show it to all members of the organization. The next notes are then shared too, until you click **Make private**. Only the author of a note can change or delete it.
+A new note is private, and only you see it. Click **Share with the team** to show it to all members of the organization. To take it back, click **Make private**. Only the author of a note can change or delete it.
 
 **Cite** puts the marked text and its citation at the cursor of your document.
 
@@ -208,6 +208,8 @@ Click a quotation to see its details:
 
 These differences do not count: capital letters, accents, punctuation, spaces, hyphens, and line breaks. You can omit words with `…` or `[…]`, and you can put your own words in square brackets. In a scanned file, a different word can also be a mistake of the text recognition. Read the page before you change your text.
 
-In the **Write** workspace, a quotation with a problem has a dotted line in the warning color. Put the pointer on it to read the problem. If the words are on a different page, push Ctrl+. (Cmd+. on macOS) to put the correct page into the citation. The mark comes a short time after you stop typing.
+In the **Write** workspace, a quotation with a problem has a dotted line in the warning color. Put the pointer on it to read the problem. If the words are on a different page, push Ctrl+. (Cmd+. on macOS) to put the correct page into the citation.
 
-Presswork sends only the quotations and their citations to the server, and each quotation only one time.
+In a server project, the mark comes a short time after you stop typing. In a local project, open the list **Quotations** or click **Check the quotations again** to get the marks.
+
+Presswork sends only the quotations and their citations to the server, and each quotation only one time. It sends nothing from a local project before you ask for the check.

@@ -55,7 +55,7 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | `Ctrl+B` and `Ctrl+I` | Make the selected text bold or italic. Push the keys again to remove it. Without a selection, they use the word at the cursor. |
 | Ctrl+/ | Change the lines into a comment, or remove the comment. |
 | Alt+Up and Alt+Down | Move the lines up or down. |
-| Ctrl+Shift+D | Put a copy of the lines below them. |
+| Ctrl+D | Copy the line below itself. With selected words, put a copy after them. |
 | Enter | Start a new line with the same indentation. In a list, start a new item. In an empty item, stop the list. |
 | Tab and Shift+Tab | Insert two spaces. If the selection has more than one line, move the lines to the right. Shift+Tab moves them back to the left. |
 | Ctrl+C, Ctrl+X, and Ctrl+V | Copy, cut, and paste. |
@@ -78,7 +78,7 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Ctrl+H | Open the find bar with the replace row. |
 | Ctrl+Shift+F | Find text in all files of the project. |
 | F3 and Shift+F3 | Go to the next or the previous result. |
-| Ctrl+D | Select the word, then add the next place of the same text. |
+| Alt+J | Select the word, then add the next place of the same text. |
 | Ctrl+Shift+L | Select all places of the selected text. |
 | Ctrl+Alt+Up and Ctrl+Alt+Down | Add a cursor above or below. |
 | Escape | Keep only one cursor. |
@@ -103,6 +103,7 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Ctrl+Space | Show the completions. Cmd+Space opens Spotlight. |
 | Cmd+Option+F | Open the replace row. Cmd+H hides the application. |
 | Cmd+Option+Up and Cmd+Option+Down | Add a cursor above or below. |
+| Ctrl+G | Select the word, then add the next place of the same text, in place of Alt+J. Cmd+G goes to a line. |
 | Cmd+Option+[ and Cmd+Option+] | Fold or unfold. |
 | Shift+Cmd+E | Start or stop suggestion mode. |
 | Cmd+Option+M | Add a ticket. |

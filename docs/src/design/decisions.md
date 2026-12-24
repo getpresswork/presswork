@@ -2949,7 +2949,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D318. House style of an organization
 
-- **Status:** Default, 2026-12-21.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - An organization has one house style on the server. It is a text in the format of `presswork-style.toml` (D189), with 64 KiB or less.
   - `GET /api/v1/organizations/{id}/house-style` gives the text to each member, with the name of the last author and the time. `PUT` changes it. Only administrators can change it.
@@ -2964,7 +2964,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D319. Quote checker
 
-- **Status:** Default, 2026-12-21.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - The library in the Research workspace gets the list **Quotations**, next to **Works** and **Find in the pages**. It shows each quotation of the document that has a citation of a work in the library.
   - Presswork finds the quotations in the Typst source of the pages. A quotation is a `#quote` element or a text in quotation marks. Its citation comes after it, or it is the `attribution` of the `#quote` element.
@@ -2980,7 +2980,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D320. Book index
 
-- **Status:** Default, 2026-12-21.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - The functions of the index are in the file `index.typ` of the project, next to the main file. Presswork makes the file at the first mark and does not change it later. If the project has a different file with this name, Presswork makes no mark and tells the reason.
   - `#index("paper")` marks a term, `#index("paper", "grain")` marks a subentry, and `see:` makes a reference. `#print-index()` shows the index.
@@ -2994,7 +2994,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D321. Rename a label
 
-- **Status:** Default, 2026-12-21.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - **Rename the label…** (Shift+F6, as in the JetBrains IDEs) changes the label at the cursor and all references to it. The cursor can be on the label, for example `<paper>`, or on a reference, for example `@paper`.
   - A dialog shows the number of places and files before the change. It refuses a name that Typst cannot read, and a name that a different label of the project has.
@@ -3006,7 +3006,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D322. Focus mode
 
-- **Status:** Default, 2026-12-21.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - **Focus mode** (F11) shows only the editor on the full screen. The text column has a limited width in the center. A line at the bottom tells how to leave.
   - Find, completion, spelling marks, notices, and the search popup work as before.
@@ -3018,7 +3018,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D323. Highlights and notes in the library
 
-- **Status:** Default, 2026-12-21.
+- **Status:** Accepted, 2026-12-23. Partially replaced by D351. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - A member can highlight selected text in the reader and write a note of 4000 characters or less. The server keeps the page, the text, and the areas of the highlight.
   - The areas are rectangles in points from the top left corner of the page. They stay correct at each zoom, and also when a later version of Presswork reads the letters of the page differently.
@@ -3031,7 +3031,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D324. EPUB export
 
-- **Status:** Default, 2026-12-21.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - An export profile can have the format `epub`. It makes one EPUB 3 file. The key `cover` gives an image in the project folder.
   - Presswork compiles the document to HTML with the built-in Typst engine, and makes Extensible Hypertext Markup Language (XHTML) files from the result. The crate `typst-html` has the same version as the other Typst crates, and Typst already needs it.
@@ -3046,7 +3046,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D325. Two groups of side tool windows
 
-- **Status:** Default, 2026-12-21.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - The tool windows at the left have two groups. Files, Search, and Tickets are the upper group. Structure, Book index, and Related are the lower group.
   - One window of each group shows at a time. A window that opens takes the place of the open window of its group.
@@ -3057,7 +3057,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D326. Cover of a printed book
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - The Publish workspace has the button **Cover…**. Its dialog asks for the text, the ISBN, the paper, and the colors. A picture shows the back, the spine, and the front.
   - The result is the file `cover.typ` next to the main file, and an export profile. The values are `#let` lines at the start of the file. The dialog reads them again and changes only them, so the design below them stays.
@@ -3074,7 +3074,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D327. Preview of a different document
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - If the open file is the `main` file of an export profile, the preview shows that document and not the book. The title of the preview has the name of the file.
   - After each compilation of the book, Presswork compiles the open document too. The document gets the number of pages of the book, and the text of all open files.
@@ -3086,7 +3086,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D328. Checks for ink and for the safety margin
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - An export profile gets the key `max-ink`. Preflight adds the cyan, magenta, yellow, and black (CMYK) parts of each color in the document. A sum above the limit is a problem, one time for each color.
   - The key `safe-margin` gives the smallest distance between a text and the edge of the page. Preflight tells the text of each page that is nearest to an edge, if it is too near.
@@ -3098,7 +3098,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D329. Details of a book
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - The manifest gets the table `[publication]` with the keys `publisher`, `isbn`, `ebook-isbn`, `published`, `subjects`, `description`, and `rights`. All keys are optional.
   - The dialog **Book details** in the Publish workspace changes the table and keeps the comments of the file. It refuses an ISBN with a wrong check digit, and the same ISBN for the printed book and the e-book.
@@ -3111,7 +3111,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D330. Notes of an e-book
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - The chapter with the footnotes of an electronic publication (EPUB) has its title in the language of the book. Presswork has the word for 31 languages. For English and each other language, the title is "Notes".
   - Each footnote has the type `footnote`. So a reader program can show the note in a small window and not go to the last chapter.
@@ -3121,7 +3121,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D331. Marks for quotations in the editor
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. Partially replaced by D350. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - The editor marks each quotation whose words or page do not agree with the library (D319). The mark is the dotted line of the house style, and the tooltip tells the problem. A work without text in the library gives no mark.
   - 1.5 seconds after the last compilation, the desktop sends the new quotations to the server. It keeps the result for each quotation, so the server compares a quotation only one time.
@@ -3133,14 +3133,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D332. The film does not count for the coverage
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:** The files `film.rs`, `film_scenes.rs`, and `film_colleague.rs` do not count for the line coverage (D216). They record the film about Presswork (D303), and only a person starts them.
 - **Reason:** D216 already leaves out `screens.rs`, which draws the screenshots in the same way. The film added 485 lines that no CI job runs. So the coverage told about the film and not about the application.
 - **Other options:** A lower floor. It also permits new code without tests. A run of the film in CI. It draws each picture of the film, which is slow.
 
 ## D333. A source next to the text
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - The right pane of the Write workspace can show the open source of the library. It is the same reader as in the Research workspace, with the same page, search, and notes.
   - A button in the reader opens the pane. The strip at the right shows the button **Source** while a source is open.
@@ -3151,7 +3151,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D334. The text of a page goes into the document
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - **Insert the page** puts the text of the page at the cursor and shows the next page. A comment before the text gives the title and the printed page number.
   - Presswork finds the paragraphs from the places of the lines. An indent, a larger space, or a different letter size starts a paragraph. It joins the lines and the parts of divided words, and it leaves out the page number.
@@ -3163,7 +3163,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D335. The correct page with Ctrl+.
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:** If the words of a quotation are on a different page (D331), Ctrl+. in the editor offers the citation with the correct page. The cursor can be in the quotation or in its citation. The form of the citation stays, for example `S.` for German pages.
 - **Reason:** The keys already give the corrections for spelling and house style. The author does not need the list in the Research workspace for the most frequent correction.
 - **Not in this version:** The correct words of the source. An author can change a quotation with intent, so a person must look at both texts first.
@@ -3171,7 +3171,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D336. The open problems before a publication
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - The Publish workspace starts with the section **Before you publish**. It shows one line for each kind of open problem, with the number of the problems. If there are none, it tells this.
   - The kinds are errors, preflight, the layout, spelling with house style, and quotations that do not agree with the library. The counts come from the checks that run after each compilation, for all files of the project.
@@ -3184,7 +3184,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D337. PDF files of the project as sources
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - A click on a PDF file in the files panel shows it in the right pane, in the reader of the library (D333). It has the pages, the search, and the buttons to insert text (D334).
   - Notes, highlights, and citations are not available, because they belong to an edition in the library.
@@ -3195,7 +3195,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D338. Text recognition on the desktop
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - The desktop reads the text of scanned pages with the ocrs engine, as D29 tells. D154 kept the engine without a screen until now.
   - It works for the PDF files of a project (D337). The files of the library get their text from the server.
@@ -3208,7 +3208,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D339. Export all profiles and open the files
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - If a project has more than one export profile, the button **Export all** starts all exports. Each profile shows its own result.
   - The result of an export has the button **Show in folder**. If the export made one file, it also has the button **Open**, which uses the program of the system for this kind of file.
@@ -3218,7 +3218,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D340. The open tickets of the whole project
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - The tickets panel has a second part, **In the other files**. It shows the open tickets of the other files of the project, with the path of each file. A click opens the file and selects the text of the ticket.
   - The list **Before you publish** (D336) shows the number of open tickets in all files of the project.
@@ -3230,7 +3230,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D341. Earlier versions of a local file
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - In a project without a server, Presswork keeps earlier versions of each text file. The chapter about quality promises this local history.
   - Before a save, Presswork copies the text that is on the disk to `.presswork/history/<file>/<time>.txt`. So the first version is the text before the first change.
@@ -3245,21 +3245,21 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D342. Folders without the name of the account
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:** The Home tab, the search, and the messages show a folder of the user with `~` at its start, for example `~/books/field-notes`. The log and the files of Presswork keep the full path.
 - **Reason:** The path is shorter. A picture of the window does not show the account name of the person.
 - **Other options:** Only the name of the folder. Two projects can have folders with the same name.
 
 ## D343. Headings and figures in Search everywhere
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:** Search everywhere (D306) also finds the headings and the figures of the document. A result shows its page. A click or Enter goes to its text. A heading shows only if it contains the typed words, so the list stays short.
 - **Reason:** A person who writes a long book remembers the name of a chapter, but often not the name of its file. In JetBrains IDEs, the same window finds the names in the code.
 - **Other options:** A search of its own for headings. The person must then know a second shortcut.
 
 ## D344. Keys for writing
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. Partially replaced by D352. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - `Ctrl+B` and `Ctrl+I` put the marks of Typst for bold and italic around the selection, or remove them. Without a selection, they use the word at the cursor. The editor bar has two buttons for this.
   - Typst does not read a mark inside a word. For a part of a word, Presswork writes `#strong[ ]` or `#emph[ ]`.
@@ -3275,7 +3275,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D345. Images in the text
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - The button **Image…** and the command in Search everywhere open a file dialog. An image that a person drops on the window opens the same next step.
   - A dialog asks for the caption, the description for screen readers, and the width. All of them can stay empty. With a caption, Presswork writes a `#figure`, and without a caption an `#image`.
@@ -3289,7 +3289,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D346. The size of the interface
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:**
   - A person can change the size of the interface from 75% to 200%, as the chapter about the interface tells. The steps are 75, 80, 90, 100, 110, 125, 150, 175, and 200 percent.
   - Ctrl+Plus and Ctrl+Minus change the size, and Ctrl+0 goes back to 100%. The **Settings** have the same buttons, and Search everywhere finds them.
@@ -3302,7 +3302,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D347. A high-contrast color scheme
 
-- **Status:** Default, 2026-12-22.
+- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
 - **Decision:** The **Settings** have a third color scheme, **High contrast**, with a light theme and a dark theme. Text has a contrast ratio of 7:1 or more, and the lines around fields and buttons have 3:1 or more. The tests that measure the other schemes measure this one also.
 - **Reason:** The chapter about quality promises this theme. Persons with weak eyes need it, and it helps in bright light.
 - **Not in this version:** Presswork does not follow the high-contrast setting of the operating system, because iced does not tell about it.
@@ -3329,3 +3329,30 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A screenshot is in the clipboard first, and before this decision a person had to save it as a file.
 - **Not in this version:** The Wayland protocol of the crate. On Wayland, the crate uses the clipboard of the X11 layer.
 - **Other options:** A clipboard in Presswork for each system. That code exists in the crate already.
+
+## D350. Quotations of a local project stay on the computer
+
+- **Status:** Accepted, 2026-12-23. **Origin:** Project owner.
+- **Decision:**
+  - The marks for quotations (D331) ask the server automatically only in a server project.
+  - In a local project, the quotations go to the server only if the person opens the list **Quotations** or clicks **Check the quotations again**. The marks of that check then stay in the editor. A new or changed quotation gets a mark after the next check.
+- **Reason:** The server has the text of a server project already. The text of a local project is only on the computer, and before this decision, parts of it went to the server without a question.
+- **Other options:** A switch in the settings. The person must then know that the function sends text. No marks in local projects. Then a check cannot show its result in the text.
+
+## D351. Each new note starts private
+
+- **Status:** Accepted, 2026-12-23. **Origin:** Project owner.
+- **Decision:** Each new annotation in the library is private until its author shares it. This does not change after the author shares an annotation. It replaces this rule of D323.
+- **Reason:** With the rule of D323, a note could go to the team by accident.
+- **Other options:** The new annotation follows the last choice, as in D323. It saves one click for each note of a team that reads a source together.
+
+## D352. The JetBrains keys for copies and more cursors
+
+- **Status:** Accepted, 2026-12-23. **Origin:** Project owner.
+- **Decision:**
+  - Ctrl+D makes a copy. Without a selection, it copies the line. With selected words in one line, it puts a copy of the words after them. With a selection of more than one line, it copies these lines.
+  - Alt+J selects the word at the cursor, and then adds the next place of the same text. On macOS, the keys are Ctrl+G, as in the JetBrains IDEs.
+  - Ctrl+Shift+D also makes a copy, because 0.4.6 has this key.
+  - This replaces the key for copies in D344.
+- **Reason:** The interface follows the JetBrains IDEs (D275), and a person who knows them expects the same keys.
+- **Other options:** The keys of Visual Studio Code, as before. Ctrl+D then selects the next place.
