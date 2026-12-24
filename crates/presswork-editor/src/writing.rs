@@ -395,6 +395,9 @@ pub(crate) fn move_lines(
 }
 
 pub(crate) fn duplicate(buffer: &Buffer, ranges: &[SelectionRange]) -> Result<Rewrite, TextError> {
+    if ranges.iter().any(|range| !range.is_empty()) && !spans_lines(buffer, ranges) {
+        return duplicate_words(buffer, ranges);
+    }
     let line_break = boundary::line_break(buffer);
     let mut edits = Vec::new();
     let mut shifts: Vec<(Range<usize>, usize)> = Vec::new();
@@ -422,6 +425,25 @@ pub(crate) fn duplicate(buffer: &Buffer, ranges: &[SelectionRange]) -> Result<Re
         })
         .collect();
     Rewrite::new(buffer, edits, |_| ranges)
+}
+
+fn duplicate_words(buffer: &Buffer, ranges: &[SelectionRange]) -> Result<Rewrite, TextError> {
+    let mut edits = Vec::new();
+    let mut copies = Vec::new();
+    let mut total = 0;
+    for range in ranges {
+        if !range.is_empty() {
+            let words = buffer.slice(range.start()..range.end());
+            total += words.len();
+            edits.push(Edit::insert(range.end(), words));
+        }
+        let shifted = |position: Position| Position::new(position.offset() + total);
+        copies.push(SelectionRange::new(
+            shifted(range.anchor),
+            shifted(range.head),
+        ));
+    }
+    Rewrite::new(buffer, edits, |_| copies)
 }
 
 pub(crate) fn newline(buffer: &Buffer, ranges: &[SelectionRange]) -> Result<Rewrite, TextError> {
@@ -598,6 +620,13 @@ mod tests {
         assert_eq!(lines("a|b\nc", duplicate), "ab\na|b\nc");
         assert_eq!(lines("⟨a\nb⟩", duplicate), "a\nb\n⟨a\nb⟩");
         assert_eq!(lines("a|\nb\nc|", duplicate), "a\na|\nb\nc\nc|");
+    }
+
+    #[test]
+    fn a_copy_of_selected_words_comes_after_them() {
+        assert_eq!(lines("a ⟨b⟩ c", duplicate), "a b⟨b⟩ c");
+        assert_eq!(lines("⟨a⟩ ⟨bc⟩ d|", duplicate), "a⟨a⟩ bc⟨bc⟩ d|");
+        assert_eq!(lines("a\n⟨b\n⟩c", duplicate), "a\nb\n⟨b\n⟩c");
     }
 
     #[test]

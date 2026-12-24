@@ -1206,7 +1206,7 @@ fn vim_key(
             _ => None,
         };
     }
-    if modifiers.command() && !modifiers.alt() {
+    if (modifiers.command() && !modifiers.alt()) || adds_next_place(physical, modifiers) {
         return None;
     }
     let typed = text?.chars().next().filter(|typed| !typed.is_control())?;
@@ -1217,6 +1217,14 @@ fn vim_key(
         None => typed,
     };
     Some(VimKey::Character { typed, latin })
+}
+
+fn adds_next_place(letter: Option<char>, modifiers: keyboard::Modifiers) -> bool {
+    if cfg!(target_os = "macos") {
+        letter == Some('g') && modifiers == keyboard::Modifiers::CTRL
+    } else {
+        letter == Some('j') && modifiers == keyboard::Modifiers::ALT
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1236,14 +1244,17 @@ fn command(
     text: Option<&str>,
 ) -> Option<Command> {
     let extend = modifiers.shift();
+    let letter = key.to_latin(physical_key);
+    if adds_next_place(letter, modifiers) {
+        return Some(Command::Act(Action::SelectNext));
+    }
     if modifiers.command() {
-        let shortcut = match key.to_latin(physical_key) {
+        let shortcut = match letter {
             Some('a') => Some(Command::Act(Action::SelectAll)),
             Some('b') if !extend => Some(Command::Act(Action::Surround(Emphasis::Strong))),
             Some('i') if !extend => Some(Command::Act(Action::Surround(Emphasis::Emph))),
             Some('/') => Some(Command::Act(Action::Comment(COMMENT.to_owned()))),
-            Some('d') if extend => Some(Command::Act(Action::Duplicate)),
-            Some('d') => Some(Command::Act(Action::SelectNext)),
+            Some('d') if !modifiers.alt() => Some(Command::Act(Action::Duplicate)),
             Some('l') if extend => Some(Command::Act(Action::SelectEvery)),
             Some('c') => Some(Command::Copy),
             Some('x') => Some(Command::Cut),
@@ -1938,10 +1949,15 @@ mod tests {
     }
 
     #[test]
-    fn control_d_and_control_shift_l_select_more_places() {
+    fn the_next_place_and_all_places_have_keys() {
+        let next = if cfg!(target_os = "macos") {
+            shortcut("g", Code::KeyG, Modifiers::CTRL)
+        } else {
+            shortcut("j", Code::KeyJ, Modifiers::ALT)
+        };
         let actions = actions("cat cat", |ui| {
             ui.simulate([
-                shortcut("d", Code::KeyD, Modifiers::COMMAND),
+                next.clone(),
                 shortcut("l", Code::KeyL, Modifiers::COMMAND | Modifiers::SHIFT),
             ]);
         });
@@ -2978,7 +2994,7 @@ mod tests {
             ("b", Action::Surround(Emphasis::Strong)),
             ("i", Action::Surround(Emphasis::Emph)),
             ("/", Action::Comment("//".to_owned())),
-            ("d", Action::SelectNext),
+            ("d", Action::Duplicate),
         ] {
             assert_eq!(
                 key_command(&letter(key), Modifiers::COMMAND, None),
@@ -2986,8 +3002,8 @@ mod tests {
             );
         }
         assert_eq!(
-            key_command(&letter("d"), Modifiers::COMMAND | Modifiers::SHIFT, None),
-            Some(Command::Act(Action::Duplicate))
+            key_command(&letter("d"), Modifiers::COMMAND | Modifiers::ALT, Some("đ")),
+            Some(Command::Act(Action::Insert("đ".to_owned())))
         );
         assert_eq!(
             key_command(&named(Named::Backspace), jump(), None),
