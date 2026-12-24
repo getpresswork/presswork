@@ -59,7 +59,6 @@ pub(crate) struct Notes {
     open: bool,
     selected: Option<Uuid>,
     editing: Option<(Uuid, Content)>,
-    shares: bool,
     problem: Option<Problem>,
 }
 
@@ -122,13 +121,7 @@ impl Notes {
             return Task::none();
         }
         self.problem = None;
-        let new = NewAnnotation {
-            page: u32::try_from(page + 1).unwrap_or(u32::MAX),
-            areas,
-            quote,
-            note: String::new(),
-            shared: self.shares,
-        };
+        let new = private_note(page, areas, quote);
         Task::perform(
             async move {
                 api.add_annotation(&token, edition, &new)
@@ -192,7 +185,6 @@ impl Notes {
             Message::Cancel => self.editing = None,
             Message::Cite(_) => {}
             Message::Share(id, shared) => {
-                self.shares = shared;
                 return self.change(
                     id,
                     AnnotationChange {
@@ -404,6 +396,16 @@ fn shortened(quote: &str) -> String {
     short
 }
 
+fn private_note(page: usize, areas: Vec<PageArea>, quote: String) -> NewAnnotation {
+    NewAnnotation {
+        page: u32::try_from(page + 1).unwrap_or(u32::MAX),
+        areas,
+        quote,
+        note: String::new(),
+        shared: false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use iced_test::simulator;
@@ -553,7 +555,8 @@ mod tests {
             let _ = notes.update(message);
         }
         assert!(notes.find(MINE).is_some_and(|note| note.shared));
-        assert!(notes.shares);
+        let next = private_note(1, Vec::new(), "Good".to_owned());
+        assert_eq!((next.page, next.shared), (2, false));
 
         let delete = notes.update(Message::Delete(MINE));
         for message in run_task(delete) {
