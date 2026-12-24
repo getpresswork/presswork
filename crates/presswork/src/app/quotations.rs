@@ -17,8 +17,8 @@ impl App {
         let quotations = self.library.as_ref().map(LibraryView::quotations);
         match message {
             quotation_view::Message::Check => {
-                let quotes = self.follow_new_quotes();
-                Task::batch([self.check_quotations(true), quotes])
+                self.forget_quotes();
+                Task::batch([self.check_quotations(true), self.ask_quotes()])
             }
             quotation_view::Message::Go(place) => {
                 let Some(source) = quotations.and_then(|found| found.source(place)) else {
@@ -45,17 +45,28 @@ impl App {
                 .as_ref()
                 .is_some_and(LibraryView::shows_quotations);
         if shown {
-            self.check_quotations(false)
+            Task::batch([self.check_quotations(false), self.ask_quotes()])
         } else {
             Task::none()
         }
     }
 
     pub(super) fn follow_new_quotes(&mut self) -> Task<Message> {
+        self.forget_quotes();
+        self.follow_quotes()
+    }
+
+    fn forget_quotes(&mut self) {
         if let Some(library) = &mut self.library {
             library.forget_quotes();
         }
-        self.follow_quotes()
+    }
+
+    fn ask_quotes(&mut self) -> Task<Message> {
+        match &mut self.library {
+            Some(library) if self.live.is_some() => library.ask_quotes().map(Message::Library),
+            _ => Task::none(),
+        }
     }
 
     pub(super) fn follow_quotes(&mut self) -> Task<Message> {
@@ -66,9 +77,12 @@ impl App {
         let Some(library) = self.library.as_mut().filter(|_| self.live.is_some()) else {
             return Task::none();
         };
-        library
-            .follow_quotes(analysis.quotations(), revisions)
-            .map(Message::Library)
+        library.place_quotes(analysis.quotations(), revisions);
+        if self.server_project.is_some() {
+            self.ask_quotes()
+        } else {
+            Task::none()
+        }
     }
 
     pub(super) fn quote_marks(&self) -> Vec<Mark> {
@@ -171,12 +185,13 @@ mod tests {
     use presswork_client::Api;
     use uuid::Uuid;
 
-    use super::super::send;
+    use super::super::{send, server_projects};
     use super::*;
     use crate::library_view::Part;
     use crate::live_session::LiveSession;
     use crate::quote_marks;
     use crate::server_dialog::Connection;
+    use crate::testing::run_task;
 
     const PRESS: Uuid = Uuid::from_u128(1);
     const EDITION: Uuid = Uuid::from_u128(5);
@@ -277,6 +292,28 @@ mod tests {
         assert!(!quotations.is_checking());
         assert_eq!(quotations.source(0), Some(SourceRange::Main(10..28)));
         assert_eq!(quotations.source(1), None);
+    }
+
+    #[test]
+    fn a_local_project_sends_its_quotations_only_on_request() {
+        let (mut app, _folder) = opened();
+        send(&mut app, Message::SelectWorkspace(Workspace::Write));
+
+        assert_eq!(run_task(app.follow_quotes()).len(), 0);
+        assert_eq!(run_task(app.follow_new_quotes()).len(), 0);
+
+        assert_eq!(app.library.as_ref().unwrap().quotes().unknown().len(), 1);
+        assert_eq!(run_task(app.ask_quotes()).len(), 1);
+    }
+
+    #[test]
+    fn a_server_project_sends_its_new_quotations() {
+        let (mut app, _folder) = opened();
+        let (mut team, _messages) = server_projects::tests::opened();
+        app.server_project = team.server_project.take();
+        assert!(app.server_project.is_some());
+
+        assert_eq!(run_task(app.follow_quotes()).len(), 1);
     }
 
     #[test]

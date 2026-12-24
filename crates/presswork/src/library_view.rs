@@ -330,15 +330,13 @@ impl LibraryView {
         self.quotes.forget();
     }
 
-    pub(crate) fn follow_quotes(
-        &mut self,
-        quotations: Vec<QuotedText>,
-        revisions: Revisions,
-    ) -> Task<Message> {
+    pub(crate) fn place_quotes(&mut self, quotations: Vec<QuotedText>, revisions: Revisions) {
         let quotations = self.of_known_works(quotations);
-        self.quotes
-            .follow(quotations, revisions)
-            .map(Message::Quotes)
+        self.quotes.place(quotations, revisions);
+    }
+
+    pub(crate) fn ask_quotes(&mut self) -> Task<Message> {
+        self.quotes.ask_soon().map(Message::Quotes)
     }
 
     fn of_known_works(&self, mut quotations: Vec<QuotedText>) -> Vec<QuotedText> {

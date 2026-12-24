@@ -52,11 +52,7 @@ impl QuoteMarks {
         self.known.clear();
     }
 
-    pub(crate) fn follow(
-        &mut self,
-        quotations: Vec<QuotedText>,
-        revisions: Revisions,
-    ) -> Task<Message> {
+    pub(crate) fn place(&mut self, quotations: Vec<QuotedText>, revisions: Revisions) {
         self.places = quotations
             .into_iter()
             .map(|quotation| Place {
@@ -71,6 +67,9 @@ impl QuoteMarks {
             })
             .collect();
         self.revisions = revisions;
+    }
+
+    pub(crate) fn ask_soon(&mut self) -> Task<Message> {
         self.run += 1;
         if self.unknown().is_empty() {
             return Task::none();
@@ -286,7 +285,7 @@ mod tests {
             quotation("Bad", SourceRange::Main(10..13)),
             quotation("Bad", SourceRange::File(PathBuf::from("two.typ"), 5..8)),
         ];
-        let _ = marks.follow(quotations, revisions());
+        marks.place(quotations, revisions());
         marks
     }
 
@@ -329,7 +328,7 @@ mod tests {
 
         assert_eq!(starts(&marks, None, 8), Vec::<usize>::new());
         let moved = vec![quotation("Bad", SourceRange::Main(20..23))];
-        let _ = marks.follow(moved, Revisions::from(8));
+        marks.place(moved, Revisions::from(8));
 
         assert_eq!(starts(&marks, None, 8), vec![20_usize]);
         assert_eq!(marks.unknown(), []);
@@ -369,13 +368,7 @@ mod tests {
         let connection = connection_to(&serve(vec![Route::json(&request, &answer)]));
         let mut marks = followed();
 
-        let mut waiting = run_task(marks.follow(
-            vec![
-                quotation("Good", SourceRange::Main(0..4)),
-                quotation("Bad", SourceRange::Main(10..13)),
-            ],
-            revisions(),
-        ));
+        let mut waiting = run_task(marks.ask_soon());
         while let Some(message) = waiting.pop() {
             waiting.extend(run_task(marks.update(message, PRESS, &connection)));
         }
@@ -389,7 +382,7 @@ mod tests {
         let mut marks = QuoteMarks::default();
         let long = "word ".repeat(LONGEST);
 
-        let _ = marks.follow(
+        marks.place(
             vec![quotation(&long, SourceRange::Main(0..4))],
             Revisions::from(1),
         );
