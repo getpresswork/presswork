@@ -128,6 +128,7 @@ mod covers;
 mod details;
 mod documents;
 mod focus;
+mod forms;
 mod images;
 mod notices;
 mod organizations;
@@ -2585,11 +2586,8 @@ impl App {
             }
             return Task::none();
         };
-        if key == keyboard::Key::Named(keyboard::key::Named::Tab) && self.dialogs.table.is_some() {
-            return TableBuilder::step(modifiers.shift()).map(Message::Table);
-        }
-        if key == keyboard::Key::Named(keyboard::key::Named::Tab) && self.dialogs.design.is_some() {
-            return DesignDialog::step(modifiers.shift()).map(Message::Design);
+        if let Some(task) = self.tab_key(&key, modifiers) {
+            return task;
         }
         if key == keyboard::Key::Named(keyboard::key::Named::F1) {
             return self.open_pane(Pane::Docs);
@@ -5166,7 +5164,9 @@ impl App {
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         let side = self.open_side_tools();
+        let form = self.open_form();
         let task = self.handle(message);
+        let task = Task::batch([task, self.focus_new_form(form)]);
         self.keep_one_in_each_group(&side);
         self.notifications
             .record(self.notice.as_deref(), notifications::clock);
@@ -5522,31 +5522,8 @@ impl App {
     fn escape(&mut self) -> Task<Message> {
         let message = if self.search.is_some() {
             Message::Search(search_everywhere::Message::Close)
-        } else if self.server_dialog.is_open() {
-            Message::Server(server_dialog::Message::Close)
-        } else if self.settings.is_open() {
-            Message::MenuItem(menu::Item::Settings)
-        } else if self.support.is_some() {
-            Message::Support(support_bundle::Message::Cancel)
-        } else if self.dialogs.table.is_some() {
-            Message::Table(table_builder::Message::Cancel)
-        } else if self.dialogs.design.is_some() {
-            Message::Design(design_dialog::Message::Cancel)
-        } else if self.dialogs.details.is_some() {
-            Message::Details(book_details::Message::Cancel)
-        } else if self.dialogs.image.is_some() {
-            Message::Image(image_dialog::Message::Cancel)
-        } else if self.dialogs.cover.is_some() {
-            Message::Cover(cover_dialog::Message::Cancel)
-        } else if self.publish.has_form() {
-            let cancel = crate::export_form::Message::Cancel;
-            Message::Publish(publish_view::Message::Form(cancel))
-        } else if self.new_project.is_some() {
-            Message::NewProject(new_project::Message::Cancel)
-        } else if self.dialogs.math.is_some() {
-            Message::Math(math_builder::Message::Cancel)
-        } else if self.dialogs.rename.is_some() {
-            Message::Rename(rename_dialog::Message::Cancel)
+        } else if let Some(cancel) = self.cancel_form() {
+            cancel
         } else if self.admin.is_some() {
             Message::Admin(admin_panel::Message::Close)
         } else if self.workspace == Workspace::Research
@@ -5821,7 +5798,10 @@ impl App {
                 }
             }
             design_dialog::Message::Cancel => Task::none(),
-            message => return design.update(message).map(Message::Design),
+            message @ design_dialog::Message::Set(..) => {
+                design.update(message);
+                return Task::none();
+            }
         };
         if applies {
             let text = self.editor.document().buffer().to_string();

@@ -3,7 +3,7 @@ use iced::widget::{Button, Checkbox, Scrollable, button, container, opaque, text
 use iced::{Element, Fill, Theme};
 
 use crate::entrance::{Ground, entrance};
-use crate::{font_size, size, space, style};
+use crate::{focus, font_size, size, space, style};
 
 pub type Look = fn(&Theme, button::Status) -> button::Style;
 
@@ -29,6 +29,7 @@ pub fn checkbox<'a, Message>(checked: bool) -> Checkbox<'a, Message> {
 pub fn dialog<'a, Message: 'a>(card: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     opaque(
         container(entrance(card, Ground::Dialog))
+            .id(focus::DIALOG)
             .center(Fill)
             .style(style::scrim),
     )

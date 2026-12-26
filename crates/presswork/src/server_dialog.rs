@@ -14,6 +14,7 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::invite_link::{InviteLink, Kind};
 
 const MAIN_FILE: &str = "main.typ";
+pub(crate) const CODE_INPUT: &str = "server-code";
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 40] = [
@@ -195,6 +196,19 @@ impl ServerDialog {
 
     pub(crate) fn is_open(&self) -> bool {
         self.open
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fields(&self) -> [&str; 3] {
+        [&self.address, &self.email, &self.password]
+    }
+
+    pub(crate) fn form(&self) -> Option<Mode> {
+        self.browse.is_none().then_some(self.mode)
+    }
+
+    pub(crate) fn needs_code(&self) -> bool {
+        self.browse.is_none() && self.mode == Mode::SignIn && self.needs_code
     }
 
     pub(crate) fn open_link(&mut self, link: InviteLink) {
@@ -680,6 +694,7 @@ impl ServerDialog {
             text_input(placeholder, value)
                 .padding([gap::XS + gap::XXS, gap::S])
                 .style(style::field)
+                .on_submit(Message::SignIn)
         };
         let (title_id, password_id, submit_id) = match self.mode {
             Mode::SignIn => ("server-title", "server-password", "server-sign-in"),
@@ -709,9 +724,7 @@ impl ServerDialog {
             Mode::SignIn | Mode::Forgot => form.push(
                 column![
                     label("server-email"),
-                    field(&self.email, "")
-                        .on_input(Message::Email)
-                        .on_submit(Message::SignIn)
+                    field(&self.email, "").on_input(Message::Email)
                 ]
                 .spacing(gap::XS),
             ),
@@ -744,7 +757,6 @@ impl ServerDialog {
             field(&self.password, "")
                 .secure(true)
                 .on_input(Message::Password)
-                .on_submit(Message::SignIn)
         ]
         .spacing(gap::XS);
         if self.mode != Mode::SignIn {
@@ -777,6 +789,7 @@ impl ServerDialog {
         column![
             label("server-code"),
             text_input("", &self.code)
+                .id(CODE_INPUT)
                 .padding([gap::XS + gap::XXS, gap::S])
                 .style(style::field)
                 .on_input(Message::Code)

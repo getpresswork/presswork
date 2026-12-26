@@ -209,7 +209,7 @@ impl MathBuilder {
         (builder, task)
     }
 
-    fn math(&self) -> String {
+    pub(crate) fn math(&self) -> String {
         self.content.text().trim().to_owned()
     }
 

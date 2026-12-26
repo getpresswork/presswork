@@ -3415,3 +3415,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Not in this version:** Presswork does not wait until the disk has the copy. A power failure can thus lose the text that the operating system did not write yet.
 - **Other options:** The same windows also after a usual stop, which hides the home page. A write that waits for the disk after each key, which makes the editor slow.
 
+## D358. The keyboard in dialogs
+
+- **Status:** Accepted, 2026-12-26. **Origin:** Default, from the rule for the keyboard in [Quality](quality.md).
+- **Decision:**
+  - A dialog opens with the focus in its first text field. If it has no text field, the editor behind it loses the focus.
+  - Tab goes to the next text field of the dialog, and Shift+Tab to the previous field. They go around at the ends. The dialog for tables keeps its own rules for the cells.
+  - Without a dialog, Tab in a text field goes to the next field of the window.
+  - Escape closes each dialog. One list in the code has all dialogs, and the three keys use this list.
+  - Enter in a field of the server dialog sends the form when all fields have text.
+- **Reason:** Only two dialogs had the Tab key. In the form to sign in, the email address and the password went into the first field. The dialog for equations did not take text until a click.
+- **Not in this version:** The focus does not go to buttons, lists, and check boxes, because the toolkit has no focus for them.
+- **Other options:** Rules for the keys in each dialog, as before. A new dialog then starts without them.

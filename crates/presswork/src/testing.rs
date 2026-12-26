@@ -2,8 +2,16 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 
 use iced::Task;
-use iced::futures::{Stream, StreamExt};
+use iced::futures::{FutureExt, Stream, StreamExt};
 use iced::keyboard::{self, key};
+use iced_test::core::renderer::Headless;
+use iced_test::core::widget::Operation;
+use iced_test::core::widget::operation::Outcome;
+use iced_test::core::{Pixels, clipboard, mouse};
+use iced_test::runtime::user_interface::{Cache, UserInterface};
+use iced_test::simulator;
+
+use crate::app::{self, App};
 
 pub(crate) fn key_press(named: key::Named) -> iced::Event {
     let pressed = keyboard::Key::Named(named);
@@ -114,4 +122,100 @@ pub(crate) fn run_task<T: Send + 'static>(task: Task<T>) -> Vec<T> {
             _ => None,
         }
     }))
+}
+
+type Ui<'a> = UserInterface<'a, app::Message, iced::Theme, iced::Renderer>;
+
+pub(crate) struct Hands {
+    pub(crate) app: App,
+    cache: Cache,
+    renderer: iced::Renderer,
+}
+
+impl Hands {
+    pub(crate) fn on(app: App) -> Self {
+        let renderer = iced::futures::executor::block_on(<iced::Renderer as Headless>::new(
+            presswork_ui::font::UI,
+            Pixels(presswork_ui::font_size::BODY),
+            Some("tiny-skia"),
+        ))
+        .unwrap();
+        Self {
+            app,
+            cache: Cache::default(),
+            renderer,
+        }
+    }
+
+    pub(crate) fn tell(&mut self, message: app::Message) {
+        let runtime = runtime();
+        let _inside = runtime.enter();
+        let Some(mut actions) = iced_runtime::task::into_stream(self.app.update(message)) else {
+            return;
+        };
+        while let Some(Some(action)) = actions.next().now_or_never() {
+            if let iced_runtime::Action::Widget(operation) = action {
+                self.operate(operation);
+            }
+        }
+    }
+
+    pub(crate) fn types(&mut self, text: &str) {
+        self.events(simulator::typewrite(text).collect());
+    }
+
+    pub(crate) fn press(&mut self, named: key::Named, modifiers: keyboard::Modifiers) {
+        let mut event = key_press(named);
+        if let iced::Event::Keyboard(keyboard::Event::KeyPressed {
+            modifiers: held, ..
+        }) = &mut event
+        {
+            *held = modifiers;
+        }
+        self.events(vec![event]);
+    }
+
+    fn events(&mut self, events: Vec<iced::Event>) {
+        for event in events {
+            let (status, mut messages) = self.with_ui(|ui, renderer, messages| {
+                let (_, statuses) = ui.update(
+                    std::slice::from_ref(&event),
+                    mouse::Cursor::Unavailable,
+                    renderer,
+                    &mut clipboard::Null,
+                    messages,
+                );
+                statuses[0]
+            });
+            if let (iced::event::Status::Ignored, iced::Event::Keyboard(event)) = (status, event) {
+                messages.push(app::Message::Key(event));
+            }
+            for message in messages {
+                self.tell(message);
+            }
+        }
+    }
+
+    fn operate(&mut self, mut operation: Box<dyn Operation>) {
+        loop {
+            self.with_ui(|ui, renderer, _| ui.operate(renderer, operation.as_mut()));
+            match operation.finish() {
+                Outcome::Chain(next) => operation = next,
+                _ => break,
+            }
+        }
+    }
+
+    fn with_ui<T>(
+        &mut self,
+        act: impl FnOnce(&mut Ui<'_>, &mut iced::Renderer, &mut Vec<app::Message>) -> T,
+    ) -> (T, Vec<app::Message>) {
+        let mut messages = Vec::new();
+        let cache = std::mem::take(&mut self.cache);
+        let size = iced::Size::new(1280.0, 800.0);
+        let mut ui = UserInterface::build(self.app.view(), size, cache, &mut self.renderer);
+        let result = act(&mut ui, &mut self.renderer, &mut messages);
+        self.cache = ui.into_cache();
+        (result, messages)
+    }
 }

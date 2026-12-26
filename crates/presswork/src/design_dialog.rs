@@ -1,17 +1,13 @@
 use std::ops::Range;
 
-use iced::advanced::widget::operate;
-use iced::advanced::widget::operation::focusable::find_focused;
 use iced::alignment::Vertical;
-use iced::widget::{
-    Id, column, container, opaque, operation, pick_list, row, space, text, text_input,
-};
-use iced::{Element, Fill, Task};
+use iced::widget::{Id, column, container, opaque, pick_list, row, space, text, text_input};
+use iced::{Element, Fill};
 use presswork_typst::{DesignField, DesignValue, RUNNING_HEADS, page_design, with_page_design};
 use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::style;
 use presswork_ui::widget::{checkbox, dialog_button, scrollable};
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::{focus, font, font_size, space as gap};
 
 use crate::i18n::Localizer;
 
@@ -50,7 +46,6 @@ pub(crate) const TEXT_IDS: [&str; 8] = [
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
     Set(DesignField, String),
-    Step { from: Id, back: bool },
     Apply,
     Save,
     Cancel,
@@ -86,17 +81,6 @@ impl Entry {
     fn is_correct(&self) -> bool {
         self.text.is_empty() || self.field.accepts(&self.text)
     }
-
-    fn is_typed(&self) -> bool {
-        self.original != DesignValue::Code
-            && !matches!(
-                self.field,
-                DesignField::Paper
-                    | DesignField::RunningHead
-                    | DesignField::Font
-                    | DesignField::Justify
-            )
-    }
 }
 
 #[derive(Debug)]
@@ -127,37 +111,12 @@ impl DesignDialog {
         }
     }
 
-    pub(crate) fn step(back: bool) -> Task<Message> {
-        operate(find_focused()).map(move |from| Message::Step { from, back })
-    }
-
-    pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
-        match message {
-            Message::Set(field, text) => {
-                if let Some(entry) = self.entries.iter_mut().find(|entry| entry.field == field) {
-                    entry.text = text;
-                }
-            }
-            Message::Step { from, back } => {
-                if let Some(next) = self.next_field(&from, back) {
-                    return operation::focus(field_id(next));
-                }
-            }
-            Message::Apply | Message::Save | Message::Cancel => {}
+    pub(crate) fn update(&mut self, message: Message) {
+        if let Message::Set(field, text) = message
+            && let Some(entry) = self.entries.iter_mut().find(|entry| entry.field == field)
+        {
+            entry.text = text;
         }
-        Task::none()
-    }
-
-    fn next_field(&self, from: &Id, back: bool) -> Option<DesignField> {
-        let fields: Vec<DesignField> = self
-            .entries
-            .iter()
-            .filter(|entry| entry.is_typed())
-            .map(|entry| entry.field)
-            .collect();
-        let current = fields.iter().position(|field| field_id(*field) == *from)?;
-        let step = if back { fields.len() - 1 } else { 1 };
-        Some(fields[(current + step) % fields.len()])
     }
 
     pub(crate) fn change(&self, source: &str) -> Option<(Range<usize>, String)> {
@@ -212,7 +171,13 @@ impl DesignDialog {
         .width(DIALOG_WIDTH)
         .style(style::popup);
         let card = entrance(card, Ground::Dialog);
-        opaque(container(card).padding(gap::XL).width(Fill).center_y(Fill))
+        opaque(
+            container(card)
+                .id(focus::DIALOG)
+                .padding(gap::XL)
+                .width(Fill)
+                .center_y(Fill),
+        )
     }
 
     fn line<'a>(&'a self, entry: &'a Entry, localizer: &Localizer) -> Element<'a, Message> {
@@ -392,7 +357,7 @@ mod tests {
     }
 
     fn set(dialog: &mut DesignDialog, field: DesignField, text: &str) {
-        let _ = dialog.update(Message::Set(field, text.to_owned()));
+        dialog.update(Message::Set(field, text.to_owned()));
     }
 
     fn changed(dialog: &DesignDialog, source: &str) -> String {
@@ -504,25 +469,6 @@ mod tests {
 
         assert!(shows(&dialog, "Code in the source sets this value."));
         assert_eq!(dialog.change(source), None);
-    }
-
-    #[test]
-    fn tab_goes_through_the_text_fields_and_starts_again() {
-        let dialog = dialog(BOOK);
-
-        assert_eq!(
-            dialog.next_field(&field_id(DesignField::MarginTop), false),
-            Some(DesignField::MarginBottom)
-        );
-        assert_eq!(
-            dialog.next_field(&field_id(DesignField::ItemIndent), false),
-            Some(DesignField::Title)
-        );
-        assert_eq!(
-            dialog.next_field(&field_id(DesignField::Title), true),
-            Some(DesignField::ItemIndent)
-        );
-        assert_eq!(dialog.next_field(&Id::new("editor"), false), None);
     }
 
     #[test]

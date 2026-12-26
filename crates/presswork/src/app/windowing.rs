@@ -170,20 +170,8 @@ impl App {
             event::listen_with(unsaved::dialog_key)
         } else if self.search.is_some() {
             event::listen_with(search_everywhere::key).map(Message::Search)
-        } else if self.server_dialog.is_open()
-            || self.admin.is_some()
-            || self.settings.is_open()
-            || self.support.is_some()
-            || self.dialogs.table.is_some()
-            || self.dialogs.design.is_some()
-            || self.new_project.is_some()
-            || self.dialogs.math.is_some()
-            || self.dialogs.rename.is_some()
-            || self.dialogs.cover.is_some()
-            || self.dialogs.details.is_some()
-            || self.dialogs.image.is_some()
-        {
-            event::listen_with(escape_key)
+        } else if let Some(keys) = self.form_keys() {
+            keys
         } else if self.file_panel.is_busy() {
             event::listen_with(file_panel::panel_key).map(Message::Files)
         } else if self.index.is_renaming() {
