@@ -40,6 +40,10 @@ impl EditorTabs {
         self.open.retain(|open| open != path);
     }
 
+    pub(crate) fn set(&mut self, open: Vec<PathBuf>) {
+        self.open = open;
+    }
+
     pub(crate) fn clear(&mut self) {
         self.open.clear();
         self.used.clear();

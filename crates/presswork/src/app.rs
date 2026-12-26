@@ -137,6 +137,7 @@ mod project_tickets;
 mod quotations;
 mod readiness;
 mod rename;
+mod reopening;
 mod search;
 mod server_projects;
 mod sources;
@@ -270,6 +271,7 @@ pub(crate) struct App {
     places: WindowPlaces,
     #[cfg(test)]
     test_folder: Option<tempfile::TempDir>,
+    reopening: reopening::Reopening,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -645,6 +647,7 @@ impl App {
             places: WindowPlaces::default(),
             #[cfg(test)]
             test_folder: None,
+            reopening: reopening::Reopening::default(),
         }
     }
 
@@ -1336,6 +1339,7 @@ impl App {
         let main = project.manifest().main.clone();
         self.keep_place();
         self.server_project = None;
+        self.reopening = reopening::Reopening::default();
         self.beside.source = None;
         self.editor = editor;
         self.file = Some(main.clone());
@@ -1458,6 +1462,13 @@ impl App {
             self.autosave.meet(editor, &project.root().join(file));
         }
         self.recovery.keep(project.root(), &files)
+    }
+
+    fn keep_edit(&mut self) {
+        let edited = self.recovery.sees_edit(&self.editor);
+        if edited && self.server_project.is_none() && self.recovery.is_quick() {
+            self.keep_unsaved();
+        }
     }
 
     fn unsaved_tick(&mut self, now: Instant) {
@@ -3933,7 +3944,11 @@ impl App {
             kept = Task::batch([kept, self.choose_organization(organization)]);
         }
         if listed {
-            kept = Task::batch([kept, self.organizations_listed()]);
+            kept = Task::batch([
+                kept,
+                self.organizations_listed(),
+                self.reopen_server_project(),
+            ]);
         }
         match opened {
             Some(document) => {
@@ -5180,6 +5195,7 @@ impl App {
         if self.in_scratchpad() {
             self.scratchpad.keep(&self.editor);
         }
+        self.keep_edit();
         Task::batch([task, self.fetch_related_numbers()])
     }
 
@@ -9365,7 +9381,6 @@ mod tests {
         send(&mut app, insert("New. "));
         assert!(app.open_file(Path::new("main.typ")));
         send(&mut app, insert("Late. "));
-        send(&mut app, Message::KeepUnsaved);
     }
 
     #[test]

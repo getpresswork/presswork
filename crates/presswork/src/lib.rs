@@ -58,6 +58,7 @@ mod new_project;
 mod notifications;
 mod number_links;
 mod offline_queue;
+mod open_windows;
 mod outline_panel;
 mod packages_view;
 mod page_comments;
@@ -157,11 +158,10 @@ pub fn run() -> iced::Result {
     }));
     let start = path.map(|path| start::target(&path, Path::new("")));
     let boot = move || {
-        let mut app = App::new(store.clone());
-        let compile = match start.clone() {
-            Some(start) => app.open_at_start(start),
-            None => app.request_compile(),
-        };
+        let app = App::new(store.clone());
+        let mut windows = Windows::new(app, store.clone(), App::another);
+        let opened = windows.start(start.clone(), open_windows::open_windows_file());
+        let app = windows.first();
         let window = app.open_main_window();
         let linked = link
             .as_deref()
@@ -177,19 +177,9 @@ pub fn run() -> iced::Result {
             .map_or_else(iced::Task::none, |requests| {
                 iced::Task::run(requests, windows::Message::Instance)
             });
-        let first = iced::Task::batch([
-            window,
-            theme,
-            compile,
-            dictionaries,
-            update,
-            session,
-            linked,
-        ]);
-        (
-            Windows::new(app, store.clone(), App::another),
-            iced::Task::batch([Windows::wrap(0, first), others]),
-        )
+        let first = iced::Task::batch([window, theme, dictionaries, update, session, linked]);
+        let tasks = iced::Task::batch([opened, Windows::wrap(0, first), others]);
+        (windows, tasks)
     };
     iced::daemon(boot, Windows::update, Windows::view)
         .settings(settings())

@@ -1,7 +1,7 @@
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use presswork_editor::Editor;
 use presswork_text::Suggestion;
@@ -11,11 +11,14 @@ use crate::sidecar::Sidecar;
 
 const FILE: &str = ".presswork/recovery.json";
 pub(crate) const PAUSE: Duration = Duration::from_secs(3);
+const QUICK: Duration = Duration::from_millis(5);
 
 #[derive(Debug, Default)]
 pub(crate) struct Recovery {
     kept: Vec<(PathBuf, u64, u64)>,
     written: bool,
+    spent: Duration,
+    edit: (u64, u64),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -36,6 +39,15 @@ impl Recovery {
         self.kept.is_empty()
     }
 
+    pub(crate) fn sees_edit(&mut self, editor: &Editor) -> bool {
+        let edit = (editor.id(), editor.revision());
+        std::mem::replace(&mut self.edit, edit) != edit
+    }
+
+    pub(crate) fn is_quick(&self) -> bool {
+        self.spent <= QUICK
+    }
+
     pub(crate) fn keep(&mut self, root: &Path, files: &[(&Path, &Editor)]) -> bool {
         let marks: Vec<_> = files
             .iter()
@@ -45,6 +57,7 @@ impl Recovery {
             return self.written;
         }
         self.kept = marks;
+        let start = Instant::now();
         let written = if files.is_empty() {
             remove(root)
         } else {
@@ -53,6 +66,7 @@ impl Recovery {
         if let Err(error) = &written {
             tracing::warn!(%error, "The unsaved text was not kept for a recovery");
         }
+        self.spent = start.elapsed();
         self.written = written.is_ok();
         self.written
     }
@@ -166,6 +180,17 @@ mod tests {
                 unsaved("chapters/one.typ", "= One"),
             ]
         );
+    }
+
+    #[test]
+    fn a_slow_disk_gets_the_text_only_at_the_ticks() {
+        let recovery = |milliseconds| Recovery {
+            spent: Duration::from_millis(milliseconds),
+            ..Recovery::default()
+        };
+
+        assert!(recovery(1).is_quick());
+        assert!(!recovery(40).is_quick());
     }
 
     #[test]

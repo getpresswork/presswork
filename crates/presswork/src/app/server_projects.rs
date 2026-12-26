@@ -335,6 +335,9 @@ impl App {
             tracing::error!(%error, "A remote change does not agree with the editor");
         }
         let changed = editor.revision() != revision;
+        if changed {
+            self.text_arrived(&path);
+        }
         if changed && path == Path::new(MANIFEST) {
             self.keep_server_files();
         }
@@ -769,7 +772,7 @@ pub(super) mod tests {
         ]
     }
 
-    pub(in crate::app) fn opened() -> (App, mpsc::UnboundedReceiver<ClientMessage>) {
+    fn signed_in() -> App {
         let mut app = App::with_toolchains(presswork_log::LogStore::with_capacity(10), None);
         app.live = Some(LiveSession::new(Connection {
             api: Api::new("https://press.example.com").unwrap(),
@@ -778,6 +781,10 @@ pub(super) mod tests {
         }));
         let connection = app.connection().unwrap();
         let _ = app.server_dialog.resume(connection);
+        app
+    }
+
+    fn project_listed() -> Message {
         let shelf = Shelf {
             organization: "Field Press".to_owned(),
             project: presswork_api::Project {
@@ -796,18 +803,56 @@ pub(super) mod tests {
             shelves: vec![shelf],
             me: None,
         };
+        Message::Server(server_dialog::Message::Loaded(Ok(listed)))
+    }
+
+    fn connected(app: &mut App) -> mpsc::UnboundedReceiver<ClientMessage> {
+        let (sender, mut receiver) = mpsc::unbounded();
+        send(app, Message::Live(live_session::Event::Ready(sender)));
+        send(app, Message::Live(live_session::Event::Connected(7)));
+        sent(&mut receiver);
+        receiver
+    }
+
+    #[test]
+    fn after_a_sudden_stop_a_server_project_opens_again_with_its_cursor() {
+        let (mut last, _receiver) = opened();
+        all_arrive(&mut last);
         send(
-            &mut app,
-            Message::Server(server_dialog::Message::Loaded(Ok(listed))),
+            &mut last,
+            Message::Files(file_panel::Message::Open(PathBuf::from("chapters/one.typ"))),
         );
+        send(
+            &mut last,
+            Message::Editor(presswork_editor::Action::MoveTo {
+                position: Position::new(4),
+                extend: false,
+                goal: None,
+            }),
+        );
+        let before = last.open_window();
+
+        let mut app = signed_in();
+        let _ = app.reopen(before.clone());
+        assert_eq!(app.open_window(), before);
+        send(&mut app, project_listed());
+        assert_eq!(app.open_window(), before);
+        let _receiver = connected(&mut app);
+        all_arrive(&mut app);
+
+        assert_eq!(app.file.as_deref(), Some(Path::new("chapters/one.typ")));
+        assert_eq!(app.cursor().offset(), 4);
+        assert_eq!(app.open_window(), before);
+    }
+
+    pub(in crate::app) fn opened() -> (App, mpsc::UnboundedReceiver<ClientMessage>) {
+        let mut app = signed_in();
+        send(&mut app, project_listed());
         send(
             &mut app,
             Message::Server(server_dialog::Message::OpenProject(PROJECT)),
         );
-        let (sender, mut receiver) = mpsc::unbounded();
-        send(&mut app, Message::Live(live_session::Event::Ready(sender)));
-        send(&mut app, Message::Live(live_session::Event::Connected(7)));
-        sent(&mut receiver);
+        let receiver = connected(&mut app);
         (app, receiver)
     }
 

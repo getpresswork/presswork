@@ -2598,6 +2598,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D289. Unsaved text comes back
 
+- **Status:** Default, 2026-12-21. The time between two copies is replaced by D357.
 - **Decision:**
   - In a local project, Presswork writes the unsaved text of each changed file to `.presswork/recovery.json`. It does this at most one time each 3 seconds, and only after a change. The suggestions are in the file too.
   - The file goes away when all files are saved, and when the user selects **Do not save**.
@@ -3399,4 +3400,18 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A project folder and a link to it are one project in the list of recent projects.
 - **Reason:** `presswork book/one.typ` did not open the file when a different window had the project. With the same title on all windows, a person could not select a window in the task bar.
 - **Other options:** A new window for each path, which can open one project two times.
+
+## D357. The windows come back after a sudden stop
+
+- **Status:** Accepted, 2026-12-26. This replaces the time between two copies in D289. **Origin:** Default, from the data safety rules in [Quality](quality.md).
+- **Decision:**
+  - The data folder has a list of the open windows, `open-windows.json`. For each window, it has the project, the tabs, the active file, and the cursor of each file. Presswork writes it 1 second after a change.
+  - The list goes away when the last window closes. If the list is there at the start, Presswork stopped suddenly. It then opens the same windows, files, and cursors again. The size and the position of each window also come back.
+  - A path in the start command opens in its own window, or in the window that has its project.
+  - A server project opens again after Presswork gets the list of projects from the server.
+  - Presswork removes the list when it reads it. It writes the next list after 10 seconds. So a book that stops Presswork at each start does not open again and again.
+  - Presswork writes the recovery copy of D289 after each change to the text. If a copy takes more than 5 milliseconds, the disk is slow. Presswork then waits for the usual 3 seconds.
+- **Reason:** After a crash, Presswork showed the home page, and the last 3 seconds of text were not there. The quality rules promise the same windows, files, and cursors, and no lost edit.
+- **Not in this version:** Presswork does not wait until the disk has the copy. A power failure can thus lose the text that the operating system did not write yet.
+- **Other options:** The same windows also after a usual stop, which hides the home page. A write that waits for the disk after each key, which makes the editor slow.
 

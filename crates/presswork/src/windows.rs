@@ -7,6 +7,7 @@ use presswork_log::LogStore;
 use crate::app::{self, App};
 use crate::files;
 use crate::instance;
+use crate::open_windows::{OpenWindow, OpenWindows, Shown};
 use crate::start::{self, Start};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +38,7 @@ pub(crate) enum Message {
     App(u32, Box<app::Message>),
     Focused(window::Id),
     Instance(instance::Request),
+    KeepOpen,
 }
 
 struct Slot {
@@ -50,6 +52,7 @@ pub(crate) struct Windows {
     focused: Option<window::Id>,
     store: LogStore,
     make: fn(LogStore) -> App,
+    open: OpenWindows,
 }
 
 impl Windows {
@@ -60,7 +63,37 @@ impl Windows {
             focused: None,
             store,
             make,
+            open: OpenWindows::default(),
         }
+    }
+
+    pub(crate) fn start(&mut self, start: Option<Start>, file: Option<PathBuf>) -> Task<Message> {
+        let (open, mut before) = OpenWindows::load(file);
+        self.open = open;
+        let first = if let Some(start) = &start {
+            before.retain(|window| window.shown != Shown::Home);
+            before
+                .iter()
+                .position(|window| window.has_project_of(start))
+                .map(|index| before.remove(index))
+        } else if before.is_empty() {
+            None
+        } else {
+            Some(before.remove(0))
+        };
+        let mut tasks = Vec::new();
+        match (first, &start) {
+            (Some(window), _) => tasks.push(self.call(0, |app| app.reopen(window))),
+            (None, None) => tasks.push(self.call(0, App::request_compile)),
+            (None, Some(_)) => {}
+        }
+        if let Some(start) = start {
+            tasks.push(self.call(0, |app| app.open_at_start(start)));
+        }
+        for window in before {
+            tasks.push(self.open_window(Some(window)));
+        }
+        Task::batch(tasks)
     }
 
     pub(crate) fn wrap(key: u32, task: Task<app::Message>) -> Task<Message> {
@@ -68,6 +101,30 @@ impl Windows {
     }
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
+        let task = self.handle(message);
+        Task::batch([task, self.keep_open_later()])
+    }
+
+    fn keep_open_later(&mut self) -> Task<Message> {
+        if self.open.waits() {
+            return Task::none();
+        }
+        let now = self.open_windows();
+        self.open.wait_for(&now).map_or_else(Task::none, |pause| {
+            Task::perform(async move { tokio::time::sleep(pause).await }, |()| {
+                Message::KeepOpen
+            })
+        })
+    }
+
+    fn open_windows(&self) -> Vec<OpenWindow> {
+        self.slots
+            .iter()
+            .map(|slot| slot.app.open_window())
+            .collect()
+    }
+
+    fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::App(key, message) => self.call(key, |app| app.update(*message)),
             Message::Focused(id) => {
@@ -76,6 +133,14 @@ impl Windows {
                     Some(key) => self.call(key, |app| app.update(app::Message::Focused)),
                     None => Task::none(),
                 }
+            }
+            Message::KeepOpen => {
+                for slot in &mut self.slots {
+                    slot.app.keep_place();
+                }
+                let now = self.open_windows();
+                self.open.keep(now);
+                Task::none()
             }
             Message::Instance(request) => match self.holder(&request).or_else(|| self.active()) {
                 Some(key) => self.call(key, |app| app.update(app::Message::Instance(request))),
@@ -152,6 +217,10 @@ impl Windows {
             .map(|slot| slot.key)
     }
 
+    pub(crate) fn first(&mut self) -> &mut App {
+        &mut self.slots[0].app
+    }
+
     fn active(&self) -> Option<u32> {
         self.focused
             .and_then(|id| self.owner(id))
@@ -195,7 +264,7 @@ impl Windows {
 
     fn request(&mut self, key: u32, request: Request) -> Task<Message> {
         match request {
-            Request::NewWindow => self.open_window(),
+            Request::NewWindow => self.open_window(None),
             Request::Close => self.close(key),
             Request::QuitAll => {
                 let others: Vec<u32> = self
@@ -245,13 +314,16 @@ impl Windows {
         Task::batch([taken, open])
     }
 
-    fn open_window(&mut self) -> Task<Message> {
+    fn open_window(&mut self, before: Option<OpenWindow>) -> Task<Message> {
         let key = self.next;
         self.next += 1;
-        let mut app = (self.make)(self.store.clone());
-        let started = app.start_window();
+        let app = (self.make)(self.store.clone());
         self.slots.push(Slot { key, app });
-        Self::wrap(key, started)
+        let opened = before.map_or_else(Task::none, |window| {
+            self.call(key, |app| app.reopen(window))
+        });
+        let started = self.call(key, App::start_window);
+        Task::batch([opened, started])
     }
 
     fn close(&mut self, key: u32) -> Task<Message> {
@@ -263,14 +335,14 @@ impl Windows {
             slot.app.windows().into_iter().map(window::close).collect();
         let (file, entries) = slot.app.hand_over_queue();
         let scratchpad = slot.app.release_scratchpad();
-        match self.slots.first_mut() {
-            Some(heir) => {
-                heir.app.take_over_queue(file, entries);
-                if scratchpad.is_some() {
-                    tasks.push(Self::wrap(heir.key, heir.app.take_scratchpad(scratchpad)));
-                }
+        if let Some(heir) = self.slots.first_mut() {
+            heir.app.take_over_queue(file, entries);
+            if scratchpad.is_some() {
+                tasks.push(Self::wrap(heir.key, heir.app.take_scratchpad(scratchpad)));
             }
-            None => tasks.push(iced::exit()),
+        } else {
+            self.open.keep(Vec::new());
+            tasks.push(iced::exit());
         }
         Task::batch(tasks)
     }
@@ -424,6 +496,73 @@ mod tests {
         assert!(windows.app(0).holds()[0].is_project(second.path()));
         start(&mut windows, &second.path().join("gone.typ"));
         assert!(windows.app(0).holds()[0].is_project(second.path()));
+    }
+
+    fn started(start: Option<Start>, file: &Path) -> Windows {
+        let mut windows = windows();
+        let _ = windows.start(start, Some(file.to_path_buf()));
+        windows
+    }
+
+    fn two_books(file: &Path, first: &Path, second: &Path) {
+        let mut windows = started(None, file);
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+        for (key, folder) in [(0, first), (1, second)] {
+            let root = folder.to_path_buf();
+            send(&mut windows, key, app::Message::FolderPicked(Some(root)));
+        }
+        let _ = windows.update(Message::KeepOpen);
+    }
+
+    #[test]
+    fn after_a_sudden_stop_the_same_windows_open_again() {
+        let (first, second, data) = (book(), book(), tempfile::tempdir().unwrap());
+        let file = data.path().join("open.json");
+        two_books(&file, first.path(), second.path());
+
+        let windows = started(None, &file);
+
+        assert_eq!(windows.keys(), [0, 1]);
+        assert!(windows.app(0).holds()[0].is_project(first.path()));
+        assert!(windows.app(1).holds()[0].is_project(second.path()));
+        assert_eq!(started(None, &file).keys(), [0]);
+    }
+
+    #[test]
+    fn after_a_sudden_stop_a_path_opens_next_to_the_other_windows() {
+        let (first, second, third) = (book(), book(), book());
+        fs::write(second.path().join("notes.typ"), "Notes.").unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let file = data.path().join("open.json");
+        let path = |folder: &tempfile::TempDir, name: &str| {
+            Some(start::target(&folder.path().join(name), Path::new("")))
+        };
+
+        two_books(&file, first.path(), second.path());
+        let windows = started(path(&second, "notes.typ"), &file);
+        assert_eq!(windows.keys(), [0, 1]);
+        assert_eq!(windows.app(0).text(), "Notes.");
+        assert!(windows.app(1).holds()[0].is_project(first.path()));
+
+        two_books(&file, first.path(), second.path());
+        let windows = started(path(&third, "main.typ"), &file);
+        assert_eq!(windows.keys(), [0, 1, 2]);
+        assert!(windows.app(0).holds()[0].is_project(third.path()));
+    }
+
+    #[test]
+    fn after_the_last_window_closes_the_next_start_shows_home() {
+        let (first, second, data) = (book(), book(), tempfile::tempdir().unwrap());
+        let file = data.path().join("open.json");
+        two_books(&file, first.path(), second.path());
+        let mut windows = started(None, &file);
+        let _ = windows.update(Message::KeepOpen);
+        assert!(file.exists());
+
+        send(&mut windows, 0, app::Message::MenuItem(Item::Quit));
+
+        assert_eq!(windows.keys(), Vec::<u32>::new());
+        assert!(!file.exists());
     }
 
     #[test]

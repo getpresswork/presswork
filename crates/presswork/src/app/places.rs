@@ -37,7 +37,7 @@ impl App {
         }
     }
 
-    pub(super) fn keep_place(&mut self) {
+    pub(crate) fn keep_place(&mut self) {
         let place = self.places.current.place();
         if place.size.is_none() {
             return;
