@@ -67,7 +67,7 @@ presswork books/field-notes
 presswork books/field-notes/chapters/one.typ
 ```
 
-Only one Presswork runs at a time. If Presswork runs already, it brings its window to the front and opens the path.
+Only one Presswork runs at a time. If Presswork runs already, the path opens in the window that has the project. If no window has the project, the path opens in the window that you used last.
 
 ## Save your work
 

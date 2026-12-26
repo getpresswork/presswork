@@ -3389,3 +3389,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Not in this version:** An old compilation uses one processor core until it ends or Presswork closes.
 - **Other options:** The compilation in a different process, which can stop. But each change then sends the pages between the processes, and the preview becomes slower.
 
+## D356. One window for each project
+
+- **Status:** Accepted, 2026-12-26. **Origin:** Default.
+- **Decision:**
+  - A path from a second start of Presswork opens in the window that has its project. If no window has the project, it opens in the focused window.
+  - If the window already has the project, Presswork only shows the file. The tabs, the undo history, and the unsaved text stay.
+  - The title of a window has the file and the name of the project, for example `chapters/one.typ · Field Notes – Presswork`.
+  - A project folder and a link to it are one project in the list of recent projects.
+- **Reason:** `presswork book/one.typ` did not open the file when a different window had the project. With the same title on all windows, a person could not select a window in the task bar.
+- **Other options:** A new window for each path, which can open one project two times.
+

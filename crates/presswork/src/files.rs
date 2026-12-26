@@ -24,6 +24,14 @@ pub(crate) enum ReadError {
     Io,
 }
 
+pub(crate) fn is_same_folder(one: &Path, other: &Path) -> bool {
+    one == other
+        || matches!(
+            (one.canonicalize(), other.canonicalize()),
+            (Ok(one), Ok(other)) if one == other
+        )
+}
+
 pub(crate) fn read_text(path: &Path) -> Result<String, ReadError> {
     let bytes = fs::read(path).map_err(|_| ReadError::Io)?;
     String::from_utf8(bytes).map_err(|_| ReadError::NotText)

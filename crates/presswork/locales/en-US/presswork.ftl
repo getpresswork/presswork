@@ -848,6 +848,7 @@ preview-jump-needs-engine = A click on the pages goes to the text only with the 
 definition-other-file = The definition is in the file { $file }. Open the project to edit it.
 definition-in-library = { $name } is part of the Typst library.
 definition-local-package = { $package } is a package on this computer. Presswork has no page for it.
+window-title = { $file } · { $name } – Presswork
 preview-window-title = Preview · { $name }
 preview-window-title-scratch = Preview
 

@@ -700,7 +700,7 @@ impl App {
 
     pub(crate) fn window_title(&self, id: window::Id) -> String {
         if self.preview_window != Some(id) {
-            return self.title();
+            return self.main_title();
         }
         match &self.project {
             Some(project) => {
@@ -710,6 +710,21 @@ impl App {
             }
             None => self.localizer.text("preview-window-title-scratch"),
         }
+    }
+
+    fn main_title(&self) -> String {
+        let (Some(project), Some(file)) = (&self.project, &self.file) else {
+            return self.title();
+        };
+        let mut args = FluentArgs::new();
+        args.set("name", project.manifest().name.clone());
+        args.set("file", files::display_path(file));
+        self.localizer.format("window-title", &args)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn text(&self) -> String {
+        self.editor.document().buffer().to_string()
     }
 
     pub(crate) fn window_theme(&self, _id: window::Id) -> Theme {
@@ -1191,12 +1206,17 @@ impl App {
     }
 
     pub(crate) fn open_at_start(&mut self, start: Start) -> Task<Message> {
+        match &start {
+            Start::Folder(root) if self.shows_project(root) => return Task::none(),
+            Start::File { root, file } if self.shows_project(root) => return self.show_file(file),
+            _ => {}
+        }
         let mut args = FluentArgs::new();
         let id = match start {
             Start::Folder(root) => return self.open_project(&root),
             Start::File { root, file } => {
                 let task = self.open_project(&root);
-                if self.project.is_some() {
+                if self.shows_project(&root) {
                     self.open_file(&file);
                 }
                 return task;
@@ -1230,12 +1250,29 @@ impl App {
             instance::Request::Open(path) => path,
         };
         let opened = match crate::start::target(&path, Path::new("")) {
-            start @ (Start::Folder(_) | Start::File { .. }) => {
+            start @ (Start::Folder(_) | Start::File { .. }) if !self.shows_start(&start) => {
                 self.after_question(Pending::Start(start))
             }
             start => self.open_at_start(start),
         };
         Task::batch([focus, opened])
+    }
+
+    fn shows_start(&self, start: &Start) -> bool {
+        matches!(start, Start::Folder(root) | Start::File { root, .. } if self.shows_project(root))
+    }
+
+    fn shows_project(&self, root: &Path) -> bool {
+        self.holds().iter().any(|held| held.is_project(root))
+    }
+
+    fn show_file(&mut self, file: &Path) -> Task<Message> {
+        let shown = self.select_workspace(Workspace::Write);
+        if self.open_file(file) {
+            Task::batch([shown, self.request_compile(), operation::focus(EDITOR)])
+        } else {
+            shown
+        }
     }
 
     fn open_folder(&self) -> Task<Message> {
@@ -11519,7 +11556,10 @@ mod tests {
         open(&mut app, &folder);
 
         assert_eq!(app.window_title(preview), "Preview · The Book");
-        assert_eq!(app.window_title(app.main_window), "Presswork");
+        assert_eq!(
+            app.window_title(app.main_window),
+            "main.typ · The Book – Presswork"
+        );
     }
 
     #[test]

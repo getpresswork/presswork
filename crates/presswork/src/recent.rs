@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::files;
+
 const FILE: &str = "recent-projects.json";
 const KEPT: usize = 10;
 
@@ -38,7 +40,8 @@ impl RecentProjects {
         if self.file.as_deref().is_some_and(Path::exists) {
             self.projects = Self::load(self.file.clone()).projects;
         }
-        self.projects.retain(|project| project.folder != folder);
+        self.projects
+            .retain(|project| !files::is_same_folder(&project.folder, folder));
         self.projects.insert(
             0,
             RecentProject {
@@ -99,6 +102,22 @@ mod tests {
             .map(|project| project.name.clone())
             .collect();
         assert_eq!(names, ["Two", "One"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_and_a_link_to_it_are_one_project() {
+        let folder = tempfile::tempdir().unwrap();
+        let (book, link) = (folder.path().join("book"), folder.path().join("link"));
+        fs::create_dir(&book).unwrap();
+        std::os::unix::fs::symlink(&book, &link).unwrap();
+        let mut recent = RecentProjects::default();
+
+        recent.add("Book", &book);
+        recent.add("Book", &link);
+        recent.add("Book", &folder.path().join("book/"));
+
+        assert_eq!(names(&recent), ["Book"]);
     }
 
     fn names(recent: &RecentProjects) -> Vec<String> {

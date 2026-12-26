@@ -5,7 +5,9 @@ use iced::{Element, Subscription, Task, Theme, window};
 use presswork_log::LogStore;
 
 use crate::app::{self, App};
+use crate::files;
 use crate::instance;
+use crate::start::{self, Start};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Opened {
@@ -16,13 +18,7 @@ pub(crate) enum Opened {
 impl Opened {
     pub(crate) fn is_project(&self, root: &Path) -> bool {
         match self {
-            Self::Project(open) => {
-                open == root
-                    || matches!(
-                        (open.canonicalize(), root.canonicalize()),
-                        (Ok(open), Ok(root)) if open == root
-                    )
-            }
+            Self::Project(open) => files::is_same_folder(open, root),
             Self::Scratchpad => false,
         }
     }
@@ -81,7 +77,7 @@ impl Windows {
                     None => Task::none(),
                 }
             }
-            Message::Instance(request) => match self.active() {
+            Message::Instance(request) => match self.holder(&request).or_else(|| self.active()) {
                 Some(key) => self.call(key, |app| app.update(app::Message::Instance(request))),
                 None => Task::none(),
             },
@@ -140,6 +136,20 @@ impl Windows {
 
     fn owner(&self, id: window::Id) -> Option<&Slot> {
         self.slots.iter().find(|slot| slot.app.owns(id))
+    }
+
+    fn holder(&self, request: &instance::Request) -> Option<u32> {
+        let instance::Request::Open(path) = request else {
+            return None;
+        };
+        let (Start::Folder(root) | Start::File { root, .. }) = start::target(path, Path::new(""))
+        else {
+            return None;
+        };
+        self.slots
+            .iter()
+            .find(|slot| slot.app.holds().iter().any(|held| held.is_project(&root)))
+            .map(|slot| slot.key)
     }
 
     fn active(&self) -> Option<u32> {
@@ -369,6 +379,51 @@ mod tests {
 
         assert_eq!(windows.app(0).holds().len(), 1);
         assert_eq!(windows.app(1).holds(), Vec::<Opened>::new());
+    }
+
+    fn start(windows: &mut Windows, path: &Path) {
+        let request = instance::Request::Open(path.to_path_buf());
+        let _ = windows.update(Message::Instance(request));
+    }
+
+    #[test]
+    fn a_file_from_another_start_opens_in_the_window_of_its_project() {
+        let (first, second) = (book(), book());
+        fs::write(first.path().join("notes.typ"), "Notes.").unwrap();
+        let mut windows = windows();
+        for (key, folder) in [(0, &first), (1, &second)] {
+            let root = folder.path().to_path_buf();
+            send(&mut windows, key, app::Message::FolderPicked(Some(root)));
+            send(&mut windows, key, app::Message::MenuItem(Item::NewWindow));
+        }
+        let typed = presswork_editor::Action::Insert("Mine. ".to_owned());
+        send(&mut windows, 0, app::Message::Editor(typed));
+
+        start(&mut windows, &first.path().join("notes.typ"));
+
+        let main = |key: u32| windows.title(windows.app(key).main_window());
+        assert_eq!(main(0), "notes.typ · Book – Presswork");
+        assert_eq!(main(1), "main.typ · Book – Presswork");
+        assert_eq!(main(2), "Presswork");
+        start(&mut windows, first.path());
+        start(&mut windows, &first.path().join("main.typ"));
+        let undo = presswork_editor::Action::Undo;
+        send(&mut windows, 0, app::Message::Editor(undo));
+        assert_eq!(windows.app(0).text(), "= Book");
+    }
+
+    #[test]
+    fn a_project_from_another_start_opens_in_the_focused_window() {
+        let (first, second) = (book(), book());
+        let mut windows = windows();
+        let root = first.path().to_path_buf();
+        send(&mut windows, 0, app::Message::FolderPicked(Some(root)));
+
+        start(&mut windows, &second.path().join("main.typ"));
+
+        assert!(windows.app(0).holds()[0].is_project(second.path()));
+        start(&mut windows, &second.path().join("gone.typ"));
+        assert!(windows.app(0).holds()[0].is_project(second.path()));
     }
 
     #[test]
