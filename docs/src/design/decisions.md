@@ -2419,7 +2419,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D272. Measure the performance limits in CI
 
-- **Status:** Accepted, 2026-12-20. **Origin:** Default.
+- **Status:** Accepted, 2026-12-20. D367 adds a second book. **Origin:** Default.
 - **Decision:**
   - The CI job "Performance" measures four of the six limits in [Quality](quality.md#performance-limits). These are the open book, the new preview after an edit, the search, and the memory.
   - The measurements are tests with the name `limits` in `presswork-typst` and `presswork-search`. They do not run with the other tests, because a debug build is much slower.
@@ -3511,3 +3511,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** In a book of 5,000 pages, one changed word needs 34 seconds. With the limit of 10 seconds, each further change started the work again from the first page. The preview stayed old for more than 3 minutes, and then the memory was full. The status bar also told the user to look for a loop that does not end.
 - **Not in this version:** If the first compilation needs more than 5 minutes, a change after that time starts a second one.
 - **Other options:** Four times the last compilation. But a compilation without a real change is very fast, and the next edit then gets only 10 seconds.
+
+## D367. A complicated book in the performance test
+
+- **Status:** Accepted, 2026-12-26. This adds to D272. **Origin:** Default.
+- **Decision:** The CI job "Performance" also measures a book of 300 pages with the parts of a technical book.
+  - The book has chapter files, citations, equations, theorems, figures, tables, code, footnotes, references, running heads, and an index.
+  - Its limits are in [Quality](quality.md#performance-limits). They are higher than the limits for a book with only text, because Typst has more work for each page.
+  - The job also measures the outline and the checks after a compilation. The outline has a low limit, because the window waits for it.
+  - The book has its own test program. Thus the two books do not use the processor and the memory at the same time.
+- **Reason:** The first book is one file with headings, text, and some footnotes. On the same computer, an edit needs 50 ms in that book and 335 ms in a technical book of the same length. The first book did not show the problem of D365.
+- **Other options:** A book of 5,000 pages, which needs some minutes and 12 GB of memory for each run.

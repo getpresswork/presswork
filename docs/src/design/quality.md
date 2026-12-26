@@ -88,6 +88,12 @@ The reference computer has four processor cores and 16 GB of memory.
 | Edit to the new preview of a 300-page book | 150 ms |
 | Search in 10,000 library pages | 100 ms |
 | Memory for a 300-page book with its preview | 1 GB |
+| Start to an open complicated 300-page book | 5 seconds |
+| Edit to the new preview of a complicated 300-page book | 500 ms |
+| Outline of a complicated 300-page book after a compilation | 50 ms |
+| Checks of a complicated 300-page book after a compilation | 1 second |
+
+A complicated book has chapter files, citations, equations, figures, tables, footnotes, references, and an index (D367).
 
 The CI job "Performance" measures a part of these limits in a release build (D272). Its runner has the same number of cores and the same memory as the reference computer. If a result is above its limit, the job fails.
 
@@ -96,12 +102,14 @@ The CI job "Performance" measures a part of these limits in a release build (D27
 | Start to an open 300-page book | The fonts, the compilation, and the first two pages. It does not measure the window. |
 | Edit to the new preview | The compilation after a new word in the middle of the book, and the two pages at that place. |
 | Search in 10,000 library pages | The search index of the server in a folder, without the network. |
-| Memory for a 300-page book | The highest memory of the test process on Linux. |
+| Memory for a 300-page book | The highest memory of the test process on Linux, for each of the two books. |
+| Outline | The headings and the figures with their positions in the text. The window waits for this work. |
+| Checks | The typesetting problems, the baseline grid, the number of words, and the problems for a PDF export. |
 
 CI does not measure the start to an open window and the time from a keystroke to the screen. To run the measurements on your computer, use this command:
 
 ```sh
-cargo test --release --package presswork-search --package presswork-typst --test limits -- --ignored --nocapture
+cargo test --release --package presswork-search --package presswork-typst --test limits --test complicated_book -- --ignored --nocapture
 ```
 
 ### Complete views
