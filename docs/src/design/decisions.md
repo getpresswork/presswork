@@ -3381,7 +3381,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D355. A compilation that does not end
 
-- **Status:** Accepted, 2026-12-26. **Origin:** Default.
+- **Status:** Accepted, 2026-12-26. D366 replaces the limit of 10 seconds. **Origin:** Default.
 - **Decision:**
   - After 1 second, the status bar tells that Typst compiles the text. After 10 seconds, it tells that Typst needs a long time.
   - If the text changes after these 10 seconds, Presswork starts a new compilation with a new engine. It does not wait for the old compilation, and it does not use its result.
@@ -3500,3 +3500,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A file goes out of the memory after ten compilations that do not use it.
 - **Reason:** The engine read and parsed the full chapter again for each heading and for each problem in the text. The outline does this work on the thread of the window. In a book of 1,070 pages, the window stopped for 3 seconds after each compilation, and the checks needed 23 seconds. Now the outline needs 8 ms and the checks need 0.5 seconds.
 - **Other options:** The outline on a different thread. The window does not stop then, but the checks stay slow. A watch on the folder, which does not see each change on network drives.
+
+## D366. More time for a large book
+
+- **Status:** Accepted, 2026-12-26. This replaces the limit of 10 seconds in D355. **Origin:** Default.
+- **Decision:** Presswork starts a new compilation beside a slow one only after four times the longest compilation of the project.
+  - The longest compilation is the longest one that ended after you opened the project. The limit is never less than 10 seconds.
+  - Before the first compilation ends, the limit is 5 minutes.
+  - A compilation that Presswork left behind does not change the limit.
+- **Reason:** In a book of 5,000 pages, one changed word needs 34 seconds. With the limit of 10 seconds, each further change started the work again from the first page. The preview stayed old for more than 3 minutes, and then the memory was full. The status bar also told the user to look for a loop that does not end.
+- **Not in this version:** If the first compilation needs more than 5 minutes, a change after that time starts a second one.
+- **Other options:** Four times the last compilation. But a compilation without a real change is very fast, and the next edit then gets only 10 seconds.

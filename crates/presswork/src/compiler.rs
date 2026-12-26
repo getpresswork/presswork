@@ -13,6 +13,8 @@ pub(crate) const SCALE: f32 = 2.0;
 const PROGRAM_TIME_LIMIT: Duration = Duration::from_secs(120);
 const EXPORT_TIME_LIMIT: Duration = Duration::from_secs(600);
 const PATIENCE: Duration = Duration::from_secs(10);
+const FIRST_PATIENCE: Duration = Duration::from_mins(5);
+const TIMES_LONGER: u32 = 4;
 const MOST_LEFT_BEHIND: usize = 3;
 
 static FONTS: LazyLock<Arc<Fonts>> = LazyLock::new(|| Arc::new(Fonts::embedded()));
@@ -87,6 +89,7 @@ pub(crate) struct Compiler {
     run: u64,
     progress: Progress,
     left_behind: Vec<Weak<Mutex<World>>>,
+    longest: Option<Duration>,
     given: Vec<(PathBuf, String)>,
 }
 
@@ -104,6 +107,7 @@ impl Compiler {
             run: 0,
             progress: Progress::default(),
             left_behind: Vec::new(),
+            longest: None,
             given: Vec::new(),
         }
     }
@@ -111,6 +115,7 @@ impl Compiler {
     pub(crate) fn open(&mut self, root: &Path, main: &Path, backend: Backend) {
         self.root = Some(root.to_path_buf());
         self.main = main.to_path_buf();
+        self.longest = None;
         self.given.clear();
         self.engine = self.new_engine();
         self.backend = backend;
@@ -119,6 +124,7 @@ impl Compiler {
 
     pub(crate) fn scratch(&mut self) {
         self.root = None;
+        self.longest = None;
         self.given.clear();
         self.engine = self.new_engine();
         self.backend = Backend::Embedded;
@@ -184,7 +190,8 @@ impl Compiler {
         self.run
     }
 
-    pub(crate) fn finish(&mut self) -> bool {
+    pub(crate) fn finish(&mut self, duration: Duration) -> bool {
+        self.longest = self.longest.max(Some(duration));
         self.progress = Progress::Quick;
         self.scheduler.finish()
     }
@@ -206,7 +213,10 @@ impl Compiler {
     }
 
     pub(crate) fn patience(&self) -> Duration {
-        PATIENCE * (1 << self.still_running())
+        let limit = self.longest.map_or(FIRST_PATIENCE, |longest| {
+            PATIENCE.max(longest * TIMES_LONGER)
+        });
+        limit * (1 << self.still_running())
     }
 
     fn still_running(&self) -> usize {
@@ -702,6 +712,7 @@ mod tests {
     #[test]
     fn only_three_slow_compilations_run_beside_the_new_one() {
         let mut compiler = Compiler::new();
+        compiler.finish(Duration::ZERO);
         let mut engines = Vec::new();
         for left in 0..=MOST_LEFT_BEHIND {
             assert_eq!(compiler.patience(), PATIENCE * (1 << left));
@@ -714,6 +725,32 @@ mod tests {
         engines.clear();
 
         assert_eq!(compiler.patience(), PATIENCE);
+    }
+
+    #[test]
+    fn a_large_book_gets_four_times_its_longest_compilation() {
+        let (mut compiler, folder) = project_compiler();
+        assert_eq!(compiler.patience(), FIRST_PATIENCE);
+
+        for seconds in [30, 1] {
+            compiler.finish(Duration::from_secs(seconds));
+            assert_eq!(compiler.patience(), Duration::from_secs(120));
+        }
+
+        compiler.open(folder.path(), Path::new("main.typ"), Backend::Embedded);
+        assert_eq!(compiler.patience(), FIRST_PATIENCE);
+        compiler.finish(Duration::from_millis(50));
+        assert_eq!(compiler.patience(), PATIENCE);
+    }
+
+    #[test]
+    fn a_compilation_that_is_left_behind_does_not_change_the_limit() {
+        let mut compiler = Compiler::new();
+        compiler.finish(Duration::from_secs(5));
+        slow(&mut compiler);
+        assert!(compiler.request());
+
+        assert_eq!(compiler.patience(), Duration::from_secs(20));
     }
 
     #[test]

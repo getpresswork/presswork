@@ -4918,6 +4918,7 @@ impl App {
             self.show_index();
             checks = self.start_checks(Arc::clone(&output));
         }
+        let duration = output.duration;
         let proofread = if output.has_pages() {
             self.proofread()
         } else {
@@ -4934,7 +4935,7 @@ impl App {
         } else {
             Task::none()
         };
-        if self.compiler.finish() {
+        if self.compiler.finish(duration) {
             return Task::batch([pages, checks, proofread, compare, self.start_compile()]);
         }
         Task::batch([pages, checks, proofread, compare])
