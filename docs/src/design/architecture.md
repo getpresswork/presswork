@@ -100,7 +100,7 @@ All crates are in the `crates` folder. Each crate has one purpose. This table sh
 4. The engine renders the changed pages to images.
 5. The preview shows the new images. The diagnostics panel shows the new errors and warnings.
 
-If you make more edits during a compilation, the engine does one more compilation after the current one.
+If you make more edits during a compilation, the engine does one more compilation after the current one. After an edit, a compilation continues from the page numbers and the headings of the earlier pages (D363).
 
 ### From a keystroke to the team
 

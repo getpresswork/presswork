@@ -4,9 +4,11 @@ use std::time::{Duration, Instant};
 use typst::diag::{self, SourceDiagnostic, Warned};
 use typst_layout::PagedDocument;
 
+use crate::continued::compile_from;
 use crate::outline::{SourceRange, source_range};
 use crate::world::World;
 
+const NOT_SETTLED: &str = "did not converge";
 const CACHE_AGE: usize = 3;
 const CACHE_AGE_WITH_ERRORS: usize = 10;
 
@@ -39,11 +41,13 @@ pub struct Compilation {
     pub document: Option<PagedDocument>,
     pub diagnostics: Vec<Diagnostic>,
     pub duration: Duration,
+    pub(crate) layouts: Option<usize>,
+    pub(crate) settled: bool,
 }
 
 #[must_use]
 pub fn compile(world: &World) -> Compilation {
-    let compilation = compile_beside(world);
+    let compilation = compile_after(world, world.earlier());
     comemo::evict(if compilation.document.is_some() {
         CACHE_AGE
     } else {
@@ -53,8 +57,19 @@ pub fn compile(world: &World) -> Compilation {
 }
 
 pub(crate) fn compile_beside(world: &World) -> Compilation {
+    compile_after(world, None)
+}
+
+pub(crate) fn compile_after(world: &World, earlier: Option<&PagedDocument>) -> Compilation {
     let start = Instant::now();
-    let Warned { output, warnings } = typst::compile::<PagedDocument>(world);
+    let (Warned { output, warnings }, layouts) =
+        match earlier.and_then(|earlier| compile_from(world, earlier)) {
+            Some((compiled, layouts)) => (compiled, Some(layouts)),
+            None => (typst::compile::<PagedDocument>(world), None),
+        };
+    let settled = warnings
+        .iter()
+        .all(|warning| !warning.message.contains(NOT_SETTLED));
     let (document, errors) = match output {
         Ok(document) => (Some(document), Vec::new()),
         Err(errors) => (None, errors.to_vec()),
@@ -68,6 +83,8 @@ pub(crate) fn compile_beside(world: &World) -> Compilation {
         document,
         diagnostics,
         duration: start.elapsed(),
+        layouts,
+        settled,
     }
 }
 

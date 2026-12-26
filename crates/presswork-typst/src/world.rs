@@ -9,6 +9,7 @@ use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 use typst::{Feature, Library, LibraryExt};
+use typst_layout::PagedDocument;
 
 use crate::fonts::Fonts;
 use crate::package::{DownloadError, Downloader, PackageName, package_cache};
@@ -23,6 +24,7 @@ pub struct World {
     today: Option<Datetime>,
     packages: Vec<PathBuf>,
     downloader: Option<Arc<dyn Downloader>>,
+    earlier: Option<PagedDocument>,
 }
 
 impl World {
@@ -45,6 +47,7 @@ impl World {
             today,
             packages: package_folders(),
             downloader: None,
+            earlier: None,
         }
     }
 
@@ -104,6 +107,14 @@ impl World {
 
     pub fn set_main_text(&mut self, text: &str) {
         self.set_overlay(self.main, text);
+    }
+
+    pub(crate) fn earlier(&self) -> Option<&PagedDocument> {
+        self.earlier.as_ref()
+    }
+
+    pub(crate) fn set_earlier(&mut self, document: Option<PagedDocument>) {
+        self.earlier = document;
     }
 
     pub fn set_text(&mut self, path: &Path, text: &str) {

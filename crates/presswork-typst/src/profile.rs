@@ -18,6 +18,7 @@ use crate::outline::SourceRange;
 use crate::preflight::{Problem, Rules};
 use crate::render::points;
 use crate::report::{Engine, Inputs, report, report_path};
+use crate::world::World;
 
 const POINTS_PER_INCH: f32 = 72.0;
 const FRONT_HEIGHT: f32 = 2560.0;
@@ -68,6 +69,9 @@ impl Output {
             .analysis
             .as_ref()
             .ok_or(ProfileError::Export(ExportError::NoPages))?;
+        if analysis.is_continued() {
+            return Self::compiled(analysis.world().clone()).export_profile(profile, root, main);
+        }
         let mut problems = self.preflight(&Rules::of(profile));
         let created = Timestamp::now();
         let start = Instant::now();
@@ -143,19 +147,22 @@ impl Output {
 
     fn compile_other(&self, main: &Path, inputs: &[(&str, String)]) -> Option<Self> {
         let analysis = self.analysis.as_ref()?;
-        let start = Instant::now();
         let mut inputs = inputs.to_vec();
         if let Some(document) = analysis.document() {
             inputs.push((PAGES_INPUT, document.pages().len().to_string()));
         }
         let world = analysis.world().for_document(main, &inputs)?;
+        Some(Self::compiled(world))
+    }
+
+    fn compiled(world: World) -> Self {
         let compiled = compile_beside(&world);
-        Some(Self {
+        Self {
             pages: None,
             diagnostics: compiled.diagnostics,
-            duration: start.elapsed(),
+            duration: compiled.duration,
             analysis: Some(Analysis::new(world, compiled.document)),
-        })
+        }
     }
 
     fn cover_image(
@@ -282,17 +289,20 @@ mod tests {
 
     const DOT: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/></svg>";
 
-    fn output(folder: &Path, text: &str) -> Output {
-        fs::create_dir_all(folder).unwrap();
-        fs::write(folder.join("main.typ"), text).unwrap();
-        fs::write(folder.join("dot.svg"), DOT).unwrap();
-        let world = Mutex::new(World::open(
+    fn world(folder: &Path) -> Mutex<World> {
+        Mutex::new(World::open(
             Arc::new(Fonts::embedded()),
             Datetime::from_ymd(2026, 11, 20),
             folder.to_path_buf(),
             Path::new("main.typ"),
-        ));
-        analyze(&world, text)
+        ))
+    }
+
+    fn output(folder: &Path, text: &str) -> Output {
+        fs::create_dir_all(folder).unwrap();
+        fs::write(folder.join("main.typ"), text).unwrap();
+        fs::write(folder.join("dot.svg"), DOT).unwrap();
+        analyze(&world(folder), text)
     }
 
     fn profile(format: ExportFormat, output: &str) -> ExportProfile {
@@ -304,6 +314,26 @@ mod tests {
 
     fn json(folder: &Path, path: &Path) -> Value {
         serde_json::from_slice(&fs::read(folder.join(path)).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn an_export_does_not_depend_on_earlier_texts() {
+        let folder = tempfile::tempdir().unwrap();
+        let text = "#context if query(<x>).len() > 0 [Kept#metadata(0)<x>]\nText.";
+        let export = |output: &Output| {
+            let profile = profile(ExportFormat::Svg, "page.svg");
+            output
+                .export_profile(&profile, folder.path(), Path::new("main.typ"))
+                .unwrap();
+            fs::read(folder.path().join("page.svg")).unwrap()
+        };
+        let fresh = output(folder.path(), text);
+        let live = world(folder.path());
+        let _ = analyze(&live, &format!("{text}#metadata(0)<x>"));
+        let edited = analyze(&live, text);
+        assert!(edited.analysis.as_ref().unwrap().is_continued());
+
+        assert!(export(&edited) == export(&fresh));
     }
 
     #[test]

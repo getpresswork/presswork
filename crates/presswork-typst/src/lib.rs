@@ -4,6 +4,7 @@ mod book_index;
 mod clock;
 mod comments;
 mod compile;
+mod continued;
 mod cover;
 mod docs;
 mod epub;

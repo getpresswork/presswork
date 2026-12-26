@@ -3464,3 +3464,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** The example text in an empty field has its own color. In the high-contrast scheme, the contrast of this color to the field is a little more than 7:1, which is the minimum of D347. Its contrast to the color of typed text is 2.5:1 or more. Before, it was 1.5:1 in the light theme and 1.3:1 in the dark theme.
 - **Reason:** The example had almost the same color as typed text. In the form for a new work, "Tolstoy, Leo" looked like the author that Presswork found.
 - **Other options:** Examples below the field and not in it, which makes each form longer. Italic letters, which need one more font file.
+
+## D363. A compilation continues from the earlier pages
+
+- **Status:** Accepted, 2026-12-26. **Origin:** Default.
+- **Decision:** After an edit, the built-in Typst engine starts with the page numbers, headings, and references of the last pages that it made.
+  - Typst examines if the new pages agree with these values. If they agree, one layout is sufficient. If not, the engine makes the layout again from the new pages, not more than three times in total.
+  - If the pages do not agree after three layouts, or if there is an error, the usual compilation of Typst starts. Its pages and its messages are the result.
+  - A document that does not settle always uses the usual compilation.
+  - An export always compiles the document from the start. So the exported file is the same as the file from the command line, and it does not depend on earlier edits.
+- **Reason:** The usual compilation starts without these values. So a book with page numbers in its contents needed three layouts for each edit. On the test computer, an edit in a book of 244 pages took 220 ms, which was more than the limit of 150 ms in [Quality](quality.md). Now it takes 80 ms.
+- **Not in this version:**
+  - An edit in a heading changes these values. So it still needs two or three layouts.
+  - A document can have two correct results, for example text that shows only because it was there before. Then the preview can show a different result from the export. When you open the project again, the preview starts from the start too.
+- **Other options:** A changed copy of the Typst compiler, which makes each new Typst version more work. A longer wait before each compilation, which makes the preview later and not faster.

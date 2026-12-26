@@ -38,6 +38,7 @@ pub enum Jump {
 pub struct Analysis {
     world: Arc<World>,
     document: Option<Arc<PagedDocument>>,
+    continued: bool,
 }
 
 impl Analysis {
@@ -45,7 +46,16 @@ impl Analysis {
         Self {
             world: Arc::new(world),
             document: document.map(Arc::new),
+            continued: false,
         }
+    }
+
+    pub(crate) fn continued(self, continued: bool) -> Self {
+        Self { continued, ..self }
+    }
+
+    pub(crate) fn is_continued(&self) -> bool {
+        self.continued
     }
 
     #[must_use]

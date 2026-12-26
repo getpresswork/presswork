@@ -31,11 +31,18 @@ pub fn analyze(world: &Mutex<World>, text: &str) -> Output {
     let mut world = world.lock().unwrap_or_else(PoisonError::into_inner);
     world.set_main_text(text);
     let compilation = compile(&world);
+    let continued = compilation.layouts.is_some();
+    if !compilation.settled {
+        world.set_earlier(None);
+    } else if let Some(document) = &compilation.document {
+        world.set_earlier(Some(document.clone()));
+    }
+    let analysis = Analysis::new(world.clone(), compilation.document).continued(continued);
     Output {
         pages: None,
         diagnostics: compilation.diagnostics,
         duration: start.elapsed(),
-        analysis: Some(Analysis::new(world.clone(), compilation.document)),
+        analysis: Some(analysis),
     }
 }
 
