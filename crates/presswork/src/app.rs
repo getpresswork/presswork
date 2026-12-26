@@ -123,6 +123,7 @@ use notices::NoticeAction;
 
 mod book_board;
 mod book_index;
+mod compiling;
 mod covers;
 mod details;
 mod documents;
@@ -421,6 +422,7 @@ pub(crate) enum Message {
     },
     Preview(presswork_preview::Action),
     PagesRendered(presswork_preview::Rendered),
+    CompileRuns(u64),
     Checked {
         run: u64,
         checks: Option<Checks>,
@@ -4794,22 +4796,6 @@ impl App {
         }
     }
 
-    pub(crate) fn request_compile(&mut self) -> Task<Message> {
-        if self.compiler.request() {
-            self.start_compile()
-        } else {
-            Task::none()
-        }
-    }
-
-    fn start_compile(&self) -> Task<Message> {
-        let (sources, map, revision, files) = self.compile_sources();
-        let generation = self.compiler.generation();
-        Task::perform(self.compiler.job(sources), move |result| {
-            compiled(generation, revision, result, map, files)
-        })
-    }
-
     #[cfg(test)]
     pub(crate) fn compile_now(&mut self) {
         let (sources, map, revision, files) = self.compile_sources();
@@ -5368,6 +5354,7 @@ impl App {
             Message::Preview(action) => return self.preview_action(action),
             Message::PagesRendered(rendered) => return self.pages_rendered(rendered),
             Message::Checked { run, checks } => self.apply_checks(run, checks),
+            Message::CompileRuns(run) => return self.compile_runs(run),
             Message::Outline(message) => return self.outline_message(message),
             Message::Index(message) => return self.index_message(message),
             Message::Rename(message) => return self.rename_message(message),
@@ -6917,18 +6904,8 @@ impl App {
         let busy = self.tickets.document().is_some();
         let mut indicators = row![].spacing(gap::XS).align_y(Vertical::Center);
         if self.workspace == Workspace::Write {
-            if let Some(output) = self
-                .compiled
-                .as_ref()
-                .filter(|_| width >= COMPACT_STATUS_BAR && (!busy || width >= ROOMY_STATUS_BAR))
-            {
-                let mut args = FluentArgs::new();
-                let milliseconds = u64::try_from(output.duration.as_millis())
-                    .unwrap_or(u64::MAX)
-                    .max(1);
-                args.set("milliseconds", milliseconds);
-                indicators =
-                    indicators.push(status_text(self.localizer.format("status-compiled", &args)));
+            if width >= COMPACT_STATUS_BAR && (!busy || width >= ROOMY_STATUS_BAR) {
+                indicators = indicators.extend(self.compile_status());
             }
             if width >= COMPACT_STATUS_BAR && (!busy || width >= NARROW_STATUS_BAR) {
                 let words = self.beside.words.text(&self.localizer);

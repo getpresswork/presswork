@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use futures::channel::oneshot;
@@ -12,6 +12,8 @@ use presswork_typst::{
 pub(crate) const SCALE: f32 = 2.0;
 const PROGRAM_TIME_LIMIT: Duration = Duration::from_secs(120);
 const EXPORT_TIME_LIMIT: Duration = Duration::from_secs(600);
+const PATIENCE: Duration = Duration::from_secs(10);
+const MOST_LEFT_BEHIND: usize = 3;
 
 static FONTS: LazyLock<Arc<Fonts>> = LazyLock::new(|| Arc::new(Fonts::embedded()));
 
@@ -65,6 +67,14 @@ pub(crate) enum Backend {
     Unavailable,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Progress {
+    #[default]
+    Quick,
+    Runs,
+    Slow,
+}
+
 pub(crate) struct Compiler {
     engine: Arc<Mutex<World>>,
     downloader: Option<Arc<dyn Downloader>>,
@@ -74,6 +84,10 @@ pub(crate) struct Compiler {
     scheduler: Scheduler,
     generation: u64,
     stop: Stop,
+    run: u64,
+    progress: Progress,
+    left_behind: Vec<Weak<Mutex<World>>>,
+    given: Vec<(PathBuf, String)>,
 }
 
 impl Compiler {
@@ -87,26 +101,37 @@ impl Compiler {
             scheduler: Scheduler::default(),
             generation: 0,
             stop: Stop::new(PROGRAM_TIME_LIMIT),
+            run: 0,
+            progress: Progress::default(),
+            left_behind: Vec::new(),
+            given: Vec::new(),
         }
     }
 
     pub(crate) fn open(&mut self, root: &Path, main: &Path, backend: Backend) {
-        let world = World::open(Arc::clone(&FONTS), today(), root.to_path_buf(), main)
-            .with_downloader(self.downloader.clone());
-        self.engine = Arc::new(Mutex::new(world));
         self.root = Some(root.to_path_buf());
         self.main = main.to_path_buf();
+        self.given.clear();
+        self.engine = self.new_engine();
         self.backend = backend;
         self.restart();
     }
 
     pub(crate) fn scratch(&mut self) {
-        let world =
-            World::new(Arc::clone(&FONTS), today()).with_downloader(self.downloader.clone());
-        self.engine = Arc::new(Mutex::new(world));
         self.root = None;
+        self.given.clear();
+        self.engine = self.new_engine();
         self.backend = Backend::Embedded;
         self.restart();
+    }
+
+    fn new_engine(&self) -> Arc<Mutex<World>> {
+        let fonts = Arc::clone(&FONTS);
+        let world = match &self.root {
+            Some(root) => World::open(fonts, today(), root.clone(), &self.main),
+            None => World::new(fonts, today()),
+        };
+        Arc::new(Mutex::new(world.with_downloader(self.downloader.clone())))
     }
 
     pub(crate) fn backend(&self) -> &Backend {
@@ -122,10 +147,8 @@ impl Compiler {
     }
 
     pub(crate) fn set_file(&mut self, path: &Path, text: &str) {
-        self.engine
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .set_text(path, text);
+        self.given.retain(|(given, _)| given != path);
+        self.given.push((path.to_path_buf(), text.to_owned()));
     }
 
     pub(crate) fn set_backend(&mut self, backend: Backend) -> bool {
@@ -141,6 +164,7 @@ impl Compiler {
         self.stop.cancel();
         self.stop = Stop::new(PROGRAM_TIME_LIMIT);
         self.scheduler = Scheduler::default();
+        self.progress = Progress::Quick;
         self.generation += 1;
     }
 
@@ -149,11 +173,65 @@ impl Compiler {
     }
 
     pub(crate) fn request(&mut self) -> bool {
-        self.backend != Backend::Unavailable && self.scheduler.request()
+        self.backend != Backend::Unavailable
+            && (self.scheduler.request()
+                || (self.progress == Progress::Slow && self.leave_behind()))
+    }
+
+    pub(crate) fn start(&mut self) -> u64 {
+        self.run += 1;
+        self.progress = Progress::Quick;
+        self.run
     }
 
     pub(crate) fn finish(&mut self) -> bool {
+        self.progress = Progress::Quick;
         self.scheduler.finish()
+    }
+
+    pub(crate) fn progress(&self) -> Progress {
+        self.progress
+    }
+
+    pub(crate) fn wait_longer(&mut self, run: u64) -> bool {
+        if run != self.run || !self.scheduler.is_running() {
+            return false;
+        }
+        if self.progress == Progress::Quick {
+            self.progress = Progress::Runs;
+            return false;
+        }
+        self.progress = Progress::Slow;
+        self.scheduler.is_waiting() && self.leave_behind()
+    }
+
+    pub(crate) fn patience(&self) -> Duration {
+        PATIENCE * (1 << self.still_running())
+    }
+
+    fn still_running(&self) -> usize {
+        self.left_behind
+            .iter()
+            .filter(|engine| engine.strong_count() > 0)
+            .count()
+            .min(MOST_LEFT_BEHIND)
+    }
+
+    fn leave_behind(&mut self) -> bool {
+        if self.backend != Backend::Embedded || self.still_running() == MOST_LEFT_BEHIND {
+            return false;
+        }
+        tracing::warn!("A compilation takes too long, so a new one starts without it");
+        self.left_behind.retain(|engine| engine.strong_count() > 0);
+        self.left_behind.push(Arc::downgrade(&self.engine));
+        self.engine = self.new_engine();
+        self.restart();
+        self.scheduler.request()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn run(&self) -> u64 {
+        self.run
     }
 
     #[cfg(test)]
@@ -219,6 +297,7 @@ impl Compiler {
         profile: ExportProfile,
     ) -> impl FnOnce(&Sources) -> Result<Export, ExportFailure> + Send + 'static {
         let engine = Arc::clone(&self.engine);
+        let given = self.given.clone();
         let root = self.root.clone().unwrap_or_default();
         let main = self.main.clone();
         let backend = self.backend.clone();
@@ -228,7 +307,7 @@ impl Compiler {
             }
             match backend {
                 Backend::Embedded => {
-                    set_files(&engine, sources);
+                    set_files(&engine, &given, sources);
                     Ok(presswork_typst::analyze(&engine, &sources.main)
                         .export_profile(&profile, &root, &main)?)
                 }
@@ -247,16 +326,17 @@ impl Compiler {
 
     fn compile_fn(&self) -> impl FnOnce(&Sources) -> Result<Output, String> + Send + 'static {
         let engine = Arc::clone(&self.engine);
+        let given = self.given.clone();
         let root = self.root.clone().unwrap_or_default();
         let backend = self.backend.clone();
         let stop = self.stop.clone();
         move |sources| match backend {
             Backend::Embedded => {
-                set_files(&engine, sources);
+                set_files(&engine, &given, sources);
                 Ok(presswork_typst::analyze(&engine, &sources.main))
             }
             Backend::Program(program) => {
-                set_files(&engine, sources);
+                set_files(&engine, &given, sources);
                 let mut output = program
                     .run(&root, &sources.main, &stop)
                     .map_err(|error| error.to_string())?;
@@ -268,8 +348,11 @@ impl Compiler {
     }
 }
 
-fn set_files(engine: &Mutex<World>, sources: &Sources) {
+fn set_files(engine: &Mutex<World>, given: &[(PathBuf, String)], sources: &Sources) {
     let mut world = engine.lock().unwrap_or_else(PoisonError::into_inner);
+    for (path, text) in given {
+        world.set_text(path, text);
+    }
     for path in &sources.removed {
         if !sources.files.iter().any(|(open, _)| open == path) {
             world.remove_text(path);
@@ -578,6 +661,72 @@ mod tests {
         assert!(!compiler.set_backend(Backend::Unavailable));
 
         assert_eq!(compiler.generation(), generation + 1);
+    }
+
+    fn slow(compiler: &mut Compiler) {
+        assert!(compiler.request());
+        let run = compiler.start();
+        assert!(!compiler.wait_longer(run));
+        assert_eq!(compiler.progress(), Progress::Runs);
+        assert!(!compiler.wait_longer(run));
+        assert_eq!(compiler.progress(), Progress::Slow);
+    }
+
+    #[test]
+    fn a_new_compilation_starts_while_a_slow_one_keeps_its_engine() {
+        let mut compiler = Compiler::new();
+        let engine = Arc::clone(&compiler.engine);
+        let _slow = engine.lock().unwrap();
+        slow(&mut compiler);
+
+        assert!(compiler.request());
+
+        assert_eq!(compiler.progress(), Progress::Quick);
+        assert!(compiler.run_now("Hello.").unwrap().has_pages());
+    }
+
+    #[test]
+    fn a_change_that_waits_starts_when_the_compilation_becomes_slow() {
+        let mut compiler = Compiler::new();
+        compiler.request();
+        let run = compiler.start();
+        assert!(!compiler.request());
+
+        assert!(!compiler.wait_longer(run));
+        assert!(compiler.wait_longer(run));
+
+        assert_eq!(compiler.generation(), 1);
+        assert!(!compiler.wait_longer(run + 1));
+    }
+
+    #[test]
+    fn only_three_slow_compilations_run_beside_the_new_one() {
+        let mut compiler = Compiler::new();
+        let mut engines = Vec::new();
+        for left in 0..=MOST_LEFT_BEHIND {
+            assert_eq!(compiler.patience(), PATIENCE * (1 << left));
+            engines.push(Arc::clone(&compiler.engine));
+            slow(&mut compiler);
+            assert_eq!(compiler.request(), left < MOST_LEFT_BEHIND);
+            compiler.scheduler = Scheduler::default();
+        }
+
+        engines.clear();
+
+        assert_eq!(compiler.patience(), PATIENCE);
+    }
+
+    #[test]
+    fn a_given_file_waits_for_the_next_compilation_and_not_for_the_engine() {
+        let (mut compiler, _folder) = project_compiler();
+        let engine = Arc::clone(&compiler.engine);
+        let busy = engine.lock().unwrap();
+
+        compiler.set_file(Path::new("list.typ"), "Given.");
+        drop(busy);
+
+        let output = compiler.run_now("#include \"list.typ\"").unwrap();
+        assert_eq!(error_count(&output), 0);
     }
 
     #[test]

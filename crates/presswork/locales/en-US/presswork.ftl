@@ -833,6 +833,9 @@ status-words = { $count ->
 }
 status-words-selected = { $selected } of { $words } words
 status-compiled = Compiled in { $milliseconds } ms
+status-compile-runs = Typst compiles the text…
+status-compile-slow = Typst needs a long time for the text
+status-compile-slow-note = The preview shows the earlier text. Examine the text for a loop that does not end. Presswork starts a new compilation after your next change.
 
 preview-empty = The preview shows the pages after the first compilation.
 preview-error = Line { $line }: { $message }

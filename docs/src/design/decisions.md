@@ -3378,3 +3378,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** **Replace all** and a new file name wrote the old text of the editor over the changes of the other program, without a note. A book is frequently in Git, and a command there changes files while Presswork is open.
 - **Other options:** A merge of the two texts, which can make a text that no person wrote. A file watcher, which gives the same result with more parts. A question before each change.
 
+## D355. A compilation that does not end
+
+- **Status:** Accepted, 2026-12-26. **Origin:** Default.
+- **Decision:**
+  - After 1 second, the status bar tells that Typst compiles the text. After 10 seconds, it tells that Typst needs a long time.
+  - If the text changes after these 10 seconds, Presswork starts a new compilation with a new engine. It does not wait for the old compilation, and it does not use its result.
+  - Not more than three old compilations can run at the same time. The time limit becomes two times longer for each of them.
+- **Reason:** Typst cannot stop a compilation. A loop without an end in the text stopped the preview until the next start of Presswork, also after the user corrected the text.
+- **Not in this version:** An old compilation uses one processor core until it ends or Presswork closes.
+- **Other options:** The compilation in a different process, which can stop. But each change then sends the pages between the processes, and the preview becomes slower.
+
