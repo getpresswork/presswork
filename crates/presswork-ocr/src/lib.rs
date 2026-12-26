@@ -1,3 +1,4 @@
+mod about;
 mod engine;
 mod labels;
 mod languages;
@@ -12,6 +13,7 @@ mod text_layer;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 
+pub use about::{About, about};
 pub use engine::{OcrEngine, OcrError, Recognized};
 pub use languages::{languages_for, tesseract_language};
 pub use ocrmypdf::OcrMyPdf;

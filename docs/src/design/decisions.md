@@ -3446,3 +3446,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** Below the line with the number of preflight problems, the Publish page lists the first 10 problems. Each problem has its page, its export profile, and its text, as in the export report. A click goes to the source. A last line tells how many more problems there are.
 - **Reason:** The page told that there were two problems. It told which problems only after an export.
 - **Other options:** The list only on the pages of the preview, where a person must look at each page.
+
+## D361. The title and the authors of a PDF file
+
+- **Status:** Accepted, 2026-12-26. **Origin:** Default.
+- **Decision:**
+  - The form for a new work gets its title and its creators from the information dictionary of the PDF file.
+  - Presswork ignores a title that is the name of a file or a program, for example `Microsoft Word - Chapter 2` or `book.indd`. It then uses the file name, as before.
+  - A name with two or three words changes to the form with the family name first. Presswork ignores a login name, which has one word without a capital letter.
+  - The date in the file is the date of the PDF file and not of the edition. So Presswork does not propose a year.
+- **Reason:** A scan with the name `scan0042.pdf` got the title "scan0042", although the file had the correct title.
+- **Other options:** The words of the title page, which need the text of the pages. The XMP data, which most files repeat in the information dictionary.

@@ -33,6 +33,28 @@ pub fn pdf(pages: &[String]) -> Vec<u8> {
 }
 
 #[must_use]
+pub fn pdf_about(title: &[u8], author: &[u8]) -> Vec<u8> {
+    let hex = |bytes: &[u8]| {
+        bytes.iter().fold(String::new(), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02X}");
+            hex
+        })
+    };
+    let file = pdf(&[lines(&["Text."])]);
+    let trailer = b"/Root 1 0 R".as_slice();
+    let place = file
+        .windows(trailer.len())
+        .rposition(|part| part == trailer)
+        .unwrap_or(file.len());
+    let about = format!(
+        "/Info << /Title <{}> /Author <{}> >> ",
+        hex(title),
+        hex(author)
+    );
+    [&file[..place], about.as_bytes(), &file[place..]].concat()
+}
+
+#[must_use]
 pub fn pdf_with_catalog(pages: &[String], catalog: &str) -> Vec<u8> {
     let pages: Vec<TestPage> = pages.iter().cloned().map(TestPage::Text).collect();
     pdf_of(&pages, catalog)

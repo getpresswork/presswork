@@ -5,6 +5,7 @@ use iced::widget::{button, column, row, space, text, text_input};
 use iced::{Element, Fill};
 use presswork_api::{Edition, LabelStyle, NewEdition, NewWork, PageRange, Work};
 use presswork_library::{page_labels, parse_key, propose_key};
+use presswork_ocr::{About, about};
 use presswork_ui::style;
 use presswork_ui::widget::{dialog_button, small_button};
 use presswork_ui::{font_size, space as gap};
@@ -21,13 +22,16 @@ pub(crate) const LOOKUP_INPUT: &str = "library-lookup-input";
 pub(crate) struct PickedFile {
     pub(crate) name: String,
     pub(crate) bytes: Arc<Vec<u8>>,
+    about: About,
 }
 
 impl PickedFile {
     pub(crate) fn new(name: &str, bytes: Vec<u8>) -> Self {
+        let bytes = Arc::new(bytes);
         Self {
             name: name.to_owned(),
-            bytes: Arc::new(bytes),
+            about: about(Arc::clone(&bytes)),
+            bytes,
         }
     }
 }
@@ -228,7 +232,11 @@ pub(crate) struct Draft {
 
 impl Draft {
     pub(crate) fn new(target: Target, file: PickedFile) -> Self {
-        let title = title_of(&file.name);
+        let title = file
+            .about
+            .title
+            .clone()
+            .unwrap_or_else(|| title_of(&file.name));
         let edition = match target {
             Target::File(edition) => Some(edition),
             Target::Work | Target::Edition(_) => None,
@@ -236,9 +244,9 @@ impl Draft {
         Self {
             target,
             key: propose_key(&title),
+            creators: file.about.creators.join("; "),
             file,
             title,
-            creators: String::new(),
             key_changed: false,
             year: String::new(),
             publisher: String::new(),

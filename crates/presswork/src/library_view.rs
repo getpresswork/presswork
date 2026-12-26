@@ -1781,6 +1781,20 @@ mod tests {
     }
 
     #[test]
+    fn a_picked_file_with_a_title_and_an_author_fills_the_form() {
+        let mut view = loaded();
+        let file = presswork_ocr::testing::pdf_about(b"What Is Art?", b"Leo Tolstoy");
+
+        let picked = PickedFile::new("scan0042.pdf", file);
+        let _ = view.update(Message::Picked(Target::Work, Some(picked)), &connection());
+
+        let work = view.proposal().unwrap();
+        assert_eq!(work.title, "What Is Art?");
+        assert_eq!(work.creators, ["Tolstoy, Leo"]);
+        assert_eq!(work.key, "what-is-art");
+    }
+
+    #[test]
     fn the_key_follows_the_title_until_the_key_changes() {
         let mut view = loaded();
         let _ = view.update(picked(Target::Work, "scan.pdf", 10), &connection());

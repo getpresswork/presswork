@@ -97,7 +97,7 @@ A small sign in the list shows that a work has a PDF file, or that the server re
 ### Add a source
 
 1. Click the plus button at the top of the list. Select **Add PDF…**, then select a PDF file of 64 MiB or less.
-2. Presswork proposes a title and a citation key. Type the data of the edition, and change the values if necessary.
+2. Presswork proposes a title, the creators, and a citation key. The title and the creators come from the PDF file. If the file has no title, the title comes from the file name. Examine the values and change them if necessary. Then type the data of the edition.
 3. Select **Add**. The server reads the text of the pages. When it is ready, the edition shows the number of pages with text.
 
 To add a different edition of the same work, for example a translation, select the work, then **Add edition…**. To make an edition the standard edition for citations, click the edition, then select **Make standard**.
