@@ -1,5 +1,6 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
+use std::sync::Once;
 
 use iced::Task;
 use iced::futures::{FutureExt, Stream, StreamExt};
@@ -133,8 +134,21 @@ pub(crate) struct Hands {
     renderer: iced::Renderer,
 }
 
+pub(crate) fn load_fonts() {
+    static FONTS: Once = Once::new();
+    FONTS.call_once(|| {
+        let mut system = iced::advanced::graphics::text::font_system()
+            .write()
+            .unwrap();
+        for font in crate::fonts() {
+            system.load_font(font);
+        }
+    });
+}
+
 impl Hands {
     pub(crate) fn on(app: App) -> Self {
+        load_fonts();
         let renderer = iced::futures::executor::block_on(<iced::Renderer as Headless>::new(
             presswork_ui::font::UI,
             Pixels(presswork_ui::font_size::BODY),

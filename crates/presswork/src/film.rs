@@ -2,7 +2,6 @@ use std::f32::consts::PI;
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
-use std::sync::Once;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -23,6 +22,7 @@ use serde::Serialize;
 
 use crate::app::{App, Message, Pane, resize, send};
 use crate::film_colleague::{Colleague, Errand};
+use crate::testing::load_fonts;
 
 const LEAD: Duration = Duration::from_secs(60);
 const MARK_REST: Duration = Duration::from_millis(1600);
@@ -607,18 +607,6 @@ fn marks_the_page(message: &Message) -> bool {
             | Message::Typeset(_)
             | Message::Editor(EditorAction::Move { .. } | EditorAction::MoveTo { .. })
     )
-}
-
-fn load_fonts() {
-    static FONTS: Once = Once::new();
-    FONTS.call_once(|| {
-        let mut system = iced_test::renderer::graphics::text::font_system()
-            .write()
-            .unwrap();
-        for font in crate::fonts() {
-            system.load_font(font);
-        }
-    });
 }
 
 fn directory() -> PathBuf {

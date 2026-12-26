@@ -100,7 +100,7 @@ mod tests {
         .unwrap();
         fs::write(folder.path().join("main.typ"), "= Book\n").unwrap();
         let names: Vec<String> = (10..20)
-            .map(|number| format!("a-chapter-with-a-long-name-{number}.typ"))
+            .map(|number| format!("chapter-number-{number}.typ"))
             .collect();
         for name in &names {
             fs::write(folder.path().join(name), "Text.\n").unwrap();
