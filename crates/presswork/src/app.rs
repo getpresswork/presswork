@@ -205,7 +205,6 @@ pub(crate) struct App {
     recovery: Recovery,
     search: Option<SearchEverywhere>,
     tabs: EditorTabs,
-    last_shift: Option<Instant>,
     autosave: Autosave,
     scratchpad: Scratchpad,
     find: FindBar,
@@ -454,6 +453,7 @@ pub(crate) enum Message {
     Save,
     ToggleSuggesting,
     Key(keyboard::Event),
+    DoubleShift,
     DismissNotice,
     NoticeAction,
     KeepUnsaved,
@@ -587,7 +587,6 @@ impl App {
             recovery: Recovery::default(),
             search: None,
             tabs: EditorTabs::default(),
-            last_shift: None,
             autosave: Autosave::default(),
             scratchpad: Scratchpad::default(),
             find: FindBar::default(),
@@ -2552,19 +2551,11 @@ impl App {
             ..
         } = event
         else {
-            match event {
-                keyboard::Event::ModifiersChanged(modifiers) => self.modifiers = modifiers,
-                keyboard::Event::KeyReleased {
-                    key: keyboard::Key::Named(keyboard::key::Named::Shift),
-                    ..
-                } => return self.shift_released(Instant::now()),
-                _ => {}
+            if let keyboard::Event::ModifiersChanged(modifiers) = event {
+                self.modifiers = modifiers;
             }
             return Task::none();
         };
-        if key != keyboard::Key::Named(keyboard::key::Named::Shift) {
-            self.last_shift = None;
-        }
         if key == keyboard::Key::Named(keyboard::key::Named::Tab) && self.dialogs.table.is_some() {
             return TableBuilder::step(modifiers.shift()).map(Message::Table);
         }
@@ -5418,6 +5409,7 @@ impl App {
             Message::FolderPicked(Some(root)) => return self.folder_picked(root),
             Message::Save => self.save(),
             Message::Key(event) => return self.key(event),
+            Message::DoubleShift => return self.open_search(),
             Message::NewProjectPicked(Some(root)) => return self.make_project(root),
             Message::FolderPicked(None) | Message::NewProjectPicked(None) => {}
             Message::OpenRecent(folder) => return self.open_recent(folder),

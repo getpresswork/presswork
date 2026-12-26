@@ -1,6 +1,5 @@
 use std::cmp::Reverse;
 use std::path::PathBuf;
-use std::time::Duration;
 
 use iced::alignment::Vertical;
 use iced::keyboard::{self, key};
@@ -16,7 +15,6 @@ use crate::menu;
 use crate::workspace::Workspace;
 
 pub(crate) const INPUT: &str = "search-everywhere";
-pub(crate) const DOUBLE_SHIFT: Duration = Duration::from_millis(400);
 const EACH_KIND: usize = 6;
 const RECENT: usize = 15;
 const LOOSE: u32 = 100;

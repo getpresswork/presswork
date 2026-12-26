@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use iced::Task;
 use iced::widget::operation;
 use presswork_ui::icon::Icon;
@@ -10,9 +8,7 @@ use crate::files;
 use crate::i18n::FluentArgs;
 use crate::menu::Item;
 use crate::outline_panel;
-use crate::search_everywhere::{
-    self, DOUBLE_SHIFT, Entry, Kind, Outcome, SearchEverywhere, Target,
-};
+use crate::search_everywhere::{self, Entry, Kind, Outcome, SearchEverywhere, Target};
 use crate::workspace::Workspace;
 
 const COMMANDS: [Item; 27] = [
@@ -176,19 +172,8 @@ impl App {
 
     pub(super) fn open_search(&mut self) -> Task<Message> {
         self.menu_open = false;
-        self.last_shift = None;
         self.search = Some(SearchEverywhere::default());
         operation::focus(search_everywhere::INPUT)
-    }
-
-    pub(super) fn shift_released(&mut self, now: Instant) -> Task<Message> {
-        match self.last_shift.take() {
-            Some(before) if now.duration_since(before) <= DOUBLE_SHIFT => self.open_search(),
-            _ => {
-                self.last_shift = Some(now);
-                Task::none()
-            }
-        }
     }
 
     pub(super) fn search_message(&mut self, message: search_everywhere::Message) -> Task<Message> {
@@ -234,8 +219,6 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::super::send;
     use super::*;
     use crate::search_everywhere::Message as Search;
@@ -244,56 +227,13 @@ mod tests {
         App::with_toolchains(presswork_log::LogStore::with_capacity(10), None)
     }
 
-    fn released() -> Message {
-        Message::Key(iced::keyboard::Event::KeyReleased {
-            key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Shift),
-            modified_key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Shift),
-            physical_key: iced::keyboard::key::Physical::Code(iced::keyboard::key::Code::ShiftLeft),
-            location: iced::keyboard::Location::Left,
-            modifiers: iced::keyboard::Modifiers::empty(),
-        })
-    }
-
-    fn pressed(named: iced::keyboard::key::Named) -> Message {
-        let iced::Event::Keyboard(event) = crate::testing::key_press(named) else {
-            unreachable!("a key press is a keyboard event");
-        };
-        Message::Key(event)
-    }
-
     #[test]
-    fn shift_two_times_opens_the_search() {
+    fn a_double_shift_opens_the_search() {
         let mut app = app();
 
-        for _ in 0..2 {
-            assert!(app.search.is_none());
-            send(&mut app, pressed(iced::keyboard::key::Named::Shift));
-            send(&mut app, released());
-        }
+        send(&mut app, Message::DoubleShift);
 
         assert!(app.search.is_some());
-    }
-
-    #[test]
-    fn another_key_between_the_shifts_does_not_open_the_search() {
-        let mut app = app();
-
-        send(&mut app, released());
-        send(&mut app, pressed(iced::keyboard::key::Named::Tab));
-        send(&mut app, released());
-
-        assert!(app.search.is_none());
-    }
-
-    #[test]
-    fn two_slow_shifts_do_not_open_the_search() {
-        let mut app = app();
-        let start = Instant::now();
-
-        let _ = app.shift_released(start);
-        let _ = app.shift_released(start + DOUBLE_SHIFT + Duration::from_millis(1));
-
-        assert!(app.search.is_none());
     }
 
     #[test]

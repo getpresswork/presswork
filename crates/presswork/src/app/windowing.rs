@@ -12,7 +12,7 @@ use crate::scratchpad::Scratchpad;
 use crate::search_everywhere;
 use crate::windows::{Opened, Request};
 use crate::workspace::Workspace;
-use crate::{file_panel, index_panel, menu, unsaved};
+use crate::{double_shift, file_panel, index_panel, menu, unsaved};
 
 impl App {
     pub(crate) fn another(store: LogStore) -> Self {
@@ -193,7 +193,12 @@ impl App {
         } else {
             Subscription::none()
         };
-        Subscription::batch([keyboard::listen().map(Message::Key), menu, dialog])
+        Subscription::batch([
+            keyboard::listen().map(Message::Key),
+            double_shift::taps().map(|()| Message::DoubleShift),
+            menu,
+            dialog,
+        ])
     }
 }
 

@@ -16,6 +16,7 @@ mod crash;
 mod design_dialog;
 mod dictionary_list;
 mod docs_view;
+mod double_shift;
 mod editor_tabs;
 mod examples;
 mod export_form;

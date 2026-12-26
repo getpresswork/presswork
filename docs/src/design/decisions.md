@@ -2807,6 +2807,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 ## D306. Search everywhere
 
 - **Status:** Default, 2026-12-21. The project owner asked for an interface closer to the JetBrains IDEs.
+- **Status:** Default, 2026-12-21. The rule for the Shift key is replaced by D353. The project owner asked for an interface closer to the JetBrains IDEs.
 - **Decision:**
   - A popup below the top bar finds files of the open project, commands of the Presswork menu, workspaces, and recent projects.
   - Shift two times in 400 milliseconds opens it, as in the JetBrains IDEs. A search icon in the top bar also opens it.
@@ -3356,3 +3357,12 @@ Do not change what an accepted decision says. You can correct its language. To c
   - This replaces the key for copies in D344.
 - **Reason:** The interface follows the JetBrains IDEs (D275), and a person who knows them expects the same keys.
 - **Other options:** The keys of Visual Studio Code, as before. Ctrl+D then selects the next place.
+## D353. Only two clean Shift taps open Search everywhere
+
+- **Status:** Accepted, 2026-12-26. This replaces the rule for the Shift key in D306. **Origin:** Default.
+- **Decision:**
+  - A tap is a push and a release of the Shift key with no other input between them. Two taps in 400 milliseconds open Search everywhere.
+  - A different key, a click, or a scroll starts the count again. This is also true when the editor or a field uses the key.
+- **Reason:** Text such as `"Go"` or `USA` needs the Shift key for each character. The earlier rule counted only the keys that no field used. So usual text opened the popup, and the next characters went into its field.
+- **Other options:** A shorter time limit, which stops some of the mistakes but not all. A setting to stop the key, which corrects the problem only for persons who find it.
+
