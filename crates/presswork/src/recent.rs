@@ -24,11 +24,20 @@ pub(crate) struct RecentProjects {
 
 impl RecentProjects {
     pub(crate) fn load(file: Option<PathBuf>) -> Self {
-        let projects = file
+        let listed: Vec<RecentProject> = file
             .as_deref()
             .and_then(|file| fs::read_to_string(file).ok())
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
+        let mut projects: Vec<RecentProject> = Vec::new();
+        for project in listed {
+            if !projects
+                .iter()
+                .any(|kept| files::is_same_folder(&kept.folder, &project.folder))
+            {
+                projects.push(project);
+            }
+        }
         Self { file, projects }
     }
 
@@ -126,6 +135,29 @@ mod tests {
             .iter()
             .map(|project| project.name.clone())
             .collect()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_list_from_an_older_version_loses_its_double_entries() {
+        let folder = tempfile::tempdir().unwrap();
+        let (book, link) = (folder.path().join("book"), folder.path().join("link"));
+        fs::create_dir(&book).unwrap();
+        std::os::unix::fs::symlink(&book, &link).unwrap();
+        let entry = |name: &str, folder: &Path| RecentProject {
+            name: name.to_owned(),
+            folder: folder.to_path_buf(),
+            opened: None,
+        };
+        let list = [
+            entry("New", &link),
+            entry("Old", &book),
+            entry("Two", Path::new("/two")),
+        ];
+        let file = folder.path().join("recent.json");
+        fs::write(&file, serde_json::to_string(&list).unwrap()).unwrap();
+
+        assert_eq!(names(&RecentProjects::load(Some(file))), ["New", "Two"]);
     }
 
     #[test]
