@@ -808,6 +808,7 @@ impl TaskList {
         let buttons = if self.deleting {
             row![
                 button("tasks-keep", style::secondary).on_press(Message::Keep),
+                space().width(Fill),
                 button("tasks-confirm-delete", style::danger)
                     .on_press(Message::ConfirmDelete(task.id)),
             ]
@@ -1753,6 +1754,21 @@ mod tests {
         assert!(!shows(&list, "Proof the cover"));
         assert!(!list.is_open(COVER));
         assert!(shows(&list, "Order the paper"));
+    }
+
+    #[test]
+    fn a_double_click_on_delete_does_not_delete_a_task() {
+        let mut list = loaded();
+        let _ = list.update(Message::Edit(COVER), &connection());
+        let first = bounds(&list, "Delete");
+        let _ = list.update(Message::Delete, &connection());
+
+        let second = bounds(&list, "Delete the task and its comments");
+
+        assert!(
+            second.x > first.x + 2.0 * first.width,
+            "{first:?} {second:?}"
+        );
     }
 
     #[test]
