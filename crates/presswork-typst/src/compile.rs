@@ -47,6 +47,12 @@ pub struct Compilation {
 
 #[must_use]
 pub fn compile(world: &World) -> Compilation {
+    let mut world = world.clone();
+    world.read_files_again();
+    compile_current(&world)
+}
+
+pub(crate) fn compile_current(world: &World) -> Compilation {
     let compilation = compile_after(world, world.earlier());
     comemo::evict(if compilation.document.is_some() {
         CACHE_AGE

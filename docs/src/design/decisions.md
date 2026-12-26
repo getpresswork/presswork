@@ -3489,3 +3489,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - If no project is open, the page has the buttons **Open folder…** and **Connect to a server…**.
 - **Reason:** The two pages showed only a title, one sentence, and a button. A person who works alone saw two empty workspaces. [Quality](quality.md) says that an empty state tells the user what to do first.
 - **Other options:** No tabs for the two workspaces without a server. Then the tabs change position after a connection. Tasks in a local file, which need a second task system that does not sync with the server.
+
+## D365. Each compilation reads a file one time
+
+- **Status:** Accepted, 2026-12-26. **Origin:** Default.
+- **Decision:** The built-in Typst engine keeps the files of the project in memory, with their parsed text.
+  - Each compilation reads a file from the disk one time. If its content is the same as before, the engine uses the parsed text again.
+  - The engine compares the content and not the date of the file. Thus a change always shows in the next compilation, also if the date or the length stays the same.
+  - The outline, the checks, and the word count use the same files as the pages. A change on the disk after the compilation does not move their positions.
+  - A file goes out of the memory after ten compilations that do not use it.
+- **Reason:** The engine read and parsed the full chapter again for each heading and for each problem in the text. The outline does this work on the thread of the window. In a book of 1,070 pages, the window stopped for 3 seconds after each compilation, and the checks needed 23 seconds. Now the outline needs 8 ms and the checks need 0.5 seconds.
+- **Other options:** The outline on a different thread. The window does not stop then, but the checks stay slow. A watch on the folder, which does not see each change on network drives.

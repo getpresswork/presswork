@@ -155,7 +155,8 @@ impl Output {
         Some(Self::compiled(world))
     }
 
-    fn compiled(world: World) -> Self {
+    fn compiled(mut world: World) -> Self {
+        world.read_files_again();
         let compiled = compile_beside(&world);
         Self {
             pages: None,
@@ -334,6 +335,21 @@ mod tests {
         assert!(edited.analysis.as_ref().unwrap().is_continued());
 
         assert!(export(&edited) == export(&fresh));
+    }
+
+    #[test]
+    fn a_different_document_uses_the_files_on_the_disk() {
+        let folder = tempfile::tempdir().unwrap();
+        let title = folder.path().join("title.txt");
+        let text = "= #read(\"title.txt\")";
+        fs::write(&title, "Paper").unwrap();
+        fs::write(folder.path().join("cover.typ"), text).unwrap();
+        let output = output(folder.path(), text);
+
+        fs::write(&title, "Print").unwrap();
+
+        let cover = output.other_document(Path::new("cover.typ"), &[]).unwrap();
+        assert_eq!(cover.analysis.unwrap().outline()[0].title, "Print");
     }
 
     #[test]

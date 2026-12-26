@@ -96,7 +96,7 @@ All crates are in the `crates` folder. Each crate has one purpose. This table sh
 
 1. The editor widget changes the text buffer with a transaction.
 2. The application sends the edits to the Typst engine.
-3. The engine updates its overlay for the file and starts a compilation on its worker thread.
+3. The engine updates its overlay for the file and starts a compilation on its worker thread. It reads each other file one time, and parses only the files that changed (D365).
 4. The engine renders the changed pages to images.
 5. The preview shows the new images. The diagnostics panel shows the new errors and warnings.
 

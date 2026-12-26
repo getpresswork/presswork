@@ -11,6 +11,7 @@ use typst::utils::LazyHash;
 use typst::{Feature, Library, LibraryExt};
 use typst_layout::PagedDocument;
 
+use crate::files::Files;
 use crate::fonts::Fonts;
 use crate::package::{DownloadError, Downloader, PackageName, package_cache};
 
@@ -21,6 +22,7 @@ pub struct World {
     root: Option<PathBuf>,
     main: FileId,
     overlays: HashMap<FileId, Source>,
+    files: Files,
     today: Option<Datetime>,
     packages: Vec<PathBuf>,
     downloader: Option<Arc<dyn Downloader>>,
@@ -44,6 +46,7 @@ impl World {
             root: None,
             main: main_id(),
             overlays: HashMap::new(),
+            files: Files::default(),
             today,
             packages: package_folders(),
             downloader: None,
@@ -57,6 +60,7 @@ impl World {
             .build();
         Self {
             library: LazyHash::new(library),
+            files: self.files.read_again(),
             ..self.clone()
         }
     }
@@ -115,6 +119,10 @@ impl World {
 
     pub(crate) fn set_earlier(&mut self, document: Option<PagedDocument>) {
         self.earlier = document;
+    }
+
+    pub(crate) fn read_files_again(&mut self) {
+        self.files = self.files.read_again();
     }
 
     pub fn set_text(&mut self, path: &Path, text: &str) {
@@ -236,15 +244,14 @@ impl typst::World for World {
         if let Some(source) = self.overlays.get(&id) {
             return Ok(source.clone());
         }
-        let text = String::from_utf8(self.read(id)?).map_err(|_| FileError::InvalidUtf8)?;
-        Ok(Source::new(id, text))
+        self.files.source(id, || self.read(id))
     }
 
     fn file(&self, id: FileId) -> FileResult<Bytes> {
         if let Some(source) = self.overlays.get(&id) {
             return Ok(Bytes::new(source.text().as_bytes().to_vec()));
         }
-        Ok(Bytes::new(self.read(id)?))
+        self.files.bytes(id, || self.read(id))
     }
 
     fn font(&self, index: usize) -> Option<Font> {

@@ -1,7 +1,7 @@
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::compile::{Diagnostic, compile};
+use crate::compile::{Diagnostic, compile_current};
 use crate::ide::Analysis;
 use crate::render::PageImage;
 use crate::world::World;
@@ -30,7 +30,8 @@ pub fn analyze(world: &Mutex<World>, text: &str) -> Output {
     let start = Instant::now();
     let mut world = world.lock().unwrap_or_else(PoisonError::into_inner);
     world.set_main_text(text);
-    let compilation = compile(&world);
+    world.read_files_again();
+    let compilation = compile_current(&world);
     let continued = compilation.layouts.is_some();
     if !compilation.settled {
         world.set_earlier(None);
@@ -50,6 +51,7 @@ pub fn analyze(world: &Mutex<World>, text: &str) -> Output {
 pub fn source_analysis(world: &Mutex<World>, text: &str) -> Analysis {
     let mut world = world.lock().unwrap_or_else(PoisonError::into_inner);
     world.set_main_text(text);
+    world.read_files_again();
     Analysis::new(world.clone(), None)
 }
 
@@ -60,7 +62,7 @@ mod tests {
     use typst::foundations::Datetime;
 
     use super::*;
-    use crate::compile::Severity;
+    use crate::compile::{Severity, compile};
     use crate::fonts::Fonts;
     use crate::render::render_page;
 
@@ -212,6 +214,50 @@ mod tests {
 
         assert!(analysis.shared_document().is_none());
         assert!(completions.items.iter().any(|item| item.label == "text"));
+    }
+
+    fn titles(output: &Output) -> Vec<String> {
+        let outline = output.analysis.as_ref().unwrap().outline();
+        outline.into_iter().map(|heading| heading.title).collect()
+    }
+
+    fn chapter() -> (Mutex<World>, tempfile::TempDir) {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("one.typ"), "= Paper\n").unwrap();
+        let world = World::open(
+            Arc::new(Fonts::embedded()),
+            None,
+            folder.path().to_path_buf(),
+            std::path::Path::new("main.typ"),
+        );
+        (Mutex::new(world), folder)
+    }
+
+    #[test]
+    fn a_change_on_the_disk_is_in_the_next_compilation() {
+        let (world, folder) = chapter();
+        assert_eq!(titles(&analyze(&world, "#include \"one.typ\"")), ["Paper"]);
+
+        std::fs::write(folder.path().join("one.typ"), "= Print\n").unwrap();
+
+        assert_eq!(titles(&analyze(&world, "#include \"one.typ\"")), ["Print"]);
+    }
+
+    #[test]
+    fn an_analysis_keeps_the_files_that_its_pages_come_from() {
+        let (world, folder) = chapter();
+        let output = analyze(&world, "#include \"one.typ\"");
+        let place = || {
+            output.analysis.as_ref().unwrap().outline()[0]
+                .source
+                .clone()
+        };
+        let before = place();
+        assert!(before.is_some());
+
+        std::fs::write(folder.path().join("one.typ"), "Text.\n\n= Paper\n").unwrap();
+
+        assert_eq!(place(), before);
     }
 
     #[test]

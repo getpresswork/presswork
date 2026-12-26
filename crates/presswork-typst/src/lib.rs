@@ -11,6 +11,7 @@ mod epub;
 mod equation;
 mod example;
 mod export;
+mod files;
 mod fonts;
 mod ide;
 mod job;
