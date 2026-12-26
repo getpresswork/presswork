@@ -99,7 +99,7 @@ impl App {
         }
         self.recovery = Recovery::default();
         let main = project.manifest().main.clone();
-        self.notice_action = None;
+        self.leave_offers();
         self.notice = self.install_project(project, Editor::new(""));
         for (path, _) in opened.documents().filter(|(path, _)| **path != main) {
             self.others.insert(path.clone(), new_file(""));

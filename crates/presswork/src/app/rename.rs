@@ -81,6 +81,7 @@ impl App {
             .project
             .as_ref()
             .map(|project| project.root().to_path_buf());
+        self.follow_disk();
         for (file, places) in self.labels_of_all_files() {
             let edits: Vec<(Range<usize>, String)> = places
                 .into_iter()

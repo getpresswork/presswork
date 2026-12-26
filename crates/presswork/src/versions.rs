@@ -38,9 +38,18 @@ pub(crate) const TEXT_IDS: [&str; 5] = [
 struct Old<'a> {
     text: &'a str,
     time: Timestamp,
+    always: bool,
 }
 
 pub(crate) fn keep(root: &Path, file: &Path, text: &str) -> io::Result<()> {
+    keep_disk(root, file, text, false)
+}
+
+pub(crate) fn keep_outside(root: &Path, file: &Path) -> io::Result<()> {
+    keep_disk(root, file, "", true)
+}
+
+fn keep_disk(root: &Path, file: &Path, text: &str, always: bool) -> io::Result<()> {
     if root.join(server_project::INDEX).is_file() {
         return Ok(());
     }
@@ -59,7 +68,12 @@ pub(crate) fn keep(root: &Path, file: &Path, text: &str) -> io::Result<()> {
     };
     let now = Timestamp::now();
     let time = Timestamp::try_from(fs::metadata(&path)?.modified()?).unwrap_or(now);
-    keep_old(root, file, &Old { text: &old, time }, text, now)
+    let old = Old {
+        text: &old,
+        time,
+        always,
+    };
+    keep_old(root, file, &old, text, now)
 }
 
 fn keep_old(root: &Path, file: &Path, old: &Old<'_>, new: &str, now: Timestamp) -> io::Result<()> {
@@ -69,7 +83,8 @@ fn keep_old(root: &Path, file: &Path, old: &Old<'_>, new: &str, now: Timestamp) 
     let newest = list(root, file).first().copied();
     if let Some(newest) = newest {
         let is_far = |from: Timestamp, to: Timestamp| to.duration_since(from) >= SPACE;
-        let is_wanted = is_far(newest, old.time)
+        let is_wanted = old.always
+            || is_far(newest, old.time)
             || is_far(old.time, now)
             || old.text.len() >= new.len() + LARGE_REMOVAL;
         if !is_wanted || read(root, file, newest).is_ok_and(|kept| kept == old.text) {
@@ -324,6 +339,7 @@ mod tests {
         let old = Old {
             text,
             time: at(time),
+            always: false,
         };
         keep_old(root, &chapter(), &old, new, at(now)).unwrap();
     }

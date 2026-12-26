@@ -85,6 +85,11 @@ impl Autosave {
         self.held.remove(&editor.id());
     }
 
+    pub(crate) fn took(&mut self, editor: &Editor, text: &str) {
+        self.read(editor, text);
+        self.held.remove(&editor.id());
+    }
+
     pub(crate) fn follow(&mut self, editor: &Editor, saved: u64) {
         if editor.revision() == saved {
             self.wrote(editor);
@@ -115,6 +120,10 @@ impl Autosave {
             Some(Hold::Failed(revision)) => again || *revision != editor.revision(),
             Some(Hold::Changed) => false,
         }
+    }
+
+    pub(crate) fn waits(&self, editor: &Editor) -> bool {
+        self.held.get(&editor.id()) == Some(&Hold::Changed)
     }
 
     pub(crate) fn is_held(&self, editor: &Editor) -> bool {

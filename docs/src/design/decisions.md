@@ -1681,7 +1681,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D210. Paths after a rename
 
-- **Status:** Accepted, 2026-11-25. **Origin:** Default, from a requirement of the project owner.
+- **Status:** Accepted, 2026-11-25. The undo step is replaced by D354. **Origin:** Default, from a requirement of the project owner.
 - **Decision:**
   - After a rename in the files panel, Presswork changes the paths to the file in each `.typ` file of the project. It changes a path when it is a string in `#include`, in `#import`, or in the first argument of `image`, `read`, `json`, `csv`, `yaml`, `toml`, `xml`, `cbor`, `bibliography`, `plugin`, or `path`. In `bibliography`, it also changes each string in an array.
   - A relative path stays relative, and an absolute path (`/chapters/one.typ`) stays absolute. A path that starts with `./` keeps it.
@@ -2598,7 +2598,6 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D289. Unsaved text comes back
 
-- **Status:** Default, 2026-12-21.
 - **Decision:**
   - In a local project, Presswork writes the unsaved text of each changed file to `.presswork/recovery.json`. It does this at most one time each 3 seconds, and only after a change. The suggestions are in the file too.
   - The file goes away when all files are saved, and when the user selects **Do not save**.
@@ -2739,7 +2738,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D301. Automatic saving of local projects
 
-- **Status:** Default, 2026-12-21.
+- **Status:** Default, 2026-12-21. The rule for a file that another program changed is replaced by D354.
 - **Decision:**
   - Presswork saves each changed file of a local project 1 second after the last change. It also saves before it opens a different file or project, and before it closes. Ctrl+S saves at once. Undo, the cursor, and the suggestions stay as they are.
   - **Save text automatically** in the settings stops it. It is on at the first start.
@@ -2806,7 +2805,6 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D306. Search everywhere
 
-- **Status:** Default, 2026-12-21. The project owner asked for an interface closer to the JetBrains IDEs.
 - **Status:** Default, 2026-12-21. The rule for the Shift key is replaced by D353. The project owner asked for an interface closer to the JetBrains IDEs.
 - **Decision:**
   - A popup below the top bar finds files of the open project, commands of the Presswork menu, workspaces, and recent projects.
@@ -3357,6 +3355,7 @@ Do not change what an accepted decision says. You can correct its language. To c
   - This replaces the key for copies in D344.
 - **Reason:** The interface follows the JetBrains IDEs (D275), and a person who knows them expects the same keys.
 - **Other options:** The keys of Visual Studio Code, as before. Ctrl+D then selects the next place.
+
 ## D353. Only two clean Shift taps open Search everywhere
 
 - **Status:** Accepted, 2026-12-26. This replaces the rule for the Shift key in D306. **Origin:** Default.
@@ -3365,4 +3364,17 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A different key, a click, or a scroll starts the count again. This is also true when the editor or a field uses the key.
 - **Reason:** Text such as `"Go"` or `USA` needs the Shift key for each character. The earlier rule counted only the keys that no field used. So usual text opened the popup, and the next characters went into its field.
 - **Other options:** A shorter time limit, which stops some of the mistakes but not all. A setting to stop the key, which corrects the problem only for persons who find it.
+
+## D354. Text that another program changed
+
+- **Status:** Accepted, 2026-12-26. This replaces the rule in D301 for a file that another program changed. It also replaces the undo step in D210. **Origin:** Default.
+- **Decision:**
+  - Presswork examines the open files when its window gets the focus, and before it changes more than one file. These changes are **Replace all**, a new file name, and a new label name.
+  - If another program changed a file and the editor has no unsaved text of it, the editor shows the new text. The cursor and the suggestions stay at their text.
+  - If the editor has unsaved text of the file, Presswork does not save it. A note names the file and has the button **Use the text on the disk**. The next save replaces the text on the disk, and Presswork keeps the text of the other program as an earlier version.
+  - A **Save** command before the note does not replace the file. It shows the note.
+  - The text from the disk is not a step in the undo history. The same is true for the paths that Presswork changes after a new file name. So an undo cannot bring back a path to a file that is not there.
+  - A note with a button comes back after a later note closes. The button does not stay on a note that it does not belong to.
+- **Reason:** **Replace all** and a new file name wrote the old text of the editor over the changes of the other program, without a note. A book is frequently in Git, and a command there changes files while Presswork is open.
+- **Other options:** A merge of the two texts, which can make a text that no person wrote. A file watcher, which gives the same result with more parts. A question before each change.
 

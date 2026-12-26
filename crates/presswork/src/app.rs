@@ -119,6 +119,8 @@ use crate::windows::{Opened, Request};
 use crate::workspace::Workspace;
 use crate::your_tasks::{self, YourTasks};
 
+use notices::NoticeAction;
+
 mod book_board;
 mod book_index;
 mod covers;
@@ -126,7 +128,9 @@ mod details;
 mod documents;
 mod focus;
 mod images;
+mod notices;
 mod organizations;
+mod outside;
 mod places;
 mod project_tickets;
 mod quotations;
@@ -230,7 +234,7 @@ pub(crate) struct App {
     notifications: Notifications,
     requests: Vec<Request>,
     elsewhere: Vec<Opened>,
-    notice_action: Option<NoticeAction>,
+    offers: Vec<notices::Offer>,
     main_window: window::Id,
     preview_window: Option<window::Id>,
     beside: documents::Beside,
@@ -368,14 +372,6 @@ enum ListCommand {
     Reject(std::ops::Range<Position>),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum NoticeAction {
-    Adopt(PathBuf),
-    SupportBundle,
-    OpenPage(String),
-    UseSaved(PathBuf),
-}
-
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
     SelectWorkspace(Workspace),
@@ -454,6 +450,7 @@ pub(crate) enum Message {
     ToggleSuggesting,
     Key(keyboard::Event),
     DoubleShift,
+    Focused,
     DismissNotice,
     NoticeAction,
     KeepUnsaved,
@@ -611,7 +608,7 @@ impl App {
             notifications: Notifications::default(),
             requests: Vec::new(),
             elsewhere: Vec::new(),
-            notice_action: None,
+            offers: Vec::new(),
             main_window: window::Id::unique(),
             preview_window: None,
             beside: documents::Beside::default(),
@@ -1248,17 +1245,12 @@ impl App {
         self.after_question(Pending::Project(root))
     }
 
-    fn dismiss_notice(&mut self) {
-        self.notice = None;
-        self.notice_action = None;
-    }
-
     pub(crate) fn check_crash(&mut self) {
         if let Some(folder) = &self.log_folder
             && crate::crash::take_marker(folder)
         {
-            self.notice = Some(self.localizer.text("crash-notice"));
-            self.notice_action = Some(NoticeAction::SupportBundle);
+            let text = self.localizer.text("crash-notice");
+            self.offer(text, NoticeAction::SupportBundle);
         }
     }
 
@@ -1281,31 +1273,13 @@ impl App {
     fn update_found(&mut self, update: Option<update_check::Update>) {
         let Some(update) = update else { return };
         tracing::info!(version = %update.version, "A new release of Presswork is available");
-        if self.notice.is_some() {
+        if self.shown_notice().is_some() {
             return;
         }
         let mut args = FluentArgs::new();
         args.set("version", update.version.to_string());
-        self.notice = Some(self.localizer.format("update-available", &args));
-        self.notice_action = Some(NoticeAction::OpenPage(update.page));
-    }
-
-    fn notice_action(&mut self) -> Task<Message> {
-        match self.notice_action.take() {
-            Some(NoticeAction::Adopt(root)) => self.adopt_project(&root),
-            Some(NoticeAction::SupportBundle) => {
-                self.notice = None;
-                self.open_support();
-                Task::none()
-            }
-            Some(NoticeAction::OpenPage(page)) => {
-                self.notice = None;
-                (self.opener.link)(&page);
-                Task::none()
-            }
-            Some(NoticeAction::UseSaved(root)) => self.after_question(Pending::Project(root)),
-            None => Task::none(),
-        }
+        let text = self.localizer.format("update-available", &args);
+        self.offer(text, NoticeAction::OpenPage(update.page));
     }
 
     fn adopt_project(&mut self, root: &Path) -> Task<Message> {
@@ -1348,7 +1322,7 @@ impl App {
         if self.open_elsewhere(root) {
             return Task::none();
         }
-        self.notice_action = None;
+        self.leave_offers();
         match files::open(root) {
             Ok(opened) => {
                 tracing::info!(root = %root.display(), "Project opened");
@@ -1367,8 +1341,8 @@ impl App {
                 let (editor, suggestions_notice) = self.restored_editor(&root, &main, &opened.text);
                 let style_notice = self.install_project(opened.project, editor);
                 let place = self.restore_place(&root);
-                let recovered = self.restore_unsaved(&root);
-                self.notice = recovered.or(suggestions_notice).or(style_notice);
+                self.restore_unsaved(&root);
+                self.notice = suggestions_notice.or(style_notice);
                 Task::batch([place, self.request_compile()])
             }
             Err(error) => {
@@ -1376,21 +1350,20 @@ impl App {
                 let candidate = matches!(error, ProjectError::NoManifest(_))
                     .then(|| Project::main_candidate(root))
                     .flatten();
-                self.notice = Some(match candidate {
-                    Some(main) => {
-                        let mut args = FluentArgs::new();
-                        args.set("main", files::display_path(&main));
-                        self.notice_action = Some(NoticeAction::Adopt(root.to_path_buf()));
-                        self.localizer.format("project-adopt", &args)
-                    }
-                    None => files::error_text(&self.localizer, &error),
-                });
+                if let Some(main) = candidate {
+                    let mut args = FluentArgs::new();
+                    args.set("main", files::display_path(&main));
+                    let text = self.localizer.format("project-adopt", &args);
+                    self.offer(text, NoticeAction::Adopt(root.to_path_buf()));
+                } else {
+                    self.notice = Some(files::error_text(&self.localizer, &error));
+                }
                 Task::none()
             }
         }
     }
 
-    fn restore_unsaved(&mut self, root: &Path) -> Option<String> {
+    fn restore_unsaved(&mut self, root: &Path) {
         self.recovery = Recovery::default();
         let mut names = Vec::new();
         for unsaved in recovery::load(root) {
@@ -1412,15 +1385,15 @@ impl App {
         }
         if names.is_empty() {
             self.recovery.forget(root);
-            return None;
+            return;
         }
         tracing::info!(files = names.len(), "Unsaved text came back");
         self.apply_suggesting();
         self.keep_unsaved();
-        self.notice_action = Some(NoticeAction::UseSaved(root.to_path_buf()));
         let mut args = FluentArgs::new();
         args.set("files", names.join(", "));
-        Some(self.localizer.format("recovery-notice", &args))
+        let text = self.localizer.format("recovery-notice", &args);
+        self.offer(text, NoticeAction::UseSaved(root.to_path_buf()));
     }
 
     fn keep_unsaved(&mut self) -> bool {
@@ -1477,12 +1450,11 @@ impl App {
     }
 
     fn saves_itself(&self) -> bool {
-        let offers_saved_files = matches!(self.notice_action, Some(NoticeAction::UseSaved(_)));
         self.appearance.autosave()
             && self.project.is_some()
             && self.server_project.is_none()
             && self.pending.is_none()
-            && !(offers_saved_files && self.has_recovered_text())
+            && !(self.offers_saved_files() && self.has_recovered_text())
     }
 
     fn has_recovered_text(&self) -> bool {
@@ -1543,7 +1515,7 @@ impl App {
         }
         let ids: Vec<u64> = open.iter().map(|(_, editor, _)| editor.id()).collect();
         self.autosave.keep_only(&ids);
-        let mut problem = None;
+        let (mut problem, mut outside, mut gone) = (None, false, None);
         for (file, editor, saved) in open {
             if editor.revision() == *saved || !self.autosave.may_save(editor, again) {
                 continue;
@@ -1553,9 +1525,11 @@ impl App {
             if disk == autosave::Disk::Changed {
                 if self.autosave.stop(editor) {
                     tracing::warn!(path = %path.display(), "Another program changed the file");
-                    let mut args = FluentArgs::new();
-                    args.set("file", files::display_path(file));
-                    problem = Some(self.localizer.format("autosave-file-changed", &args));
+                    if path.exists() {
+                        outside = true;
+                    } else {
+                        gone = Some(file.to_path_buf());
+                    }
                 }
                 continue;
             }
@@ -1576,9 +1550,12 @@ impl App {
                 }
             }
         }
-        if problem.is_some() {
-            self.notice = problem;
-            self.notice_action = None;
+        self.settle_offers();
+        if outside {
+            self.offer_disk();
+        }
+        if let Some(notice) = problem.or_else(|| gone.map(|file| self.gone_notice(&file))) {
+            self.notice = Some(notice);
         }
         self.keep_unsaved();
     }
@@ -1654,6 +1631,7 @@ impl App {
         self.compiler.scratch();
         self.clear_pages();
         self.notice = None;
+        self.leave_offers();
         self.workspace = Workspace::Write;
         self.numbers.set_organization(None);
     }
@@ -1854,6 +1832,7 @@ impl App {
             self.file_panel.cancel();
             return Task::none();
         }
+        self.follow_disk();
         let result = files::project_path(&name).and_then(|path| {
             match &editing {
                 file_panel::Editing::New => files::make_file(&root, &path),
@@ -2679,6 +2658,7 @@ impl App {
         else {
             return Task::none();
         };
+        self.follow_disk();
         let author = self.editor.suggesting().map(str::to_owned);
         let (mut total, mut files, mut problem) = (0, 0, None);
         for path in self.project_search.found_files() {
@@ -4619,37 +4599,46 @@ impl App {
             self.keep_server_files();
             return;
         }
-        let (Some(project), Some(file)) = (&self.project, &self.file) else {
-            return;
-        };
-        match write_file(project.root(), file, &self.editor) {
-            Ok(()) => {
-                self.saved = self.editor.revision();
-                self.autosave.wrote(&self.editor);
-            }
-            Err(notice) => self.notice = Some(notice.text(&self.localizer)),
+        if let Some(file) = self.file.clone() {
+            self.save_files(&[file]);
         }
-        self.keep_unsaved();
     }
 
     fn save_all(&mut self) {
-        if self.editor.revision() != self.saved {
-            self.save();
+        if self.server_project.is_some() {
+            self.keep_server_files();
+            return;
         }
-        let Some(project) = &self.project else {
+        let changed: Vec<PathBuf> = self.changed_files();
+        self.save_files(&changed);
+    }
+
+    fn save_files(&mut self, files: &[PathBuf]) {
+        let Some(root) = self
+            .project
+            .as_ref()
+            .map(|project| project.root().to_path_buf())
+        else {
             return;
         };
-        for (path, open) in &mut self.others {
-            if open.editor.revision() == open.saved {
+        let mut outside = false;
+        for file in files {
+            let (editor, saved) = if self.file.as_ref() == Some(file) {
+                (&self.editor, &mut self.saved)
+            } else if let Some(open) = self.others.get_mut(file) {
+                (&open.editor, &mut open.saved)
+            } else {
                 continue;
+            };
+            match outside::save_over(&root, file, editor, &mut self.autosave) {
+                Ok(outside::Written::Saved) => *saved = editor.revision(),
+                Ok(outside::Written::Waits) => outside = true,
+                Err(error) => self.notice = Some(error.text(&self.localizer)),
             }
-            match write_file(project.root(), path, &open.editor) {
-                Ok(()) => {
-                    open.saved = open.editor.revision();
-                    self.autosave.wrote(&open.editor);
-                }
-                Err(notice) => self.notice = Some(notice.text(&self.localizer)),
-            }
+        }
+        self.settle_offers();
+        if outside {
+            self.offer_disk();
         }
         self.keep_unsaved();
     }
@@ -5410,6 +5399,7 @@ impl App {
             Message::Save => self.save(),
             Message::Key(event) => return self.key(event),
             Message::DoubleShift => return self.open_search(),
+            Message::Focused => return self.focused(),
             Message::NewProjectPicked(Some(root)) => return self.make_project(root),
             Message::FolderPicked(None) | Message::NewProjectPicked(None) => {}
             Message::OpenRecent(folder) => return self.open_recent(folder),
@@ -5591,16 +5581,7 @@ impl App {
                 }
                 self.continue_with(pending)
             }
-            unsaved::Answer::Cancel => {
-                if self.notice.is_some()
-                    && self.has_recovered_text()
-                    && self.opens_again(&pending)
-                    && let Pending::Project(root) = pending
-                {
-                    self.notice_action = Some(NoticeAction::UseSaved(root));
-                }
-                Task::none()
-            }
+            unsaved::Answer::Cancel => Task::none(),
         }
     }
 
@@ -6429,19 +6410,6 @@ impl App {
         workspace.into()
     }
 
-    fn notice_balloon(&self) -> Option<Element<'_, Message>> {
-        let notice = self.notice.as_deref()?;
-        let action = self.notice_action.as_ref().map(|action| {
-            self.localizer.text(match action {
-                NoticeAction::Adopt(_) => "project-adopt-button",
-                NoticeAction::SupportBundle => "crash-support-bundle",
-                NoticeAction::OpenPage(_) => "update-open-page",
-                NoticeAction::UseSaved(_) => "recovery-use-saved",
-            })
-        });
-        Some(notice_bar(notice, action))
-    }
-
     fn side_panels(&self) -> Option<Element<'_, Message>> {
         if !self.room.shows_side() {
             return None;
@@ -7106,23 +7074,22 @@ fn change_editor_paths(
     if edits.is_empty() {
         return Replaced::default();
     }
-    let replacements = edits
-        .into_iter()
-        .map(|(range, literal)| {
-            (
-                Position::new(range.start)..Position::new(range.end),
-                literal,
-            )
-        })
-        .collect();
-    change_editor(
-        change.root,
-        change.file,
-        editor,
-        saved,
-        replacements,
-        localizer,
-    )
+    let clean = editor.revision() == *saved;
+    let Some(changes) = outside::apply_outside(editor, edits) else {
+        return Replaced::default();
+    };
+    let mut replaced = Replaced {
+        done: true,
+        changes: Some(changes),
+        problem: None,
+    };
+    if clean {
+        match write_file(change.root, change.file, editor) {
+            Ok(()) => *saved = editor.revision(),
+            Err(failure) => replaced.problem = Some(failure.text(localizer)),
+        }
+    }
+    replaced
 }
 
 fn change_editor(
@@ -9550,8 +9517,7 @@ mod tests {
 
         assert_eq!(disk_text(&folder, "main.typ"), "= Other");
         assert!(
-            app.notice
-                .as_deref()
+            app.shown_notice()
                 .is_some_and(|notice| notice.starts_with("Another program changed main.typ."))
         );
         assert!(simulator(app.view()).find("Not saved").is_ok());
@@ -10670,8 +10636,9 @@ mod tests {
         send(&mut app, Message::UpdateFound(Some(update())));
         send(&mut app, Message::UpdateFound(None));
 
-        assert_eq!(app.notice.as_deref(), Some("The folder did not open."));
-        assert_eq!(app.notice_action, None);
+        assert_eq!(app.shown_notice(), Some("The folder did not open."));
+        send(&mut app, Message::DismissNotice);
+        assert_eq!(app.shown_notice(), None);
     }
 
     #[test]
@@ -10698,7 +10665,7 @@ mod tests {
         let mut again = self::app();
         again.set_log_folder(Some(folder.path().to_path_buf()));
         again.check_crash();
-        assert_eq!(again.notice, None);
+        assert_eq!(again.shown_notice(), None);
     }
 
     #[test]

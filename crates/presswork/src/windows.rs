@@ -76,7 +76,10 @@ impl Windows {
             Message::App(key, message) => self.call(key, |app| app.update(*message)),
             Message::Focused(id) => {
                 self.focused = Some(id);
-                Task::none()
+                match self.active() {
+                    Some(key) => self.call(key, |app| app.update(app::Message::Focused)),
+                    None => Task::none(),
+                }
             }
             Message::Instance(request) => match self.active() {
                 Some(key) => self.call(key, |app| app.update(app::Message::Instance(request))),

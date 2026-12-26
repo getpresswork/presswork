@@ -1,0 +1,190 @@
+use std::path::PathBuf;
+
+use iced::{Element, Task};
+
+use super::{App, Message, Pending, notice_bar};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum NoticeAction {
+    Adopt(PathBuf),
+    SupportBundle,
+    OpenPage(String),
+    UseSaved(PathBuf),
+    UseDisk,
+}
+
+impl NoticeAction {
+    fn text_id(&self) -> &'static str {
+        match self {
+            Self::Adopt(_) => "project-adopt-button",
+            Self::SupportBundle => "crash-support-bundle",
+            Self::OpenPage(_) => "update-open-page",
+            Self::UseSaved(_) => "recovery-use-saved",
+            Self::UseDisk => "outside-use-disk",
+        }
+    }
+
+    fn is_about_the_project(&self) -> bool {
+        matches!(self, Self::Adopt(_) | Self::UseSaved(_) | Self::UseDisk)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Offer {
+    text: String,
+    action: NoticeAction,
+}
+
+impl App {
+    pub(super) fn offer(&mut self, text: String, action: NoticeAction) {
+        self.offers.retain(|offer| {
+            std::mem::discriminant(&offer.action) != std::mem::discriminant(&action)
+        });
+        self.offers.push(Offer { text, action });
+        self.notice = None;
+    }
+
+    pub(super) fn shown_notice(&self) -> Option<&str> {
+        self.notice
+            .as_deref()
+            .or_else(|| self.offers.last().map(|offer| offer.text.as_str()))
+    }
+
+    pub(super) fn offers_saved_files(&self) -> bool {
+        self.offers
+            .iter()
+            .any(|offer| matches!(offer.action, NoticeAction::UseSaved(_)))
+    }
+
+    pub(super) fn leave_offers(&mut self) {
+        self.offers
+            .retain(|offer| !offer.action.is_about_the_project());
+    }
+
+    pub(super) fn settle_offers(&mut self) {
+        let recovered = self.has_recovered_text();
+        let outside = self.outside_notice();
+        self.offers.retain_mut(|offer| match offer.action {
+            NoticeAction::UseSaved(_) => recovered,
+            NoticeAction::UseDisk => outside.as_ref().is_some_and(|text| {
+                offer.text.clone_from(text);
+                true
+            }),
+            _ => true,
+        });
+    }
+
+    pub(super) fn dismiss_notice(&mut self) {
+        if self.notice.take().is_none() {
+            self.offers.pop();
+        }
+    }
+
+    pub(super) fn notice_action(&mut self) -> Task<Message> {
+        if self.notice.is_some() {
+            return Task::none();
+        }
+        let Some(action) = self.offers.last().map(|offer| offer.action.clone()) else {
+            return Task::none();
+        };
+        match action {
+            NoticeAction::UseSaved(root) => {
+                return self.after_question(Pending::Project(root));
+            }
+            NoticeAction::UseDisk => return self.use_disk(),
+            _ => {}
+        }
+        self.offers.pop();
+        match action {
+            NoticeAction::Adopt(root) => return self.adopt_project(&root),
+            NoticeAction::OpenPage(page) => {
+                (self.opener.link)(&page);
+            }
+            NoticeAction::SupportBundle => self.open_support(),
+            NoticeAction::UseSaved(_) | NoticeAction::UseDisk => {}
+        }
+        Task::none()
+    }
+
+    pub(super) fn notice_balloon(&self) -> Option<Element<'_, Message>> {
+        let action = self
+            .offers
+            .last()
+            .filter(|_| self.notice.is_none())
+            .map(|offer| self.localizer.text(offer.action.text_id()));
+        Some(notice_bar(self.shown_notice()?, action))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use iced_test::simulator;
+
+    use super::super::send;
+    use super::*;
+
+    const PAGE: &str = "Open the release page";
+    const BUNDLE: &str = "Make a support bundle";
+
+    fn app() -> App {
+        App::with_toolchains(presswork_log::LogStore::with_capacity(10), None)
+    }
+
+    fn shows(app: &App, words: &str) -> bool {
+        simulator(app.view()).find(words).is_ok()
+    }
+
+    #[test]
+    fn a_later_notice_has_no_button_and_the_offer_comes_back_after_it() {
+        let mut app = app();
+        app.offer(
+            "A release is available.".to_owned(),
+            NoticeAction::OpenPage(String::new()),
+        );
+        assert!(shows(&app, PAGE));
+
+        app.notice = Some("The file did not open.".to_owned());
+
+        assert!(shows(&app, "The file did not open."));
+        assert!(!shows(&app, PAGE));
+        send(&mut app, Message::NoticeAction);
+        send(&mut app, Message::DismissNotice);
+        assert!(shows(&app, "A release is available."));
+        assert!(shows(&app, PAGE));
+        send(&mut app, Message::DismissNotice);
+        assert_eq!(app.shown_notice(), None);
+    }
+
+    #[test]
+    fn two_offers_wait_for_each_other_and_a_new_project_removes_only_its_own() {
+        let mut app = app();
+        app.offer("Stopped.".to_owned(), NoticeAction::SupportBundle);
+        app.offer(
+            "Text came back.".to_owned(),
+            NoticeAction::UseSaved(PathBuf::new()),
+        );
+        assert_eq!(app.shown_notice(), Some("Text came back."));
+
+        app.leave_offers();
+
+        assert_eq!(app.shown_notice(), Some("Stopped."));
+        assert!(shows(&app, BUNDLE));
+    }
+
+    #[test]
+    fn the_offer_of_the_saved_files_goes_away_after_the_text_is_saved() {
+        let mut app = app();
+        app.offer(
+            "Text came back.".to_owned(),
+            NoticeAction::UseSaved(PathBuf::new()),
+        );
+        app.saved = u64::MAX;
+        app.settle_offers();
+        assert!(app.offers_saved_files());
+
+        app.saved = app.editor.revision();
+        app.settle_offers();
+
+        assert_eq!(app.shown_notice(), None);
+    }
+}

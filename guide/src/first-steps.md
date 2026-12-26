@@ -73,12 +73,14 @@ Only one Presswork runs at a time. If Presswork runs already, it brings its wind
 
 Presswork saves each changed file of the project about 1 second after your last change. It also saves before it opens a different file or project, and before it closes. You can still undo your changes after a save. To save at once, push Ctrl+S (Cmd+S on macOS).
 
+If another program changes a file and you have no unsaved text in it, Presswork shows the new text when you go back to its window.
+
 To save only with Ctrl+S, select **Settings…** in the Presswork menu, then clear **Save text automatically**.
 
 In these conditions, Presswork does not save a file automatically:
 
 - Presswork cannot write the file, for example because the disk is full. A note tells you.
-- Another program changed the file after Presswork read it. A note tells you, and the file on the disk stays as it is. To replace that file with your text, push Ctrl+S.
+- Another program changed the file while you had unsaved text in it. A note tells you, and the file on the disk stays as it is. Select **Use the text on the disk** to read the file again. Or push Ctrl+S to replace the file with your text. Presswork keeps the text of the other program as an earlier version. Refer to [History](history.md).
 - Presswork stopped before it saved, and the note about the unsaved text is open. Close the note to keep that text, or select **Use the saved files**.
 
 When a file is not saved, a dot shows after its name in the files panel. The status bar then shows **Not saved**. Click **Not saved** to save.
