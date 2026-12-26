@@ -172,6 +172,12 @@ struct Browse {
     listing: Listing,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Account {
+    pub(crate) id: Option<Uuid>,
+    pub(crate) administers: bool,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct ServerDialog {
     open: bool,
@@ -332,6 +338,23 @@ impl ServerDialog {
             .memberships
             .first()
             .map(|membership| (membership.organization_id, membership.name.clone()))
+    }
+
+    pub(crate) fn account(&self, organization: Option<Uuid>) -> Account {
+        let id = match &self.browse {
+            Some(Browse {
+                listing: Listing::Loaded(listed),
+                ..
+            }) => listed.me.as_ref().map(|me| me.id),
+            _ => None,
+        };
+        Account {
+            id,
+            administers: self
+                .administered()
+                .iter()
+                .any(|(administered, _)| Some(*administered) == organization),
+        }
     }
 
     pub(crate) fn administered(&self) -> Vec<(Uuid, String)> {

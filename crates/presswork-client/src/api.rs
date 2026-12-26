@@ -633,6 +633,14 @@ impl Api {
         .await
     }
 
+    pub async fn delete_task(&self, token: &str, task: Uuid) -> Result<(), ClientError> {
+        let path = format!("/api/v1/tasks/{task}");
+        match nothing(self.http.delete(self.url(&path)).bearer_auth(token)).await {
+            Err(ClientError::Refused { code, .. }) if code == "not_found" => Ok(()),
+            answer => answer,
+        }
+    }
+
     pub async fn revisions(
         &self,
         token: &str,
@@ -1763,7 +1771,22 @@ mod tests {
                         let state = change.state.unwrap_or(TaskState::ToDo);
                         Ok(Json(task(id, NOTES, "Print", state)))
                     },
-                ),
+                )
+                .delete(|headers: HeaderMap, Path(id): Path<Uuid>| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    if id == NOTES {
+                        return Err((
+                            StatusCode::NOT_FOUND,
+                            Json(ApiError {
+                                code: "not_found".to_owned(),
+                                message: "The object does not exist.".to_owned(),
+                            }),
+                        ));
+                    }
+                    Ok(StatusCode::NO_CONTENT)
+                }),
             )
             .route(
                 "/api/v1/tasks/{id}/comments",
@@ -1820,6 +1843,18 @@ mod tests {
 
         assert_eq!(sent.text, "Which width?");
         assert_eq!(comments, [sent]);
+    }
+
+    #[tokio::test]
+    async fn a_task_that_is_gone_already_counts_as_deleted() {
+        let api = Api::new(&serve(tasks_press()).await).unwrap();
+
+        api.delete_task("pws_ann", Uuid::from_u128(5))
+            .await
+            .unwrap();
+        api.delete_task("pws_ann", NOTES).await.unwrap();
+
+        assert!(api.delete_task("pws_bob", NOTES).await.is_err());
     }
 
     #[tokio::test]

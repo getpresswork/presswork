@@ -1,6 +1,6 @@
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space, text, text_input};
-use iced::{Element, Fill, Length, Task};
+use iced::{Element, Fill, Length, Task, Theme};
 use jiff::ToSpan;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -16,18 +16,28 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
 use crate::offline_queue::{self, Change, Sent};
-use crate::server_dialog::{Connection, Problem, problem, problem_text};
+use crate::server_dialog::{Account, Connection, Problem, problem, problem_text};
 use crate::your_tasks::due_text;
 
 mod board;
+mod text_form;
 
 pub(crate) use board::{Layout, Place};
+use text_form::TextForm;
 
 pub(crate) const LIST_WIDTH: f32 = 640.0;
 const DATE_WIDTH: f32 = 120.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 35] = [
+pub(crate) const TEXT_IDS: [&str; 43] = [
+    "tasks-change-text",
+    "tasks-text-title",
+    "tasks-text-description",
+    "tasks-text-save",
+    "tasks-text-cancel",
+    "tasks-delete",
+    "tasks-keep",
+    "tasks-confirm-delete",
     "tasks-list",
     "tasks-board",
     "tasks-calendar",
@@ -93,6 +103,12 @@ pub(crate) enum Message {
     Over(Place),
     Drop(Place),
     LetGo,
+    ChangeText(Uuid),
+    Text(text_form::Message),
+    Delete,
+    Keep,
+    ConfirmDelete(Uuid),
+    Deleted(Uuid, Result<(), Problem>),
 }
 
 #[derive(Debug, Default)]
@@ -121,6 +137,9 @@ pub(crate) struct TaskList {
     zone: TimeZone,
     today: Date,
     board: board::Board,
+    account: Account,
+    text_form: Option<TextForm>,
+    deleting: bool,
 }
 
 fn patch<T>(value: &mut Option<T>, change: Patch<T>) {
@@ -150,7 +169,22 @@ impl TaskList {
             zone: TimeZone::system(),
             today: jiff::ZonedDateTime::now().date(),
             board: board::Board::default(),
+            account: Account::default(),
+            text_form: None,
+            deleting: false,
         }
+    }
+
+    pub(crate) fn organization(&self) -> Option<Uuid> {
+        self.organization
+    }
+
+    pub(crate) fn set_account(&mut self, account: Account) {
+        self.account = account;
+    }
+
+    fn may_delete(&self, task: &ProjectTask) -> bool {
+        self.account.administers || self.account.id.is_none() || self.account.id == task.created_by
     }
 
     pub(crate) fn project(&self) -> Uuid {
@@ -206,7 +240,7 @@ impl TaskList {
             Message::Toggle(id) => return self.toggle(id, connection),
             Message::Edit(id) => {
                 if self.editing == Some(id) {
-                    self.editing = None;
+                    self.close();
                 } else {
                     return self.open(id, connection);
                 }
@@ -228,7 +262,10 @@ impl TaskList {
                 self.due_draft = date.map_or_default(|date| date.to_string());
                 return self.set_due(connection);
             }
-            Message::Changed(Ok(task)) => self.replace(task),
+            Message::Changed(Ok(task)) => {
+                self.text_form.take_if(|form| form.is_saved_in(&task));
+                self.replace(task);
+            }
             Message::Changed(Err(problem)) => {
                 self.problem = Some(problem);
                 return self.load(connection);
@@ -241,7 +278,27 @@ impl TaskList {
             }
             Message::Queued(Change::NewTask { .. }) => self.draft.clear(),
             Message::Queued(Change::TaskComment { .. }) => self.comment_draft.clear(),
+            Message::Queued(Change::EditTask { task, change }) => {
+                if change.title.is_some() || change.description.is_some() {
+                    self.text_form.take_if(|form| form.task == task);
+                }
+            }
+            Message::Queued(Change::DeleteTask { task }) | Message::Deleted(task, Ok(())) => {
+                self.removed(task);
+            }
+            Message::Deleted(_, Err(problem)) => {
+                self.deleting = false;
+                self.problem = Some(problem);
+            }
             Message::Queued(_) | Message::Link(_) => {}
+            Message::ChangeText(id) => {
+                self.text_form = self.task(id).map(TextForm::of);
+                return TextForm::focus();
+            }
+            Message::Text(message) => return self.text_message(message, connection),
+            Message::Delete => self.deleting = true,
+            Message::Keep => self.deleting = false,
+            Message::ConfirmDelete(id) => return self.delete(id, connection),
             Message::CommentsLoaded(id, result) => self.comments_loaded(id, result),
             Message::CommentDraft(draft) => self.comment_draft = draft,
             Message::Mention(person) => {
@@ -270,8 +327,64 @@ impl TaskList {
         self.editing == Some(task)
     }
 
+    fn close(&mut self) {
+        self.editing = None;
+        self.text_form = None;
+        self.deleting = false;
+    }
+
+    fn text_message(
+        &mut self,
+        message: text_form::Message,
+        connection: &Connection,
+    ) -> Task<Message> {
+        match message {
+            text_form::Message::Cancel => self.text_form = None,
+            text_form::Message::Save => return self.save_text(connection),
+            message => {
+                if let Some(form) = &mut self.text_form {
+                    form.update(message);
+                }
+            }
+        }
+        Task::none()
+    }
+
+    fn save_text(&mut self, connection: &Connection) -> Task<Message> {
+        let Some(form) = &self.text_form else {
+            return Task::none();
+        };
+        let id = form.task;
+        match self.task(id).and_then(|task| form.change(task)) {
+            Some(change) if change == TaskChange::default() => self.text_form = None,
+            Some(change) => return self.change(id, change, connection),
+            None => {}
+        }
+        Task::none()
+    }
+
+    fn delete(&mut self, id: Uuid, connection: &Connection) -> Task<Message> {
+        self.problem = None;
+        offline_queue::request(
+            connection,
+            Change::DeleteTask { task: id },
+            move |result| Message::Deleted(id, Sent::deleted(result)),
+            Message::Queued,
+        )
+    }
+
+    pub(crate) fn removed(&mut self, id: Uuid) {
+        if let Some(tasks) = &mut self.tasks {
+            tasks.retain(|task| task.id != id);
+        }
+        if self.is_open(id) {
+            self.close();
+        }
+    }
+
     fn open(&mut self, id: Uuid, connection: &Connection) -> Task<Message> {
         if !self.is_open(id) {
+            self.close();
             self.comments = Comments::Loading;
             self.comment_draft.clear();
         }
@@ -389,6 +502,12 @@ impl TaskList {
         };
         if let Some(state) = change.state {
             task.state = state;
+        }
+        if let Some(title) = &change.title {
+            task.title.clone_from(title);
+        }
+        if let Some(description) = &change.description {
+            task.description.clone_from(description);
         }
         patch(&mut task.assignee_id, change.assignee_id);
         patch(&mut task.due_date, change.due_date);
@@ -547,17 +666,19 @@ impl TaskList {
     fn line<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
         let id = task.id;
         let mut line = row![
-            checkbox(task.state == TaskState::Done)
-                .label(task.title.as_str())
-                .spacing(gap::S)
-                .on_toggle(move |_| Message::Toggle(id)),
+            container(
+                checkbox(task.state == TaskState::Done)
+                    .label(task.title.as_str())
+                    .spacing(gap::S)
+                    .on_toggle(move |_| Message::Toggle(id)),
+            )
+            .width(Fill),
         ]
         .spacing(gap::M)
         .align_y(Vertical::Center);
         if task.number > 0 {
             line = line.push(text(format!("#{}", task.number)).style(style::muted));
         }
-        line = line.push(space::horizontal());
         if task.comment_count > 0 {
             let mut args = FluentArgs::new();
             args.set("count", task.comment_count);
@@ -663,14 +784,44 @@ impl TaskList {
                     .style(style::tone(Tone::Danger)),
             );
         }
+        details
+            .push(self.words(task, localizer))
+            .push(self.discussion(localizer))
+            .into()
+    }
+
+    fn words<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
+        if let Some(form) = &self.text_form {
+            return form.view(localizer).map(Message::Text);
+        }
+        let mut words = column![].spacing(gap::XS);
         if !task.description.is_empty() {
-            details = details.push(linked_text(
+            words = words.push(linked_text(
                 &task.description,
                 font_size::SMALL,
                 Message::Link,
             ));
         }
-        details.push(self.discussion(localizer)).into()
+        let button = |name: &str, look: fn(&Theme, button::Status) -> button::Style| {
+            small_button(localizer.text(name), look)
+        };
+        let buttons = if self.deleting {
+            row![
+                button("tasks-keep", style::secondary).on_press(Message::Keep),
+                button("tasks-confirm-delete", style::danger)
+                    .on_press(Message::ConfirmDelete(task.id)),
+            ]
+        } else {
+            row![
+                button("tasks-change-text", style::secondary)
+                    .on_press(Message::ChangeText(task.id))
+            ]
+            .push(
+                self.may_delete(task)
+                    .then(|| button("tasks-delete", style::secondary).on_press(Message::Delete)),
+            )
+        };
+        words.push(buttons.spacing(gap::S)).into()
     }
 
     fn due_field<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
@@ -793,6 +944,7 @@ fn field(label: String, control: Element<'_, Message>) -> Element<'_, Message> {
 
 #[cfg(test)]
 mod tests {
+    use iced::widget::text_editor;
     use iced_test::simulator;
     use jiff::Timestamp;
     use jiff::civil::date;
@@ -1466,5 +1618,174 @@ mod tests {
         assert_eq!(list.task(COVER).unwrap().due_date, Some(date(2026, 11, 23)));
         let _ = list.update(Message::DueDraft("2026-12-2".to_owned()), &connection());
         assert!(!shows(&list, INVALID));
+    }
+
+    fn bounds(list: &TaskList, words: &str) -> iced::Rectangle {
+        let localizer = Localizer::english();
+        let mut ui = simulator(list.view(&localizer));
+        ui.find(words).unwrap().bounds()
+    }
+
+    #[test]
+    fn a_long_title_leaves_the_edit_button_on_its_line() {
+        let mut list = loaded();
+        let edge = bounds(&list, "Edit");
+        let long = "Proof the cover and the spine again ".repeat(12);
+
+        list.changed(task(COVER, long.trim(), TaskState::ToDo));
+
+        let edit = bounds(&list, "Edit");
+        assert_eq!((edit.x, edit.width), (edge.x, edge.width));
+        assert!(matches!(
+            clicks(&list, "Edit").as_slice(),
+            [Message::Edit(COVER)]
+        ));
+    }
+
+    fn typed(words: &str) -> Message {
+        let paste = text_editor::Edit::Paste(std::sync::Arc::new(words.to_owned()));
+        Message::Text(text_form::Message::Description(text_editor::Action::Edit(
+            paste,
+        )))
+    }
+
+    fn title(words: &str) -> Message {
+        Message::Text(text_form::Message::Title(words.to_owned()))
+    }
+
+    #[test]
+    fn a_task_gets_a_new_title_and_a_description() {
+        let mut saved = task(COVER, "Proof the jacket", TaskState::ToDo);
+        saved.description = "Check the spine.".to_owned();
+        let server = serve(vec![Route::json(
+            &format!("PATCH /api/v1/tasks/{COVER}"),
+            &serde_json::to_value(&saved).unwrap(),
+        )]);
+        let mut list = loaded();
+        let _ = list.update(Message::Edit(COVER), &connection());
+        let messages = clicks(&list, "Change the text");
+        send_all(&mut list, messages);
+        send_all(&mut list, vec![title(" "), typed("Check the spine.\n")]);
+        assert!(clicks(&list, "Save").is_empty());
+
+        send_all(&mut list, vec![title(" Proof the jacket ")]);
+        let save = clicks(&list, "Save").pop().unwrap();
+        deliver(&mut list, save, &server);
+
+        assert!(shows(&list, "Proof the jacket"));
+        assert!(shows(&list, "Check the spine."));
+        assert!(!shows(&list, "Save"));
+        assert!(!shows(&list, "Proof the cover"));
+    }
+
+    #[test]
+    fn the_text_of_a_task_stays_in_the_form_until_the_server_has_it() {
+        let mut list = loaded();
+        let form = vec![
+            Message::Edit(COVER),
+            Message::ChangeText(COVER),
+            title("Proof the jacket"),
+            Message::Text(text_form::Message::Save),
+        ];
+        send_all(&mut list, form.clone());
+        let refused = Problem::Refused("The title is too long.".to_owned());
+        let _ = list.update(Message::Changed(Err(refused)), &connection());
+        assert!(shows(&list, "The title is too long."));
+        assert!(shows(&list, "Save"));
+
+        let change = TaskChange {
+            title: Some("Proof the jacket".to_owned()),
+            ..TaskChange::default()
+        };
+        let queued = Change::EditTask {
+            task: COVER,
+            change,
+        };
+        let _ = list.update(Message::Queued(queued), &connection());
+        assert!(!shows(&list, "Save"));
+    }
+
+    #[test]
+    fn a_text_without_a_change_and_a_canceled_text_send_nothing() {
+        let mut list = loaded();
+        send_all(
+            &mut list,
+            vec![Message::Edit(COVER), Message::ChangeText(COVER)],
+        );
+        let save = clicks(&list, "Save").pop().unwrap();
+        let sent = run_task(list.update(save, &connection()));
+        assert!(sent.is_empty(), "{sent:?}");
+        assert!(!shows(&list, "Save"));
+
+        send_all(
+            &mut list,
+            vec![Message::ChangeText(COVER), title("Something else")],
+        );
+        let messages = clicks(&list, "Cancel");
+        send_all(&mut list, messages);
+        assert!(shows(&list, "Proof the cover"));
+        assert!(!shows(&list, "Save"));
+    }
+
+    #[test]
+    fn a_task_goes_away_after_a_question() {
+        let server = serve(vec![
+            Route::json(
+                &format!("DELETE /api/v1/tasks/{COVER}"),
+                &serde_json::Value::Null,
+            )
+            .status(204),
+        ]);
+        let mut list = loaded();
+        let _ = list.update(Message::Edit(COVER), &connection());
+        let messages = clicks(&list, "Delete");
+        send_all(&mut list, messages);
+        let messages = clicks(&list, "Keep the task");
+        send_all(&mut list, messages);
+        assert!(shows(&list, "Proof the cover"));
+
+        let _ = list.update(Message::Delete, &connection());
+        let confirm = clicks(&list, "Delete the task and its comments")
+            .pop()
+            .unwrap();
+        deliver(&mut list, confirm, &server);
+
+        assert!(!shows(&list, "Proof the cover"));
+        assert!(!list.is_open(COVER));
+        assert!(shows(&list, "Order the paper"));
+    }
+
+    #[test]
+    fn a_task_without_a_connection_goes_away_when_its_removal_waits() {
+        let mut list = loaded();
+        let _ = list.update(Message::Edit(COVER), &connection());
+
+        let refused = Problem::Refused("You do not have the permission.".to_owned());
+        let _ = list.update(Message::Deleted(COVER, Err(refused)), &connection());
+        assert!(shows(&list, "You do not have the permission."));
+        assert!(shows(&list, "Proof the cover"));
+
+        let queued = Change::DeleteTask { task: COVER };
+        let _ = list.update(Message::Queued(queued), &connection());
+        assert!(!shows(&list, "Proof the cover"));
+    }
+
+    #[test]
+    fn a_member_deletes_only_the_tasks_that_the_member_made() {
+        let mut list = loaded();
+        let mut cover = task(COVER, "Proof the cover", TaskState::ToDo);
+        cover.created_by = Some(BOB);
+        list.changed(cover);
+        let _ = list.update(Message::Edit(COVER), &connection());
+
+        for (id, administers, may) in [
+            (Some(ANN), false, false),
+            (Some(ANN), true, true),
+            (Some(BOB), false, true),
+            (None, false, true),
+        ] {
+            list.set_account(Account { id, administers });
+            assert_eq!(shows(&list, "Delete"), may, "{id:?} {administers}");
+        }
     }
 }

@@ -4187,6 +4187,13 @@ impl App {
                     tasks.commented(task, *comment);
                 }
             }
+            Ok(offline_queue::Sent::Deleted(task)) => {
+                self.offline.sent(id);
+                self.your_tasks.removed(task);
+                if let Some(tasks) = &mut self.tasks {
+                    tasks.removed(task);
+                }
+            }
             Ok(offline_queue::Sent::Task(task)) => {
                 self.offline.sent(id);
                 self.your_tasks.changed(&task);
@@ -4580,6 +4587,7 @@ impl App {
         }
         match (&mut self.tasks, &self.live) {
             (Some(tasks), Some(live)) => {
+                tasks.set_account(self.server_dialog.account(tasks.organization()));
                 tasks.update(message, live.connection()).map(Message::Tasks)
             }
             _ => Task::none(),

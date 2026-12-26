@@ -3427,3 +3427,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Only two dialogs had the Tab key. In the form to sign in, the email address and the password went into the first field. The dialog for equations did not take text until a click.
 - **Not in this version:** The focus does not go to buttons, lists, and check boxes, because the toolkit has no focus for them.
 - **Other options:** Rules for the keys in each dialog, as before. A new dialog then starts without them.
+
+## D359. The text and the deletion of a task
+
+- **Status:** Accepted, 2026-12-26. **Origin:** Default, from D106 and D114.
+- **Decision:**
+  - The details of a task have a form for the title and the description. **Save** sends them together. The form stays open until the server has the text, so a text that the server refuses is not lost.
+  - The details also have **Delete**, with a question. The deletion includes the comments, as on the server.
+  - A member sees **Delete** only for the tasks that the member made. An administrator sees it for all tasks. If the desktop does not know the user, it shows the button, and the server decides.
+  - A deletion without a connection waits in the queue of changes. If the task is gone already, the deletion is complete.
+  - A long title goes to the next line. The buttons of the task stay at the end of its row.
+- **Reason:** A task had a description in the model, but no person could write one. A task with an incorrect title stayed until an administrator used the database.
+- **Other options:** Fields that are always open and save after each key. Two persons can then overwrite the words of each other.

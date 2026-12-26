@@ -125,6 +125,12 @@ impl YourTasks {
         }
     }
 
+    pub(crate) fn removed(&mut self, task: Uuid) {
+        if let Some(tasks) = &mut self.tasks {
+            tasks.retain(|known| known.task.id != task);
+        }
+    }
+
     fn several_organizations(&self) -> bool {
         let mut organizations = self
             .tasks

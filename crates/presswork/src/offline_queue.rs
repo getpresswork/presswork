@@ -24,7 +24,8 @@ const SEND_NOW: &str = "offline-send-now-button";
 const SHORT: usize = 60;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 13] = [
+pub(crate) const TEXT_IDS: [&str; 14] = [
+    "offline-delete-task",
     "offline-task-comment",
     "offline-chat-message",
     "offline-toggle",
@@ -63,6 +64,9 @@ pub(crate) enum Change {
         task: Uuid,
         change: TaskChange,
     },
+    DeleteTask {
+        task: Uuid,
+    },
     TaskComment {
         task: Uuid,
         text: String,
@@ -79,6 +83,7 @@ pub(crate) enum Change {
 pub(crate) enum Sent {
     Ticket(Box<Ticket>),
     Task(Box<ProjectTask>),
+    Deleted(Uuid),
     Comment(Uuid, Box<Comment>),
     Said,
 }
@@ -94,6 +99,13 @@ impl Sent {
     pub(crate) fn task(result: Result<Self, Problem>) -> Result<ProjectTask, Problem> {
         match result? {
             Self::Task(task) => Ok(*task),
+            _ => Err(Problem::Status(500)),
+        }
+    }
+
+    pub(crate) fn deleted(result: Result<Self, Problem>) -> Result<(), Problem> {
+        match result? {
+            Self::Deleted(_) => Ok(()),
             _ => Err(Problem::Status(500)),
         }
     }
@@ -122,6 +134,10 @@ pub(crate) async fn send(api: &Api, token: &str, change: &Change) -> Result<Sent
         }
         Change::EditTask { task, change } => {
             Sent::Task(Box::new(api.update_task(token, *task, change).await?))
+        }
+        Change::DeleteTask { task } => {
+            api.delete_task(token, *task).await?;
+            Sent::Deleted(*task)
         }
         Change::TaskComment { task, text } => {
             Sent::Comment(*task, Box::new(api.comment_task(token, *task, text).await?))
@@ -416,6 +432,7 @@ pub(crate) fn describe(change: &Change, localizer: &Localizer) -> String {
             "offline-new-task"
         }
         Change::EditTask { .. } => "offline-change-task",
+        Change::DeleteTask { .. } => "offline-delete-task",
         Change::TaskComment { text, .. } => {
             args.set("text", short(text));
             "offline-task-comment"
@@ -529,6 +546,9 @@ mod tests {
                     state: Some(TaskState::Done),
                     ..TaskChange::default()
                 },
+            },
+            Change::DeleteTask {
+                task: Uuid::from_u128(3),
             },
             Change::TaskComment {
                 task: Uuid::from_u128(3),
