@@ -3302,7 +3302,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D347. A high-contrast color scheme
 
-- **Status:** Accepted, 2026-12-23. **Origin:** Default, reviewed by the project owner.
+- **Status:** Accepted, 2026-12-23. D362 adds a color for examples in fields. **Origin:** Default, reviewed by the project owner.
 - **Decision:** The **Settings** have a third color scheme, **High contrast**, with a light theme and a dark theme. Text has a contrast ratio of 7:1 or more, and the lines around fields and buttons have 3:1 or more. The tests that measure the other schemes measure this one also.
 - **Reason:** The chapter about quality promises this theme. Persons with weak eyes need it, and it helps in bright light.
 - **Not in this version:** Presswork does not follow the high-contrast setting of the operating system, because iced does not tell about it.
@@ -3457,3 +3457,10 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The date in the file is the date of the PDF file and not of the edition. So Presswork does not propose a year.
 - **Reason:** A scan with the name `scan0042.pdf` got the title "scan0042", although the file had the correct title.
 - **Other options:** The words of the title page, which need the text of the pages. The XMP data, which most files repeat in the information dictionary.
+
+## D362. Examples in fields in the high-contrast scheme
+
+- **Status:** Accepted, 2026-12-26. This adds to D347. **Origin:** Default.
+- **Decision:** The example text in an empty field has its own color. In the high-contrast scheme, the contrast of this color to the field is a little more than 7:1, which is the minimum of D347. Its contrast to the color of typed text is 2.5:1 or more. Before, it was 1.5:1 in the light theme and 1.3:1 in the dark theme.
+- **Reason:** The example had almost the same color as typed text. In the form for a new work, "Tolstoy, Leo" looked like the author that Presswork found.
+- **Other options:** Examples below the field and not in it, which makes each form longer. Italic letters, which need one more font file.

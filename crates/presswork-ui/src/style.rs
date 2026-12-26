@@ -419,7 +419,7 @@ pub fn field(theme: &Theme, status: text_input::Status) -> text_input::Style {
             radius: radius::MEDIUM.into(),
         },
         icon: colors.ink_muted,
-        placeholder: colors.ink_muted,
+        placeholder: colors.placeholder,
         value: colors.ink,
         selection: colors.accent_soft,
     }
@@ -451,7 +451,7 @@ pub fn area_or_error(correct: bool) -> impl Fn(&Theme, text_editor::Status) -> t
                 width: 1.0,
                 radius: radius::MEDIUM.into(),
             },
-            placeholder: colors.ink_muted,
+            placeholder: colors.placeholder,
             value: colors.ink,
             selection: colors.accent_soft,
         }
@@ -500,7 +500,7 @@ pub fn choice(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
     };
     pick_list::Style {
         text_color: colors.ink,
-        placeholder_color: colors.ink_muted,
+        placeholder_color: colors.placeholder,
         handle_color: colors.ink_muted,
         background: colors.raised.into(),
         border: Border {

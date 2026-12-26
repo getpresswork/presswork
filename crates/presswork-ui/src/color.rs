@@ -11,6 +11,7 @@ pub struct Colors {
     pub ink: Color,
     pub ink_muted: Color,
     pub ink_faint: Color,
+    pub placeholder: Color,
     pub accent: Color,
     pub accent_strong: Color,
     pub accent_soft: Color,
@@ -55,6 +56,7 @@ pub const ISLANDS_LIGHT: Colors = Colors {
     ink: rgb(0x00, 0x00, 0x00),
     ink_muted: rgb(0x5F, 0x62, 0x69),
     ink_faint: rgb(0x9F, 0xA2, 0xA8),
+    placeholder: rgb(0x5F, 0x62, 0x69),
     accent: rgb(0x2F, 0x5E, 0xB9),
     accent_strong: rgb(0x2F, 0x5E, 0xB9),
     accent_soft: rgb(0xE3, 0xEB, 0xFE),
@@ -103,6 +105,7 @@ pub const ISLANDS_DARK: Colors = Colors {
     ink: rgb(0xD1, 0xD3, 0xD9),
     ink_muted: rgb(0x9F, 0xA2, 0xA8),
     ink_faint: rgb(0x73, 0x76, 0x7C),
+    placeholder: rgb(0x9F, 0xA2, 0xA8),
     accent: rgb(0x71, 0xA1, 0xFE),
     accent_strong: rgb(0x2F, 0x5E, 0xB9),
     accent_soft: rgb(0x23, 0x35, 0x58),
@@ -151,6 +154,7 @@ pub const ADWAITA_LIGHT: Colors = Colors {
     ink: rgb(0x33, 0x33, 0x38),
     ink_muted: rgb(0x5E, 0x5C, 0x64),
     ink_faint: rgb(0x9A, 0x99, 0x96),
+    placeholder: rgb(0x5E, 0x5C, 0x64),
     accent: rgb(0x1A, 0x5F, 0xB4),
     accent_strong: rgb(0x1A, 0x5F, 0xB4),
     accent_soft: rgb(0xD3, 0xE3, 0xF8),
@@ -199,6 +203,7 @@ pub const ADWAITA_DARK: Colors = Colors {
     ink: rgb(0xFF, 0xFF, 0xFF),
     ink_muted: rgb(0xC0, 0xBF, 0xBC),
     ink_faint: rgb(0x9A, 0x99, 0x96),
+    placeholder: rgb(0xC0, 0xBF, 0xBC),
     accent: rgb(0x99, 0xC1, 0xF1),
     accent_strong: rgb(0x1A, 0x5F, 0xB4),
     accent_soft: rgb(0x26, 0x40, 0x5F),
@@ -247,6 +252,7 @@ pub const CONTRAST_LIGHT: Colors = Colors {
     ink: rgb(0x00, 0x00, 0x00),
     ink_muted: rgb(0x2B, 0x2B, 0x2B),
     ink_faint: rgb(0x6B, 0x6B, 0x6B),
+    placeholder: rgb(0x57, 0x57, 0x57),
     accent: rgb(0x00, 0x37, 0x8F),
     accent_strong: rgb(0x00, 0x2A, 0x6E),
     accent_soft: rgb(0xD6, 0xE4, 0xFF),
@@ -295,6 +301,7 @@ pub const CONTRAST_DARK: Colors = Colors {
     ink: rgb(0xFF, 0xFF, 0xFF),
     ink_muted: rgb(0xE0, 0xE0, 0xE0),
     ink_faint: rgb(0x9E, 0x9E, 0x9E),
+    placeholder: rgb(0xA3, 0xA3, 0xA3),
     accent: rgb(0xA8, 0xCC, 0xFF),
     accent_strong: rgb(0x0A, 0x45, 0x9C),
     accent_soft: rgb(0x12, 0x2C, 0x55),
@@ -444,6 +451,20 @@ pub(crate) mod tests {
                     assert!(contrast(line, surface) >= 3.0, "{line:?} on {surface:?}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn an_example_in_a_field_is_readable_and_differs_from_a_value() {
+        for (theme, colors) in SCHEMES {
+            assert_readable(
+                &format!("{theme} example"),
+                colors.placeholder,
+                colors.raised,
+            );
+            let ratio = contrast(colors.ink, colors.placeholder);
+            let minimum = if theme.starts_with(HIGH) { 2.5 } else { 1.7 };
+            assert!(ratio >= minimum, "{theme}: {ratio:.2}");
         }
     }
 
