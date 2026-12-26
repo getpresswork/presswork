@@ -84,7 +84,7 @@ use crate::page_compare_view;
 use crate::pdf_notes;
 use crate::pdf_view;
 use crate::people::{self, People};
-use crate::problems::problem_sentence;
+use crate::problems::{problem_sentence, profile_sentence};
 use crate::project_search::{self, ProjectSearch};
 use crate::proofreading::{self, Correction, Proofreader};
 use crate::proofs_view::{self, ProofsView};
@@ -478,6 +478,7 @@ pub(crate) enum Message {
     Details(book_details::Message),
     Document(documents::DocumentMessage),
     ShowCheck(readiness::Check),
+    ShowFound(usize),
     Source(pdf_view::Message),
     Recognition(text_recognition::Message),
     Versions(crate::versions::Message),
@@ -4245,6 +4246,7 @@ impl App {
             Message::Details(message) => return self.details_message(message),
             Message::Document(message) => return self.document_message(message),
             Message::ShowCheck(check) => return self.show_check(check),
+            Message::ShowFound(index) => return self.show_found(index),
             Message::Source(message) => return self.source_message(message),
             Message::Recognition(message) => return self.recognition_message(message),
             Message::Versions(message) => return self.versions_message(&message),
@@ -4969,9 +4971,7 @@ impl App {
         self.shown_problem = None;
         let marks = self.problem_marks(&checks.preflight);
         self.preview.set_problem_marks(marks);
-        let found = checks.preflight.into_iter();
-        self.publish
-            .set_found(found.map(|(_, problem)| problem.source).collect());
+        self.publish.set_found(checks.preflight);
     }
 
     fn typeset_settings(&self) -> TypesetSettings {
@@ -4989,13 +4989,7 @@ impl App {
             )
         });
         let preflight = preflight.iter().filter_map(|(profile, problem)| {
-            let mut text = problem_sentence(problem, &self.localizer);
-            if problem.kind.depends_on_profile() {
-                let mut args = FluentArgs::new();
-                args.set("profile", profile.clone());
-                args.set("problem", text);
-                text = self.localizer.format("problem-in-profile", &args);
-            }
+            let text = profile_sentence(profile, problem, &self.localizer);
             problem_mark(problem, text, Severity::Error)
         });
         layout.chain(preflight).collect()

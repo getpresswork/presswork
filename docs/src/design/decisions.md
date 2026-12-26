@@ -3439,3 +3439,10 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A long title goes to the next line. The buttons of the task stay at the end of its row.
 - **Reason:** A task had a description in the model, but no person could write one. A task with an incorrect title stayed until an administrator used the database.
 - **Other options:** Fields that are always open and save after each key. Two persons can then overwrite the words of each other.
+
+## D360. The preflight problems on the Publish page
+
+- **Status:** Accepted, 2026-12-26. This adds to D336. **Origin:** Default.
+- **Decision:** Below the line with the number of preflight problems, the Publish page lists the first 10 problems. Each problem has its page, its export profile, and its text, as in the export report. A click goes to the source. A last line tells how many more problems there are.
+- **Reason:** The page told that there were two problems. It told which problems only after an export.
+- **Other options:** The list only on the pages of the preview, where a person must look at each page.

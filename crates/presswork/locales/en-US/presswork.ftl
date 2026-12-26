@@ -1145,6 +1145,10 @@ readiness-print = { $count ->
     [one] 1 problem for the export profiles
    *[other] { $count } problems for the export profiles
 }
+readiness-more = { $count ->
+    [one] 1 more problem
+   *[other] { $count } more problems
+}
 readiness-layout = { $count ->
     [one] 1 problem in the layout
    *[other] { $count } problems in the layout

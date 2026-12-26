@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, row, text};
+use iced::widget::{button, column, container, row, text};
 use iced::{Element, Fill, Task};
 use presswork_typst::{COVER_FILE, Severity, SourceRange};
 use presswork_ui::icon::{Icon, icon};
@@ -11,10 +11,14 @@ use presswork_ui::{font, font_size, size, space as gap};
 use super::{App, Message, Positions};
 use crate::i18n::FluentArgs;
 use crate::library_view::{self, Part};
+use crate::problems::profile_text;
 use crate::workspace::Workspace;
 
+const MOST_SHOWN: usize = 10;
+
 #[cfg(test)]
-const TEXT_IDS: [&str; 10] = [
+const TEXT_IDS: [&str; 11] = [
+    "readiness-more",
     "readiness-tickets",
     "readiness-title",
     "readiness-none",
@@ -110,7 +114,11 @@ impl App {
     pub(super) fn show_check(&mut self, check: Check) -> Task<Message> {
         let source = match check {
             Check::Errors => self.error_sources().into_iter().flatten().next(),
-            Check::Print => self.publish.found().iter().flatten().next().cloned(),
+            Check::Print => self
+                .publish
+                .found()
+                .iter()
+                .find_map(|(_, problem)| problem.source.clone()),
             Check::Words => self.proofreader.sources().next().cloned(),
             Check::Layout => return self.select_workspace(Workspace::Typeset),
             Check::Quotations => {
@@ -126,6 +134,54 @@ impl App {
             return self.select_workspace(Workspace::Write);
         }
         self.show_source(source, Positions::Preview)
+    }
+
+    pub(super) fn show_found(&mut self, index: usize) -> Task<Message> {
+        let source = self
+            .publish
+            .found()
+            .get(index)
+            .and_then(|(_, problem)| problem.source.clone());
+        self.show_source(source, Positions::Preview)
+    }
+
+    fn found_list(&self) -> Element<'_, Message> {
+        let found = self.publish.found();
+        let words = |text: String, tone| {
+            iced::widget::text(text)
+                .size(font_size::SMALL)
+                .style(style::tone(tone))
+        };
+        let shown = found.iter().take(MOST_SHOWN).enumerate();
+        let mut list = column(shown.map(|(index, (profile, problem))| {
+            let text = words(
+                profile_text(profile, problem, &self.localizer),
+                Tone::Warning,
+            );
+            button(text)
+                .width(Fill)
+                .padding([gap::XXS, gap::S])
+                .style(style::list_item(false))
+                .on_press_maybe(
+                    problem
+                        .source
+                        .is_some()
+                        .then_some(Message::ShowFound(index)),
+                )
+                .into()
+        }));
+        if let Some(more) = found.len().checked_sub(MOST_SHOWN).filter(|more| *more > 0) {
+            let mut args = FluentArgs::new();
+            args.set("count", more);
+            let more = words(
+                self.localizer.format("readiness-more", &args),
+                Tone::Neutral,
+            );
+            list = list.push(container(more).padding([gap::XXS, gap::S]));
+        }
+        container(list)
+            .padding(iced::padding::left(size::ICON + gap::S))
+            .into()
     }
 
     pub(super) fn readiness_area(&self) -> Option<Element<'_, Message>> {
@@ -149,7 +205,7 @@ impl App {
             let (symbol, tone) = check.look();
             let mut args = FluentArgs::new();
             args.set("count", count);
-            button(
+            let line = button(
                 row![
                     icon(symbol).style(style::tone(tone)),
                     text(self.localizer.format(check.text_id(), &args)).width(Fill),
@@ -163,8 +219,9 @@ impl App {
             .width(Fill)
             .padding([gap::XS, gap::S])
             .style(style::list_item(false))
-            .on_press(Message::ShowCheck(check))
-            .into()
+            .on_press(Message::ShowCheck(check));
+            let found = (check == Check::Print).then(|| self.found_list());
+            column![line].push(found).into()
         });
         Some(lines.push(column(rows).spacing(gap::XXS)).into())
     }
@@ -232,6 +289,42 @@ mod tests {
 
         assert_eq!(app.workspace, Workspace::Write);
         assert!(app.cursor().offset() > 5);
+    }
+
+    #[test]
+    fn each_problem_for_the_export_profiles_shows_before_the_export() {
+        let red = "#text(fill: rgb(\"#ff0000\"))[Red]\n\n";
+        let (mut app, _folder) = opened(
+            "\n[[export]]\nname = \"print\"\ncolors = \"cmyk\"\n",
+            &format!("= One\n\n=== Three\n\n{red}"),
+        );
+
+        assert_eq!(app.open_checks(), [(Check::Print, 2)]);
+        let heading = "Page 1: A heading of level 3 comes after a heading of level 1. \
+                       Screen readers use the levels to move through the document.";
+        assert!(shows(&app, heading));
+        let mut ui = simulator(app.readiness_area().unwrap());
+        ui.click(heading).unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        for message in messages {
+            send(&mut app, message);
+        }
+
+        assert_eq!(app.workspace, Workspace::Write);
+        let start = app.editor.document().selection().primary().start().offset();
+        assert!((7..17).contains(&start), "{start}");
+    }
+
+    #[test]
+    fn a_long_list_of_problems_tells_how_many_it_does_not_show() {
+        let paragraphs: Vec<String> = (10..22)
+            .map(|shade| format!("#text(fill: rgb(\"#ff00{shade}\"))[Red]"))
+            .collect();
+        let text = paragraphs.join("\n\n");
+        let (app, _folder) = opened("\n[[export]]\nname = \"print\"\ncolors = \"cmyk\"\n", &text);
+
+        assert_eq!(app.open_checks(), [(Check::Print, 12)]);
+        assert!(shows(&app, "2 more problems"));
     }
 
     #[test]

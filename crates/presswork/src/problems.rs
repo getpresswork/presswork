@@ -4,7 +4,26 @@ use presswork_typst::{Problem, ProblemKind};
 use crate::i18n::{FluentArgs, Localizer};
 
 pub(crate) fn problem_text(problem: &Problem, localizer: &Localizer) -> String {
+    on_page(problem, problem_sentence(problem, localizer), localizer)
+}
+
+pub(crate) fn profile_text(profile: &str, problem: &Problem, localizer: &Localizer) -> String {
+    let text = profile_sentence(profile, problem, localizer);
+    on_page(problem, text, localizer)
+}
+
+pub(crate) fn profile_sentence(profile: &str, problem: &Problem, localizer: &Localizer) -> String {
     let text = problem_sentence(problem, localizer);
+    if !problem.kind.depends_on_profile() {
+        return text;
+    }
+    let mut args = FluentArgs::new();
+    args.set("profile", profile.to_owned());
+    args.set("problem", text);
+    localizer.format("problem-in-profile", &args)
+}
+
+fn on_page(problem: &Problem, text: String, localizer: &Localizer) -> String {
     let Some(page) = problem.page else {
         return text;
     };
