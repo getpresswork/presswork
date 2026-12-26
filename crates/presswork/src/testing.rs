@@ -1,9 +1,11 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
-use std::sync::Once;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Once};
+use std::task::{Context, Poll, Wake, Waker};
 
 use iced::Task;
-use iced::futures::{FutureExt, Stream, StreamExt};
+use iced::futures::{Stream, StreamExt};
 use iced::keyboard::{self, key};
 use iced_test::core::renderer::Headless;
 use iced_test::core::widget::operation::{Outcome, black_box};
@@ -165,10 +167,15 @@ impl Hands {
     pub(crate) fn tell(&mut self, message: app::Message) {
         let runtime = runtime();
         let _inside = runtime.enter();
-        let Some(mut actions) = iced_runtime::task::into_stream(self.app.update(message)) else {
+        let task = self.app.update(message);
+        self.run(task);
+    }
+
+    fn run(&mut self, task: Task<app::Message>) {
+        let Some(mut actions) = iced_runtime::task::into_stream(task) else {
             return;
         };
-        while let Some(Some(action)) = actions.next().now_or_never() {
+        while let Some(action) = next_ready(&mut actions) {
             if let iced_runtime::Action::Widget(operation) = action {
                 self.operate(operation);
             }
@@ -248,4 +255,52 @@ impl Hands {
         self.cache = ui.into_cache();
         (result, messages)
     }
+}
+
+#[derive(Default)]
+struct Woken(AtomicBool);
+
+impl Wake for Woken {
+    fn wake(self: Arc<Self>) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+fn next_ready<S: Stream + Unpin>(stream: &mut S) -> Option<S::Item> {
+    let woken = Arc::new(Woken::default());
+    let waker = Waker::from(Arc::clone(&woken));
+    let mut context = Context::from_waker(&waker);
+    loop {
+        match stream.poll_next_unpin(&mut context) {
+            Poll::Ready(next) => return next,
+            Poll::Pending if woken.0.swap(false, Ordering::Relaxed) => {}
+            Poll::Pending => return None,
+        }
+    }
+}
+
+#[test]
+fn an_action_after_tasks_that_pause_is_not_lost() {
+    let pause = || {
+        let mut paused = false;
+        Task::future(std::future::poll_fn(move |context| {
+            if std::mem::replace(&mut paused, true) {
+                return Poll::Ready(1);
+            }
+            context.waker().wake_by_ref();
+            Poll::Pending
+        }))
+    };
+    let task = Task::batch([pause(), pause(), Task::done(2)]);
+    let mut actions = iced_runtime::task::into_stream(task).unwrap();
+
+    let mut found = Vec::new();
+    while let Some(action) = next_ready(&mut actions) {
+        if let iced_runtime::Action::Output(number) = action {
+            found.push(number);
+        }
+    }
+
+    found.sort_unstable();
+    assert_eq!(found, [1, 1, 2]);
 }
