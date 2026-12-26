@@ -1,7 +1,9 @@
 use presswork_project::{LengthUnit, TypesetSettings};
-use typst::introspection::Tag;
-use typst::layout::{Frame, FrameItem, Point, Transform};
-use typst::model::ParElem;
+use typst::foundations::Content;
+use typst::introspection::{Location, Tag};
+use typst::layout::{Frame, FrameItem, PlaceElem, Point, Transform};
+use typst::model::{FigureElem, FootnoteEntry, ParElem};
+use typst::pdf::ArtifactElem;
 use typst::syntax::Span;
 use typst::text::TextItem;
 use typst_layout::PagedDocument;
@@ -232,7 +234,13 @@ fn moved(before: &Line, after: &Line) -> bool {
 #[derive(Default)]
 struct Paragraphs {
     lines: Vec<Vec<Line>>,
-    open: Vec<(typst::introspection::Location, usize)>,
+    open: Vec<Open>,
+}
+
+struct Open {
+    location: Location,
+    lines: Option<usize>,
+    artifact: bool,
 }
 
 fn paragraphs(document: &PagedDocument) -> Vec<Vec<Line>> {
@@ -252,28 +260,48 @@ impl Paragraphs {
                     let shift = Point::new(group.transform.tx, group.transform.ty);
                     self.frame(&group.frame, at + shift, page);
                 }
-                FrameItem::Tag(Tag::Start(content, _)) if content.is::<ParElem>() => {
-                    if let Some(location) = content.location() {
-                        self.open.push((location, self.lines.len()));
-                        self.lines.push(Vec::new());
-                    }
-                }
+                FrameItem::Tag(Tag::Start(content, _)) => self.start(content),
                 FrameItem::Tag(Tag::End(location, ..)) => {
-                    if self.open.last().is_some_and(|(open, _)| open == location) {
+                    if self
+                        .open
+                        .last()
+                        .is_some_and(|open| open.location == *location)
+                    {
                         self.open.pop();
                     }
                 }
                 FrameItem::Text(text) => self.text(text, at, page),
-                FrameItem::Tag(_)
-                | FrameItem::Shape(..)
-                | FrameItem::Image(..)
-                | FrameItem::Link(..) => {}
+                FrameItem::Shape(..) | FrameItem::Image(..) | FrameItem::Link(..) => {}
             }
         }
     }
 
+    fn start(&mut self, content: &Content) {
+        let Some(location) = content.location() else {
+            return;
+        };
+        let artifact =
+            content.is::<ArtifactElem>() || self.open.last().is_some_and(|outer| outer.artifact);
+        let paragraph = content.is::<ParElem>();
+        let stands_apart = content.is::<FootnoteEntry>()
+            || content.is::<FigureElem>()
+            || content.is::<PlaceElem>();
+        if !artifact && !paragraph && !stands_apart {
+            return;
+        }
+        let lines = (paragraph && !artifact).then(|| {
+            self.lines.push(Vec::new());
+            self.lines.len() - 1
+        });
+        self.open.push(Open {
+            location,
+            lines,
+            artifact,
+        });
+    }
+
     fn text(&mut self, text: &TextItem, at: Point, page: usize) {
-        let Some(&(_, index)) = self.open.last() else {
+        let Some(index) = self.open.last().and_then(|open| open.lines) else {
             return;
         };
         let lines = &mut self.lines[index];
@@ -460,6 +488,60 @@ mod tests {
         let pages: Vec<usize> = paragraphs[0].iter().map(|line| line.page).collect();
         assert_eq!(pages.first(), Some(&0));
         assert!(pages.last() > Some(&0), "{pages:?}");
+    }
+
+    fn words(paragraph: &[Line]) -> String {
+        paragraph
+            .iter()
+            .map(|line| line.text.trim())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn headers_and_page_numbers_are_not_lines_of_a_paragraph() {
+        let paragraphs = layout(
+            "#set page(width: 120pt, height: 70pt, margin: 20pt, numbering: \"1\", header: [Head])\n\
+             #set text(size: 10pt, costs: (widow: 0%, orphan: 0%))\n\
+             One two three four five six seven eight nine ten eleven twelve thirteen.",
+        );
+
+        assert_eq!(paragraphs.len(), 1);
+        assert!(paragraphs[0].last().unwrap().page > 0);
+        assert_eq!(
+            words(&paragraphs[0]),
+            "One two three four five six seven eight nine ten eleven twelve thirteen."
+        );
+    }
+
+    #[test]
+    fn a_paragraph_in_a_footer_is_not_examined() {
+        let paragraphs = layout(
+            "#set page(width: 120pt, height: 90pt, margin: 30pt, footer: [One.\n\nTwo.])\nText.",
+        );
+
+        let texts: Vec<String> = paragraphs.iter().map(|lines| words(lines)).collect();
+        assert_eq!(texts, ["Text."]);
+    }
+
+    #[test]
+    fn notes_and_figures_between_two_pages_are_not_lines_of_the_paragraph() {
+        let paragraphs = layout(
+            "#set page(width: 150pt, height: 120pt, margin: 10pt)\n\
+             #set text(size: 10pt, costs: (widow: 0%, orphan: 0%))\n\
+             #figure(placement: top, caption: [Plate])[Press]\n\
+             One#footnote[Note] two three four five six seven eight nine ten eleven twelve \
+             thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one.",
+        );
+
+        let text = paragraphs
+            .iter()
+            .map(|lines| words(lines))
+            .find(|text| text.starts_with("One"))
+            .unwrap();
+        assert!(!text.contains("Note"), "{text}");
+        assert!(!text.contains("Plate"), "{text}");
+        assert!(text.ends_with("twenty-one."), "{text}");
     }
 
     #[test]
