@@ -1,14 +1,33 @@
+use iced::advanced::widget::{Id, operate};
 use iced::widget::text;
 use iced::{Element, Task};
 use presswork_ui::font;
+use presswork_ui::reveal::reveal;
 
 use super::{App, Message};
 use presswork_project::Project;
 
-use crate::editor_tabs;
+use crate::editor_tabs::{self, TabPlace};
 use crate::file_panel;
 
 impl App {
+    pub(super) fn show_active_tab(&mut self) -> Task<Message> {
+        let place = TabPlace {
+            file: self.file.clone(),
+            workspace: self.workspace,
+            room: self.room,
+            pane: self.pane,
+            tools: self.open_side_tools().len(),
+        };
+        if !self.tabs.go_to(place) {
+            return Task::none();
+        }
+        operate(reveal(
+            Id::new(editor_tabs::LIST),
+            Id::new(editor_tabs::ACTIVE),
+        ))
+    }
+
     pub(super) fn tab_message(&mut self, message: editor_tabs::Message) -> Task<Message> {
         let (next, closed) = match message {
             editor_tabs::Message::Select(path) => (Some(path), None),
@@ -51,6 +70,8 @@ mod tests {
 
     use super::super::send;
     use super::*;
+    use crate::testing::Hands;
+    use crate::workspace::Workspace;
 
     fn opened() -> (App, tempfile::TempDir) {
         let folder = tempfile::tempdir().unwrap();
@@ -67,6 +88,43 @@ mod tests {
             Message::FolderPicked(Some(folder.path().to_path_buf())),
         );
         (app, folder)
+    }
+
+    #[test]
+    fn the_strip_moves_to_the_active_tab() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(
+            folder.path().join("presswork.toml"),
+            "[project]\nname = \"The Book\"\n",
+        )
+        .unwrap();
+        fs::write(folder.path().join("main.typ"), "= Book\n").unwrap();
+        let names: Vec<String> = (10..20)
+            .map(|number| format!("a-chapter-with-a-long-name-{number}.typ"))
+            .collect();
+        for name in &names {
+            fs::write(folder.path().join(name), "Text.\n").unwrap();
+        }
+        let app = App::with_toolchains(presswork_log::LogStore::with_capacity(10), None);
+        let mut hands = Hands::on(app);
+        let root = folder.path().to_path_buf();
+        hands.tell(Message::FolderPicked(Some(root)));
+        let whole = |hands: &mut Hands| hands.visible_part(editor_tabs::ACTIVE) > 0.99;
+
+        for name in &names {
+            let open = file_panel::Message::Open(PathBuf::from(name));
+            hands.tell(Message::Files(open));
+            assert!(whole(&mut hands), "{name}");
+        }
+        let first = editor_tabs::Message::Select(PathBuf::from("main.typ"));
+        hands.tell(Message::Tabs(first));
+        assert!(whole(&mut hands));
+
+        let last = PathBuf::from(&names[9]);
+        hands.tell(Message::Tabs(editor_tabs::Message::Select(last)));
+        hands.tell(Message::SelectWorkspace(Workspace::Home));
+        hands.tell(Message::SelectWorkspace(Workspace::Write));
+        assert!(whole(&mut hands));
     }
 
     fn shown(app: &App) -> Vec<PathBuf> {

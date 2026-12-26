@@ -5,10 +5,11 @@ use iced::Task;
 use iced::futures::{FutureExt, Stream, StreamExt};
 use iced::keyboard::{self, key};
 use iced_test::core::renderer::Headless;
-use iced_test::core::widget::Operation;
-use iced_test::core::widget::operation::Outcome;
+use iced_test::core::widget::operation::{Outcome, black_box};
+use iced_test::core::widget::{Id, Operation};
 use iced_test::core::{Pixels, clipboard, mouse};
 use iced_test::runtime::user_interface::{Cache, UserInterface};
+use iced_test::selector::{Candidate, Selector};
 use iced_test::simulator;
 
 use crate::app::{self, App};
@@ -173,6 +174,21 @@ impl Hands {
             *held = modifiers;
         }
         self.events(vec![event]);
+    }
+
+    pub(crate) fn visible_part(&mut self, id: &'static str) -> f32 {
+        let id = Id::new(id);
+        let mut found = Selector::find(move |candidate: Candidate<'_>| {
+            (candidate.id() == Some(&id)).then(|| {
+                let visible = candidate.visible_bounds().map_or(0.0, |part| part.width);
+                visible / candidate.bounds().width
+            })
+        });
+        self.with_ui(|ui, renderer, _| ui.operate(renderer, &mut black_box(&mut found)));
+        match found.finish() {
+            Outcome::Some(Some(part)) => part,
+            _ => 0.0,
+        }
     }
 
     fn events(&mut self, events: Vec<iced::Event>) {

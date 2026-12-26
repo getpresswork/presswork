@@ -2,15 +2,21 @@ use std::path::{Path, PathBuf};
 
 use iced::alignment::Vertical;
 use iced::widget::scrollable::{Direction, Scrollbar};
-use iced::widget::{button, row, scrollable, text, tooltip};
+use iced::widget::{button, container, row, scrollable, text, tooltip};
 use iced::{Element, Fill};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::{font_size, size, space as gap};
 
+use crate::app::Pane;
 use crate::chrome;
 use crate::files;
 use crate::i18n::Localizer;
+use crate::room::Room;
+use crate::workspace::Workspace;
+
+pub(crate) const LIST: &str = "editor-tabs";
+pub(crate) const ACTIVE: &str = "editor-tab-active";
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 1] = ["tab-close"];
@@ -21,10 +27,20 @@ pub(crate) enum Message {
     Close(PathBuf),
 }
 
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct TabPlace {
+    pub(crate) file: Option<PathBuf>,
+    pub(crate) workspace: Workspace,
+    pub(crate) room: Room,
+    pub(crate) pane: Pane,
+    pub(crate) tools: usize,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct EditorTabs {
     open: Vec<PathBuf>,
     used: Vec<PathBuf>,
+    place: (usize, TabPlace),
 }
 
 impl EditorTabs {
@@ -42,6 +58,13 @@ impl EditorTabs {
 
     pub(crate) fn set(&mut self, open: Vec<PathBuf>) {
         self.open = open;
+    }
+
+    pub(crate) fn go_to(&mut self, place: TabPlace) -> bool {
+        let place = (self.open.len(), place);
+        let moved = self.place != place;
+        self.place = place;
+        moved
     }
 
     pub(crate) fn clear(&mut self) {
@@ -107,12 +130,18 @@ pub(crate) fn view<'a>(
     let tabs = shown.into_iter().map(|path| {
         let selected = active == Some(path.as_path());
         let marked = unsaved.contains(&path);
-        tab(path, selected, marked, closable, localizer)
+        let tab = tab(path, selected, marked, closable, localizer);
+        if selected {
+            container(tab).id(ACTIVE).into()
+        } else {
+            tab
+        }
     });
     scrollable(row(tabs).spacing(gap::XXS).align_y(Vertical::Center))
         .direction(Direction::Horizontal(
             Scrollbar::new().width(0).scroller_width(0),
         ))
+        .id(LIST)
         .width(Fill)
         .into()
 }

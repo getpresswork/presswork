@@ -5166,7 +5166,7 @@ impl App {
         let side = self.open_side_tools();
         let form = self.open_form();
         let task = self.handle(message);
-        let task = Task::batch([task, self.focus_new_form(form)]);
+        let task = Task::batch([task, self.focus_new_form(form), self.show_active_tab()]);
         self.keep_one_in_each_group(&side);
         self.notifications
             .record(self.notice.as_deref(), notifications::clock);
