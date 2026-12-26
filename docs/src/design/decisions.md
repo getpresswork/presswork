@@ -3478,3 +3478,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - An edit in a heading changes these values. So it still needs two or three layouts.
   - A document can have two correct results, for example text that shows only because it was there before. Then the preview can show a different result from the export. When you open the project again, the preview starts from the start too.
 - **Other options:** A changed copy of the Typst compiler, which makes each new Typst version more work. A longer wait before each compilation, which makes the preview later and not faster.
+
+## D364. Plan and Research without a server
+
+- **Status:** Accepted, 2026-12-26. **Origin:** Default.
+- **Decision:** Without a server document, the two workspaces show the data of the open project.
+  - Plan shows the chapters of the document, with the number of words and the first page of each chapter. A chapter is a heading of the highest level that the document uses. Its words include its title and its footnotes. Text before the first chapter has its own line. A click opens the chapter in the editor.
+  - Research shows the PDF files and the bibliographies of the project folder. A PDF file that an export profile writes is not in the list. A click opens the file.
+  - Below the list, one sentence tells what a server adds, with the button to connect.
+  - If no project is open, the page has the buttons **Open folder…** and **Connect to a server…**.
+- **Reason:** The two pages showed only a title, one sentence, and a button. A person who works alone saw two empty workspaces. [Quality](quality.md) says that an empty state tells the user what to do first.
+- **Other options:** No tabs for the two workspaces without a server. Then the tabs change position after a connection. Tasks in a local file, which need a second task system that does not sync with the server.

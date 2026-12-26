@@ -1,18 +1,22 @@
 use presswork_editor::Editor;
-use presswork_typst::count_words;
+use presswork_typst::{Words, count_words};
 
 use crate::i18n::{FluentArgs, Localizer};
 
 #[derive(Debug, Default)]
 pub(crate) struct WordCount {
-    document: Option<usize>,
+    document: Option<Words>,
     selected: Option<usize>,
     seen: Option<(u64, u64)>,
 }
 
 impl WordCount {
-    pub(crate) fn set_document(&mut self, words: Option<usize>) {
+    pub(crate) fn set_document(&mut self, words: Option<Words>) {
         self.document = words;
+    }
+
+    pub(crate) fn document(&self) -> Option<&Words> {
+        self.document.as_ref()
     }
 
     pub(crate) fn refresh(&mut self, editor: &Editor) {
@@ -33,18 +37,22 @@ impl WordCount {
     }
 
     pub(crate) fn text(&self, localizer: &Localizer) -> Option<String> {
-        let words = self.document?;
-        let mut args = FluentArgs::new();
-        args.set("count", words);
-        args.set("words", grouped(words));
-        let id = if let Some(selected) = self.selected {
-            args.set("selected", grouped(selected));
-            "status-words-selected"
-        } else {
-            "status-words"
+        let words = self.document.as_ref()?.total();
+        let Some(selected) = self.selected else {
+            return Some(word_text(words, localizer));
         };
-        Some(localizer.format(id, &args))
+        let mut args = FluentArgs::new();
+        args.set("words", grouped(words));
+        args.set("selected", grouped(selected));
+        Some(localizer.format("status-words-selected", &args))
     }
+}
+
+pub(crate) fn word_text(words: usize, localizer: &Localizer) -> String {
+    let mut args = FluentArgs::new();
+    args.set("count", words);
+    args.set("words", grouped(words));
+    localizer.format("status-words", &args)
 }
 
 fn grouped(count: usize) -> String {
@@ -88,9 +96,15 @@ mod tests {
         count.refresh(&editor);
         assert_eq!(count.text(&localizer), None);
 
-        count.set_document(Some(1));
+        let document = |before| {
+            Some(Words {
+                before,
+                chapters: Vec::new(),
+            })
+        };
+        count.set_document(document(1));
         assert_eq!(count.text(&localizer).as_deref(), Some("1 word"));
-        count.set_document(Some(1204));
+        count.set_document(document(1204));
         assert_eq!(count.text(&localizer).as_deref(), Some("1,204 words"));
 
         let range = SelectionRange::new(Position::new(0), Position::new(12));

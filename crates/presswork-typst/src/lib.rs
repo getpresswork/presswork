@@ -81,5 +81,5 @@ pub use table::{CellAlign, Table, TableCell, TableColumn, TableSource, is_code, 
 pub use typst::foundations::Datetime;
 pub use typst_layout::PagedDocument;
 pub use version::version;
-pub use word_count::count_words;
+pub use word_count::{Chapter, Words, count_words};
 pub use world::World;

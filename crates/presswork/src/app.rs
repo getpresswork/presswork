@@ -146,6 +146,7 @@ mod tabs;
 mod tool_windows;
 mod versions;
 mod windowing;
+mod without_server;
 mod writing;
 
 const MARK_SIZE: f32 = 16.0;
@@ -479,6 +480,8 @@ pub(crate) enum Message {
     Document(documents::DocumentMessage),
     ShowCheck(readiness::Check),
     ShowFound(usize),
+    ShowChapter(usize),
+    ShowSource(PathBuf),
     Source(pdf_view::Message),
     Recognition(text_recognition::Message),
     Versions(crate::versions::Message),
@@ -2165,6 +2168,7 @@ impl App {
         self.outline.set_analysis(None);
         self.show_index();
         self.quality.clear();
+        self.beside.words.set_document(None);
         self.shown_problem = None;
         self.compiled_map = SourceMap::default();
         self.compiled_files.clear();
@@ -4247,6 +4251,8 @@ impl App {
             Message::Document(message) => return self.document_message(message),
             Message::ShowCheck(check) => return self.show_check(check),
             Message::ShowFound(index) => return self.show_found(index),
+            Message::ShowChapter(index) => return self.show_chapter(index),
+            Message::ShowSource(file) => return self.show_project_source(file),
             Message::Source(message) => return self.source_message(message),
             Message::Recognition(message) => return self.recognition_message(message),
             Message::Versions(message) => return self.versions_message(&message),
@@ -6587,6 +6593,11 @@ impl App {
                 ))
                 .into();
         }
+        if self.live.is_none()
+            && let Some(page) = self.without_server()
+        {
+            return island(page);
+        }
         let content = column![
             text(self.localizer.text(workspace.text_id()))
                 .font(font::UI_SEMIBOLD)
@@ -7033,14 +7044,14 @@ pub(crate) struct Checks {
     quality: Vec<Problem>,
     grid: Option<presswork_typst::Grid>,
     preflight: Vec<(String, Problem)>,
-    words: Option<usize>,
+    words: Option<presswork_typst::Words>,
 }
 
 fn run_checks(output: &Output, settings: &TypesetSettings, profiles: &[ExportProfile]) -> Checks {
     let analysis = output.analysis.as_ref();
     Checks {
         quality: analysis.map_or_else(Vec::new, |analysis| analysis.quality(settings)),
-        words: analysis.map(presswork_typst::Analysis::word_count),
+        words: analysis.map(presswork_typst::Analysis::words),
         grid: analysis.and_then(|analysis| analysis.baseline_grid(settings)),
         preflight: output
             .preflight_profiles(profiles)

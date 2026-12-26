@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use typst::foundations::{Content, NativeElement as _, Smart, StyleChain};
 use typst::introspection::Introspector as _;
 use typst::math::EquationElem;
-use typst::model::{FigureElem, FigureKind, HeadingElem, Numbering, TableChild, TableElem};
+use typst::model::{
+    FigureElem, FigureKind, HeadingElem, Numbering, OutlineElem, TableChild, TableElem,
+};
 use typst::syntax::{DiagSpan, Span};
 use typst::text::RawElem;
 use typst::{World as _, WorldExt as _};
@@ -80,6 +82,17 @@ impl Analysis {
                 })
             })
             .collect()
+    }
+
+    pub(crate) fn contents(&self) -> Vec<Option<SourceRange>> {
+        self.document().map_or_else(Vec::new, |document| {
+            document
+                .introspector()
+                .query(&OutlineElem::ELEM.select())
+                .iter()
+                .map(|element| self.source_range(element.span()))
+                .collect()
+        })
     }
 
     #[must_use]

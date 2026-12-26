@@ -412,6 +412,8 @@ When a server document is open, the Plan workspace shows the tasks of its projec
 - A click on a task in the board or the calendar opens its details at the right.
 - The list and the members load again each time that you select the Plan workspace.
 
+Without a server document and without a server connection, the Plan workspace shows the chapters of the open project, with the words and the first page of each chapter (D364).
+
 **Your tasks** is a second list in the Plan workspace (D269). It shows the open tasks of the user from all projects. Each line shows the title, the project, the number, and the due date. A late task shows **Late**, and a task for today shows **Due today**. If the tasks come from more than one organization, each line also shows the organization.
 
 - When no project list is open, the Plan workspace shows **Your tasks**. This applies when the user is connected to a server. When a project list is open, the buttons **Your tasks** and **Project tasks** change between the lists.
@@ -420,7 +422,7 @@ When a server document is open, the Plan workspace shows the tasks of its projec
 
 ### Library
 
-When a server document is open, the Research workspace shows the library of its organization (D141). Refer to [Library](library.md). The library has a list of the works and a panel with the details of the selected work (D299).
+When a server document is open, the Research workspace shows the library of its organization (D141). Refer to [Library](library.md). Without a server document, the workspace shows the PDF files and the bibliographies of the open project (D364). The library has a list of the works and a panel with the details of the selected work (D299).
 
 - The header of the list has the name of the library, a sort button, and a button with a plus sign. The plus button opens a menu with the three ways to add a source.
 - Each work has a row with its title, year, creators, and a sign for the state of its file. The list builds only the rows that show, so it stays fast with hundreds of works.

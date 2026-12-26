@@ -6,6 +6,8 @@
 
 When a server document is open, the **Plan** workspace shows the tasks of its project.
 
+Without a server, the **Plan** workspace shows the chapters of your document. Each line has the number of words and the first page of the chapter. Click a line to go to the chapter in the editor.
+
 - To add a task, type its title in the field at the top, and push Enter or select **Add**.
 - Click the check box of a task to set it to done. Click it again to set it back.
 - To give a task to a person, click **Edit** next to the task and select the person in **Assign to**. The person gets a notification in the inbox. To take the task back, select **Nobody**.
@@ -81,6 +83,8 @@ A number such as `#12` in a message is a link to that ticket or task. A web addr
 ## Library
 
 ![The library of an organization with works and editions](../images/library.png)
+
+Without a server, the **Research** workspace lists the PDF files and the bibliographies in the project folder. Click a file to open it.
 
 When you are signed in to a server, the **Research** workspace shows the library of the organization in the status bar. To cite a work, open a project first. Presswork writes the entry of the work into the file `library.yml` of the project. In a server project without its own `library.yml`, the library of the organization is the bibliography. The library keeps the PDF files of your sources. The server reads the text of each page, also of scanned pages.
 

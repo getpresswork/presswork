@@ -27,7 +27,10 @@ impl Language {
 pub(crate) struct Run {
     pub(crate) range: Range<usize>,
     pub(crate) language: Language,
+    pub(crate) height: Height,
 }
+
+pub(crate) type Height = (usize, f64);
 
 pub(crate) struct Prose {
     pub(crate) source: Source,
@@ -42,6 +45,15 @@ impl Prose {
 
     pub(crate) fn place(&self, run: &Run, range: Range<usize>) -> Option<SourceRange> {
         self.source_range(run.range.start + range.start..run.range.start + range.end)
+    }
+
+    pub(crate) fn range_of(&self, place: &SourceRange) -> Option<Range<usize>> {
+        match place {
+            SourceRange::Main(range) => self.main.then(|| range.clone()),
+            SourceRange::File(path, range) => {
+                (!self.main && project_path(self.source.id())? == *path).then(|| range.clone())
+            }
+        }
     }
 
     pub(crate) fn source_range(&self, range: Range<usize>) -> Option<SourceRange> {
@@ -73,10 +85,12 @@ impl Analysis {
                 let runs = runs(&source)
                     .into_iter()
                     .filter_map(|(range, spans)| {
-                        let language = spans.iter().find_map(|span| languages.get(span))?;
+                        let (language, height) =
+                            spans.iter().find_map(|span| languages.get(span))?;
                         Some(Run {
                             range,
                             language: language.clone(),
+                            height: *height,
                         })
                     })
                     .collect();
@@ -90,23 +104,31 @@ impl Analysis {
     }
 }
 
-fn languages(document: &PagedDocument) -> HashMap<Span, Language> {
+fn languages(document: &PagedDocument) -> HashMap<Span, (Language, Height)> {
     let mut languages = HashMap::new();
-    for page in document.pages() {
-        collect_languages(&page.frame, &mut languages);
+    for (page, layout) in document.pages().iter().enumerate() {
+        collect_languages(&layout.frame, (page, 0.0), &mut languages);
     }
     languages
 }
 
-fn collect_languages(frame: &Frame, languages: &mut HashMap<Span, Language>) {
-    for (_, item) in frame.items() {
+fn collect_languages(
+    frame: &Frame,
+    (page, top): Height,
+    languages: &mut HashMap<Span, (Language, Height)>,
+) {
+    for (position, item) in frame.items() {
+        let height = (page, top + position.y.to_pt());
         match item {
-            FrameItem::Group(group) => collect_languages(&group.frame, languages),
+            FrameItem::Group(group) => collect_languages(&group.frame, height, languages),
             FrameItem::Text(text) => {
                 for glyph in &text.glyphs {
-                    languages.entry(glyph.span.0).or_insert_with(|| Language {
-                        language: text.lang.as_str().to_owned(),
-                        region: text.region.map(|region| region.as_str().to_owned()),
+                    languages.entry(glyph.span.0).or_insert_with(|| {
+                        let language = Language {
+                            language: text.lang.as_str().to_owned(),
+                            region: text.region.map(|region| region.as_str().to_owned()),
+                        };
+                        (language, height)
                     });
                 }
             }
