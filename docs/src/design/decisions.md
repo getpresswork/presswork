@@ -2806,7 +2806,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D306. Search everywhere
 
-- **Status:** Default, 2026-12-21. The rule for the Shift key is replaced by D353. The project owner asked for an interface closer to the JetBrains IDEs.
+- **Status:** Default, 2026-12-21. The rule for the Shift key is replaced by D353, and the sequence of the groups by D379. The project owner asked for an interface closer to the JetBrains IDEs.
 - **Decision:**
   - A popup below the top bar finds files of the open project, commands of the Presswork menu, workspaces, and recent projects.
   - Shift two times in 400 milliseconds opens it, as in the JetBrains IDEs. A search icon in the top bar also opens it.
@@ -3647,3 +3647,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The found text has a mark in each row. The marks in the editor have a thin border, so they are not only a color.
 - **Reason:** "Replace all" with an empty field deleted a word in all files. Nothing told the person before or after, and one undo does not restore more than one file.
 - **Other options:** A dialog that asks each time. People learn to confirm such a dialog without a look at it. One undo for all files, which must also change files that are not open.
+
+## D379. The sequence of the results in Search everywhere
+
+- **Status:** Accepted, 2026-12-27. This replaces the sequence of the groups in D306. **Origin:** Project owner (a review of the interface). Default (the details).
+- **Decision:**
+  - The group with the best result comes first. If two groups are equal, the old sequence stays: files, headings, figures, commands, and recent projects.
+  - No more than 3 figures show, because their captions contain many words.
+  - The list scrolls so that the selected result is always in view.
+  - Ctrl+K also opens the search. Ctrl+Comma opens the settings. On macOS, use Cmd.
+  - Each command shows its keys, and the Presswork menu shows the same keys.
+  - In the **New project** dialog, the Up and Down keys select a template, and Enter makes the project.
+- **Reason:** The command with the exact name was below 6 figures. The arrow keys moved the selection out of the visible part of the list.

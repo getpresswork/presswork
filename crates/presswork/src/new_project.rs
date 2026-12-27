@@ -48,6 +48,9 @@ pub(crate) enum Message {
     SelectFolder,
     Make,
     Cancel,
+    Enter,
+    Previous,
+    Next,
 }
 
 #[derive(Debug, Default)]
@@ -118,8 +121,28 @@ impl NewProject {
             Message::Choose(template) => self.template = *template,
             Message::Place(place) => self.organization = place.organization,
             Message::Name(name) => self.name.clone_from(name),
-            Message::SelectFolder | Message::Make | Message::Cancel => {}
+            Message::Previous => self.step(Template::ALL.len() - 1),
+            Message::Next => self.step(1),
+            Message::SelectFolder | Message::Make | Message::Cancel | Message::Enter => {}
         }
+    }
+
+    fn step(&mut self, by: usize) {
+        if self.source.is_some() {
+            return;
+        }
+        let place = Template::ALL
+            .iter()
+            .position(|template| *template == self.template)
+            .unwrap_or(0);
+        self.template = Template::ALL[(place + by) % Template::ALL.len()];
+    }
+
+    pub(crate) fn main_action(&self) -> Option<Message> {
+        if self.organization.is_none() {
+            return Some(Message::SelectFolder);
+        }
+        self.is_ready().then_some(Message::Make)
     }
 
     pub(crate) fn places(&self, localizer: &Localizer) -> Vec<Place> {
@@ -225,20 +248,17 @@ impl NewProject {
     }
 
     fn buttons_view<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
-        let make = if self.organization.is_none() {
-            dialog_button(localizer.text("new-project-folder"), style::primary)
-                .on_press(Message::SelectFolder)
+        let id = if self.organization.is_none() {
+            "new-project-folder"
+        } else if self.busy {
+            "new-project-busy"
+        } else if self.source.is_some() {
+            "share-put"
         } else {
-            let id = if self.busy {
-                "new-project-busy"
-            } else if self.source.is_some() {
-                "share-put"
-            } else {
-                "new-project-make"
-            };
-            dialog_button(localizer.text(id), style::primary)
-                .on_press_maybe(self.is_ready().then_some(Message::Make))
+            "new-project-make"
         };
+        let make =
+            dialog_button(localizer.text(id), style::primary).on_press_maybe(self.main_action());
         row![
             space::horizontal(),
             dialog_button(localizer.text("new-project-cancel"), style::secondary)

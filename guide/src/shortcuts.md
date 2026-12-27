@@ -6,11 +6,12 @@ On macOS, use Cmd in place of Ctrl, and Option in place of Alt, with the excepti
 
 | Keys | Action |
 | --- | --- |
-| Shift two times | Search everywhere: find a file of the project, a heading, a figure, a command, a workspace, or a recent project. |
+| Shift two times, or Ctrl+K | Search everywhere: find a file of the project, a heading, a figure, a command, a workspace, or a recent project. |
 | Ctrl+E | Show the recent files of the project. The file before the open file is selected, so Enter goes back to it. |
 | Ctrl+O | Open a project folder. |
 | Ctrl+S | Save the file in the editor. |
 | Ctrl+Shift+N | Open a new window. |
+| Ctrl+Comma | Open the settings. |
 | Ctrl+Q | Close all windows of Presswork. |
 | Ctrl+Plus and Ctrl+Minus | Make the interface larger or smaller, from 75% to 200%. |
 | Ctrl+0 | Show the interface at 100%. On macOS, use the [settings](settings.md). |

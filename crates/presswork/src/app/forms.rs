@@ -2,7 +2,7 @@ use iced::advanced::widget::operate;
 use iced::advanced::widget::operation::focusable::unfocus;
 use iced::keyboard::{Key, Modifiers, key::Named};
 use iced::widget::operation;
-use iced::{Subscription, Task, event};
+use iced::{Subscription, Task, event, keyboard, window};
 use presswork_ui::focus::{self, Step};
 
 use super::{App, Message, escape_key};
@@ -26,6 +26,13 @@ pub(super) enum Form {
     NewProject,
     Math,
     Rename,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FormKey {
+    Enter,
+    Up,
+    Down,
 }
 
 impl Form {
@@ -78,7 +85,24 @@ impl App {
     }
 
     pub(super) fn form_keys(&self) -> Option<Subscription<Message>> {
-        (self.open_form().is_some() || self.admin.is_some()).then(|| event::listen_with(escape_key))
+        (self.open_form().is_some() || self.admin.is_some()).then(|| event::listen_with(dialog_key))
+    }
+
+    pub(super) fn form_key(&mut self, key: FormKey) -> Task<Message> {
+        match self.open_form() {
+            Some(Form::NewProject) => {
+                let message = match key {
+                    FormKey::Enter => new_project::Message::Enter,
+                    FormKey::Up => new_project::Message::Previous,
+                    FormKey::Down => new_project::Message::Next,
+                };
+                self.update(Message::NewProject(message))
+            }
+            Some(Form::Support) if key == FormKey::Enter => {
+                self.update(Message::Support(support_bundle::Message::Save))
+            }
+            _ => Task::none(),
+        }
     }
 
     pub(super) fn focus_new_form(&self, before: Option<Form>) -> Task<Message> {
@@ -104,8 +128,27 @@ impl App {
     }
 }
 
+fn dialog_key(event: iced::Event, status: event::Status, window: window::Id) -> Option<Message> {
+    if let iced::Event::Keyboard(keyboard::Event::KeyPressed {
+        key: Key::Named(key),
+        repeat: false,
+        ..
+    }) = &event
+        && status == event::Status::Ignored
+    {
+        match key {
+            Named::Enter => return Some(Message::FormKey(FormKey::Enter)),
+            Named::ArrowUp => return Some(Message::FormKey(FormKey::Up)),
+            Named::ArrowDown => return Some(Message::FormKey(FormKey::Down)),
+            _ => {}
+        }
+    }
+    escape_key(event, status, window)
+}
+
 #[cfg(test)]
 mod tests {
+    use super::super::send;
     use super::*;
     use crate::server_dialog::Mode;
     use crate::testing::Hands;
@@ -115,6 +158,46 @@ mod tests {
             presswork_log::LogStore::with_capacity(10),
             None,
         ))
+    }
+
+    #[test]
+    fn the_keys_select_a_template_and_make_the_project() {
+        let mut app = App::with_toolchains(presswork_log::LogStore::with_capacity(10), None);
+        send(&mut app, Message::MenuItem(menu::Item::NewProject));
+        let template = |app: &App| app.new_project.as_ref().unwrap().template;
+        let first = template(&app);
+
+        send(&mut app, Message::FormKey(FormKey::Down));
+        assert_ne!(template(&app), first);
+
+        send(&mut app, Message::FormKey(FormKey::Up));
+        assert_eq!(template(&app), first);
+    }
+
+    #[test]
+    fn the_keys_of_a_form_are_enter_and_the_vertical_arrows() {
+        let of = |named| {
+            dialog_key(
+                crate::testing::key_press(named),
+                event::Status::Ignored,
+                window::Id::unique(),
+            )
+        };
+
+        assert!(matches!(
+            of(Named::Enter),
+            Some(Message::FormKey(FormKey::Enter))
+        ));
+        assert!(matches!(
+            of(Named::ArrowUp),
+            Some(Message::FormKey(FormKey::Up))
+        ));
+        assert!(matches!(
+            of(Named::ArrowDown),
+            Some(Message::FormKey(FormKey::Down))
+        ));
+        assert!(matches!(of(Named::Escape), Some(Message::Escape)));
+        assert!(of(Named::Tab).is_none());
     }
 
     fn tab(hands: &mut Hands) {

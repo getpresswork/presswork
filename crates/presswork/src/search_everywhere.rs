@@ -1,9 +1,10 @@
 use std::cmp::Reverse;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use iced::alignment::Vertical;
 use iced::keyboard::{self, key};
-use iced::widget::{button, column, container, mouse_area, opaque, row, text, text_input};
+use iced::widget::{button, column, container, mouse_area, opaque, row, space, text, text_input};
 use iced::{Element, Event, Fill, event, padding, window};
 use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::icon::{Icon, icon};
@@ -15,9 +16,16 @@ use crate::menu;
 use crate::workspace::Workspace;
 
 pub(crate) const INPUT: &str = "search-everywhere";
+pub(crate) const LIST: &str = "search-everywhere-list";
+pub(crate) const SELECTED: &str = "search-everywhere-selected";
 const EACH_KIND: usize = 6;
+const FIGURES: usize = 3;
 const RECENT: usize = 15;
 const LOOSE: u32 = 100;
+const START_OF_NAME: u32 = 3_000;
+const START_OF_WORD: u32 = 2_000;
+const IN_A_WORD: u32 = 1_000;
+const FARTHEST: u32 = 500;
 const LINE: char = ':';
 const WIDTH: f32 = 600.0;
 const LIST_HEIGHT: f32 = 420.0;
@@ -79,6 +87,28 @@ pub(crate) struct Entry {
     pub(crate) label: String,
     pub(crate) detail: String,
     pub(crate) target: Target,
+    pub(crate) keys: Option<String>,
+    pub(crate) is_on: bool,
+}
+
+impl Entry {
+    pub(crate) fn new(
+        kind: Kind,
+        icon: Icon,
+        label: String,
+        detail: String,
+        target: Target,
+    ) -> Self {
+        Self {
+            kind,
+            icon,
+            label,
+            detail,
+            target,
+            keys: None,
+            is_on: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -201,25 +231,29 @@ impl SearchEverywhere {
         let mut kind = None;
         for (position, index) in shown.iter().enumerate() {
             let entry = &entries[*index];
-            if kind != Some(entry.kind) {
-                kind = Some(entry.kind);
-                list = list.push(
-                    container(
-                        text(localizer.text(entry.kind.text_id()))
-                            .size(font_size::CAPTION)
-                            .style(style::muted),
-                    )
-                    .padding([gap::XS, gap::S]),
-                );
-            }
-            list = list.push(entry_row(entry, position, position == self.selected));
+            let heading = (kind != Some(entry.kind)).then(|| {
+                container(
+                    text(localizer.text(entry.kind.text_id()))
+                        .size(font_size::CAPTION)
+                        .style(style::muted),
+                )
+                .padding([gap::XS, gap::S])
+            });
+            kind = Some(entry.kind);
+            let is_selected = position == self.selected;
+            let row = container(column![].push(heading).push(entry_row(
+                entry,
+                position,
+                is_selected,
+            )));
+            list = list.push(if is_selected { row.id(SELECTED) } else { row });
         }
         if shown.is_empty() {
             list = list.push(
                 container(text(localizer.text(self.nothing())).style(style::muted)).padding(gap::S),
             );
         }
-        let card = container(column![field, scrollable(list)].spacing(gap::S))
+        let card = container(column![field, scrollable(list).id(LIST)].spacing(gap::S))
             .padding(gap::S)
             .width(WIDTH)
             .max_height(LIST_HEIGHT)
@@ -246,6 +280,17 @@ fn entry_row<'a>(entry: &Entry, position: usize, selected: bool) -> Element<'a, 
     if !entry.detail.is_empty() {
         content = content.push(
             text(entry.detail.clone())
+                .size(font_size::SMALL)
+                .style(style::muted),
+        );
+    }
+    content = content.push(space::horizontal());
+    if entry.is_on {
+        content = content.push(icon(Icon::Check).size(size::ICON_SMALL).style(style::muted));
+    }
+    if let Some(keys) = &entry.keys {
+        content = content.push(
+            text(keys.clone())
                 .size(font_size::SMALL)
                 .style(style::muted),
         );
@@ -283,10 +328,22 @@ pub(crate) fn matches(entries: &[Entry], query: &str) -> Vec<usize> {
                 .map(|score| (entry.kind, Reverse(score), index))
         })
         .collect();
-    found.sort();
+    let mut best = BTreeMap::new();
+    for (kind, score, _) in &found {
+        let rank = best.entry(*kind).or_insert(0);
+        *rank = rank_of(score.0).max(*rank);
+    }
+    found.sort_by_key(|found| (Reverse(best.get(&found.0).copied()), *found));
     let mut kept = Vec::new();
     let mut counted = (None, 0);
+    let mut figures = 0;
     for (kind, _, index) in found {
+        if matches!(entries[index].target, Target::Figure(_)) {
+            figures += 1;
+            if figures > FIGURES {
+                continue;
+            }
+        }
         if counted.0 == Some(kind) {
             counted.1 += 1;
         } else {
@@ -304,6 +361,15 @@ pub(crate) fn matches(entries: &[Entry], query: &str) -> Vec<usize> {
     kept
 }
 
+fn rank_of(score: u32) -> u32 {
+    [START_OF_NAME, START_OF_WORD, IN_A_WORD]
+        .iter()
+        .filter(|start| score + FARTHEST >= **start)
+        .count()
+        .try_into()
+        .unwrap_or(0)
+}
+
 fn score(words: &str, query: &str) -> Option<u32> {
     let words = words.to_lowercase();
     let query = query.trim().to_lowercase();
@@ -316,13 +382,13 @@ fn score(words: &str, query: &str) -> Option<u32> {
             .next_back()
             .is_none_or(|before| !before.is_alphanumeric());
         let base = if at == 0 {
-            3_000
+            START_OF_NAME
         } else if start {
-            2_000
+            START_OF_WORD
         } else {
-            1_000
+            IN_A_WORD
         };
-        return Some(base - u32::try_from(at.min(500)).unwrap_or(500));
+        return Some(base - u32::try_from(at).unwrap_or(FARTHEST).min(FARTHEST));
     }
     let mut rest = words.chars();
     query
@@ -352,13 +418,13 @@ mod tests {
     use crate::testing::key_press;
 
     fn entry(kind: Kind, label: &str, detail: &str, target: Target) -> Entry {
-        Entry {
+        Entry::new(
             kind,
-            icon: Icon::FileText,
-            label: label.to_owned(),
-            detail: detail.to_owned(),
+            Icon::FileText,
+            label.to_owned(),
+            detail.to_owned(),
             target,
-        }
+        )
     }
 
     fn entries() -> Vec<Entry> {
@@ -423,7 +489,7 @@ mod tests {
         assert_eq!(labels(&entries, "ink"), ["1 Paper and ink"]);
         assert_eq!(
             labels(&entries, "pa"),
-            ["press.typ", "1 Paper and ink", "2 Printing a page"]
+            ["1 Paper and ink", "2 Printing a page", "press.typ"]
         );
         assert_eq!(labels(&entries, "pink"), [] as [&str; 0]);
     }
@@ -434,6 +500,44 @@ mod tests {
             labels(&entries(), ""),
             ["press.typ", "main.typ", "Settings…", "Write", "Field Notes"]
         );
+    }
+
+    #[test]
+    fn the_group_with_the_best_match_comes_first() {
+        let mut entries = entries();
+        for (index, title) in ["When tabs settle", "Metal type"].iter().enumerate() {
+            entries.push(entry(Kind::Structure, title, "", Target::Heading(index)));
+        }
+        let table = Target::Action(menu::Item::Table);
+        entries.push(entry(Kind::Commands, "Table…", "", table));
+
+        assert_eq!(
+            labels(&entries, "ta"),
+            ["Table…", "When tabs settle", "Metal type", "press.typ"]
+        );
+        assert_eq!(labels(&entries, "set")[0], "Settings…");
+    }
+
+    #[test]
+    fn at_most_three_figures_show() {
+        let entries: Vec<Entry> = (0..9)
+            .map(|index| entry(Kind::Structure, "Ink on paper", "", Target::Figure(index)))
+            .chain([entry(Kind::Structure, "Ink", "", Target::Heading(0))])
+            .collect();
+
+        assert_eq!(labels(&entries, "ink").len(), 4);
+    }
+
+    #[test]
+    fn an_entry_shows_its_keys() {
+        let mut entries = entries();
+        entries[1].keys = Some("Ctrl+,".to_owned());
+        let search = SearchEverywhere::default();
+        let localizer = Localizer::english();
+
+        let mut ui = simulator(search.view(&entries, &localizer));
+
+        assert!(ui.find("Ctrl+,").is_ok());
     }
 
     #[test]

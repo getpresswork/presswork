@@ -197,12 +197,25 @@ impl Hands {
         self.events(vec![event]);
     }
 
+    pub(crate) fn press_letter(&mut self, letter: &str, modifiers: keyboard::Modifiers) {
+        let key = keyboard::Key::Character(letter.into());
+        self.events(vec![iced::Event::Keyboard(keyboard::Event::KeyPressed {
+            key: key.clone(),
+            modified_key: key,
+            physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+            location: keyboard::Location::Standard,
+            modifiers,
+            text: None,
+            repeat: false,
+        })]);
+    }
+
     pub(crate) fn visible_part(&mut self, id: &'static str) -> f32 {
         let id = Id::new(id);
         let mut found = Selector::find(move |candidate: Candidate<'_>| {
             (candidate.id() == Some(&id)).then(|| {
-                let visible = candidate.visible_bounds().map_or(0.0, |part| part.width);
-                visible / candidate.bounds().width
+                let visible = candidate.visible_bounds().map_or(0.0, |part| part.area());
+                visible / candidate.bounds().area()
             })
         });
         self.with_ui(|ui, renderer, _| ui.operate(renderer, &mut black_box(&mut found)));

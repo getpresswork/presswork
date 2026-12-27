@@ -1,8 +1,13 @@
+use std::path::Path;
+
 use iced::Task;
+use iced::advanced::widget::{Id, operate};
 use iced::widget::operation;
 use presswork_ui::icon::Icon;
+use presswork_ui::reveal::reveal;
 
 use super::{App, Message};
+use crate::chrome;
 use crate::file_panel;
 use crate::files;
 use crate::i18n::FluentArgs;
@@ -53,51 +58,64 @@ impl App {
         if let Some(line) = self.search.as_ref().and_then(SearchEverywhere::line) {
             let mut args = FluentArgs::new();
             args.set("line", line);
-            return vec![Entry {
-                kind: Kind::Structure,
-                icon: Icon::TextCursor,
-                label: self.localizer.format("search-line", &args),
-                detail: String::new(),
-                target: Target::Line(line),
-            }];
+            return vec![Entry::new(
+                Kind::Structure,
+                Icon::TextCursor,
+                self.localizer.format("search-line", &args),
+                String::new(),
+                Target::Line(line),
+            )];
         }
         let mut entries = Vec::new();
         if let Some(project) = &self.project {
-            entries.extend(project.files().iter().map(|path| Entry {
-                kind: Kind::Files,
-                icon: Icon::FileText,
-                label: path.file_name().map_or_else(
-                    || files::display_path(path),
-                    |name| name.to_string_lossy().into_owned(),
-                ),
-                detail: path.parent().map_or_default(files::display_path),
-                target: Target::File(path.clone()),
-            }));
+            entries.extend(
+                project
+                    .files()
+                    .iter()
+                    .map(|path| file_entry(Kind::Files, path)),
+            );
         }
         entries.extend(self.structure_entries());
         let place = self.localizer.text("search-workspace");
-        entries.extend(Workspace::shown().map(|workspace| Entry {
-            kind: Kind::Commands,
-            icon: workspace.icon(),
-            label: self.localizer.text(workspace.text_id()),
-            detail: place.clone(),
-            target: Target::Workspace(workspace),
+        entries.extend(Workspace::shown().map(|workspace| {
+            Entry::new(
+                Kind::Commands,
+                workspace.icon(),
+                self.localizer.text(workspace.text_id()),
+                place.clone(),
+                Target::Workspace(workspace),
+            )
         }));
         entries.extend(self.search_items().into_iter().map(|item| Entry {
-            kind: Kind::Commands,
-            icon: item.icon(),
-            label: self.localizer.text(item.text_id()),
-            detail: String::new(),
-            target: Target::Action(item),
+            keys: item.keys(&self.localizer),
+            is_on: self.is_switched_on(item),
+            ..Entry::new(
+                Kind::Commands,
+                item.icon(),
+                self.localizer.text(item.text_id()),
+                String::new(),
+                Target::Action(item),
+            )
         }));
-        entries.extend(self.recent.projects().iter().map(|recent| Entry {
-            kind: Kind::Projects,
-            icon: Icon::FolderOpen,
-            label: recent.name.clone(),
-            detail: crate::files::folder_text(&recent.folder),
-            target: Target::Project(recent.folder.clone()),
+        entries.extend(self.recent.projects().iter().map(|recent| {
+            Entry::new(
+                Kind::Projects,
+                Icon::FolderOpen,
+                recent.name.clone(),
+                files::folder_text(&recent.folder),
+                Target::Project(recent.folder.clone()),
+            )
         }));
         entries
+    }
+
+    fn is_switched_on(&self, item: Item) -> bool {
+        match item {
+            Item::Vim => self.vim.is_some(),
+            Item::Motion => self.appearance.motion(),
+            Item::Autosave => self.appearance.autosave(),
+            _ => false,
+        }
     }
 
     fn structure_entries(&self) -> impl Iterator<Item = Entry> {
@@ -111,22 +129,24 @@ impl App {
         let headings = self.outline.headings().iter().enumerate();
         let figures = self.outline.figures().iter().enumerate();
         headings
-            .map(move |(index, heading)| Entry {
-                kind: Kind::Structure,
-                icon: Icon::TableOfContents,
-                label: outline_panel::heading_text(heading),
-                detail: page(heading.page.as_ref()),
-                target: Target::Heading(index),
+            .map(move |(index, heading)| {
+                Entry::new(
+                    Kind::Structure,
+                    Icon::TableOfContents,
+                    outline_panel::heading_text(heading),
+                    page(heading.page.as_ref()),
+                    Target::Heading(index),
+                )
             })
             .chain(figures.map(move |(index, figure)| {
                 let (icon, label) = outline_panel::figure_text(figure, &self.localizer);
-                Entry {
-                    kind: Kind::Structure,
+                Entry::new(
+                    Kind::Structure,
                     icon,
                     label,
-                    detail: page(figure.page.as_ref()),
-                    target: Target::Figure(index),
-                }
+                    page(figure.page.as_ref()),
+                    Target::Figure(index),
+                )
             }))
     }
 
@@ -136,17 +156,8 @@ impl App {
         };
         self.tabs
             .recent(self.file.as_deref(), project.files())
-            .into_iter()
-            .map(|path| Entry {
-                kind: Kind::Recent,
-                icon: Icon::FileText,
-                label: path.file_name().map_or_else(
-                    || files::display_path(&path),
-                    |name| name.to_string_lossy().into_owned(),
-                ),
-                detail: path.parent().map_or_default(files::display_path),
-                target: Target::File(path),
-            })
+            .iter()
+            .map(|path| file_entry(Kind::Recent, path))
             .collect()
     }
 
@@ -176,13 +187,22 @@ impl App {
         operation::focus(search_everywhere::INPUT)
     }
 
+    pub(super) fn search_tip(&self) -> String {
+        let mut args = FluentArgs::new();
+        args.set("shortcut", chrome::shortcut(&self.localizer, 'K'));
+        self.localizer.format("search-everywhere-tip", &args)
+    }
+
     pub(super) fn search_message(&mut self, message: search_everywhere::Message) -> Task<Message> {
         let entries = self.search_entries();
         let Some(search) = &mut self.search else {
             return Task::none();
         };
         match search.update(message, &entries) {
-            Outcome::Stay => Task::none(),
+            Outcome::Stay => operate(reveal(
+                Id::new(search_everywhere::LIST),
+                Id::new(search_everywhere::SELECTED),
+            )),
             Outcome::Close => {
                 self.search = None;
                 Task::none()
@@ -217,14 +237,75 @@ impl App {
     }
 }
 
+fn file_entry(kind: Kind, path: &Path) -> Entry {
+    Entry::new(
+        kind,
+        Icon::FileText,
+        path.file_name().map_or_else(
+            || files::display_path(path),
+            |name| name.to_string_lossy().into_owned(),
+        ),
+        path.parent().map_or_default(files::display_path),
+        Target::File(path.to_path_buf()),
+    )
+}
+
 #[cfg(test)]
 mod tests {
+    use iced::keyboard::Modifiers;
+
     use super::super::send;
     use super::*;
     use crate::search_everywhere::Message as Search;
+    use crate::testing::Hands;
 
     fn app() -> App {
         App::with_toolchains(presswork_log::LogStore::with_capacity(10), None)
+    }
+
+    #[test]
+    fn the_list_scrolls_to_the_selected_result() {
+        let mut hands = Hands::on(app());
+        hands.tell(Message::DoubleShift);
+        for _ in 0..12 {
+            hands.tell(Message::Search(Search::Down));
+        }
+
+        assert!(hands.visible_part(search_everywhere::SELECTED) > 0.9);
+
+        for _ in 0..12 {
+            hands.tell(Message::Search(Search::Up));
+        }
+        assert!(hands.visible_part(search_everywhere::SELECTED) > 0.9);
+    }
+
+    #[test]
+    fn a_switch_in_the_search_tells_that_it_is_on() {
+        let mut app = app();
+        let is_on = |app: &App| {
+            let entries = app.search_entries();
+            let vim = Target::Action(Item::Vim);
+            entries
+                .iter()
+                .any(|entry| entry.target == vim && entry.is_on)
+        };
+        assert!(!is_on(&app));
+
+        let _ = app.choose(Item::Vim);
+
+        assert!(is_on(&app));
+    }
+
+    #[test]
+    fn control_k_opens_the_search_and_control_comma_the_settings() {
+        let mut hands = Hands::on(app());
+
+        hands.press_letter("k", Modifiers::COMMAND);
+        assert!(hands.app.search.is_some());
+        hands.tell(Message::Search(Search::Close));
+        hands.press_letter(",", Modifiers::COMMAND);
+
+        assert!(hands.app.settings.is_open());
     }
 
     #[test]

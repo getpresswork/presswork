@@ -144,46 +144,48 @@ impl Item {
         }
     }
 
-    pub(crate) fn key(self) -> Option<char> {
+    pub(crate) fn keys(self, localizer: &Localizer) -> Option<String> {
+        let key = |key| Some(chrome::shortcut(localizer, key));
         match self {
-            Self::OpenFolder => Some('O'),
-            Self::Save => Some('S'),
-            Self::Quit => Some('Q'),
-            Self::Bold => Some('B'),
-            Self::Italic => Some('I'),
-            Self::Comment => Some('/'),
-            Self::Larger => Some('+'),
-            Self::Smaller => Some('-'),
-            Self::UsualSize if !cfg!(target_os = "macos") => Some('0'),
+            Self::OpenFolder => key('O'),
+            Self::NewWindow => Some(chrome::shift_shortcut(localizer, 'N')),
+            Self::Save => key('S'),
+            Self::Quit => key('Q'),
+            Self::Bold => key('B'),
+            Self::Italic => key('I'),
+            Self::Comment => key('/'),
+            Self::Settings => key(','),
+            Self::Search => key('K'),
+            Self::Larger => key('+'),
+            Self::Smaller => key('-'),
+            Self::UsualSize if !cfg!(target_os = "macos") => key('0'),
+            Self::Documentation => Some("F1".to_owned()),
+            Self::Focus => Some("F11".to_owned()),
+            Self::RenameLabel => Some("Shift+F6".to_owned()),
+            Self::Index if cfg!(target_os = "macos") => Some("Cmd+Shift+X".to_owned()),
+            Self::Index => Some("Alt+Shift+X".to_owned()),
             Self::UsualSize
             | Self::NewProject
-            | Self::NewWindow
             | Self::Share
             | Self::Connect
             | Self::Account
             | Self::Admin
             | Self::Typst
-            | Self::Documentation
             | Self::Packages
             | Self::PersonalWords
             | Self::Image
             | Self::Table
             | Self::Design
             | Self::Math
-            | Self::Index
-            | Self::RenameLabel
             | Self::Details
             | Self::Cover
-            | Self::Focus
-            | Self::Settings
             | Self::Scheme(_)
             | Self::Brightness(_)
             | Self::Vim
             | Self::Motion
             | Self::Autosave
             | Self::Logs
-            | Self::SupportBundle
-            | Self::Search => None,
+            | Self::SupportBundle => None,
         }
     }
 }
@@ -249,8 +251,8 @@ fn entry<'a>(localizer: &Localizer, item: Item, enabled: bool) -> Element<'a, Me
     ]
     .spacing(gap::S)
     .align_y(Vertical::Center);
-    if let Some(key) = item.key() {
-        let keys = text(chrome::shortcut(localizer, key)).size(font_size::SMALL);
+    if let Some(keys) = item.keys(localizer) {
+        let keys = text(keys).size(font_size::SMALL);
         content = content.push(if enabled {
             keys.style(style::muted)
         } else {

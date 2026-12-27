@@ -1450,7 +1450,7 @@ file-list-more = { $files } and { $count ->
 preview-comment = Comment on the page
 
 search-everywhere = Search everywhere
-search-everywhere-tip = Search everywhere (Shift two times)
+search-everywhere-tip = Search everywhere (Shift two times or { $shortcut })
 search-everywhere-placeholder = Type the name of a file, a heading, a command, or a project
 search-files = Files
 search-structure = Structure

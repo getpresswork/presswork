@@ -489,6 +489,7 @@ pub(crate) enum Message {
     Unsaved(unsaved::Answer),
     Server(server_dialog::Message),
     Escape,
+    FormKey(forms::FormKey),
     Admin(admin_panel::Message),
     HouseStyle(uuid::Uuid, Result<HouseStyleText, server_dialog::Problem>),
     Support(support_bundle::Message),
@@ -2634,6 +2635,10 @@ impl App {
             Some('e') if modifiers.shift() => self.toggle_suggesting(),
             Some('e') => return self.open_recent_files(),
             Some('g') => return self.open_line_search(),
+            Some('k') if !modifiers.shift() && !modifiers.alt() => {
+                return self.choose(menu::Item::Search);
+            }
+            Some(',') => return self.choose(menu::Item::Settings),
             Some('=' | '+') if !modifiers.alt() => return self.choose(menu::Item::Larger),
             Some('-') if !modifiers.alt() => return self.choose(menu::Item::Smaller),
             Some('0') if !modifiers.alt() && !cfg!(target_os = "macos") => {
@@ -5433,6 +5438,7 @@ impl App {
             Message::NumberFound(number, result) => return self.number_found(number, result),
             Message::Server(message) => return self.server(message),
             Message::Escape => return self.escape(),
+            Message::FormKey(key) => return self.form_key(key),
             Message::Live(event) => return self.live_event(event),
             Message::Chat(message) => return self.chat_message(message),
             Message::ChatFile(event) => return self.chat_file_event(event),
@@ -5894,6 +5900,10 @@ impl App {
 
     fn new_project_message(&mut self, message: &new_project::Message) -> Task<Message> {
         match message {
+            new_project::Message::Enter => {
+                let action = self.new_project.as_ref().and_then(NewProject::main_action);
+                return action.map_or_else(Task::none, |action| self.new_project_message(&action));
+            }
             new_project::Message::Make => return self.make_server_project(),
             new_project::Message::SelectFolder => {
                 let title = self.localizer.text("new-project-title");
@@ -6428,7 +6438,7 @@ impl App {
                 .padding([gap::XS, gap::S])
                 .style(style::ghost)
                 .on_press(Message::MenuItem(menu::Item::Search)),
-            self.localizer.text("search-everywhere-tip"),
+            self.search_tip(),
             tooltip::Position::Bottom,
         );
         row![
@@ -6681,8 +6691,8 @@ impl App {
         if self.edits_typst() {
             for item in [menu::Item::Bold, menu::Item::Italic] {
                 let mut words = self.localizer.text(item.text_id());
-                if let Some(key) = item.key() {
-                    words = format!("{words} ({})", chrome::shortcut(&self.localizer, key));
+                if let Some(keys) = item.keys(&self.localizer) {
+                    words = format!("{words} ({keys})");
                 }
                 let tool = button(icon(item.icon()).size(size::ICON_SMALL))
                     .padding([gap::XXS, gap::S])
