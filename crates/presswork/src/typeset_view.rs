@@ -14,14 +14,17 @@ use presswork_ui::{font, font_size, size, space as gap, style};
 use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::problems::{problem_sentence, problem_text};
+use crate::repair_search::{self, RepairSearch};
 use crate::tool_header;
 
 pub(crate) const PANEL_WIDTH: f32 = 340.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub(crate) enum Message {
     Show(usize),
     Source(usize),
+    FindRepair(usize),
+    Repair(repair_search::Message),
 }
 
 pub(crate) fn view<'a>(
@@ -29,6 +32,7 @@ pub(crate) fn view<'a>(
     problems: &[Problem],
     available: bool,
     shown: Option<usize>,
+    repair: Option<&RepairSearch>,
     width: Length,
 ) -> Element<'a, Message> {
     let muted =
@@ -45,9 +49,12 @@ pub(crate) fn view<'a>(
         args.set("count", problems.len());
         let rows = groups(problems).into_iter().flat_map(|(fault, places)| {
             let heading = heading(fault, places.len(), localizer);
-            let rows = places
-                .into_iter()
-                .map(|index| problem_row(index, &problems[index], shown == Some(index), localizer));
+            let rows = places.into_iter().flat_map(|index| {
+                let row = problem_row(index, &problems[index], shown == Some(index), localizer);
+                let search = repair.filter(|search| search.problem() == index);
+                let versions = search.map(|search| search.view(localizer).map(Message::Repair));
+                std::iter::once(row).chain(versions)
+            });
             std::iter::once(heading).chain(rows)
         });
         content = content
@@ -206,16 +213,27 @@ fn problem_row<'a>(
     if problem.source.is_none() {
         return show.into();
     }
-    let source = container(chrome::tip(
-        button(icon(Icon::SquarePen).size(size::ICON_SMALL))
+    let action = |symbol, words, message, id: &str| {
+        let button = button(icon(symbol).size(size::ICON_SMALL))
             .padding(gap::XS)
             .style(style::ghost)
-            .on_press(Message::Source(index)),
-        localizer.text("typeset-source"),
-        tooltip::Position::Left,
-    ))
-    .id(format!("qa-source-{index}"));
-    row![show, source]
+            .on_press(message);
+        let button = chrome::tip(button, localizer.text(words), tooltip::Position::Left);
+        container(button).id(format!("{id}-{index}"))
+    };
+    let repair = problem.kind.is_repairable().then(|| {
+        let message = Message::FindRepair(index);
+        action(Icon::WandSparkles, "typeset-repair", message, "qa-repair")
+    });
+    let source = action(
+        Icon::SquarePen,
+        "typeset-source",
+        Message::Source(index),
+        "qa-source",
+    );
+    row![show]
+        .push(repair)
+        .push(source)
         .spacing(gap::XXS)
         .align_y(Vertical::Center)
         .into()
@@ -241,7 +259,7 @@ mod tests {
     }
 
     fn panel<'a>(localizer: &Localizer, problems: &[Problem]) -> Element<'a, Message> {
-        view(localizer, problems, true, None, Length::Fill)
+        view(localizer, problems, true, None, None, Length::Fill)
     }
 
     #[test]
@@ -276,7 +294,10 @@ mod tests {
 
         ui.click(ROW).unwrap();
 
-        assert_eq!(ui.into_messages().collect::<Vec<_>>(), [Message::Show(0)]);
+        assert!(matches!(
+            ui.into_messages().collect::<Vec<_>>()[..],
+            [Message::Show(0)]
+        ));
     }
 
     #[test]
@@ -287,7 +308,10 @@ mod tests {
 
         ui.click(Id::from("qa-source-0".to_owned())).unwrap();
 
-        assert_eq!(ui.into_messages().collect::<Vec<_>>(), [Message::Source(0)]);
+        assert!(matches!(
+            ui.into_messages().collect::<Vec<_>>()[..],
+            [Message::Source(0)]
+        ));
     }
 
     #[test]
@@ -333,7 +357,7 @@ mod tests {
         let localizer = Localizer::english();
         let problems = [short_line(Some(SourceRange::Main(17..20)))];
 
-        let mut ui = simulator(view(&localizer, &problems, false, None, Length::Fill));
+        let mut ui = simulator(view(&localizer, &problems, false, None, None, Length::Fill));
 
         assert!(
             ui.find("The QA report is available only with the built-in Typst engine.")

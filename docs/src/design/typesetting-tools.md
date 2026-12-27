@@ -85,7 +85,7 @@ The typesetting QA report examines the compiled layout. It shows the problems in
 - Short last lines: last lines with fewer characters than the limit.
 - Text outside of the margins.
 
-The preview marks each problem on its page. The QA panel lists the problems, and each item links to its source. AI assistance can propose small text edits that correct a break.
+The preview marks each problem on its page. The QA panel lists the problems, and each item links to its source. It also searches for a small change of the letterspacing that corrects a paragraph (D390). AI assistance can propose small text edits that correct a break.
 
 In milestone 2, the report found the first five problems (D185). It now also finds text outside of the margins:
 
@@ -100,6 +100,8 @@ In milestone 2, the report found the first five problems (D185). It now also fin
 The Typeset workspace shows the report of the last compilation in a panel at the left, and the preview at the right (D192). Each problem gives its page. A click on a problem scrolls the preview to the problem and marks its place.
 
 The pen button at the right of a problem opens the Write workspace and selects the source of the line. The preview puts a box in the warning color around each problem on its page, and the tooltip of the box tells the problem (D191). The report needs the built-in Typst engine. `presswork-cli check` also lists these problems, but they do not change its exit code.
+
+The wand button at the right of a problem searches for a letterspacing that corrects the paragraph (D390). Presswork typesets the document with changes of up to 1 percent of the type size. It shows a maximum of three versions that correct the paragraph and cause no new problem. The preview shows the pages of the selected version, and **Use this version** writes it into the source.
 
 ## Baseline grid check
 

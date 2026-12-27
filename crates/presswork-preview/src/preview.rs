@@ -787,6 +787,11 @@ impl Preview {
     }
 
     #[must_use]
+    pub fn document(&self) -> Option<&Arc<PagedDocument>> {
+        self.document.as_ref()
+    }
+
+    #[must_use]
     pub fn page_count(&self) -> usize {
         self.pages.len()
     }

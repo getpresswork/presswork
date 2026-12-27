@@ -40,7 +40,7 @@ impl App {
         if !self.follow_disk() {
             return Task::none();
         }
-        self.completions = None;
+        self.help.completions = None;
         self.request_compile()
     }
 
@@ -48,7 +48,7 @@ impl App {
         self.read_changed_files(|autosave, editor, _, _| autosave.waits(editor));
         self.settle_offers();
         self.keep_unsaved();
-        self.completions = None;
+        self.help.completions = None;
         self.request_compile()
     }
 

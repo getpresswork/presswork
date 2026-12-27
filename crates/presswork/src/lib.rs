@@ -80,6 +80,7 @@ mod recent;
 mod recovery;
 mod related_panel;
 mod rename_dialog;
+mod repair_search;
 mod room;
 mod saved_session;
 mod scratchpad;

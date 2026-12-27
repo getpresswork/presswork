@@ -96,6 +96,7 @@ use crate::recent::RecentProjects;
 use crate::recovery::{self, Recovery};
 use crate::related_panel::{self, RelatedPanel};
 use crate::rename_dialog::{self, RenameDialog};
+use crate::repair_search;
 use crate::room::Room;
 use crate::saved_session::{self, SavedSession, SessionStore};
 use crate::scratchpad::{self, Scratchpad};
@@ -142,6 +143,7 @@ mod quotations;
 mod readiness;
 mod rename;
 mod reopening;
+mod repairs;
 mod search;
 mod server_projects;
 mod sources;
@@ -197,6 +199,15 @@ struct Dialogs {
     image: Option<ImageDialog>,
 }
 
+/// What the editor shows at the text: tooltips and completions.
+#[derive(Default)]
+struct Help {
+    hovered: Option<Position>,
+    tooltip: Option<presswork_editor::Tooltip>,
+    completions: Option<presswork_editor::CompletionList>,
+    is_explicit: bool,
+}
+
 pub(crate) struct App {
     localizer: Localizer,
     workspace: Workspace,
@@ -241,16 +252,14 @@ pub(crate) struct App {
     proofs: Option<ProofsView>,
     quality: Vec<Problem>,
     shown_problem: Option<usize>,
+    repairs: repairs::Repairs,
     compiled_map: SourceMap,
     compiled_files: Vec<FileSnapshot>,
     checks_run: u64,
     pages_map: SourceMap,
     proofreader: Proofreader,
     modifiers: keyboard::Modifiers,
-    hovered: Option<Position>,
-    tooltip: Option<presswork_editor::Tooltip>,
-    completions: Option<presswork_editor::CompletionList>,
-    explicit_completion: bool,
+    help: Help,
     commands: Vec<ListCommand>,
     edit_mode: EditMode,
     project: Option<Project>,
@@ -623,16 +632,14 @@ impl App {
             proofs: None,
             quality: Vec::new(),
             shown_problem: None,
+            repairs: repairs::Repairs::default(),
             compiled_map: SourceMap::default(),
             compiled_files: Vec::new(),
             checks_run: 0,
             pages_map: SourceMap::default(),
             proofreader: Proofreader::default(),
             modifiers: keyboard::Modifiers::default(),
-            hovered: None,
-            tooltip: None,
-            completions: None,
-            explicit_completion: false,
+            help: Help::default(),
             commands: Vec::new(),
             edit_mode: EditMode::Change,
             project: None,
@@ -1024,6 +1031,8 @@ impl App {
         match message {
             typeset_view::Message::Show(index) => self.show_layout_problem(index),
             typeset_view::Message::Source(index) => self.show_layout_source(index),
+            typeset_view::Message::FindRepair(index) => self.start_repair(index),
+            typeset_view::Message::Repair(message) => self.repair_message(message),
         }
     }
 
@@ -2139,9 +2148,9 @@ impl App {
         }
         self.tabs.add(path);
         self.apply_suggesting();
-        self.hovered = None;
-        self.tooltip = None;
-        self.completions = None;
+        self.help.hovered = None;
+        self.help.tooltip = None;
+        self.help.completions = None;
         true
     }
 
@@ -2196,6 +2205,7 @@ impl App {
         self.quality.clear();
         self.beside.words.set_document(None);
         self.shown_problem = None;
+        self.repairs.search = None;
         self.compiled_map = SourceMap::default();
         self.compiled_files.clear();
         self.pages_map = SourceMap::default();
@@ -2546,25 +2556,26 @@ impl App {
             Err(error) => tracing::warn!(%error, "Editor action failed"),
         }
         if self.editor.revision() != revision {
-            self.tooltip = None;
+            self.help.tooltip = None;
             if self
+                .help
                 .completions
                 .as_ref()
                 .is_some_and(|list| list.to.is_some())
             {
-                self.completions = None;
+                self.help.completions = None;
             }
             let compile = self.request_compile();
-            if !typed && self.completions.is_none() {
+            if !typed && self.help.completions.is_none() {
                 return compile;
             }
-            let explicit = self.completions.is_some() && self.explicit_completion;
+            let explicit = self.help.completions.is_some() && self.help.is_explicit;
             return Task::batch([compile, self.request_completions(explicit)]);
         }
         if self.cursor() == head {
             return Task::none();
         }
-        self.completions = None;
+        self.help.completions = None;
         self.follow_cursor()
     }
 
@@ -2754,7 +2765,7 @@ impl App {
         }
         tracing::info!(total, files = changed.len(), "Text replaced in the project");
         self.project_search.search_again();
-        self.completions = None;
+        self.help.completions = None;
         if problem.is_some() {
             self.notice = problem;
         } else {
@@ -3086,7 +3097,7 @@ impl App {
             self.editor = editor;
             self.apply_suggesting();
             self.saved = self.editor.revision();
-            self.completions = None;
+            self.help.completions = None;
             self.notice = notice.or_else(|| self.notice.take());
         }
         Task::none()
@@ -3336,22 +3347,22 @@ impl App {
             CompletionEvent::Request => return self.request_completions(true),
             CompletionEvent::Correct => return self.request_corrections(),
             CompletionEvent::Next => {
-                if let Some(list) = &mut self.completions {
+                if let Some(list) = &mut self.help.completions {
                     list.next();
                 }
             }
             CompletionEvent::Previous => {
-                if let Some(list) = &mut self.completions {
+                if let Some(list) = &mut self.help.completions {
                     list.previous();
                 }
             }
             CompletionEvent::Accept => {
-                if let Some(index) = self.completions.as_ref().map(|list| list.selected) {
+                if let Some(index) = self.help.completions.as_ref().map(|list| list.selected) {
                     return self.apply_completion(index);
                 }
             }
             CompletionEvent::Choose(index) => return self.apply_completion(index),
-            CompletionEvent::Close => self.completions = None,
+            CompletionEvent::Close => self.help.completions = None,
         }
         Task::none()
     }
@@ -3413,13 +3424,13 @@ impl App {
             })
             .collect();
         self.commands = choices.into_iter().map(|(_, command)| command).collect();
-        self.completions = Some(CompletionList {
+        self.help.completions = Some(CompletionList {
             from: group.start,
             to: Some(group.end),
             items,
             selected: 0,
         });
-        self.explicit_completion = false;
+        self.help.is_explicit = false;
         true
     }
 
@@ -3512,13 +3523,13 @@ impl App {
                 .map(|target| ListCommand::AddWord(word.clone(), target))
                 .collect()
         });
-        self.completions = Some(CompletionList {
+        self.help.completions = Some(CompletionList {
             from: Position::new(range.start),
             to: Some(Position::new(range.end)),
             items,
             selected: 0,
         });
-        self.explicit_completion = false;
+        self.help.is_explicit = false;
     }
 
     fn add_to_word_list(&mut self, word: &str, target: WordTarget) {
@@ -3546,7 +3557,7 @@ impl App {
     }
 
     fn show_no_corrections(&mut self) {
-        self.tooltip = Some(presswork_editor::Tooltip {
+        self.help.tooltip = Some(presswork_editor::Tooltip {
             position: self.cursor(),
             text: self.localizer.text("proofreading-no-corrections"),
             code: false,
@@ -3554,7 +3565,7 @@ impl App {
     }
 
     fn apply_completion(&mut self, index: usize) -> Task<Message> {
-        let Some(list) = self.completions.take() else {
+        let Some(list) = self.help.completions.take() else {
             return Task::none();
         };
         let mut commands = std::mem::take(&mut self.commands);
@@ -3606,8 +3617,9 @@ impl App {
         if revision != self.editor.revision() || offset != self.cursor().offset() {
             return;
         }
-        self.completions = completions.and_then(|completions| self.completion_list(completions));
-        self.explicit_completion = explicit && self.completions.is_some();
+        self.help.completions =
+            completions.and_then(|completions| self.completion_list(completions));
+        self.help.is_explicit = explicit && self.help.completions.is_some();
     }
 
     fn completion_list(&self, completions: presswork_typst::Completions) -> Option<CompletionList> {
@@ -3645,8 +3657,8 @@ impl App {
     }
 
     fn hover(&mut self, position: Option<Position>) -> Task<Message> {
-        self.hovered = position;
-        self.tooltip = None;
+        self.help.hovered = position;
+        self.help.tooltip = None;
         let Some(position) = position else {
             return Task::none();
         };
@@ -3654,7 +3666,7 @@ impl App {
             return self.show_number(position, number);
         }
         if let Some(text) = self.suggestion_tip(position) {
-            self.tooltip = Some(presswork_editor::Tooltip {
+            self.help.tooltip = Some(presswork_editor::Tooltip {
                 position,
                 text,
                 code: false,
@@ -3668,7 +3680,7 @@ impl App {
             self.pages_map_of_active().to_compiled(position.offset()),
         );
         if let Some(text) = found.or_else(|| self.quote_tip(position.offset())) {
-            self.tooltip = Some(presswork_editor::Tooltip {
+            self.help.tooltip = Some(presswork_editor::Tooltip {
                 position,
                 text,
                 code: false,
@@ -3693,7 +3705,7 @@ impl App {
 
     fn show_number(&mut self, position: Position, number: i64) -> Task<Message> {
         if let Some(card) = self.numbers.card(number) {
-            self.tooltip = Some(presswork_editor::Tooltip {
+            self.help.tooltip = Some(presswork_editor::Tooltip {
                 position,
                 text: number_links::card_text(number, card, &self.localizer),
                 code: false,
@@ -3715,7 +3727,7 @@ impl App {
     ) -> Task<Message> {
         self.numbers.found(number, result);
         let mut task = Task::none();
-        if let Some(position) = self.hovered
+        if let Some(position) = self.help.hovered
             && self.numbers.at(position) == Some(number)
         {
             task = self.show_number(position, number);
@@ -3815,10 +3827,10 @@ impl App {
         revision: u64,
         tooltip: Option<presswork_typst::Tooltip>,
     ) {
-        if self.hovered != Some(position) || revision != self.editor.revision() {
+        if self.help.hovered != Some(position) || revision != self.editor.revision() {
             return;
         }
-        self.tooltip = tooltip.map(|tooltip| {
+        self.help.tooltip = tooltip.map(|tooltip| {
             let (text, code) = match tooltip {
                 presswork_typst::Tooltip::Text(text) => (text, false),
                 presswork_typst::Tooltip::Code(code) => (code, true),
@@ -4526,6 +4538,7 @@ impl App {
         self.admin = None;
         if workspace != self.workspace {
             self.preview.keep_position(Instant::now());
+            self.end_repair();
         }
         self.workspace = workspace;
         match workspace {
@@ -4979,6 +4992,7 @@ impl App {
             diagnostics = output.diagnostics.len(),
             "Compiled"
         );
+        self.end_repair();
         self.preview.show(&output, compiler::SCALE);
         let pages = self.preview.render(Message::PagesRendered);
         let problem = self.show_compile_problem(&output);
@@ -5046,6 +5060,7 @@ impl App {
         let Some(checks) = checks.filter(|_| run == self.checks_run) else {
             return;
         };
+        self.end_repair();
         self.quality = checks.quality;
         self.beside.words.set_document(checks.words);
         self.preview.set_baseline_grid(checks.grid);
@@ -5602,6 +5617,9 @@ impl App {
             && let Some(close) = self.library.as_ref().and_then(LibraryView::close_reader)
         {
             Message::Library(close)
+        } else if self.repairs.search.is_some() {
+            let close = repair_search::Message::Close;
+            Message::Typeset(typeset_view::Message::Repair(close))
         } else if self.find.is_open() {
             Message::Find(find_bar::Message::Close)
         } else {
@@ -6602,9 +6620,9 @@ impl App {
             .autofocus(true)
             .marks(self.marks())
             .on_hover(Message::Hover)
-            .tooltip(self.tooltip.as_ref())
+            .tooltip(self.help.tooltip.as_ref())
             .on_complete(Message::Complete)
-            .completions(self.completions.as_ref())
+            .completions(self.help.completions.as_ref())
             .on_definition(Message::Definition)
             .on_other_paste(|| Message::PasteOther)
             .remote_cursors(self.people.cursors())
@@ -6832,6 +6850,7 @@ impl App {
                 &self.quality,
                 available,
                 self.shown_problem,
+                self.repairs.search.as_ref(),
                 width,
             )
             .map(Message::Typeset)
@@ -7852,7 +7871,7 @@ mod tests {
         send(&mut app, message);
 
         assert_eq!(
-            app.tooltip,
+            app.help.tooltip,
             Some(presswork_editor::Tooltip {
                 position: Position::new(12),
                 text: "10pt = 3.53mm".to_owned(),
@@ -7875,7 +7894,7 @@ mod tests {
         };
         send(&mut app, other_text);
 
-        assert_eq!(app.tooltip, None);
+        assert_eq!(app.help.tooltip, None);
     }
 
     fn typed_app(text: &str) -> App {
@@ -7916,7 +7935,7 @@ mod tests {
     }
 
     fn labels(app: &App) -> Vec<String> {
-        app.completions.as_ref().map_or_else(Vec::new, |list| {
+        app.help.completions.as_ref().map_or_else(Vec::new, |list| {
             list.items.iter().map(|item| item.label.clone()).collect()
         })
     }
@@ -7945,7 +7964,7 @@ mod tests {
 
         send(&mut app, found);
 
-        assert_eq!(app.completions, None);
+        assert_eq!(app.help.completions, None);
     }
 
     #[test]
@@ -7957,7 +7976,7 @@ mod tests {
 
         assert_eq!(app.editor.document().buffer().to_string(), "#table()");
         assert_eq!(app.cursor(), Position::new(7));
-        assert_eq!(app.completions, None);
+        assert_eq!(app.help.completions, None);
     }
 
     #[test]
@@ -7974,11 +7993,11 @@ mod tests {
     fn escape_and_cursor_moves_close_the_list() {
         let mut app = open_completions("#t");
         send(&mut app, Message::Complete(CompletionEvent::Close));
-        assert_eq!(app.completions, None);
+        assert_eq!(app.help.completions, None);
 
         let mut app = open_completions("#t");
         send(&mut app, move_to(0));
-        assert_eq!(app.completions, None);
+        assert_eq!(app.help.completions, None);
     }
 
     #[test]
@@ -8019,7 +8038,7 @@ mod tests {
             completions: Some(presswork_typst::Completions { from: 5, items }),
         };
         send(&mut app, found);
-        app.completions.map_or_else(Vec::new, |list| {
+        app.help.completions.map_or_else(Vec::new, |list| {
             list.items.into_iter().map(|item| item.detail).collect()
         })
     }
@@ -8403,7 +8422,7 @@ mod tests {
 
         assert_eq!(task.units(), 0);
         assert_eq!(
-            app.tooltip,
+            app.help.tooltip,
             Some(presswork_editor::Tooltip {
                 position: Position::new(20),
                 text: format!(
@@ -8533,7 +8552,7 @@ mod tests {
         );
         assert_eq!(app.editor.document().buffer().to_string(), STYLE_BOOK);
         assert_eq!(spelling_marks(&app), []);
-        assert_eq!(app.completions, None);
+        assert_eq!(app.help.completions, None);
     }
 
     const PERSONAL: &str = "personal-words.txt";
@@ -8595,7 +8614,7 @@ mod tests {
         send(&mut app, found);
 
         assert_eq!(labels(&app), ["Add “mta” to the word list"]);
-        assert_eq!(app.tooltip, None);
+        assert_eq!(app.help.tooltip, None);
     }
 
     #[test]
@@ -8607,9 +8626,12 @@ mod tests {
 
         send(&mut app, Message::Complete(CompletionEvent::Correct));
 
-        assert_eq!(app.completions, None);
+        assert_eq!(app.help.completions, None);
         assert_eq!(
-            app.tooltip.as_ref().map(|tooltip| tooltip.text.as_str()),
+            app.help
+                .tooltip
+                .as_ref()
+                .map(|tooltip| tooltip.text.as_str()),
             Some("Presswork has no corrections for the text at the cursor.")
         );
     }
@@ -9388,7 +9410,7 @@ mod tests {
 
         send(&mut app, Message::Hover(None));
 
-        assert_eq!(app.tooltip, None);
+        assert_eq!(app.help.tooltip, None);
     }
 
     fn project_folder(files: &[(&str, &str)]) -> tempfile::TempDir {
@@ -10688,11 +10710,12 @@ mod tests {
 
         assert_eq!(task.units(), 0);
         assert!(
-            app.tooltip
+            app.help
+                .tooltip
                 .as_ref()
                 .is_some_and(|tooltip| tooltip.text.contains("“mta”")),
             "{:?}",
-            app.tooltip
+            app.help.tooltip
         );
     }
 
@@ -11265,6 +11288,7 @@ mod tests {
         send(&mut app, Message::Hover(Some(Position::new(8))));
 
         let text = app
+            .help
             .tooltip
             .as_ref()
             .map_or_default(|tooltip| tooltip.text.clone());
@@ -13077,7 +13101,11 @@ mod tests {
         );
         send(&mut app, Message::Hover(Some(Position::new(17))));
 
-        let card = app.tooltip.as_ref().map(|tooltip| tooltip.text.clone());
+        let card = app
+            .help
+            .tooltip
+            .as_ref()
+            .map(|tooltip| tooltip.text.clone());
         assert_eq!(
             card.as_deref(),
             Some("#40 · Ticket · Open\n“Four” · main.typ\nBob: Which number?")

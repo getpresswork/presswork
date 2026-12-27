@@ -25,6 +25,20 @@ The report examines only paragraphs. Headings and table cells do not count. But 
 - Click the pen button next to a problem to open the Write workspace with the source of the line selected.
 - In the Write workspace, the **Problems** button of the preview shows or hides the boxes.
 
+## Repair a paragraph
+
+Presswork can correct many of these lines with a very small change of the letterspacing. The largest change is 1% of the type size.
+
+1. Click the wand button next to the problem. Presswork typesets the document again with each version of the paragraph.
+2. Select a version in the list below the problem. The preview shows its pages. **As it is now** shows the pages without the change.
+3. Push **Use this version**. Presswork puts `#text(tracking: …)[…]` around the paragraph. Push Ctrl+Z in the editor to remove it.
+
+The list shows a maximum of three versions, and it tells which pages each version changes. Presswork shows a version only if the paragraph then has no problem and the other paragraphs get no new problem.
+
+If no version corrects the paragraph, change some words. The wand button is not available for text in the margin and for lines off the grid.
+
+The search needs some seconds in a book with 300 pages, and longer in a larger book. **Cancel** or Escape stops it.
+
 ## Change the limits
 
 Add a `[typeset]` table to `presswork.toml`:

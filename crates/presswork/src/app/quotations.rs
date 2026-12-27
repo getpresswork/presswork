@@ -384,7 +384,7 @@ mod tests {
         );
         let _ = app.hover(Some(Position::new(12)));
         assert_eq!(
-            app.tooltip.as_ref().map(|tip| tip.text.as_str()),
+            app.help.tooltip.as_ref().map(|tip| tip.text.as_str()),
             Some("The words are on page 2, not on the cited page.")
         );
 
@@ -397,7 +397,7 @@ mod tests {
             }),
         );
         let _ = app.request_corrections();
-        let list = app.completions.as_ref().unwrap();
+        let list = app.help.completions.as_ref().unwrap();
         assert_eq!(list.items[0].text, "@field-notes[p. 2]");
         assert_eq!(list.from, Position::new(TEXT.find('@').unwrap()));
 

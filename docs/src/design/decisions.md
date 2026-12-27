@@ -3768,3 +3768,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** `rust-toolchain.toml` pins Rust 1.101.0. The crates need Rust 1.101 or later.
 - **Reason:** The project stays on the current stable compiler and its lints.
 - **Other options:** Rust 1.100.0 until a crate needs a later version.
+
+## D390. Repairs for lines of the QA report
+
+- **Status:** Accepted, 2026-12-27. This adds to D185 and D192. **Origin:** Project owner (the function and the limit of 1 percent). Default (the details).
+- **Decision:**
+  - A wand button is next to each widow, orphan, loose line, short last line, and group of stacked hyphens. It starts a search for a letterspacing that corrects the paragraph.
+  - Presswork typesets the full document again for each version: 0.25, 0.5, 0.75, and 1 percent of the type size, tighter and looser. A version is a repair only if the paragraph then has no problem and no other paragraph gets a new problem.
+  - The panel shows a maximum of three repairs, with the pages that each one changes. The versions that change the fewest pages come first. The search stops when three versions change only the pages of the paragraph.
+  - The preview shows the pages of the selected repair. The user can also show the pages as they are now. Nothing changes in the text before **Use this version**.
+  - A repair puts `#text(tracking: …)[…]` around the paragraph, and the words stay as they are. So the tickets on these words also stay. A second repair of the same paragraph changes the number and does not add a second function.
+  - The change adds to the letterspacing that the paragraph has. A change of the text, a different workspace, and Escape end the search.
+- **Reason:** The report found the problems, but the user had to correct each one by hand and then look for new problems on the pages after it. In a test book with 281 pages, a search found a repair for 17 of 21 problems, and 16 of these repairs changed only one page. A search took 2.2 seconds.
+- **Not in this version:** One command that repairs all paragraphs. A proposal for how many characters to add or remove when no letterspacing is sufficient.
+- **Other options:** A limit of 1.5 percent, which corrects more paragraphs, but a reader can see the difference. A different `costs` value for the paragraph, which moves the lines but cannot make a line shorter. Small text edits by AI (M8), which need a review of the words.

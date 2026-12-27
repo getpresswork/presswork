@@ -94,7 +94,7 @@ impl App {
             text: words.to_owned(),
             select: words.len()..words.len(),
         });
-        self.completions = None;
+        self.help.completions = None;
         edited
     }
 
