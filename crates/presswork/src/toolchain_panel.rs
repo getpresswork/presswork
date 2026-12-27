@@ -6,7 +6,7 @@ use futures::SinkExt;
 use futures::channel::mpsc;
 use iced::alignment::Vertical;
 use iced::futures::Stream;
-use iced::widget::{button, column, container, progress_bar, row, rule, space};
+use iced::widget::{Button, button, column, container, progress_bar, row, rule, space};
 use iced::{Element, Fill, FillPortion, Task};
 use presswork_toolchain::{
     Client, Engine, Platform, Progress, Release, Toolchains, Version, VersionReq,
@@ -478,7 +478,8 @@ impl ToolchainPanel {
                         Icon::RefreshCw,
                         localizer.text("toolchains-retry"),
                         Message::Reload
-                    ),
+                    )
+                    .padding([gap::XXS, 0.0]),
                 ]
                 .spacing(gap::S)
                 .into()
@@ -526,7 +527,8 @@ impl ToolchainPanel {
                 Icon::Download,
                 localizer.text("toolchains-install"),
                 Message::Install(release.version.clone()),
-            ),
+            )
+            .into(),
         };
         row![
             text(release.version.to_string())
@@ -573,9 +575,12 @@ fn version_row<'a>(
     content = content.push(space().width(Fill));
     if state == Use::Now {
         content = content.push(
-            text(localizer.text("toolchains-in-use"))
-                .size(font_size::SMALL)
-                .style(style::tone(Tone::Success)),
+            container(
+                text(localizer.text("toolchains-in-use"))
+                    .size(font_size::SMALL)
+                    .style(style::tone(Tone::Success)),
+            )
+            .padding([0.0, gap::S]),
         );
     } else if state == Use::Possible {
         content = content.push(action(
@@ -610,7 +615,7 @@ fn muted<'a>(content: String) -> Element<'a, Message> {
         .into()
 }
 
-fn action<'a>(symbol: Icon, label: String, message: Message) -> Element<'a, Message> {
+fn action<'a>(symbol: Icon, label: String, message: Message) -> Button<'a, Message> {
     button(
         row![
             icon(symbol).size(size::ICON_SMALL),
@@ -622,7 +627,6 @@ fn action<'a>(symbol: Icon, label: String, message: Message) -> Element<'a, Mess
     .padding([gap::XXS, gap::S])
     .style(style::link)
     .on_press(message)
-    .into()
 }
 
 fn problem_text(localizer: &Localizer, problem: &Problem) -> String {

@@ -4839,11 +4839,15 @@ impl App {
 
     fn sync_backend(&mut self) -> Task<Message> {
         let backend = self.backend();
+        let same_engine = backend.is_embedded() && self.compiler.backend().is_embedded();
         if !self.compiler.set_backend(backend) {
             return Task::none();
         }
         tracing::info!(backend = ?self.compiler.backend(), "Typst engine changed");
-        self.clear_pages();
+        // The preview keeps its place, so that the user can compare the two layouts of a page.
+        if !same_engine {
+            self.clear_pages();
+        }
         self.request_compile()
     }
 
@@ -11620,6 +11624,20 @@ mod tests {
         use_layout(&mut app, PageLayout::Corrected);
         assert!(shows(&app, format!("Typst {embedded}")));
         assert!(is_together(&mut app));
+    }
+
+    #[test]
+    fn the_pages_stay_until_the_other_layout_is_ready() {
+        let mut app = app();
+        let embedded = app.toolchains.embedded().clone();
+        let folder = pinned_book(&format!("={embedded}"));
+        open(&mut app, &folder);
+        app.compile_now();
+
+        let message = toolchain_panel::Message::Use(embedded, PageLayout::Official);
+        send(&mut app, Message::Toolchains(message));
+
+        assert!(app.typeset_document().is_some());
     }
 
     fn fake_install(root: &std::path::Path, version: &str) -> PathBuf {
