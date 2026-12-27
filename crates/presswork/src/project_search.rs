@@ -264,13 +264,13 @@ impl ProjectSearch {
         ]
         .spacing(gap::XS);
         let content = column![
-            tool_header::view(
+            tool_header::above_a_list(tool_header::view(
                 localizer,
                 "search",
                 localizer.text("search-title"),
                 Vec::new(),
                 Message::Toggle,
-            ),
+            )),
             find,
             replace,
             options,

@@ -4,6 +4,7 @@ use iced::{Element, Fill, Length, Shrink, Task, Theme, mouse};
 use jiff::ToSpan;
 use jiff::civil::Date;
 use presswork_api::{Patch, Task as ProjectTask, TaskChange, TaskState};
+use presswork_ui::line::line;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, small_button};
 use presswork_ui::{font, font_size, space as gap};
@@ -278,9 +279,7 @@ impl TaskList {
 
     fn day_item<'a>(&self, task: &'a ProjectTask, width: Length) -> Element<'a, Message> {
         let done = task.state == TaskState::Done;
-        let title = text(task.title.as_str())
-            .size(font_size::SMALL)
-            .wrapping(text::Wrapping::None);
+        let title = line(task.title.as_str()).size(font_size::SMALL);
         let title = if done {
             title.style(style::muted)
         } else if task.due_date.is_some_and(|date| date < self.today) {
@@ -292,7 +291,6 @@ impl TaskList {
             container(title)
                 .padding([gap::XXS, gap::XS])
                 .width(width)
-                .clip(true)
                 .style(style::code_block),
         )
         .on_press(Message::Grab(task.id))

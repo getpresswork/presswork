@@ -5,6 +5,7 @@ pub mod font;
 pub mod font_size;
 pub mod icon;
 pub mod island;
+pub mod line;
 pub mod radius;
 pub mod reveal;
 pub mod rows;

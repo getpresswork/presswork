@@ -47,7 +47,7 @@ impl App {
         }
     }
 
-    fn place_folder(&self) -> Option<PathBuf> {
+    pub(super) fn place_folder(&self) -> Option<PathBuf> {
         if self.server_project.is_some() {
             return None;
         }

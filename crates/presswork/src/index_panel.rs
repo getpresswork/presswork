@@ -4,6 +4,7 @@ use iced::widget::{button, column, container, row, text, text_input, tooltip};
 use iced::{Element, Event, Fill, event, padding, window};
 use presswork_typst::{Analysis, BookIndex, IndexTerm, SourceRange};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::line::line;
 use presswork_ui::style;
 use presswork_ui::widget::{scrollable, small_button};
 use presswork_ui::{font_size, size, space as gap};
@@ -149,13 +150,13 @@ impl IndexPanel {
         };
         container(
             column![
-                tool_header::view(
+                tool_header::above_a_list(tool_header::view(
                     localizer,
                     "index",
                     localizer.text("index-title"),
                     actions,
                     Message::Toggle,
-                ),
+                )),
                 body
             ]
             .spacing(gap::S),
@@ -192,9 +193,7 @@ impl IndexPanel {
         let selected = self.selected.as_ref() == Some(&term.path);
         let name = term.path.last().map_or("", String::as_str);
         let content = row![
-            container(text(name).wrapping(text::Wrapping::None))
-                .width(Fill)
-                .clip(true),
+            line(name).width(Fill),
             text(places(term, localizer))
                 .size(font_size::SMALL)
                 .style(style::muted),

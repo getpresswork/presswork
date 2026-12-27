@@ -1,7 +1,11 @@
+use iced::advanced::widget::{Id, operate};
 use iced::widget::column;
 use iced::{Element, Task, keyboard};
+use presswork_ui::reveal::reveal_row;
+use presswork_ui::size;
 
 use super::{App, Message, hairline};
+use crate::outline_panel;
 use crate::strip;
 
 const HIDDEN: [&str; 10] = [
@@ -123,23 +127,35 @@ impl App {
         &'a self,
         editor: Element<'a, Message>,
     ) -> Element<'a, Message> {
-        let main = self.main_active();
-        let cursor = if main {
-            self.pages_map.to_compiled(self.cursor().offset())
-        } else {
-            self.cursor().offset()
-        };
-        let file = if main { None } else { self.file.as_deref() };
-        let trail = self.outline.trail(file, cursor);
+        let trail = self.heading_trail();
         if trail.is_empty() {
             return editor;
         }
         column![
             editor,
             hairline(),
-            self.outline.trail_view(&trail).map(Message::Outline)
+            self.outline.trail_view(trail).map(Message::Outline)
         ]
         .into()
+    }
+
+    pub(super) fn heading_trail(&self) -> Vec<usize> {
+        let cursor = self.cursor().offset();
+        if self.main_active() {
+            return self.outline.trail(None, self.pages_map.to_compiled(cursor));
+        }
+        self.outline.trail(self.file.as_deref(), cursor)
+    }
+
+    pub(super) fn show_current_heading(&mut self) -> Task<Message> {
+        if !self.outline.is_open() || !self.shows_write() {
+            self.outline.follow(None);
+            return Task::none();
+        }
+        let current = self.heading_trail().last().copied();
+        self.outline.follow(current).map_or_else(Task::none, |top| {
+            operate(reveal_row(Id::new(outline_panel::LIST), top, size::ROW))
+        })
     }
 }
 
@@ -157,7 +173,6 @@ mod tests {
 
     use super::super::send;
     use super::*;
-    use crate::outline_panel;
 
     fn opened() -> (App, tempfile::TempDir) {
         let folder = tempfile::tempdir().unwrap();

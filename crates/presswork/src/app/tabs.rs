@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use iced::advanced::widget::{Id, operate};
 use iced::widget::text;
 use iced::{Element, Task};
@@ -18,6 +20,7 @@ impl App {
             room: self.room,
             pane: self.pane,
             tools: self.open_side_tools().len(),
+            alone: self.shows_only_text(),
         };
         if !self.tabs.go_to(place) {
             return Task::none();
@@ -26,6 +29,27 @@ impl App {
             Id::new(editor_tabs::LIST),
             Id::new(editor_tabs::ACTIVE),
         ))
+    }
+
+    pub(super) fn show_open_file(&mut self) -> Task<Message> {
+        let files = self.project.as_ref().map_or_default(Project::files);
+        let shown = self.file_panel.is_open() && self.shows_write();
+        let open = self.file.as_deref().filter(|_| shown && !files.is_empty());
+        if !self.file_panel.follow(open, files) {
+            return Task::none();
+        }
+        operate(reveal(
+            Id::new(file_panel::LIST),
+            Id::new(file_panel::ACTIVE),
+        ))
+    }
+
+    pub(super) fn fold(&mut self, folder: &Path) {
+        let files = self.project.as_ref().map_or_default(Project::files);
+        self.file_panel.fold(folder, files);
+        if let Some(root) = self.place_folder() {
+            self.places.keep_folds(&root, self.file_panel.folds());
+        }
     }
 
     pub(super) fn tab_message(&mut self, message: editor_tabs::Message) -> Task<Message> {
@@ -65,6 +89,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use iced::keyboard::{Modifiers, key::Named};
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -125,6 +150,43 @@ mod tests {
         hands.tell(Message::SelectWorkspace(Workspace::Home));
         hands.tell(Message::SelectWorkspace(Workspace::Write));
         assert!(whole(&mut hands));
+
+        hands.press(Named::F11, Modifiers::empty());
+        assert!(hands.app.shows_only_text());
+        hands.press(Named::F11, Modifiers::empty());
+        assert!(whole(&mut hands));
+    }
+
+    #[test]
+    fn the_files_panel_moves_to_the_open_file_and_opens_its_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(
+            folder.path().join("presswork.toml"),
+            "[project]\nname = \"The Book\"\n",
+        )
+        .unwrap();
+        fs::write(folder.path().join("main.typ"), "= Book\n").unwrap();
+        fs::create_dir(folder.path().join("chapters")).unwrap();
+        for number in 1..60 {
+            let name = format!("chapters/chapter{number}.typ");
+            fs::write(folder.path().join(name), "Text.\n").unwrap();
+        }
+        let app = App::with_toolchains(presswork_log::LogStore::with_capacity(10), None);
+        let mut hands = Hands::on(app);
+        hands.tell(Message::FolderPicked(Some(folder.path().to_path_buf())));
+        let chapters = PathBuf::from("chapters");
+        hands.tell(Message::Files(file_panel::Message::Fold(chapters)));
+        assert!(hands.visible_part(file_panel::ACTIVE) > 0.99);
+
+        for name in [
+            "chapters/chapter48.typ",
+            "main.typ",
+            "chapters/chapter3.typ",
+        ] {
+            let open = editor_tabs::Message::Select(PathBuf::from(name));
+            hands.tell(Message::Tabs(open));
+            assert!(hands.visible_part(file_panel::ACTIVE) > 0.99, "{name}");
+        }
     }
 
     fn shown(app: &App) -> Vec<PathBuf> {

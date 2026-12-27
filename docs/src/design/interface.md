@@ -113,7 +113,7 @@ The bar above the editor shows a tab for each file that you opened in the projec
 
 The X on a tab closes the tab, and the next tab opens. The last tab cannot close. The text of a file with a closed tab stays until the project closes. When a different project opens, only the tab of its main file shows.
 
-Below the editor, a row of breadcrumbs shows the headings above the cursor (D311). It starts at the top level and stops at the heading of the cursor, for example "Paper › Weights". Click a heading to go to it. The row shows only the headings of the file in the editor. It is not there when the cursor is above the first heading.
+Below the editor, a row of breadcrumbs shows the headings above the cursor (D311). It starts at the top level and stops at the heading of the cursor, for example "Paper › Weights". In a chapter file, it also shows the headings above the chapter. The row has one line. A name that is too long ends with "…" (D381). Click a heading to go to it. The row shows only the headings of the file in the editor. It is not there when the cursor is above the first heading.
 
 For a Typst file, the bar also has these buttons:
 

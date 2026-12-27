@@ -252,7 +252,7 @@ The Structure tool window shows the headings of the document at the left of the 
 
 - Each heading shows its number, text, and page. The indent shows the level of the heading.
 - The page is the printed page number. If the page has no numbering, it is the position of the page in the document.
-- The heading that contains the cursor has the accent color.
+- The heading that contains the cursor has the accent color, also in a chapter file. The list scrolls to it (D381).
 - The panel builds only the rows in view and some rows near them (D370).
 - Click a heading to open its file and to move the cursor to the start of the heading. The editor gets the keyboard focus, and the preview shows and marks the heading.
 - The figures, tables, and code listings show after the heading of their page, one step to the right (D315). Each has an icon for its kind and shows its caption. A figure without a caption shows its kind, for example "Table". Click it to go to it.
@@ -270,6 +270,8 @@ The files panel shows the files of the project above the outline (D204).
 - Ctrl+S saves the file in the editor. Before Presswork closes, the dialog names all files with changes, and **Save** saves all of them.
 - The editor marks the errors and the warnings of the file that it shows. Tooltips, completion, Go to definition, the spelling and house style marks, the corrections, and the preview mark of the cursor operate in each file.
 - A click on the pages, a heading, a definition, or a problem opens the file of that place.
+- Click a folder to fold or unfold it. Presswork keeps the folded folders of each project. A folder with more than 20 files and no Typst file starts folded (D381).
+- The names are in the natural sequence, so `c2.typ` comes before `c10.typ`. The list scrolls to the open file (D381).
 - The **Files** icon at the left edge of the window opens or closes the panel.
 - To make a file, click **New file** (the plus icon) in the header of the panel. Type a path in the project folder, for example `chapters/two.typ`, and push Enter. Presswork makes an empty file and opens it. The field starts with the folder of the open file. Escape stops (D205).
 - The row of the open file or of the selected file has a **Rename** button and a **Delete** button. Rename moves the file to the path that you type, with its changes that are not saved and its suggestions. Delete asks first, then moves the file and its suggestions to the trash of the system, where you can restore them (D213). If the file was open, the editor shows the main file, and its changes that are not saved are lost. If the trash does not take the file, the file stays and a note tells the problem.

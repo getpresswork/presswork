@@ -375,7 +375,7 @@ impl ToolchainPanel {
             );
         }
         container(content.push(lists))
-            .padding([gap::S, gap::L])
+            .padding([gap::S, gap::M])
             .width(Fill)
             .height(size::PANEL)
             .style(style::page)

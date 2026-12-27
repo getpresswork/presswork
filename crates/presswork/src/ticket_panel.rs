@@ -459,7 +459,7 @@ impl TicketPanel {
             )],
             Message::Toggle,
         );
-        let mut content = column![header].spacing(gap::S);
+        let mut content = column![tool_header::above_a_list(header)].spacing(gap::S);
         if let Some(anchor) = &self.pending {
             content = content.push(self.new_ticket(anchor, localizer));
         }

@@ -5906,6 +5906,7 @@ dependencies = [
  "png",
  "skrifa 0.44.0",
  "tempfile",
+ "unicode-segmentation",
 ]
 
 [[package]]

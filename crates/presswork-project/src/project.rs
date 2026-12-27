@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, Write};
@@ -290,8 +291,55 @@ pub(crate) fn is_inside(path: &Path) -> bool {
 fn project_files(root: &Path) -> Result<Vec<PathBuf>, ProjectError> {
     let mut files = Vec::new();
     list(root, Path::new(""), &mut files)?;
-    files.sort();
+    files.sort_by(|first, second| natural_order(first, second));
     Ok(files)
+}
+
+/// The order of a person: "table2" comes before "table10", and capital letters
+/// do not change the place.
+#[must_use]
+pub fn natural_order(first: &Path, second: &Path) -> Ordering {
+    let names = |path: &Path| -> Vec<String> {
+        path.components()
+            .map(|part| part.as_os_str().to_string_lossy().into_owned())
+            .collect()
+    };
+    let (first, second) = (names(first), names(second));
+    first
+        .iter()
+        .zip(&second)
+        .map(|(first, second)| compare_names(first, second))
+        .find(|order| order.is_ne())
+        .unwrap_or_else(|| first.len().cmp(&second.len()))
+}
+
+fn compare_names(first: &str, second: &str) -> Ordering {
+    let (mut left, mut right) = (first, second);
+    while let (Some(one), Some(other)) = (left.chars().next(), right.chars().next()) {
+        let order = if one.is_ascii_digit() && other.is_ascii_digit() {
+            let (number, rest) = number_at_start(left);
+            left = rest;
+            let (other_number, rest) = number_at_start(right);
+            right = rest;
+            (number.len(), number).cmp(&(other_number.len(), other_number))
+        } else {
+            left = &left[one.len_utf8()..];
+            right = &right[other.len_utf8()..];
+            one.to_lowercase().cmp(other.to_lowercase())
+        };
+        if order.is_ne() {
+            return order;
+        }
+    }
+    left.len().cmp(&right.len()).then_with(|| first.cmp(second))
+}
+
+fn number_at_start(name: &str) -> (&str, &str) {
+    let end = name
+        .find(|character: char| !character.is_ascii_digit())
+        .unwrap_or(name.len());
+    let (digits, rest) = name.split_at(end);
+    (digits.trim_start_matches('0'), rest)
 }
 
 fn list(root: &Path, relative: &Path, files: &mut Vec<PathBuf>) -> Result<(), ProjectError> {
@@ -324,6 +372,48 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+
+    #[test]
+    fn the_files_have_the_order_of_a_person() {
+        let mut files: Vec<PathBuf> = [
+            "main.typ",
+            "data/table10.csv",
+            "README.md",
+            "data/table2.csv",
+            "chapters/02-ink.typ",
+            "chapters/1-paper.typ",
+            "data/Table3.csv",
+            "chapters.typ",
+        ]
+        .map(PathBuf::from)
+        .into();
+
+        files.sort_by(|first, second| natural_order(first, second));
+
+        let names: Vec<_> = files.iter().filter_map(|path| path.to_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "chapters/1-paper.typ",
+                "chapters/02-ink.typ",
+                "chapters.typ",
+                "data/table2.csv",
+                "data/Table3.csv",
+                "data/table10.csv",
+                "main.typ",
+                "README.md",
+            ]
+        );
+    }
+
+    #[test]
+    fn two_names_that_differ_only_in_letters_or_zeros_have_a_fixed_order() {
+        let order = |first: &str, second: &str| natural_order(Path::new(first), Path::new(second));
+
+        assert_eq!(order("a1", "a1"), Ordering::Equal);
+        assert_eq!(order("A1", "a1"), order("a1", "A1").reverse());
+        assert_ne!(order("a01", "a1"), Ordering::Equal);
+    }
     use crate::error::ProfileProblem;
     use crate::manifest::ExportFormat;
 

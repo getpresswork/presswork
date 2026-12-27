@@ -125,7 +125,7 @@ impl LogPanel {
         container(
             column![header, self.filters(localizer), columns(localizer), body].spacing(gap::S),
         )
-        .padding([gap::S, gap::L])
+        .padding([gap::S, gap::M])
         .width(Fill)
         .height(size::PANEL)
         .style(style::page)

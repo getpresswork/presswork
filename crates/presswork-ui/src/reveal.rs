@@ -13,6 +13,56 @@ pub fn reveal<T: Send + 'static>(list: Id, item: Id) -> impl Operation<T> {
     }
 }
 
+/// Reveals a row that the list has not drawn. The caller knows its place.
+#[must_use]
+pub fn reveal_row<T: Send + 'static>(list: Id, top: f32, height: f32) -> impl Operation<T> {
+    FindRow {
+        list,
+        top,
+        height,
+        missing: 0.0,
+    }
+}
+
+struct FindRow {
+    list: Id,
+    top: f32,
+    height: f32,
+    missing: f32,
+}
+
+impl<T: Send + 'static> Operation<T> for FindRow {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+        operate(self);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        bounds: Rectangle,
+        _content: Rectangle,
+        translation: Vector,
+        _state: &mut dyn Scrollable,
+    ) {
+        if id == Some(&self.list) {
+            self.missing = missing(translation.y, bounds.height, self.top, self.height);
+        }
+    }
+
+    fn finish(&self) -> Outcome<T> {
+        if self.missing == 0.0 {
+            return Outcome::None;
+        }
+        Outcome::Chain(Box::new(Move {
+            list: self.list.clone(),
+            offset: AbsoluteOffset {
+                x: 0.0,
+                y: self.missing,
+            },
+        }))
+    }
+}
+
 struct Find {
     list: Id,
     item: Id,

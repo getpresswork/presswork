@@ -13,6 +13,7 @@ use presswork_library::{Identifier, Import, ImportFormat, import, propose_key};
 use presswork_typst::QuotedText;
 use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::line::line;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, small_button};
 use presswork_ui::{font, font_size, size, space as gap};
@@ -1147,7 +1148,7 @@ impl LibraryView {
     fn list_panel<'a>(&'a self, height: f32, localizer: &Localizer) -> Element<'a, Message> {
         let mut args = FluentArgs::new();
         args.set("organization", self.name.clone());
-        let title = text(localizer.format("library-title", &args)).font(font::UI_SEMIBOLD);
+        let title = line(localizer.format("library-title", &args)).font(font::UI_SEMIBOLD);
         let sort = (self.part == Part::Works && !self.known_works().is_empty()).then(|| {
             icon_button(
                 Icon::ArrowUpDown,
@@ -1363,7 +1364,7 @@ impl LibraryView {
             let heading = localizer.text("library-lookup-title");
             (heading, lookup.view(localizer))
         };
-        let header = header(row![clipped(text(heading).font(font::UI_SEMIBOLD))]);
+        let header = header(row![clipped(line(heading).font(font::UI_SEMIBOLD))]);
         let form = container(form).padding(gap::M).max_width(FORM_WIDTH);
         Some(
             column![

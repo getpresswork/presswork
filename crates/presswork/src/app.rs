@@ -1373,6 +1373,7 @@ impl App {
         self.removed_files.clear();
         self.file_panel.cancel();
         self.file_panel.unselect();
+        self.file_panel.set_folds(self.places.folds(&root));
         self.apply_suggesting();
         self.saved = self.editor.revision();
         self.proofreader.close_project();
@@ -1730,6 +1731,7 @@ impl App {
                     return operation::focus(EDITOR);
                 }
             }
+            file_panel::Message::Fold(folder) => self.fold(&folder),
             file_panel::Message::New => {
                 let folder = self
                     .file
@@ -5210,7 +5212,13 @@ impl App {
         let side = self.open_side_tools();
         let form = self.open_form();
         let task = self.handle(message);
-        let task = Task::batch([task, self.focus_new_form(form), self.show_active_tab()]);
+        let task = Task::batch([
+            task,
+            self.focus_new_form(form),
+            self.show_active_tab(),
+            self.show_open_file(),
+            self.show_current_heading(),
+        ]);
         self.keep_one_in_each_group(&side);
         self.notifications
             .record(self.notice.as_deref(), notifications::clock);
@@ -6517,10 +6525,8 @@ impl App {
         if self.outline.is_open() {
             let note = (self.compiler.backend() != &Backend::Embedded)
                 .then(|| self.localizer.text("outline-needs-engine"));
-            let cursor = self
-                .main_active()
-                .then(|| self.pages_map.to_compiled(self.cursor().offset()));
-            let outline = self.outline.view(&self.localizer, cursor, note);
+            let current = self.heading_trail().last().copied();
+            let outline = self.outline.view(&self.localizer, current, note);
             side.push(("outline", outline.map(Message::Outline)));
         }
         if self.index.is_open() && self.project.is_some() {
@@ -6743,7 +6749,7 @@ impl App {
             Vec::new(),
             Message::Pane(self.pane),
         ))
-        .padding([gap::XS, gap::M])
+        .padding([gap::S, gap::M])
         .width(Fill);
         let document = (self.pane == Pane::Preview)
             .then(|| self.document_area())

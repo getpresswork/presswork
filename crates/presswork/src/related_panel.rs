@@ -200,12 +200,18 @@ impl RelatedPanel {
                     .style(style::muted),
             );
         }
-        container(column![header, scrollable(content).height(Fill)].spacing(gap::S))
-            .padding([gap::S, gap::S])
-            .width(size::PANEL)
-            .height(Fill)
-            .style(style::page)
-            .into()
+        container(
+            column![
+                tool_header::above_a_list(header),
+                scrollable(content).height(Fill)
+            ]
+            .spacing(gap::S),
+        )
+        .padding([gap::S, gap::S])
+        .width(size::PANEL)
+        .height(Fill)
+        .style(style::page)
+        .into()
     }
 }
 

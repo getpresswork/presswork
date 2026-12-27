@@ -3670,3 +3670,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - **Suggest** and the list of persons show only where a person can write text.
   - The borders of text fields, lists, and check boxes have more contrast, as WCAG 1.4.11 asks.
 - **Reason:** Without a dictionary, no word has a mark, and the text looks correct. People read the number of the log warnings as problems of their document. Empty check boxes looked selected in the dark theme.
+
+## D381. The lists follow the open file
+
+- **Status:** Accepted, 2026-12-27. This adds to D175, D204, D311, and D370. **Origin:** Project owner (a review of the interface). Default (the details).
+- **Decision:**
+  - Structure marks the heading at the cursor also in a chapter file, and scrolls to it. The breadcrumbs show this heading and the headings above it.
+  - The files panel scrolls to the open file. Its names are in the natural sequence, so 2 comes before 10.
+  - A click on a folder folds or unfolds it. Presswork keeps this for each project in `window-places.json`. A folder with more than 20 files and no Typst file starts folded, because it usually contains only images.
+  - A name that is too long for its row ends with "…". A tooltip then shows the full name.
+  - The titles of the tool windows start at the same distance from the edge as their lists.
+- **Reason:** In a book, the text is in the chapter files, and there Structure gave no position. With 60 chapters and 200 images, the open file was not in the visible part of the list.

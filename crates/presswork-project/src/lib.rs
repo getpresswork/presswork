@@ -12,6 +12,6 @@ pub use manifest::{
     WORD_LIST,
 };
 pub use measure::{Length, LengthUnit, PageSize};
-pub use project::{Project, default_manifest, template_files};
+pub use project::{Project, default_manifest, natural_order, template_files};
 pub use publication::{Publication, PublicationProblem, is_isbn};
 pub use template::Template;

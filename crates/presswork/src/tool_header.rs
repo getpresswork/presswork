@@ -50,6 +50,11 @@ pub(crate) fn view<'a, M: Clone + 'a>(
         .into()
 }
 
+/// The rows of a list have their own padding, so the title gets it too.
+pub(crate) fn above_a_list<'a, M: 'a>(header: Element<'a, M>) -> Element<'a, M> {
+    container(header).padding([0.0, gap::M - gap::S]).into()
+}
+
 #[cfg(test)]
 mod tests {
     use iced_test::selector::id;

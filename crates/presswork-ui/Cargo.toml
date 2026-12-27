@@ -15,6 +15,7 @@ workspace = true
 [dependencies]
 iced = { workspace = true, features = ["advanced"] }
 lucide-icons.workspace = true
+unicode-segmentation.workspace = true
 
 [dev-dependencies]
 iced_test.workspace = true

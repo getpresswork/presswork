@@ -34,6 +34,7 @@ pub(crate) struct TabPlace {
     pub(crate) room: Room,
     pub(crate) pane: Pane,
     pub(crate) tools: usize,
+    pub(crate) alone: bool,
 }
 
 #[derive(Debug, Default)]

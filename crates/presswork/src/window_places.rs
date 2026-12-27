@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -99,7 +100,12 @@ impl Tracker {
 struct KeptPlace {
     folder: PathBuf,
     place: Place,
+    #[serde(default, skip_serializing_if = "Folds::is_empty")]
+    folds: Folds,
 }
+
+/// The folders of the Files panel that the person folded or opened.
+pub(crate) type Folds = BTreeMap<PathBuf, bool>;
 
 #[derive(Debug, Default)]
 pub(crate) struct WindowPlaces {
@@ -126,18 +132,41 @@ impl WindowPlaces {
     }
 
     pub(crate) fn keep(&mut self, folder: &Path, place: Place) {
-        if self.file.as_deref().is_some_and(Path::exists) {
-            self.kept = read(self.file.as_deref());
-        }
+        self.read_again();
         if self.place(folder) == Some(place) {
             return;
         }
+        let folds = self.folds(folder);
+        self.put(folder, place, folds);
+    }
+
+    pub(crate) fn folds(&self, folder: &Path) -> Folds {
+        self.kept
+            .iter()
+            .find(|kept| kept.folder == folder)
+            .map_or_default(|kept| kept.folds.clone())
+    }
+
+    pub(crate) fn keep_folds(&mut self, folder: &Path, folds: &Folds) {
+        self.read_again();
+        let place = self.place(folder).unwrap_or_default();
+        self.put(folder, place, folds.clone());
+    }
+
+    fn read_again(&mut self) {
+        if self.file.as_deref().is_some_and(Path::exists) {
+            self.kept = read(self.file.as_deref());
+        }
+    }
+
+    fn put(&mut self, folder: &Path, place: Place, folds: Folds) {
         self.kept.retain(|kept| kept.folder != folder);
         self.kept.insert(
             0,
             KeptPlace {
                 folder: folder.to_path_buf(),
                 place,
+                folds,
             },
         );
         self.kept.truncate(KEPT);

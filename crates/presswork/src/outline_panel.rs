@@ -5,6 +5,7 @@ use iced::widget::{button, column, container, responsive, row, space, text};
 use iced::{Element, Fill, padding};
 use presswork_typst::{Analysis, Figure, Heading, LabelKind, PagePoint, SourceRange};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::line::line;
 use presswork_ui::rows::Rows;
 use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap, style};
@@ -13,7 +14,8 @@ use crate::i18n::Localizer;
 use crate::tool_header;
 
 const MAX_INDENT_LEVEL: u16 = 6;
-const ROW: f32 = 25.0;
+pub(crate) const LIST: &str = "outline-list";
+const CURRENT_CRUMB: f32 = 0.5;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Message {
@@ -23,6 +25,7 @@ pub(crate) enum Message {
     Scrolled(f32),
 }
 
+#[derive(PartialEq)]
 enum Row {
     Heading(usize),
     Figure(usize, usize),
@@ -34,7 +37,13 @@ pub(crate) struct OutlinePanel {
     headings: Vec<Heading>,
     figures: Vec<Figure>,
     top: f32,
+    followed: Option<usize>,
 }
+
+const ROWS: Rows = Rows {
+    count: 0,
+    height: size::ROW + gap::XXS,
+};
 
 impl Default for OutlinePanel {
     fn default() -> Self {
@@ -43,6 +52,7 @@ impl Default for OutlinePanel {
             headings: Vec::new(),
             figures: Vec::new(),
             top: 0.0,
+            followed: None,
         }
     }
 }
@@ -106,15 +116,15 @@ impl OutlinePanel {
         rows
     }
 
-    pub(crate) fn current(&self, cursor: usize) -> Option<usize> {
-        self.headings
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(index, heading)| match &heading.source {
-                Some(SourceRange::Main(range)) if range.start <= cursor => Some(index),
-                _ => None,
-            })
+    pub(crate) fn follow(&mut self, current: Option<usize>) -> Option<f32> {
+        let current = current.filter(|_| self.open);
+        if self.followed == current {
+            return None;
+        }
+        self.followed = current;
+        let current = Row::Heading(current?);
+        let place = self.rows().into_iter().position(|row| row == current)?;
+        Some(ROWS.offset(place))
     }
 
     pub(crate) fn trail(&self, file: Option<&Path>, cursor: usize) -> Vec<usize> {
@@ -139,7 +149,15 @@ impl OutlinePanel {
         trail
     }
 
-    pub(crate) fn trail_view(&self, trail: &[usize]) -> Element<'_, Message> {
+    pub(crate) fn trail_view(&self, trail: Vec<usize>) -> Element<'_, Message> {
+        responsive(move |room| self.crumbs(&trail, room.width))
+            .height(size::BREADCRUMBS)
+            .into()
+    }
+
+    fn crumbs(&self, trail: &[usize], room: f32) -> Element<'_, Message> {
+        let parents = u16::try_from(trail.len().saturating_sub(1)).unwrap_or(u16::MAX);
+        let share = room * (1.0 - CURRENT_CRUMB) / f32::from(parents.max(1));
         let mut crumbs = row![].spacing(gap::XXS).align_y(Vertical::Center);
         for (position, index) in trail.iter().enumerate() {
             let Some(heading) = self.headings.get(*index) else {
@@ -148,15 +166,20 @@ impl OutlinePanel {
             if position > 0 {
                 crumbs = crumbs.push(text("›").size(font_size::SMALL).style(style::muted));
             }
-            crumbs = crumbs.push(
-                button(text(heading.title.as_str()).size(font_size::SMALL))
-                    .padding([0.0, gap::XS])
-                    .style(style::ghost)
-                    .on_press(Message::Select(*index)),
-            );
+            let crumb = button(line(heading.title.as_str()).size(font_size::SMALL))
+                .padding([0.0, gap::XS])
+                .style(style::ghost)
+                .on_press(Message::Select(*index));
+            let is_current = position + 1 == trail.len();
+            crumbs = crumbs.push(if is_current {
+                container(crumb)
+            } else {
+                container(crumb).max_width(share)
+            });
         }
         container(crumbs)
-            .padding([gap::XXS, gap::S])
+            .padding([0.0, gap::S])
+            .center_y(Fill)
             .width(Fill)
             .into()
     }
@@ -170,7 +193,7 @@ impl OutlinePanel {
     ) -> Element<'a, Message> {
         let all = Rows {
             count: rows.len(),
-            height: ROW + gap::XXS,
+            ..ROWS
         };
         let visible = all.visible(self.top, height);
         let above = all.offset(visible.start);
@@ -186,6 +209,7 @@ impl OutlinePanel {
             column(shown).spacing(gap::XXS),
             space().height(below)
         ])
+        .id(LIST)
         .height(Fill)
         .on_scroll(|viewport| Message::Scrolled(viewport.absolute_offset().y))
         .into()
@@ -194,7 +218,7 @@ impl OutlinePanel {
     pub(crate) fn view<'a>(
         &'a self,
         localizer: &'a Localizer,
-        cursor: Option<usize>,
+        current: Option<usize>,
         note: Option<String>,
     ) -> Element<'a, Message> {
         let note = note.or_else(|| {
@@ -204,19 +228,18 @@ impl OutlinePanel {
         let body: Element<'_, Message> = if let Some(note) = note {
             text(note).size(font_size::SMALL).style(style::muted).into()
         } else {
-            let current = cursor.and_then(|cursor| self.current(cursor));
             let rows = self.rows();
             responsive(move |size| self.list(&rows, current, size.height, localizer)).into()
         };
         container(
             column![
-                tool_header::view(
+                tool_header::above_a_list(tool_header::view(
                     localizer,
                     "outline",
                     localizer.text("outline-title"),
                     Vec::new(),
                     Message::Toggle,
-                ),
+                )),
                 body
             ]
             .spacing(gap::S),
@@ -274,13 +297,7 @@ fn figure_row<'a>(
         .min(MAX_INDENT_LEVEL);
     let content = row![
         icon(symbol).size(size::ICON_SMALL).style(style::muted),
-        container(
-            text(title)
-                .size(font_size::BODY)
-                .wrapping(text::Wrapping::None)
-        )
-        .width(Fill)
-        .clip(true),
+        line(title).width(Fill),
         text(figure.page.clone().unwrap_or_default())
             .font(font::MONO)
             .size(font_size::SMALL)
@@ -296,7 +313,7 @@ fn figure_row<'a>(
                 .bottom(gap::XS),
         )
         .width(Fill)
-        .height(ROW)
+        .height(size::ROW)
         .style(style::list_item(false))
         .on_press(Message::SelectFigure(index))
         .into()
@@ -308,13 +325,7 @@ fn heading_row(index: usize, heading: &Heading, current: bool) -> Element<'_, Me
         .unwrap_or(MAX_INDENT_LEVEL)
         .min(MAX_INDENT_LEVEL);
     let content = row![
-        container(
-            text(title)
-                .size(font_size::BODY)
-                .wrapping(text::Wrapping::None)
-        )
-        .width(Fill)
-        .clip(true),
+        line(title).width(Fill),
         text(heading.page.clone().unwrap_or_default())
             .font(font::MONO)
             .size(font_size::SMALL)
@@ -330,7 +341,7 @@ fn heading_row(index: usize, heading: &Heading, current: bool) -> Element<'_, Me
                 .bottom(gap::XS),
         )
         .width(Fill)
-        .height(ROW)
+        .height(size::ROW)
         .style(style::list_item(current))
         .on_press(Message::Select(index))
         .into()
@@ -404,7 +415,7 @@ mod tests {
     #[test]
     fn a_click_on_a_crumb_goes_to_its_heading() {
         let panel = nested();
-        let mut ui = simulator(panel.trail_view(&[0, 1, 3]));
+        let mut ui = simulator(panel.trail_view(vec![0, 1, 3]));
 
         assert!(ui.find("›").is_ok());
         ui.click("Paper").unwrap();
@@ -484,9 +495,9 @@ mod tests {
     fn the_current_heading_is_the_last_heading_before_the_cursor() {
         let panel = panel();
 
-        assert_eq!(panel.current(3), Some(0));
-        assert_eq!(panel.current(19), Some(0));
-        assert_eq!(panel.current(20), Some(2));
+        assert_eq!(panel.trail(None, 3).last(), Some(&0));
+        assert_eq!(panel.trail(None, 19).last(), Some(&0));
+        assert_eq!(panel.trail(None, 20).last(), Some(&2));
     }
 
     #[test]
@@ -494,7 +505,7 @@ mod tests {
         let mut panel = OutlinePanel::default();
         panel.set_headings(vec![heading("One", Some(SourceRange::Main(10..15)))]);
 
-        assert_eq!(panel.current(4), None);
+        assert_eq!(panel.trail(None, 4), [] as [usize; 0]);
     }
 
     #[test]
@@ -556,7 +567,7 @@ mod tests {
         };
 
         assert_eq!(shows(&panel), [true, false, false]);
-        panel.scrolled(1000.0 * (ROW + gap::XXS));
+        panel.scrolled(1000.0 * ROWS.height);
         assert_eq!(shows(&panel), [false, true, false]);
         panel.scrolled(1_000_000.0);
         assert_eq!(shows(&panel), [false, false, true]);

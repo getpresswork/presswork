@@ -1,11 +1,13 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use iced::alignment::Vertical;
 use iced::keyboard::{self, key};
 use iced::widget::{button, column, container, row, space, text, text_input, tooltip};
-use iced::{Element, Event, Fill, event, padding, window};
+use iced::{Element, Event, Fill, Padding, event, padding, window};
 use presswork_project::MANIFEST;
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::line::line;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::{font, font_size, size, space as gap};
 
@@ -13,21 +15,26 @@ use crate::chrome;
 use crate::files::display_path;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::tool_header;
+use crate::window_places::Folds;
 use presswork_ui::widget::Look;
 use presswork_ui::widget::scrollable;
 
+pub(crate) const LIST: &str = "files-list";
+pub(crate) const ACTIVE: &str = "files-active";
 pub(crate) const NAME_INPUT: &str = "files-name";
 const NEW: &str = "files-new-button";
 const ADD: &str = "files-add-button";
 pub(crate) const RENAME: &str = "files-rename-button";
 pub(crate) const DELETE: &str = "files-delete-button";
 const INDENT: f32 = 12.0;
+const MANY: usize = 20;
 const IMAGES: [&str; 7] = ["avif", "gif", "jpeg", "jpg", "png", "svg", "webp"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Message {
     Toggle,
     Open(PathBuf),
+    Fold(PathBuf),
     New,
     Add,
     Rename(PathBuf),
@@ -52,6 +59,8 @@ pub(crate) struct FilePanel {
     error: Option<String>,
     deleting: Option<PathBuf>,
     selected: Option<PathBuf>,
+    folds: Folds,
+    followed: Option<PathBuf>,
 }
 
 impl Default for FilePanel {
@@ -63,6 +72,8 @@ impl Default for FilePanel {
             error: None,
             deleting: None,
             selected: None,
+            folds: Folds::new(),
+            followed: None,
         }
     }
 }
@@ -70,6 +81,7 @@ impl Default for FilePanel {
 #[derive(Debug, PartialEq, Eq)]
 enum Entry<'a> {
     Folder {
+        path: PathBuf,
         name: String,
         depth: usize,
     },
@@ -137,6 +149,52 @@ impl FilePanel {
         self.editing.is_some() || self.deleting.is_some()
     }
 
+    pub(crate) fn set_folds(&mut self, folds: Folds) {
+        self.folds = folds;
+        self.followed = None;
+    }
+
+    pub(crate) fn folds(&self) -> &Folds {
+        &self.folds
+    }
+
+    pub(crate) fn fold(&mut self, folder: &Path, files: &[PathBuf]) {
+        let is_folded = self.folded(files).contains(folder);
+        self.folds.insert(folder.to_path_buf(), !is_folded);
+    }
+
+    fn folded(&self, files: &[PathBuf]) -> BTreeSet<PathBuf> {
+        let mut folded = long_folders(files);
+        for (folder, is_folded) in &self.folds {
+            if *is_folded {
+                folded.insert(folder.clone());
+            } else {
+                folded.remove(folder);
+            }
+        }
+        folded
+    }
+
+    /// Opens the folders of the file. Tells if the file is new here.
+    pub(crate) fn follow(&mut self, file: Option<&Path>, files: &[PathBuf]) -> bool {
+        if self.followed.as_deref() == file {
+            return false;
+        }
+        self.followed = file.map(Path::to_path_buf);
+        let Some(file) = file else {
+            return false;
+        };
+        let folded = self.folded(files);
+        for folder in file
+            .ancestors()
+            .skip(1)
+            .filter(|path| folded.contains(*path))
+        {
+            self.folds.insert(folder.to_path_buf(), false);
+        }
+        true
+    }
+
     pub(crate) fn select(&mut self, path: PathBuf) {
         self.selected = Some(path);
     }
@@ -157,19 +215,28 @@ impl FilePanel {
         active: Option<&Path>,
         changed: &[PathBuf],
     ) -> Element<'a, Message> {
-        let rows = tree(files).into_iter().map(|entry| match entry {
-            Entry::Folder { name, depth } => folder_row(name, depth),
+        let folded = self.folded(files);
+        let rows = shown(tree(files), &folded).map(|entry| match entry {
+            Entry::Folder { path, name, depth } => {
+                let is_folded = folded.contains(&path);
+                folder_row(path, name, depth, is_folded)
+            }
             Entry::File { path, name, depth } => {
                 let active = active == Some(path);
                 let actions = (active && !is_fixed(path, main)).then(|| actions(localizer, path));
-                file_row(
+                let row = file_row(
                     path,
                     name,
                     depth,
                     active,
                     changed.iter().any(|changed| changed == path),
                     actions,
-                )
+                );
+                if active {
+                    container(row).id(ACTIVE).into()
+                } else {
+                    row
+                }
             }
         });
         let header = tool_header::view(
@@ -192,11 +259,14 @@ impl FilePanel {
             ],
             Message::Toggle,
         );
-        let mut content = column![header].spacing(gap::S);
+        let mut content = column![tool_header::above_a_list(header)].spacing(gap::S);
         if self.editing.is_some() {
             content = content.push(self.name_field(localizer));
         }
-        container(content.push(scrollable(column(rows).spacing(gap::XXS)).height(Fill)))
+        let list = scrollable(column(rows).spacing(gap::XXS))
+            .id(LIST)
+            .height(Fill);
+        container(content.push(list))
             .padding([gap::S, gap::S])
             .width(size::PANEL)
             .height(Fill)
@@ -343,6 +413,7 @@ fn tree(files: &[PathBuf]) -> Vec<Entry<'_>> {
         folders.truncate(common);
         for (depth, folder) in parents.iter().enumerate().skip(common) {
             entries.push(Entry::Folder {
+                path: parents[..=depth].iter().collect(),
                 name: folder.clone(),
                 depth,
             });
@@ -355,6 +426,41 @@ fn tree(files: &[PathBuf]) -> Vec<Entry<'_>> {
         });
     }
     entries
+}
+
+fn shown<'a>(
+    entries: Vec<Entry<'a>>,
+    folded: &BTreeSet<PathBuf>,
+) -> impl Iterator<Item = Entry<'a>> {
+    entries.into_iter().filter(|entry| {
+        let path = match entry {
+            Entry::Folder { path, .. } => path.as_path(),
+            Entry::File { path, .. } => path,
+        };
+        !path
+            .ancestors()
+            .skip(1)
+            .any(|folder| folded.contains(folder))
+    })
+}
+
+fn long_folders(files: &[PathBuf]) -> BTreeSet<PathBuf> {
+    let mut folders: BTreeMap<&Path, (usize, bool)> = BTreeMap::new();
+    for file in files {
+        let is_text = file.extension().is_some_and(|extension| extension == "typ");
+        for folder in file.ancestors().skip(1) {
+            let (count, has_text) = folders.entry(folder).or_default();
+            *count += 1;
+            *has_text |= is_text;
+        }
+    }
+    folders
+        .into_iter()
+        .filter(|(folder, (count, has_text))| {
+            *count > MANY && !has_text && !folder.as_os_str().is_empty()
+        })
+        .map(|(folder, _)| folder.to_path_buf())
+        .collect()
 }
 
 fn file_icon(path: &Path) -> Icon {
@@ -374,23 +480,37 @@ fn indent(depth: usize) -> f32 {
     f32::from(u16::try_from(depth).unwrap_or(u16::MAX)) * INDENT
 }
 
-fn folder_row<'a>(name: String, depth: usize) -> Element<'a, Message> {
-    container(
-        row![
-            icon(Icon::Folder)
-                .size(size::ICON_SMALL)
-                .style(style::muted),
-            text(name).size(font_size::BODY).style(style::muted)
-        ]
-        .spacing(gap::XS)
-        .align_y(Vertical::Center),
-    )
-    .padding(
-        padding::left(indent(depth) + gap::XS)
-            .top(gap::XXS)
-            .bottom(gap::XXS),
-    )
-    .into()
+fn folder_row<'a>(
+    path: PathBuf,
+    name: String,
+    depth: usize,
+    is_folded: bool,
+) -> Element<'a, Message> {
+    let chevron = if is_folded {
+        Icon::ChevronRight
+    } else {
+        Icon::ChevronDown
+    };
+    let content = row![
+        icon(chevron).size(size::ICON_SMALL).style(style::muted),
+        line(name).style(style::muted).width(Fill)
+    ]
+    .spacing(gap::XS)
+    .align_y(Vertical::Center);
+    button(content)
+        .width(Fill)
+        .height(size::ROW)
+        .padding(row_padding(depth))
+        .style(style::list_item(false))
+        .on_press(Message::Fold(path))
+        .into()
+}
+
+fn row_padding(depth: usize) -> Padding {
+    padding::left(indent(depth) + gap::XS)
+        .right(gap::XS)
+        .top(gap::XS)
+        .bottom(gap::XS)
 }
 
 fn file_row<'a>(
@@ -403,9 +523,7 @@ fn file_row<'a>(
 ) -> Element<'a, Message> {
     let mut content = row![
         icon(file_icon(path)).size(size::ICON_SMALL),
-        text(name)
-            .size(font_size::BODY)
-            .wrapping(text::Wrapping::None)
+        line(name).width(Fill)
     ]
     .spacing(gap::XS)
     .align_y(Vertical::Center);
@@ -413,16 +531,12 @@ fn file_row<'a>(
         content = content.push(text("•").size(font_size::BODY).style(style::muted));
     }
     if let Some(actions) = actions {
-        content = content.push(space::horizontal()).push(actions);
+        content = content.push(actions);
     }
     button(content)
         .width(Fill)
-        .padding(
-            padding::left(indent(depth) + gap::XS)
-                .right(gap::XS)
-                .top(gap::XXS)
-                .bottom(gap::XXS),
-        )
+        .height(size::ROW)
+        .padding(row_padding(depth))
         .style(style::list_item(active))
         .on_press(Message::Open(path.to_path_buf()))
         .into()
@@ -473,7 +587,7 @@ mod tests {
         let names: Vec<(String, usize)> = tree(&files)
             .into_iter()
             .map(|entry| match entry {
-                Entry::Folder { name, depth } => (format!("{name}/"), depth),
+                Entry::Folder { name, depth, .. } => (format!("{name}/"), depth),
                 Entry::File { name, depth, .. } => (name, depth),
             })
             .collect();
@@ -488,6 +602,69 @@ mod tests {
                 ("presswork.toml".to_owned(), 0),
             ]
         );
+    }
+
+    fn book() -> Vec<PathBuf> {
+        let tables = (0..=MANY).map(|number| format!("data/tables/table{number}.csv"));
+        ["chapters/one.typ", "data/notes.csv"]
+            .into_iter()
+            .map(str::to_owned)
+            .chain(tables)
+            .chain(["main.typ".to_owned()])
+            .map(PathBuf::from)
+            .collect()
+    }
+
+    fn sees(panel: &FilePanel, files: &[PathBuf], words: &str) -> bool {
+        simulator::simulator(panel_view(panel, files, "main.typ"))
+            .find(words)
+            .is_ok()
+    }
+
+    #[test]
+    fn a_long_folder_without_text_starts_folded() {
+        let files = book();
+        let mut panel = FilePanel::default();
+        assert!(sees(&panel, &files, "one.typ"));
+        assert!(sees(&panel, &files, "data"));
+        assert!(!sees(&panel, &files, "notes.csv"));
+
+        panel.fold(Path::new("data"), &files);
+        assert!(sees(&panel, &files, "notes.csv"));
+        assert!(!sees(&panel, &files, "table1.csv"));
+
+        panel.fold(Path::new("data/tables"), &files);
+        assert!(sees(&panel, &files, "table1.csv"));
+    }
+
+    #[test]
+    fn a_click_on_a_folder_folds_it() {
+        let files = files();
+        let mut panel = FilePanel::default();
+        let mut ui = simulator::simulator(panel_view(&panel, &files, "main.typ"));
+        ui.click("chapters").unwrap();
+        assert_eq!(messages(ui), [Message::Fold(PathBuf::from("chapters"))]);
+
+        panel.fold(Path::new("chapters"), &files);
+
+        assert!(sees(&panel, &files, "chapters"));
+        assert!(!sees(&panel, &files, "one.typ"));
+    }
+
+    #[test]
+    fn a_file_that_opens_opens_its_folders_once() {
+        let files = files();
+        let chapters = Path::new("chapters");
+        let one = Some(Path::new("chapters/one.typ"));
+        let mut panel = FilePanel::default();
+        panel.fold(chapters, &files);
+
+        assert!(panel.follow(one, &files));
+        assert!(sees(&panel, &files, "one.typ"));
+
+        panel.fold(chapters, &files);
+        assert!(!panel.follow(one, &files));
+        assert!(!sees(&panel, &files, "one.typ"));
     }
 
     #[test]

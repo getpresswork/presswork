@@ -1,10 +1,11 @@
 use std::cmp::Reverse;
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{Text, button, column, container, row, rule, space, text, tooltip};
+use iced::widget::{button, column, container, row, rule, space, text, tooltip};
 use iced::{Element, Fill, Theme};
 use presswork_api::{Edition, FileState, SearchHit, Work};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::line::{Line, line};
 use presswork_ui::rows::Rows;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, small_button};
@@ -229,12 +230,12 @@ fn work_row<'a>(
             .style(style::muted)
     });
     let content = column![
-        row![clipped(text(work.title.as_str()))]
+        row![clipped(line(work.title.as_str()))]
             .push(year)
             .spacing(gap::S)
             .align_y(Vertical::Center),
         row![clipped(
-            text(about).size(font_size::SMALL).style(style::muted)
+            line(about).size(font_size::SMALL).style(style::muted)
         )]
         .push(file_sign(work, localizer))
         .spacing(gap::S)
@@ -260,11 +261,8 @@ pub(crate) fn quiet_item(selected: bool) -> impl Fn(&Theme, button::Status) -> b
     }
 }
 
-pub(crate) fn clipped(words: Text<'_>) -> Element<'_, Message> {
-    container(words.wrapping(text::Wrapping::None))
-        .width(Fill)
-        .clip(true)
-        .into()
+pub(crate) fn clipped(words: Line<'_>) -> Element<'_, Message> {
+    words.width(Fill).into()
 }
 
 fn file_sign<'a>(work: &Work, localizer: &Localizer) -> Option<Element<'a, Message>> {
