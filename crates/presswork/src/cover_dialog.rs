@@ -8,6 +8,7 @@ use iced::widget::{column, container, image, row, space};
 use iced::{ContentFit, Element, Fill, Task, padding};
 use presswork_project::Length;
 use presswork_typst::{Cover, CoverField, PageImage, cover_picture};
+use presswork_ui::footer::with_footer;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog, dialog_button, scrollable};
 use presswork_ui::widget::{pick_list, text, text_input};
@@ -288,27 +289,25 @@ impl CoverDialog {
             dialog_button(localizer.text("cover-save"), style::primary).on_press(Message::Save),
         ]
         .spacing(gap::S);
-        let card = container(
-            column![
-                text(localizer.text("cover-dialog-title"))
-                    .font(font::UI_SEMIBOLD)
-                    .size(font_size::LARGE)
-                    .line_height(line_height::LARGE),
-                muted(localizer.format("cover-dialog-hint", &args)),
-                row![
-                    container(scrollable(self.form(localizer)))
-                        .width(FORM_WIDTH)
-                        .max_height(FORM_HEIGHT),
-                    self.preview(localizer),
-                ]
-                .spacing(gap::L),
-                buttons,
+        let body = column![
+            text(localizer.text("cover-dialog-title"))
+                .font(font::UI_SEMIBOLD)
+                .size(font_size::LARGE)
+                .line_height(line_height::LARGE),
+            muted(localizer.format("cover-dialog-hint", &args)),
+            row![
+                container(scrollable(self.form(localizer)))
+                    .width(FORM_WIDTH)
+                    .max_height(FORM_HEIGHT),
+                self.preview(localizer),
             ]
-            .spacing(gap::M),
-        )
-        .padding(gap::L)
-        .width(DIALOG_WIDTH)
-        .style(style::popup);
+            .spacing(gap::L),
+        ]
+        .spacing(gap::M);
+        let card = container(with_footer(body, buttons))
+            .padding(gap::L)
+            .width(DIALOG_WIDTH)
+            .style(style::popup);
         dialog(card)
     }
 
@@ -511,6 +510,7 @@ mod tests {
     use iced_test::simulator;
 
     use super::*;
+    use crate::chrome::fits_smallest_window;
 
     fn book() -> Cover {
         Cover {
@@ -694,5 +694,18 @@ mod tests {
         dialog.draw_now(120);
 
         assert!(dialog.picture.is_some() && !dialog.failed);
+    }
+
+    #[test]
+    fn the_smallest_window_shows_the_buttons() {
+        let localizer = Localizer::english();
+        let dialog = dialog(None).unwrap();
+
+        for words in ["Cancel", "Save"] {
+            assert!(
+                fits_smallest_window(dialog.view(&localizer), words),
+                "{words}"
+            );
+        }
     }
 }

@@ -3,6 +3,7 @@ pub mod entrance;
 pub mod focus;
 pub mod font;
 pub mod font_size;
+pub mod footer;
 pub mod icon;
 pub mod island;
 pub mod line;

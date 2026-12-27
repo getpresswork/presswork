@@ -6,6 +6,7 @@ use presswork_project::{
     Colors, ExportFormat, ExportProfile, Length, Manifest, PDF_ACCESSIBLE, PDF_ARCHIVES,
     PDF_PRINTER, PDF_VERSIONS, PageSize, ProfileChange, ProfileProblem,
 };
+use presswork_ui::footer::with_footer;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, dialog, dialog_button, scrollable};
 use presswork_ui::widget::{pick_list, text, text_input};
@@ -383,7 +384,6 @@ impl ExportForm {
         } else {
             "export-form-add-title"
         };
-        let failure = failure.map(danger);
         let buttons = row![
             space::horizontal(),
             dialog_button(localizer.text("export-form-cancel"), style::secondary)
@@ -392,21 +392,22 @@ impl ExportForm {
                 .on_press(Message::Save),
         ]
         .spacing(gap::S);
-        let card = container(
-            column![
-                text(localizer.text(title))
-                    .font(font::UI_SEMIBOLD)
-                    .size(font_size::LARGE)
-                    .line_height(line_height::LARGE),
-                container(scrollable(self.lines(localizer))).max_height(FORM_HEIGHT),
-            ]
-            .push(failure)
+        let body = column![
+            text(localizer.text(title))
+                .font(font::UI_SEMIBOLD)
+                .size(font_size::LARGE)
+                .line_height(line_height::LARGE),
+            container(scrollable(self.lines(localizer))).max_height(FORM_HEIGHT),
+        ]
+        .spacing(gap::M);
+        let footer = column![]
+            .push(failure.map(danger))
             .push(buttons)
-            .spacing(gap::M),
-        )
-        .padding(gap::L)
-        .width(DIALOG_WIDTH)
-        .style(style::popup);
+            .spacing(gap::M);
+        let card = container(with_footer(body, footer))
+            .padding(gap::L)
+            .width(DIALOG_WIDTH)
+            .style(style::popup);
         dialog(card)
     }
 
@@ -803,6 +804,7 @@ mod tests {
     use iced_test::simulator;
 
     use super::*;
+    use crate::chrome::fits_smallest_window;
 
     const PRINT: &str = "[project]\nname = \"Book\"\n\n[[export]]\nname = \"print\"\n\
         standards = [\"ua-1\", \"a-2b\"]\noutput = \"out/book.pdf\"\nimage-ppi = 300\n\
@@ -1098,5 +1100,17 @@ mod tests {
         let mut ui = simulator(form.view(&localizer, Some("The disk is full.".to_owned())));
 
         assert!(ui.find("The disk is full.").is_ok());
+    }
+
+    #[test]
+    fn the_smallest_window_shows_the_buttons() {
+        let localizer = Localizer::english();
+        let form = edit(0);
+        let failure = "The disk is full.";
+
+        for words in [failure, "Cancel", "Save"] {
+            let view = form.view(&localizer, Some(failure.to_owned()));
+            assert!(fits_smallest_window(view, words), "{words}");
+        }
     }
 }

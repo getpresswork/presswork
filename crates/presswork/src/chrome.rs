@@ -310,6 +310,15 @@ fn edges<'a>(id: window::Id) -> Element<'a, Message> {
     .into()
 }
 
+/// `true` if the smallest window shows the words in their full height.
+#[cfg(test)]
+pub(crate) fn fits_smallest_window<Message>(view: Element<'_, Message>, words: &str) -> bool {
+    let settings = iced::Settings::default();
+    let mut ui = iced_test::Simulator::with_size(settings, MINIMUM_SIZE, view);
+    let shown = ui.find(words).unwrap().visible_bounds();
+    shown.is_some_and(|shown| shown.height >= 16.0 && shown.y + shown.height <= MINIMUM_SIZE.height)
+}
+
 #[cfg(test)]
 mod tests {
     use iced::widget::{container, space};

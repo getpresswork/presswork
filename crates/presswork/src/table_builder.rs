@@ -8,6 +8,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{Id, button, column, container, operation, row, space, tooltip};
 use iced::{Element, Task};
 use presswork_typst::{CellAlign, Table, TableCell, TableColumn, is_code, table_at};
+use presswork_ui::footer::with_footer;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, dialog_button, scrollable, scrollbar, small_button};
@@ -249,7 +250,7 @@ impl TableBuilder {
         } else {
             "table-hint"
         };
-        let mut content = column![
+        let body = column![
             text(localizer.text(title))
                 .font(font::UI_SEMIBOLD)
                 .size(font_size::LARGE)
@@ -258,11 +259,11 @@ impl TableBuilder {
                 .size(font_size::SMALL)
                 .style(style::muted),
             container(self.grid(localizer)).max_height(GRID_HEIGHT),
-            self.tools(localizer),
         ]
         .spacing(gap::M);
+        let mut footer = column![self.tools(localizer)].spacing(gap::M);
         if self.changed {
-            content = content.push(
+            footer = footer.push(
                 text(localizer.text("table-changed"))
                     .size(font_size::SMALL)
                     .style(style::tone(Tone::Danger)),
@@ -276,7 +277,7 @@ impl TableBuilder {
                 .on_press_maybe(self.has_correct_widths().then_some(Message::Save)),
         ]
         .spacing(gap::S);
-        let card = container(content.push(buttons))
+        let card = container(with_footer(body, footer.push(buttons)))
             .padding(gap::L)
             .max_width(BUILDER_WIDTH)
             .style(style::popup);
@@ -492,6 +493,7 @@ mod tests {
     use iced_test::simulator;
 
     use super::*;
+    use crate::chrome::fits_smallest_window;
 
     const TEXT: &str = "One.\n  #table(\n    columns: 2,\n    [A], [B],\n    [C], [D],\n  )\nTwo.";
 
@@ -704,5 +706,19 @@ mod tests {
         assert_eq!(builder.table.rows().len(), 3);
         let _ = builder.update(Message::Below(2, 0));
         assert_eq!(builder.table.rows().len(), 4);
+    }
+
+    #[test]
+    fn the_smallest_window_shows_the_buttons() {
+        let localizer = Localizer::english();
+        let rows = "    [A], [B],\n".repeat(30);
+        let builder = builder(&format!("#table(\n    columns: 2,\n{rows})"), "[A]");
+
+        for words in ["Add a row", "Cancel", "Save"] {
+            assert!(
+                fits_smallest_window(builder.view(&localizer), words),
+                "{words}"
+            );
+        }
     }
 }

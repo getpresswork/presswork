@@ -3,6 +3,7 @@ use iced::widget::text_editor::{self, Content};
 use iced::widget::{column, container, row, space};
 use iced::{Element, Fill, padding};
 use presswork_project::{Publication, PublicationProblem};
+use presswork_ui::footer::with_footer;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog, dialog_button, scrollable};
 use presswork_ui::widget::{text, text_input};
@@ -180,22 +181,23 @@ impl BookDetails {
                 .on_press_maybe(problems.is_empty().then_some(Message::Save)),
         ]
         .spacing(gap::S);
-        let card = container(
-            column![
-                text(localizer.text("book-details-title"))
-                    .font(font::UI_SEMIBOLD)
-                    .size(font_size::LARGE)
-                    .line_height(line_height::LARGE),
-                muted(localizer.text("book-details-hint")),
-                container(scrollable(form)).max_height(FORM_HEIGHT),
-            ]
+        let body = column![
+            text(localizer.text("book-details-title"))
+                .font(font::UI_SEMIBOLD)
+                .size(font_size::LARGE)
+                .line_height(line_height::LARGE),
+            muted(localizer.text("book-details-hint")),
+            container(scrollable(form)).max_height(FORM_HEIGHT),
+        ]
+        .spacing(gap::M);
+        let footer = column![]
             .push(self.failure.clone().map(danger))
             .push(buttons)
-            .spacing(gap::M),
-        )
-        .padding(gap::L)
-        .width(DIALOG_WIDTH)
-        .style(style::popup);
+            .spacing(gap::M);
+        let card = container(with_footer(body, footer))
+            .padding(gap::L)
+            .width(DIALOG_WIDTH)
+            .style(style::popup);
         dialog(card)
     }
 }
@@ -282,6 +284,7 @@ mod tests {
     use iced_test::simulator;
 
     use super::*;
+    use crate::chrome::fits_smallest_window;
 
     fn set(details: &mut BookDetails, field: Field, text: &str) {
         details.update(Message::Set(field, text.to_owned()));
@@ -362,5 +365,19 @@ mod tests {
         details.refuse("The disk is full.".to_owned());
 
         assert!(shows(&details, "The disk is full."));
+    }
+
+    #[test]
+    fn the_smallest_window_shows_the_buttons() {
+        let localizer = Localizer::english();
+        let mut details = BookDetails::open(&Publication::default());
+        details.refuse("The disk is full.".to_owned());
+
+        for words in ["The disk is full.", "Cancel", "Save"] {
+            assert!(
+                fits_smallest_window(details.view(&localizer), words),
+                "{words}"
+            );
+        }
     }
 }

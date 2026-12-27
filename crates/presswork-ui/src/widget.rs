@@ -60,6 +60,7 @@ pub fn dialog<'a, Message: 'a>(card: impl Into<Element<'a, Message>>) -> Element
     opaque(
         container(entrance(card, Ground::Dialog))
             .id(focus::DIALOG)
+            .padding(space::L)
             .center(Fill)
             .style(style::scrim),
     )

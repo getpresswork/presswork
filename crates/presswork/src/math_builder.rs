@@ -7,6 +7,7 @@ use iced::widget::text_editor::{self, Content};
 use iced::widget::{button, column, container, image, row, space, tooltip};
 use iced::{Element, Fill, Font, Task};
 use presswork_typst::{DocExample, MATH_FAMILY, equation, equation_at, is_code, is_math};
+use presswork_ui::footer::with_footer;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
 use presswork_ui::widget::{checkbox, dialog_button, scrollable};
@@ -345,7 +346,7 @@ impl MathBuilder {
         ]
         .align_y(Vertical::Center)
         .spacing(gap::S);
-        let mut content = column![
+        let body = column![
             text(localizer.text(title))
                 .font(font::UI_SEMIBOLD)
                 .size(font_size::LARGE)
@@ -358,14 +359,15 @@ impl MathBuilder {
             self.preview(localizer),
         ]
         .spacing(gap::M);
+        let mut footer = column![].spacing(gap::M);
         if self.changed {
-            content = content.push(
+            footer = footer.push(
                 text(localizer.text("math-changed"))
                     .size(font_size::SMALL)
                     .style(style::tone(Tone::Danger)),
             );
         }
-        let card = container(content.push(buttons))
+        let card = container(with_footer(body, footer.push(buttons)))
             .padding(gap::L)
             .width(DIALOG_WIDTH)
             .style(style::popup);
@@ -433,6 +435,7 @@ mod tests {
     use presswork_typst::render_example;
 
     use super::*;
+    use crate::chrome::fits_smallest_window;
 
     const TEXT: &str = "Text $x^2$ and more";
 
@@ -543,5 +546,18 @@ mod tests {
         ui.click("Insert").unwrap();
 
         assert_eq!(ui.into_messages().count(), 0);
+    }
+
+    #[test]
+    fn the_smallest_window_shows_the_buttons() {
+        let localizer = Localizer::english();
+        let builder = builder(TEXT, 6);
+
+        for words in ["Cancel", "Save"] {
+            assert!(
+                fits_smallest_window(builder.view(&localizer), words),
+                "{words}"
+            );
+        }
     }
 }

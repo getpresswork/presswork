@@ -5,6 +5,7 @@ use iced::widget::{Id, column, container, opaque, row, space};
 use iced::{Element, Fill};
 use presswork_typst::{DesignField, DesignValue, RUNNING_HEADS, page_design, with_page_design};
 use presswork_ui::entrance::{Ground, entrance};
+use presswork_ui::footer::with_footer;
 use presswork_ui::style;
 use presswork_ui::widget::{checkbox, dialog_button, scrollable};
 use presswork_ui::widget::{pick_list, text, text_input};
@@ -155,23 +156,21 @@ impl DesignDialog {
                 .on_press_maybe(self.is_correct().then_some(Message::Save)),
         ]
         .spacing(gap::S);
-        let card = container(
-            column![
-                text(localizer.text("design-title"))
-                    .font(font::UI_SEMIBOLD)
-                    .size(font_size::LARGE)
-                    .line_height(line_height::LARGE),
-                text(localizer.text("design-hint"))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-                container(scrollable(form)).max_height(FORM_HEIGHT),
-                buttons,
-            ]
-            .spacing(gap::M),
-        )
-        .padding(gap::L)
-        .width(DIALOG_WIDTH)
-        .style(style::popup);
+        let body = column![
+            text(localizer.text("design-title"))
+                .font(font::UI_SEMIBOLD)
+                .size(font_size::LARGE)
+                .line_height(line_height::LARGE),
+            text(localizer.text("design-hint"))
+                .size(font_size::SMALL)
+                .style(style::muted),
+            container(scrollable(form)).max_height(FORM_HEIGHT),
+        ]
+        .spacing(gap::M);
+        let card = container(with_footer(body, buttons))
+            .padding(gap::L)
+            .width(DIALOG_WIDTH)
+            .style(style::popup);
         let card = entrance(card, Ground::Dialog);
         opaque(
             container(card)
@@ -350,6 +349,7 @@ mod tests {
     use iced_test::simulator;
 
     use super::*;
+    use crate::chrome::fits_smallest_window;
 
     const BOOK: &str =
         "#set page(paper: \"a5\")\n#set text(size: 10pt)\n#set par(justify: true)\n\n= One\n";
@@ -478,5 +478,18 @@ mod tests {
         assert_eq!(difference("same", "same"), None);
         assert_eq!(difference("a é b", "a ü b"), Some((2..4, "ü".to_owned())));
         assert_eq!(difference("aa", "aaa"), Some((2..2, "a".to_owned())));
+    }
+
+    #[test]
+    fn the_smallest_window_shows_the_buttons() {
+        let localizer = Localizer::english();
+        let dialog = dialog(BOOK);
+
+        for words in ["Cancel", "Apply", "Save"] {
+            assert!(
+                fits_smallest_window(dialog.view(&localizer), words),
+                "{words}"
+            );
+        }
     }
 }

@@ -195,6 +195,7 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 - The titles, the tabs, and the toolbars of adjacent islands are at one height (D388).
 - In a panel, the title, the rows, the fields, and the notes start 12 pixels from the edge. The highlight of a row starts 4 pixels from the edge (D388).
 - A field and the button next to it have one height, with 8 pixels between them (D388).
+- The buttons of a dialog are always in view, also in the smallest window. The form above them scrolls (D402).
 - Show times, areas, file names, and data in JetBrains Mono.
 - Each workspace and each command has a Lucide icon.
 
