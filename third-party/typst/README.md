@@ -26,6 +26,10 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | Give the margins of a page | The typesetting checks and the guides know the text area of a page. | No |
 | Export PDF/X-4 files | An export profile can make a file for a printer. This patch needs the changed [krilla](../krilla/README.md). | No |
 | Give the free space at the end of a region | Presswork can tell a person why the lower part of a page is empty. | No |
+| Give a floating figure the page where it is | The list of figures and each link give the correct page of a floating figure ([typst/typst#4359](https://github.com/typst/typst/issues/4359)). | Yes |
+| Keep a caption with the table below it | A heading or a caption does not stay alone at the end of a page before a long table ([typst/typst#8926](https://github.com/typst/typst/issues/8926)). | Yes |
+| Keep the title of an outline with its first entry | The title of an outline does not stay alone at the end of a page ([typst/typst#7063](https://github.com/typst/typst/issues/7063)). | Yes |
+| Keep the last lines of a paragraph together with a footnote | A footnote does not move the last line of a paragraph alone to the next page ([typst/typst#5376](https://github.com/typst/typst/issues/5376)). | Yes |
 
 ## Rules
 

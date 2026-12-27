@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use comemo::Track;
 use ecow::{EcoVec, eco_format};
 use smallvec::smallvec;
@@ -298,14 +299,20 @@ const HEADING_RULE: ShowFn<HeadingElem> = |elem, engine, styles| {
     })
 };
 
-const FIGURE_RULE: ShowFn<FigureElem> = |elem, _, styles| {
+const FIGURE_RULE: ShowFn<FigureElem> = |elem, engine, styles| {
     let span = elem.span();
     let mut realized = elem.body.clone();
 
     // Build the caption, if any.
     if let Some(caption) = elem.caption.get_cloned(styles) {
         let (first, second) = match caption.position.get(styles) {
-            OuterVAlignment::Top => (caption.pack(), realized),
+            OuterVAlignment::Top => {
+                let mut caption = caption.pack();
+                if engine.library.corrections {
+                    caption = caption.set(BlockElem::sticky, true);
+                }
+                (caption, realized)
+            }
             OuterVAlignment::Bottom => (realized, caption.pack()),
         };
         realized = Content::sequence(vec![

@@ -3881,3 +3881,16 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** An author sees a half-empty page and cannot find the cause. Only the layout knows it, because the cause can be a rule for widows, a footnote, or a heading that must stay with a figure. A calculation after the layout would have to do the layout again.
 - **Not in this version:** Free space in a table cell or in a box. Free space above content that is centered or at the bottom of the page. A proposal that corrects the page.
 - **Other options:** A list of all pages with much free space in the typesetting report. It can come later from the same data. An estimate from the sizes on the next page. It is wrong when the content changes its size there.
+
+## D399. Four more corrections of pages
+
+- **Status:** Accepted, 2026-12-27. This adds to D373 and D386. **Origin:** Project owner (the four faults). Default (the method).
+- **Decision:**
+  - A figure that floats has the page and the position where it is. The list of figures, a link, and `locate` use them. The order of the figures and their numbers stay the same.
+  - A caption above a table stays with the first row, and a heading before it moves with them. A block that must stay with the next content does not move if it continues on the next page.
+  - The title of an outline stays with the first entry.
+  - If the footnote of the last line of a paragraph does not fit, the line before it moves too.
+  - The official pages (D386) keep the four faults.
+- **Reason:** The official Typst 0.15.1 has these faults, and each one can be in a normal book. An incorrect page number in a list of figures is the worst of them, because nobody sees it on the page itself. Typst has no correction in a release.
+- **Not in this version:** A figure in a column that goes below the end of the page after a figure across all columns ([typst/typst#9089](https://github.com/typst/typst/issues/9089)).
+- **Other options:** A move of the figure itself to the later position in the document. The figures could then get different numbers. The method of the pull request [typst/typst#8602](https://github.com/typst/typst/pull/8602) for footnotes. Presswork uses it, with a change for its other corrections.

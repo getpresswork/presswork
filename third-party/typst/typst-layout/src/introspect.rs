@@ -195,6 +195,10 @@ impl PagedIntrospectorBuilder {
                         self.elements.start_insertion();
                         self.discover_frame(&group.frame, ts, to_pos);
                         self.elements.end_insertion(parent.location);
+                        if let Some(wrapper) = parent.wrapper {
+                            let position = to_pos(Point::zero().transform(ts));
+                            self.elements.move_elements(wrapper, parent.location, position);
+                        }
                     } else {
                         self.discover_frame(&group.frame, ts, to_pos);
                     }

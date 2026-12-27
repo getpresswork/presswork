@@ -1,0 +1,220 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Sun, 27 Dec 2026 18:35:36 +0000
+Subject: [PATCH] Give a floating figure the page where it is
+
+The list of figures gave the page of the text around a floating figure. If
+the figure moved to the next page, the number was incorrect
+(typst/typst#4359). An element that shows nothing but a float now has the
+position of the float. The order of the elements stays the same.
+
+diff --git a/crates/typst-layout/src/flow/collect.rs b/crates/typst-layout/src/flow/collect.rs
+index 72f8c76..2fe0519 100644
+--- a/crates/typst-layout/src/flow/collect.rs
++++ b/crates/typst-layout/src/flow/collect.rs
+@@ -76,7 +76,7 @@ impl<'a> Collector<'a, '_, '_> {
+ 
+     /// Perform collection for block-level children.
+     fn run_block(mut self) -> SourceResult<Vec<Child<'a>>> {
+-        for &(child, styles) in self.children {
++        for (i, &(child, styles)) in self.children.iter().enumerate() {
+             if let Some(elem) = child.to_packed::<TagElem>() {
+                 self.output.push(Child::Tag(&elem.tag));
+             } else if let Some(elem) = child.to_packed::<VElem>() {
+@@ -86,7 +86,7 @@ impl<'a> Collector<'a, '_, '_> {
+             } else if let Some(elem) = child.to_packed::<BlockElem>() {
+                 self.block(elem, styles);
+             } else if let Some(elem) = child.to_packed::<PlaceElem>() {
+-                self.place(elem, styles)?;
++                self.place(elem, styles, i)?;
+             } else if child.is::<FlushElem>() {
+                 self.output.push(Child::Flush);
+             } else if let Some(elem) = child.to_packed::<ColbreakElem>() {
+@@ -280,11 +280,44 @@ impl<'a> Collector<'a, '_, '_> {
+         self.par_situation = ParSituation::Other;
+     }
+ 
++    /// The location of the outermost element that shows nothing but the child
++    /// with this index.
++    fn wrapper(&self, index: usize) -> Option<Location> {
++        // Tags and spacing show nothing themselves.
++        fn tag<'c>(&(child, _): &Pair<'c>) -> Option<Option<&'c Tag>> {
++            child
++                .to_packed::<TagElem>()
++                .map(|elem| Some(&elem.tag))
++                .or_else(|| child.is::<VElem>().then_some(None))
++        }
++
++        let ended: Vec<_> = self.children[index + 1..]
++            .iter()
++            .map_while(tag)
++            .filter_map(|tag| match tag {
++                Some(Tag::End(location, ..)) => Some(*location),
++                _ => None,
++            })
++            .collect();
++
++        self.children[..index]
++            .iter()
++            .rev()
++            .map_while(tag)
++            .filter_map(|tag| match tag {
++                Some(Tag::Start(elem, _)) => elem.location(),
++                _ => None,
++            })
++            .filter(|location| ended.contains(location))
++            .last()
++    }
++
+     /// Collects a placed element into a [`PlacedChild`].
+     fn place(
+         &mut self,
+         elem: &'a Packed<PlaceElem>,
+         styles: StyleChain<'a>,
++        index: usize,
+     ) -> SourceResult<()> {
+         let alignment = elem.alignment.get(styles);
+         let align_x = alignment.map_or(FixedAlignment::Center, |align| {
+@@ -315,6 +348,9 @@ impl<'a> Collector<'a, '_, '_> {
+             );
+         }
+ 
++        let wrapper = (float && self.engine.library.corrections)
++            .then(|| self.wrapper(index))
++            .flatten();
+         let locator = self.locator.next(&elem.span());
+         let clearance = elem.clearance.resolve(styles);
+         let delta = Axes::new(elem.dx.get(styles), elem.dy.get(styles)).resolve(styles);
+@@ -326,6 +362,7 @@ impl<'a> Collector<'a, '_, '_> {
+             clearance,
+             delta,
+             elem,
++            wrapper,
+             styles,
+             locator,
+             alignment,
+@@ -686,6 +723,9 @@ pub struct PlacedChild<'a> {
+     pub clearance: Abs,
+     pub delta: Axes<Rel<Abs>>,
+     elem: &'a Packed<PlaceElem>,
++    /// The outermost element that shows nothing but this one, for example the
++    /// figure of a floating figure.
++    wrapper: Option<Location>,
+     styles: StyleChain<'a>,
+     locator: Locator<'a>,
+     alignment: Smart<Alignment>,
+@@ -711,10 +751,10 @@ impl PlacedChild<'_> {
+             })?;
+ 
+             if self.float {
+-                frame.set_parent(FrameParent::new(
+-                    self.elem.location().unwrap(),
+-                    Inherit::Yes,
+-                ));
++                frame.set_parent(
++                    FrameParent::new(self.elem.location().unwrap(), Inherit::Yes)
++                        .with_wrapper(self.wrapper),
++                );
+             }
+ 
+             Ok(frame)
+diff --git a/crates/typst-layout/src/introspect.rs b/crates/typst-layout/src/introspect.rs
+index fca58e1..108b445 100644
+--- a/crates/typst-layout/src/introspect.rs
++++ b/crates/typst-layout/src/introspect.rs
+@@ -194,6 +194,10 @@ impl PagedIntrospectorBuilder {
+                         self.elements.start_insertion();
+                         self.discover_frame(&group.frame, ts, to_pos);
+                         self.elements.end_insertion(parent.location);
++                        if let Some(wrapper) = parent.wrapper {
++                            let position = to_pos(Point::zero().transform(ts));
++                            self.elements.move_elements(wrapper, parent.location, position);
++                        }
+                     } else {
+                         self.discover_frame(&group.frame, ts, to_pos);
+                     }
+diff --git a/crates/typst-library/src/introspection/introspector.rs b/crates/typst-library/src/introspection/introspector.rs
+index 58df786..5061373 100644
+--- a/crates/typst-library/src/introspection/introspector.rs
++++ b/crates/typst-library/src/introspection/introspector.rs
+@@ -484,6 +484,7 @@ pub struct ElementIntrospectorBuilder<P> {
+     sink: Vec<BuilderItem<P>>,
+     seen: FxHashSet<Location>,
+     insertions: MultiMap<Location, Vec<BuilderItem<P>>>,
++    moved: Vec<(Location, Location, P)>,
+     keys: MultiMap<u128, Location>,
+     locations: FxHashMap<Location, Range<usize>>,
+     labels: MultiMap<Label, usize>,
+@@ -505,6 +506,7 @@ impl<P> ElementIntrospectorBuilder<P> {
+             sink: Vec::new(),
+             seen: FxHashSet::default(),
+             insertions: MultiMap::default(),
++            moved: Vec::new(),
+             keys: MultiMap::default(),
+             locations: FxHashMap::default(),
+             labels: MultiMap::default(),
+@@ -575,9 +577,18 @@ impl<P> ElementIntrospectorBuilder<P> {
+         self.insertions.insert(parent, elems);
+     }
+ 
++    /// Gives a different position to the elements from `first` to `last`. The
++    /// order of the elements stays the same.
++    pub fn move_elements(&mut self, first: Location, last: Location, position: P) {
++        self.moved.push((first, last, position));
++    }
++
+     /// Builds a complete introspector with all acceleration structures from a
+     /// list of top-level pairs.
+-    pub fn finalize(mut self) -> ElementIntrospector<P> {
++    pub fn finalize(mut self) -> ElementIntrospector<P>
++    where
++        P: Clone,
++    {
+         self.locations.reserve(self.seen.len());
+ 
+         // Save all pairs and their descendants in the correct order.
+@@ -586,6 +597,17 @@ impl<P> ElementIntrospectorBuilder<P> {
+             self.visit(&mut elems, item);
+         }
+ 
++        for (first, last, position) in std::mem::take(&mut self.moved) {
++            if let (Some(first), Some(last)) =
++                (self.locations.get(&first), self.locations.get(&last))
++                && let Some(moved) = elems.get_mut(first.start..=last.start)
++            {
++                for (_, old) in moved {
++                    *old = position.clone();
++                }
++            }
++        }
++
+         ElementIntrospector {
+             elems,
+             keys: self.keys,
+diff --git a/crates/typst-library/src/layout/frame.rs b/crates/typst-library/src/layout/frame.rs
+index 9a9aa2d..69dab79 100644
+--- a/crates/typst-library/src/layout/frame.rs
++++ b/crates/typst-library/src/layout/frame.rs
+@@ -649,12 +649,21 @@ pub struct FrameParent {
+     pub location: Location,
+     /// Whether the child has inherited the parent's styles.
+     pub inherit: Inherit,
++    /// The outermost element that shows nothing but this child. This element
++    /// and the ones between it and the parent are where the child is, not where
++    /// the parent's tag is.
++    pub wrapper: Option<Location>,
+ }
+ 
+ impl FrameParent {
+     /// Create a new frame parent.
+     pub const fn new(location: Location, inherit: Inherit) -> Self {
+-        Self { location, inherit }
++        Self { location, inherit, wrapper: None }
++    }
++
++    /// Set the outermost element that shows nothing but the child.
++    pub const fn with_wrapper(self, wrapper: Option<Location>) -> Self {
++        Self { wrapper, ..self }
+     }
+ }
+ 

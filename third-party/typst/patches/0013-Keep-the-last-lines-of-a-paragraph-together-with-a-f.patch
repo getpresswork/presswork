@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Sun, 27 Dec 2026 18:35:37 +0000
+Subject: [PATCH] Keep the last lines of a paragraph together with a footnote
+
+If the footnote of the last line did not fit, this line moved to the next
+page alone (typst/typst#5376). The line before it now moves too. The method
+is the same as in the pull request typst/typst#8602.
+
+diff --git a/crates/typst-layout/src/flow/collect.rs b/crates/typst-layout/src/flow/collect.rs
+index 2fe0519..97a67f6 100644
+--- a/crates/typst-layout/src/flow/collect.rs
++++ b/crates/typst-layout/src/flow/collect.rs
+@@ -207,6 +207,10 @@ impl<'a> Collector<'a, '_, '_> {
+         let back_2 = height_at(len.saturating_sub(2));
+         let back_1 = height_at(len.saturating_sub(1));
+ 
++        // A line before an empty last line would stay with the content after
++        // the paragraph.
++        let closed = lines.last().is_some_and(|line| !line.is_empty());
++
+         for (i, frame) in lines.into_iter().enumerate() {
+             if i > 0 {
+                 self.output.push(Child::Rel(leading.into(), 5));
+@@ -226,8 +230,24 @@ impl<'a> Collector<'a, '_, '_> {
+                 frame.height()
+             };
+ 
+-            self.output
+-                .push(Child::Line(self.boxed(LineChild { frame, align, need })));
++            // The height of the lines that must stay together, if the next line
++            // is one of them.
++            let group = if prevent_all && i == 1 {
++                closed.then_some(front_1 + leading + front_2 + leading + back_1)
++            } else if prevent_widows && i >= 2 && i + 2 == len {
++                closed.then_some(need)
++            } else if prevent_orphans && i == 0 {
++                Some(need)
++            } else {
++                None
++            };
++
++            self.output.push(Child::Line(self.boxed(LineChild {
++                frame,
++                align,
++                need,
++                group,
++            })));
+         }
+     }
+ 
+@@ -423,6 +443,7 @@ pub struct LineChild {
+     pub frame: Frame,
+     pub align: Axes<FixedAlignment>,
+     pub need: Abs,
++    pub group: Option<Abs>,
+ }
+ 
+ impl LineChild {
+diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
+index 556434b..f3a0f5f 100644
+--- a/crates/typst-layout/src/flow/distribute.rs
++++ b/crates/typst-layout/src/flow/distribute.rs
+@@ -339,7 +339,14 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+         } else {
+             height
+         };
+-        self.frame(line.frame.clone(), line.align, false, false, need, line.span())
++
++        // The footnote of the next line can move that line to the next region.
++        // The lines that must stay with it then move too, like a sticky block.
++        let sticky = self.composer.corrects()
++            && line.group.is_some_and(|group| {
++                self.regions.iter().nth(1).is_some_and(|region| region.y.fits(group))
++            });
++        self.frame(line.frame.clone(), line.align, sticky, false, need, line.span())
+     }
+ 
+     /// Processes an unbreakable block.

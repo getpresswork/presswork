@@ -485,6 +485,7 @@ pub struct ElementIntrospectorBuilder<P> {
     sink: Vec<BuilderItem<P>>,
     seen: FxHashSet<Location>,
     insertions: MultiMap<Location, Vec<BuilderItem<P>>>,
+    moved: Vec<(Location, Location, P)>,
     keys: MultiMap<u128, Location>,
     locations: FxHashMap<Location, Range<usize>>,
     labels: MultiMap<Label, usize>,
@@ -506,6 +507,7 @@ impl<P> ElementIntrospectorBuilder<P> {
             sink: Vec::new(),
             seen: FxHashSet::default(),
             insertions: MultiMap::default(),
+            moved: Vec::new(),
             keys: MultiMap::default(),
             locations: FxHashMap::default(),
             labels: MultiMap::default(),
@@ -576,15 +578,35 @@ impl<P> ElementIntrospectorBuilder<P> {
         self.insertions.insert(parent, elems);
     }
 
+    /// Gives a different position to the elements from `first` to `last`. The
+    /// order of the elements stays the same.
+    pub fn move_elements(&mut self, first: Location, last: Location, position: P) {
+        self.moved.push((first, last, position));
+    }
+
     /// Builds a complete introspector with all acceleration structures from a
     /// list of top-level pairs.
-    pub fn finalize(mut self) -> ElementIntrospector<P> {
+    pub fn finalize(mut self) -> ElementIntrospector<P>
+    where
+        P: Clone,
+    {
         self.locations.reserve(self.seen.len());
 
         // Save all pairs and their descendants in the correct order.
         let mut elems = Vec::with_capacity(self.seen.len());
         for item in std::mem::take(&mut self.sink) {
             self.visit(&mut elems, item);
+        }
+
+        for (first, last, position) in std::mem::take(&mut self.moved) {
+            if let (Some(first), Some(last)) =
+                (self.locations.get(&first), self.locations.get(&last))
+                && let Some(moved) = elems.get_mut(first.start..=last.start)
+            {
+                for (_, old) in moved {
+                    *old = position.clone();
+                }
+            }
         }
 
         ElementIntrospector {

@@ -35,7 +35,7 @@ The built-in engine is Typst 0.15.1 with corrections from Presswork. The languag
 
 | In the panel | Pages |
 | --- | --- |
-| **0.15.1-pw**, built in, with corrections | A footnote stays with its reference, and a split table keeps all its text. New projects use this. |
+| **0.15.1-pw**, built in, with corrections | A footnote stays with its reference, a split table keeps all its text, and the list of figures has the correct pages. New projects use this. |
 | **0.15.1**, built in, official pages | Each page is the same as with the official Typst 0.15.1, also if it has one of the faults below. |
 
 1. Click the Typst version in the status bar.
@@ -58,6 +58,10 @@ With the official pages, the result is different in these conditions:
 - A footnote that is in a different footnote does not fit on the page. The page can then become larger than the paper, or the footnote is not in the document.
 - A figure across all columns has a footnote in its caption. The footnote does not show.
 - A table or a block goes across two pages and has a long footnote. Some of its text can then be on no page.
+- A floating figure moves to the next page. The list of figures then gives the page before it, and a link to the figure goes to that page.
+- A long table has its caption above it. The caption and the heading before it can then stay alone at the end of a page.
+- The first entry of an outline does not fit on the page. The title of the outline then stays there alone.
+- The last line of a paragraph has a footnote that does not fit. This line then moves to the next page alone.
 
 An installed version is always the official program, without the corrections. If a new Presswork has a newer built-in Typst, a project with an exact pin needs the installed version. A project with the official pages then keeps its pages. A project with the corrections can get different page breaks.
 

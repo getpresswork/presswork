@@ -77,7 +77,7 @@ impl<'a> Collector<'a, '_, '_> {
 
     /// Perform collection for block-level children.
     fn run_block(mut self) -> SourceResult<Vec<Child<'a>>> {
-        for &(child, styles) in self.children {
+        for (i, &(child, styles)) in self.children.iter().enumerate() {
             if let Some(elem) = child.to_packed::<TagElem>() {
                 self.output.push(Child::Tag(&elem.tag));
             } else if let Some(elem) = child.to_packed::<VElem>() {
@@ -87,7 +87,7 @@ impl<'a> Collector<'a, '_, '_> {
             } else if let Some(elem) = child.to_packed::<BlockElem>() {
                 self.block(elem, styles);
             } else if let Some(elem) = child.to_packed::<PlaceElem>() {
-                self.place(elem, styles)?;
+                self.place(elem, styles, i)?;
             } else if child.is::<FlushElem>() {
                 self.output.push(Child::Flush);
             } else if let Some(elem) = child.to_packed::<ColbreakElem>() {
@@ -208,6 +208,10 @@ impl<'a> Collector<'a, '_, '_> {
         let back_2 = height_at(len.saturating_sub(2));
         let back_1 = height_at(len.saturating_sub(1));
 
+        // A line before an empty last line would stay with the content after
+        // the paragraph.
+        let closed = lines.last().is_some_and(|line| !line.is_empty());
+
         for (i, frame) in lines.into_iter().enumerate() {
             if i > 0 {
                 self.output.push(Child::Rel(leading.into(), 5));
@@ -227,8 +231,24 @@ impl<'a> Collector<'a, '_, '_> {
                 frame.height()
             };
 
-            self.output
-                .push(Child::Line(self.boxed(LineChild { frame, align, need })));
+            // The height of the lines that must stay together, if the next line
+            // is one of them.
+            let group = if prevent_all && i == 1 {
+                closed.then_some(front_1 + leading + front_2 + leading + back_1)
+            } else if prevent_widows && i >= 2 && i + 2 == len {
+                closed.then_some(need)
+            } else if prevent_orphans && i == 0 {
+                Some(need)
+            } else {
+                None
+            };
+
+            self.output.push(Child::Line(self.boxed(LineChild {
+                frame,
+                align,
+                need,
+                group,
+            })));
         }
     }
 
@@ -281,11 +301,44 @@ impl<'a> Collector<'a, '_, '_> {
         self.par_situation = ParSituation::Other;
     }
 
+    /// The location of the outermost element that shows nothing but the child
+    /// with this index.
+    fn wrapper(&self, index: usize) -> Option<Location> {
+        // Tags and spacing show nothing themselves.
+        fn tag<'c>(&(child, _): &Pair<'c>) -> Option<Option<&'c Tag>> {
+            child
+                .to_packed::<TagElem>()
+                .map(|elem| Some(&elem.tag))
+                .or_else(|| child.is::<VElem>().then_some(None))
+        }
+
+        let ended: Vec<_> = self.children[index + 1..]
+            .iter()
+            .map_while(tag)
+            .filter_map(|tag| match tag {
+                Some(Tag::End(location, ..)) => Some(*location),
+                _ => None,
+            })
+            .collect();
+
+        self.children[..index]
+            .iter()
+            .rev()
+            .map_while(tag)
+            .filter_map(|tag| match tag {
+                Some(Tag::Start(elem, _)) => elem.location(),
+                _ => None,
+            })
+            .filter(|location| ended.contains(location))
+            .last()
+    }
+
     /// Collects a placed element into a [`PlacedChild`].
     fn place(
         &mut self,
         elem: &'a Packed<PlaceElem>,
         styles: StyleChain<'a>,
+        index: usize,
     ) -> SourceResult<()> {
         let alignment = elem.alignment.get(styles);
         let align_x = alignment.map_or(FixedAlignment::Center, |align| {
@@ -316,6 +369,9 @@ impl<'a> Collector<'a, '_, '_> {
             );
         }
 
+        let wrapper = (float && self.engine.library.corrections)
+            .then(|| self.wrapper(index))
+            .flatten();
         let locator = self.locator.next(&elem.span());
         let clearance = elem.clearance.resolve(styles);
         let delta = Axes::new(elem.dx.get(styles), elem.dy.get(styles)).resolve(styles);
@@ -327,6 +383,7 @@ impl<'a> Collector<'a, '_, '_> {
             clearance,
             delta,
             elem,
+            wrapper,
             styles,
             locator,
             alignment,
@@ -387,6 +444,7 @@ pub struct LineChild {
     pub frame: Frame,
     pub align: Axes<FixedAlignment>,
     pub need: Abs,
+    pub group: Option<Abs>,
 }
 
 impl LineChild {
@@ -687,6 +745,9 @@ pub struct PlacedChild<'a> {
     pub clearance: Abs,
     pub delta: Axes<Rel<Abs>>,
     elem: &'a Packed<PlaceElem>,
+    /// The outermost element that shows nothing but this one, for example the
+    /// figure of a floating figure.
+    wrapper: Option<Location>,
     styles: StyleChain<'a>,
     locator: Locator<'a>,
     alignment: Smart<Alignment>,
@@ -712,10 +773,10 @@ impl PlacedChild<'_> {
             })?;
 
             if self.float {
-                frame.set_parent(FrameParent::new(
-                    self.elem.location().unwrap(),
-                    Inherit::Yes,
-                ));
+                frame.set_parent(
+                    FrameParent::new(self.elem.location().unwrap(), Inherit::Yes)
+                        .with_wrapper(self.wrapper),
+                );
             }
 
             Ok(frame)

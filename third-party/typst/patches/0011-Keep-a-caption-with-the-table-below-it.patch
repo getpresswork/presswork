@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Sun, 27 Dec 2026 18:35:37 +0000
+Subject: [PATCH] Keep a caption with the table below it
+
+A caption above a table could stay at the end of a page, together with the
+heading before it, and the table started on the next page. Such a caption
+now stays with the first row.
+
+A block that must stay with the content after it moved to the next page if
+it was longer than the page, and its heading stayed alone (typst/typst#8926).
+Such a block does not move now, because its next part follows it.
+
+diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
+index 514a049..53cb9a9 100644
+--- a/crates/typst-layout/src/flow/distribute.rs
++++ b/crates/typst-layout/src/flow/distribute.rs
+@@ -384,7 +384,10 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+ 
+         let need = frame.height();
+         let explained = !frame.region_ends().is_empty();
+-        self.frame(frame, multi.align, multi.sticky, true, need, multi.span())?;
++        // A block that continues in the next region is already before its next
++        // part, so it must not move there.
++        let sticky = multi.sticky && !(spill.is_some() && self.composer.corrects());
++        self.frame(frame, multi.align, sticky, true, need, multi.span())?;
+ 
+         // If the block didn't fully fit into the current region, save it into
+         // the `spill` and finish the region.
+diff --git a/crates/typst-layout/src/rules.rs b/crates/typst-layout/src/rules.rs
+index 60cf2d9..00adabd 100644
+--- a/crates/typst-layout/src/rules.rs
++++ b/crates/typst-layout/src/rules.rs
+@@ -298,14 +298,20 @@ const HEADING_RULE: ShowFn<HeadingElem> = |elem, engine, styles| {
+     })
+ };
+ 
+-const FIGURE_RULE: ShowFn<FigureElem> = |elem, _, styles| {
++const FIGURE_RULE: ShowFn<FigureElem> = |elem, engine, styles| {
+     let span = elem.span();
+     let mut realized = elem.body.clone();
+ 
+     // Build the caption, if any.
+     if let Some(caption) = elem.caption.get_cloned(styles) {
+         let (first, second) = match caption.position.get(styles) {
+-            OuterVAlignment::Top => (caption.pack(), realized),
++            OuterVAlignment::Top => {
++                let mut caption = caption.pack();
++                if engine.library.corrections {
++                    caption = caption.set(BlockElem::sticky, true);
++                }
++                (caption, realized)
++            }
+             OuterVAlignment::Bottom => (realized, caption.pack()),
+         };
+         realized = Content::sequence(vec![

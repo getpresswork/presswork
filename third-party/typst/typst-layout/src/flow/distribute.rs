@@ -134,6 +134,13 @@ impl Item<'_, '_> {
     }
 }
 
+/// Whether a frame has no height and shows nothing. Each frame of a linked block
+/// has the area of the link, also a frame without content.
+fn only_has_links(frame: &Frame) -> bool {
+    frame.height().is_zero()
+        && frame.items().all(|(_, item)| matches!(item, FrameItem::Link(..)))
+}
+
 impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
     /// Distributes content into the region.
     fn run(&mut self) -> FlowResult<()> {
@@ -333,7 +340,14 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         } else {
             height
         };
-        self.frame(line.frame.clone(), line.align, false, false, need, line.span())
+
+        // The footnote of the next line can move that line to the next region.
+        // The lines that must stay with it then move too, like a sticky block.
+        let sticky = self.composer.corrects()
+            && line.group.is_some_and(|group| {
+                self.regions.iter().nth(1).is_some_and(|region| region.y.fits(group))
+            });
+        self.frame(line.frame.clone(), line.align, sticky, false, need, line.span())
     }
 
     /// Processes an unbreakable block.
@@ -373,7 +387,9 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
 
         // Lay out the block.
         let (frame, spill) = multi.layout(self.composer.engine, self.regions)?;
-        if frame.is_empty()
+        let empty =
+            frame.is_empty() || (self.composer.corrects() && only_has_links(&frame));
+        if empty
             && spill.as_ref().is_some_and(|s| s.exist_non_empty_frame)
             && self.regions.may_progress()
         {
@@ -385,7 +401,10 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
 
         let need = frame.height();
         let explained = !frame.region_ends().is_empty();
-        self.frame(frame, multi.align, multi.sticky, true, need, multi.span())?;
+        // A block that continues in the next region is already before its next
+        // part, so it must not move there.
+        let sticky = multi.sticky && !(spill.is_some() && self.composer.corrects());
+        self.frame(frame, multi.align, sticky, true, need, multi.span())?;
 
         // If the block didn't fully fit into the current region, save it into
         // the `spill` and finish the region.

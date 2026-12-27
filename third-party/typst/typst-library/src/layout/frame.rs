@@ -650,12 +650,21 @@ pub struct FrameParent {
     pub location: Location,
     /// Whether the child has inherited the parent's styles.
     pub inherit: Inherit,
+    /// The outermost element that shows nothing but this child. This element
+    /// and the ones between it and the parent are where the child is, not where
+    /// the parent's tag is.
+    pub wrapper: Option<Location>,
 }
 
 impl FrameParent {
     /// Create a new frame parent.
     pub const fn new(location: Location, inherit: Inherit) -> Self {
-        Self { location, inherit }
+        Self { location, inherit, wrapper: None }
+    }
+
+    /// Set the outermost element that shows nothing but the child.
+    pub const fn with_wrapper(self, wrapper: Option<Location>) -> Self {
+        Self { wrapper, ..self }
     }
 }
 
