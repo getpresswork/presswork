@@ -105,6 +105,7 @@ pub(crate) enum Message {
     Move(Point),
     Over(Place),
     Drop(Place),
+    Release,
     LetGo,
     ChangeText(Uuid),
     Text(text_form::Message),
@@ -316,6 +317,7 @@ impl TaskList {
             | Message::Move(_)
             | Message::Over(_)
             | Message::Drop(_)
+            | Message::Release
             | Message::LetGo => return self.board_message(&message, connection),
             Message::Commented(id, Ok(comment)) => {
                 if self.is_open(id) {
@@ -1490,6 +1492,69 @@ mod tests {
     }
 
     #[test]
+    fn a_release_between_two_days_uses_the_marked_day() {
+        let mut list = loaded();
+        let day = date(2026, 11, 26);
+        send_all(
+            &mut list,
+            vec![
+                Message::Show(Layout::Calendar),
+                Message::Month(Some(1)),
+                Message::Grab(COVER),
+                Message::Move(Point::new(100.0, 100.0)),
+                Message::Move(Point::new(200.0, 100.0)),
+                Message::Over(Place::Day(Some(day))),
+            ],
+        );
+        let localizer = Localizer::english();
+        let mut ui = simulator(list.view(&localizer));
+        let number = ui.find("26").unwrap().bounds();
+        ui.point_at(Point::new(number.x - gap::S - gap::XXS, number.y));
+        let _ = ui.simulate([iced::Event::Mouse(iced::mouse::Event::ButtonReleased(
+            iced::mouse::Button::Left,
+        ))]);
+        let messages: Vec<Message> = ui.into_messages().collect();
+
+        send_all(&mut list, messages);
+
+        assert_eq!(list.task(COVER).unwrap().due_date, Some(day));
+        assert!(!shows(&list, "Proof the cover"));
+    }
+
+    #[test]
+    fn a_release_without_a_marked_day_changes_nothing() {
+        let mut list = loaded();
+        let due = list.task(COVER).unwrap().due_date;
+        send_all(
+            &mut list,
+            vec![
+                Message::Show(Layout::Calendar),
+                Message::Grab(COVER),
+                Message::Release,
+                Message::Drop(Place::Day(None)),
+            ],
+        );
+
+        assert_eq!(list.task(COVER).unwrap().due_date, due);
+    }
+
+    #[test]
+    fn the_days_do_not_move_at_the_start_of_a_drag() {
+        let mut list = loaded();
+        let _ = list.update(Message::Show(Layout::Calendar), &connection());
+        let place = |list: &TaskList| {
+            let localizer = Localizer::english();
+            let mut ui = simulator(list.view(&localizer));
+            ui.find("15").unwrap().bounds().y
+        };
+        let before = place(&list);
+
+        let _ = list.update(Message::Grab(COVER), &connection());
+
+        assert!((place(&list) - before).abs() < f32::EPSILON);
+    }
+
+    #[test]
     fn a_copy_of_the_task_follows_the_pointer() {
         let mut list = loaded();
         send_all(
@@ -1592,7 +1657,6 @@ mod tests {
     fn a_task_gets_the_date_of_the_day_where_the_user_releases_it() {
         let mut list = loaded();
         let _ = list.update(Message::Show(Layout::Calendar), &connection());
-        assert!(!shows(&list, "No due date"));
 
         for due in [Some(date(2026, 11, 26)), None] {
             send_all(

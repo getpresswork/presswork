@@ -171,6 +171,11 @@ impl TaskList {
                 self.board.over = None;
             }
             Message::Drop(place) => return self.drop_on(*place, connection),
+            // The pointer can be between two places, but the mark shows only one.
+            Message::Release => match self.board.over {
+                Some(place) => return self.drop_on(place, connection),
+                None => self.board.grabbed = None,
+            },
             _ => {}
         }
         Task::none()
@@ -282,29 +287,27 @@ impl TaskList {
                 .map(|date| self.day(date, month, tasks, localizer));
             grid = grid.push(row(days).spacing(gap::XS).height(Fill));
         }
-        let mut main = column![header, grid.spacing(gap::XS).height(Fill)].spacing(gap::S);
         let undated: Vec<&ProjectTask> = tasks
             .iter()
             .filter(|task| task.due_date.is_none())
             .collect();
-        if !undated.is_empty() || self.board.grabbed.is_some() {
-            let items = row(undated.into_iter().map(|task| self.day_item(task, Shrink)))
-                .spacing(gap::XS)
-                .wrap()
-                .vertical_spacing(gap::XS);
-            let content = column![
-                text(localizer.text("tasks-no-date"))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-                scrollable(items).height(Fill),
-            ]
-            .spacing(gap::XS);
-            main = main.push(self.target(
-                Place::Day(None),
-                content.into(),
-                Length::Fixed(NO_DATE_HEIGHT),
-            ));
-        }
+        let items = row(undated.into_iter().map(|task| self.day_item(task, Shrink)))
+            .spacing(gap::XS)
+            .wrap()
+            .vertical_spacing(gap::XS);
+        let content = column![
+            text(localizer.text("tasks-no-date"))
+                .size(font_size::SMALL)
+                .style(style::muted),
+            scrollable(items).height(Fill),
+        ]
+        .spacing(gap::XS);
+        let undated = self.target(
+            Place::Day(None),
+            content.into(),
+            Length::Fixed(NO_DATE_HEIGHT),
+        );
+        let main = column![header, grid.spacing(gap::XS).height(Fill), undated].spacing(gap::S);
         self.with_details(main.into(), localizer)
     }
 
@@ -463,7 +466,7 @@ impl TaskList {
     ) -> Element<'a, Message> {
         let mut main = mouse_area(main).on_exit(Message::LetGo);
         if self.board.grabbed.is_some() {
-            main = main.on_move(Message::Move);
+            main = main.on_move(Message::Move).on_release(Message::Release);
         }
         // The stack is always here, because a different tree of widgets loses the
         // position of the scrollable lists.
