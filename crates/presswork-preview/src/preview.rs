@@ -53,6 +53,9 @@ const NEAR_SCREENS: f32 = 1.0;
 const FIRST_PAGES: usize = 3;
 const KEPT_IMAGES: usize = 32;
 const KEPT_AROUND: usize = 8;
+const KEPT_THUMBNAILS: usize = 128;
+const THUMBNAILS_AT_ONCE: usize = 8;
+const THUMBNAIL_SCALE: f32 = 2.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProblemMark {
@@ -156,10 +159,35 @@ struct Page {
     bleed: Insets,
 }
 
+impl Page {
+    fn thumbnail_height(&self) -> f32 {
+        self.height / self.width.max(1.0) * THUMBNAIL_WIDTH
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Rendered {
-    keys: Vec<u128>,
-    images: Vec<(u128, presswork_typst::PageImage)>,
+    keys: Vec<ImageKey>,
+    images: Vec<(ImageKey, presswork_typst::PageImage)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum ImageSize {
+    Page,
+    Thumbnail,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct ImageKey {
+    page: u128,
+    size: ImageSize,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Wanted {
+    index: usize,
+    key: ImageKey,
+    pixel_per_pt: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -172,8 +200,8 @@ struct Frame {
 pub struct Preview {
     pages: Vec<Page>,
     document: Option<Arc<PagedDocument>>,
-    images: HashMap<u128, image::Handle>,
-    pending: HashSet<u128>,
+    images: HashMap<ImageKey, image::Handle>,
+    pending: HashSet<ImageKey>,
     pixel_per_pt: f32,
     zoom: Zoom,
     arrangement: Arrangement,
@@ -443,7 +471,12 @@ impl Preview {
         };
         let Frame { scale, .. } = self.frame(viewport.width);
         let rows = self.rows();
-        let near = near(&self.heights(&rows, scale), PAGE_GAP, viewport);
+        let near = near(
+            &self.heights(&rows, scale),
+            PAGE_GAP,
+            viewport,
+            NEAR_SCREENS,
+        );
         let pages = rows.get(near).unwrap_or_default();
         match (pages.first(), pages.last()) {
             (Some(first), Some(last)) => first.start..last.end,
@@ -457,41 +490,84 @@ impl Preview {
             .collect()
     }
 
-    fn wanted(&self) -> Vec<(usize, u128)> {
-        self.missing()
-            .into_iter()
-            .filter(|(_, key)| !self.pending.contains(key))
+    fn missing(&self) -> Vec<Wanted> {
+        self.near_pages()
+            .filter_map(|index| self.missing_image(index, ImageSize::Page))
             .collect()
     }
 
-    fn missing(&self) -> Vec<(usize, u128)> {
-        let Some(document) = &self.document else {
+    fn missing_thumbnails(&self) -> Vec<Wanted> {
+        let Some(viewport) = self.viewport.filter(|_| self.thumbnails) else {
             return Vec::new();
         };
-        self.near_pages()
-            .filter_map(|index| {
-                let key = page_key(document, index, self.guides)?;
-                (!self.images.contains_key(&key)).then_some((index, key))
-            })
+        let seen = self.thumbnails_near(viewport.height, 0.0);
+        let near = self.thumbnails_near(viewport.height, NEAR_SCREENS);
+        seen.clone()
+            .chain(seen.end..near.end)
+            .chain(near.start..seen.start)
+            .filter_map(|index| self.missing_image(index, ImageSize::Thumbnail))
             .collect()
     }
 
+    fn missing_image(&self, index: usize, size: ImageSize) -> Option<Wanted> {
+        let key = self.image_key(index, size)?;
+        let pixel_per_pt = match size {
+            ImageSize::Page => self.pixel_per_pt,
+            ImageSize::Thumbnail => {
+                THUMBNAIL_WIDTH * THUMBNAIL_SCALE / self.pages.get(index)?.width.max(1.0)
+            }
+        };
+        (!self.images.contains_key(&key)).then_some(Wanted {
+            index,
+            key,
+            pixel_per_pt,
+        })
+    }
+
+    fn image_key(&self, index: usize, size: ImageSize) -> Option<ImageKey> {
+        let page = page_key(self.document.as_ref()?, index, self.guides)?;
+        Some(ImageKey { page, size })
+    }
+
+    /// Draws the images that the view needs. The thumbnails come in small groups
+    /// on their own thread, so they do not delay the pages.
     pub fn render<T: Send + 'static>(
         &mut self,
-        on_rendered: impl FnOnce(Rendered) -> T + Send + 'static,
+        on_rendered: impl Fn(Rendered) -> T + Clone + Send + 'static,
     ) -> Task<T> {
-        let wanted = self.wanted();
+        let mut pages = self.missing();
+        pages.retain(|wanted| !self.pending.contains(&wanted.key));
+        let mut thumbnails = Vec::new();
+        if !self
+            .pending
+            .iter()
+            .any(|key| key.size == ImageSize::Thumbnail)
+        {
+            thumbnails = self.missing_thumbnails();
+            thumbnails.truncate(THUMBNAILS_AT_ONCE);
+        }
+        Task::batch([
+            self.start(pages, on_rendered.clone()),
+            self.start(thumbnails, on_rendered),
+        ])
+    }
+
+    fn start<T: Send + 'static>(
+        &mut self,
+        wanted: Vec<Wanted>,
+        on_rendered: impl Fn(Rendered) -> T + Send + 'static,
+    ) -> Task<T> {
         let Some(document) = self.document.clone().filter(|_| !wanted.is_empty()) else {
             return Task::none();
         };
-        let keys: Vec<u128> = wanted.iter().map(|(_, key)| *key).collect();
+        let keys: Vec<ImageKey> = wanted.iter().map(|wanted| wanted.key).collect();
         self.pending.extend(keys.iter().copied());
-        let (bleed, pixel_per_pt) = (self.guides, self.pixel_per_pt);
+        let bleed = self.guides;
         let (sender, receiver) = oneshot::channel();
         let spawned = std::thread::Builder::new()
             .name("page-images".to_owned())
             .spawn(move || {
-                let _ = sender.send(draw(&document, &wanted, pixel_per_pt, bleed));
+                let _ = sender.send(draw(&document, &wanted, bleed));
             });
         if spawned.is_err() {
             for key in &keys {
@@ -524,47 +600,40 @@ impl Preview {
     }
 
     pub fn render_now(&mut self) -> usize {
-        let wanted = self.missing();
+        let mut wanted = self.missing();
+        wanted.extend(self.missing_thumbnails());
         let Some(document) = self.document.clone() else {
             return 0;
         };
-        let rendered = draw(&document, &wanted, self.pixel_per_pt, self.guides);
+        let rendered = draw(&document, &wanted, self.guides);
         let count = rendered.images.len();
         self.rendered(rendered);
         count
     }
 
     fn evict(&mut self) {
-        let Some(document) = &self.document else {
-            return;
-        };
-        if self.images.len() <= KEPT_IMAGES {
+        let count = |size| self.images.keys().filter(|key| key.size == size).count();
+        let many_pages = count(ImageSize::Page) > KEPT_IMAGES;
+        let many_thumbnails = count(ImageSize::Thumbnail) > KEPT_THUMBNAILS;
+        if !many_pages && !many_thumbnails {
             return;
         }
         let near = self.near_pages();
-        let kept = near.start.saturating_sub(KEPT_AROUND)..(near.end + KEPT_AROUND);
-        let keys: HashSet<u128> = kept
-            .filter_map(|index| page_key(document, index, self.guides))
+        let pages = near.start.saturating_sub(KEPT_AROUND)..(near.end + KEPT_AROUND);
+        let height = self.viewport.map_or(0.0, |viewport| viewport.height);
+        let thumbnails = self.thumbnails_near(height, NEAR_SCREENS);
+        let kept: HashSet<ImageKey> = pages
+            .map(|index| (index, ImageSize::Page))
+            .chain(thumbnails.map(|index| (index, ImageSize::Thumbnail)))
+            .filter_map(|(index, size)| self.image_key(index, size))
             .collect();
-        self.images.retain(|key, _| keys.contains(key));
-    }
-
-    fn picture<'a, Message: 'a>(
-        &self,
-        index: usize,
-        near: bool,
-        width: f32,
-        height: f32,
-    ) -> Element<'a, Message> {
-        let handle = if near {
-            self.page_image(index)
-        } else {
-            self.pages.get(index).and_then(|page| page.image.clone())
-        };
-        match handle {
-            Some(handle) => image(handle).width(width).height(height).into(),
-            None => space().width(width).height(height).into(),
-        }
+        self.images.retain(|key, _| {
+            kept.contains(key)
+                || match key.size {
+                    ImageSize::Page => !many_pages,
+                    ImageSize::Thumbnail => !many_thumbnails,
+                }
+        });
     }
 
     fn page_image(&self, index: usize) -> Option<image::Handle> {
@@ -572,8 +641,14 @@ impl Preview {
         if let Some(image) = &page.image {
             return Some(image.clone());
         }
-        let key = page_key(self.document.as_ref()?, index, self.guides)?;
+        let key = self.image_key(index, ImageSize::Page)?;
         self.images.get(&key).cloned()
+    }
+
+    fn thumbnail_image(&self, index: usize) -> Option<image::Handle> {
+        let key = self.image_key(index, ImageSize::Thumbnail);
+        key.and_then(|key| self.images.get(&key).cloned())
+            .or_else(|| self.page_image(index))
     }
 
     #[cfg(test)]
@@ -722,6 +797,7 @@ impl Preview {
             Action::Thumbnails => {
                 self.thumbnails = !self.thumbnails;
                 self.thumbnails_top = 0.0;
+                self.images.retain(|key, _| key.size == ImageSize::Page);
                 return;
             }
             Action::ThumbnailsScrolled(top) => {
@@ -957,6 +1033,7 @@ impl Preview {
                 height: size.height,
                 width: size.width - strip,
             },
+            NEAR_SCREENS,
         );
         let shown = rows[near.clone()]
             .iter()
@@ -1005,25 +1082,14 @@ impl Preview {
         on_action: impl Fn(Action) -> Message + Copy + 'a,
     ) -> Element<'a, Message> {
         let current = self.current_page();
-        let with_image = self.near_pages();
-        let picture_height = |page: &Page| page.height / page.width.max(1.0) * THUMBNAIL_WIDTH;
-        let heights: Vec<f32> = self
-            .pages
-            .iter()
-            .map(|page| picture_height(page) + THUMBNAIL_NUMBER + 3.0 * gap::XS)
-            .collect();
-        let near = near(
-            &heights,
-            gap::S,
-            Viewport {
-                top: self.thumbnails_top,
-                height: view,
-                width: THUMBNAIL_STRIP,
-            },
-        );
+        let heights = self.thumbnail_heights();
+        let near = self.thumbnails_near(view, NEAR_SCREENS);
         let shown = near.clone().map(|index| {
-            let height = picture_height(&self.pages[index]);
-            let picture = self.sheet(index, with_image.contains(&index), THUMBNAIL_WIDTH, height);
+            let picture = sheet(
+                self.thumbnail_image(index),
+                THUMBNAIL_WIDTH,
+                self.pages[index].thumbnail_height(),
+            );
             let number = text((index + 1).to_string())
                 .size(font_size::CAPTION)
                 .font(font::MONO)
@@ -1058,15 +1124,20 @@ impl Preview {
         .into()
     }
 
-    fn sheet<'a, Message: 'a>(
-        &'a self,
-        index: usize,
-        near: bool,
-        width: f32,
-        height: f32,
-    ) -> Element<'a, Message> {
-        let edge = container(space().width(width).height(height)).style(style::paper);
-        stack![self.picture(index, near, width, height), edge].into()
+    fn thumbnail_heights(&self) -> Vec<f32> {
+        self.pages
+            .iter()
+            .map(|page| page.thumbnail_height() + THUMBNAIL_NUMBER + 3.0 * gap::XS)
+            .collect()
+    }
+
+    fn thumbnails_near(&self, height: f32, screens: f32) -> Range<usize> {
+        let view = Viewport {
+            top: self.thumbnails_top,
+            height,
+            width: THUMBNAIL_STRIP,
+        };
+        near(&self.thumbnail_heights(), gap::S, view, screens)
     }
 
     fn page_view<'a, Message: Clone + 'a>(
@@ -1076,9 +1147,8 @@ impl Preview {
         on_action: impl Fn(Action) -> Message + Copy + 'a,
     ) -> Element<'a, Message> {
         let page = &self.pages[index];
-        let content = container(self.sheet(
-            index,
-            true,
+        let content = container(sheet(
+            self.page_image(index),
             page.width * PX_PER_PT * scale,
             page.height * PX_PER_PT * scale,
         ))
@@ -1141,18 +1211,14 @@ fn to_f32(value: f64) -> f32 {
     value as f32
 }
 
-fn draw(
-    document: &PagedDocument,
-    wanted: &[(usize, u128)],
-    pixel_per_pt: f32,
-    bleed: bool,
-) -> Rendered {
+fn draw(document: &PagedDocument, wanted: &[Wanted], bleed: bool) -> Rendered {
     Rendered {
-        keys: wanted.iter().map(|(_, key)| *key).collect(),
+        keys: wanted.iter().map(|wanted| wanted.key).collect(),
         images: wanted
             .iter()
-            .filter_map(|&(index, key)| {
-                render_page(document, index, pixel_per_pt, bleed).map(|page| (key, page))
+            .filter_map(|wanted| {
+                render_page(document, wanted.index, wanted.pixel_per_pt, bleed)
+                    .map(|page| (wanted.key, page))
             })
             .collect(),
     }
@@ -1162,11 +1228,24 @@ fn height_of(items: &[f32], spacing: f32) -> f32 {
     (items.iter().map(|height| height + spacing).sum::<f32>() - spacing).max(0.0)
 }
 
-/// The items of a column that are in the view or not more than one screen away.
-fn near(items: &[f32], spacing: f32, view: Viewport) -> Range<usize> {
+fn sheet<'a, Message: 'a>(
+    picture: Option<image::Handle>,
+    width: f32,
+    height: f32,
+) -> Element<'a, Message> {
+    let picture: Element<'a, Message> = match picture {
+        Some(handle) => image(handle).width(width).height(height).into(),
+        None => space().width(width).height(height).into(),
+    };
+    let edge = container(space().width(width).height(height)).style(style::paper);
+    stack![picture, edge].into()
+}
+
+/// The items of a column that are in the view or not more than some screens away.
+fn near(items: &[f32], spacing: f32, view: Viewport, screens: f32) -> Range<usize> {
     let end = height_of(items, spacing) + 2.0 * PADDING - view.height;
-    let first = view.top.min(end).max(0.0) - view.height * NEAR_SCREENS;
-    let last = first + view.height * (1.0 + 2.0 * NEAR_SCREENS);
+    let first = view.top.min(end).max(0.0) - view.height * screens;
+    let last = first + view.height * (1.0 + 2.0 * screens);
     let mut top = PADDING;
     let mut near: Option<Range<usize>> = None;
     for (index, height) in items.iter().enumerate() {
@@ -1822,6 +1901,84 @@ mod tests {
         assert_eq!(position(&preview, "thumbnail-0".to_owned()), None);
         let thumbnail = position(&preview, "thumbnail-150".to_owned()).unwrap();
         assert!((thumbnail - first - top).abs() < 1.0, "{thumbnail}");
+    }
+
+    fn with_thumbnails(pages: usize) -> Preview {
+        let texts: Vec<String> = (0..pages).map(|page| format!("Page {page}.")).collect();
+        let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let mut preview = Preview::default();
+        preview.show(&small_pages(&texts), 2.0);
+        preview.perform(scrolled(0.0, 400.0, 600.0));
+        preview.perform(Action::Thumbnails);
+        preview
+    }
+
+    fn scroll_thumbnails_to(preview: &mut Preview, page: usize) {
+        let top = height_of(&preview.thumbnail_heights()[..page], gap::S) + gap::S;
+        preview.perform(Action::ThumbnailsScrolled(top));
+    }
+
+    fn count(preview: &Preview, size: ImageSize) -> usize {
+        preview.images.keys().filter(|key| key.size == size).count()
+    }
+
+    #[test]
+    fn a_thumbnail_far_from_the_current_page_shows_its_page_in_a_small_image() {
+        let mut preview = with_thumbnails(200);
+        scroll_thumbnails_to(&mut preview, 150);
+
+        preview.render_now();
+
+        assert!(preview.page_image(150).is_none());
+        let Some(image::Handle::Rgba { width, height, .. }) = preview.thumbnail_image(150) else {
+            panic!("the thumbnail has no image");
+        };
+        assert_eq!((width, height), (144, 72));
+    }
+
+    #[test]
+    fn the_thumbnails_in_view_come_first_and_in_small_groups() {
+        let mut preview = with_thumbnails(200);
+        scroll_thumbnails_to(&mut preview, 150);
+        let first = preview.thumbnails_near(400.0, 0.0).start;
+
+        drop(preview.render(|_| ()));
+        drop(preview.render(|_| ()));
+
+        let asked: HashSet<ImageKey> = preview
+            .pending
+            .iter()
+            .copied()
+            .filter(|key| key.size == ImageSize::Thumbnail)
+            .collect();
+        let expected: HashSet<ImageKey> = (first..first + THUMBNAILS_AT_ONCE)
+            .filter_map(|index| preview.image_key(index, ImageSize::Thumbnail))
+            .collect();
+        assert_eq!(asked, expected);
+    }
+
+    #[test]
+    fn a_long_way_through_the_thumbnails_keeps_only_some_images() {
+        let mut preview = with_thumbnails(400);
+        for page in (0..400).step_by(10) {
+            scroll_thumbnails_to(&mut preview, page);
+            preview.render_now();
+        }
+
+        assert!(count(&preview, ImageSize::Thumbnail) <= KEPT_THUMBNAILS);
+        assert_eq!(preview.render_now(), 0);
+    }
+
+    #[test]
+    fn the_thumbnails_need_no_images_while_they_are_hidden() {
+        let mut preview = with_thumbnails(20);
+        preview.render_now();
+        assert!(count(&preview, ImageSize::Thumbnail) > 0);
+
+        preview.perform(Action::Thumbnails);
+
+        assert_eq!(count(&preview, ImageSize::Thumbnail), 0);
+        assert_eq!(preview.render_now(), 0);
     }
 
     #[test]

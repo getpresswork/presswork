@@ -233,6 +233,7 @@ In milestone 2, the preview also does these things (D180):
 - The Typeset workspace also shows the preview, at the right of the QA report (D192). It has the same pages, zoom, and buttons as in the Write workspace.
 - The preview keeps its place on the pages when its size, the zoom, or the spreads change. It also keeps its place when the workspace changes, and when the preview moves into its own window or back (D193).
 - The preview draws only the pages near the visible part, on a separate thread (D202). A page that is not drawn yet shows as a white page of the correct size. After a change to the text, the preview draws again only the pages that changed. So a book with hundreds of pages opens and changes as quickly as the compilation permits. The other pages are an empty space of the correct height (D371).
+- The strip with the thumbnails draws small images of its own, only near its visible part and only while it is open (D372).
 
 ## Source and pages
 

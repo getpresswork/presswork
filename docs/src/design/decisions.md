@@ -1319,7 +1319,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D180. Details of spreads and thumbnails
 
-- **Status:** Accepted, 2026-11-20. **Origin:** Default.
+- **Status:** Accepted, 2026-11-20. **Origin:** Default. D372 replaces the part about the images of the thumbnails.
 - **Decision:**
   - Spreads are for books that open from left to right. The first page is alone on the right. Then each spread has an even page on the left and an odd page on the right. The pages touch at the middle, and pages of different widths align at the middle. Fit width fits the width of two pages.
   - The thumbnails are in a strip of 120 pixels at the left of the preview. Each thumbnail is 72 pixels wide, with the position of the page below it. A click scrolls the preview until the top of the page is at the top of the view.
@@ -3559,3 +3559,13 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** The preview builds widgets only for the pages in view and for one screen of pages above and below. The strip with the small pages does the same. An empty space replaces the other pages, so the scroll bar and the position of each page do not change.
 - **Reason:** The preview drew only the images of the near pages (D202), but it built the widgets of all pages after each keystroke. In a book of 5,000 pages, six keystrokes needed 2.0 seconds of work in the window. Now they need 0.1 seconds. In a book of 1,070 pages, D370 and this decision together changed the time from 0.45 to 0.13 seconds. So the length of the book has almost no effect.
 - **Other options:** Keep the widgets of all pages between two keystrokes. Iced then still examines all of them for each layout and for each event.
+
+## D372. Small images for the thumbnails
+
+- **Status:** Accepted, 2026-12-27. **Origin:** User.
+- **Decision:**
+  - While the strip is open, the preview draws a small image for each thumbnail in view and for one screen of thumbnails above and below. The image is 144 pixels wide, which is two pixels for each point of the screen.
+  - The thumbnails in view come first, in groups of eight, on their own thread. So they do not delay the pages.
+  - The preview keeps up to 128 small images. It removes all of them when the strip closes.
+- **Reason:** The thumbnails used the images of the pages (D180). Since D202, the preview has these images only near the current page, so almost all thumbnails were empty. In a book of 792 pages with complex figures, one small image takes 7 ms, and 128 of them use approximately 16 MB. An image of a page uses approximately 4.5 MB.
+- **Other options:** The full images of the pages for the thumbnails, which use much more memory. Small images of all pages after each compilation, which delay the preview of a long book.
