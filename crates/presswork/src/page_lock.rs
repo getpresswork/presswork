@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use presswork_editor::Editor;
@@ -8,6 +9,7 @@ use presswork_text::Buffer;
 use presswork_typst::changed_pages;
 use serde::{Deserialize, Serialize};
 
+use crate::design_dialog::difference;
 use crate::versions::{local_file, write_local};
 
 const LOCKS: &str = "page-locks.json";
@@ -52,7 +54,20 @@ pub(crate) struct PageLocks {
     /// The changed pages that a notice told about.
     told: BTreeSet<usize>,
     /// The texts of the last compilation in which each locked page was correct.
+    /// A person can be in the middle of a word there.
     intact: Option<Vec<OpenText>>,
+    /// The same, from before the current run of edits or its last sentence.
+    rest: Option<Vec<OpenText>>,
+    /// The end of the last edit between two of these compilations.
+    last_edit: Option<Edit>,
+}
+
+#[derive(Debug, Clone)]
+struct Edit {
+    file: PathBuf,
+    /// The place in the text after the edit.
+    range: Range<usize>,
+    starts_sentence: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -135,13 +150,37 @@ impl PageLocks {
         self.settle(texts);
     }
 
+    /// A new lock or a corrected page is a new start for the undo.
     fn settle(&mut self, texts: Option<Vec<OpenText>>) {
         if self.changed().is_empty() {
             self.told.clear();
             if texts.is_some() {
+                self.rest.clone_from(&texts);
                 self.intact = texts;
+                self.last_edit = None;
             }
         }
+    }
+
+    fn advance(&mut self, texts: Vec<OpenText>) {
+        let Some(intact) = self.intact.take() else {
+            return self.settle(Some(texts));
+        };
+        let edits = edits(&intact, &texts);
+        let continues = self
+            .rest
+            .as_deref()
+            .is_some_and(|rest| same_editors(rest, &texts));
+        if !continues {
+            self.rest = Some(texts.clone());
+            self.last_edit = None;
+        } else if !edits.is_empty() {
+            if starts_anew(&edits, self.last_edit.as_ref()) {
+                self.rest = Some(intact);
+            }
+            self.last_edit = edits.into_iter().last();
+        }
+        self.intact = Some(texts);
     }
 
     /// Compares the new pages with the pages before them and with the locks. The
@@ -151,8 +190,12 @@ impl PageLocks {
             self.edited = changed_pages(&self.pages, &pages);
         }
         self.pages = pages;
+        let follows = !self.locked.is_empty() && self.told.is_empty();
         let changed: BTreeSet<usize> = self.changed().into_iter().collect();
-        self.settle(texts);
+        match texts {
+            Some(texts) if follows && changed.is_empty() => self.advance(texts),
+            texts => self.settle(texts),
+        }
         let tells = !changed.is_subset(&self.told);
         if tells {
             self.told = changed;
@@ -160,16 +203,103 @@ impl PageLocks {
         tells
     }
 
-    pub(crate) fn intact(&self) -> Option<&[OpenText]> {
-        self.intact.as_deref()
+    /// The texts that an undo of the last edit brings back. In them each locked
+    /// page is correct, and no word or sentence of the edit stays as a part.
+    pub(crate) fn before(&self, now: &[OpenText]) -> Option<&[OpenText]> {
+        let intact = self.intact.as_deref()?;
+        let rest = self.rest.as_deref().unwrap_or(intact);
+        let edits = edits(intact, now);
+        if starts_anew(&edits, self.last_edit.as_ref()) {
+            Some(intact)
+        } else {
+            Some(rest)
+        }
     }
 
     /// The text of a file at the time that it opens is the text in the pages.
-    pub(crate) fn opened(&mut self, text: OpenText) {
-        if let Some(texts) = &mut self.intact {
-            text.join(texts);
+    pub(crate) fn opened(&mut self, text: &OpenText) {
+        for texts in [&mut self.intact, &mut self.rest].into_iter().flatten() {
+            text.clone().join(texts);
         }
     }
+}
+
+fn same_editors(old: &[OpenText], new: &[OpenText]) -> bool {
+    old.iter().all(|old| {
+        new.iter()
+            .any(|new| (&new.file, new.editor, new.arrived) == (&old.file, old.editor, old.arrived))
+    })
+}
+
+fn edits(old: &[OpenText], new: &[OpenText]) -> Vec<Edit> {
+    new.iter()
+        .filter_map(|new| {
+            let old = old.iter().find(|old| old.file == new.file)?;
+            (old.text != new.text)
+                .then(|| Edit::between(&new.file, &old.text.to_string(), &new.text.to_string()))
+                .flatten()
+        })
+        .collect()
+}
+
+/// `true` if the edits do not continue the last one, or if they start a sentence.
+fn starts_anew(edits: &[Edit], last: Option<&Edit>) -> bool {
+    let ([edit], Some(last)) = (edits, last) else {
+        return true;
+    };
+    edit.starts_sentence || !edit.continues(last)
+}
+
+impl Edit {
+    fn between(file: &Path, old: &str, new: &str) -> Option<Self> {
+        let (removed, added) = difference(old, new)?;
+        let place = removed.start..removed.start + added.len();
+        let first = if removed.is_empty() {
+            first_place(new, place.clone())
+        } else {
+            first_place(old, removed.clone())
+        };
+        Some(Self {
+            file: file.to_path_buf(),
+            starts_sentence: removed.is_empty() && starts_sentence(&old[..removed.start], &added),
+            range: first..place.end,
+        })
+    }
+
+    fn continues(&self, last: &Self) -> bool {
+        self.file == last.file
+            && self.range.start <= last.range.end
+            && last.range.start <= self.range.end
+    }
+}
+
+/// The same edit can have more than one place, for example a second "l" in "all".
+/// The result is the start of the first one.
+fn first_place(text: &str, range: Range<usize>) -> usize {
+    let (mut start, mut end) = (range.start, range.end);
+    while start < end {
+        let (before, last) = (
+            text[..start].chars().next_back(),
+            text[..end].chars().next_back(),
+        );
+        let Some(character) = before.filter(|_| before == last) else {
+            break;
+        };
+        start -= character.len_utf8();
+        end -= character.len_utf8();
+    }
+    start
+}
+
+fn starts_sentence(before: &str, added: &str) -> bool {
+    let text = before.trim_end();
+    let space = &before[text.len()..];
+    if text.is_empty() || space.matches('\n').count() > 1 {
+        return true;
+    }
+    let text = text.trim_end_matches(['"', '\'', '”', '’', '»', ')', ']']);
+    let spaced = !space.is_empty() || added.starts_with(char::is_whitespace);
+    spaced && text.ends_with(['.', '!', '?', '…'])
 }
 
 /// The pages of the last complete export of each profile.
@@ -283,7 +413,104 @@ mod tests {
     }
 
     fn intact(locks: &PageLocks) -> Option<String> {
-        Some(locks.intact()?.first()?.text.to_string())
+        Some(locks.intact.as_ref()?.first()?.text.to_string())
+    }
+
+    /// Each text has a compilation, and only the last one changes a locked page.
+    fn undone(texts: &[&str]) -> String {
+        let mut locks = PageLocks::default();
+        locks.follow(vec![1, 2], Some(text(texts[0])));
+        locks.lock(&[1], Some(text(texts[0])));
+        let (last, correct) = texts.split_last().unwrap();
+        for (page, words) in (3..).zip(correct) {
+            assert!(!locks.follow(vec![page, 2], Some(text(words))));
+        }
+        assert!(locks.follow(vec![1, 9], Some(text(last))));
+        locks.before(&text(last)).unwrap()[0].text.to_string()
+    }
+
+    #[test]
+    fn an_undo_leaves_no_part_of_a_word_or_a_sentence() {
+        for (texts, expected) in [
+            (
+                ["One.", "One. Wa", "One. Wait lon", "One. Wait longer"],
+                "One.",
+            ),
+            (
+                ["One end", "One t end", "One tw end", "One two end"],
+                "One end",
+            ),
+            (
+                ["One.", "One. Two.", "One. Two. Th", "One. Two. Three"],
+                "One. Two.",
+            ),
+            (
+                ["One.", "One.\n\n", "One.\n\nTw", "One.\n\nTwo"],
+                "One.\n\n",
+            ),
+            (["Pi", "Pi is 3.", "Pi is 3.1", "Pi is 3.14"], "Pi"),
+            (
+                ["A", "A \"no.\"", "A \"no.\" Bu", "A \"no.\" But"],
+                "A \"no.\"",
+            ),
+        ] {
+            assert_eq!(undone(&texts), expected, "{texts:?}");
+        }
+    }
+
+    #[test]
+    fn an_undo_keeps_a_correct_edit_at_a_different_place() {
+        let texts = ["One two", "One, two", "One, two t", "One, two three"];
+
+        assert_eq!(undone(&texts), "One, two");
+    }
+
+    #[test]
+    fn an_undo_brings_back_a_word_that_was_replaced() {
+        let texts = [
+            "Print four now",
+            "Print  now",
+            "Print tw now",
+            "Print twelve now",
+        ];
+
+        assert_eq!(undone(&texts), "Print four now");
+    }
+
+    #[test]
+    fn an_undo_does_not_go_back_to_a_text_from_before_a_correction() {
+        let mut locks = PageLocks::default();
+        locks.follow(vec![1, 2], Some(text("One")));
+        locks.lock(&[1], Some(text("One")));
+        assert!(locks.follow(vec![1, 9], Some(text("One tw"))));
+        locks.follow(vec![1, 2], Some(text("One t")));
+
+        assert!(locks.follow(vec![1, 9], Some(text("One th"))));
+
+        let before = locks.before(&text("One th")).unwrap();
+        assert_eq!(before[0].text.to_string(), "One t");
+    }
+
+    #[test]
+    fn a_change_from_a_different_person_starts_the_undo_again() {
+        let mut locks = PageLocks::default();
+        locks.follow(vec![1, 2], Some(text("One")));
+        locks.lock(&[1], Some(text("One")));
+        locks.follow(vec![3, 2], Some(text("One tw")));
+        let mut arrived = text("Bob. One tw");
+        arrived[0].arrived = 1;
+        locks.follow(vec![4, 2], Some(arrived.clone()));
+
+        let before = locks.before(&arrived).unwrap();
+
+        assert_eq!(before[0].text.to_string(), "Bob. One tw");
+    }
+
+    #[test]
+    fn letters_that_repeat_belong_to_the_same_edit() {
+        let texts = ["A lee", "A le ee", "A le eee", "A le eeee"];
+
+        assert_eq!(undone(&texts), "A lee");
     }
 
     #[test]

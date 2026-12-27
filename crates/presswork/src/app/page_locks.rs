@@ -24,11 +24,11 @@ pub(super) struct ApprovedPages {
 
 impl ApprovedPages {
     pub(super) fn opened(&mut self, text: OpenText) {
-        text.clone().join(&mut self.compiling);
+        self.locks.opened(&text);
         if let Some(texts) = &mut self.compiled {
             text.clone().join(texts);
         }
-        self.locks.opened(text);
+        text.join(&mut self.compiling);
     }
 }
 
@@ -133,7 +133,8 @@ impl App {
     /// `true` if only the edits of this window are between the text and the text
     /// in which the locked pages were correct.
     fn can_undo_to_locked_pages(&self) -> bool {
-        let Some(texts) = self.approved.locks.intact() else {
+        let now = self.open_texts();
+        let Some(texts) = self.approved.locks.before(&now) else {
             return false;
         };
         let mut changed = false;
@@ -162,7 +163,8 @@ impl App {
             .project
             .as_ref()
             .map(|project| project.root().to_path_buf());
-        let texts = self.approved.locks.intact().map(<[OpenText]>::to_vec);
+        let now = self.open_texts();
+        let texts = self.approved.locks.before(&now).map(<[OpenText]>::to_vec);
         let (Some(root), Some(texts)) = (root, texts) else {
             return Task::none();
         };
@@ -360,6 +362,22 @@ mod tests {
         assert_eq!(app.shown_notice(), None);
         send(&mut app, Message::Editor(Action::Undo));
         assert_eq!(text_of(&app), "Now The Second page.\n");
+    }
+
+    #[test]
+    fn the_undo_also_removes_the_start_of_the_word_that_changed_the_page() {
+        let (mut app, _folder) = opened();
+        lock(&mut app, "2");
+        type_at_start(&mut app, "New");
+        for words in ["ly\n", "#pagebreak()\n"] {
+            send(&mut app, Message::Editor(Action::Insert(words.to_owned())));
+            app.compile_now();
+        }
+        assert_eq!(app.shown_notice(), Some(NOTICE));
+
+        send(&mut app, Message::NoticeAction);
+
+        assert_eq!(text_of(&app), MAIN);
     }
 
     #[test]

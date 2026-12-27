@@ -14,7 +14,7 @@ In the thumbnails of the preview, a lock shows next to the number of each locked
 
 The edit stays, and you can continue to type. A notice shows the numbers of the locked pages that changed, and their locks change color.
 
-- **Undo the edit** brings the text back to the last version in which all locked pages were correct. One undo in the editor (Ctrl+Z) brings your edits back.
+- **Undo the edit** brings the text back to a version in which all locked pages were correct. It does not leave a part of a word or a sentence. One undo in the editor (Ctrl+Z) brings your edits back.
 - **Show the page** replaces this button if Presswork cannot undo the change. An example is a change by a different person or by a different program.
 - If you close the notice, it shows again only if one more locked page changes.
 

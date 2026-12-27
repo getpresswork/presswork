@@ -3906,3 +3906,13 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A footnote of more than one page removed the text from two or three pages, so a reader did not find the next line of the text. A footnote in a heading was in the document two times, and all later numbers were incorrect. Authors had to write large workarounds for both.
 - **Not in this version:** A setting for the number of lines. The language must stay the same as in the official Typst.
 - **Other options:** Two lines, the same as for the first and the last lines of a paragraph. Two lines above a full page of small text look like a mistake.
+
+## D401. The start of an undone edit
+
+- **Status:** Default, 2026-12-27. This adds to D397 and D398.
+- **Decision:**
+  - The undo of an edit on a locked page goes back to the start of the edit, or to the end of its last complete sentence. All locked pages were correct in that text.
+  - An edit continues while each change touches the change before it. A lock, a correction of a locked page, or a change from a different person starts a new edit.
+  - The box of a free space starts 6 points below the baseline of the last line.
+- **Reason:** The last correct compilation can come in the middle of a word, so the undo left half a sentence in the book. The border of the box touched the parts of letters that go below the baseline.
+- **Other options:** The groups of the undo history. A pause of half a second starts a new group, so a group can also end in the middle of a sentence. The height of the letters of the last line for the box. It gives almost the same place, and it needs the font of each line.
