@@ -175,6 +175,7 @@ mod tests {
             standards: Vec::new(),
             pixel_per_pt: 1.0,
             date: None,
+            pages: None,
         };
         let analysis = output.analysis.as_ref().unwrap();
         analysis.export(&settings).unwrap()

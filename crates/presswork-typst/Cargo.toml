@@ -40,4 +40,5 @@ typst-svg.workspace = true
 typstyle-core.workspace = true
 
 [dev-dependencies]
+hayro.workspace = true
 mimalloc.workspace = true

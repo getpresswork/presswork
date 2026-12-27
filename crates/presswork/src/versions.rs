@@ -109,6 +109,20 @@ fn keep_old(root: &Path, file: &Path, old: &Old<'_>, new: &str, now: Timestamp) 
     Ok(())
 }
 
+/// A file in the project folder that belongs only to this computer.
+pub(crate) fn local_file(root: &Path, name: &str) -> PathBuf {
+    root.join(LOCAL_DATA).join(name)
+}
+
+pub(crate) fn write_local(root: &Path, name: &str, text: &str) -> io::Result<()> {
+    fs::create_dir_all(root.join(LOCAL_DATA))?;
+    keep_out_of_git(root)?;
+    let file = local_file(root, name);
+    let draft = file.with_extension("tmp");
+    fs::write(&draft, text)?;
+    fs::rename(draft, file)
+}
+
 fn keep_out_of_git(root: &Path) -> io::Result<()> {
     let rules = root.join(LOCAL_DATA).join(".gitignore");
     if rules.exists() {

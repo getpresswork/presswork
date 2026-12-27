@@ -8,8 +8,9 @@ use presswork_ui::focus::{self, Step};
 use super::{App, Message, escape_key};
 use crate::table_builder::TableBuilder;
 use crate::{
-    book_details, cover_dialog, design_dialog, export_form, image_dialog, math_builder, menu,
-    new_project, publish_view, rename_dialog, server_dialog, support_bundle, table_builder,
+    book_details, cover_dialog, design_dialog, export_form, image_dialog, lock_dialog,
+    math_builder, menu, new_project, publish_view, rename_dialog, server_dialog, support_bundle,
+    table_builder,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +27,7 @@ pub(super) enum Form {
     NewProject,
     Math,
     Rename,
+    Lock,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +54,7 @@ impl Form {
             Self::NewProject => Message::NewProject(new_project::Message::Cancel),
             Self::Math => Message::Math(math_builder::Message::Cancel),
             Self::Rename => Message::Rename(rename_dialog::Message::Cancel),
+            Self::Lock => Message::Lock(lock_dialog::Message::Close),
         }
     }
 }
@@ -75,6 +78,7 @@ impl App {
             (self.new_project.is_some(), Form::NewProject),
             (dialogs.math.is_some(), Form::Math),
             (dialogs.rename.is_some(), Form::Rename),
+            (dialogs.lock.is_some(), Form::Lock),
         ]
         .into_iter()
         .find_map(|(open, form)| open.then_some(form))

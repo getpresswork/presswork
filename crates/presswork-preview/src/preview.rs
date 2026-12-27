@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::Instant;
@@ -35,7 +35,7 @@ const PAGE_GAP: f32 = 24.0;
 const SCROLLBAR_SPACE: f32 = 12.0;
 const EMPTY_WIDTH: f32 = 320.0;
 const PERCENT_WIDTH: f32 = 48.0;
-const ONE_ROW_TOOLBAR: f32 = 290.0;
+const ONE_ROW_TOOLBAR: f32 = 322.0;
 const COMMENT_TOOL: f32 = 32.0;
 const COMMENT_SIZE: f32 = 24.0;
 const THUMBNAIL_WIDTH: f32 = 72.0;
@@ -120,6 +120,7 @@ pub enum Action {
     ProblemMarks,
     Comments,
     OpenComment(u128),
+    Locks,
     Detach,
     Attach,
     Click(PagePoint),
@@ -135,6 +136,7 @@ pub struct Words {
     pub spreads: String,
     pub guides: String,
     pub problem_marks: String,
+    pub locks: String,
     pub smaller: String,
     pub larger: String,
     pub fit_width: String,
@@ -256,9 +258,28 @@ pub struct Preview {
     anchor: Option<Anchor>,
     keep_until: Option<Instant>,
     baseline_grid: Option<Grid>,
+    page_marks: PageMarks,
+}
+
+/// Pages with a mark in the page list. The numbers are the indexes of the pages.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct PageMarks {
+    locked: BTreeSet<usize>,
+    /// The locked pages that changed.
+    changed: BTreeSet<usize>,
+    /// The pages that the last edit changed.
+    edited: BTreeSet<usize>,
 }
 
 impl Preview {
+    pub fn set_page_marks(&mut self, locked: Vec<usize>, changed: Vec<usize>, edited: Vec<usize>) {
+        self.page_marks = PageMarks {
+            locked: locked.into_iter().collect(),
+            changed: changed.into_iter().collect(),
+            edited: edited.into_iter().collect(),
+        };
+    }
+
     pub fn set_baseline_grid(&mut self, grid: Option<Grid>) {
         self.baseline_grid = grid;
     }
@@ -872,7 +893,8 @@ impl Preview {
         Some((self.row_top(page, scale)? - PAGE_GAP / 2.0).max(0.0))
     }
 
-    fn current_page(&self) -> Option<usize> {
+    #[must_use]
+    pub fn current_page(&self) -> Option<usize> {
         let viewport = self.viewport?;
         let Frame { scale, .. } = self.frame(viewport.width);
         let middle = viewport.top + viewport.height / 2.0;
@@ -972,6 +994,7 @@ impl Preview {
             Action::GoToPage(_)
             | Action::OpenComment(_)
             | Action::ShowProblem
+            | Action::Locks
             | Action::Detach
             | Action::Attach
             | Action::Click(_) => return,
@@ -1080,7 +1103,7 @@ impl Preview {
         words: &Words,
         on_action: impl Fn(Action) -> Message,
     ) -> Element<'a, Message> {
-        let percent = scale * 100.0;
+        let current = self.current_page();
         let thumbnails = tool(
             Icon::PanelLeft,
             self.thumbnails,
@@ -1106,6 +1129,12 @@ impl Preview {
                 &words.problem_marks,
                 on_action(Action::ProblemMarks)
             ),
+            tool(
+                Icon::Lock,
+                current.is_some_and(|page| self.page_marks.locked.contains(&page)),
+                &words.locks,
+                on_action(Action::Locks)
+            ),
         ]
         .spacing(gap::XXS);
         let mut one_row = ONE_ROW_TOOLBAR;
@@ -1118,6 +1147,29 @@ impl Preview {
                 on_action(Action::Comments),
             ));
         }
+        let zoom = self.zoom_tools(scale, words, &on_action);
+        let first = row![thumbnails, space().width(Fill), marks].align_y(Vertical::Center);
+        if width < one_row {
+            let second = row![space().width(Fill), zoom];
+            column![first, second]
+                .spacing(gap::XXS)
+                .padding([gap::XS, gap::S])
+                .into()
+        } else {
+            first
+                .push(zoom)
+                .spacing(gap::M)
+                .padding([gap::XS, gap::S])
+                .into()
+        }
+    }
+
+    fn zoom_tools<'a, Message: Clone + 'a>(
+        &self,
+        scale: f32,
+        words: &Words,
+        on_action: &impl Fn(Action) -> Message,
+    ) -> Element<'a, Message> {
         let window = if self.detached {
             tool(
                 Icon::Columns2,
@@ -1133,7 +1185,8 @@ impl Preview {
                 on_action(Action::Detach),
             )
         };
-        let zoom = row![
+        let percent = scale * 100.0;
+        row![
             tool(
                 Icon::ZoomOut,
                 false,
@@ -1162,21 +1215,8 @@ impl Preview {
             window,
         ]
         .spacing(gap::XXS)
-        .align_y(Vertical::Center);
-        let first = row![thumbnails, space().width(Fill), marks].align_y(Vertical::Center);
-        if width < one_row {
-            let second = row![space().width(Fill), zoom];
-            column![first, second]
-                .spacing(gap::XXS)
-                .padding([gap::XS, gap::S])
-                .into()
-        } else {
-            first
-                .push(zoom)
-                .spacing(gap::M)
-                .padding([gap::XS, gap::S])
-                .into()
-        }
+        .align_y(Vertical::Center)
+        .into()
     }
 
     fn pages_view<'a, Message: Clone + 'a>(
@@ -1273,7 +1313,7 @@ impl Preview {
                 .height(THUMBNAIL_NUMBER);
             container(
                 button(
-                    column![picture, number]
+                    column![picture, self.page_number(index, number.into())]
                         .spacing(gap::XS)
                         .align_x(Horizontal::Center),
                 )
@@ -1299,6 +1339,37 @@ impl Preview {
         .width(THUMBNAIL_STRIP)
         .height(Fill)
         .into()
+    }
+
+    /// The number of a page in the page list with its marks.
+    fn page_number<'a, Message: 'a>(
+        &self,
+        index: usize,
+        number: Element<'a, Message>,
+    ) -> Element<'a, Message> {
+        let mark =
+            |symbol: Icon, tone: Tone| icon(symbol).size(size::ICON_SMALL).style(style::tone(tone));
+        let marks = &self.page_marks;
+        let lock = marks.locked.contains(&index).then(|| {
+            let tone = if marks.changed.contains(&index) {
+                Tone::Warning
+            } else {
+                Tone::Neutral
+            };
+            mark(Icon::Lock, tone)
+        });
+        let edited = marks
+            .edited
+            .contains(&index)
+            .then(|| mark(Icon::PencilLine, Tone::Accent));
+        row![]
+            .push(lock)
+            .push(number)
+            .push(edited)
+            .spacing(gap::XS)
+            .height(THUMBNAIL_NUMBER)
+            .align_y(Vertical::Center)
+            .into()
     }
 
     fn thumbnail_heights(&self) -> Vec<f32> {

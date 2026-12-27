@@ -39,6 +39,7 @@ pub(crate) enum Item {
     Index,
     RenameLabel,
     Format,
+    LockPages,
     Details,
     Cover,
     Focus,
@@ -82,6 +83,7 @@ impl Item {
             Self::Index => "menu-index",
             Self::RenameLabel => "menu-rename-label",
             Self::Format => "menu-format",
+            Self::LockPages => "menu-lock-pages",
             Self::Details => "book-details-open",
             Self::Cover => "menu-cover",
             Self::Focus => "menu-focus",
@@ -129,6 +131,7 @@ impl Item {
             Self::Index => Icon::BookA,
             Self::RenameLabel => Icon::Tag,
             Self::Format => Icon::Braces,
+            Self::LockPages => Icon::Lock,
             Self::Details => Icon::BookMarked,
             Self::Cover => Icon::BookImage,
             Self::Focus => Icon::Maximize,
@@ -177,6 +180,7 @@ impl Item {
             | Self::Typst
             | Self::Packages
             | Self::PersonalWords
+            | Self::LockPages
             | Self::Image
             | Self::Table
             | Self::Design

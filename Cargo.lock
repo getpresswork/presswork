@@ -5873,6 +5873,7 @@ dependencies = [
  "comemo",
  "data-encoding",
  "directories",
+ "hayro",
  "jiff",
  "mimalloc",
  "moxcms",

@@ -16,6 +16,7 @@ use crate::icc::PrintProfile;
 use crate::ide::Analysis;
 use crate::job::Output;
 use crate::outline::SourceRange;
+use crate::page_print::{changed_pages, page_prints};
 use crate::preflight::{Problem, Rules};
 use crate::render::points;
 use crate::report::{Engine, Inputs, report, report_path};
@@ -29,6 +30,9 @@ pub struct Export {
     pub files: Vec<PathBuf>,
     pub problems: Vec<Problem>,
     pub report: PathBuf,
+    /// The prints of all pages of the document. They are empty if a different
+    /// program made the pages.
+    pub pages: Vec<u128>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -47,6 +51,8 @@ pub enum ProfileError {
     MissingIccProfile(PathBuf),
     #[error("cannot use the ICC profile {}. It must be a file with the CMYK colors of a printer", .0.display())]
     IccProfile(PathBuf),
+    #[error("no page changed")]
+    NoChangedPages,
 }
 
 impl Output {
@@ -55,6 +61,27 @@ impl Output {
         profile: &ExportProfile,
         root: &Path,
         main: &Path,
+    ) -> Result<Export, ProfileError> {
+        self.export_part(profile, root, main, None)
+    }
+
+    /// Writes the pages that are different from `before` to one more PDF file.
+    pub fn export_changed_pages(
+        &self,
+        profile: &ExportProfile,
+        root: &Path,
+        main: &Path,
+        before: &[u128],
+    ) -> Result<Export, ProfileError> {
+        self.export_part(&changed_part(profile, main), root, main, Some(before))
+    }
+
+    fn export_part(
+        &self,
+        profile: &ExportProfile,
+        root: &Path,
+        main: &Path,
+        before: Option<&[u128]>,
     ) -> Result<Export, ProfileError> {
         if let Some(path) = profile.outside(main) {
             return Err(ProfileError::Outside(path));
@@ -76,14 +103,23 @@ impl Output {
             .ok_or(ProfileError::Export(ExportError::NoPages))?;
         if analysis.is_continued() {
             return Self::compiled(analysis.world().clone(), |world| compile_after(world, None))
-                .export_profile(profile, root, main);
+                .export_part(profile, root, main, before);
+        }
+        let prints = analysis.document().map_or_else(Vec::new, page_prints);
+        let pages = before.map(|before| changed_pages(before, &prints));
+        if pages.as_ref().is_some_and(Vec::is_empty) {
+            return Err(ProfileError::NoChangedPages);
         }
         let mut problems = self.preflight(&Rules::of(profile));
+        if let Some(pages) = &pages {
+            problems.retain(|problem| problem.page.is_none_or(|page| pages.contains(&page)));
+        }
         let created = Timestamp::now();
         let start = Instant::now();
         let contents = if let Some(format) = page_format(profile.format) {
             analysis.export(&ExportSettings {
                 print_profile: print_profile(profile, root)?,
+                pages,
                 ..settings(profile, format, datetime(created))
             })?
         } else {
@@ -101,7 +137,7 @@ impl Output {
             vec![made.bytes]
         };
         let files = named(profile, main, contents);
-        save(
+        let export = save(
             root,
             &Inputs {
                 profile,
@@ -114,7 +150,11 @@ impl Output {
                 problems: &problems,
                 files: &files,
             },
-        )
+        )?;
+        Ok(Export {
+            pages: prints,
+            ..export
+        })
     }
 
     pub fn preflight_other(&self, profile: &ExportProfile) -> Result<Vec<Problem>, ProfileError> {
@@ -212,6 +252,7 @@ impl Output {
             print_profile: None,
             pixel_per_pt: FRONT_HEIGHT / height,
             date: None,
+            pages: None,
         })?;
         Ok(images.into_iter().next())
     }
@@ -222,6 +263,19 @@ fn in_file(problems: &mut [Problem], file: &Path) {
         if let Some(SourceRange::Main(range)) = &problem.source {
             problem.source = Some(SourceRange::File(file.to_path_buf(), range.clone()));
         }
+    }
+}
+
+/// The same profile with a different file, so that the complete file stays.
+fn changed_part(profile: &ExportProfile, main: &Path) -> ExportProfile {
+    let file = profile.template(main);
+    let stem = file
+        .file_stem()
+        .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
+    ExportProfile {
+        name: format!("{}-changed", profile.name),
+        output: Some(file.with_file_name(format!("{stem}-changed.pdf"))),
+        ..profile.clone()
     }
 }
 
@@ -251,6 +305,7 @@ pub(crate) fn save(root: &Path, inputs: &Inputs<'_>) -> Result<Export, ProfileEr
         files: inputs.files.iter().map(|(path, _)| path.clone()).collect(),
         problems: inputs.problems.to_vec(),
         report: path,
+        pages: Vec::new(),
     })
 }
 
@@ -280,6 +335,7 @@ fn settings(profile: &ExportProfile, format: Format, date: Option<Datetime>) -> 
         format,
         standards: profile.standards.clone(),
         print_profile: None,
+        pages: None,
         pixel_per_pt: f32::from(u16::try_from(profile.resolution()).unwrap_or(u16::MAX))
             / POINTS_PER_INCH,
         date,
@@ -340,6 +396,75 @@ mod tests {
             output: Some(PathBuf::from(output)),
             ..ExportProfile::named("test", format)
         }
+    }
+
+    const THREE_PAGES: &str = "One\n#pagebreak()\nTwo\n#pagebreak()\nThree\n";
+
+    fn page_count(folder: &Path, path: &str) -> usize {
+        let bytes = fs::read(folder.join(path)).unwrap();
+        hayro::hayro_syntax::Pdf::new(bytes).unwrap().pages().len()
+    }
+
+    #[test]
+    fn a_part_has_only_the_pages_that_changed() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let profile = profile(ExportFormat::Pdf, "out/book.pdf");
+        let first = output(root, THREE_PAGES)
+            .export_profile(&profile, root, Path::new("main.typ"))
+            .unwrap();
+        let complete = fs::read(root.join("out/book.pdf")).unwrap();
+
+        let part = output(root, &THREE_PAGES.replace("Two", "Second"))
+            .export_changed_pages(&profile, root, Path::new("main.typ"), &first.pages)
+            .unwrap();
+
+        assert_eq!(part.files, [PathBuf::from("out/book-changed.pdf")]);
+        assert_eq!(part.report, Path::new("out/test-changed.report.json"));
+        assert_eq!(changed_pages(&first.pages, &part.pages), [1]);
+        assert_eq!(page_count(root, "out/book-changed.pdf"), 1);
+        assert_eq!(page_count(root, "out/book.pdf"), 3);
+        assert_eq!(fs::read(root.join("out/book.pdf")).unwrap(), complete);
+    }
+
+    #[test]
+    fn a_document_without_changes_has_no_part() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let profile = profile(ExportFormat::Pdf, "book.pdf");
+        let output = output(root, THREE_PAGES);
+        let main = Path::new("main.typ");
+        let before = output.export_profile(&profile, root, main).unwrap().pages;
+
+        let part = output.export_changed_pages(&profile, root, main, &before);
+
+        assert!(matches!(part, Err(ProfileError::NoChangedPages)));
+        assert!(!root.join("book-changed.pdf").exists());
+    }
+
+    #[test]
+    fn a_part_lists_only_the_problems_of_its_pages() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let profile = ExportProfile {
+            colors: Some(presswork_project::Colors::Cmyk),
+            ..profile(ExportFormat::Pdf, "book.pdf")
+        };
+        let red = "#text(red)[One]\n#pagebreak()\nTwo\n";
+        let main = Path::new("main.typ");
+        let before = output(root, red)
+            .export_profile(&profile, root, main)
+            .unwrap();
+        assert_ne!(before.problems, []);
+
+        let part = output(
+            root,
+            &red.replace("Two", "#text(cmyk(0%, 0%, 0%, 100%))[Second]"),
+        )
+        .export_changed_pages(&profile, root, main, &before.pages)
+        .unwrap();
+
+        assert_eq!(part.problems, []);
     }
 
     fn json(folder: &Path, path: &Path) -> Value {

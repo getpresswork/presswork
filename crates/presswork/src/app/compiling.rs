@@ -32,6 +32,7 @@ impl App {
         self.end_repair();
         let run = self.compiler.start();
         let (sources, map, revision, files) = self.compile_sources();
+        self.keep_compile_texts();
         let generation = self.compiler.generation();
         let job = self.compiler.job(sources);
         let done = async move { compiled(generation, revision, job.await, map, files) };
@@ -163,6 +164,7 @@ pub(super) fn preview_words(localizer: &Localizer, empty: String) -> Words {
         spreads: text("preview-spreads"),
         guides: text("preview-guides"),
         problem_marks: text("preview-problem-marks"),
+        locks: text("menu-lock-pages"),
         smaller: text("preview-smaller"),
         larger: text("preview-larger"),
         fit_width: text("preview-fit-width"),

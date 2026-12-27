@@ -17,6 +17,7 @@
 - [Suggestions](suggestions.md)
 - [Typesetting QA](typesetting-qa.md)
 - [Book index](book-index.md)
+- [Lock pages](page-locks.md)
 - [Export and preflight](export.md)
 - [Make a cover](cover.md)
 - [Typst versions](typst-versions.md)

@@ -27,6 +27,8 @@ You can export with open problems, except errors.
 4. Click **Open** to open the file in its program, or **Show in folder** to see it in the file manager.
 5. Click a problem to open its source in the Write workspace.
 
+If some pages changed after the last complete export, their numbers show below the profile. Click **Export only these pages** to make a PDF file with only these pages. Refer to [Send only the changed pages](page-locks.md#send-only-the-changed-pages).
+
 **Export all** makes the files of all profiles, for example the book, the cover, and the e-book.
 
 The export uses the text in the editor, also the changes that you did not save. Presswork writes export files only in the project folder.

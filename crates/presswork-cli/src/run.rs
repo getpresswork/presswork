@@ -600,6 +600,7 @@ impl Console<'_> {
                 "export-failed"
             }
             ProfileError::Cover(_)
+            | ProfileError::NoChangedPages
             | ProfileError::MissingIccProfile(_)
             | ProfileError::IccProfile(_) => {
                 args.set("error", format!("{error}."));

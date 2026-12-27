@@ -73,6 +73,7 @@ use crate::linked_text::TextLink;
 use crate::links;
 use crate::live_session::{self, Chat, LiveSession};
 use crate::local_bibliography::{self, Call};
+use crate::lock_dialog::{self, LockDialog};
 use crate::log_panel::{self, LogPanel};
 use crate::math_builder::{self, MathBuilder};
 use crate::menu;
@@ -84,6 +85,7 @@ use crate::outline_panel::{self, OutlinePanel};
 use crate::packages_view::{self, PackagesView};
 use crate::page_comments;
 use crate::page_compare_view;
+use crate::page_lock::OpenText;
 use crate::pdf_notes;
 use crate::pdf_view;
 use crate::people::{self, People};
@@ -138,6 +140,7 @@ mod images;
 mod notices;
 mod organizations;
 mod outside;
+mod page_locks;
 mod places;
 mod project_tickets;
 mod quotations;
@@ -196,6 +199,7 @@ struct Dialogs {
     design: Option<DesignDialog>,
     math: Option<MathBuilder>,
     rename: Option<RenameDialog>,
+    lock: Option<LockDialog>,
     cover: Option<CoverDialog>,
     details: Option<BookDetails>,
     image: Option<ImageDialog>,
@@ -274,6 +278,7 @@ pub(crate) struct App {
     requests: Vec<Request>,
     elsewhere: Vec<Opened>,
     offers: Vec<notices::Offer>,
+    approved: page_locks::ApprovedPages,
     main_window: window::Id,
     preview_window: Option<window::Id>,
     beside: documents::Beside,
@@ -475,6 +480,7 @@ pub(crate) enum Message {
     Outline(outline_panel::Message),
     Index(index_panel::Message),
     Rename(rename_dialog::Message),
+    Lock(lock_dialog::Message),
     People(people::Message),
     Tickets(ticket_panel::Message),
     History(history_view::Message),
@@ -659,6 +665,7 @@ impl App {
             requests: Vec::new(),
             elsewhere: Vec::new(),
             offers: Vec::new(),
+            approved: page_locks::ApprovedPages::default(),
             main_window: window::Id::unique(),
             preview_window: None,
             beside: documents::Beside::default(),
@@ -1404,6 +1411,7 @@ impl App {
         self.project = Some(project);
         let backend = self.backend();
         self.compiler.open(&root, &main, backend);
+        self.load_approved_pages(&root);
         self.clear_pages();
         self.publish.clear();
         self.workspace = Workspace::Write;
@@ -2126,6 +2134,7 @@ impl App {
                     if notice.is_some() {
                         self.notice = notice;
                     }
+                    self.approved.opened(OpenText::of(path, &editor));
                     OpenFile {
                         saved: editor.revision(),
                         editor,
@@ -2629,6 +2638,7 @@ impl App {
                 self.ticket_message(select)
             }
             presswork_preview::Action::GoToPage(page) => self.preview.go_to_page(page),
+            presswork_preview::Action::Locks => return self.open_page_locks(),
             presswork_preview::Action::Scrolled(viewport) => {
                 self.preview.scrolled(viewport, Instant::now())
             }
@@ -3033,6 +3043,7 @@ impl App {
     fn publish_message(&mut self, message: publish_view::Message) -> Task<Message> {
         match message {
             publish_view::Message::Export(index) => self.export(index),
+            publish_view::Message::ExportChanged(index) => self.export_changed(index),
             publish_view::Message::ExportAll => self.export_all(),
             publish_view::Message::Open(index) => self.open_export(index, self.opener.file),
             publish_view::Message::ShowInFolder(index) => {
@@ -3049,7 +3060,9 @@ impl App {
                     ),
                     Err(failure) => tracing::warn!(?failure, "The export did not finish"),
                 }
-                self.publish.finish(index, run, result);
+                if let Some(pages) = self.publish.finish(index, run, result) {
+                    self.exported_pages(index, pages);
+                }
                 Task::none()
             }
             publish_view::Message::ShowProblem(index, problem) => {
@@ -3139,9 +3152,43 @@ impl App {
         let Some((run, sources, profile)) = self.start_export(index) else {
             return Task::none();
         };
-        Task::perform(self.compiler.export_job(sources, profile), move |result| {
+        self.exported(index, run, sources, profile, None)
+    }
+
+    fn export_changed(&mut self, index: usize) -> Task<Message> {
+        let Some((run, sources, profile)) = self.start_export(index) else {
+            return Task::none();
+        };
+        let before = self
+            .approved
+            .exported
+            .of(&profile.name)
+            .map(<[u128]>::to_vec);
+        self.exported(index, run, sources, profile, before)
+    }
+
+    fn exported(
+        &self,
+        index: usize,
+        run: u64,
+        sources: Sources,
+        profile: ExportProfile,
+        before: Option<Vec<u128>>,
+    ) -> Task<Message> {
+        let job = self.compiler.export_job(sources, profile, before);
+        Task::perform(job, move |result| {
             Message::Publish(publish_view::Message::Exported { index, run, result })
         })
+    }
+
+    fn exported_pages(&mut self, index: usize, pages: Vec<u128>) {
+        let profile = self
+            .project
+            .as_ref()
+            .and_then(|project| export_profiles(project).0.into_iter().nth(index));
+        if let Some(profile) = profile {
+            self.keep_exported_pages(&profile.name, pages);
+        }
     }
 
     #[cfg(test)]
@@ -5008,6 +5055,7 @@ impl App {
     #[cfg(test)]
     pub(crate) fn compile_now(&mut self) {
         let (sources, map, revision, files) = self.compile_sources();
+        self.keep_compile_texts();
         let result = self.compiler.run_now(sources);
         let _ = self.update(compiled(
             self.compiler.generation(),
@@ -5044,6 +5092,7 @@ impl App {
         self.compiled_revision = Some(revision);
         self.compiled_map = map;
         self.compiled_files = files;
+        self.compile_texts_are_used();
         tracing::debug!(
             duration_ms = output.duration.as_millis(),
             diagnostics = output.diagnostics.len(),
@@ -5125,6 +5174,7 @@ impl App {
         let marks = self.problem_marks(&checks.preflight);
         self.preview.set_problem_marks(marks);
         self.publish.set_found(checks.preflight);
+        self.follow_pages(checks.pages);
     }
 
     fn typeset_settings(&self) -> TypesetSettings {
@@ -5556,6 +5606,7 @@ impl App {
             Message::Outline(message) => return self.outline_message(message),
             Message::Index(message) => return self.index_message(message),
             Message::Rename(message) => return self.rename_message(message),
+            Message::Lock(message) => return self.lock_message(message),
             Message::People(message) => self.people.update(message),
             Message::Tickets(message) => return self.ticket_message(message),
             Message::History(message) => return self.history_message(message),
@@ -6117,6 +6168,7 @@ impl App {
             menu::Item::Index => self.mark_for_index(),
             menu::Item::RenameLabel => self.start_rename(),
             menu::Item::Format => self.format_file(),
+            menu::Item::LockPages => self.open_page_locks(),
             menu::Item::Details => self.open_details(),
             menu::Item::Cover => self.open_cover(),
             menu::Item::Focus => self.toggle_focus(),
@@ -6301,6 +6353,7 @@ impl App {
         if let Some(rename) = &self.dialogs.rename {
             layers.push(rename.view(&self.localizer).map(Message::Rename));
         }
+        layers.extend(self.lock_view());
         if let Some(search) = &self.search {
             let entries = self.search_entries();
             layers.push(search.view(&entries, &self.localizer).map(Message::Search));
@@ -7245,6 +7298,7 @@ pub(crate) struct Checks {
     grid: Option<presswork_typst::Grid>,
     preflight: Vec<(String, Problem)>,
     words: Option<presswork_typst::Words>,
+    pages: Vec<u128>,
 }
 
 fn run_checks(output: &Output, settings: &TypesetSettings, profiles: &[ExportProfile]) -> Checks {
@@ -7252,6 +7306,9 @@ fn run_checks(output: &Output, settings: &TypesetSettings, profiles: &[ExportPro
     Checks {
         quality: analysis.map_or_else(Vec::new, |analysis| analysis.quality(settings)),
         words: analysis.map(presswork_typst::Analysis::words),
+        pages: analysis
+            .and_then(presswork_typst::Analysis::shared_document)
+            .map_or_else(Vec::new, |document| presswork_typst::page_prints(document)),
         grid: analysis.and_then(|analysis| analysis.baseline_grid(settings)),
         preflight: output
             .preflight_profiles(profiles)

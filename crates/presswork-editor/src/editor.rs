@@ -19,6 +19,7 @@ pub struct Editor {
     document: Document,
     revision: u64,
     local_revision: u64,
+    arrived: u64,
     goal: Option<f32>,
     word_search: bool,
     folds: Vec<Range<Position>>,
@@ -34,6 +35,7 @@ impl Editor {
             document: Document::new(text),
             revision: 0,
             local_revision: 0,
+            arrived: 0,
             goal: None,
             word_search: false,
             folds: Vec::new(),
@@ -62,6 +64,12 @@ impl Editor {
     #[must_use]
     pub fn id(&self) -> u64 {
         self.id
+    }
+
+    /// The number of changes from other persons and other programs.
+    #[must_use]
+    pub fn arrived(&self) -> u64 {
+        self.arrived
     }
 
     #[must_use]
@@ -122,6 +130,7 @@ impl Editor {
         }
         self.document.apply_remote(changes, suggestions)?;
         self.revision += 1;
+        self.arrived += 1;
         self.map_folds(changes);
         self.reveal();
         Ok(())
@@ -618,6 +627,7 @@ impl Editor {
             .into_iter()
             .map(|(range, text)| Edit::replace(range, text));
         let changes = ChangeSet::new(self.document.buffer().len(), edits)?;
+        self.document.break_group();
         self.change(Transaction::new(changes), now)
     }
 
@@ -1655,6 +1665,22 @@ mod tests {
                 })
                 .collect(),
         )
+    }
+
+    #[test]
+    fn an_undo_of_replace_all_keeps_the_words_typed_immediately_before_it() {
+        assert_eq!(
+            after(
+                "|",
+                &[
+                    Action::Insert("cat".to_owned()),
+                    replace_all(&[(0, 3, "dog")]),
+                    Action::Undo,
+                ]
+            )
+            .replace('|', ""),
+            "cat"
+        );
     }
 
     #[test]

@@ -1,5 +1,8 @@
+use std::num::NonZeroUsize;
+
 use typst::diag::SourceDiagnostic;
 use typst::foundations::Datetime;
+use typst::layout::PageRanges;
 use typst::utils::Scalar;
 use typst_layout::PagedDocument;
 use typst_pdf::{PdfOptions, PdfStandard, PdfStandards, Timestamp};
@@ -23,6 +26,8 @@ pub struct ExportSettings {
     pub print_profile: Option<PrintProfile>,
     pub pixel_per_pt: f32,
     pub date: Option<Datetime>,
+    /// The indexes of the pages to export to a PDF file. `None` exports all pages.
+    pub pages: Option<Vec<usize>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -70,7 +75,9 @@ pub fn export(
             let options = PdfOptions {
                 standards,
                 timestamp: settings.date.map(Timestamp::new_utc),
-                tagged: !list.contains(&PdfStandard::X_4),
+                // A part of the pages cannot have the structure of the document.
+                tagged: settings.pages.is_none() && !list.contains(&PdfStandard::X_4),
+                page_ranges: settings.pages.as_deref().map(page_ranges),
                 ..PdfOptions::default()
             };
             typst_pdf::pdf(document, &options)
@@ -98,6 +105,22 @@ pub fn export(
             .map(|page| typst_svg::svg(page, &typst_svg::SvgOptions::default()).into_bytes())
             .collect()),
     }
+}
+
+fn page_ranges(pages: &[usize]) -> PageRanges {
+    let number = |index: usize| NonZeroUsize::MIN.saturating_add(index);
+    PageRanges::new(
+        pages
+            .iter()
+            .map(|index| Some(number(*index))..=Some(number(*index)))
+            .collect(),
+    )
+}
+
+/// `true` if the standard needs the structure of the document in the file.
+#[must_use]
+pub fn needs_structure(standard: &str) -> bool {
+    matches!(standard, "a-1a" | "a-2a" | "a-3a" | "ua-1")
 }
 
 fn standard(name: &str) -> Option<PdfStandard> {
@@ -156,6 +179,7 @@ mod tests {
             format,
             standards: standards.iter().map(|name| (*name).to_owned()).collect(),
             print_profile: None,
+            pages: None,
             pixel_per_pt: 1.0,
             date: Datetime::from_ymd_hms(2026, 11, 20, 12, 0, 0),
         }

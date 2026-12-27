@@ -1637,6 +1637,7 @@ fn render_reader(app: &mut App) {
         standards: Vec::new(),
         pixel_per_pt: 1.0,
         date: None,
+        pages: None,
     };
     let file = output
         .analysis

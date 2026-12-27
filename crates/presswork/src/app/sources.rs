@@ -402,6 +402,7 @@ mod tests {
                 standards: Vec::new(),
                 pixel_per_pt: 1.0,
                 date: None,
+                pages: None,
             })
             .unwrap()
             .remove(0);

@@ -16,6 +16,8 @@ pub(super) enum NoticeAction {
     OpenPage(String),
     UseSaved(PathBuf),
     UseDisk,
+    UndoPages,
+    ShowPage(usize),
 }
 
 impl NoticeAction {
@@ -26,18 +28,31 @@ impl NoticeAction {
             Self::OpenPage(_) => "update-open-page",
             Self::UseSaved(_) => "recovery-use-saved",
             Self::UseDisk => "outside-use-disk",
+            Self::UndoPages => "lock-undo",
+            Self::ShowPage(_) => "lock-show",
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
             Self::Adopt(_) | Self::OpenPage(_) => Tone::Accent,
-            Self::SupportBundle | Self::UseSaved(_) | Self::UseDisk => Tone::Warning,
+            Self::SupportBundle
+            | Self::UseSaved(_)
+            | Self::UseDisk
+            | Self::UndoPages
+            | Self::ShowPage(_) => Tone::Warning,
         }
     }
 
     fn is_about_the_project(&self) -> bool {
-        matches!(self, Self::Adopt(_) | Self::UseSaved(_) | Self::UseDisk)
+        match self {
+            Self::Adopt(_)
+            | Self::UseSaved(_)
+            | Self::UseDisk
+            | Self::UndoPages
+            | Self::ShowPage(_) => true,
+            Self::SupportBundle | Self::OpenPage(_) => false,
+        }
     }
 }
 
@@ -45,6 +60,15 @@ impl NoticeAction {
 pub(super) struct Offer {
     text: String,
     action: NoticeAction,
+}
+
+impl Offer {
+    pub(super) fn is_about_locked_pages(&self) -> bool {
+        matches!(
+            self.action,
+            NoticeAction::UndoPages | NoticeAction::ShowPage(_)
+        )
+    }
 }
 
 impl App {
@@ -146,6 +170,8 @@ impl App {
                 (self.opener.link)(&page);
             }
             NoticeAction::SupportBundle => self.open_support(),
+            NoticeAction::UndoPages => return self.undo_to_locked_pages(),
+            NoticeAction::ShowPage(page) => return self.show_page(page),
             NoticeAction::UseSaved(_) | NoticeAction::UseDisk => {}
         }
         Task::none()

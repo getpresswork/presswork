@@ -15,6 +15,7 @@ use presswork_ui::{font, font_size, line_height, size, space as gap};
 use crate::compiler::{Export, ExportFailure};
 use crate::export_form::{self, ExportForm};
 use crate::i18n::{FluentArgs, Localizer};
+use crate::lock_dialog::pages_text;
 use crate::problems::problem_text;
 use crate::toolchain_panel::sentence;
 
@@ -26,6 +27,8 @@ pub(crate) enum Message {
     Cover,
     AddProfile(Box<ExportProfile>),
     Export(usize),
+    /// Exports only the pages that changed after the last complete export.
+    ExportChanged(usize),
     ExportAll,
     Open(usize),
     ShowInFolder(usize),
@@ -66,12 +69,18 @@ pub(crate) struct PublishView {
     removing: Option<usize>,
     trouble: Option<Trouble>,
     found: Vec<(String, Problem)>,
+    /// The pages of each profile that changed after its last complete export.
+    changed: HashMap<String, Vec<usize>>,
     all: bool,
 }
 
 impl PublishView {
     pub(crate) fn set_found(&mut self, found: Vec<(String, Problem)>) {
         self.found = found;
+    }
+
+    pub(crate) fn set_changed(&mut self, changed: HashMap<String, Vec<usize>>) {
+        self.changed = changed;
     }
 
     pub(crate) fn shows_all(&self) -> bool {
@@ -100,15 +109,50 @@ impl PublishView {
         Some(self.runs)
     }
 
-    pub(crate) fn finish(&mut self, index: usize, run: u64, result: Result<Export, ExportFailure>) {
+    /// Gives the pages of a complete export.
+    pub(crate) fn finish(
+        &mut self,
+        index: usize,
+        run: u64,
+        result: Result<Export, ExportFailure>,
+    ) -> Option<Vec<u128>> {
         if self.states.get(&index) != Some(&State::Running(run)) {
-            return;
+            return None;
         }
+        let mut pages = Vec::new();
         let state = match result {
-            Ok(report) => State::Done(report),
+            Ok(mut report) => {
+                pages = std::mem::take(&mut report.pages);
+                State::Done(report)
+            }
             Err(failure) => State::Failed(failure),
         };
         self.states.insert(index, state);
+        (!pages.is_empty()).then_some(pages)
+    }
+
+    fn changed_pages<'a>(
+        &self,
+        index: usize,
+        profile: &str,
+        localizer: &Localizer,
+    ) -> Option<Element<'a, Message>> {
+        let pages = self.changed.get(profile)?;
+        let words = pages_text("publish-changed-pages", pages, localizer);
+        let export = small_button(localizer.text("publish-export-changed"), style::secondary)
+            .on_press_maybe((!self.is_running(index)).then_some(Message::ExportChanged(index)));
+        Some(
+            row![
+                text(words)
+                    .size(font_size::SMALL)
+                    .style(style::muted)
+                    .width(Fill),
+                export,
+            ]
+            .spacing(gap::M)
+            .align_y(Vertical::Center)
+            .into(),
+        )
     }
 
     pub(crate) fn first_file(&self, index: usize) -> Option<&Path> {
@@ -127,6 +171,7 @@ impl PublishView {
 
     pub(crate) fn clear(&mut self) {
         self.states.clear();
+        self.changed.clear();
         self.form = None;
         self.removing = None;
         self.trouble = None;
@@ -185,6 +230,7 @@ impl PublishView {
             Message::Details
             | Message::Cover
             | Message::Export(_)
+            | Message::ExportChanged(_)
             | Message::ExportAll
             | Message::Open(_)
             | Message::ShowInFolder(_)
@@ -408,7 +454,9 @@ impl PublishView {
         ]
         .spacing(gap::M)
         .align_y(Vertical::Center);
-        let mut lines = column![heading].spacing(gap::XS);
+        let mut lines = column![heading]
+            .push(self.changed_pages(index, &profile.name, localizer))
+            .spacing(gap::XS);
         match self.states.get(&index) {
             None => {}
             Some(State::Running(_)) => {
@@ -555,6 +603,7 @@ fn failure_text(failure: &ExportFailure, localizer: &Localizer) -> String {
         ExportFailure::NeedsEngine => "publish-needs-engine",
         ExportFailure::NoPages => "publish-no-pages",
         ExportFailure::Stopped => "publish-stopped",
+        ExportFailure::NoChanges => "publish-no-changes",
         ExportFailure::Outside(path) => {
             args.set("path", path.display().to_string());
             "publish-outside"
@@ -627,6 +676,7 @@ mod tests {
                 area: None,
             }],
             report: PathBuf::from("out/print.report.json"),
+            pages: Vec::new(),
         }
     }
 

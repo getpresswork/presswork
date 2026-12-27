@@ -12,6 +12,7 @@ If the text has an error, the preview keeps the last good pages. A bar above the
 | Spreads (a book) | Shows facing pages side by side, as in a printed book. The first page is a right-hand page. |
 | Guides (a frame) | Shows the bleed, the trim line, and the text area of each page, and the baseline grid of the project. |
 | Problems (a warning triangle) | Shows or hides the boxes around typesetting problems and preflight problems. |
+| Lock pages (a lock) | Opens the [page locks](page-locks.md). The button is on if the page in the preview is locked. |
 | Zoom out and zoom in | Changes the zoom from 25% to 400%. |
 | Fit width | Fits the pages to the width of the preview. |
 | Open in a window | Moves the preview into its own window, for example on a second screen. Close that window to bring the preview back. |
@@ -28,4 +29,4 @@ At the right edge of the window, the icons **Preview**, **Docs**, and **Packages
 
 ## Limits
 
-The guides, the problem marks, the jumps between the text and the pages, and the outline need the built-in Typst engine. If your project uses a different Typst version, these functions are not available. Refer to [Typst versions](typst-versions.md).
+The guides, the problem marks, the page locks, the jumps between the text and the pages, and the outline need the built-in Typst engine. If your project uses a different Typst version, these functions are not available. Refer to [Typst versions](typst-versions.md).

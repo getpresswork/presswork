@@ -3855,3 +3855,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Typst compiles such a source without a message, so a person sees the mistake late or not at all. The checks use the result of the last compilation, and they need less than 0.3 seconds for a book of 792 pages.
 - **Not in this version:** Imports of all names with `*`, and references that a person typed as text, for example "Figure 3". A house style rule can find the second type. Preflight already finds skipped heading levels.
 - **Other options:** The checks of a language server. They need a second program that compiles the book again, and they do not know about books.
+
+## D397. Page locks
+
+- **Status:** Accepted, 2026-12-27. This adds to D183. **Origin:** Project owner (the function, and that an edit of a locked page stays). Default (the details).
+- **Decision:**
+  - A person can lock pages. Presswork keeps a print of each locked page and compares it after each compilation.
+  - An edit that changes a locked page stays. A notice gives the numbers of the pages and has a button that undoes the edit. A closed notice shows again only if one more locked page changes.
+  - The undo brings each open file back to the text of the last compilation in which all locked pages were correct. It is one step in the undo history. If a different person or a different program changed a file after that time, the button shows the page instead.
+  - The thumbnails show the locked pages and the pages that the last edit changed.
+  - The Publish workspace compares the pages with the last complete export of each PDF profile. It can export only the changed pages to a second file with `-changed` in its name.
+  - The locks are in `.presswork/page-locks.json`, and the prints of the exported pages are in `.presswork/exported-pages.json`.
+- **Reason:** In the last weeks of a book, a small edit can move lines on approved pages, and nobody sees it before the printer does. A question before each edit would interrupt the work, so the edit stays and the undo is near. A printer often accepts only the changed pages.
+- **Not in this version:** Locks that a team shares. An export of only the changed pages for a standard with document structure, because Typst cannot tag a part of a document. A comparison for a different Typst program, because Presswork does not have its pages.
+- **Other options:** A lock on the text of a chapter. It does not find a page that changes because of an edit in a different chapter. A question at each change of a locked page. The project owner did not select it.

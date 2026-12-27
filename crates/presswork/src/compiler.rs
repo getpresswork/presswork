@@ -32,6 +32,7 @@ pub(crate) enum ExportFailure {
     Outside(PathBuf),
     Export(String),
     Write(PathBuf, String),
+    NoChanges,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -306,16 +307,17 @@ impl Compiler {
         sources: impl Into<Sources>,
         profile: &ExportProfile,
     ) -> Result<Export, ExportFailure> {
-        self.export_fn(profile.clone())(&sources.into())
+        self.export_fn(profile.clone(), None)(&sources.into())
     }
 
     pub(crate) fn export_job(
         &self,
         sources: impl Into<Sources>,
         profile: ExportProfile,
+        before: Option<Vec<u128>>,
     ) -> impl Future<Output = Result<Export, ExportFailure>> + Send + 'static {
         let sources = sources.into();
-        let export = self.export_fn(profile);
+        let export = self.export_fn(profile, before);
         async move {
             let (sender, receiver) = oneshot::channel();
             let spawned = std::thread::Builder::new()
@@ -330,9 +332,11 @@ impl Compiler {
         }
     }
 
+    /// With the pages `before`, the export has only the pages that changed.
     fn export_fn(
         &self,
         profile: ExportProfile,
+        before: Option<Vec<u128>>,
     ) -> impl FnOnce(&Sources) -> Result<Export, ExportFailure> + Send + 'static {
         let engine = Arc::clone(&self.engine);
         let given = self.given.clone();
@@ -346,8 +350,15 @@ impl Compiler {
             match backend {
                 Backend::Embedded(_) => {
                     set_files(&engine, &given, sources);
-                    Ok(presswork_typst::analyze(&engine, &sources.main)
-                        .export_profile(&profile, &root, &main)?)
+                    let output = presswork_typst::analyze(&engine, &sources.main);
+                    let Some(before) = before else {
+                        return Ok(output.export_profile(&profile, &root, &main)?);
+                    };
+                    let part = output.export_changed_pages(&profile, &root, &main, &before)?;
+                    Ok(Export {
+                        pages: Vec::new(),
+                        ..part
+                    })
                 }
                 Backend::Program(program) => Ok(program.export_profile(
                     &profile,
@@ -422,6 +433,7 @@ impl From<ProfileError> for ExportFailure {
             ProfileError::Export(error) => Self::Export(error.to_string()),
             ProfileError::Write { path, source } => Self::Write(path, source.to_string()),
             ProfileError::Program(message) => Self::Export(message),
+            ProfileError::NoChangedPages => Self::NoChanges,
             error @ (ProfileError::Cover(_)
             | ProfileError::MissingIccProfile(_)
             | ProfileError::IccProfile(_)) => Self::Export(error.to_string()),
@@ -560,7 +572,7 @@ mod tests {
     #[test]
     fn an_export_job_writes_the_files_when_it_runs() {
         let (compiler, folder) = project_compiler();
-        let job = compiler.export_job("Hello.".to_owned(), profile(ExportFormat::Pdf, None));
+        let job = compiler.export_job("Hello.".to_owned(), profile(ExportFormat::Pdf, None), None);
 
         let report = futures::executor::block_on(job).unwrap();
 

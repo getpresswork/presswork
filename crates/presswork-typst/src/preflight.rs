@@ -618,6 +618,7 @@ mod tests {
             format: crate::Format::Pdf,
             standards: Vec::new(),
             print_profile: None,
+            pages: None,
             pixel_per_pt: 1.0,
             date: None,
         };

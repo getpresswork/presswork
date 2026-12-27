@@ -1044,6 +1044,32 @@ menu-focus = Focus mode
 focus-leave = Push F11 to leave focus mode.
 menu-rename-label = Rename the label…
 menu-format = Format the Typst source
+menu-lock-pages = Lock pages…
+lock-title = Lock pages
+lock-note = Lock the pages that are correct. If an edit changes a locked page, the edit stays, and a notice tells you.
+lock-hint = Type page numbers, for example 1-48, 52.
+lock-not-valid = Type page numbers from 1 to { $count }, for example 1-48, 52.
+lock-lock = Lock
+lock-unlock = Unlock
+lock-close = Close
+lock-none = No page is locked.
+lock-pages = Locked: { $pages }
+lock-changed = { $count ->
+    [one] Page { $pages } is locked, and it changed.
+   *[other] Pages { $pages } are locked, and they changed.
+}
+lock-edited = { $count ->
+    [one] The last edit changed page { $pages }.
+   *[other] The last edit changed pages { $pages }.
+}
+lock-notice = { $count ->
+    [one] The locked page { $pages } changed.
+   *[other] The locked pages { $pages } changed.
+}
+lock-renew = Lock them as they are now
+lock-undo = Undo the edit
+lock-show = Show the page
+lock-needs-project = To lock pages, open a project that has pages in the preview.
 format-error = Presswork cannot format a file with a syntax error. Correct the error first.
 format-same = The file already has the standard format.
 format-suggestions = Presswork cannot format a file with suggestions. Accept or reject them, and stop suggestion mode first.
@@ -1237,6 +1263,12 @@ publish-exported = { $count ->
 publish-project-folder = the project folder
 publish-needs-engine = Presswork cannot export this project, because the Typst version of the project is not installed. Install that version, then export again.
 publish-no-pages = The document has errors. Correct the errors, then export again.
+publish-changed-pages = { $count ->
+    [one] Page { $pages } changed after the last complete export.
+   *[other] Pages { $pages } changed after the last complete export.
+}
+publish-export-changed = Export only these pages
+publish-no-changes = No page changed after the last complete export.
 publish-stopped = The export stopped before the end. Export again.
 publish-outside = The file { $path } is outside the project folder. Presswork writes export files only in the project folder.
 publish-failed = Presswork cannot export the document. { $error }

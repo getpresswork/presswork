@@ -9,7 +9,7 @@ use crate::error::TextError;
 use crate::position::{LineColumn, Position, Unit};
 use crate::selection::Selection;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Buffer {
     rope: Rope,
 }
