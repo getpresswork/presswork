@@ -347,7 +347,7 @@ fn hit_row<'a>(hit: &'a SearchHit, active: bool, localizer: &Localizer) -> Eleme
     .style(quiet_item(false))
     .on_press_maybe(active.then_some(Message::Select(hit.work_id)));
     let cite: Element<'a, Message> = if hit.standard {
-        small_button(localizer.text("library-cite"), style::ghost)
+        small_button(localizer.text("library-cite"), style::link)
             .on_press(Message::Cite(hit.clone()))
             .into()
     } else {
@@ -357,7 +357,7 @@ fn hit_row<'a>(hit: &'a SearchHit, active: bool, localizer: &Localizer) -> Eleme
             .into()
     };
     let actions = row![
-        small_button(localizer.text("library-open-page"), style::ghost)
+        small_button(localizer.text("library-open-page"), style::link)
             .on_press(Message::Read(hit.edition_id, Some(hit.page))),
         cite,
     ]

@@ -594,7 +594,7 @@ fn action<'a>(symbol: Icon, label: String, message: Message) -> Element<'a, Mess
         .align_y(Vertical::Center),
     )
     .padding([gap::XXS, gap::S])
-    .style(style::ghost)
+    .style(style::link)
     .on_press(message)
     .into()
 }

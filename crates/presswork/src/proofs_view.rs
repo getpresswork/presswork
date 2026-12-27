@@ -14,13 +14,14 @@ use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
 use crate::admin_panel::{Choice, choose};
+use crate::confirm::{self, Asked};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
 const DAYS: [i32; 4] = [7, 14, PROOF_DAYS, 90];
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 21] = [
+pub(crate) const TEXT_IDS: [&str; 22] = [
     "proofs-title",
     "proofs-of-project",
     "proofs-note",
@@ -41,6 +42,7 @@ pub(crate) const TEXT_IDS: [&str; 21] = [
     "proofs-closed",
     "proofs-comments",
     "proofs-close",
+    "proofs-close-confirm",
     "proofs-page",
 ];
 
@@ -53,6 +55,7 @@ pub(crate) enum Message {
     Made(Result<Link, Trouble>),
     Copy,
     Close(Uuid),
+    KeepOpen,
     Closed(Result<(), Problem>),
     Open(Uuid),
     CommentsLoaded(Uuid, Result<Vec<ProofComment>, Problem>),
@@ -95,6 +98,7 @@ pub(crate) struct ProofsView {
     open: Option<Uuid>,
     comments: Vec<ProofComment>,
     trouble: Option<Trouble>,
+    asked: Asked,
     zone: TimeZone,
 }
 
@@ -112,6 +116,7 @@ impl ProofsView {
             open: None,
             comments: Vec::new(),
             trouble: None,
+            asked: Asked::default(),
             zone: TimeZone::system(),
         }
     }
@@ -162,7 +167,12 @@ impl ProofsView {
                     return iced::clipboard::write(link.address.clone());
                 }
             }
-            Message::Close(proof) => return self.close(proof, connection),
+            Message::Close(proof) => {
+                if self.asked.confirms(proof) {
+                    return self.close(proof, connection);
+                }
+            }
+            Message::KeepOpen => self.asked.cancel(),
             Message::Closed(Ok(())) => return self.load(connection),
             Message::Open(proof) => return self.open(proof, connection),
             Message::CommentsLoaded(proof, result) => {
@@ -368,9 +378,18 @@ impl ProofsView {
         count.set("count", proof.comment_count);
         let comments = small_button(localizer.format("proofs-comments", &count), style::link)
             .on_press_maybe((proof.comment_count > 0).then_some(Message::Open(proof.id)));
-        let close = proof.open.then(|| {
-            small_button(localizer.text("proofs-close"), style::danger)
+        let close: Option<Element<'_, Message>> = proof.open.then(|| {
+            if self.asked.is(proof.id) {
+                return confirm::question(
+                    localizer,
+                    localizer.text("proofs-close-confirm"),
+                    Message::Close(proof.id),
+                    Message::KeepOpen,
+                );
+            }
+            small_button(localizer.text("proofs-close"), style::secondary)
                 .on_press(Message::Close(proof.id))
+                .into()
         });
         let heading = row![
             column![
@@ -601,7 +620,9 @@ mod tests {
         assert!(!shows(&view, SENDING));
         let _ = view.update(Message::Copy, &connection(), None);
         assert!(shows(&view, "Copied"));
-        let _ = view.update(Message::Close(PROOF), &connection(), None);
+        for _ in 0..2 {
+            let _ = view.update(Message::Close(PROOF), &connection(), None);
+        }
         assert!(!shows(&view, &address));
     }
 
@@ -673,6 +694,19 @@ mod tests {
 
         assert!(!shows(&view, name));
         assert!(simulator(view.view(&localizer, false)).find(name).is_ok());
+    }
+
+    #[test]
+    fn a_link_closes_only_after_a_second_click() {
+        let mut view = view();
+        let _ = view.update(Message::Loaded(Ok(vec![proof(true)])), &connection(), None);
+
+        let task = view.update(Message::Close(PROOF), &connection(), None);
+        assert_eq!(task.units(), 0);
+        assert!(shows(&view, "Close the link and delete its pages"));
+
+        let _ = view.update(Message::KeepOpen, &connection(), None);
+        assert!(shows(&view, "Close the link"));
     }
 
     #[test]

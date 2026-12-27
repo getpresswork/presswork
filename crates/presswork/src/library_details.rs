@@ -16,7 +16,7 @@ use crate::library_view::Message;
 const LABEL_WIDTH: f32 = 104.0;
 
 pub(crate) fn actions<'a>(work: &Work, free: bool, localizer: &Localizer) -> Element<'a, Message> {
-    let cite = small_button(localizer.text("library-cite-work"), style::ghost)
+    let cite = small_button(localizer.text("library-cite-work"), style::link)
         .on_press(Message::CiteWork(work.key.clone()));
     let first = work
         .standard_edition()
@@ -74,7 +74,7 @@ pub(crate) fn view<'a>(
             .size(font_size::SMALL)
             .style(style::muted),
         space::horizontal(),
-        small_button(localizer.text("library-add-edition"), style::ghost)
+        small_button(localizer.text("library-add-edition"), style::link)
             .on_press_maybe(free.then_some(Message::Pick(Target::Edition(work.id)))),
     ]
     .align_y(Vertical::Center);
@@ -173,7 +173,7 @@ fn edition_actions<'a>(
     localizer: &Localizer,
 ) -> Element<'a, Message> {
     let action = |label: &str, message: Option<Message>| {
-        small_button(localizer.text(label), style::ghost).on_press_maybe(message)
+        small_button(localizer.text(label), style::link).on_press_maybe(message)
     };
     let mut actions = row![];
     match &edition.file {

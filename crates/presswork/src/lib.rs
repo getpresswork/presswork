@@ -11,6 +11,7 @@ mod chat_panel;
 mod chrome;
 mod clipboard_image;
 mod compiler;
+mod confirm;
 mod cover_dialog;
 mod crash;
 mod design_dialog;

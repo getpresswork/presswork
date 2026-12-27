@@ -12,6 +12,7 @@ use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
 use crate::admin_panel::Choice;
+use crate::confirm::{self, Asked};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
 
@@ -159,6 +160,7 @@ pub(crate) enum Message {
     Made(Result<CreatedAccessToken, Problem>),
     Copy,
     Revoke(Uuid),
+    KeepToken,
     Revoked(Result<(), Problem>),
     Current(String),
     Password(String),
@@ -202,6 +204,7 @@ pub(crate) struct AccountPanel {
     two_factor_busy: bool,
     recovery_codes: Option<RecoveryCodes>,
     problem: Option<Problem>,
+    asked: Asked,
     zone: TimeZone,
 }
 
@@ -229,6 +232,7 @@ impl AccountPanel {
             two_factor_busy: false,
             recovery_codes: None,
             problem: None,
+            asked: Asked::default(),
             zone: TimeZone::system(),
         };
         let task = panel.load();
@@ -270,7 +274,11 @@ impl AccountPanel {
                     return iced::clipboard::write(made.token.clone());
                 }
             }
+            Message::KeepToken => self.asked.cancel(),
             Message::Revoke(id) => {
+                if !self.asked.confirms(id) {
+                    return Task::none();
+                }
                 let (api, token) = self.context();
                 return Task::perform(
                     async move {
@@ -760,47 +768,65 @@ impl AccountPanel {
             list = list.push(text(localizer.text("account-no-tokens")).style(style::muted));
         }
         for access_token in tokens {
-            let mut args = FluentArgs::new();
-            args.set("created", self.time(access_token.created_at));
-            args.set(
-                "expires",
-                access_token.expires_at.map_or_else(
-                    || localizer.text("account-token-no-end"),
-                    |end| {
-                        let mut until = FluentArgs::new();
-                        until.set("date", self.time(end));
-                        localizer.format("account-token-until", &until)
-                    },
-                ),
-            );
-            args.set(
-                "used",
-                access_token.last_used_at.map_or_else(
-                    || localizer.text("account-token-never"),
-                    |used| {
-                        let mut phrase = FluentArgs::new();
-                        phrase.set("date", self.time(used));
-                        localizer.format("account-token-used", &phrase)
-                    },
-                ),
-            );
-            list = list.push(
-                row![
-                    column![
-                        text(&access_token.name).font(font::UI_SEMIBOLD),
-                        text(localizer.format("account-token-line", &args))
-                            .size(font_size::SMALL)
-                            .style(style::muted),
-                    ]
-                    .width(Fill),
-                    small_button(localizer.text("account-token-revoke"), style::secondary)
-                        .on_press(Message::Revoke(access_token.id)),
-                ]
-                .spacing(gap::S)
-                .align_y(Vertical::Center),
-            );
+            list = list.push(self.token_row(access_token, localizer));
         }
         list
+    }
+
+    fn token_row<'a>(
+        &self,
+        access_token: &'a AccessToken,
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let mut args = FluentArgs::new();
+        args.set("created", self.time(access_token.created_at));
+        args.set(
+            "expires",
+            access_token.expires_at.map_or_else(
+                || localizer.text("account-token-no-end"),
+                |end| {
+                    let mut until = FluentArgs::new();
+                    until.set("date", self.time(end));
+                    localizer.format("account-token-until", &until)
+                },
+            ),
+        );
+        args.set(
+            "used",
+            access_token.last_used_at.map_or_else(
+                || localizer.text("account-token-never"),
+                |used| {
+                    let mut phrase = FluentArgs::new();
+                    phrase.set("date", self.time(used));
+                    localizer.format("account-token-used", &phrase)
+                },
+            ),
+        );
+        let revoke: Element<'_, Message> = if self.asked.is(access_token.id) {
+            confirm::question(
+                localizer,
+                localizer.text("account-token-revoke-confirm"),
+                Message::Revoke(access_token.id),
+                Message::KeepToken,
+            )
+        } else {
+            small_button(localizer.text("account-token-revoke"), style::secondary)
+                .on_press(Message::Revoke(access_token.id))
+                .into()
+        };
+        row![
+            column![
+                text(&access_token.name).font(font::UI_SEMIBOLD),
+                text(localizer.format("account-token-line", &args))
+                    .size(font_size::SMALL)
+                    .style(style::muted),
+            ]
+            .width(Fill),
+            revoke,
+        ]
+        .spacing(gap::S)
+        .align_y(Vertical::Center)
+        .into()
     }
 }
 
@@ -1239,6 +1265,8 @@ mod tests {
             Page::Tokens,
             &format!("Made {time} · no end date · not used yet")
         ));
+        assert_eq!(run_task(panel.update(Message::Revoke(CI))).len(), 0);
+        assert!(shows(&panel, Page::Tokens, "Revoke the token"));
         let revoked = run_task(panel.update(Message::Revoke(CI)));
         assert!(
             matches!(revoked.as_slice(), [Message::Revoked(Ok(()))]),

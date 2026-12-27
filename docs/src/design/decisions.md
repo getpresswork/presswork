@@ -3681,3 +3681,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A name that is too long for its row ends with "…". A tooltip then shows the full name.
   - The titles of the tool windows start at the same distance from the edge as their lists.
 - **Reason:** In a book, the text is in the chapter files, and there Structure gave no position. With 60 chapters and 200 images, the open file was not in the visible part of the list.
+
+## D382. A second click before an action without undo
+
+- **Status:** Accepted, 2026-12-27. **Origin:** Project owner (a review of the interface). Default (the details).
+- **Decision:** The first click on these buttons only shows the question in the same row. The second click, on the red button, does the action. **Cancel** is where the first button was, so a double click does not confirm.
+  - Delete a note on a PDF file.
+  - Close the link of a proof, which also deletes its pages and stops the comments.
+  - Revoke an access token or an invite.
+  - Make a person a server administrator.
+- **Details:** The tasks, the members, and the files already have this question. Actions in the rows of a list have the accent color, as links have.
+- **Reason:** These actions have an immediate result for other persons, and Presswork cannot undo them. One incorrect click was sufficient.
+- **Other options:** A dialog, which hides the row. An undo for each action, which the server does not have.

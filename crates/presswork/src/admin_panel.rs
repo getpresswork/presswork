@@ -17,6 +17,7 @@ use presswork_ui::widget::scrollable;
 use presswork_ui::widget::small_button;
 
 use crate::account_panel::{self, AccountPanel};
+use crate::confirm::{self, Asked};
 use crate::house_style_panel::{self, HouseStylePanel};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::invite_link::{InviteLink, Kind};
@@ -218,6 +219,7 @@ pub(crate) enum Message {
     Copy,
     CopyInvite(String),
     Revoke(Uuid),
+    KeepInvite,
     Revoked(Uuid, Result<(), Problem>),
     Close,
 }
@@ -236,6 +238,7 @@ pub(crate) struct AdminPanel {
     removing: Option<Uuid>,
     created: Option<CreatedInvite>,
     problem: Option<Problem>,
+    asked: Asked,
     section: Section,
     zone: TimeZone,
 }
@@ -274,6 +277,7 @@ impl AdminPanel {
             removing: None,
             created: None,
             problem: None,
+            asked: Asked::default(),
             zone: TimeZone::system(),
         };
         let task = panel.load();
@@ -370,7 +374,12 @@ impl AdminPanel {
                 }
             }
             Message::CopyInvite(message) => return iced::clipboard::write(message),
-            Message::Revoke(invite) => return self.revoke(invite),
+            Message::Revoke(invite) => {
+                if self.asked.confirms(invite) {
+                    return self.revoke(invite);
+                }
+            }
+            Message::KeepInvite => self.asked.cancel(),
             Message::Changed(Ok(changed)) => {
                 if let Some(team) = &mut self.team
                     && let Some(member) = team
@@ -730,6 +739,18 @@ impl AdminPanel {
             let mut args = FluentArgs::new();
             args.set("date", invite.expires_at.strftime("%Y-%m-%d").to_string());
             let role = role_name(invite.role, localizer);
+            let revoke: Element<'_, Message> = if self.asked.is(invite.id) {
+                confirm::question(
+                    localizer,
+                    localizer.text("members-revoke-confirm"),
+                    Message::Revoke(invite.id),
+                    Message::KeepInvite,
+                )
+            } else {
+                small_button(localizer.text("members-revoke"), style::secondary)
+                    .on_press(Message::Revoke(invite.id))
+                    .into()
+            };
             list = list.push(
                 row![
                     column![
@@ -742,8 +763,7 @@ impl AdminPanel {
                         .style(style::muted)
                     ]
                     .width(Fill),
-                    small_button(localizer.text("members-revoke"), style::secondary)
-                        .on_press(Message::Revoke(invite.id)),
+                    revoke,
                 ]
                 .spacing(gap::S)
                 .align_y(Vertical::Center),
@@ -1420,6 +1440,8 @@ mod tests {
             [Message::Revoke(INVITE)]
         ));
 
+        assert_eq!(run_task(dialog.update(Message::Revoke(INVITE))).len(), 0);
+        assert!(shows(&dialog, "Revoke the invite"));
         let revoked = run_task(dialog.update(Message::Revoke(INVITE)));
         let _ = dialog.update(Message::Revoked(INVITE, Ok(())));
 

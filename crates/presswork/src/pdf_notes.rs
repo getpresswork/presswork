@@ -10,6 +10,7 @@ use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
 use crate::chrome;
+use crate::confirm::{self, Asked};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
@@ -49,6 +50,7 @@ pub(crate) enum Message {
     Cancel,
     Share(Uuid, bool),
     Delete(Uuid),
+    Keep,
     Cite(Uuid),
 }
 
@@ -60,6 +62,7 @@ pub(crate) struct Notes {
     selected: Option<Uuid>,
     editing: Option<(Uuid, Content)>,
     problem: Option<Problem>,
+    asked: Asked,
 }
 
 impl Notes {
@@ -193,7 +196,12 @@ impl Notes {
                     },
                 );
             }
-            Message::Delete(id) => return self.delete(id),
+            Message::Delete(id) => {
+                if self.asked.confirms(id) {
+                    return self.delete(id);
+                }
+            }
+            Message::Keep => self.asked.cancel(),
         }
         Task::none()
     }
@@ -319,7 +327,16 @@ impl Notes {
         if let Some(content) = editing {
             view = view.push(field(content, localizer));
         } else if selected && (note.own || can_cite) {
-            view = view.push(actions(note, can_cite, localizer));
+            view = view.push(if self.asked.is(note.id) {
+                confirm::question(
+                    localizer,
+                    localizer.text("notes-delete-confirm"),
+                    Message::Delete(note.id),
+                    Message::Keep,
+                )
+            } else {
+                actions(note, can_cite, localizer)
+            });
         }
         view.into()
     }
@@ -350,7 +367,7 @@ fn actions<'a>(note: &Annotation, can_cite: bool, localizer: &Localizer) -> Elem
     let mut actions = row![].spacing(gap::XXS);
     if can_cite {
         actions = actions.push(
-            small_button(localizer.text("notes-cite"), style::ghost)
+            small_button(localizer.text("notes-cite"), style::link)
                 .on_press(Message::Cite(note.id)),
         );
     }
@@ -364,15 +381,15 @@ fn actions<'a>(note: &Annotation, can_cite: bool, localizer: &Localizer) -> Elem
     };
     actions
         .push(
-            small_button(localizer.text("notes-edit"), style::ghost)
+            small_button(localizer.text("notes-edit"), style::link)
                 .on_press(Message::Edit(note.id)),
         )
         .push(
-            small_button(localizer.text(share), style::ghost)
+            small_button(localizer.text(share), style::link)
                 .on_press(Message::Share(note.id, !note.shared)),
         )
         .push(
-            small_button(localizer.text("notes-delete"), style::ghost)
+            small_button(localizer.text("notes-delete"), style::link)
                 .on_press(Message::Delete(note.id)),
         )
         .wrap()
@@ -558,6 +575,7 @@ mod tests {
         let next = private_note(1, Vec::new(), "Good".to_owned());
         assert_eq!((next.page, next.shared), (2, false));
 
+        assert_eq!(run_task(notes.update(Message::Delete(MINE))).len(), 0);
         let delete = notes.update(Message::Delete(MINE));
         for message in run_task(delete) {
             let _ = notes.update(message);

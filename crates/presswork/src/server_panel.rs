@@ -12,6 +12,7 @@ use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
 use crate::admin_panel::{bytes_text, figure_list};
+use crate::confirm::{self, Asked};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
 
@@ -89,6 +90,8 @@ pub(crate) enum Message {
     Administrator(String),
     MakeOrganization,
     OrganizationMade(Result<CreatedOrganization, Problem>),
+    MakeAdministrator(Uuid),
+    KeepRole,
     ServerRole(Uuid, bool),
     RoleChanged(Result<ServerUser, Problem>),
     Reset(Uuid),
@@ -105,6 +108,7 @@ pub(crate) struct ServerPanel {
     made: Option<CreatedOrganization>,
     reset: Option<ResetLink>,
     problem: Option<Problem>,
+    asked: Asked,
     zone: TimeZone,
 }
 
@@ -118,6 +122,7 @@ impl ServerPanel {
             made: None,
             reset: None,
             problem: None,
+            asked: Asked::default(),
             zone: TimeZone::system(),
         };
         let task = panel.load();
@@ -155,6 +160,12 @@ impl ServerPanel {
                 self.administrator.clear();
                 return self.load();
             }
+            Message::MakeAdministrator(user) => {
+                if self.asked.confirms(user) {
+                    return self.update(Message::ServerRole(user, true));
+                }
+            }
+            Message::KeepRole => self.asked.cancel(),
             Message::ServerRole(user, server_admin) => {
                 let (api, token) = self.context();
                 return Task::perform(
@@ -446,12 +457,23 @@ impl ServerPanel {
                     },
                 ),
             );
-            let role = if user.server_admin {
+            let role: Element<'_, Message> = if user.server_admin {
                 small_button(localizer.text("server-user-remove-admin"), style::secondary)
                     .on_press(Message::ServerRole(user.id, false))
+                    .into()
+            } else if self.asked.is(user.id) {
+                let mut args = FluentArgs::new();
+                args.set("name", user.name.clone());
+                confirm::question(
+                    localizer,
+                    localizer.format("server-user-make-admin-confirm", &args),
+                    Message::MakeAdministrator(user.id),
+                    Message::KeepRole,
+                )
             } else {
                 small_button(localizer.text("server-user-make-admin"), style::secondary)
-                    .on_press(Message::ServerRole(user.id, true))
+                    .on_press(Message::MakeAdministrator(user.id))
+                    .into()
             };
             let mut name = row![text(&user.name).font(font::UI_SEMIBOLD)].spacing(gap::S);
             if user.server_admin {
