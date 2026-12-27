@@ -5757,6 +5757,7 @@ dependencies = [
  "iced",
  "iced_test",
  "png",
+ "presswork-project",
  "presswork-typst",
  "presswork-ui",
  "tempfile",

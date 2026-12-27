@@ -108,6 +108,10 @@ pub enum ProblemKind {
     LooseLine {
         spacing: u32,
     },
+    OutsideMargins {
+        #[serde(rename = "distance-um")]
+        distance: i32,
+    },
     OffGrid {
         #[serde(rename = "offset-um")]
         offset: i32,

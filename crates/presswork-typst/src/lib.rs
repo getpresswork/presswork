@@ -16,6 +16,7 @@ mod fonts;
 mod ide;
 mod job;
 mod labels;
+mod margins;
 mod markup;
 mod outline;
 mod package;

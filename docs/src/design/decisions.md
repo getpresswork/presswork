@@ -1335,7 +1335,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** The **Guides** button of the preview renders the pages with their bleed, from `page(bleed: ..)`. It draws the trim box as a line of 1 pixel in the guide color. The engine renders the bleed only while the guides are on, so a switch compiles the document again. Clicks and marks use the coordinates of the trimmed page. The project owner also chose the text area, but the preview does not show it yet. Typst 0.15 does not give the margins of a page. Also, the body of a page is a separate group in the output only when other content comes before it, for example a header.
 - **Reason:** The bleed and the trim line come exactly from the Typst output. A text area that is correct on only some pages can give typesetters wrong information.
 - **Other options:** The text area as the box around the content of each page. Margins from the project manifest. The text area only on the pages where the output gives it.
-- **Later:** After this finding, the project owner chose to continue without the text area. Look at it again with the baseline grid check, or when Typst gives the margins of a page.
+- **Later:** After this finding, the project owner chose to continue without the text area. Look at it again with the baseline grid check, or when Typst gives the margins of a page. D375 adds the text area.
 
 ## D182. Details of export and preflight
 
@@ -3595,3 +3595,19 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A loop without an end used one processor core until Presswork closed, and its memory could continue to increase. An endless loop now stops in approximately 2 ms, and a book of 5,014 pages in less than 0.3 seconds.
 - **Not in this version:** A stop in one call of a built-in function. For example, `range(99999999)` ends first, which needs up to 4 seconds. A stop in the code of a package plugin. For this condition, not more than three old compilations can still run at the same time (D355). A limit for the memory of a compilation.
 - **Other options:** An error from Typst in place of a stop. But Typst keeps errors in its cache, and the next compilation then gets the same error. The compilation in a different process (D355).
+
+## D375. The margins in the Typst output
+
+- **Status:** Accepted, 2026-12-27. This adds to D181, D185, D194, and D195. **Origin:** Project owner (the patch). Default (the details).
+- **Decision:** A patch for Typst gives the margins of each page. Presswork uses them for three functions:
+  - The typesetting QA report finds text that goes into the margins. The text can be one line of a paragraph, a heading, or a table cell. All text on one line is one problem. The key `margins = false` in the `[typeset]` table switches the check off.
+  - The guides of the preview draw a line around the text area of each page.
+  - `baseline-from = "margin"` in the `[typeset]` table starts the baseline grid again at the top margin of each page. Then `baseline-start` is the distance from the top margin. Without this key, the grid starts at the top edge of the page, as before.
+- **Details of the check:**
+  - The report ignores text in the header, the footer, and the background. It also ignores text from `place`, because authors use it for notes in the margin.
+  - At the sides, the text must go more than 0.5 pt into the margin. Typst lets punctuation go a small distance into the margin, so its limit is 30 % of the text size.
+  - At the top and the bottom, the limit is the text size. A formula in the first line of a page is frequently higher than its line, and this is not a fault.
+  - The check measures the ink of the letters, not the height of their font.
+- **Reason:** Typst gives no warning when a long word or a wide table goes into the margin. In print, the binding or the cut can remove this text. Pages with different top margins cannot use one grid from the top edge of the page.
+- **Not in this version:** Images and lines that go into the margins. Many books do this with intent.
+- **Other options:** The check only when the manifest asks for it. The box around the content of a page in place of the margins.

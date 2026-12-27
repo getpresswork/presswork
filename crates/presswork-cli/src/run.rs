@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use presswork_language::{Dictionaries, Dictionary, HouseStyle, RuleProblem, StyleError, WordList};
 use presswork_project::{
-    Colors, ExportProfile, HOUSE_STYLE, Manifest, Project, ProjectError, WORD_LIST,
+    Colors, ExportProfile, HOUSE_STYLE, LengthUnit, Manifest, Project, ProjectError, WORD_LIST,
 };
 use presswork_toolchain::{Engine, Packages, Version, choose, parse_pin};
 use presswork_typst::{
@@ -331,9 +331,24 @@ impl Console<'_> {
     }
 
     fn problem(&mut self, places: &Places<'_>, problem: &Problem, profile: &str) {
+        let mut message = self.problem_message(&problem.kind, profile);
+        if let Some(page) = problem.page {
+            let mut args = FluentArgs::new();
+            args.set("page", page + 1);
+            args.set("problem", message);
+            message = self.localizer.format("problem-on-page", &args);
+        }
+        let place = problem
+            .source
+            .as_ref()
+            .map(|source| places.location(source));
+        self.report(place, Severity::Warning, &message);
+    }
+
+    fn problem_message(&self, kind: &ProblemKind, profile: &str) -> String {
         let mut args = FluentArgs::new();
         args.set("profile", profile.to_owned());
-        let id = match &problem.kind {
+        let id = match kind {
             ProblemKind::LowResolution { ppi, minimum } => {
                 args.set("ppi", *ppi);
                 args.set("minimum", *minimum);
@@ -411,6 +426,10 @@ impl Console<'_> {
                 args.set("spacing", *spacing);
                 "problem-loose-line"
             }
+            ProblemKind::OutsideMargins { distance } => {
+                args.set("distance", LengthUnit::Mm.format(distance.unsigned_abs()));
+                "problem-outside-margins"
+            }
             ProblemKind::OffGrid { offset, unit } => {
                 args.set("offset", unit.format(offset.unsigned_abs()));
                 args.set("unit", unit.name());
@@ -418,18 +437,7 @@ impl Console<'_> {
                 "problem-grid"
             }
         };
-        let mut message = self.localizer.format(id, &args);
-        if let Some(page) = problem.page {
-            let mut args = FluentArgs::new();
-            args.set("page", page + 1);
-            args.set("problem", message);
-            message = self.localizer.format("problem-on-page", &args);
-        }
-        let place = problem
-            .source
-            .as_ref()
-            .map(|source| places.location(source));
-        self.report(place, Severity::Warning, &message);
+        self.localizer.format(id, &args)
     }
 
     fn misspelling(&mut self, places: &Places<'_>, misspelling: &Misspelling) {

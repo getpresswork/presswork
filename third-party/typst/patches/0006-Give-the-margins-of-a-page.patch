@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Sun, 27 Dec 2026 07:42:53 +0000
+Subject: [PATCH] Give the margins of a page
+
+A program that shows or examines pages needs the margins, for example for
+a baseline grid. Typst used them for the layout and then lost them.
+
+diff --git a/crates/typst-layout/src/document.rs b/crates/typst-layout/src/document.rs
+index b075c20..ad2f4c0 100644
+--- a/crates/typst-layout/src/document.rs
++++ b/crates/typst-layout/src/document.rs
+@@ -83,6 +83,9 @@ impl Output for PagedDocument {
+ pub struct Page {
+     /// The frame that defines the page.
+     pub frame: Frame,
++    /// The margins of the page. In a document with two sides, the inside and
++    /// outside margins are already on the correct sides of this page.
++    pub margin: Sides<Abs>,
+     /// The bleed amount to be added on each side of the page. The bleed is not
+     /// included in frame.
+     pub bleed: Sides<Abs>,
+diff --git a/crates/typst-layout/src/pages/finalize.rs b/crates/typst-layout/src/pages/finalize.rs
+index e3fc4ac..f680491 100644
+--- a/crates/typst-layout/src/pages/finalize.rs
++++ b/crates/typst-layout/src/pages/finalize.rs
+@@ -79,5 +79,13 @@ pub fn finalize(
+     let number = counter.logical();
+     counter.step();
+ 
+-    Ok(Page { frame, bleed, fill, numbering, supplement, number })
++    Ok(Page {
++        frame,
++        margin,
++        bleed,
++        fill,
++        numbering,
++        supplement,
++        number,
++    })
+ }

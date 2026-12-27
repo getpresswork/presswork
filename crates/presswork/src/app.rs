@@ -8616,7 +8616,8 @@ mod tests {
             app.preview.baseline_grid(),
             Some(presswork_typst::Grid {
                 start: 30.0,
-                step: 12.0
+                step: 12.0,
+                from: presswork_project::BaselineFrom::Page,
             })
         );
     }

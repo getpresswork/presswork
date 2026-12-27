@@ -36,6 +36,8 @@ pub struct Manifest {
 pub struct TypesetSettings {
     pub baseline_grid: Option<Length>,
     pub baseline_start: Option<Length>,
+    pub baseline_from: BaselineFrom,
+    pub margins: bool,
     pub widows: bool,
     pub orphans: bool,
     pub stacked_hyphens: u32,
@@ -43,11 +45,22 @@ pub struct TypesetSettings {
     pub loose_spacing: u32,
 }
 
+/// The edge from which the baseline grid starts on each page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BaselineFrom {
+    #[default]
+    Page,
+    Margin,
+}
+
 impl Default for TypesetSettings {
     fn default() -> Self {
         Self {
             baseline_grid: None,
             baseline_start: None,
+            baseline_from: BaselineFrom::Page,
+            margins: true,
             widows: true,
             orphans: true,
             stacked_hyphens: 3,
@@ -609,7 +622,7 @@ mod tests {
     #[test]
     fn the_typeset_table_gives_the_baseline_grid() {
         let manifest = Manifest::parse(
-            "[project]\nname = \"Book\"\n\n[typeset]\nbaseline-grid = \"13pt\"\nbaseline-start = \"30mm\"\n",
+            "[project]\nname = \"Book\"\n\n[typeset]\nbaseline-grid = \"13pt\"\nbaseline-start = \"30mm\"\nbaseline-from = \"margin\"\n",
         )
         .unwrap();
 
@@ -618,6 +631,7 @@ mod tests {
             TypesetSettings {
                 baseline_grid: Some(Length::parse("13pt").unwrap()),
                 baseline_start: Some(Length::parse("30mm").unwrap()),
+                baseline_from: BaselineFrom::Margin,
                 ..TypesetSettings::default()
             }
         );
@@ -626,7 +640,7 @@ mod tests {
     #[test]
     fn the_typeset_table_gives_the_limits_of_the_qa_report() {
         let manifest = Manifest::parse(
-            "[project]\nname = \"Book\"\n\n[typeset]\nwidows = false\norphans = false\n\
+            "[project]\nname = \"Book\"\n\n[typeset]\nmargins = false\nwidows = false\norphans = false\n\
              stacked-hyphens = 2\nshort-last-line = 8\nloose-spacing = 180\n",
         )
         .unwrap();
@@ -634,6 +648,7 @@ mod tests {
         assert_eq!(
             manifest.typeset,
             TypesetSettings {
+                margins: false,
                 widows: false,
                 orphans: false,
                 stacked_hyphens: 2,
@@ -651,7 +666,7 @@ mod tests {
                 .unwrap()
                 .typeset;
 
-        assert!(settings.widows && settings.orphans);
+        assert!(settings.widows && settings.orphans && settings.margins);
         assert_eq!(
             (
                 settings.stacked_hyphens,

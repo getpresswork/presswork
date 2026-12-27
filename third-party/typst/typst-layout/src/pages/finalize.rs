@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use typst_library::diag::SourceResult;
 use typst_library::engine::Engine;
 use typst_library::introspection::{ManualPageCounter, Tag};
@@ -79,5 +80,13 @@ pub fn finalize(
     let number = counter.logical();
     counter.step();
 
-    Ok(Page { frame, bleed, fill, numbering, supplement, number })
+    Ok(Page {
+        frame,
+        margin,
+        bleed,
+        fill,
+        numbering,
+        supplement,
+        number,
+    })
 }

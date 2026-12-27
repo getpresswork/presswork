@@ -298,6 +298,8 @@ The manifest can also have a `[typeset]` table for the typesetting QA report (D1
 | --- | --- | --- |
 | `baseline-grid` | The distance between two lines of the baseline grid, as a number with a unit: `mm`, `cm`, `in`, or `pt`. For example `"13pt"`. The value must be larger than 0. | No grid and no grid check |
 | `baseline-start` | The distance of the first grid line from the top of the page. | The baseline of the first line of body text in the document |
+| `baseline-from` | `"page"` or `"margin"`. With `"margin"`, the grid starts at the top margin of each page, and `baseline-start` is the distance from this margin (D375). | `"page"` |
+| `margins` | `true` finds text that goes into the margins, `false` does not (D375). | `true` |
 | `widows` | `true` finds widows, `false` does not. | `true` |
 | `orphans` | `true` finds orphans, `false` does not. | `true` |
 | `stacked-hyphens` | The largest number of hyphenated lines in sequence that the report accepts. | `3` |

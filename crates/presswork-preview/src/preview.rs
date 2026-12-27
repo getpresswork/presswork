@@ -157,6 +157,7 @@ struct Page {
     width: f32,
     height: f32,
     bleed: Insets,
+    margin: Option<Insets>,
 }
 
 impl Page {
@@ -248,7 +249,8 @@ impl Preview {
         let height = shown.height - bleed.top - bleed.bottom;
         let width = (shown.width - bleed.left - bleed.right) * ratio;
         let mut lines = Vec::new();
-        let mut y = to_f32(grid.start);
+        let margin = shown.margin.unwrap_or_default();
+        let mut y = to_f32(grid.first_line(f64::from(margin.top)));
         while y <= height {
             if y >= 0.0 {
                 lines.push(Rectangle::new(
@@ -441,6 +443,7 @@ impl Preview {
                     width: pixels(page.width) / pixel_per_pt,
                     height: pixels(page.height) / pixel_per_pt,
                     bleed: page.bleed,
+                    margin: None,
                 })
                 .collect();
         } else if let Some(document) = output.analysis.as_ref().and_then(Analysis::shared_document)
@@ -461,6 +464,7 @@ impl Preview {
                 width: size.width,
                 height: size.height,
                 bleed: size.bleed,
+                margin: Some(size.margin),
             })
             .collect();
     }
@@ -701,6 +705,21 @@ impl Preview {
             Size::new(
                 (page.width - bleed.left - bleed.right) * ratio,
                 (page.height - bleed.top - bleed.bottom) * ratio,
+            ),
+        ))
+    }
+
+    fn text_area_on(&self, page: usize, scale: f32) -> Option<Rectangle> {
+        let page = self.pages.get(page).filter(|_| self.guides)?;
+        let (bleed, margin) = (page.bleed, page.margin?);
+        let left = bleed.left + margin.left;
+        let top = bleed.top + margin.top;
+        let ratio = PX_PER_PT * scale;
+        Some(Rectangle::new(
+            Point::new(left * ratio, top * ratio),
+            Size::new(
+                (page.width - left - bleed.right - margin.right).max(0.0) * ratio,
+                (page.height - top - bleed.bottom - margin.bottom).max(0.0) * ratio,
             ),
         ))
     }
@@ -1190,6 +1209,7 @@ impl Preview {
         })
         .mark(self.mark_on(index, scale))
         .trim(self.trim_on(index, scale))
+        .text_area(self.text_area_on(index, scale))
         .grid(self.grid_on(index, scale))
         .into()
     }
@@ -1380,6 +1400,7 @@ fn problem_banner<'a, Message: Clone + 'a>(
 #[cfg(test)]
 mod tests {
     use iced_test::simulator;
+    use presswork_project::BaselineFrom;
     use presswork_typst::PageImage;
 
     use super::*;
@@ -2335,6 +2356,7 @@ mod tests {
     const TWELVE_POINTS: Grid = Grid {
         start: 20.0,
         step: 12.0,
+        from: BaselineFrom::Page,
     };
 
     #[test]
@@ -2355,6 +2377,65 @@ mod tests {
             (lines[1].y - first.y - 12.0 * PX_PER_PT).abs() < 0.01,
             "{lines:?}"
         );
+    }
+
+    const TWO_SIDES: &str = "#set page(width: 100pt, height: 60pt, bleed: 5pt, \
+                             margin: (top: 10pt, bottom: 8pt, inside: 20pt, outside: 12pt))\n\
+                             One.\n#pagebreak()\n#set page(margin: (top: 30pt, inside: 20pt, outside: 12pt))\nTwo.";
+
+    fn assert_near(found: Rectangle, expected: Rectangle) {
+        let near = |a: f32, b: f32| (a - b * PX_PER_PT).abs() < 0.01;
+        assert!(
+            near(found.x, expected.x)
+                && near(found.y, expected.y)
+                && near(found.width, expected.width)
+                && near(found.height, expected.height),
+            "{found:?}"
+        );
+    }
+
+    #[test]
+    fn the_guides_show_the_text_area_of_each_page() {
+        let mut preview = Preview::default();
+        preview.show(&compiled(TWO_SIDES), 2.0);
+        preview.perform(Action::Guides);
+
+        let first = preview.text_area_on(0, 1.0).unwrap();
+        let second = preview.text_area_on(1, 1.0).unwrap();
+
+        assert_near(
+            first,
+            Rectangle::new(Point::new(25.0, 15.0), Size::new(68.0, 42.0)),
+        );
+        assert_near(
+            second,
+            Rectangle::new(Point::new(17.0, 35.0), Size::new(68.0, 22.0)),
+        );
+    }
+
+    #[test]
+    fn there_is_no_text_area_without_guides() {
+        let mut preview = Preview::default();
+        preview.show(&compiled(TWO_SIDES), 2.0);
+
+        assert_eq!(preview.text_area_on(0, 1.0), None);
+    }
+
+    #[test]
+    fn a_grid_from_the_margin_starts_at_the_top_margin_of_each_page() {
+        let mut preview = Preview::default();
+        preview.show(&compiled(TWO_SIDES), 2.0);
+        preview.set_baseline_grid(Some(Grid {
+            start: 4.0,
+            step: 12.0,
+            from: BaselineFrom::Margin,
+        }));
+        preview.perform(Action::Guides);
+
+        let first = |page| preview.grid_on(page, 1.0)[0].y / PX_PER_PT;
+
+        assert!((first(0) - 19.0).abs() < 0.01, "{}", first(0));
+        assert!((first(1) - 39.0).abs() < 0.01, "{}", first(1));
     }
 
     #[test]

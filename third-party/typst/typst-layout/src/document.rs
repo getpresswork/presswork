@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -83,6 +84,9 @@ impl Output for PagedDocument {
 pub struct Page {
     /// The frame that defines the page.
     pub frame: Frame,
+    /// The margins of the page. In a document with two sides, the inside and
+    /// outside margins are already on the correct sides of this page.
+    pub margin: Sides<Abs>,
     /// The bleed amount to be added on each side of the page. The bleed is not
     /// included in frame.
     pub bleed: Sides<Abs>,

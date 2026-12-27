@@ -35,6 +35,7 @@ problem-short-line = The last line of a paragraph has only { $characters ->
    *[other] { $characters } characters
 }.
 problem-loose-line = The word spaces in this line are { $spacing }% of their normal width.
+problem-outside-margins = This text goes { $distance } mm into the margin.
 problem-grid = The baseline of this line is { $offset } { $unit } { $direction ->
     [above] above
    *[below] below

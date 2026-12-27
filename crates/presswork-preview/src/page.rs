@@ -20,6 +20,7 @@ pub(crate) struct PageArea<'a, Message> {
     on_click: Box<dyn Fn(Point) -> Message + 'a>,
     mark: Option<(Point, Instant)>,
     trim: Option<Rectangle>,
+    text_area: Option<Rectangle>,
     grid: Vec<Rectangle>,
 }
 
@@ -32,6 +33,7 @@ pub(crate) fn page_area<'a, Message>(
         on_click: Box::new(on_click),
         mark: None,
         trim: None,
+        text_area: None,
         grid: Vec::new(),
     }
 }
@@ -44,6 +46,11 @@ impl<Message> PageArea<'_, Message> {
 
     pub(crate) fn trim(mut self, trim: Option<Rectangle>) -> Self {
         self.trim = trim;
+        self
+    }
+
+    pub(crate) fn text_area(mut self, text_area: Option<Rectangle>) -> Self {
+        self.text_area = text_area;
         self
     }
 
@@ -173,7 +180,8 @@ impl<Message> Widget<Message, Theme, Renderer> for PageArea<'_, Message> {
         );
         let bounds = layout.bounds();
         let mark = self.mark.filter(|(_, since)| shows(*since, Instant::now()));
-        if mark.is_none() && self.trim.is_none() && self.grid.is_empty() {
+        let boxes = [self.trim, self.text_area];
+        if mark.is_none() && boxes == [None, None] && self.grid.is_empty() {
             return;
         }
         let Some(clip) = bounds.intersection(viewport) else {
@@ -193,10 +201,10 @@ impl<Message> Widget<Message, Theme, Renderer> for PageArea<'_, Message> {
                     },
                 );
             }
-            if let Some(trim) = self.trim {
+            for outline in boxes.into_iter().flatten() {
                 renderer.fill_quad(
                     Quad {
-                        bounds: trim + Vector::new(bounds.x, bounds.y),
+                        bounds: outline + Vector::new(bounds.x, bounds.y),
                         border: Border {
                             color: colors.guide,
                             width: TRIM_WIDTH,

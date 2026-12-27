@@ -1,4 +1,4 @@
-use typst::layout::Abs;
+use typst::layout::{Abs, Sides};
 use typst::utils::{Scalar, hash128};
 use typst_layout::{Page, PagedDocument};
 use typst_render::RenderOptions;
@@ -24,6 +24,7 @@ pub struct PageSize {
     pub width: f32,
     pub height: f32,
     pub bleed: Insets,
+    pub margin: Insets,
 }
 
 #[must_use]
@@ -37,6 +38,7 @@ pub fn page_sizes(document: &PagedDocument, bleed: bool) -> Vec<PageSize> {
                 width: points(page.frame.width()) + shown.left + shown.right,
                 height: points(page.frame.height()) + shown.top + shown.bottom,
                 bleed: shown,
+                margin: insets(page.margin),
             }
         })
         .collect()
@@ -71,14 +73,18 @@ pub fn render_page(
 
 fn shown_bleed(page: &Page, bleed: bool) -> Insets {
     if bleed {
-        Insets {
-            left: points(page.bleed.left),
-            top: points(page.bleed.top),
-            right: points(page.bleed.right),
-            bottom: points(page.bleed.bottom),
-        }
+        insets(page.bleed)
     } else {
         Insets::default()
+    }
+}
+
+fn insets(sides: Sides<Abs>) -> Insets {
+    Insets {
+        left: points(sides.left),
+        top: points(sides.top),
+        right: points(sides.right),
+        bottom: points(sides.bottom),
     }
 }
 
@@ -121,7 +127,15 @@ mod tests {
 
     #[test]
     fn page_sizes_include_the_bleed_only_on_request() {
-        let document = document("#set page(width: 100pt, height: 50pt, bleed: 5pt)\nText.");
+        const MARGIN: Insets = Insets {
+            left: 4.0,
+            top: 6.0,
+            right: 4.0,
+            bottom: 4.0,
+        };
+        let document = document(
+            "#set page(width: 100pt, height: 50pt, bleed: 5pt, margin: (top: 6pt, rest: 4pt))\nText.",
+        );
 
         let plain = page_sizes(&document, false);
         let bled = page_sizes(&document, true);
@@ -131,7 +145,8 @@ mod tests {
             [PageSize {
                 width: 100.0,
                 height: 50.0,
-                bleed: Insets::default()
+                bleed: Insets::default(),
+                margin: MARGIN,
             }]
         );
         assert_eq!(
@@ -144,7 +159,8 @@ mod tests {
                     top: 5.0,
                     right: 5.0,
                     bottom: 5.0
-                }
+                },
+                margin: MARGIN,
             }]
         );
     }

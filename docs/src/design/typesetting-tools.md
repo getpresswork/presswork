@@ -87,14 +87,15 @@ The typesetting QA report examines the compiled layout. It finds these problems:
 
 The preview marks each problem on its page. The QA panel lists the problems, and each item links to its source. AI assistance can propose small text edits that correct a break.
 
-In milestone 2, the report finds the first five problems (D185):
+In milestone 2, the report found the first five problems (D185). It now also finds text outside of the margins:
 
 - The report finds the paragraphs from the tags of the Typst output. So headings, table cells, and other text outside of paragraphs do not count. The lines of a paragraph come from the positions of its text.
 - A widow or an orphan is a line alone on a different page or in a different column. A two-line paragraph across a break has both.
 - A line is hyphenated when it ends with a soft hyphen that Typst added, or with a hyphen. By default, more than three hyphenated lines in sequence are one problem.
 - A line is loose when one of its word spaces is wider than the limit, by default 150 % of the normal width of the space. The last line of a paragraph is never loose.
 - A last line is short when it has fewer characters than the limit, by default five characters, without spaces. Paragraphs with one line do not count.
-- The `[typeset]` table of the manifest can change the limits and can switch off widows and orphans (D196). Refer to [Interface](interface.md) for the keys. Text outside of the margins needs the margins, and Typst does not give them (D181).
+- The `[typeset]` table of the manifest can change the limits and can switch off widows and orphans (D196). Refer to [Interface](interface.md) for the keys.
+- Text outside of the margins is each line that goes into a margin, also in headings and tables (D375). Headers, footers, and text from `place` do not count.
 
 The Typeset workspace shows the report of the last compilation in a panel at the left, and the preview at the right (D192). Each problem gives its page. A click on a problem scrolls the preview to the problem and marks its place.
 
@@ -106,7 +107,7 @@ The baseline grid check finds lines of body text that are not on the baseline gr
 
 In milestone 2, the baseline grid check does these things (D195):
 
-- `baseline-grid` in the `[typeset]` table of `presswork.toml` sets the distance between the grid lines and starts the check. `baseline-start` sets the first grid line, from the top of the page. Without `baseline-start`, the baseline of the first line of body text in the document is the first grid line. Refer to [Interface](interface.md) for the keys.
+- `baseline-grid` in the `[typeset]` table of `presswork.toml` sets the distance between the grid lines and starts the check. `baseline-start` sets the first grid line, from the top of the page. Without `baseline-start`, the baseline of the first line of body text in the document is the first grid line. With `baseline-from = "margin"`, the grid starts again at the top margin of each page (D375). Refer to [Interface](interface.md) for the keys.
 - Body text is the lines of paragraphs in the most frequent text size. So headings, footnotes in a smaller size, and display text do not count.
 - A line is on the grid when its baseline is 0.1 pt or less from a grid line. Each other line of body text is a problem in the typesetting QA report. The problem gives the distance to the nearest grid line, in the unit of `baseline-grid`. A line in the middle between two grid lines is below the upper grid line.
 - The guides of the preview show the grid lines, from the first grid line to the bottom of the page.

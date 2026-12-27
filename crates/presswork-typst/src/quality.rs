@@ -1,4 +1,4 @@
-use presswork_project::{LengthUnit, TypesetSettings};
+use presswork_project::{BaselineFrom, LengthUnit, TypesetSettings};
 use typst::foundations::Content;
 use typst::introspection::{Location, Tag};
 use typst::layout::{Frame, FrameItem, PlaceElem, Point, Transform};
@@ -10,6 +10,7 @@ use typst_layout::PagedDocument;
 
 use crate::area::{Area, text_rect};
 use crate::ide::Analysis;
+use crate::margins::text_outside;
 use crate::preflight::{Problem, ProblemKind};
 
 const NEW_LINE: f64 = 0.5;
@@ -41,13 +42,24 @@ struct Finding {
 pub struct Grid {
     pub start: f64,
     pub step: f64,
+    pub from: BaselineFrom,
 }
 
 impl Grid {
+    /// The first grid line of a page with this top margin.
     #[must_use]
-    pub fn offset(&self, y: f64) -> f64 {
-        let steps = ((y - self.start) / self.step - 0.5).ceil();
-        let offset = y - (self.start + steps * self.step);
+    pub fn first_line(&self, top_margin: f64) -> f64 {
+        match self.from {
+            BaselineFrom::Page => self.start,
+            BaselineFrom::Margin => self.start + top_margin,
+        }
+    }
+
+    #[must_use]
+    pub fn offset(&self, y: f64, top_margin: f64) -> f64 {
+        let start = self.first_line(top_margin);
+        let steps = ((y - start) / self.step - 0.5).ceil();
+        let offset = y - (start + steps * self.step);
         if (offset + self.step / 2.0).abs() < TIE {
             offset + self.step
         } else {
@@ -59,7 +71,8 @@ impl Grid {
 impl Analysis {
     #[must_use]
     pub fn baseline_grid(&self, settings: &TypesetSettings) -> Option<Grid> {
-        grid(&paragraphs(self.document()?), settings)
+        let document = self.document()?;
+        grid(document, &paragraphs(document), settings)
     }
 
     #[must_use]
@@ -72,8 +85,21 @@ impl Analysis {
         for lines in &paragraphs {
             check(lines, settings, &mut found);
         }
-        if let (Some(step), Some(grid)) = (settings.baseline_grid, grid(&paragraphs, settings)) {
-            check_grid(&paragraphs, grid, step.unit, &mut found);
+        if let (Some(step), Some(grid)) = (
+            settings.baseline_grid,
+            grid(document, &paragraphs, settings),
+        ) {
+            check_grid(document, &paragraphs, grid, step.unit, &mut found);
+        }
+        if settings.margins {
+            found.extend(text_outside(document).into_iter().map(|outside| Finding {
+                page: outside.page,
+                kind: ProblemKind::OutsideMargins {
+                    distance: micrometers(outside.distance),
+                },
+                span: outside.span,
+                area: outside.area,
+            }));
         }
         found.sort_by_key(|finding| finding.page);
         found
@@ -177,23 +203,46 @@ fn body_lines(paragraphs: &[Vec<Line>]) -> impl Iterator<Item = &Line> {
         .filter(move |line| size.is_some_and(|size| (line.size - size).abs() < SIZE_TOLERANCE))
 }
 
-fn grid(paragraphs: &[Vec<Line>], settings: &TypesetSettings) -> Option<Grid> {
-    let step = settings.baseline_grid?.points();
-    let start = match settings.baseline_start {
-        Some(start) => start.points(),
-        None => {
-            body_lines(paragraphs)
-                .map(|line| (line.page, line.y))
-                .min_by(|first, second| first.0.cmp(&second.0).then(first.1.total_cmp(&second.1)))?
-                .1
-        }
-    };
-    Some(Grid { start, step })
+fn top_margin(document: &PagedDocument, page: usize) -> f64 {
+    document
+        .pages()
+        .get(page)
+        .map_or(0.0, |page| page.margin.top.to_pt())
 }
 
-fn check_grid(paragraphs: &[Vec<Line>], grid: Grid, unit: LengthUnit, found: &mut Vec<Finding>) {
+fn grid(
+    document: &PagedDocument,
+    paragraphs: &[Vec<Line>],
+    settings: &TypesetSettings,
+) -> Option<Grid> {
+    let step = settings.baseline_grid?.points();
+    let start = if let Some(start) = settings.baseline_start {
+        start.points()
+    } else {
+        let (page, y) = body_lines(paragraphs)
+            .map(|line| (line.page, line.y))
+            .min_by(|first, second| first.0.cmp(&second.0).then(first.1.total_cmp(&second.1)))?;
+        match settings.baseline_from {
+            BaselineFrom::Page => y,
+            BaselineFrom::Margin => y - top_margin(document, page),
+        }
+    };
+    Some(Grid {
+        start,
+        step,
+        from: settings.baseline_from,
+    })
+}
+
+fn check_grid(
+    document: &PagedDocument,
+    paragraphs: &[Vec<Line>],
+    grid: Grid,
+    unit: LengthUnit,
+    found: &mut Vec<Finding>,
+) {
     for line in body_lines(paragraphs) {
-        let offset = grid.offset(line.y);
+        let offset = grid.offset(line.y, top_margin(document, line.page));
         if offset.abs() > GRID_TOLERANCE {
             found.push(Finding {
                 page: line.page,
@@ -210,7 +259,7 @@ fn check_grid(paragraphs: &[Vec<Line>], grid: Grid, unit: LengthUnit, found: &mu
 
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "an offset is less than one grid step"
+    reason = "a distance on a page is far below the limit of i32"
 )]
 fn micrometers(points: f64) -> i32 {
     (points * MICROMETERS_PER_POINT).round() as i32
@@ -676,16 +725,142 @@ mod tests {
         assert_eq!(grid_problems(&text, &twelve_points(None)), []);
     }
 
+    const TWO_MARGINS: &str = "#set page(width: 200pt, height: 100pt, margin: 10pt)\n\
+                               #set text(size: 10pt, top-edge: 10pt, bottom-edge: 0pt)\n\
+                               First page.\n#pagebreak()\n\
+                               #set page(margin: (top: 15pt))\nSecond page.";
+
+    #[test]
+    fn a_grid_from_the_margin_starts_again_at_each_top_margin() {
+        let from_margin = TypesetSettings {
+            baseline_from: BaselineFrom::Margin,
+            ..twelve_points(None)
+        };
+
+        assert_eq!(grid_problems(TWO_MARGINS, &from_margin), []);
+        assert_eq!(grid_problems(TWO_MARGINS, &twelve_points(None)).len(), 1);
+    }
+
+    #[test]
+    fn a_start_with_a_grid_from_the_margin_counts_from_the_margin() {
+        let settings = |start| TypesetSettings {
+            baseline_from: BaselineFrom::Margin,
+            ..twelve_points(Some(start))
+        };
+
+        assert_eq!(grid_problems(TWO_MARGINS, &settings("10pt")), []);
+        assert_eq!(grid_problems(TWO_MARGINS, &settings("20pt")).len(), 2);
+    }
+
+    fn outside(text: &str, settings: &TypesetSettings) -> Vec<(Option<usize>, i32)> {
+        let world = Mutex::new(World::new(
+            Arc::new(Fonts::embedded()),
+            Datetime::from_ymd(2026, 12, 27),
+        ));
+        let text = format!("#set page(width: 200pt, height: 100pt, margin: 20pt)\n{text}");
+        analyze(&world, &text)
+            .analysis
+            .unwrap()
+            .quality(settings)
+            .into_iter()
+            .filter_map(|problem| match problem.kind {
+                ProblemKind::OutsideMargins { distance } => Some((problem.page, distance)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn outside_text(text: &str) -> Vec<(Option<usize>, i32)> {
+        outside(text, &TypesetSettings::default())
+    }
+
+    #[test]
+    fn text_that_goes_into_a_margin_is_a_problem() {
+        let right = outside_text("Text.\n#pagebreak()\n#box(width: 175pt)[#h(1fr)Wide]");
+        let left = outside_text("#move(dx: -12pt)[Text]");
+        let top = outside_text("#move(dy: -15pt)[Text]");
+        let bottom = outside_text("#v(1fr)\n#move(dy: 15pt)[Text]");
+
+        let near = |found: &[(Option<usize>, i32)], page, points: f64| {
+            matches!(found, [(on, distance)]
+                if *on == Some(page) && (distance - micrometers(points)).abs() < 200)
+        };
+        assert!(near(&right, 1, 15.0), "{right:?}");
+        assert!(near(&left, 0, 12.0), "{left:?}");
+        assert_eq!((top.len(), bottom.len()), (1, 1));
+    }
+
+    #[test]
+    fn a_line_outside_the_margins_is_one_problem() {
+        let line = "#move(dx: -12pt)[One #strong[two] three]";
+
+        assert_eq!(outside_text(line).len(), 1);
+        assert_eq!(outside_text(&format!("{line}\n\n{line}")).len(), 2);
+    }
+
+    #[test]
+    fn a_long_word_outside_the_margins_is_a_problem() {
+        let text = "#set text(hyphenate: false)\n#lorem(3) #(\"abcdefgh\" * 6) end.";
+
+        assert_eq!(outside_text(text).len(), 1);
+    }
+
+    #[test]
+    fn text_that_belongs_in_the_margins_is_not_a_problem() {
+        let text = "#set page(header: [Chapter], footer: [Note], numbering: \"1\",\n\
+                    background: place(top + left)[Draft], foreground: place(top + left)[Copy])\n\
+                    Text. #place(dx: -18pt)[Side]";
+
+        assert_eq!(outside_text(text), []);
+    }
+
+    #[test]
+    fn punctuation_that_typst_hangs_into_the_margin_is_not_a_problem() {
+        let text = "#set par(justify: true)\n“Go,” she said, “and take the long, slow, \
+                    quiet road, the one-way, tree-lined, wind-swept, sun-lit road.”";
+
+        assert_eq!(outside_text(text), []);
+    }
+
+    #[test]
+    fn descenders_on_the_last_line_are_not_a_problem() {
+        assert_eq!(outside_text("#v(1fr)\ngypsy, jumpy"), []);
+        assert_eq!(outside_text("ÅÉ"), []);
+    }
+
+    #[test]
+    fn math_on_the_first_line_of_a_page_is_not_a_problem() {
+        assert_eq!(outside_text("$sqrt(n^2 + 55) hat(theta)_62$ is here."), []);
+        assert_eq!(outside_text("The sum $sum_i^n p_i = x/y$ is here."), []);
+        assert_eq!(outside_text("#rotate(90deg, reflow: true)[Rotated]"), []);
+    }
+
+    #[test]
+    fn a_space_in_a_margin_is_not_a_problem() {
+        assert_eq!(outside_text("#move(dx: -30pt)[~~]Text"), []);
+    }
+
+    #[test]
+    fn a_project_can_switch_off_the_check_of_the_margins() {
+        let off = TypesetSettings {
+            margins: false,
+            ..TypesetSettings::default()
+        };
+
+        assert_eq!(outside("#move(dx: -12pt)[Text]", &off), []);
+    }
+
     #[test]
     fn the_offset_goes_to_the_nearest_grid_line() {
         let grid = Grid {
             start: 10.0,
             step: 12.0,
+            from: BaselineFrom::Page,
         };
 
-        assert!(grid.offset(22.0).abs() < 1e-9);
-        assert!((grid.offset(27.0) - 5.0).abs() < 1e-9);
-        assert!((grid.offset(33.0) + 1.0).abs() < 1e-9);
+        assert!(grid.offset(22.0, 0.0).abs() < 1e-9);
+        assert!((grid.offset(27.0, 0.0) - 5.0).abs() < 1e-9);
+        assert!((grid.offset(33.0, 0.0) + 1.0).abs() < 1e-9);
     }
 
     #[test]
@@ -693,10 +868,11 @@ mod tests {
         let grid = Grid {
             start: 10.0,
             step: 12.0,
+            from: BaselineFrom::Page,
         };
 
-        assert!((grid.offset(28.0) - 6.0).abs() < 1e-9);
-        assert!((grid.offset(4.0) - 6.0).abs() < 1e-9);
+        assert!((grid.offset(28.0, 0.0) - 6.0).abs() < 1e-9);
+        assert!((grid.offset(4.0, 0.0) - 6.0).abs() < 1e-9);
     }
 
     #[test]
