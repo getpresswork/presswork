@@ -364,11 +364,16 @@ fn list(root: &Path, relative: &Path, files: &mut Vec<PathBuf>) -> Result<(), Pr
         let file_type = entry.file_type().map_err(io_error)?;
         if file_type.is_dir() {
             list(root, &path, files)?;
-        } else if file_type.is_file() {
+        } else if file_type.is_file() || is_linked_file(&root.join(&path)) {
             files.push(path);
         }
     }
     Ok(())
+}
+
+/// A link to a folder does not count, because it can go back to its own parent.
+fn is_linked_file(path: &Path) -> bool {
+    path.is_symlink() && path.is_file()
 }
 
 #[cfg(test)]
@@ -844,6 +849,30 @@ mod tests {
                 PathBuf::from(MANIFEST)
             ]
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_file_is_in_the_list_and_a_link_to_a_folder_is_not() {
+        let folder = folder(&[(MANIFEST, "[project]\nname = \"A\"\n"), ("main.typ", "")]);
+        let other = folder_with_works();
+        let link = |from: &Path, name: &str| {
+            std::os::unix::fs::symlink(from, folder.path().join(name)).unwrap();
+        };
+        link(&other.path().join("works.yml"), "works.yml");
+        link(folder.path(), "again");
+
+        let project = Project::open(folder.path()).unwrap();
+
+        assert_eq!(
+            project.files(),
+            ["main.typ", MANIFEST, "works.yml"].map(PathBuf::from)
+        );
+    }
+
+    #[cfg(unix)]
+    fn folder_with_works() -> TempDir {
+        folder(&[("works.yml", "press:\n  type: Book\n")])
     }
 
     #[test]
