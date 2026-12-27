@@ -15,6 +15,7 @@ yanked = "deny"
 ignore = [
     { id = "RUSTSEC-2026-0194", reason = "quick-xml 0.38 comes from typst 0.15.1 through hayagriva and citationberg, which have no fixed release. Remove when typst updates." },
     { id = "RUSTSEC-2026-0195", reason = "quick-xml 0.38 comes from typst 0.15.1 through hayagriva and citationberg, which have no fixed release. Remove when typst updates." },
+    { id = "RUSTSEC-2026-0724", reason = "zbus 5 comes from iced_winit 0.14 through mundy 0.2, which has no fixed release. It only reads the color settings of the desktop. The password storage uses the fixed zbus 6. Remove when iced updates." },
 ]
 
 [licenses]
