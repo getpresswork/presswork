@@ -56,6 +56,19 @@ pub fn renamed_paths(
     edits
 }
 
+/// The path that a literal at this place gives to a function that reads files.
+pub(crate) fn path_at(source: &Source, file: &Path, offset: usize) -> Option<PathBuf> {
+    let mut literals = Vec::new();
+    collect(source.root(), &mut literals);
+    let (_, literal) = literals.into_iter().find(|(span, _)| {
+        source.find(*span).is_some_and(|node| {
+            let range = node.range();
+            (range.start..=range.end).contains(&offset)
+        })
+    })?;
+    resolve(file.parent().unwrap_or(Path::new("")), &literal)
+}
+
 fn collect(node: &SyntaxNode, found: &mut Vec<(Span, String)>) {
     if let Some(include) = node.cast::<ast::ModuleInclude<'_>>() {
         push(include.source(), found);

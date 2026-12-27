@@ -114,8 +114,10 @@ impl Analysis {
                 typst_ide::definition(&world, self.document(), &source, offset, Side::Before)
             });
         let Some(found) = found else {
-            let value = field_value(&world, &source, offset)?;
-            return crate::docs::library_path(&value).map(Definition::Library);
+            return self.file_definition(&world, &source, offset).or_else(|| {
+                let value = field_value(&world, &source, offset)?;
+                crate::docs::library_path(&value).map(Definition::Library)
+            });
         };
         match found {
             typst_ide::Definition::Span(span) => {
@@ -138,6 +140,17 @@ impl Analysis {
                 crate::docs::library_path(&value).unwrap_or_else(|| value.repr().to_string()),
             )),
         }
+    }
+}
+
+impl Analysis {
+    /// A file name in a call, or a work in a bibliography file.
+    fn file_definition(&self, world: &World, source: &Source, offset: usize) -> Option<Definition> {
+        let file = project_path(source.id())?;
+        if let Some(path) = crate::paths::path_at(source, &file, offset) {
+            return Some(Definition::File(path, None));
+        }
+        crate::works::cited_at(world, self.document()?, source, offset)
     }
 }
 
@@ -452,6 +465,52 @@ mod tests {
             definition,
             Some(Definition::File(PathBuf::from("part.typ"), Some(5..8)))
         );
+    }
+
+    fn book_with_works(main: &str, file: &str, works: &str) -> (tempfile::TempDir, Analysis) {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("main.typ"), main).unwrap();
+        std::fs::write(folder.path().join(file), works).unwrap();
+        let world = Mutex::new(World::open(
+            Arc::new(Fonts::embedded()),
+            None,
+            folder.path().to_path_buf(),
+            Path::new("main.typ"),
+        ));
+        let analysis = analyze(&world, main).analysis.unwrap();
+        (folder, analysis)
+    }
+
+    #[test]
+    fn a_file_name_in_a_call_gives_the_file() {
+        let main = "#let rows = yaml(\"rows.yml\")\n#rows.len()";
+        let (_folder, analysis) = book_with_works(main, "rows.yml", "a: 1\n");
+
+        let definition = analysis.definition(None, main, inside(main, "rows.yml"));
+
+        assert_eq!(
+            definition,
+            Some(Definition::File(PathBuf::from("rows.yml"), None))
+        );
+    }
+
+    #[test]
+    fn a_citation_gives_the_work_in_the_bibliography_file() {
+        let main = "See @press and #cite(<press>).\n#bibliography(\"works.yml\")";
+        let works =
+            "paper:\n  type: Article\n  title: Paper\npress:\n  type: Book\n  title: Press\n";
+        let (_folder, analysis) = book_with_works(main, "works.yml", works);
+
+        let work = Definition::File(PathBuf::from("works.yml"), Some(38..43));
+        assert_eq!(&works[38..43], "press");
+        for place in ["press and", "press>"] {
+            assert_eq!(
+                analysis.definition(None, main, inside(main, place)),
+                Some(work.clone()),
+                "{place}"
+            );
+        }
+        assert_eq!(analysis.definition(None, main, 1), None);
     }
 
     #[test]

@@ -43,6 +43,7 @@ mod style;
 mod table;
 mod version;
 mod word_count;
+mod works;
 mod world;
 
 pub use area::Area;
