@@ -1,10 +1,11 @@
 use iced::alignment::Vertical;
 use iced::widget::text_editor::{self, Content};
-use iced::widget::{Id, button, column, container, operation, row, rule, space, text, tooltip};
+use iced::widget::{Id, button, column, container, operation, row, rule, space, tooltip};
 use iced::{Element, Fill, Point, Task};
 use presswork_api::{Annotation, AnnotationChange, NewAnnotation, PageArea};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::text;
 use presswork_ui::widget::{scrollable, small_button};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;

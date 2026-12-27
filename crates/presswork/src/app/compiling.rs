@@ -2,12 +2,13 @@ use std::path::Path;
 use std::time::Duration;
 
 use iced::futures::{SinkExt as _, Stream};
-use iced::widget::{button, container, text, tooltip};
+use iced::widget::{button, container, tooltip};
 use iced::{Element, Task};
 use presswork_preview::{Action, PROBLEM_WAIT, Words};
 use presswork_text::Position;
 use presswork_typst::{Diagnostic, Output, Severity, SourceRange};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::text;
 use presswork_ui::{font_size, space as gap};
 
 use super::{App, Message, compiled, status_text};

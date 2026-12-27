@@ -1,13 +1,14 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, rich_text, row, span, text};
+use iced::widget::{button, column, container, rich_text, row, span};
 use iced::{Element, Fill, Font, Task};
 use presswork_api::{Quotation, QuotationCheck, QuotationState};
 use presswork_library::{Piece, differences, page_citation};
 use presswork_typst::{QuotedText, SourceRange};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::text;
 use presswork_ui::widget::{scrollable, small_button};
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -260,7 +261,8 @@ impl Quotations {
                 icon(look.symbol).style(style::tone(look.tone)),
                 text(localizer.text(look.title))
                     .font(font::UI_SEMIBOLD)
-                    .size(font_size::LARGE),
+                    .size(font_size::LARGE)
+                    .line_height(line_height::LARGE),
             ]
             .spacing(gap::S)
             .align_y(Vertical::Center),
@@ -364,14 +366,14 @@ fn item_row<'a>(
     let look = look(item.check.state);
     let about = format!("{} · {}", localizer.text(look.title), item.citation_text());
     let words = column![
-        container(text(item.quotation.text.as_str()).wrapping(text::Wrapping::None))
+        container(text(item.quotation.text.as_str()).wrapping(iced::widget::text::Wrapping::None))
             .width(Fill)
             .clip(true),
         container(
             text(about)
                 .size(font_size::SMALL)
                 .style(style::muted)
-                .wrapping(text::Wrapping::None)
+                .wrapping(iced::widget::text::Wrapping::None)
         )
         .width(Fill)
         .clip(true),
@@ -394,7 +396,10 @@ fn item_row<'a>(
     .into()
 }
 
-fn passage(title: String, words: Vec<text::Span<'_, (), Font>>) -> Element<'_, Message> {
+fn passage(
+    title: String,
+    words: Vec<iced::widget::text::Span<'_, (), Font>>,
+) -> Element<'_, Message> {
     column![
         text(title).size(font_size::SMALL).style(style::muted),
         rich_text(words).width(Fill),
@@ -403,7 +408,7 @@ fn passage(title: String, words: Vec<text::Span<'_, (), Font>>) -> Element<'_, M
     .into()
 }
 
-fn words_of(item: &Item, quoted: bool) -> Vec<text::Span<'_, (), Font>> {
+fn words_of(item: &Item, quoted: bool) -> Vec<iced::widget::text::Span<'_, (), Font>> {
     if item.pieces.is_empty() {
         return vec![span(item.quotation.text.as_str())];
     }

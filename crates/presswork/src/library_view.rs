@@ -4,7 +4,7 @@ use std::rc::Rc;
 use iced::alignment::Vertical;
 use iced::widget::{
     Column, button, column, container, mouse_area, opaque, operation, responsive, row, rule, space,
-    stack, text, text_input,
+    stack,
 };
 use iced::{Element, Fill, Size, Task, padding};
 use presswork_api::{Edition, LabelStyle, NewWork, SearchHit, Work};
@@ -16,6 +16,7 @@ use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, small_button};
+use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
@@ -38,7 +39,6 @@ const LIST_SHARE: f32 = 0.38;
 const SMALLEST_LIST: f32 = 300.0;
 const LARGEST_LIST: f32 = 440.0;
 const FORM_WIDTH: f32 = 520.0;
-const HEADER: f32 = 36.0;
 const FILTER_INPUT: &str = "library-filter-input";
 const SEARCH_INPUT: &str = "library-search-input";
 
@@ -1140,7 +1140,7 @@ impl LibraryView {
             .push(
                 container(self.menu_card(menu, localizer))
                     .align_right(list_width)
-                    .padding(padding::top(HEADER).right(gap::S)),
+                    .padding(padding::top(size::HEADER).right(gap::S)),
             )
             .into()
     }
@@ -1257,8 +1257,8 @@ impl LibraryView {
             }
         };
         column![tabs, field]
-            .spacing(gap::XS)
-            .padding(padding::all(gap::S).bottom(gap::XS))
+            .spacing(gap::S)
+            .padding(padding::all(gap::S).horizontal(gap::M).bottom(gap::XS))
             .into()
     }
 
@@ -1473,9 +1473,9 @@ impl LibraryView {
 
 fn header(content: iced::widget::Row<'_, Message>) -> Element<'_, Message> {
     container(content.spacing(gap::XXS).align_y(Vertical::Center))
-        .height(HEADER)
+        .height(size::HEADER)
         .align_y(Vertical::Center)
-        .padding([0.0, gap::S])
+        .padding([0.0, gap::M])
         .into()
 }
 

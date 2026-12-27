@@ -1,12 +1,12 @@
+use iced::widget::Text;
 use iced::widget::text::LineHeight;
-use iced::widget::{Text, text};
 pub use lucide_icons::Icon;
 
 use crate::{font, size};
 
 #[must_use]
 pub fn icon<'a>(icon: Icon) -> Text<'a> {
-    text(icon.unicode().to_string())
+    Text::new(icon.unicode().to_string())
         .font(font::ICONS)
         .size(size::ICON)
         .line_height(LineHeight::Relative(1.0))

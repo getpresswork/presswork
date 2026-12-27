@@ -3,13 +3,14 @@ use std::path::{Path, PathBuf};
 
 use iced::alignment::Vertical;
 use iced::keyboard::{self, key};
-use iced::widget::{button, column, container, row, space, text, text_input, tooltip};
+use iced::widget::{button, column, container, row, space, tooltip};
 use iced::{Element, Event, Fill, Padding, event, padding, window};
 use presswork_project::MANIFEST;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::widget::{text, text_input};
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::chrome;
 use crate::files::display_path;
@@ -259,15 +260,15 @@ impl FilePanel {
             ],
             Message::Toggle,
         );
-        let mut content = column![tool_header::above_a_list(header)].spacing(gap::S);
+        let mut content = column![tool_header::inset(header)].spacing(gap::S);
         if self.editing.is_some() {
-            content = content.push(self.name_field(localizer));
+            content = content.push(tool_header::inset(self.name_field(localizer)));
         }
         let list = scrollable(column(rows).spacing(gap::XXS))
             .id(LIST)
             .height(Fill);
         container(content.push(list))
-            .padding([gap::S, gap::S])
+            .padding(tool_header::AROUND_LISTS)
             .width(size::PANEL)
             .height(Fill)
             .style(style::page)
@@ -330,7 +331,8 @@ pub(crate) fn delete_view<'a>(
         column![
             text(localizer.format("files-delete-title", &args))
                 .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE),
+                .size(font_size::LARGE)
+                .line_height(line_height::LARGE),
             text(localizer.text(body)).style(style::muted),
             space().height(gap::XS),
             buttons,
@@ -507,8 +509,8 @@ fn folder_row<'a>(
 }
 
 fn row_padding(depth: usize) -> Padding {
-    padding::left(indent(depth) + gap::XS)
-        .right(gap::XS)
+    padding::left(indent(depth) + gap::S)
+        .right(gap::S)
         .top(gap::XS)
         .bottom(gap::XS)
 }

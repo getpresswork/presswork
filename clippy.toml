@@ -1,3 +1,8 @@
 allow-dbg-in-tests = true
 allow-expect-in-tests = true
 allow-unwrap-in-tests = true
+disallowed-methods = [
+    { path = "iced_widget::helpers::text", replacement = "presswork_ui::widget::text", reason = "its lines are not whole pixels" },
+    { path = "iced_widget::helpers::text_input", replacement = "presswork_ui::widget::text_input", reason = "its lines are not whole pixels" },
+    { path = "iced_widget::helpers::pick_list", replacement = "presswork_ui::widget::pick_list", reason = "its lines are not whole pixels" },
+]

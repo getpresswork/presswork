@@ -5,15 +5,14 @@ use iced::advanced::widget::operation::focusable::find_focused;
 use iced::alignment::Vertical;
 use iced::widget::scrollable::Direction;
 use iced::widget::text::Wrapping;
-use iced::widget::{
-    Id, button, column, container, operation, row, space, text, text_input, tooltip,
-};
+use iced::widget::{Id, button, column, container, operation, row, space, tooltip};
 use iced::{Element, Task};
 use presswork_typst::{CellAlign, Table, TableCell, TableColumn, is_code, table_at};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, dialog_button, scrollable, scrollbar, small_button};
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::widget::{text, text_input};
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::chrome;
 use crate::i18n::Localizer;
@@ -253,7 +252,8 @@ impl TableBuilder {
         let mut content = column![
             text(localizer.text(title))
                 .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE),
+                .size(font_size::LARGE)
+                .line_height(line_height::LARGE),
             text(localizer.text(hint))
                 .size(font_size::SMALL)
                 .style(style::muted),

@@ -1,10 +1,11 @@
 use std::time::Duration;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, mouse_area, row, space, stack, text, tooltip};
+use iced::widget::{button, column, container, mouse_area, row, space, stack, tooltip};
 use iced::{Element, Fill, Length, Size, Task, Theme, mouse, padding, window};
 use presswork_ui::icon::{Icon, icon};
-use presswork_ui::{font_size, size, space as gap, style};
+use presswork_ui::widget::text;
+use presswork_ui::{font_size, line_height, size, space as gap, style};
 
 use crate::app::Message;
 use crate::i18n::{FluentArgs, Localizer};
@@ -193,9 +194,13 @@ pub(crate) fn tip<'a, M: 'a>(
     words: String,
     position: tooltip::Position,
 ) -> Element<'a, M> {
-    let card = container(text(words).size(font_size::CAPTION))
-        .padding([gap::XXS, gap::S])
-        .style(style::popup);
+    let card = container(
+        text(words)
+            .size(font_size::CAPTION)
+            .line_height(line_height::CAPTION),
+    )
+    .padding([gap::XXS, gap::S])
+    .style(style::popup);
     tooltip(content, card, position)
         .gap(gap::XS)
         .delay(TIP_DELAY)
@@ -307,11 +312,12 @@ fn edges<'a>(id: window::Id) -> Element<'a, Message> {
 
 #[cfg(test)]
 mod tests {
-    use iced::widget::{container, space, text};
+    use iced::widget::{container, space};
     use iced::{Element, Fill, Point, Settings, Size, mouse, window};
     use iced_test::simulator::{self, simulator};
     use iced_test::{Simulator, selector};
     use presswork_ui::icon::Icon;
+    use presswork_ui::widget::text;
 
     use super::*;
     use crate::app::Message;

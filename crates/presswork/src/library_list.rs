@@ -1,13 +1,14 @@
 use std::cmp::Reverse;
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{button, column, container, row, rule, space, text, tooltip};
+use iced::widget::{button, column, container, row, rule, space, tooltip};
 use iced::{Element, Fill, Theme};
 use presswork_api::{Edition, FileState, SearchHit, Work};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::{Line, line};
 use presswork_ui::rows::Rows;
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::text;
 use presswork_ui::widget::{scrollable, small_button};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;

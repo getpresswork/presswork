@@ -1,12 +1,13 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, pick_list, row, space, text, text_input};
+use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill};
 use jiff::tz::TimeZone;
 use presswork_api::live::{ChatFile, ChatMessage};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::Tone;
 use presswork_ui::widget::{checkbox, scrollable};
-use presswork_ui::{font, font_size, size, space as gap, style};
+use presswork_ui::widget::{pick_list, text, text_input};
+use presswork_ui::{font, font_size, line_height, size, space as gap, style};
 use uuid::Uuid;
 
 use crate::dates;
@@ -324,6 +325,7 @@ impl ChatPanel {
             list = list.push(
                 text(localizer.text(title))
                     .size(font_size::CAPTION)
+                    .line_height(line_height::CAPTION)
                     .font(font::UI_SEMIBOLD)
                     .style(style::muted),
             );
@@ -451,6 +453,7 @@ fn channel_line<'a>(chat: &Chat, channel: &'a presswork_api::Channel) -> Element
         line = line.push(space::horizontal()).push(
             text(unread.to_string())
                 .size(font_size::CAPTION)
+                .line_height(line_height::CAPTION)
                 .font(font::UI_SEMIBOLD)
                 .style(style::tone(Tone::Accent)),
         );
@@ -531,7 +534,10 @@ fn entry<'a>(
             text(&message.author_name)
                 .font(font::UI_SEMIBOLD)
                 .size(font_size::SMALL),
-            text(time).size(font_size::CAPTION).style(style::muted),
+            text(time)
+                .size(font_size::CAPTION)
+                .line_height(line_height::CAPTION)
+                .style(style::muted),
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center),
@@ -553,6 +559,7 @@ fn entry<'a>(
             button(
                 text(label)
                     .size(font_size::CAPTION)
+                    .line_height(line_height::CAPTION)
                     .style(style::tone(Tone::Accent)),
             )
             .padding(0)

@@ -1,10 +1,11 @@
 use std::ops::Range;
 
-use iced::widget::{button, column, container, text};
+use iced::widget::{button, column, container};
 use iced::{Element, Fill};
 use presswork_editor::Editor;
 use presswork_typst::citation_keys;
 use presswork_ui::widget::scrollable;
+use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, size, space as gap, style};
 use uuid::Uuid;
 
@@ -155,8 +156,10 @@ impl RelatedPanel {
             Vec::new(),
             Message::Toggle,
         );
-        let mut content =
-            column![text(place).size(font_size::SMALL).style(style::muted)].spacing(gap::S);
+        let mut content = column![tool_header::inset(
+            text(place).size(font_size::SMALL).style(style::muted)
+        )]
+        .spacing(gap::S);
         let groups = [
             ("related-tickets", related.tickets),
             ("related-references", related.references),
@@ -168,11 +171,11 @@ impl RelatedPanel {
                 continue;
             }
             empty = false;
-            let mut group = column![
+            let mut group = column![tool_header::inset(
                 text(localizer.text(title))
                     .size(font_size::SMALL)
                     .font(font::UI_SEMIBOLD)
-            ]
+            )]
             .spacing(gap::XXS);
             for item in items {
                 group = group.push(
@@ -194,20 +197,16 @@ impl RelatedPanel {
             content = content.push(group);
         }
         if empty {
-            content = content.push(
+            content = content.push(tool_header::inset(
                 text(localizer.text("related-empty"))
                     .size(font_size::SMALL)
                     .style(style::muted),
-            );
+            ));
         }
         container(
-            column![
-                tool_header::above_a_list(header),
-                scrollable(content).height(Fill)
-            ]
-            .spacing(gap::S),
+            column![tool_header::inset(header), scrollable(content).height(Fill)].spacing(gap::S),
         )
-        .padding([gap::S, gap::S])
+        .padding(tool_header::AROUND_LISTS)
         .width(size::PANEL)
         .height(Fill)
         .style(style::page)

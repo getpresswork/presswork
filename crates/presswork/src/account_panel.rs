@@ -1,5 +1,5 @@
 use iced::alignment::Vertical;
-use iced::widget::{column, image, pick_list, row, text, text_input};
+use iced::widget::{column, image, row};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -8,6 +8,7 @@ use presswork_api::{RecoveryCodes, TwoFactorSetup};
 use presswork_client::ClientError;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
+use presswork_ui::widget::{pick_list, text, text_input};
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 

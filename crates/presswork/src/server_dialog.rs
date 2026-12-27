@@ -1,11 +1,12 @@
 use std::fmt;
 
-use iced::widget::{button, column, container, row, space, text, text_input};
+use iced::widget::{button, column, container, row, space};
 use iced::{Element, Task};
 use presswork_api::{Document, Me, Membership, Project, Role};
 use presswork_client::{Api, ClientError};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::widget::{text, text_input};
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 use uuid::Uuid;
 
 use presswork_ui::widget::dialog_button;
@@ -937,6 +938,7 @@ fn title<'a>(words: String) -> Element<'a, Message> {
     text(words)
         .font(font::UI_SEMIBOLD)
         .size(font_size::LARGE)
+        .line_height(line_height::LARGE)
         .into()
 }
 

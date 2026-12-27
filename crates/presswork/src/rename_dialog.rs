@@ -2,11 +2,12 @@ use std::collections::BTreeSet;
 
 use iced::Element;
 use iced::alignment::Vertical;
-use iced::widget::{column, container, row, space, text, text_input};
+use iced::widget::{column, container, row, space};
 use presswork_typst::is_label_name;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog, dialog_button};
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::widget::{text, text_input};
+use presswork_ui::{font, font_size, line_height, space as gap};
 
 use crate::i18n::{FluentArgs, Localizer};
 
@@ -93,7 +94,8 @@ impl RenameDialog {
         args.set("files", self.files);
         let title = text(localizer.format("rename-title", &args))
             .font(font::UI_SEMIBOLD)
-            .size(font_size::LARGE);
+            .size(font_size::LARGE)
+            .line_height(line_height::LARGE);
         let field = text_input("", &self.name)
             .id(NAME_INPUT)
             .on_input(Message::Name)

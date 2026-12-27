@@ -1,13 +1,14 @@
 use iced::alignment::Vertical;
-use iced::widget::{column, container, mouse_area, responsive, row, space, text};
+use iced::widget::{column, container, mouse_area, responsive, row, space};
 use iced::{Element, Fill, Length, Shrink, Task, Theme, mouse};
 use jiff::ToSpan;
 use jiff::civil::Date;
 use presswork_api::{Patch, Task as ProjectTask, TaskChange, TaskState};
 use presswork_ui::line::line;
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::text;
 use presswork_ui::widget::{scrollable, small_button};
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
 
 use super::{Message, TaskList};
@@ -266,6 +267,7 @@ impl TaskList {
                 .map(|words| {
                     text(words.clone())
                         .size(font_size::CAPTION)
+                        .line_height(line_height::CAPTION)
                         .style(style::muted)
                 });
             let heading = row![number, space::horizontal()]

@@ -2,17 +2,19 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, text, tooltip};
+use iced::widget::{button, column, container, row, tooltip};
 use iced::{Element, Fill, Length, padding};
 use presswork_project::LengthUnit;
 use presswork_typst::{Problem, ProblemKind};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::widget::scrollable;
+use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::problems::{problem_sentence, problem_text};
+use crate::tool_header;
 
 pub(crate) const PANEL_WIDTH: f32 = 340.0;
 
@@ -29,13 +31,11 @@ pub(crate) fn view<'a>(
     shown: Option<usize>,
     width: Length,
 ) -> Element<'a, Message> {
-    let note = |id: &str| {
-        text(localizer.text(id))
-            .size(font_size::SMALL)
-            .style(style::muted)
-    };
-    let mut content =
-        column![text(localizer.text("typeset-title")).font(font::UI_SEMIBOLD)].spacing(gap::S);
+    let muted =
+        |words: String| tool_header::inset(text(words).size(font_size::SMALL).style(style::muted));
+    let note = |id: &str| muted(localizer.text(id));
+    let title = text(localizer.text("typeset-title")).font(font::UI_SEMIBOLD);
+    let mut content = column![tool_header::inset(title)].spacing(gap::S);
     if !available {
         content = content.push(note("typeset-needs-engine"));
     } else if problems.is_empty() {
@@ -51,15 +51,11 @@ pub(crate) fn view<'a>(
             std::iter::once(heading).chain(rows)
         });
         content = content
-            .push(
-                text(localizer.format("typeset-count", &args))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            )
+            .push(muted(localizer.format("typeset-count", &args)))
             .push(scrollable(column(rows).spacing(gap::XXS)).height(Fill));
     }
     container(content)
-        .padding([gap::S, gap::S])
+        .padding(tool_header::AROUND_LISTS)
         .width(width)
         .height(Fill)
         .style(style::page)

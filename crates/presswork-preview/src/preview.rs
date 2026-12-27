@@ -8,7 +8,7 @@ use iced::futures::channel::oneshot;
 use iced::widget::scrollable::{AbsoluteOffset, Direction, Viewport as ScrollView};
 use iced::widget::{
     Column, button, column, container, image, operation, pin, responsive, row, rule, space, stack,
-    text, tooltip,
+    tooltip,
 };
 use iced::{Border, Color, Element, Fill, Point, Rectangle, Size, Task};
 use presswork_typst::{
@@ -18,8 +18,9 @@ use presswork_typst::{
 use presswork_ui::color::LIGHT;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::text;
 use presswork_ui::widget::{scrollable, scrollbar};
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::page::page_area;
 
@@ -1262,6 +1263,7 @@ impl Preview {
             let picture = self.sheet(index, ImageSize::Thumbnail, bounds);
             let number = text((index + 1).to_string())
                 .size(font_size::CAPTION)
+                .line_height(line_height::CAPTION)
                 .font(font::MONO)
                 .height(THUMBNAIL_NUMBER);
             container(
@@ -1506,12 +1508,16 @@ fn comment_view<'a, Message: Clone + 'a>(
         .into()
 }
 
-fn tip<'a, Message: 'a>(words: impl text::IntoFragment<'a>) -> Element<'a, Message> {
-    container(text(words).size(font_size::CAPTION))
-        .max_width(TIP_WIDTH)
-        .padding([gap::XXS, gap::S])
-        .style(style::popup)
-        .into()
+fn tip<'a, Message: 'a>(words: impl iced::widget::text::IntoFragment<'a>) -> Element<'a, Message> {
+    container(
+        text(words)
+            .size(font_size::CAPTION)
+            .line_height(line_height::CAPTION),
+    )
+    .max_width(TIP_WIDTH)
+    .padding([gap::XXS, gap::S])
+    .style(style::popup)
+    .into()
 }
 fn tool<'a, Message: Clone + 'a>(
     symbol: Icon,

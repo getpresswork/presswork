@@ -287,10 +287,11 @@ impl<'a, Message: 'a> From<Entrance<'a, Message>> for Element<'a, Message> {
 
 #[cfg(test)]
 mod tests {
-    use iced::widget::{button, text};
+    use iced::widget::button;
     use iced_test::simulator;
 
     use super::*;
+    use crate::widget::text;
 
     #[derive(Debug, Clone, PartialEq)]
     struct Pressed;
@@ -338,7 +339,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("entrance");
         let light = crate::theme::light();
-        let words = || text::<Theme, Renderer>("Paper matters.");
+        let words = || text("Paper matters.");
         let mut plain = simulator::<Pressed, _, _>(words());
         assert!(
             plain

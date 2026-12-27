@@ -1,13 +1,14 @@
 use std::path::Path;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, responsive, row, space, text};
+use iced::widget::{button, column, container, responsive, row, space};
 use iced::{Element, Fill, padding};
 use presswork_typst::{Analysis, Figure, Heading, LabelKind, PagePoint, SourceRange};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::rows::Rows;
 use presswork_ui::widget::scrollable;
+use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::i18n::Localizer;
@@ -226,14 +227,14 @@ impl OutlinePanel {
                 .then(|| localizer.text("outline-empty"))
         });
         let body: Element<'_, Message> = if let Some(note) = note {
-            text(note).size(font_size::SMALL).style(style::muted).into()
+            tool_header::inset(text(note).size(font_size::SMALL).style(style::muted))
         } else {
             let rows = self.rows();
             responsive(move |size| self.list(&rows, current, size.height, localizer)).into()
         };
         container(
             column![
-                tool_header::above_a_list(tool_header::view(
+                tool_header::inset(tool_header::view(
                     localizer,
                     "outline",
                     localizer.text("outline-title"),
@@ -244,7 +245,7 @@ impl OutlinePanel {
             ]
             .spacing(gap::S),
         )
-        .padding([gap::S, gap::S])
+        .padding(tool_header::AROUND_LISTS)
         .width(size::PANEL)
         .height(Fill)
         .style(style::page)

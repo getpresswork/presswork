@@ -5,13 +5,14 @@ use futures::SinkExt;
 use futures::channel::mpsc;
 use iced::alignment::Vertical;
 use iced::futures::Stream;
-use iced::widget::{button, column, progress_bar, row, space, text};
+use iced::widget::{button, column, progress_bar, row, space};
 use iced::{Element, Fill, Task};
 use presswork_toolchain::{Client, Dictionaries, DictionarySource};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::widget::text;
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::i18n::{FluentArgs, Localizer};
 
@@ -159,6 +160,7 @@ impl DictionaryList {
         let mut content = column![
             text(localizer.text("dictionaries-title"))
                 .size(font_size::CAPTION)
+                .line_height(line_height::CAPTION)
                 .font(font::UI_MEDIUM)
                 .style(style::muted)
         ]
@@ -205,6 +207,7 @@ impl DictionaryList {
                 text(localizer.text(&format!("dictionary-{}", source.tag))).size(font_size::SMALL),
                 text(source.license.clone())
                     .size(font_size::CAPTION)
+                    .line_height(line_height::CAPTION)
                     .style(style::muted),
             ],
             space().width(Fill),

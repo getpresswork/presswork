@@ -5,13 +5,13 @@ use std::time::Duration;
 
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer;
-use iced::advanced::text::{self, LineHeight, Paragraph as _, Renderer as _, Shaping, Wrapping};
+use iced::advanced::text::{self, Paragraph as _, Renderer as _, Shaping, Wrapping};
 use iced::advanced::widget::{Operation, Tree, Widget, tree};
 use iced::widget::{container, tooltip};
 use iced::{Element, Font, Length, Pixels, Rectangle, Renderer, Size, Theme, mouse};
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::{font_size, space, style};
+use crate::{font_size, line_height, space, style};
 
 const TIP_DELAY: Duration = Duration::from_millis(500);
 const SIGN: char = '…';
@@ -70,9 +70,13 @@ impl<'a> Line<'a> {
 
 impl<'a, Message: 'a> From<Line<'a>> for Element<'a, Message> {
     fn from(line: Line<'a>) -> Self {
-        let card = container(iced::widget::text(line.words.to_string()).size(font_size::CAPTION))
-            .padding([space::XXS, space::S])
-            .style(style::popup);
+        let card = container(
+            crate::widget::text(line.words.to_string())
+                .size(font_size::CAPTION)
+                .line_height(line_height::CAPTION),
+        )
+        .padding([space::XXS, space::S])
+        .style(style::popup);
         let hint = Hint {
             card: card.into(),
             shows: Rc::clone(&line.is_cut),
@@ -102,7 +106,7 @@ fn paragraph(words: &str, size: f32, font: Font) -> Paragraph {
         content: words,
         bounds: Size::INFINITE,
         size: Pixels(size),
-        line_height: LineHeight::default(),
+        line_height: line_height::BODY,
         font,
         align_x: text::Alignment::Left,
         align_y: iced::alignment::Vertical::Top,

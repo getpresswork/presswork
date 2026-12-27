@@ -8,8 +8,8 @@ use iced::alignment::{Horizontal, Vertical};
 use iced::futures::channel::oneshot;
 use iced::widget::scrollable::{AbsoluteOffset, Direction, Viewport as ScrollView};
 use iced::widget::{
-    Column, button, column, container, image, operation, responsive, row, rule, space, stack, text,
-    text_input, tooltip,
+    Column, button, column, container, image, operation, responsive, row, rule, space, stack,
+    tooltip,
 };
 use iced::{Color, ContentFit, Element, Fill, FillPortion, Point, Rectangle, Size, Task, window};
 use presswork_api::{Edition, PageArea, PageRange};
@@ -22,6 +22,7 @@ use presswork_ui::icon::{Icon, icon};
 use presswork_ui::scale::scale;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog_button, scrollable, scrollbar, small_button};
+use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
@@ -1085,7 +1086,7 @@ impl PdfView {
         let title = container(
             text(self.title.as_str())
                 .font(font::UI_SEMIBOLD)
-                .wrapping(text::Wrapping::None),
+                .wrapping(iced::widget::text::Wrapping::None),
         )
         .width(Fill)
         .clip(true);

@@ -2,14 +2,15 @@ use std::collections::VecDeque;
 
 use iced::alignment::Vertical;
 use iced::futures::StreamExt;
-use iced::widget::{button, column, container, row, space, text, text_input};
+use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill, Subscription};
 use jiff::tz::TimeZone;
 use presswork_log::{Level, LogEntry, LogFilter, LogStore};
 use presswork_ui::icon::Icon;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::widget::{text, text_input};
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::i18n::Localizer;
 use crate::tool_header;
@@ -139,12 +140,12 @@ impl LogPanel {
         .spacing(gap::XXS);
         let search = text_input(&localizer.text("logs-find"), &self.filter.text)
             .on_input(Message::SearchChanged)
-            .icon(text_input::Icon {
+            .icon(iced::widget::text_input::Icon {
                 font: font::ICONS,
                 code_point: Icon::Search.unicode(),
                 size: Some(size::ICON_SMALL.into()),
                 spacing: gap::XS,
-                side: text_input::Side::Left,
+                side: iced::widget::text_input::Side::Left,
             })
             .size(font_size::SMALL)
             .padding([gap::XS, gap::S])
@@ -186,6 +187,7 @@ fn columns<'a>(localizer: &Localizer) -> Element<'a, Message> {
     let heading = |id: &str| {
         text(localizer.text(id))
             .size(font_size::CAPTION)
+            .line_height(line_height::CAPTION)
             .font(font::UI_MEDIUM)
             .style(style::muted)
     };

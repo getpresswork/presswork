@@ -1,8 +1,9 @@
 use iced::widget::markdown::{self, Highlight, Item, Settings, Style, Text, Uri};
-use iced::widget::{Id, column, container, image, rich_text, text};
+use iced::widget::{Id, column, container, image, rich_text};
 use iced::{Element, Fill, Theme, border, padding};
 use presswork_typst::example_id;
 use presswork_ui::theme as ui_theme;
+use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, space as gap, style};
 
 use crate::examples::{ExamplePage, Examples};

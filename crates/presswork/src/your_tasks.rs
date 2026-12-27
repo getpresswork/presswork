@@ -1,11 +1,12 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, space, text};
+use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill, Task};
 use jiff::civil::Date;
 use presswork_api::{AssignedTask, Task as ProjectTask, TaskChange, TaskState};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::text;
 use presswork_ui::widget::{checkbox, scrollable};
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
 
 use crate::dates;
@@ -147,7 +148,8 @@ impl YourTasks {
         let mut content = column![
             text(localizer.text("your-tasks-title"))
                 .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE),
+                .size(font_size::TITLE)
+                .line_height(line_height::TITLE),
         ]
         .spacing(gap::M);
         if let Some(problem) = &self.problem {

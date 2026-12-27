@@ -1,12 +1,13 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, space, text};
+use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{Notification, NotificationKind};
 use presswork_ui::icon::Icon;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::widget::text;
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 use uuid::Uuid;
 
 use crate::dates;
@@ -243,6 +244,7 @@ impl InboxPanel {
                 space::horizontal(),
                 text(self.time(notification.created_at))
                     .size(font_size::CAPTION)
+                    .line_height(line_height::CAPTION)
                     .style(style::muted),
             ]
             .spacing(gap::S)

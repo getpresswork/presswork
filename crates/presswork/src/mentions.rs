@@ -1,8 +1,9 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, column, row, text};
+use iced::widget::{button, column, row};
 use iced::{Element, Fill};
 use presswork_api::Member;
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::widget::text;
 use presswork_ui::{font_size, size, space as gap, style};
 use uuid::Uuid;
 

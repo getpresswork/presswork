@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use iced::widget::{column, container, pick_list, row, space, text, text_input};
+use iced::widget::{column, container, row, space};
 use iced::{Element, Fill, padding};
 use presswork_project::{
     Colors, ExportFormat, ExportProfile, Length, Manifest, PDF_ACCESSIBLE, PDF_ARCHIVES,
@@ -8,7 +8,8 @@ use presswork_project::{
 };
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, dialog, dialog_button, scrollable};
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::widget::{pick_list, text, text_input};
+use presswork_ui::{font, font_size, line_height, space as gap};
 
 use crate::admin_panel::Choice;
 use crate::i18n::{FluentArgs, Localizer};
@@ -395,7 +396,8 @@ impl ExportForm {
             column![
                 text(localizer.text(title))
                     .font(font::UI_SEMIBOLD)
-                    .size(font_size::LARGE),
+                    .size(font_size::LARGE)
+                    .line_height(line_height::LARGE),
                 container(scrollable(self.lines(localizer))).max_height(FORM_HEIGHT),
             ]
             .push(failure)

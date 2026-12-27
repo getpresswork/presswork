@@ -217,8 +217,9 @@ impl<'a, Message: 'a> From<Keys<'a, Message>> for Element<'a, Message> {
 #[cfg(test)]
 mod tests {
     use iced::Point;
-    use iced::widget::{column, container, space, text_input};
+    use iced::widget::{column, container, space};
     use iced_test::simulator;
+    use presswork_ui::widget::text_input;
 
     use super::*;
     use crate::testing::key_press;

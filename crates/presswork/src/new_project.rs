@@ -1,12 +1,13 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use iced::widget::{button, column, container, pick_list, row, space, text, text_input};
+use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill};
 use presswork_project::Template;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::dialog_button;
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::widget::{pick_list, text, text_input};
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 use uuid::Uuid;
 
 use crate::i18n::Localizer;
@@ -210,6 +211,7 @@ impl NewProject {
                 text(localizer.text(heading))
                     .font(font::UI_SEMIBOLD)
                     .size(font_size::LARGE)
+                    .line_height(line_height::LARGE)
             ]
             .push(templates)
             .push(place)

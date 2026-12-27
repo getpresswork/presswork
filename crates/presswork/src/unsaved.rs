@@ -1,7 +1,8 @@
 use iced::keyboard::{self, key};
-use iced::widget::{column, container, row, space, text};
+use iced::widget::{column, container, row, space};
 use iced::{Element, Event, event, window};
-use presswork_ui::{font, font_size, size, space as gap, style};
+use presswork_ui::widget::text;
+use presswork_ui::{font, font_size, line_height, size, space as gap, style};
 
 use crate::app::Message;
 use crate::i18n::{FluentArgs, Localizer};
@@ -36,7 +37,8 @@ pub(crate) fn view<'a>(localizer: &Localizer, file: &str) -> Element<'a, Message
         column![
             text(localizer.format("unsaved-title", &args))
                 .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE),
+                .size(font_size::LARGE)
+                .line_height(line_height::LARGE),
             text(localizer.text("unsaved-body")).style(style::muted),
             space().height(gap::XS),
             buttons,

@@ -1,7 +1,8 @@
-use iced::Element;
 use iced::alignment::Vertical;
-use iced::widget::{Id, button, container, row, space, text, tooltip};
+use iced::widget::{Id, button, container, row, space, tooltip};
+use iced::{Element, Fill};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::widget::text;
 use presswork_ui::{font, size, space as gap, style};
 
 use crate::chrome;
@@ -50,9 +51,15 @@ pub(crate) fn view<'a, M: Clone + 'a>(
         .into()
 }
 
-/// The rows of a list have their own padding, so the title gets it too.
-pub(crate) fn above_a_list<'a, M: 'a>(header: Element<'a, M>) -> Element<'a, M> {
-    container(header).padding([0.0, gap::M - gap::S]).into()
+/// The text of each panel starts 12 pixels from its edge. The rows of a list have their own
+/// padding, so a list is wider than the title: then only its highlight is nearer to the edge.
+pub(crate) const AROUND_LISTS: [f32; 2] = [gap::S, gap::XS];
+
+pub(crate) fn inset<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Element<'a, M> {
+    container(content)
+        .padding([0.0, gap::M - gap::XS])
+        .width(Fill)
+        .into()
 }
 
 #[cfg(test)]

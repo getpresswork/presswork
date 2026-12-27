@@ -2,13 +2,14 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, text};
+use iced::widget::{button, column, container, row};
 use iced::{Element, Fill, Task};
 use presswork_typst::{COVER_FILE, Problem, Severity, SourceRange};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::widget::text;
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use super::{App, Message, Positions};
 use crate::i18n::{FluentArgs, Localizer};
@@ -221,7 +222,7 @@ impl App {
                 .then_some(Message::ShowFound(index))
         };
         let words = |text: String| {
-            iced::widget::text(text)
+            presswork_ui::widget::text(text)
                 .size(font_size::SMALL)
                 .style(style::tone(Tone::Warning))
         };
@@ -275,7 +276,8 @@ impl App {
         let checks = self.open_checks();
         let title = text(self.localizer.text("readiness-title"))
             .font(font::UI_SEMIBOLD)
-            .size(font_size::TITLE);
+            .size(font_size::TITLE)
+            .line_height(line_height::TITLE);
         let mut lines = column![title].spacing(gap::S);
         if checks.is_empty() {
             lines = lines.push(

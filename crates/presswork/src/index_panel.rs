@@ -1,12 +1,13 @@
 use iced::alignment::Vertical;
 use iced::keyboard::{self, key};
-use iced::widget::{button, column, container, row, text, text_input, tooltip};
+use iced::widget::{button, column, container, row, tooltip};
 use iced::{Element, Event, Fill, event, padding, window};
 use presswork_typst::{Analysis, BookIndex, IndexTerm, SourceRange};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::style;
 use presswork_ui::widget::{scrollable, small_button};
+use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font_size, size, space as gap};
 
 use crate::chrome;
@@ -131,17 +132,18 @@ impl IndexPanel {
             ));
         }
         let body: Element<'_, Message> = if let Some(note) = note {
-            text(note).size(font_size::SMALL).style(style::muted).into()
+            tool_header::inset(text(note).size(font_size::SMALL).style(style::muted))
         } else if self.index.terms.is_empty() {
-            column![
-                text(localizer.text("index-empty"))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-                small_button(localizer.text("index-mark"), style::secondary)
-                    .on_press_maybe(can_mark.then_some(Message::Mark)),
-            ]
-            .spacing(gap::S)
-            .into()
+            tool_header::inset(
+                column![
+                    text(localizer.text("index-empty"))
+                        .size(font_size::SMALL)
+                        .style(style::muted),
+                    small_button(localizer.text("index-mark"), style::secondary)
+                        .on_press_maybe(can_mark.then_some(Message::Mark)),
+                ]
+                .spacing(gap::S),
+            )
         } else {
             let rows = self
                 .index
@@ -155,7 +157,7 @@ impl IndexPanel {
         };
         container(
             column![
-                tool_header::above_a_list(tool_header::view(
+                tool_header::inset(tool_header::view(
                     localizer,
                     "index",
                     localizer.text("index-title"),
@@ -166,7 +168,7 @@ impl IndexPanel {
             ]
             .spacing(gap::S),
         )
-        .padding([gap::S, gap::S])
+        .padding(tool_header::AROUND_LISTS)
         .width(size::PANEL)
         .height(Fill)
         .style(style::page)

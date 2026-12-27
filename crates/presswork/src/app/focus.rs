@@ -1,7 +1,8 @@
 use iced::alignment::Horizontal;
-use iced::widget::{column, container, operation, text};
+use iced::widget::{column, container, operation};
 use iced::{Element, Fill, Task, window};
-use presswork_ui::{font_size, space as gap, style};
+use presswork_ui::widget::text;
+use presswork_ui::{font_size, line_height, space as gap, style};
 
 use super::{App, EDITOR, Message, hairline};
 use crate::workspace::Workspace;
@@ -42,6 +43,7 @@ impl App {
             .push(self.editor_text());
         let hint = text(self.localizer.text("focus-leave"))
             .size(font_size::CAPTION)
+            .line_height(line_height::CAPTION)
             .style(style::muted);
         container(
             column![container(page).max_width(TEXT_WIDTH).height(Fill), hint]

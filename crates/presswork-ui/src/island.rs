@@ -141,7 +141,8 @@ mod tests {
     use std::fs::{self, File};
     use std::io::BufReader;
 
-    use iced::widget::{button, container, space, text};
+    use crate::widget::text;
+    use iced::widget::{button, container, space};
     use iced::{Fill, Settings};
     use iced_test::{Simulator, simulator};
 

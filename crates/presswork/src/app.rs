@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{
-    button, column, container, image, operation, responsive, row, rule, space, stack, text, tooltip,
+    button, column, container, image, operation, responsive, row, rule, space, stack, tooltip,
 };
 use iced::{
     Element, Fill, FillPortion, Length, Point, Size, Subscription, Task, Theme, event, keyboard,
@@ -36,7 +36,8 @@ use presswork_ui::island::island;
 use presswork_ui::pass_by::pass_by;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::theme::{self as ui_theme, Mode};
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::widget::text;
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::account_panel;
 use crate::admin_panel::{self, AdminPanel};
@@ -160,7 +161,6 @@ const PANE: &str = "pane";
 const LABEL_ADVANCE: f32 = 0.58;
 const DRAG_SPACE: f32 = 48.0;
 const DESCRIPTION_WIDTH: f32 = 380.0;
-const EDITOR_BAR: f32 = 36.0;
 const EDITOR_LABELS: f32 = 560.0;
 const MAIN_WINDOW: Size = Size::new(1280.0, 800.0);
 const PREVIEW_WINDOW: Size = Size::new(720.0, 900.0);
@@ -4640,7 +4640,8 @@ impl App {
                 .push(tab("books-tab", PlanList::Books))
                 .spacing(gap::XS),
         )
-        .padding([gap::XS, gap::L])
+        .padding([0.0, gap::M])
+        .center_y(size::HEADER)
         .width(Fill);
         Some(column![tabs, hairline(), list].into())
     }
@@ -6678,7 +6679,8 @@ impl App {
         let content = column![
             text(self.localizer.text(workspace.text_id()))
                 .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE),
+                .size(font_size::TITLE)
+                .line_height(line_height::TITLE),
             text(self.localizer.text(workspace.description_id())),
             presswork_ui::widget::small_button(
                 self.localizer.text("menu-connect"),
@@ -6709,7 +6711,7 @@ impl App {
     fn editor_bar(&self) -> Element<'_, Message> {
         let content =
             responsive(move |available| self.editor_tools(!self.tool_words(available.width)));
-        container(content).height(EDITOR_BAR).into()
+        container(content).height(size::HEADER).into()
     }
 
     fn tool_words(&self, width: f32) -> bool {
@@ -6726,8 +6728,8 @@ impl App {
                 if let Some(keys) = item.keys(&self.localizer) {
                     words = format!("{words} ({keys})");
                 }
-                let tool = button(icon(item.icon()).size(size::ICON_SMALL))
-                    .padding([gap::XXS, gap::S])
+                let tool = button(icon(item.icon()))
+                    .padding(gap::XS)
                     .style(style::ghost)
                     .on_press(Message::MenuItem(item));
                 tools = tools.push(chrome::tip(tool, words, tooltip::Position::Bottom));
@@ -6739,14 +6741,14 @@ impl App {
                 menu::Item::Design,
             ] {
                 let words = self.localizer.text(item.text_id());
-                let mut label = row![icon(item.icon()).size(size::ICON_SMALL)]
+                let mut label = row![icon(item.icon())]
                     .spacing(gap::XS)
                     .align_y(Vertical::Center);
                 if !compact {
                     label = label.push(text(words.clone()).size(font_size::SMALL));
                 }
                 let tool = button(label)
-                    .padding([gap::XXS, gap::S])
+                    .padding(gap::XS)
                     .style(style::ghost)
                     .on_press(Message::MenuItem(item));
                 tools = tools.push(if compact {
@@ -8069,6 +8071,27 @@ mod tests {
         for message in messages {
             send(app, message);
         }
+    }
+
+    #[test]
+    fn the_first_lines_of_the_islands_are_at_one_height() {
+        let app = compiled_app(CHAPTERS);
+        let mut ui = simulator(app.view());
+
+        let tops = ["Structure", "Editor", "Preview"]
+            .map(|title| ui.find(title).unwrap().bounds().y.to_bits());
+
+        assert_eq!(tops, [tops[0]; 3]);
+    }
+
+    #[test]
+    fn the_rows_of_a_panel_start_below_its_title() {
+        let app = compiled_app(CHAPTERS);
+        let mut ui = simulator(app.view());
+
+        let [title, row] = ["Structure", "One"].map(|words| ui.find(words).unwrap().bounds().x);
+
+        assert!((title - row).abs() < 0.01, "{title} {row}");
     }
 
     #[test]

@@ -3748,3 +3748,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A PDF file that opens again keeps its page, its zoom, and its pictures until the new ones are there.
 - **Reason:** After each word, the changed page was white for 100 to 170 milliseconds: first while Presswork drew the picture, then while the graphics library loaded it. That library shows a new picture only one or more frames after the first request. A PDF file that opened again after an export started at its first page.
 - **Other options:** The new picture only after the library loaded it. The library can load a picture before its first use only for one window, but the preview can be in two windows.
+
+## D388. Lines of whole pixels and one edge for each panel
+
+- **Status:** Accepted, 2026-12-27. This adds to D275 and D316. **Origin:** Project owner (measure the spacing and correct it). Default (the values).
+- **Decision:**
+  - Each line of text has a height in whole pixels: 14, 16, 20, or 24. The lint does not accept the text, the field, or the list of iced without this height.
+  - The first line of each island is 32 pixels high: a title, the tabs of the editor, the tabs of the Plan workspace, or the header of the library.
+  - In a panel, the title, the rows, the fields, and the notes start 12 pixels from the edge.
+  - The toolbars of the editor and of the preview have the same icons and the same distances.
+  - A field and the button next to it have one height, with 8 pixels between them.
+- **Reason:** The measured boxes of 101 screens showed the causes. iced uses 1.3 times the type size as the height of a line, which is 15.6 or 16.9 pixels. As a result, 57 percent of the texts started between two pixels, and the rows of a list did not have equal distances. The line below the tabs of the editor was 3 pixels lower than the line below the title of the preview. In 61 screens, the rows started 4 pixels to the right of the title above them.
+- **Other options:** A larger distance between all parts, which shows less text and does not correct the edges. A test that measures all screens, which is slow and fails for each correct exception.

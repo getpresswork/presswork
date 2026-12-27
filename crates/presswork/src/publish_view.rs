@@ -2,14 +2,15 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{Text, button, column, container, row, rule, text};
+use iced::widget::{Text, button, column, container, row, rule};
 use iced::{Element, Fill};
 use presswork_project::{ExportFormat, ExportProfile, ProfileChange, ProfileChangeError, Project};
 use presswork_typst::Problem;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::text;
 use presswork_ui::widget::{dialog_button, scrollable, small_button};
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::compiler::{Export, ExportFailure};
 use crate::export_form::{self, ExportForm};
@@ -269,6 +270,7 @@ impl PublishView {
                 text(localizer.text("publish-title"))
                     .font(font::UI_SEMIBOLD)
                     .size(font_size::TITLE)
+                    .line_height(line_height::TITLE)
                     .width(Fill),
                 dialog_button(localizer.text("book-details-open"), style::secondary)
                     .on_press(Message::Details),

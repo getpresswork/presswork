@@ -1,9 +1,10 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, row, text, tooltip};
+use iced::widget::{button, row, tooltip};
 use iced::{Background, Border, Color, Element};
 use presswork_editor::{Editor, RemoteCursor};
 use presswork_ui::color::{Colors, mix};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::widget::text;
 use presswork_ui::{font_size, size, space as gap};
 use uuid::Uuid;
 

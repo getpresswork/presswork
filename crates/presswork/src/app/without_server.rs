@@ -1,13 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, text};
+use iced::widget::{button, column, container, row};
 use iced::{Element, Fill, Task};
 use presswork_library::ImportFormat;
 use presswork_typst::Chapter;
 use presswork_ui::style;
+use presswork_ui::widget::text;
 use presswork_ui::widget::{scrollable, small_button};
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::{font, font_size, line_height, space as gap};
 
 use super::{App, Message, Positions, export_profiles};
 use crate::files::display_path;
@@ -58,7 +59,8 @@ impl App {
             args.set("project", project.manifest().name.clone());
             let title = text(self.localizer.format(title, &args))
                 .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE);
+                .size(font_size::TITLE)
+                .line_height(line_height::TITLE);
             content = content
                 .push(title)
                 .push(scrollable(list).height(Fill))

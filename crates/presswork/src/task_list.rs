@@ -1,6 +1,6 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, space, text, text_input};
-use iced::{Element, Fill, Length, Task, Theme};
+use iced::widget::{button, column, container, row, space};
+use iced::{Element, Fill, Length, Task, Theme, padding};
 use jiff::ToSpan;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -8,7 +8,8 @@ use presswork_api::{Comment, Member, NewTask, Patch, Task as ProjectTask, TaskCh
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
 use presswork_ui::widget::{checkbox, scrollable};
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::widget::{text, text_input};
+use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
 
 use crate::admin_panel::{Choice, choose};
@@ -586,7 +587,8 @@ impl TaskList {
             row![
                 text(localizer.format("tasks-title", &args))
                     .font(font::UI_SEMIBOLD)
-                    .size(font_size::TITLE),
+                    .size(font_size::TITLE)
+                    .line_height(line_height::TITLE),
                 space::horizontal(),
                 self.layouts(localizer),
             ]
@@ -777,7 +779,7 @@ impl TaskList {
         .spacing(gap::L)
         .wrap()
         .vertical_spacing(gap::S);
-        let mut details = column![fields].spacing(gap::XS);
+        let mut details = column![fields].spacing(gap::S);
         if self.due_invalid {
             details = details.push(
                 text(localizer.text("tasks-due-invalid"))
@@ -787,7 +789,7 @@ impl TaskList {
         }
         details
             .push(self.words(task, localizer))
-            .push(self.discussion(localizer))
+            .push(container(self.discussion(localizer)).padding(padding::top(gap::XS)))
             .into()
     }
 
@@ -838,7 +840,7 @@ impl TaskList {
             small_button(localizer.text("tasks-due-set"), style::secondary)
                 .on_press(Message::SetDue),
         ]
-        .spacing(gap::XS)
+        .spacing(gap::S)
         .align_y(Vertical::Center);
         let after = |days: i64| self.today.checked_add(days.days()).ok();
         let shortcuts = [
@@ -854,7 +856,9 @@ impl TaskList {
                 .on_press(Message::SetDueTo(date))
                 .into()
         });
-        column![typed, row(shortcuts)].spacing(gap::XXS).into()
+        // The first word is below the text of the field.
+        let shortcuts = container(row(shortcuts)).padding(padding::left(gap::XS));
+        column![typed, shortcuts].spacing(gap::XXS).into()
     }
 
     fn discussion<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
@@ -895,7 +899,7 @@ impl TaskList {
                     small_button(localizer.text("tasks-comment"), style::secondary)
                         .on_press_maybe(ready.then_some(Message::SendComment)),
                 ]
-                .spacing(gap::XS)
+                .spacing(gap::S)
                 .align_y(Vertical::Center),
             )
             .push(mentions::list(
@@ -913,7 +917,10 @@ impl TaskList {
                 text(comment.author_name.as_str())
                     .size(font_size::SMALL)
                     .font(font::UI_SEMIBOLD),
-                text(time).size(font_size::CAPTION).style(style::muted),
+                text(time)
+                    .size(font_size::CAPTION)
+                    .line_height(line_height::CAPTION)
+                    .style(style::muted),
             ]
             .spacing(gap::S)
             .align_y(Vertical::Center),

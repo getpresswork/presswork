@@ -130,8 +130,8 @@ impl<Message> Widget<Message, Theme, Renderer> for PassBy<'_, Message> {
 
 #[cfg(test)]
 mod tests {
+    use crate::widget::text_input;
     use iced::keyboard::{self, Key, Location, Modifiers, key};
-    use iced::widget::text_input;
     use iced_test::simulator;
 
     use super::*;

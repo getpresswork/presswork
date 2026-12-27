@@ -4,12 +4,13 @@ use std::path::PathBuf;
 
 use iced::alignment::Vertical;
 use iced::keyboard::{self, key};
-use iced::widget::{button, column, container, mouse_area, opaque, row, space, text, text_input};
+use iced::widget::{button, column, container, mouse_area, opaque, row, space};
 use iced::{Element, Event, Fill, event, padding, window};
 use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::widget::scrollable;
-use presswork_ui::{font_size, size, space as gap, style};
+use presswork_ui::widget::{text, text_input};
+use presswork_ui::{font_size, line_height, size, space as gap, style};
 
 use crate::i18n::Localizer;
 use crate::menu;
@@ -235,6 +236,7 @@ impl SearchEverywhere {
                 container(
                     text(localizer.text(entry.kind.text_id()))
                         .size(font_size::CAPTION)
+                        .line_height(line_height::CAPTION)
                         .style(style::muted),
                 )
                 .padding([gap::XS, gap::S])

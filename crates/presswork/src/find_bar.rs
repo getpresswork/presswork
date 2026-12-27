@@ -1,12 +1,13 @@
 use std::ops::Range;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, text, text_input, tooltip};
+use iced::widget::{button, column, container, row, tooltip};
 use iced::{Element, Fill};
 use presswork_editor::Editor;
 use presswork_text::{Query, Search};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::chrome;
@@ -310,7 +311,7 @@ fn action<'a>(symbol: Icon, message: Message, words: String) -> Element<'a, Mess
 
 fn text_button<'a>(words: String, message: Message, enabled: bool) -> Element<'a, Message> {
     button(text(words).size(font_size::SMALL))
-        .padding([gap::XXS, gap::S])
+        .padding([gap::XS, gap::S])
         .style(style::secondary)
         .on_press_maybe(enabled.then_some(message))
         .into()

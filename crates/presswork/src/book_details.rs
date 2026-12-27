@@ -1,11 +1,12 @@
 use iced::alignment::Vertical;
 use iced::widget::text_editor::{self, Content};
-use iced::widget::{column, container, row, space, text, text_input};
+use iced::widget::{column, container, row, space};
 use iced::{Element, Fill, padding};
 use presswork_project::{Publication, PublicationProblem};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog, dialog_button, scrollable};
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::widget::{text, text_input};
+use presswork_ui::{font, font_size, line_height, space as gap};
 
 use crate::i18n::Localizer;
 
@@ -183,7 +184,8 @@ impl BookDetails {
             column![
                 text(localizer.text("book-details-title"))
                     .font(font::UI_SEMIBOLD)
-                    .size(font_size::LARGE),
+                    .size(font_size::LARGE)
+                    .line_height(line_height::LARGE),
                 muted(localizer.text("book-details-hint")),
                 container(scrollable(form)).max_height(FORM_HEIGHT),
             ]

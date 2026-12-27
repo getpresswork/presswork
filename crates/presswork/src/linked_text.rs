@@ -1,8 +1,9 @@
 use std::ops::Range;
 
 use iced::Element;
-use iced::widget::{rich_text, span, text};
+use iced::widget::{rich_text, span};
 use presswork_api::numbers_in;
+use presswork_ui::widget::text;
 
 const SCHEMES: [&str; 2] = ["https://", "http://"];
 

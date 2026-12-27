@@ -1,10 +1,10 @@
 use std::path::Path;
 
 use iced::advanced::widget::{Id, operate};
-use iced::widget::text;
 use iced::{Element, Task};
 use presswork_ui::font;
 use presswork_ui::reveal::reveal;
+use presswork_ui::widget::text;
 
 use super::{App, Message};
 use presswork_project::Project;

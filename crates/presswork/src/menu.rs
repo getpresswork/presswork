@@ -1,12 +1,11 @@
 use iced::alignment::Vertical;
 use iced::keyboard::{self, key};
-use iced::widget::{
-    button, column, container, mouse_area, opaque, pin, row, rule, space, stack, text,
-};
+use iced::widget::{button, column, container, mouse_area, opaque, pin, row, rule, space, stack};
 use iced::{Element, Event, Fill, event, window};
 use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::theme::Scheme;
+use presswork_ui::widget::text;
 use presswork_ui::{font_size, size, space as gap, style};
 
 use crate::app::Message;

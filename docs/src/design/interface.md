@@ -163,10 +163,11 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 | Icons | Lucide, as an icon font |
 | Accent color | Islands: #3871E1 for fills, and #2F5EB9 (light) or #71A1FE (dark) for text. Adwaita: #1C71D8 for fills, and #1A5FB4 (light) or #99C1F1 (dark) for text. |
 | Type sizes | 11, 12, 13, 15, 18, and 24 pixels. Body text is 13 pixels. |
+| Line heights | 14 pixels for text of 11 pixels, 16 for 12 and 13, 20 for 15, and 24 for 18 |
 | Spacing | 2, 4, 8, 12, 16, 24, and 32 pixels |
 | Radii | 4, 6, and 10 pixels. The corners of the islands have a radius of 10 pixels. |
 | Icon sizes | 12, 14, 16, and 28 pixels |
-| Bars | Top bar: 32 pixels. Status bar: 28 pixels. Icon strips: 40 pixels wide, with buttons of 28 pixels. Window buttons: 46 pixels wide. Resize edges: 6 pixels. Scrollbars: a round handle of 6 pixels, without a track. |
+| Bars | Top bar: 32 pixels. First line of an island: 32 pixels. Status bar: 28 pixels. Icon strips: 40 pixels wide, with buttons of 28 pixels. Window buttons: 46 pixels wide. Resize edges: 6 pixels. Scrollbars: a round handle of 6 pixels, without a track. |
 
 ### Color roles
 
@@ -191,6 +192,9 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 - Use the status colors only for status.
 - The window has the chrome color. Each panel is an island on it, with the page color, round corners, and a gap of 6 pixels around it.
 - Do not put a rule between two islands. In an island, use one rule of 1 pixel between two areas.
+- The titles, the tabs, and the toolbars of adjacent islands are at one height (D388).
+- In a panel, the title, the rows, the fields, and the notes start 12 pixels from the edge. The highlight of a row starts 4 pixels from the edge (D388).
+- A field and the button next to it have one height, with 8 pixels between them (D388).
 - Show times, areas, file names, and data in JetBrains Mono.
 - Each workspace and each command has a Lucide icon.
 

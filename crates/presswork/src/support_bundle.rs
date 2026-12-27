@@ -1,10 +1,11 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use iced::widget::{column, container, row, space, text};
+use iced::widget::{column, container, row, space};
 use iced::{Element, Fill, Task};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::widget::text;
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use presswork_ui::widget::dialog_button;
 use presswork_ui::widget::scrollable;
@@ -295,7 +296,8 @@ impl SupportDialog {
         let mut content = column![
             text(localizer.text("support-title"))
                 .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE),
+                .size(font_size::LARGE)
+                .line_height(line_height::LARGE),
             text(localizer.text("support-intro")).size(font_size::SMALL),
             container(scrollable(
                 text(&self.bundle.summary)

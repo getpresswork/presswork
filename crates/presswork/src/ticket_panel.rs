@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fmt;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, pick_list, row, text, text_input};
+use iced::widget::{button, column, container, row};
 use iced::{Element, Fill, Task};
 use presswork_api::{
     Anchor, Backlink, Member, NewTicket, Patch, Ticket, TicketChange, TicketState,
@@ -10,6 +10,7 @@ use presswork_api::{
 use presswork_ui::icon::Icon;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, scrollable};
+use presswork_ui::widget::{pick_list, text, text_input};
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
@@ -459,16 +460,16 @@ impl TicketPanel {
             )],
             Message::Toggle,
         );
-        let mut content = column![tool_header::above_a_list(header)].spacing(gap::S);
+        let mut content = column![tool_header::inset(header)].spacing(gap::S);
         if let Some(anchor) = &self.pending {
-            content = content.push(self.new_ticket(anchor, localizer));
+            content = content.push(tool_header::inset(self.new_ticket(anchor, localizer)));
         }
         if let Some(problem) = &self.problem {
-            content = content.push(
+            content = content.push(tool_header::inset(
                 text(problem_text(problem, localizer))
                     .size(font_size::SMALL)
                     .style(style::tone(Tone::Danger)),
-            );
+            ));
         }
         let shown: Vec<&Ticket> = self
             .tickets()
@@ -485,17 +486,19 @@ impl TicketPanel {
                     .map(|ticket| self.card(ticket, detached.contains(&ticket.id), localizer)),
             ),
         };
-        let list = list
+        let list = column![tool_header::inset(list.spacing(gap::S))]
             .push(elsewhere_list(elsewhere, localizer))
             .spacing(gap::S);
-        content = content.push(scrollable(list).height(Fill)).push(
-            checkbox(self.show_resolved)
-                .label(localizer.text("tickets-show-resolved"))
-                .text_size(font_size::SMALL)
-                .on_toggle(Message::ShowResolved),
-        );
+        content = content
+            .push(scrollable(list).height(Fill))
+            .push(tool_header::inset(
+                checkbox(self.show_resolved)
+                    .label(localizer.text("tickets-show-resolved"))
+                    .text_size(font_size::SMALL)
+                    .on_toggle(Message::ShowResolved),
+            ));
         container(content)
-            .padding([gap::S, gap::S])
+            .padding(tool_header::AROUND_LISTS)
             .width(size::PANEL)
             .height(Fill)
             .style(style::page)
@@ -683,17 +686,19 @@ fn elsewhere_list<'a>(
     if tickets.is_empty() {
         return None;
     }
-    let mut list = column![
+    let mut list = column![tool_header::inset(
         text(localizer.text("tickets-elsewhere"))
             .size(font_size::SMALL)
             .font(font::UI_SEMIBOLD)
-    ]
+    )]
     .spacing(gap::XS);
     let mut file = String::new();
     for (path, ticket) in tickets {
         if path != file {
             file.clone_from(&path);
-            list = list.push(text(path).size(font_size::SMALL).style(style::muted));
+            list = list.push(tool_header::inset(
+                text(path).size(font_size::SMALL).style(style::muted),
+            ));
         }
         let words = ticket.comments.first().map(|comment| short(&comment.text));
         list = list.push(

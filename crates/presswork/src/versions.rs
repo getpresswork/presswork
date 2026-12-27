@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, text};
+use iced::widget::{button, column, container, row};
 use iced::{Element, Fill};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -13,6 +13,7 @@ use presswork_text::ComparedLine;
 use presswork_ui::color::Colors;
 use presswork_ui::style;
 use presswork_ui::widget::scrollable;
+use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, space as gap};
 
 use crate::dates;

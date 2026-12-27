@@ -1,7 +1,9 @@
 pub const TOP_BAR: f32 = 32.0;
 pub const STATUS_BAR: f32 = 28.0;
 pub const PANEL: f32 = 260.0;
-pub const ROW: f32 = 25.0;
+pub const ROW: f32 = 24.0;
+/// The first line of an island: its title or its tabs.
+pub const HEADER: f32 = 32.0;
 pub const BREADCRUMBS: f32 = 22.0;
 pub const ISLAND_GAP: f32 = 6.0;
 pub const SCROLLBAR: f32 = 6.0;

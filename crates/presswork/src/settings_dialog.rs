@@ -1,10 +1,11 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, space, text, text_input, tooltip};
+use iced::widget::{button, column, container, row, space, tooltip};
 use iced::{Element, Fill};
 use presswork_ui::icon::icon;
 use presswork_ui::theme::Scheme;
 use presswork_ui::widget::{checkbox, dialog_button, small_button};
-use presswork_ui::{font, font_size, size, space as gap, style};
+use presswork_ui::widget::{text, text_input};
+use presswork_ui::{font, font_size, line_height, size, space as gap, style};
 
 use crate::app::Message as AppMessage;
 use crate::appearance::{Appearance, Brightness, Scale};
@@ -167,11 +168,13 @@ impl SettingsDialog {
             .id(SEARCH)
             .on_input(|query| AppMessage::Settings(Message::Query(query)))
             .size(font_size::SMALL)
+            .padding([gap::XS, gap::S])
             .style(style::field);
         let content = column![
             text(localizer.text("settings-title"))
                 .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE),
+                .size(font_size::LARGE)
+                .line_height(line_height::LARGE),
             search,
             row![tree, container(page).width(Fill).height(PAGE_HEIGHT)].spacing(gap::L),
             row![

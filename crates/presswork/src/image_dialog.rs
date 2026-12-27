@@ -1,12 +1,13 @@
 use std::path::{Path, PathBuf};
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, space, text, text_input};
+use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill, padding};
 use presswork_typst::PlacedImage;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog, dialog_button};
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::widget::{text, text_input};
+use presswork_ui::{font, font_size, line_height, space as gap};
 
 use crate::clipboard_image::Pasted;
 use crate::files::{self, FileError};
@@ -204,7 +205,8 @@ impl ImageDialog {
             column![
                 text(localizer.text("image-title"))
                     .font(font::UI_SEMIBOLD)
-                    .size(font_size::LARGE),
+                    .size(font_size::LARGE)
+                    .line_height(line_height::LARGE),
                 text(name).font(font::MONO).size(font_size::SMALL),
                 labelled(localizer.text("image-caption"), caption.into()),
                 labelled(localizer.text("image-alt"), alt.into()),

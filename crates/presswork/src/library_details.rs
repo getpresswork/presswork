@@ -1,11 +1,12 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, rule, space, text};
+use iced::widget::{button, column, container, row, rule, space};
 use iced::{Element, Fill};
 use presswork_api::{Edition, FileState, LibraryFile, Work};
 use presswork_ui::icon::Icon;
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::text;
 use presswork_ui::widget::{scrollable, small_button};
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -86,7 +87,8 @@ pub(crate) fn view<'a>(
     let top = column![
         text(work.title.as_str())
             .font(font::UI_SEMIBOLD)
-            .size(font_size::LARGE),
+            .size(font_size::LARGE)
+            .line_height(line_height::LARGE),
         facts,
         heading,
     ]
@@ -123,9 +125,13 @@ fn edition_view<'a>(
     localizer: &Localizer,
 ) -> Element<'a, Message> {
     let badge = edition.standard.then(|| {
-        container(text(localizer.text("library-standard")).size(font_size::CAPTION))
-            .padding([gap::XXS, gap::XS + gap::XXS])
-            .style(style::badge(Tone::Neutral))
+        container(
+            text(localizer.text("library-standard"))
+                .size(font_size::CAPTION)
+                .line_height(line_height::CAPTION),
+        )
+        .padding([gap::XXS, gap::XS + gap::XXS])
+        .style(style::badge(Tone::Neutral))
     });
     let mut about = column![
         row![text(name_of(edition, localizer)).width(Fill)]

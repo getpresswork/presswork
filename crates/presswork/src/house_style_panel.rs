@@ -1,12 +1,13 @@
 use iced::alignment::Vertical;
 use iced::widget::text_editor::{self, Content};
-use iced::widget::{column, row, text};
+use iced::widget::{column, row};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::HouseStyleText;
 use presswork_language::{HouseStyle, StyleError};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
+use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 

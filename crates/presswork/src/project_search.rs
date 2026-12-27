@@ -2,7 +2,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use iced::alignment::Horizontal;
-use iced::widget::{button, column, container, rich_text, row, space, span, text, text_input};
+use iced::widget::{button, column, container, rich_text, row, space, span};
 use iced::{Border, Element, Fill, Font};
 use presswork_editor::Editor;
 use presswork_project::Project;
@@ -11,6 +11,7 @@ use presswork_ui::color::Colors;
 use presswork_ui::icon::Icon;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{Look, scrollable, small_button};
+use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, radius, size, space as gap};
 
 use crate::files::display_path;
@@ -264,22 +265,22 @@ impl ProjectSearch {
         ]
         .spacing(gap::XS);
         let content = column![
-            tool_header::above_a_list(tool_header::view(
+            tool_header::inset(tool_header::view(
                 localizer,
                 "search",
                 localizer.text("search-title"),
                 Vec::new(),
                 Message::Toggle,
             )),
-            find,
-            replace,
-            options,
-            self.summary(localizer),
+            tool_header::inset(find),
+            tool_header::inset(replace),
+            tool_header::inset(options),
+            tool_header::inset(self.summary(localizer)),
             scrollable(self.results(localizer, colors)).height(Fill),
         ]
         .spacing(gap::S);
         container(content)
-            .padding(gap::S)
+            .padding(tool_header::AROUND_LISTS)
             .width(size::PANEL)
             .height(Fill)
             .style(style::page)
@@ -346,11 +347,11 @@ impl ProjectSearch {
             > SHOWN
             || self.files.iter().any(|file| file.count > file.lines.len())
         {
-            results = results.push(
+            results = results.push(tool_header::inset(
                 text(localizer.text("search-more"))
                     .size(font_size::SMALL)
                     .style(style::muted),
-            );
+            ));
         }
         results.into()
     }
@@ -362,7 +363,7 @@ fn line_view<'a>(path: &Path, line: &'a Line, colors: &Colors) -> Element<'a, Me
         width: 1.0,
         radius: radius::SMALL.into(),
     };
-    let words: Vec<text::Span<'a, (), Font>> = vec![
+    let words: Vec<iced::widget::text::Span<'a, (), Font>> = vec![
         span(line.before.as_str()),
         span(line.found.as_str())
             .background(colors.editor.find_match)

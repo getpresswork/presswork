@@ -4,12 +4,13 @@ use std::sync::Arc;
 
 use iced::alignment::Vertical;
 use iced::widget::text_editor::{self, Content};
-use iced::widget::{button, column, container, image, row, space, text, tooltip};
+use iced::widget::{button, column, container, image, row, space, tooltip};
 use iced::{Element, Fill, Font, Task};
 use presswork_typst::{DocExample, MATH_FAMILY, equation, equation_at, is_code, is_math};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::text;
 use presswork_ui::widget::{checkbox, dialog_button, scrollable};
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::{font, font_size, line_height, space as gap};
 
 use crate::chrome;
 use crate::examples::{Examples, Rendered};
@@ -347,7 +348,8 @@ impl MathBuilder {
         let mut content = column![
             text(localizer.text(title))
                 .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE),
+                .size(font_size::LARGE)
+                .line_height(line_height::LARGE),
             text(localizer.text("math-hint"))
                 .size(font_size::SMALL)
                 .style(style::muted),

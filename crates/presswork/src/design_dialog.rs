@@ -1,13 +1,14 @@
 use std::ops::Range;
 
 use iced::alignment::Vertical;
-use iced::widget::{Id, column, container, opaque, pick_list, row, space, text, text_input};
+use iced::widget::{Id, column, container, opaque, row, space};
 use iced::{Element, Fill};
 use presswork_typst::{DesignField, DesignValue, RUNNING_HEADS, page_design, with_page_design};
 use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::style;
 use presswork_ui::widget::{checkbox, dialog_button, scrollable};
-use presswork_ui::{focus, font, font_size, space as gap};
+use presswork_ui::widget::{pick_list, text, text_input};
+use presswork_ui::{focus, font, font_size, line_height, space as gap};
 
 use crate::i18n::Localizer;
 
@@ -158,7 +159,8 @@ impl DesignDialog {
             column![
                 text(localizer.text("design-title"))
                     .font(font::UI_SEMIBOLD)
-                    .size(font_size::LARGE),
+                    .size(font_size::LARGE)
+                    .line_height(line_height::LARGE),
                 text(localizer.text("design-hint"))
                     .size(font_size::SMALL)
                     .style(style::muted),

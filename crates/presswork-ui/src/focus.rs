@@ -112,8 +112,9 @@ impl<T> Operation<T> for Focus {
 
 #[cfg(test)]
 mod tests {
+    use crate::widget::text_input;
     use iced::advanced::widget::operation::focusable::{find_focused, focus};
-    use iced::widget::{column, container, stack, text_input};
+    use iced::widget::{column, container, stack};
     use iced::{Element, Size};
     use iced_test::core::Pixels;
     use iced_test::core::renderer::Headless;

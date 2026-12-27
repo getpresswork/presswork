@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use iced::alignment::Vertical;
 use iced::futures::channel::oneshot;
-use iced::widget::{button, column, container, row, rule, text, text_input};
+use iced::widget::{button, column, container, row, rule};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{NewProof, PROOF_DAYS, Proof, ProofComment};
@@ -10,7 +10,8 @@ use presswork_client::Api;
 use presswork_typst::{PagedDocument, ProofPage, proof_pages};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::widget::{text, text_input};
+use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
 
 use crate::admin_panel::{Choice, choose};
@@ -254,7 +255,8 @@ impl ProofsView {
         let mut content = column![
             text(localizer.text("proofs-title"))
                 .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE),
+                .size(font_size::TITLE)
+                .line_height(line_height::TITLE),
         ]
         .push(of_project)
         .push(muted(localizer.text("proofs-note")))

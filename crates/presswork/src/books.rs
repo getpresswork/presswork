@@ -1,13 +1,14 @@
 use std::fmt;
 
 use iced::widget::scrollable::{Direction, Scrollbar};
-use iced::widget::{button, column, container, pick_list, row, text, text_input};
+use iced::widget::{button, column, container, row};
 use iced::{Element, Fill, Task};
 use jiff::civil::Date;
 use presswork_api::{Project, ProjectStage, Stage, StageChange};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::widget::{pick_list, text, text_input};
+use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -193,7 +194,8 @@ impl Books {
         let mut content = column![
             text(localizer.text("books-title"))
                 .font(font::UI_SEMIBOLD)
-                .size(font_size::TITLE),
+                .size(font_size::TITLE)
+                .line_height(line_height::TITLE),
         ]
         .spacing(gap::M);
         if self.wrong_date {

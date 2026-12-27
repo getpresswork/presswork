@@ -2,10 +2,11 @@ use std::path::{Path, PathBuf};
 
 use iced::alignment::Vertical;
 use iced::widget::scrollable::{Direction, Scrollbar};
-use iced::widget::{button, container, row, scrollable, text, tooltip};
+use iced::widget::{button, container, row, scrollable, tooltip};
 use iced::{Element, Fill};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::text;
 use presswork_ui::{font_size, size, space as gap};
 
 use crate::app::Pane;

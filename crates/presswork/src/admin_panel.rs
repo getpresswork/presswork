@@ -1,7 +1,7 @@
 use std::fmt;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, pick_list, row, rule, space, text, text_input};
+use iced::widget::{button, column, container, row, rule, space};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{
@@ -10,7 +10,8 @@ use presswork_api::{
 };
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::widget::{pick_list, text, text_input};
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 use uuid::Uuid;
 
 use presswork_ui::widget::scrollable;
@@ -549,7 +550,8 @@ impl AdminPanel {
         let mut content = column![
             text(localizer.text(self.section.text_id()))
                 .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE),
+                .size(font_size::LARGE)
+                .line_height(line_height::LARGE),
             body,
         ]
         .spacing(gap::M)
@@ -611,7 +613,8 @@ impl AdminPanel {
         let mut sidebar = column![
             text(localizer.text(title))
                 .font(font::UI_SEMIBOLD)
-                .size(font_size::LARGE),
+                .size(font_size::LARGE)
+                .line_height(line_height::LARGE),
             group("admin-group-account"),
             self.section_buttons(&Section::ACCOUNT, localizer),
         ]

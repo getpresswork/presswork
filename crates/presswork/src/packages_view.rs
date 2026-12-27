@@ -1,13 +1,15 @@
 use std::sync::Arc;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, markdown, row, rule, text, text_input};
+use iced::widget::{button, column, container, markdown, row, rule};
 use iced::{Element, Fill, Task, Theme};
 use presswork_toolchain::{PackageEntry, PackageIndex, Packages};
 use presswork_ui::widget::scrollable;
-use presswork_ui::{font, font_size, space as gap, style};
+use presswork_ui::widget::{text, text_input};
+use presswork_ui::{font, font_size, line_height, space as gap, style};
 
 use crate::i18n::{FluentArgs, Localizer};
+use crate::tool_header;
 
 pub(crate) const SEARCH_INPUT: &str = "packages-search";
 const NAMESPACE: &str = "preview";
@@ -245,15 +247,19 @@ impl PackagesView {
                             .style(style::secondary)
                             .on_press(Message::Retry)
                     )
-                    .padding([0.0, gap::S])
+                    .padding([0.0, gap::M])
                 ]
                 .into()
             }
             Index::Loaded(index) => self.browser(index, localizer, theme),
         };
-        column![container(search).padding(gap::S), hairline(), body]
-            .height(Fill)
-            .into()
+        column![
+            container(search).padding([gap::S, gap::M]),
+            hairline(),
+            body
+        ]
+        .height(Fill)
+        .into()
     }
 
     fn browser<'a>(
@@ -267,19 +273,19 @@ impl PackagesView {
         args.set("found", found.len());
         args.set("total", index.len());
         args.set("shown", SHOWN);
-        let mut list = column![
+        let mut list = column![tool_header::inset(
             text(localizer.format("packages-count", &args))
                 .size(font_size::SMALL)
                 .style(style::muted)
-        ]
+        )]
         .spacing(gap::XXS)
-        .padding(gap::S);
+        .padding(tool_header::AROUND_LISTS);
         if found.len() > SHOWN {
-            list = list.push(
+            list = list.push(tool_header::inset(
                 text(localizer.format("packages-more", &args))
                     .size(font_size::SMALL)
                     .style(style::muted),
-            );
+            ));
         }
         for entry in found.into_iter().take(SHOWN) {
             let selected = self.selected.as_deref() == Some(entry.info.name.as_str());
@@ -310,7 +316,8 @@ impl PackagesView {
             row![
                 text(&info.name)
                     .font(font::UI_SEMIBOLD)
-                    .size(font_size::TITLE),
+                    .size(font_size::TITLE)
+                    .line_height(line_height::TITLE),
                 text(&info.version).style(style::muted)
             ]
             .spacing(gap::S)
@@ -385,7 +392,7 @@ fn package_row(entry: &PackageEntry, selected: bool) -> Element<'_, Message> {
         row![
             text(&info.name)
                 .font(font::UI_SEMIBOLD)
-                .wrapping(text::Wrapping::None),
+                .wrapping(iced::widget::text::Wrapping::None),
             text(&info.version)
                 .size(font_size::SMALL)
                 .style(style::muted)
@@ -407,7 +414,7 @@ fn package_row(entry: &PackageEntry, selected: bool) -> Element<'_, Message> {
 
 fn note<'a>(words: String) -> Element<'a, Message> {
     container(text(words).size(font_size::SMALL).style(style::muted))
-        .padding(gap::S)
+        .padding([gap::S, gap::M])
         .into()
 }
 

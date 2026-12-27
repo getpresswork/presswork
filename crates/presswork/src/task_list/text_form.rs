@@ -1,9 +1,10 @@
 use iced::widget::text_editor::{self, Action, Content};
-use iced::widget::{column, row, text, text_input};
+use iced::widget::{column, row};
 use iced::{Element, Task};
 use presswork_api::{Task as ProjectTask, TaskChange};
 use presswork_ui::style;
 use presswork_ui::widget::small_button;
+use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font_size, space as gap};
 use uuid::Uuid;
 

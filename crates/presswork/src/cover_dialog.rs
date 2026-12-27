@@ -4,13 +4,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use iced::alignment::Vertical;
 use iced::futures::channel::oneshot;
 use iced::widget::text_editor::{self, Content};
-use iced::widget::{column, container, image, pick_list, row, space, text, text_input};
+use iced::widget::{column, container, image, row, space};
 use iced::{ContentFit, Element, Fill, Task, padding};
 use presswork_project::Length;
 use presswork_typst::{Cover, CoverField, PageImage, cover_picture};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog, dialog_button, scrollable};
-use presswork_ui::{font, font_size, space as gap};
+use presswork_ui::widget::{pick_list, text, text_input};
+use presswork_ui::{font, font_size, line_height, space as gap};
 
 use crate::admin_panel::Choice;
 use crate::files::display_path;
@@ -291,7 +292,8 @@ impl CoverDialog {
             column![
                 text(localizer.text("cover-dialog-title"))
                     .font(font::UI_SEMIBOLD)
-                    .size(font_size::LARGE),
+                    .size(font_size::LARGE)
+                    .line_height(line_height::LARGE),
                 muted(localizer.format("cover-dialog-hint", &args)),
                 row![
                     container(scrollable(self.form(localizer)))

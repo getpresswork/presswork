@@ -1,7 +1,8 @@
-use iced::widget::{column, container, row, text};
+use iced::widget::{column, container, row};
 use iced::{Element, Fill};
 use presswork_ui::icon::Icon;
 use presswork_ui::widget::scrollable;
+use presswork_ui::widget::text;
 use presswork_ui::{font_size, space as gap, style};
 
 use crate::i18n::Localizer;

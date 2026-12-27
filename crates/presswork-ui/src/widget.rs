@@ -1,11 +1,39 @@
+use std::borrow::Borrow;
+
 use iced::widget::scrollable::{Direction, Scrollbar};
-use iced::widget::{Button, Checkbox, Scrollable, button, container, opaque, text};
+use iced::widget::text::IntoFragment;
+use iced::widget::{
+    Button, Checkbox, PickList, Scrollable, Text, TextInput, button, container, opaque,
+};
 use iced::{Element, Fill, Theme};
 
 use crate::entrance::{Ground, entrance};
-use crate::{focus, font_size, size, space, style};
+use crate::{focus, font_size, line_height, size, space, style};
 
 pub type Look = fn(&Theme, button::Status) -> button::Style;
+
+pub fn text<'a>(words: impl IntoFragment<'a>) -> Text<'a> {
+    Text::new(words).line_height(line_height::BODY)
+}
+
+#[must_use]
+pub fn text_input<'a, Message: Clone>(placeholder: &str, value: &str) -> TextInput<'a, Message> {
+    TextInput::new(placeholder, value).line_height(line_height::BODY)
+}
+
+pub fn pick_list<'a, T, L, V, Message>(
+    options: L,
+    selected: Option<V>,
+    on_selected: impl Fn(T) -> Message + 'a,
+) -> PickList<'a, T, L, V, Message>
+where
+    T: ToString + PartialEq + Clone + 'a,
+    L: Borrow<[T]> + 'a,
+    V: Borrow<T> + 'a,
+    Message: Clone,
+{
+    PickList::new(options, selected, on_selected).text_line_height(line_height::BODY)
+}
 
 #[must_use]
 pub fn dialog_button<'a, Message>(words: String, look: Look) -> Button<'a, Message> {
@@ -23,7 +51,9 @@ pub fn small_button<'a, Message>(words: String, look: Look) -> Button<'a, Messag
 
 #[must_use]
 pub fn checkbox<'a, Message>(checked: bool) -> Checkbox<'a, Message> {
-    iced::widget::checkbox(checked).style(style::check)
+    iced::widget::checkbox(checked)
+        .text_line_height(line_height::BODY)
+        .style(style::check)
 }
 
 pub fn dialog<'a, Message: 'a>(card: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
@@ -53,6 +83,7 @@ pub fn scrollbar() -> Scrollbar {
 
 #[cfg(test)]
 mod tests {
+    use iced_test::selector::id;
     use iced_test::simulator;
 
     use super::*;
@@ -60,6 +91,34 @@ mod tests {
     #[derive(Debug, Clone, PartialEq)]
     enum Message {
         Pressed,
+    }
+
+    #[test]
+    fn a_line_has_the_same_height_in_body_text_and_in_small_text() {
+        for size in [font_size::SMALL, font_size::BODY] {
+            let mut ui = simulator::<Message, _, _>(text("Ink").size(size));
+
+            let height = ui.find("Ink").unwrap().bounds().height;
+
+            assert!((height - 16.0).abs() < 0.01, "{size}: {height}");
+        }
+    }
+
+    #[test]
+    fn a_field_and_a_small_button_with_the_same_padding_have_one_height() {
+        let field = container(
+            text_input::<Message>("", "Ink")
+                .size(font_size::SMALL)
+                .padding([space::XS, space::S]),
+        )
+        .id("field");
+        let button = container(small_button("Add".to_owned(), style::secondary)).id("button");
+        let mut ui = simulator(iced::widget::row![field, button]);
+
+        let [field, button] =
+            ["field", "button"].map(|name| ui.find(id(name)).unwrap().bounds().height);
+
+        assert!((field - button).abs() < 0.01, "{field} {button}");
     }
 
     #[test]

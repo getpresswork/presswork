@@ -1,12 +1,13 @@
 use std::path::PathBuf;
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{Button, Column, button, column, container, row, text, text_input, tooltip};
+use iced::widget::{Button, Column, button, column, container, row, tooltip};
 use iced::{Element, Fill};
 use jiff::tz::TimeZone;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
+use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::app::Message;
@@ -168,7 +169,7 @@ fn action<'a>(
     button(
         row![
             icon(shape).size(size::ICON_SMALL),
-            text(localizer.text(text_id)).wrapping(text::Wrapping::None)
+            text(localizer.text(text_id)).wrapping(iced::widget::text::Wrapping::None)
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center),

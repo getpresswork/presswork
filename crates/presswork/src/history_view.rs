@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{button, column, container, rich_text, row, slider, span, text, text_input};
+use iced::widget::{button, column, container, rich_text, row, slider, span};
 use iced::{Background, Color, Element, Fill, Font, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{EditStep, EditText, Revision, RevisionText};
@@ -11,6 +11,7 @@ use presswork_text::{ComparedLine, LineChange, SuggestionKind, compare_lines};
 use presswork_ui::color::{Colors, mix};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
+use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
@@ -18,6 +19,7 @@ use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::page_compare_view::{self, MarkRequest, PageCompare};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
+use crate::tool_header;
 use presswork_typst::PagedDocument;
 
 const CONTEXT: usize = 2;
@@ -382,10 +384,18 @@ impl HistoryView {
                     .style(style::secondary)
                     .on_press(Message::OpenEdits),
             );
-            self.list(localizer)
+            let [vertical, horizontal] = tool_header::AROUND_LISTS;
+            return container(
+                column![tool_header::inset(content), self.list(localizer)].spacing(gap::M),
+            )
+            .padding([vertical + gap::XS, horizontal])
+            .width(Fill)
+            .height(Fill)
+            .style(style::page)
+            .into();
         };
         container(content.push(body))
-            .padding(gap::L)
+            .padding(gap::M)
             .width(Fill)
             .height(Fill)
             .style(style::page)
@@ -412,12 +422,10 @@ impl HistoryView {
 
     fn list<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
         match &self.revisions {
-            None => text(localizer.text("history-loading"))
-                .style(style::muted)
-                .into(),
-            Some(revisions) if revisions.is_empty() => text(localizer.text("history-empty"))
-                .style(style::muted)
-                .into(),
+            None => tool_header::inset(text(localizer.text("history-loading")).style(style::muted)),
+            Some(revisions) if revisions.is_empty() => {
+                tool_header::inset(text(localizer.text("history-empty")).style(style::muted))
+            }
             Some(revisions) => scrollable(
                 column(revisions.iter().map(|revision| {
                     let when = self.time(revision.created_at);
@@ -694,7 +702,7 @@ fn line_row<'a, M: 'a>(line: &'a ComparedLine, colors: &Colors) -> Element<'a, M
     .into()
 }
 
-fn spans(line: &ComparedLine, mark: Color) -> Vec<text::Span<'_, (), Font>> {
+fn spans(line: &ComparedLine, mark: Color) -> Vec<iced::widget::text::Span<'_, (), Font>> {
     let mut spans = Vec::new();
     let mut end = 0;
     for word in &line.words {
