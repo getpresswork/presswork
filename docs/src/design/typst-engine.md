@@ -61,7 +61,7 @@ The caller supplies the clock of the world. Tests use a fixed date. An export ca
 ## Compilation
 
 - The engine compiles on a dedicated thread.
-- The Typst compiler cannot stop a compilation that is in progress. So the engine waits until each compilation finishes.
+- Presswork can stop a compilation that is in progress, with a patch for Typst (D374). It stops a compilation when a new one starts in its place, when you open a different project, and when you close the window.
 - If the sources change during a compilation, the engine does one more compilation with the new sources.
 - Typst keeps the results of each step in a cache (comemo). After each layout, the engine removes the entries that the last three layouts did not use (D368). When a document opens, it keeps only the entries of the last layout. While the document has errors, it keeps the entries of the last ten.
 - The result of a compilation contains the document, the diagnostics, and the duration.

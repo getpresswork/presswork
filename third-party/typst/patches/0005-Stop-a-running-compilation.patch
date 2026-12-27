@@ -1,0 +1,208 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Sun, 27 Dec 2026 07:37:09 +0000
+Subject: [PATCH] Stop a running compilation
+
+A compilation could not stop, so a slow one used the processor and the
+memory until its end. A program can now ask it to stop.
+
+The compilation leaves with an unwind. So the cache does not keep the
+result of a function that did not finish.
+
+diff --git a/crates/typst-eval/src/flow.rs b/crates/typst-eval/src/flow.rs
+index f6b5537..3ef41d2 100644
+--- a/crates/typst-eval/src/flow.rs
++++ b/crates/typst-eval/src/flow.rs
+@@ -1,4 +1,5 @@
+ use typst_library::diag::{At, SourceDiagnostic, SourceResult, bail, error};
++use typst_library::engine::check_stop;
+ use typst_library::foundations::{IntoValue, Value, ops};
+ use typst_syntax::ast::{self, AstNode};
+ use typst_syntax::{Span, SyntaxKind, SyntaxNode};
+@@ -73,6 +74,8 @@ impl Eval for ast::WhileLoop<'_> {
+         let body = self.body();
+ 
+         while condition.eval(vm)?.cast::<bool>().at(condition.span())? {
++            check_stop();
++
+             if i == 0
+                 && is_invariant(condition.to_untyped())
+                 && !can_diverge(body.to_untyped())
+@@ -125,6 +128,7 @@ impl Eval for ast::ForLoop<'_> {
+ 
+                 #[allow(unused_parens)]
+                 for value in $iterable {
++                    check_stop();
+                     destructure(vm, $pat, value.into_value())?;
+ 
+                     let body = self.body();
+diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
+index aa79756..724255d 100644
+--- a/crates/typst-layout/src/flow/distribute.rs
++++ b/crates/typst-layout/src/flow/distribute.rs
+@@ -1,3 +1,4 @@
++use typst_library::engine::check_stop;
+ use typst_library::introspection::Tag;
+ use typst_library::layout::{
+     Abs, Axes, FixedAlignment, Fr, Frame, FrameItem, Point, Region, Regions, Rel, Size,
+@@ -131,6 +132,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+     ///   due to an insertion (float/footnote).
+     /// - Returns `Err(Stop::Error(_))` if there was a fatal error.
+     fn child(&mut self, child: &'b Child<'a>) -> FlowResult<()> {
++        check_stop();
+         match child {
+             Child::Tag(tag) => self.tag(tag),
+             Child::Rel(amount, weakness) => self.rel(*amount, *weakness),
+diff --git a/crates/typst-library/src/engine.rs b/crates/typst-library/src/engine.rs
+index 6654100..f166605 100644
+--- a/crates/typst-library/src/engine.rs
++++ b/crates/typst-library/src/engine.rs
+@@ -1,6 +1,9 @@
+ //! Definition of the central compilation context.
+ 
+-use std::sync::atomic::{AtomicUsize, Ordering};
++use std::cell::RefCell;
++use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
++use std::sync::Arc;
++use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+ 
+ use comemo::{Track, Tracked, TrackedMut};
+ use ecow::EcoVec;
+@@ -69,6 +72,7 @@ impl Engine<'_> {
+         // We collect into a vector and then call `into_par_iter` instead of
+         // using `par_bridge` because it does not retain the ordering.
+         let work: Vec<T> = iter.into_iter().collect();
++        let stop = Stop::current();
+ 
+         // Work in parallel.
+         let mut pairs: Vec<(U, Sink)> = Vec::with_capacity(work.len());
+@@ -83,7 +87,11 @@ impl Engine<'_> {
+                     route: route.clone(),
+                     library,
+                 };
+-                (f(&mut engine, value), sink)
++                let output = Stop::scope(stop.clone(), || {
++                    check_stop();
++                    f(&mut engine, value)
++                });
++                (output, sink)
+             })
+             .collect_into_vec(&mut pairs);
+ 
+@@ -117,6 +125,78 @@ impl Engine<'_> {
+     }
+ }
+ 
++/// Asks a running compilation to stop.
++///
++/// The compilation stops with an unwind and not with an error. An error would
++/// be a result, so the cache would keep it and use it in the next compilation.
++/// After an unwind, the cache only has complete results.
++#[derive(Debug, Clone, Default)]
++pub struct Stop(Arc<AtomicBool>);
++
++/// The payload of the unwind.
++struct Stopped;
++
++thread_local! {
++    static STOP: RefCell<Option<Stop>> = const { RefCell::new(None) };
++}
++
++impl Stop {
++    /// Asks all compilations that run with this value to stop.
++    pub fn request(&self) {
++        self.0.store(true, Ordering::Relaxed);
++    }
++
++    /// Whether the compilations must stop.
++    pub fn is_requested(&self) -> bool {
++        self.0.load(Ordering::Relaxed)
++    }
++
++    /// Runs a compilation. Returns `None` if it stopped.
++    pub fn run<T>(&self, compile: impl FnOnce() -> T) -> Option<T> {
++        let compile = || {
++            Self::scope(Some(self.clone()), || {
++                check_stop();
++                compile()
++            })
++        };
++        match catch_unwind(AssertUnwindSafe(compile)) {
++            Ok(output) => Some(output),
++            Err(payload) if payload.is::<Stopped>() => None,
++            Err(payload) => resume_unwind(payload),
++        }
++    }
++
++    /// The value that applies to this thread.
++    fn current() -> Option<Self> {
++        STOP.with_borrow(Clone::clone)
++    }
++
++    /// Applies a value to this thread while `f` runs.
++    fn scope<T>(stop: Option<Self>, f: impl FnOnce() -> T) -> T {
++        struct Restore(Option<Stop>);
++
++        impl Drop for Restore {
++            fn drop(&mut self) {
++                STOP.set(self.0.take());
++            }
++        }
++
++        let _restore = Restore(STOP.replace(stop));
++        f()
++    }
++}
++
++/// Leaves the compilation if somebody asked it to stop.
++///
++/// Call this in each loop that can take a long time. Do not hold a lock that
++/// other compilations use.
++pub fn check_stop() {
++    if STOP.with_borrow(|stop| stop.as_ref().is_some_and(Stop::is_requested)) {
++        // This doesn't call the panic hook.
++        resume_unwind(Box::new(Stopped));
++    }
++}
++
+ /// May hold a span that is currently under inspection.
+ #[derive(Default)]
+ pub struct Traced(Option<Span>);
+diff --git a/crates/typst-library/src/foundations/func.rs b/crates/typst-library/src/foundations/func.rs
+index 08b8805..789b2d4 100644
+--- a/crates/typst-library/src/foundations/func.rs
++++ b/crates/typst-library/src/foundations/func.rs
+@@ -338,18 +338,21 @@ impl Func {
+                 args.finish()?;
+                 Ok(Value::Content(value))
+             }
+-            FuncInner::Closure(closure) => (engine.library.routines.eval_closure)(
+-                self,
+-                closure,
+-                engine.world,
+-                engine.library,
+-                engine.introspector.into_raw(),
+-                engine.traced,
+-                TrackedMut::reborrow_mut(&mut engine.sink),
+-                engine.route.track(),
+-                context,
+-                args,
+-            ),
++            FuncInner::Closure(closure) => {
++                crate::engine::check_stop();
++                (engine.library.routines.eval_closure)(
++                    self,
++                    closure,
++                    engine.world,
++                    engine.library,
++                    engine.introspector.into_raw(),
++                    engine.traced,
++                    TrackedMut::reborrow_mut(&mut engine.sink),
++                    engine.route.track(),
++                    context,
++                    args,
++                )
++            }
+             FuncInner::Plugin(func) => {
+                 let inputs = args.all::<Bytes>()?;
+                 let output = func.call(inputs).at(args.span)?;

@@ -21,6 +21,7 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | Share the glyphs of a text item | A document needs less memory. | No |
 | Keep a footnote with its reference | A footnote is not on a page before its reference ([typst/typst#5314](https://github.com/typst/typst/issues/5314)). | Yes |
 | Continue a split block without a loss of text | A table or a block across two pages keeps all its text. | Yes |
+| Stop a running compilation | Presswork can stop a compilation that takes too long. | No |
 
 ## Rules
 

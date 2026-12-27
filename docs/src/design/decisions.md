@@ -3381,7 +3381,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D355. A compilation that does not end
 
-- **Status:** Accepted, 2026-12-26. D366 replaces the limit of 10 seconds. **Origin:** Default.
+- **Status:** Accepted, 2026-12-26. D366 replaces the limit of 10 seconds. D374 replaces the part about the old compilation, which now stops. **Origin:** Default.
 - **Decision:**
   - After 1 second, the status bar tells that Typst compiles the text. After 10 seconds, it tells that Typst needs a long time.
   - If the text changes after these 10 seconds, Presswork starts a new compilation with a new engine. It does not wait for the old compilation, and it does not use its result.
@@ -3503,7 +3503,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D366. More time for a large book
 
-- **Status:** Accepted, 2026-12-26. This replaces the limit of 10 seconds in D355. **Origin:** Default.
+- **Status:** Accepted, 2026-12-26. This replaces the limit of 10 seconds in D355. D374 stops the old compilation. **Origin:** Default.
 - **Decision:** Presswork starts a new compilation beside a slow one only after four times the longest compilation of the project.
   - The longest compilation is the longest one that ended after you opened the project. The limit is never less than 10 seconds.
   - Before the first compilation ends, the limit is 5 minutes.
@@ -3583,3 +3583,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Citations used almost all the time of a compilation in a long book, and only Typst can correct this. In a book of 5,014 pages with 15,195 citations, a changed word took approximately 30 seconds and now takes 2 to 4 seconds. In official Typst, a footnote can come before its reference, and a table can lose text at a page break without a message. A printed book must not have these faults.
 - **Not in this version:** A setting for the pages of the official Typst 0.15.1. The managed toolchain runs the official program only for a different version.
 - **Other options:** A public or a private fork, which needs a second repository. Only the patches in the repository, which needs a script and a network connection before each build. No corrections that change pages.
+
+## D374. A compilation can stop
+
+- **Status:** Accepted, 2026-12-27. This adds to D355 and D366. **Origin:** Project owner (the patch). Default (the details).
+- **Decision:** A patch for Typst makes it possible to stop a compilation that is in progress.
+  - Presswork stops a compilation when it starts a new one in its place, when you open a different project, and when you close the window.
+  - Typst looks for the request at each call of a function in the document, at each turn of a loop, and at each block of the layout. It also looks in the threads that it starts.
+  - A stopped compilation gives no result, and it leaves no incomplete result in the cache of Typst.
+  - The limits in D366 do not change. Presswork still does not stop a compilation only because you continue to type.
+- **Reason:** A loop without an end used one processor core until Presswork closed, and its memory could continue to increase. An endless loop now stops in approximately 2 ms, and a book of 5,014 pages in less than 0.3 seconds.
+- **Not in this version:** A stop in one call of a built-in function. For example, `range(99999999)` ends first, which needs up to 4 seconds. A stop in the code of a package plugin. For this condition, not more than three old compilations can still run at the same time (D355). A limit for the memory of a compilation.
+- **Other options:** An error from Typst in place of a stop. But Typst keeps errors in its cache, and the next compilation then gets the same error. The compilation in a different process (D355).

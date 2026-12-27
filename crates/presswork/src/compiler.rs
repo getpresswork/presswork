@@ -232,7 +232,7 @@ impl Compiler {
         if self.backend != Backend::Embedded || self.still_running() == MOST_LEFT_BEHIND {
             return false;
         }
-        tracing::warn!("A compilation takes too long, so a new one starts without it");
+        tracing::warn!("A compilation takes too long, so it stops and a new one starts");
         self.left_behind.retain(|engine| engine.strong_count() > 0);
         self.left_behind.push(Arc::downgrade(&self.engine));
         self.engine = self.new_engine();
@@ -351,7 +351,7 @@ impl Compiler {
         move |sources, deliver| match backend {
             Backend::Embedded => {
                 set_files(&engine, &given, sources);
-                analyze_then(&engine, &sources.main, |output| deliver(Ok(output)));
+                analyze_then(&engine, &sources.main, &stop, |output| deliver(Ok(output)));
             }
             Backend::Program(program) => {
                 set_files(&engine, &given, sources);
@@ -367,6 +367,12 @@ impl Compiler {
             }
             Backend::Unavailable => deliver(Ok(Output::default())),
         }
+    }
+}
+
+impl Drop for Compiler {
+    fn drop(&mut self) {
+        self.stop.cancel();
     }
 }
 
@@ -705,6 +711,37 @@ mod tests {
 
         assert_eq!(compiler.progress(), Progress::Quick);
         assert!(compiler.run_now("Hello.").unwrap().has_pages());
+    }
+
+    #[test]
+    fn a_slow_compilation_stops_when_a_new_one_starts() {
+        let mut compiler = Compiler::new();
+        slow(&mut compiler);
+        let first = compiler.stop.clone();
+        assert!(!first.is_cancelled());
+
+        assert!(compiler.request());
+
+        assert!(first.is_cancelled());
+        assert!(!compiler.stop.is_cancelled());
+    }
+
+    #[test]
+    fn a_stopped_compilation_gives_no_pages() {
+        let compiler = Compiler::new();
+        compiler.stop.cancel();
+
+        assert!(!compiler.run_now("Hello.").unwrap().has_pages());
+    }
+
+    #[test]
+    fn a_closed_window_stops_its_compilation() {
+        let compiler = Compiler::new();
+        let stop = compiler.stop.clone();
+
+        drop(compiler);
+
+        assert!(stop.is_cancelled());
     }
 
     #[test]

@@ -3,13 +3,12 @@ use std::fs::{self, File};
 use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
 use presswork_project::{ExportFormat, ExportProfile};
 use semver::Version;
+use typst::engine;
 use typst::syntax::Lines;
 
 use crate::compile::{Diagnostic, Severity};
@@ -44,7 +43,7 @@ pub enum ProgramError {
 #[derive(Debug, Clone)]
 pub struct Stop {
     limit: Duration,
-    cancelled: Arc<AtomicBool>,
+    request: engine::Stop,
 }
 
 impl Stop {
@@ -52,17 +51,22 @@ impl Stop {
     pub fn new(limit: Duration) -> Self {
         Self {
             limit,
-            cancelled: Arc::new(AtomicBool::new(false)),
+            request: engine::Stop::default(),
         }
     }
 
     pub fn cancel(&self) {
-        self.cancelled.store(true, Ordering::Relaxed);
+        self.request.request();
     }
 
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::Relaxed)
+        self.request.is_requested()
+    }
+
+    /// Does the work with the built-in engine. Gives `None` if it was cancelled.
+    pub(crate) fn run<T>(&self, work: impl FnOnce() -> T) -> Option<T> {
+        self.request.run(work)
     }
 }
 

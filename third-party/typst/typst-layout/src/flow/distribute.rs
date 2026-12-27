@@ -1,4 +1,5 @@
 // Presswork changed this file. Refer to third-party/typst/README.md.
+use typst_library::engine::check_stop;
 use typst_library::introspection::Tag;
 use typst_library::layout::{
     Abs, Axes, FixedAlignment, Fr, Frame, FrameItem, Point, Region, Regions, Rel, Size,
@@ -132,6 +133,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
     ///   due to an insertion (float/footnote).
     /// - Returns `Err(Stop::Error(_))` if there was a fatal error.
     fn child(&mut self, child: &'b Child<'a>) -> FlowResult<()> {
+        check_stop();
         match child {
             Child::Tag(tag) => self.tag(tag),
             Child::Rel(amount, weakness) => self.rel(*amount, *weakness),

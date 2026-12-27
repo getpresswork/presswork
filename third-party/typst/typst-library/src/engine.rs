@@ -1,6 +1,10 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 //! Definition of the central compilation context.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::cell::RefCell;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use comemo::{Track, Tracked, TrackedMut};
 use ecow::EcoVec;
@@ -69,6 +73,7 @@ impl Engine<'_> {
         // We collect into a vector and then call `into_par_iter` instead of
         // using `par_bridge` because it does not retain the ordering.
         let work: Vec<T> = iter.into_iter().collect();
+        let stop = Stop::current();
 
         // Work in parallel.
         let mut pairs: Vec<(U, Sink)> = Vec::with_capacity(work.len());
@@ -83,7 +88,11 @@ impl Engine<'_> {
                     route: route.clone(),
                     library,
                 };
-                (f(&mut engine, value), sink)
+                let output = Stop::scope(stop.clone(), || {
+                    check_stop();
+                    f(&mut engine, value)
+                });
+                (output, sink)
             })
             .collect_into_vec(&mut pairs);
 
@@ -114,6 +123,78 @@ impl Engine<'_> {
         let output = introspection.introspect(self, introspector);
         self.sink.introspection(Introspection::new(introspection));
         output
+    }
+}
+
+/// Asks a running compilation to stop.
+///
+/// The compilation stops with an unwind and not with an error. An error would
+/// be a result, so the cache would keep it and use it in the next compilation.
+/// After an unwind, the cache only has complete results.
+#[derive(Debug, Clone, Default)]
+pub struct Stop(Arc<AtomicBool>);
+
+/// The payload of the unwind.
+struct Stopped;
+
+thread_local! {
+    static STOP: RefCell<Option<Stop>> = const { RefCell::new(None) };
+}
+
+impl Stop {
+    /// Asks all compilations that run with this value to stop.
+    pub fn request(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the compilations must stop.
+    pub fn is_requested(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+
+    /// Runs a compilation. Returns `None` if it stopped.
+    pub fn run<T>(&self, compile: impl FnOnce() -> T) -> Option<T> {
+        let compile = || {
+            Self::scope(Some(self.clone()), || {
+                check_stop();
+                compile()
+            })
+        };
+        match catch_unwind(AssertUnwindSafe(compile)) {
+            Ok(output) => Some(output),
+            Err(payload) if payload.is::<Stopped>() => None,
+            Err(payload) => resume_unwind(payload),
+        }
+    }
+
+    /// The value that applies to this thread.
+    fn current() -> Option<Self> {
+        STOP.with_borrow(Clone::clone)
+    }
+
+    /// Applies a value to this thread while `f` runs.
+    fn scope<T>(stop: Option<Self>, f: impl FnOnce() -> T) -> T {
+        struct Restore(Option<Stop>);
+
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                STOP.set(self.0.take());
+            }
+        }
+
+        let _restore = Restore(STOP.replace(stop));
+        f()
+    }
+}
+
+/// Leaves the compilation if somebody asked it to stop.
+///
+/// Call this in each loop that can take a long time. Do not hold a lock that
+/// other compilations use.
+pub fn check_stop() {
+    if STOP.with_borrow(|stop| stop.as_ref().is_some_and(Stop::is_requested)) {
+        // This doesn't call the panic hook.
+        resume_unwind(Box::new(Stopped));
     }
 }
 

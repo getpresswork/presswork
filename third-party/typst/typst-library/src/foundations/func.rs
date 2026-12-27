@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 #[doc(inline)]
 pub use typst_macros::func;
 use typst_syntax::ast::AstNode;
@@ -338,18 +339,21 @@ impl Func {
                 args.finish()?;
                 Ok(Value::Content(value))
             }
-            FuncInner::Closure(closure) => (engine.library.routines.eval_closure)(
-                self,
-                closure,
-                engine.world,
-                engine.library,
-                engine.introspector.into_raw(),
-                engine.traced,
-                TrackedMut::reborrow_mut(&mut engine.sink),
-                engine.route.track(),
-                context,
-                args,
-            ),
+            FuncInner::Closure(closure) => {
+                crate::engine::check_stop();
+                (engine.library.routines.eval_closure)(
+                    self,
+                    closure,
+                    engine.world,
+                    engine.library,
+                    engine.introspector.into_raw(),
+                    engine.traced,
+                    TrackedMut::reborrow_mut(&mut engine.sink),
+                    engine.route.track(),
+                    context,
+                    args,
+                )
+            }
             FuncInner::Plugin(func) => {
                 let inputs = args.all::<Bytes>()?;
                 let output = func.call(inputs).at(args.span)?;

@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 
 use crate::compile::{Diagnostic, clean_cache, compile_current};
 use crate::ide::Analysis;
+use crate::program::Stop;
 use crate::render::PageImage;
 use crate::world::World;
 
@@ -28,18 +29,25 @@ impl Output {
 #[must_use]
 pub fn analyze(world: &Mutex<World>, text: &str) -> Output {
     let mut result = Output::default();
-    analyze_then(world, text, |output| result = output);
+    analyze_then(world, text, &Stop::new(Duration::MAX), |output| {
+        result = output;
+    });
     result
 }
 
 /// Gives the output to `deliver` before the engine removes old results from its
-/// cache, which can take some time for a large book.
-pub fn analyze_then(world: &Mutex<World>, text: &str, deliver: impl FnOnce(Output)) {
+/// cache, which can take some time for a large book. If `stop` cancels the
+/// compilation, there is no output.
+pub fn analyze_then(world: &Mutex<World>, text: &str, stop: &Stop, deliver: impl FnOnce(Output)) {
     let start = Instant::now();
     let mut world = world.lock().unwrap_or_else(PoisonError::into_inner);
+    stop.run(|| compile_into(&mut world, text, start, deliver));
+}
+
+fn compile_into(world: &mut World, text: &str, start: Instant, deliver: impl FnOnce(Output)) {
     world.set_main_text(text);
     world.read_files_again();
-    let compilation = compile_current(&world);
+    let compilation = compile_current(world);
     let continued = compilation.layouts.is_some();
     if !compilation.settled {
         world.set_earlier(None);
@@ -67,6 +75,7 @@ pub fn source_analysis(world: &Mutex<World>, text: &str) -> Analysis {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
     use std::sync::Arc;
 
     use typst::foundations::Datetime;
@@ -74,6 +83,7 @@ mod tests {
     use super::*;
     use crate::compile::{Severity, compile};
     use crate::fonts::Fonts;
+    use crate::package::{DownloadError, Downloader, PackageName};
     use crate::render::render_page;
 
     fn world() -> Mutex<World> {
@@ -86,12 +96,87 @@ mod tests {
         let world = world();
         let mut delivered = false;
 
-        analyze_then(&world, "Text.", |output| {
+        analyze_then(&world, "Text.", &Stop::new(Duration::MAX), |output| {
             delivered = output.has_pages() && world.try_lock().is_err();
         });
 
         assert!(delivered);
         assert!(world.try_lock().is_ok());
+    }
+
+    #[derive(Debug)]
+    struct StopsOnDownload(tempfile::TempDir, Stop);
+
+    impl Downloader for StopsOnDownload {
+        fn download(&self, _: &PackageName) -> Result<PathBuf, DownloadError> {
+            let folder = self.0.path().to_path_buf();
+            std::fs::write(
+                folder.join("typst.toml"),
+                "[package]\nname = \"stop\"\nversion = \"0.1.0\"\nentrypoint = \"lib.typ\"\n",
+            )
+            .unwrap();
+            std::fs::write(folder.join("lib.typ"), "#let word = [Text]").unwrap();
+            self.1.cancel();
+            Ok(folder)
+        }
+    }
+
+    fn world_that_stops(stop: &Stop) -> Mutex<World> {
+        let downloader = StopsOnDownload(tempfile::tempdir().unwrap(), stop.clone());
+        let world = world().into_inner().unwrap();
+        Mutex::new(world.with_downloader(Some(Arc::new(downloader))))
+    }
+
+    fn has_output(world: &Mutex<World>, text: &str, stop: &Stop) -> bool {
+        let mut has_output = false;
+        analyze_then(world, text, stop, |output| has_output = output.has_pages());
+        has_output
+    }
+
+    #[test]
+    fn a_loop_without_an_end_stops_without_an_output() {
+        let stop = Stop::new(Duration::MAX);
+        let world = world_that_stops(&stop);
+        let text = "#import \"@preview/stop:0.1.0\"\n\
+                    #for _ in range(9999999) { for _ in range(9999999) { } }";
+
+        assert!(!has_output(&world, text, &stop));
+    }
+
+    #[test]
+    fn a_recursion_without_an_end_stops_without_an_output() {
+        let stop = Stop::new(Duration::MAX);
+        let world = world_that_stops(&stop);
+        let text = "#import \"@preview/stop:0.1.0\"\n\
+                    #let count(n, k) = if n > 0 { count(n - 1, k) + count(n - 1, k + n) } else { k }\n\
+                    #count(60, 0.5)";
+
+        assert!(!has_output(&world, text, &stop));
+    }
+
+    #[test]
+    fn the_layout_of_a_long_document_stops_without_an_output() {
+        let stop = Stop::new(Duration::MAX);
+        let world = world_that_stops(&stop);
+        let text =
+            "First.\n\n#layout(_ => [#import \"@preview/stop:0.1.0\": word\n#word])\n\nLast.";
+
+        assert!(!has_output(&world, text, &stop));
+    }
+
+    #[test]
+    fn a_stopped_compilation_leaves_no_wrong_result() {
+        let stop = Stop::new(Duration::MAX);
+        let world = world_that_stops(&stop);
+        let text = "#let twice(it) = it + it\n\
+                    #let words() = { import \"@preview/stop:0.1.0\": word; twice(word) }\n\
+                    #words()";
+        assert!(!has_output(&world, text, &stop));
+
+        let output = analyze(&world, text);
+
+        assert_eq!(output.diagnostics, []);
+        assert!(output.has_pages());
     }
 
     fn render(document: &typst_layout::PagedDocument, pages: &[usize]) -> Duration {
