@@ -9,6 +9,7 @@ use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
+use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 use crate::tool_header;
@@ -270,9 +271,7 @@ impl InboxPanel {
     }
 
     fn time(&self, at: jiff::Timestamp) -> String {
-        at.to_zoned_datetime(self.zone.clone())
-            .strftime("%-d %B, %H:%M")
-            .to_string()
+        dates::day_and_time(at, jiff::Timestamp::now(), &self.zone)
     }
 }
 

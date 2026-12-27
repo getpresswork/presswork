@@ -355,7 +355,7 @@ The list below shows each link with its state. The number of comments opens the 
 A server project opens with all its files, as a local project does (D304).
 
 1. In the Presswork menu or on the Home tab, select **Connect to a server…**.
-2. Type the server address, your email address, and your password. Then select **Sign in**.
+2. Type the server address, your email address, and your password. Then select **Sign in**. If the address does not start with `https://`, Presswork adds it.
 3. The dialog closes. Select a project on the Home tab. A project without a Typst file gets `main.typ`.
 
 The project opens in the Write workspace instead of the local project. The files panel shows its files, and the preview compiles all of them. Each change goes to the server at once, and the changes of the other persons appear in the editor. Your cursor stays at its place in the text.
@@ -474,7 +474,7 @@ From the home dashboard, you can also:
 In milestone 2, the home dashboard has these parts (D214):
 
 - **Home** is the first tab of the workspace bar. Presswork starts with it.
-- The first line has a search field and the buttons **New project…**, **Open folder…**, and **Connect to a server…**. They do the same as the items of the Presswork menu. **Scratchpad** opens the Typst scratchpad (D215).
+- The first line has a search field and the buttons **New project…**, **Open folder…**, and **Connect to a server…**. They do the same as the items of the Presswork menu. **Scratchpad** opens the Typst scratchpad (D215). Before the first project, there is no search field, and a note tells where to start (D385).
 - Below it, each organization of the server has a group with its projects (D304).
 - **On this computer** shows the last 10 local projects that you opened, the newest first, with the name and the folder. A click opens the project and asks about the changes that are not saved, as **Open folder…** does. If the folder is not there, the row tells it, and a click gives a note. The **X** button removes a project from the list. The folder stays on the disk.
 - Presswork keeps the list in the file `recent-projects.json` in the local data folder, because the paths belong to the computer.

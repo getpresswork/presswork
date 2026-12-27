@@ -664,7 +664,7 @@ home-documents = { $count ->
     [one] 1 document
    *[other] { $count } documents
 }
-home-no-recent = The projects that you open show here.
+home-no-recent = Make a new project, or open a folder that has Typst files. To try Typst without a project, open the Scratchpad.
 home-missing = The folder is not there.
 home-remove = Remove from the list
 home-opened-today = Opened today
@@ -793,7 +793,7 @@ inbox-task-assigned = { $name } gave a task to you
 inbox-task-mentioned = { $name } wrote your name in a task
 inbox-task-commented = { $name } wrote a comment on a task
 
-open-folder = Open folder
+open-folder = Open folder…
 open-folder-title = Open a project folder
 new-project-title = Select or make a folder for the new project
 new-project-heading = New project
@@ -972,6 +972,15 @@ history-later = Later
 history-restore = Restore this text as suggestions
 history-step-no-changes = This step changed no lines.
 versions-empty = This file has no earlier versions. Presswork keeps the first one when you change the text.
+versions-of = Versions of { $file } on this computer
+versions-more-words = { $count ->
+    [one] 1 word more than now
+   *[other] { $count } words more than now
+}
+versions-fewer-words = { $count ->
+    [one] 1 word fewer than now
+   *[other] { $count } words fewer than now
+}
 versions-changes = Changes since { $time }
 versions-no-changes = The text has no changes since this version.
 versions-unreadable = Presswork cannot read this version.
@@ -984,7 +993,6 @@ packages-failed = Presswork cannot get the list of packages: { $error }
 packages-retry = Try again
 packages-count = { $found } of { $total } packages
 packages-more = The list shows the first { $shown }. Type more words to find a package.
-packages-pick = Select a package to read about it.
 packages-by = By { $authors }
 packages-license = License: { $license }
 packages-compiler = Needs Typst { $version } or later

@@ -111,7 +111,7 @@ mod tests {
             Message::Versions(versions::Message::Select(versions[0])),
         );
         assert!(shows(&app, "Good paper."));
-        assert!(shows(&app, "Bad ink. Good paper."));
+        assert!(shows(&app, "1 line added, 1 line removed"));
 
         send(&mut app, Message::Versions(versions::Message::Restore));
         let restored = app.editor.document().suggestions().len();

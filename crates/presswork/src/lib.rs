@@ -14,6 +14,7 @@ mod compiler;
 mod confirm;
 mod cover_dialog;
 mod crash;
+mod dates;
 mod design_dialog;
 mod dictionary_list;
 mod docs_view;

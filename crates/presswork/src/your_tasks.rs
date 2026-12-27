@@ -8,6 +8,7 @@ use presswork_ui::widget::{checkbox, scrollable};
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
+use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::offline_queue::{self, Change, Sent};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
@@ -243,7 +244,7 @@ pub(crate) fn due_text(
 ) -> Option<(String, Tone)> {
     let date = task.due_date?;
     let mut args = FluentArgs::new();
-    args.set("date", date.to_string());
+    args.set("date", dates::day(date, today));
     let open = task.state != TaskState::Done;
     Some(if open && date < today {
         (localizer.format("your-tasks-late", &args), Tone::Danger)
@@ -351,7 +352,7 @@ mod tests {
             "Field Notes · #7",
             "Sew the sheets",
             "Spring List · #7",
-            "Due 2026-12-20",
+            "Due 20 December",
         ] {
             assert!(shows(&list, words), "{words} is not in the list");
         }
@@ -361,7 +362,7 @@ mod tests {
     fn a_late_task_and_a_task_for_today_show_it() {
         let list = loaded(date(2026, 12, 20));
 
-        assert!(shows(&list, "Late · 2026-12-18"));
+        assert!(shows(&list, "Late · 18 December"));
         assert!(shows(&list, "Due today"));
     }
 
@@ -371,8 +372,8 @@ mod tests {
 
         let _ = list.update(Message::Toggle(COVER), &connection());
 
-        assert!(shows(&list, "Due 2026-12-18"));
-        assert!(!shows(&list, "Late · 2026-12-18"));
+        assert!(shows(&list, "Due 18 December"));
+        assert!(!shows(&list, "Late · 18 December"));
         assert_eq!(list.find(COVER).unwrap().task.state, TaskState::Done);
         let _ = list.update(Message::Toggle(COVER), &connection());
         assert_eq!(list.find(COVER).unwrap().task.state, TaskState::ToDo);

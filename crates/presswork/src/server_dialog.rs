@@ -564,6 +564,9 @@ impl ServerDialog {
         if !self.ready() {
             return None;
         }
+        if !self.address.contains("://") {
+            self.address = format!("https://{}", self.address.trim());
+        }
         let Ok(api) = Api::new(self.address.trim()) else {
             self.problem = Some(Problem::Address);
             return None;
@@ -733,13 +736,16 @@ impl ServerDialog {
                 "server-send-reset",
             ),
         };
+        let is_wrong = self.problem == Some(Problem::Address);
         let mut form = column![
             title(localizer.text(title_id)),
             column![
                 label("server-address"),
                 field(&self.address, &localizer.text("server-address-placeholder"))
+                    .style(style::field_or_error(!is_wrong))
                     .on_input(Message::Address)
             ]
+            .push(is_wrong.then(|| self.problem_view(localizer)).flatten())
             .spacing(gap::XS),
         ]
         .spacing(gap::M);
@@ -1083,7 +1089,7 @@ mod tests {
     #[test]
     fn an_address_without_http_is_a_problem_at_once() {
         let mut dialog = filled();
-        let _ = dialog.update(Message::Address("press.example.com".to_owned()));
+        let _ = dialog.update(Message::Address("ftp://press.example.com".to_owned()));
 
         let _ = dialog.update(Message::SignIn);
 
@@ -1092,6 +1098,17 @@ mod tests {
             "The server address must start with http:// or https://."
         ));
         assert!(!dialog.is_signing_in());
+    }
+
+    #[test]
+    fn an_address_without_its_start_uses_https() {
+        let mut dialog = filled();
+        let _ = dialog.update(Message::Address(" press.example.com ".to_owned()));
+
+        let _ = dialog.update(Message::SignIn);
+
+        assert_eq!(dialog.fields()[0], "https://press.example.com");
+        assert!(dialog.is_signing_in());
     }
 
     #[test]

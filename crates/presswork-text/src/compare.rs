@@ -15,6 +15,9 @@ pub struct ComparedLine {
     pub text: String,
     pub old: Option<usize>,
     pub new: Option<usize>,
+    /// The bytes of the words that differ from the line that this line
+    /// replaces, or that replaces it. Empty if the two lines are not alike.
+    pub words: Vec<Range<usize>>,
 }
 
 #[must_use]
@@ -46,12 +49,14 @@ pub fn compare_lines(old: &str, new: &str) -> Vec<ComparedLine> {
                 text: middle_old[x].to_owned(),
                 old: Some(prefix + x),
                 new: None,
+                words: Vec::new(),
             },
             Step::Added(y) => ComparedLine {
                 change: LineChange::Added,
                 text: middle_new[y].to_owned(),
                 old: None,
                 new: Some(prefix + y),
+                words: Vec::new(),
             },
         });
     }
@@ -60,7 +65,70 @@ pub fn compare_lines(old: &str, new: &str) -> Vec<ComparedLine> {
         let y = new.len() - suffix + offset;
         lines.push(same(old[x], x, y));
     }
+    mark_words(&mut lines);
     lines
+}
+
+fn mark_words(lines: &mut [ComparedLine]) {
+    let run = |lines: &[ComparedLine], change| {
+        lines
+            .iter()
+            .take_while(|line: &&ComparedLine| line.change == change)
+            .count()
+    };
+    let mut start = 0;
+    while start < lines.len() {
+        let removed = run(&lines[start..], LineChange::Removed);
+        let added = run(&lines[start + removed..], LineChange::Added);
+        for old in start..start + removed.min(added) {
+            let new = old + removed;
+            if let Some((in_old, in_new)) = changed_words(&lines[old].text, &lines[new].text) {
+                lines[old].words = in_old;
+                lines[new].words = in_new;
+            }
+        }
+        start += (removed + added).max(1);
+    }
+}
+
+type Ranges = Vec<Range<usize>>;
+
+fn changed_words(old: &str, new: &str) -> Option<(Ranges, Ranges)> {
+    let (old_words, new_words) = (words(old), words(new));
+    let steps = steps(&texts(old, &old_words), &texts(new, &new_words));
+    let (mut in_old, mut in_new) = (Vec::new(), Vec::new());
+    let mut same = 0;
+    for step in steps {
+        match step {
+            Step::Same(..) => same += 1,
+            Step::Removed(word) => add_word(&mut in_old, &old_words[word], old),
+            Step::Added(word) => add_word(&mut in_new, &new_words[word], new),
+        }
+    }
+    (2 * same >= old_words.len().min(new_words.len()) && same > 0).then_some((in_old, in_new))
+}
+
+fn texts<'a>(line: &'a str, words: &[Range<usize>]) -> Vec<&'a str> {
+    words.iter().map(|word| &line[word.clone()]).collect()
+}
+
+fn words(line: &str) -> Ranges {
+    let mut next = 0;
+    line.split_inclusive(char::is_whitespace)
+        .filter_map(|piece| {
+            let start = next;
+            next += piece.len();
+            let word = piece.trim_end();
+            (!word.is_empty()).then(|| start..start + word.len())
+        })
+        .collect()
+}
+
+fn add_word(ranges: &mut Ranges, word: &Range<usize>, line: &str) {
+    match ranges.last_mut() {
+        Some(last) if line[last.end..word.start].trim().is_empty() => last.end = word.end,
+        _ => ranges.push(word.clone()),
+    }
 }
 
 #[must_use]
@@ -117,6 +185,7 @@ fn same(text: &str, old: usize, new: usize) -> ComparedLine {
         text: text.to_owned(),
         old: Some(old),
         new: Some(new),
+        words: Vec::new(),
     }
 }
 
@@ -174,7 +243,7 @@ fn steps(old: &[&str], new: &[&str]) -> Vec<Step> {
 fn backtrack(trace: &[Vec<usize>], center: usize, old_len: usize, new_len: usize) -> Vec<Step> {
     let mut steps = Vec::new();
     let (mut at_old, mut at_new) = (old_len, new_len);
-    for (depth, window) in trace.iter().enumerate().rev() {
+    for (depth, window) in trace.iter().enumerate().skip(1).rev() {
         let furthest = |diagonal: usize| window[diagonal + depth + 1 - center];
         let diagonal = at_old + center - at_new;
         let down = diagonal == center - depth
@@ -187,16 +256,16 @@ fn backtrack(trace: &[Vec<usize>], center: usize, old_len: usize, new_len: usize
             at_old -= 1;
             at_new -= 1;
         }
-        if depth > 0 {
-            if at_old == previous_old {
-                steps.push(Step::Added(at_new - 1));
-            } else {
-                steps.push(Step::Removed(at_old - 1));
-            }
-        }
+        steps.push(if at_old == previous_old {
+            Step::Added(at_new - 1)
+        } else {
+            Step::Removed(at_old - 1)
+        });
         at_old = previous_old;
         at_new = previous_new;
     }
+    // The equal items at the start need no difference.
+    steps.extend((0..at_old).rev().map(|index| Step::Same(index, index)));
     steps.reverse();
     steps
 }
@@ -243,6 +312,35 @@ mod tests {
             marks("a\nb\nc\nd\ne", "a\nc\nx\nd\ne\nf"),
             [" a", "-b", " c", "+x", " d", " e", "+f"]
         );
+    }
+
+    fn marked(old: &str, new: &str) -> Vec<String> {
+        compare_lines(old, new)
+            .iter()
+            .flat_map(|line| {
+                line.words
+                    .iter()
+                    .map(|word| line.text[word.clone()].to_owned())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn only_the_different_words_of_a_changed_line_have_a_mark() {
+        assert_eq!(
+            marked(
+                "The press has four wide rollers and a table.",
+                "The press has five new rollers and a table, too."
+            ),
+            ["four wide", "table.", "five new", "table, too."]
+        );
+        assert_eq!(marked("One\nTwo words", "One\nTwo more words"), ["more"]);
+    }
+
+    #[test]
+    fn lines_that_are_not_alike_have_no_marked_words() {
+        assert_eq!(marked("Paper comes in sheets", "The ink is black"), [""; 0]);
+        assert_eq!(marked("a", "a\nb"), [""; 0]);
     }
 
     #[test]

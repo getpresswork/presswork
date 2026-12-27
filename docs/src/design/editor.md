@@ -300,6 +300,7 @@ Three tabs above the right pane of the Write workspace select what the pane show
 
 - When the tab opens for the first time, Presswork gets the list of packages from Typst Universe. If this fails, a note tells the problem, and **Try again** gets the list again.
 - Type in the search field to find packages by their name, their keywords and categories, and their description. Packages with the words in their name come first.
+- The list uses the full width until you select a package.
 - Select a package to show its description, its authors, its license, the Typst version that it needs, its versions, and its README.
 - **Insert import** puts `#import "@preview/name:version"` with the newest version on a new line above the line of the cursor. **Copy import** copies the same line. **Repository** opens the repository of the package in your web browser.
 - When a document imports a package that is not on this computer, Presswork downloads it from Typst Universe during the compilation (D206).

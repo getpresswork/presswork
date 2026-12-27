@@ -285,10 +285,10 @@ impl PackagesView {
             let selected = self.selected.as_deref() == Some(entry.info.name.as_str());
             list = list.push(package_row(entry, selected));
         }
-        let details = match self.selected_entry() {
-            Some(entry) => self.details(entry, localizer, theme),
-            None => note(localizer.text("packages-pick")),
+        let Some(entry) = self.selected_entry() else {
+            return scrollable(list).width(Fill).height(Fill).into();
         };
+        let details = self.details(entry, localizer, theme);
         row![
             scrollable(list).width(LIST_WIDTH).height(Fill),
             rule::vertical(1).style(style::hairline),

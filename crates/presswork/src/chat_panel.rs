@@ -9,6 +9,7 @@ use presswork_ui::widget::{checkbox, scrollable};
 use presswork_ui::{font, font_size, size, space as gap, style};
 use uuid::Uuid;
 
+use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::live_session::Chat;
@@ -511,16 +512,12 @@ fn file_line<'a>(file: &'a ChatFile, localizer: &Localizer) -> Element<'a, Messa
 }
 
 fn sent_text(sent: jiff::Timestamp, now: jiff::Timestamp, zone: &TimeZone) -> String {
-    let sent = sent.to_zoned_datetime(zone.clone());
-    let now = now.to_zoned_datetime(zone.clone());
-    let format = if sent.date() == now.date() {
-        "%H:%M"
-    } else if sent.year() == now.year() {
-        "%-d %B, %H:%M"
+    let day = |time: jiff::Timestamp| time.to_zoned_datetime(zone.clone()).date();
+    if day(sent) == day(now) {
+        dates::time(sent, zone)
     } else {
-        "%-d %B %Y, %H:%M"
-    };
-    sent.strftime(format).to_string()
+        dates::day_and_time(sent, now, zone)
+    }
 }
 
 fn entry<'a>(

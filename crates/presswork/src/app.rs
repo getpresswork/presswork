@@ -50,6 +50,7 @@ use crate::chat_panel::{self, ChatPanel};
 use crate::chrome::{self, Controls, Frame};
 use crate::compiler::{self, Backend, Compiler, Sources};
 use crate::cover_dialog::{self, CoverDialog};
+use crate::dates;
 use crate::design_dialog::{self, DesignDialog};
 use crate::docs_view::{self, DocsView};
 use crate::editor_tabs::{self, EditorTabs};
@@ -7428,11 +7429,7 @@ pub(crate) fn send(app: &mut App, message: Message) {
 fn suggestion_time(time: i64, zone: &jiff::tz::TimeZone) -> String {
     jiff::Timestamp::from_second(time).map_or_else(
         |_| String::new(),
-        |time| {
-            time.to_zoned_datetime(zone.clone())
-                .strftime("%-d %B %Y, %H:%M")
-                .to_string()
-        },
+        |time| dates::day_and_time(time, jiff::Timestamp::now(), zone),
     )
 }
 
@@ -12339,11 +12336,11 @@ mod tests {
 
         let mut wide = sized(app.view(), 1280.0);
         assert!(wide.find("Research").is_ok());
-        assert!(wide.find("Open folder").is_ok());
+        assert!(wide.find("Open folder…").is_ok());
 
         let mut narrow = sized(app.view(), 760.0);
         assert!(narrow.find("Research").is_err());
-        assert!(narrow.find("Open folder").is_err());
+        assert!(narrow.find("Open folder…").is_err());
         assert!(narrow.find(research).is_ok());
     }
 
@@ -12356,7 +12353,7 @@ mod tests {
             .find(iced_test::selector::id(chrome::TOP_BAR))
             .unwrap()
             .bounds();
-        for label in ["Write", "Open folder"] {
+        for label in ["Write", "Open folder…"] {
             let bounds = ui.find(label).unwrap().bounds();
             assert!(
                 (bounds.center_y() - bar.center_y()).abs() < 0.5,

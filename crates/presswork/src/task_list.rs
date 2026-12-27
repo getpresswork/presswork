@@ -12,6 +12,7 @@ use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
 use crate::admin_panel::{Choice, choose};
+use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
@@ -906,11 +907,7 @@ impl TaskList {
     }
 
     fn comment<'a>(&self, comment: &'a Comment) -> Element<'a, Message> {
-        let time = comment
-            .created_at
-            .to_zoned_datetime(self.zone.clone())
-            .strftime("%-d %B, %H:%M")
-            .to_string();
+        let time = dates::day_and_time(comment.created_at, jiff::Timestamp::now(), &self.zone);
         column![
             row![
                 text(comment.author_name.as_str())
@@ -1034,7 +1031,7 @@ mod tests {
             "Tasks · Field Notes",
             "Proof the cover",
             "Order the paper",
-            "Due 2026-11-23",
+            "Due 23 November",
             "Done",
         ] {
             assert!(shows(&list, words), "{words} is not in the list");
@@ -1045,11 +1042,11 @@ mod tests {
     fn a_late_task_shows_it_and_a_done_task_does_not() {
         let mut list = loaded();
         list.today = date(2026, 11, 24);
-        assert!(shows(&list, "Late · 2026-11-23"));
+        assert!(shows(&list, "Late · 23 November"));
 
         let _ = list.update(Message::Toggle(COVER), &connection());
 
-        assert!(!shows(&list, "Late · 2026-11-23"));
+        assert!(!shows(&list, "Late · 23 November"));
     }
 
     #[test]

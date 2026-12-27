@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{Column, button, column, container, row, text, text_input, tooltip};
+use iced::widget::{Button, Column, button, column, container, row, text, text_input, tooltip};
 use iced::{Element, Fill};
 use jiff::tz::TimeZone;
 use presswork_ui::icon::{Icon, icon};
@@ -11,6 +11,7 @@ use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::app::Message;
 use crate::chrome;
+use crate::dates;
 use crate::files::folder_text;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::menu;
@@ -122,14 +123,19 @@ fn header<'a>(localizer: &Localizer, home: &Home<'a>) -> Element<'a, Message> {
             Message::MenuItem(menu::Item::Connect),
         )
     });
-    row![
-        search,
-        action(
-            localizer,
-            Icon::FolderPlus,
-            "home-new-project",
-            Message::MenuItem(menu::Item::NewProject)
-        ),
+    let is_first = home.recent.is_empty() && home.server.is_none();
+    let new_project = action(
+        localizer,
+        Icon::FolderPlus,
+        "home-new-project",
+        Message::MenuItem(menu::Item::NewProject),
+    );
+    let buttons = row![
+        new_project.style(if is_first {
+            style::primary
+        } else {
+            style::secondary
+        }),
         action(
             localizer,
             Icon::FolderOpen,
@@ -144,9 +150,13 @@ fn header<'a>(localizer: &Localizer, home: &Home<'a>) -> Element<'a, Message> {
         "home-scratchpad",
         Message::OpenScratchpad,
     ))
-    .spacing(gap::S)
-    .align_y(Vertical::Center)
-    .into()
+    .spacing(gap::S);
+    row![]
+        .push((!is_first).then_some(search))
+        .push(buttons)
+        .spacing(gap::S)
+        .align_y(Vertical::Center)
+        .into()
 }
 
 fn action<'a>(
@@ -154,7 +164,7 @@ fn action<'a>(
     shape: Icon,
     text_id: &str,
     message: Message,
-) -> Element<'a, Message> {
+) -> Button<'a, Message> {
     button(
         row![
             icon(shape).size(size::ICON_SMALL),
@@ -166,7 +176,6 @@ fn action<'a>(
     .padding([gap::XS + gap::XXS, gap::S])
     .style(style::secondary)
     .on_press(message)
-    .into()
 }
 
 fn group<'a>(words: String) -> Column<'a, Message> {
@@ -356,12 +365,12 @@ fn opened_text(
     now: jiff::Timestamp,
     zone: &TimeZone,
 ) -> String {
-    let opened = opened.to_zoned_datetime(zone.clone());
-    if opened.date() == now.to_zoned_datetime(zone.clone()).date() {
+    let day = |time: jiff::Timestamp| time.to_zoned_datetime(zone.clone()).date();
+    if day(opened) == day(now) {
         return localizer.text("home-opened-today");
     }
     let mut args = FluentArgs::new();
-    args.set("date", opened.strftime("%-d %B %Y").to_string());
+    args.set("date", dates::day_of(opened, now, zone));
     localizer.format("home-opened", &args)
 }
 
@@ -464,7 +473,8 @@ mod tests {
             |opened: &str| opened_text(&localizer, opened.parse().unwrap(), now, &TimeZone::UTC);
 
         assert_eq!(shown("2026-12-21T08:00:00Z"), "Opened today");
-        assert_eq!(shown("2026-12-04T08:00:00Z"), "Opened 4 December 2026");
+        assert_eq!(shown("2026-12-04T08:00:00Z"), "Opened 4 December");
+        assert_eq!(shown("2025-12-04T08:00:00Z"), "Opened 4 December 2025");
     }
 
     #[test]
@@ -639,6 +649,6 @@ mod tests {
     fn without_recent_projects_a_note_tells_what_shows_here() {
         let mut ui = simulator(local(&[], ""));
 
-        assert!(ui.find("The projects that you open show here.").is_ok());
+        assert!(ui.find("Make a new project, or open a folder that has Typst files. To try Typst without a project, open the Scratchpad.").is_ok());
     }
 }

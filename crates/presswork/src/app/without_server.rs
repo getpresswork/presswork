@@ -327,7 +327,7 @@ mod tests {
         for workspace in [Workspace::Plan, Workspace::Research] {
             send(&mut app, Message::SelectWorkspace(workspace));
 
-            let mut ui = simulator(app.view());
+            let mut ui = simulator(app.without_server().unwrap());
             ui.click("Open folder\u{2026}").unwrap();
             assert!(
                 ui.into_messages()

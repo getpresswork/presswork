@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use crate::admin_panel::Choice;
 use crate::confirm::{self, Asked};
+use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
 
@@ -497,9 +498,7 @@ impl AccountPanel {
     }
 
     fn time(&self, at: Timestamp) -> String {
-        at.to_zoned_datetime(self.zone.clone())
-            .strftime("%Y-%m-%d %H:%M")
-            .to_string()
+        dates::day_and_time(at, Timestamp::now(), &self.zone)
     }
 
     pub(crate) fn view<'a>(&'a self, page: Page, localizer: &Localizer) -> Element<'a, Message> {

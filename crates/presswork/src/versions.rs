@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,7 +15,8 @@ use presswork_ui::style;
 use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, space as gap};
 
-use crate::history_view::{changed_lines, compared_with_editor, has_changes};
+use crate::dates;
+use crate::history_view::{changed_lines, compared_with_editor, has_changes, text_now};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_project;
 
@@ -27,7 +29,10 @@ const EACH_DAY: SignedDuration = SignedDuration::from_hours(365 * 24);
 const LARGE_REMOVAL: usize = 200;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 5] = [
+pub(crate) const TEXT_IDS: [&str; 8] = [
+    "versions-of",
+    "versions-more-words",
+    "versions-fewer-words",
     "versions-empty",
     "versions-changes",
     "versions-no-changes",
@@ -192,6 +197,8 @@ struct Compared {
 pub(crate) struct Versions {
     shown: Option<(PathBuf, u64)>,
     times: Vec<Timestamp>,
+    words: BTreeMap<Timestamp, usize>,
+    now: Option<((u64, u64), usize)>,
     compared: Option<Compared>,
 }
 
@@ -203,9 +210,23 @@ impl Versions {
         }
         if self.shown.as_ref().is_none_or(|(path, _)| path != file) {
             self.compared = None;
+            self.words.clear();
         }
         self.shown = Some((file.to_path_buf(), saved));
         self.times = list(root, file);
+        let known = std::mem::take(&mut self.words);
+        let count = |time: &Timestamp| {
+            let text = || read(root, file, *time).ok();
+            known
+                .get(time)
+                .copied()
+                .or_else(|| text().map(|text| count_words(&text)))
+        };
+        self.words = self
+            .times
+            .iter()
+            .filter_map(|time| Some((*time, count(time)?)))
+            .collect();
     }
 
     pub(crate) fn compare(&mut self, version: Timestamp, old: String) {
@@ -218,10 +239,14 @@ impl Versions {
     }
 
     pub(crate) fn refresh(&mut self, editor: &Editor) {
+        let version = (editor.id(), editor.revision());
+        if self.now.is_none_or(|(counted, _)| counted != version) {
+            self.now = Some((version, count_words(&text_now(editor))));
+        }
         let Some(compared) = &mut self.compared else {
             return;
         };
-        let version = Some((editor.id(), editor.revision()));
+        let version = Some(version);
         if compared.editor != version {
             compared.lines = compared_with_editor(&compared.old, editor);
             compared.editor = version;
@@ -246,7 +271,7 @@ impl Versions {
             None if self.times.is_empty() => text(localizer.text("versions-empty"))
                 .style(style::muted)
                 .into(),
-            None => self.list_view(),
+            None => self.list_view(localizer),
         };
         container(content)
             .padding(gap::L)
@@ -256,11 +281,36 @@ impl Versions {
             .into()
     }
 
-    fn list_view<'a>(&self) -> Element<'a, Message> {
-        let mut rows = column![].spacing(gap::XXS);
+    fn difference(&self, version: Timestamp, localizer: &Localizer) -> Option<String> {
+        let (_, now) = self.now?;
+        let then = *self.words.get(&version)?;
+        let mut args = FluentArgs::new();
+        args.set("count", then.abs_diff(now));
+        (then != now).then(|| {
+            let id = if then > now {
+                "versions-more-words"
+            } else {
+                "versions-fewer-words"
+            };
+            localizer.format(id, &args)
+        })
+    }
+
+    fn list_view<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
+        let mut args = FluentArgs::new();
+        let file = self.shown.as_ref().map(|(file, _)| file.display());
+        args.set(
+            "file",
+            file.map_or_else(String::new, |file| file.to_string()),
+        );
+        let subject = text(localizer.format("versions-of", &args))
+            .size(font_size::SMALL)
+            .style(style::muted);
+        let mut rows = column![container(subject).padding([0.0, gap::S])].spacing(gap::XXS);
+        let today = Timestamp::now();
         let mut shown = String::new();
         for version in &self.times {
-            let day = local(*version, "%-d %B %Y");
+            let day = dates::day_of(*version, today, &TimeZone::system());
             if day != shown {
                 shown.clone_from(&day);
                 rows = rows.push(
@@ -268,22 +318,28 @@ impl Versions {
                         .padding([gap::XS, gap::S]),
                 );
             }
-            rows = rows.push(
-                button(text(local(*version, "%H:%M")))
+            rows =
+                rows.push(
+                    button(
+                        row![text(dates::time(*version, &TimeZone::system()))]
+                            .push(self.difference(*version, localizer).map(|words| {
+                                text(words).size(font_size::SMALL).style(style::muted)
+                            }))
+                            .spacing(gap::S)
+                            .align_y(Vertical::Center),
+                    )
                     .padding([gap::XS, gap::S])
                     .width(Fill)
                     .style(style::list_item(false))
                     .on_press(Message::Select(*version)),
-            );
+                );
         }
         scrollable(rows).height(Fill).into()
     }
 }
 
-fn local(time: Timestamp, format: &str) -> String {
-    time.to_zoned_datetime(TimeZone::system())
-        .strftime(format)
-        .to_string()
+fn count_words(text: &str) -> usize {
+    text.split_whitespace().count()
 }
 
 fn comparison<'a>(
@@ -292,7 +348,10 @@ fn comparison<'a>(
     colors: &Colors,
 ) -> Element<'a, Message> {
     let mut args = FluentArgs::new();
-    args.set("time", local(compared.version, "%-d %B %Y, %H:%M"));
+    args.set(
+        "time",
+        dates::day_and_time(compared.version, Timestamp::now(), &TimeZone::system()),
+    );
     let small = |words: String| text(words).size(font_size::SMALL);
     let header = row![
         text(localizer.format("versions-changes", &args))

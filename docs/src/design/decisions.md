@@ -3714,3 +3714,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A problem that has a place in the source has the edit icon, as below the export profiles.
   - After an export, the profile shows only the number of its problems if the list above already has them.
 - **Reason:** The list showed 10 of 49 lines, and there was no way to see the others before an export. After the export, the same lines showed a second time.
+
+## D385. Small aids for the reader
+
+- **Status:** Accepted, 2026-12-27. This adds to D208, D214, and D223. **Origin:** Project owner (a review of the interface). Default (the details).
+- **Decision:**
+  - The comparison of two texts marks the words that changed in a line. If fewer than half of the words are the same, the line has no marks.
+  - The list of the local versions names its file. Each version shows how many words more or fewer it has than the text now.
+  - All dates have one form, for example "23 November, 15:12". The year shows only if it is a different one. Files, forms, and the log keep `2026-11-23`.
+  - The sign-in form adds `https://` to an address without it. It never adds `http://`. A problem with the address shows below its field.
+  - Before the first project, **New project…** is the main button on the Home tab.
+- **Reason:** A paragraph is one line in the source. One new word gave 16 red and 16 green rows. A list of times does not help to find the version with the lost text.

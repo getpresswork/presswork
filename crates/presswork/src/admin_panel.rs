@@ -18,6 +18,7 @@ use presswork_ui::widget::small_button;
 
 use crate::account_panel::{self, AccountPanel};
 use crate::confirm::{self, Asked};
+use crate::dates;
 use crate::house_style_panel::{self, HouseStylePanel};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::invite_link::{InviteLink, Kind};
@@ -481,11 +482,7 @@ impl AdminPanel {
         args.set("token", link.token);
         args.set(
             "until",
-            created
-                .expires_at
-                .to_zoned_datetime(self.zone.clone())
-                .strftime("%Y-%m-%d")
-                .to_string(),
+            dates::day_of(created.expires_at, jiff::Timestamp::now(), &self.zone),
         );
         localizer.format("members-invite-message", &args)
     }
@@ -667,11 +664,7 @@ impl AdminPanel {
             );
         }
         for event in &team.events {
-            let time = event
-                .created_at
-                .to_zoned_datetime(self.zone.clone())
-                .strftime("%Y-%m-%d %H:%M")
-                .to_string();
+            let time = dates::day_and_time(event.created_at, jiff::Timestamp::now(), &self.zone);
             list = list.push(column![
                 text(event_text(event, localizer)),
                 text(time).size(font_size::SMALL).style(style::muted),
@@ -737,7 +730,10 @@ impl AdminPanel {
         }
         for invite in &team.invites {
             let mut args = FluentArgs::new();
-            args.set("date", invite.expires_at.strftime("%Y-%m-%d").to_string());
+            args.set(
+                "date",
+                dates::day_of(invite.expires_at, jiff::Timestamp::now(), &self.zone),
+            );
             let role = role_name(invite.role, localizer);
             let revoke: Element<'_, Message> = if self.asked.is(invite.id) {
                 confirm::question(
@@ -1205,6 +1201,11 @@ mod tests {
         assert!(!shows(&dialog, "bob@example.com"));
     }
 
+    fn day(at: &str) -> String {
+        let zone = TimeZone::system();
+        dates::day_of(at.parse().unwrap(), Timestamp::now(), &zone)
+    }
+
     #[test]
     fn each_section_shows_its_part() {
         let mut dialog = loaded("http://127.0.0.1:1");
@@ -1220,7 +1221,7 @@ mod tests {
         let _ = dialog.update(Message::Show(Section::Invites));
         for words in [
             "dee@example.com",
-            "Member · Valid until 2026-12-06",
+            &format!("Member · Valid until {}", day("2026-12-06T10:00:00Z")),
             "Invite a person",
         ] {
             assert!(shows(&dialog, words), "{words} is not in the invites");
@@ -1385,7 +1386,7 @@ mod tests {
             "Connect to a server…",
             &format!("Server address: {base}"),
             "Invite token: pwi_new_token",
-            "2026-12-11",
+            &day("2026-12-11T12:00:00Z"),
         ] {
             assert!(message.contains(part), "{part} is not in {message}");
         }

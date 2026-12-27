@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{button, column, container, row, slider, text, text_input};
-use iced::{Background, Element, Fill, Task};
+use iced::widget::{button, column, container, rich_text, row, slider, span, text, text_input};
+use iced::{Background, Color, Element, Fill, Font, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{EditStep, EditText, Revision, RevisionText};
 use presswork_editor::Editor;
@@ -14,6 +14,7 @@ use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
+use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::page_compare_view::{self, MarkRequest, PageCompare};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
@@ -21,6 +22,7 @@ use presswork_typst::PagedDocument;
 
 const CONTEXT: usize = 2;
 const CHANGE_TINT: f32 = 0.16;
+const WORD_TINT: f32 = 0.42;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 16] = [
@@ -588,15 +590,17 @@ impl HistoryView {
     }
 
     fn time(&self, at: jiff::Timestamp) -> String {
-        at.to_zoned_datetime(self.zone.clone())
-            .strftime("%-d %B %Y, %H:%M")
-            .to_string()
+        dates::day_and_time(at, jiff::Timestamp::now(), &self.zone)
     }
 }
 
 pub(crate) fn compared_with_editor(old: &str, editor: &Editor) -> Vec<ComparedLine> {
+    compare_lines(old, &text_now(editor))
+}
+
+pub(crate) fn text_now(editor: &Editor) -> String {
     let kept = crate::app::removed(editor, SuggestionKind::Deletion);
-    compare_lines(old, &kept.text(&editor.document().buffer().to_string()))
+    kept.text(&editor.document().buffer().to_string())
 }
 
 pub(crate) fn has_changes(lines: &[ComparedLine]) -> bool {
@@ -659,17 +663,28 @@ fn line_row<'a, M: 'a>(line: &'a ComparedLine, colors: &Colors) -> Element<'a, M
     };
     let number = number.map_or_else(String::new, |number| (number + 1).to_string());
     let background = tint.map(|tint| Background::Color(mix(colors.page, tint, CHANGE_TINT)));
+    let words: Element<'a, M> = match tint {
+        Some(tint) if !line.words.is_empty() => {
+            rich_text(spans(line, mix(colors.page, tint, WORD_TINT)))
+                .font(font::MONO)
+                .size(font_size::SMALL)
+                .width(Fill)
+                .into()
+        }
+        _ => text(line.text.as_str())
+            .font(font::MONO)
+            .size(font_size::SMALL)
+            .into(),
+    };
     container(
         row![
             text(format!("{number:>5} {sign} "))
                 .font(font::MONO)
                 .size(font_size::SMALL)
                 .style(style::muted),
-            text(line.text.as_str())
-                .font(font::MONO)
-                .size(font_size::SMALL),
+            words,
         ]
-        .align_y(Vertical::Center),
+        .align_y(Vertical::Top),
     )
     .width(Fill)
     .style(move |_| container::Style {
@@ -677,6 +692,18 @@ fn line_row<'a, M: 'a>(line: &'a ComparedLine, colors: &Colors) -> Element<'a, M
         ..container::Style::default()
     })
     .into()
+}
+
+fn spans(line: &ComparedLine, mark: Color) -> Vec<text::Span<'_, (), Font>> {
+    let mut spans = Vec::new();
+    let mut end = 0;
+    for word in &line.words {
+        spans.push(span(&line.text[end..word.start]));
+        spans.push(span(&line.text[word.clone()]).background(mark));
+        end = word.end;
+    }
+    spans.push(span(&line.text[end..]));
+    spans
 }
 
 #[cfg(test)]
@@ -780,12 +807,18 @@ mod tests {
         }
     }
 
+    fn written(author: &str, at: &str) -> String {
+        let at = at.parse().unwrap();
+        let time = dates::day_and_time(at, Timestamp::now(), &TimeZone::UTC);
+        format!("{author} · {time}")
+    }
+
     #[test]
     fn the_history_lists_the_revisions_with_their_author_and_time() {
         let view = loaded();
 
         assert!(shows(&view, "First proofs"));
-        assert!(shows(&view, "Ann · 22 November 2026, 09:33"));
+        assert!(shows(&view, &written("Ann", "2026-11-22T09:33:20Z")));
         assert!(matches!(
             clicks(&view, "First proofs").as_slice(),
             [Message::Select(PROOFS)]
@@ -815,14 +848,14 @@ mod tests {
     #[test]
     fn the_comparison_shows_the_changed_lines_and_their_counts() {
         let old = "= Paper\n\nThe press prints four sheets.\nEach proof goes to the author.";
-        let now = "= Paper\n\nThe press prints twelve sheets.\nEach proof goes to the author.";
+        let now = "= Paper\n\nInk dries in one night.\nEach proof goes to the author.";
 
         let view = compared(old, now);
 
         assert!(shows(&view, "Changes since First proofs"));
         assert!(shows(&view, "1 line added, 1 line removed"));
         assert!(shows(&view, "The press prints four sheets."));
-        assert!(shows(&view, "The press prints twelve sheets."));
+        assert!(shows(&view, "Ink dries in one night."));
         assert!(matches!(clicks(&view, "Back").as_slice(), [Message::Back]));
     }
 
@@ -830,16 +863,16 @@ mod tests {
     fn the_comparison_leaves_out_the_text_of_a_suggested_deletion() {
         let deletion = presswork_text::Suggestion {
             kind: SuggestionKind::Deletion,
-            range: presswork_text::Position::new(0)..presswork_text::Position::new(4),
+            range: presswork_text::Position::new(0)..presswork_text::Position::new(11),
             author: "Ann".to_owned(),
             time: 0,
         };
-        let now = Editor::with_suggestions("fourtwelve sheets", vec![deletion]);
+        let now = Editor::with_suggestions("four sheetsOne page", vec![deletion]);
 
         let view = compared_with("four sheets", &now);
 
-        assert!(shows(&view, "twelve sheets"));
-        assert!(!shows(&view, "fourtwelve sheets"));
+        assert!(shows(&view, "One page"));
+        assert!(!shows(&view, "four sheetsOne page"));
     }
 
     #[test]
@@ -897,7 +930,7 @@ mod tests {
         let view = edits();
 
         assert!(shows(&view, "Step 2 of 2"));
-        assert!(shows(&view, "Bob · 22 November 2026, 09:40"));
+        assert!(shows(&view, &written("Bob", "2026-11-22T09:40:20Z")));
         assert_eq!(view.asked(), [3, 6]);
         assert!(clicks(&view, "Later").is_empty());
         assert!(matches!(
@@ -911,12 +944,12 @@ mod tests {
         let mut view = edits();
 
         let _ = view.update(edit_text(3, "= Paper\nfour sheets"), &connection());
-        let _ = view.update(edit_text(6, "= Paper\ntwelve sheets"), &connection());
+        let _ = view.update(edit_text(6, "= Paper\nOne page"), &connection());
 
         assert!(shows(&view, "1 line added, 1 line removed"));
         assert!(shows(&view, "four sheets"));
-        assert!(shows(&view, "twelve sheets"));
-        assert_eq!(view.restored_text(), Some("= Paper\ntwelve sheets"));
+        assert!(shows(&view, "One page"));
+        assert_eq!(view.restored_text(), Some("= Paper\nOne page"));
     }
 
     #[test]
@@ -926,7 +959,7 @@ mod tests {
         let _ = view.update(Message::Earlier, &connection());
 
         assert!(shows(&view, "Step 1 of 2"));
-        assert!(shows(&view, "Ann · 22 November 2026, 09:33"));
+        assert!(shows(&view, &written("Ann", "2026-11-22T09:33:20Z")));
         assert_eq!(view.asked(), [0, 3, 6]);
         assert_eq!(view.restored_text(), None);
     }

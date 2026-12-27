@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::admin_panel::{Choice, choose};
 use crate::confirm::{self, Asked};
+use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
@@ -363,11 +364,7 @@ impl ProofsView {
         args.set("pages", proof.page_count);
         args.set(
             "date",
-            proof
-                .expires_at
-                .to_zoned_datetime(self.zone.clone())
-                .strftime("%-d %B %Y")
-                .to_string(),
+            dates::day_of(proof.expires_at, jiff::Timestamp::now(), &self.zone),
         );
         let state = if proof.open {
             "proofs-open"

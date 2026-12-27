@@ -12,7 +12,7 @@ Type a message, for example "First proofs", and click **Save revision**. The rev
 
 ![The changes of the document since a revision, line by line](../images/text-compare.png)
 
-Click a revision to see the changes of the open document since that revision. Removed lines are red, and added lines are green. Two lines of context show around each change. The comparison changes at once when you or a different person edit the document.
+Click a revision to see the changes of the open document since that revision. Removed lines are red, and added lines are green. The words that changed in a line have a stronger color. Two lines of context show around each change. The comparison changes at once when you or a different person edit the document.
 
 ## Compare the pages
 
@@ -48,6 +48,6 @@ Presswork saves a project on your computer without a question. So that no text i
 
 ![The changes of a local file since an earlier version](../images/versions.png)
 
-Click a version to see the changes of the open file since that version. Click **Restore this text as suggestions** to get the earlier text back. Then accept the parts that you want, and reject the others. Refer to [Suggestions](suggestions.md).
+Each version shows its time and how many words more or fewer it has than the text now. Click a version to see the changes of the open file since that version. Click **Restore this text as suggestions** to get the earlier text back. Then accept the parts that you want, and reject the others. Refer to [Suggestions](suggestions.md).
 
 The versions are in the folder `.presswork/history` of the project. They move with a file that you rename in Presswork. If you delete a file and make a new file with the same name, its versions show again.

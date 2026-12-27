@@ -10,6 +10,7 @@ use presswork_ui::widget::small_button;
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
+use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::proofreading;
 use crate::server_dialog::{self, Connection, Problem};
@@ -192,10 +193,7 @@ impl HouseStylePanel {
         args.set("name", name.clone());
         args.set(
             "time",
-            updated
-                .to_zoned_datetime(self.zone.clone())
-                .strftime("%-d %B %Y, %H:%M")
-                .to_string(),
+            dates::day_and_time(updated, jiff::Timestamp::now(), &self.zone),
         );
         localizer.format("house-style-changed", &args)
     }
@@ -315,7 +313,9 @@ mod tests {
 
         assert_eq!(panel.saved, Some(style(RULE)));
         assert!(!panel.can_save());
-        assert!(shows(&panel, "Ann changed it on 21 December 2026, 14:03."));
+        let changed = "2026-12-21T14:03:00Z".parse().unwrap();
+        let time = dates::day_and_time(changed, jiff::Timestamp::now(), &TimeZone::UTC);
+        assert!(shows(&panel, &format!("Ann changed it on {time}.")));
     }
 
     #[test]
