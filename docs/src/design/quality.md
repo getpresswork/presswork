@@ -87,9 +87,10 @@ The reference computer has four processor cores and 16 GB of memory.
 | Keystroke to the character on the screen | 16 ms |
 | Edit to the new preview of a 300-page book | 150 ms |
 | Search in 10,000 library pages | 100 ms |
-| Memory for a 300-page book with its preview | 1 GB |
+| Memory for a 300-page book with its preview | 768 MB |
 | Start to an open complicated 300-page book | 5 seconds |
 | Edit to the new preview of a complicated 300-page book | 500 ms |
+| New title to the new preview of a complicated 300-page book | 2 seconds |
 | Outline of a complicated 300-page book after a compilation | 50 ms |
 | Checks of a complicated 300-page book after a compilation | 1 second |
 
@@ -102,6 +103,7 @@ The CI job "Performance" measures a part of these limits in a release build (D27
 | Start to an open 300-page book | The fonts, the compilation, and the first two pages. It does not measure the window. |
 | Edit to the new preview | The compilation after a new word in the middle of the book, and the two pages at that place. |
 | Search in 10,000 library pages | The search index of the server in a folder, without the network. |
+| New title to the new preview | The compilation after a new word in a section title, and two pages in the middle. The page numbers and the contents change too. |
 | Memory for a 300-page book | The highest memory of the test process on Linux, for each of the two books. |
 | Outline | The headings and the figures with their positions in the text. The window waits for this work. |
 | Checks | The typesetting problems, the baseline grid, the number of words, and the problems for a PDF export. |

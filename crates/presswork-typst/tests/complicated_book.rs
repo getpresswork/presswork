@@ -17,11 +17,13 @@ const SECTIONS: usize = 10;
 const PARAGRAPHS: usize = 29;
 const WORKS: usize = 300;
 const EDITS: usize = 30;
+const TITLES: usize = 10;
 const OPEN_LIMIT: Duration = Duration::from_secs(5);
 const EDIT_LIMIT: Duration = Duration::from_millis(500);
+const TITLE_LIMIT: Duration = Duration::from_secs(2);
 const STRUCTURE_LIMIT: Duration = Duration::from_millis(50);
 const CHECKS_LIMIT: Duration = Duration::from_secs(1);
-const MEMORY_LIMIT: u64 = 1024;
+const MEMORY_LIMIT: u64 = 768;
 const EQUATIONS: [&str; 4] = [
     "integral_0^oo e^(-x^2) dif x = sum_(n=0)^oo (-1)^n / (n! (2 n + 1))",
     "bold(A) = mat(a_11, dots.c, a_(1 n); dots.v, dots.down, dots.v; a_(m 1), dots.c, a_(m n))",
@@ -226,18 +228,26 @@ fn a_complicated_book_of_three_hundred_pages_opens_and_changes_fast() {
     let path = &chapters[CHAPTERS / 2];
     let mut text = fs::read_to_string(folder.path().join(path)).unwrap();
     let middle = text[..text.len() / 2].rfind(". ").unwrap();
+    let title = text.find("\n== ").unwrap() + "\n==".len();
     let mut numbers = Numbers(1922);
-    let times = (0..EDITS).map(|_| {
-        text.insert_str(middle, &format!(" {}", numbers.word()));
-        let start = Instant::now();
-        world.lock().unwrap().set_text(path, &text);
-        output = analyze(&world, &main);
-        assert!(show(&output, pages / 2) >= 290);
-        start.elapsed()
-    });
-    let (edit, median) = slow_and_median(times.collect());
+    let mut change = |at: usize, count: usize| {
+        let times = (0..count).map(|_| {
+            text.insert_str(at, &format!(" {}", numbers.word()));
+            let start = Instant::now();
+            world.lock().unwrap().set_text(path, &text);
+            output = analyze(&world, &main);
+            assert!(show(&output, pages / 2) >= 290);
+            start.elapsed()
+        });
+        slow_and_median(times.collect())
+    };
+    let (edit, median) = change(middle, EDITS);
     eprintln!(
         "new preview of it after an edit: {edit:?}, median {median:?} (limit {EDIT_LIMIT:?})"
+    );
+    let (new_title, median) = change(title, TITLES);
+    eprintln!(
+        "new preview of it after a new title: {new_title:?}, median {median:?} (limit {TITLE_LIMIT:?})"
     );
 
     let memory = memory_in_mib("VmHWM:");
@@ -252,5 +262,6 @@ fn a_complicated_book_of_three_hundred_pages_opens_and_changes_fast() {
     );
     assert!(checks <= CHECKS_LIMIT, "the checks took {checks:?}");
     assert!(edit <= EDIT_LIMIT, "the new preview took {edit:?}");
+    assert!(new_title <= TITLE_LIMIT, "the new title took {new_title:?}");
     assert!(memory.is_none_or(|memory| memory <= MEMORY_LIMIT));
 }

@@ -1,86 +1,155 @@
+use std::sync::Arc;
+
 use comemo::{Constraint, Track as _};
 use typst::World as _;
 use typst::diag::{SourceResult, Warned};
 use typst::engine::{Engine, Route, Sink, Traced};
-use typst::foundations::{Output as _, StyleChain, Target, TargetElem};
-use typst::introspection::Introspector;
+use typst::foundations::{Content, Output as _, StyleChain, Target, TargetElem};
+use typst::introspection::{self, EmptyIntrospector, Introspector, MAX_ITERS};
 use typst::utils::Protected;
-use typst_layout::PagedDocument;
+use typst_layout::{PagedDocument, PagedIntrospector};
 
 use crate::world::World;
 
 const ATTEMPTS: usize = 3;
 
+type Compiled = Warned<SourceResult<PagedDocument>>;
+
+struct Pass {
+    document: PagedDocument,
+    sink: Sink,
+    settled: bool,
+}
+
 pub(crate) fn compile_from(
     world: &World,
     earlier: &PagedDocument,
-) -> Option<(Warned<SourceResult<PagedDocument>>, usize)> {
+    after_pass: impl Fn(),
+) -> Option<(Compiled, usize)> {
+    let (content, sink) = evaluate(world)?;
+    let mut earlier = Arc::clone(earlier.introspector());
+    for layouts in 1..=ATTEMPTS {
+        let pass = lay_out(world, &content, &*earlier)?;
+        if pass.settled {
+            return Some((finished(pass, sink)?, layouts));
+        }
+        earlier = Arc::clone(pass.document.introspector());
+        drop(pass);
+        after_pass();
+    }
+    None
+}
+
+/// Does the passes of `typst::compile` and calls `after_pass` between them.
+/// Gives `None` for a document with an error.
+pub(crate) fn compile_new(world: &World, after_pass: impl Fn()) -> Option<Compiled> {
+    let (content, mut sink) = evaluate(world)?;
+    let mut earlier: Vec<Arc<PagedIntrospector>> = Vec::new();
+    loop {
+        let pass = match earlier.last() {
+            Some(introspector) => lay_out(world, &content, &**introspector)?,
+            None => lay_out(world, &content, &EmptyIntrospector)?,
+        };
+        if pass.settled {
+            return finished(pass, sink);
+        }
+        earlier.push(Arc::clone(pass.document.introspector()));
+        if earlier.len() == MAX_ITERS {
+            let mut introspectors = [&EmptyIntrospector as &dyn Introspector; MAX_ITERS + 1];
+            for (place, introspector) in introspectors.iter_mut().skip(1).zip(&earlier) {
+                *place = &**introspector;
+            }
+            let world: &dyn typst::World = world;
+            let warnings =
+                introspection::analyze(world.track(), introspectors, pass.sink.introspections());
+            let document = pass.document;
+            sink.extend_from_sink(pass.sink);
+            for warning in warnings {
+                sink.warn(warning);
+            }
+            return finished_document(document, sink);
+        }
+        drop(pass);
+        after_pass();
+    }
+}
+
+fn evaluate(world: &World) -> Option<(Content, Sink)> {
+    let world: &dyn typst::World = world;
+    let world = world.track();
+    let main = world.source(world.main()).ok()?;
+    let mut sink = Sink::new();
+    let module = typst_eval::eval(
+        world,
+        world.library(),
+        Traced::default().track(),
+        sink.track_mut(),
+        Route::default().track(),
+        &main,
+    )
+    .ok()?;
+    Some((module.content(), sink))
+}
+
+fn lay_out(world: &World, content: &Content, introspector: &dyn Introspector) -> Option<Pass> {
     let world: &dyn typst::World = world;
     let world = world.track();
     let library = world.library();
     let traced = Traced::default();
     let base = StyleChain::new(&library.styles);
     let target = TargetElem::target.set(Target::Paged).wrap();
-    let styles = base.chain(&target);
+    let constraint = Constraint::new();
     let mut sink = Sink::new();
-    let main = world.source(world.main()).ok()?;
-    let content = typst_eval::eval(
-        world,
+    let mut engine = Engine {
         library,
-        traced.track(),
-        sink.track_mut(),
-        Route::default().track(),
-        &main,
-    )
-    .ok()?
-    .content();
+        world,
+        introspector: Protected::new(introspector.track_with(&constraint)),
+        traced: traced.track(),
+        sink: sink.track_mut(),
+        route: Route::default(),
+    };
+    let document = PagedDocument::create(&mut engine, content, base.chain(&target)).ok()?;
+    let introspector: &dyn Introspector = &**document.introspector();
+    let settled = constraint.validate(introspector);
+    Some(Pass {
+        document,
+        sink,
+        settled,
+    })
+}
 
-    let mut earlier = earlier.clone();
-    for layouts in 1..=ATTEMPTS {
-        let introspector: &dyn Introspector = &**earlier.introspector();
-        let constraint = Constraint::new();
-        let mut found = Sink::new();
-        let mut engine = Engine {
-            library,
-            world,
-            introspector: Protected::new(introspector.track_with(&constraint)),
-            traced: traced.track(),
-            sink: found.track_mut(),
-            route: Route::default(),
-        };
-        let document = PagedDocument::create(&mut engine, &content, styles).ok()?;
-        let introspector: &dyn Introspector = &**document.introspector();
-        if constraint.validate(introspector) {
-            sink.extend_from_sink(found);
-            let delayed = sink.delayed();
-            let compiled = Warned {
-                output: Ok(document),
-                warnings: sink.warnings(),
-            };
-            return delayed.is_empty().then_some((compiled, layouts));
-        }
-        earlier = document;
-    }
-    None
+fn finished(pass: Pass, mut sink: Sink) -> Option<Compiled> {
+    sink.extend_from_sink(pass.sink);
+    finished_document(pass.document, sink)
+}
+
+fn finished_document(document: PagedDocument, mut sink: Sink) -> Option<Compiled> {
+    sink.delayed().is_empty().then(|| Warned {
+        output: Ok(document),
+        warnings: sink.warnings(),
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::fmt::Write as _;
     use std::sync::{Arc, Mutex};
 
     use typst::foundations::Datetime;
 
+    use super::compile_new;
     use crate::compile::{compile_after, compile_beside};
     use crate::export::{ExportSettings, Format};
     use crate::fonts::Fonts;
+    use crate::ide::Analysis;
     use crate::job::{Output, analyze};
     use crate::world::World;
 
     const HEAD: &str = "#set page(width: 200pt, height: 160pt, numbering: \"1 of 1\")\n\
                         #set heading(numbering: \"1.1\")\n#outline()\n";
     const NEVER_ENDS: &str = "#let s = state(\"n\", 1)\n#context s.update(s.final() + 1)\n\
-                              #context s.display()\n";
+                              #context s.get()\n\n";
 
     fn world() -> World {
         let today = Datetime::from_ymd(2026, 11, 15);
@@ -110,8 +179,56 @@ mod tests {
         analysis.export(&settings).unwrap()
     }
 
+    fn compiled_by_typst(text: &str) -> Output {
+        let mut world = world();
+        world.set_main_text(text);
+        let compilation = compile_beside(&world);
+        Output {
+            diagnostics: compilation.diagnostics,
+            analysis: Some(Analysis::new(world, compilation.document)),
+            ..Output::default()
+        }
+    }
+
     fn continued(output: &Output) -> bool {
         output.analysis.as_ref().unwrap().is_continued()
+    }
+
+    #[test]
+    fn a_new_document_is_the_document_of_typst() {
+        for text in [book(), format!("{NEVER_ENDS}Text.")] {
+            let output = analyze(&Mutex::new(world()), &text);
+            let expected = compiled_by_typst(&text);
+
+            assert_eq!(output.diagnostics, expected.diagnostics);
+            assert!(pages(&output) == pages(&expected), "{text} has other pages");
+        }
+    }
+
+    #[test]
+    fn a_new_document_with_an_error_has_the_error_of_typst() {
+        for text in ["#panic(\"No\")", "= One\n@nothing", "#let"] {
+            let output = analyze(&Mutex::new(world()), text);
+
+            assert!(!output.has_pages());
+            assert_ne!(output.diagnostics, []);
+            assert_eq!(output.diagnostics, compiled_by_typst(text).diagnostics);
+        }
+    }
+
+    #[test]
+    fn old_results_can_go_away_between_two_layouts_but_not_after_the_last_one() {
+        let calls = |text: &str| {
+            let mut world = world();
+            world.set_main_text(text);
+            let calls = Cell::new(0);
+            assert!(compile_new(&world, || calls.set(calls.get() + 1)).is_some());
+            calls.get()
+        };
+
+        assert_eq!(calls("Only words."), 0);
+        assert_eq!(calls("#context counter(page).final()"), 1);
+        assert_eq!(calls(NEVER_ENDS), 4);
     }
 
     #[test]

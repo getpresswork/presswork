@@ -1,7 +1,7 @@
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::compile::{Diagnostic, compile_current};
+use crate::compile::{Diagnostic, clean_cache, compile_current};
 use crate::ide::Analysis;
 use crate::render::PageImage;
 use crate::world::World;
@@ -27,6 +27,14 @@ impl Output {
 
 #[must_use]
 pub fn analyze(world: &Mutex<World>, text: &str) -> Output {
+    let mut result = Output::default();
+    analyze_then(world, text, |output| result = output);
+    result
+}
+
+/// Gives the output to `deliver` before the engine removes old results from its
+/// cache, which can take some time for a large book.
+pub fn analyze_then(world: &Mutex<World>, text: &str, deliver: impl FnOnce(Output)) {
     let start = Instant::now();
     let mut world = world.lock().unwrap_or_else(PoisonError::into_inner);
     world.set_main_text(text);
@@ -38,13 +46,15 @@ pub fn analyze(world: &Mutex<World>, text: &str) -> Output {
     } else if let Some(document) = &compilation.document {
         world.set_earlier(Some(document.clone()));
     }
+    let has_document = compilation.document.is_some();
     let analysis = Analysis::new(world.clone(), compilation.document).continued(continued);
-    Output {
+    deliver(Output {
         pages: None,
         diagnostics: compilation.diagnostics,
         duration: start.elapsed(),
         analysis: Some(analysis),
-    }
+    });
+    clean_cache(has_document);
 }
 
 #[must_use]
@@ -69,6 +79,19 @@ mod tests {
     fn world() -> Mutex<World> {
         let today = Datetime::from_ymd(2026, 11, 15).unwrap();
         Mutex::new(World::new(Arc::new(Fonts::embedded()), Some(today)))
+    }
+
+    #[test]
+    fn the_next_compilation_waits_until_the_cache_is_clean() {
+        let world = world();
+        let mut delivered = false;
+
+        analyze_then(&world, "Text.", |output| {
+            delivered = output.has_pages() && world.try_lock().is_err();
+        });
+
+        assert!(delivered);
+        assert!(world.try_lock().is_ok());
     }
 
     fn render(document: &typst_layout::PagedDocument, pages: &[usize]) -> Duration {

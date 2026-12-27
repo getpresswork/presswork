@@ -2440,7 +2440,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D274. Keep the results of three compilations
 
-- **Status:** Accepted, 2026-12-20. **Origin:** Default.
+- **Status:** Accepted, 2026-12-20. D368 replaces the count of compilations with a count of layouts. **Origin:** Default.
 - **Decision:**
   - After a compilation that gives a document, the engine keeps the cache entries that the last three compilations used. Before, it kept the last ten.
   - After a compilation with errors, it keeps the last ten. A person who types a function call makes some compilations with errors. The layout of the book must stay in the cache during that time.
@@ -3522,3 +3522,16 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The book has its own test program. Thus the two books do not use the processor and the memory at the same time.
 - **Reason:** The first book is one file with headings, text, and some footnotes. On the same computer, an edit needs 50 ms in that book and 335 ms in a technical book of the same length. The first book did not show the problem of D365.
 - **Other options:** A book of 5,000 pages, which needs some minutes and 12 GB of memory for each run.
+
+## D368. Keep the results of three layouts
+
+- **Status:** Accepted, 2026-12-27. This replaces the count of compilations in D274. **Origin:** Default.
+- **Decision:** The built-in Typst engine removes old results from its cache after each layout of the document, and not only after each compilation.
+  - After an edit, the engine keeps the results that the last three layouts used. An edit that moves no page number needs one layout. Thus an undo of such an edit still uses the earlier results.
+  - When a document opens, and when an export compiles it from the start (D363), the engine keeps only the results of the last layout.
+  - After a compilation with errors, it keeps the results of the last ten layouts, as before.
+  - Typst cannot remove results during a compilation. So Presswork does the layouts of a new document itself, with the same steps as Typst. Tests compare the pages and the messages with those of Typst.
+  - The new pages show before the engine removes the old results. The next compilation waits until this work ends.
+- **Reason:** A new title or a longer paragraph can need three layouts, and each layout left its results in the cache for three more edits. In a complicated book of 1,070 pages, the process used 2.8 GB after nine changes. Now it uses 1.8 GB, and an edit takes the same time. In a book of 5,000 pages, a new title filled the memory of a computer with 16 GB. Now it needs 8.8 GB.
+- **Not in this version:** An export after an edit needs as much time as the start of the book, because it does not use the results of the preview.
+- **Other options:** Keep the results of one compilation, which makes an undo slow and still keeps the results of each layout in it. Keep only the last layout after an edit, which makes an edit with three layouts two times slower.

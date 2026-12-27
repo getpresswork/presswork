@@ -1,16 +1,17 @@
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-use typst::diag::{self, SourceDiagnostic, Warned};
+use typst::diag::{self, SourceDiagnostic, SourceResult, Warned};
 use typst_layout::PagedDocument;
 
-use crate::continued::compile_from;
+use crate::continued::{compile_from, compile_new};
 use crate::outline::{SourceRange, source_range};
 use crate::world::World;
 
 const NOT_SETTLED: &str = "did not converge";
-const CACHE_AGE: usize = 3;
-const CACHE_AGE_WITH_ERRORS: usize = 10;
+const KEPT_LAYOUTS: usize = 3;
+const KEPT_LAYOUTS_OF_A_NEW_DOCUMENT: usize = 1;
+const KEPT_LAYOUTS_WITH_ERRORS: usize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Severity {
@@ -49,30 +50,47 @@ pub struct Compilation {
 pub fn compile(world: &World) -> Compilation {
     let mut world = world.clone();
     world.read_files_again();
-    compile_current(&world)
-}
-
-pub(crate) fn compile_current(world: &World) -> Compilation {
-    let compilation = compile_after(world, world.earlier());
-    comemo::evict(if compilation.document.is_some() {
-        CACHE_AGE
-    } else {
-        CACHE_AGE_WITH_ERRORS
-    });
+    let compilation = compile_current(&world);
+    clean_cache(compilation.document.is_some());
     compilation
 }
 
-pub(crate) fn compile_beside(world: &World) -> Compilation {
-    compile_after(world, None)
+pub(crate) fn compile_current(world: &World) -> Compilation {
+    compile_after(world, world.earlier())
 }
 
 pub(crate) fn compile_after(world: &World, earlier: Option<&PagedDocument>) -> Compilation {
     let start = Instant::now();
-    let (Warned { output, warnings }, layouts) =
-        match earlier.and_then(|earlier| compile_from(world, earlier)) {
-            Some((compiled, layouts)) => (compiled, Some(layouts)),
-            None => (typst::compile::<PagedDocument>(world), None),
-        };
+    if let Some((compiled, layouts)) =
+        earlier.and_then(|earlier| compile_from(world, earlier, || comemo::evict(KEPT_LAYOUTS)))
+    {
+        return finish(world, start, compiled, Some(layouts));
+    }
+    let compiled = compile_new(world, || comemo::evict(KEPT_LAYOUTS_OF_A_NEW_DOCUMENT))
+        .unwrap_or_else(|| typst::compile(world));
+    finish(world, start, compiled, None)
+}
+
+/// Keeps the cache of the open document as it is.
+pub(crate) fn compile_beside(world: &World) -> Compilation {
+    finish(world, Instant::now(), typst::compile(world), None)
+}
+
+pub(crate) fn clean_cache(has_document: bool) {
+    comemo::evict(if has_document {
+        KEPT_LAYOUTS
+    } else {
+        KEPT_LAYOUTS_WITH_ERRORS
+    });
+}
+
+fn finish(
+    world: &World,
+    start: Instant,
+    compiled: Warned<SourceResult<PagedDocument>>,
+    layouts: Option<usize>,
+) -> Compilation {
+    let Warned { output, warnings } = compiled;
     let settled = warnings
         .iter()
         .all(|warning| !warning.message.contains(NOT_SETTLED));

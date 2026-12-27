@@ -59,7 +59,7 @@ pub use example::render_example;
 pub use export::{ExportError, ExportSettings, Format, export};
 pub use fonts::{Fonts, MATH_FAMILY, math_font};
 pub use ide::{Analysis, Jump, PagePoint};
-pub use job::{Output, analyze, source_analysis};
+pub use job::{Output, analyze, analyze_then, source_analysis};
 pub use labels::{LabelPlace, is_label_name, label_places};
 pub use outline::{Figure, Heading, LabelKind, LabelTarget, SourceRange};
 pub use package::{DownloadError, Downloader, PackageName, package_cache};

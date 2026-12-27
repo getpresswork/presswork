@@ -8,7 +8,7 @@ use presswork_project::{ExportFormat, ExportProfile, Publication};
 use typst::foundations::Datetime;
 
 use crate::clock::datetime;
-use crate::compile::{Severity, compile_beside};
+use crate::compile::{Compilation, Severity, compile_after, compile_beside};
 use crate::cover::{FRONT_INPUT, GUIDES_INPUT, PAGES_INPUT};
 use crate::epub::{Picture, epub};
 use crate::export::{ExportError, ExportSettings, Format};
@@ -70,7 +70,8 @@ impl Output {
             .as_ref()
             .ok_or(ProfileError::Export(ExportError::NoPages))?;
         if analysis.is_continued() {
-            return Self::compiled(analysis.world().clone()).export_profile(profile, root, main);
+            return Self::compiled(analysis.world().clone(), |world| compile_after(world, None))
+                .export_profile(profile, root, main);
         }
         let mut problems = self.preflight(&Rules::of(profile));
         let created = Timestamp::now();
@@ -152,12 +153,12 @@ impl Output {
             inputs.push((PAGES_INPUT, document.pages().len().to_string()));
         }
         let world = analysis.world().for_document(main, &inputs)?;
-        Some(Self::compiled(world))
+        Some(Self::compiled(world, compile_beside))
     }
 
-    fn compiled(mut world: World) -> Self {
+    fn compiled(mut world: World, compile: fn(&World) -> Compilation) -> Self {
         world.read_files_again();
-        let compiled = compile_beside(&world);
+        let compiled = compile(&world);
         Self {
             pages: None,
             diagnostics: compiled.diagnostics,

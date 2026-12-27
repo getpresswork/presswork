@@ -13,7 +13,7 @@ const WORDS: usize = 95;
 const EDITS: usize = 50;
 const OPEN_LIMIT: Duration = Duration::from_secs(2);
 const EDIT_LIMIT: Duration = Duration::from_millis(150);
-const MEMORY_LIMIT: u64 = 1024;
+const MEMORY_LIMIT: u64 = 768;
 const HEAD: &str = "#set page(\"a5\", numbering: \"1\")\n\
                     #set par(justify: true, first-line-indent: 1em)\n\
                     #set text(lang: \"en\")\n\

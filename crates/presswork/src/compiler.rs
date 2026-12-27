@@ -6,7 +6,8 @@ use futures::channel::oneshot;
 use presswork_project::ExportProfile;
 pub(crate) use presswork_typst::Export;
 use presswork_typst::{
-    Downloader, ExportError, Fonts, Output, ProfileError, Program, Scheduler, Stop, World, today,
+    Downloader, ExportError, Fonts, Output, ProfileError, Program, Scheduler, Stop, World,
+    analyze_then, source_analysis, today,
 };
 
 pub(crate) const SCALE: f32 = 2.0;
@@ -259,7 +260,9 @@ impl Compiler {
         let spawned = std::thread::Builder::new()
             .name("typst".to_owned())
             .spawn(move || {
-                let _ = sender.send(compile(&sources));
+                compile(&sources, |output| {
+                    let _ = sender.send(output);
+                });
             });
         if let Err(error) = spawned {
             tracing::error!(%error, "The compile thread did not start");
@@ -269,7 +272,9 @@ impl Compiler {
 
     #[cfg(test)]
     pub(crate) fn run_now(&self, sources: impl Into<Sources>) -> Result<Output, String> {
-        self.compile_fn()(&sources.into())
+        let mut result = Ok(Output::default());
+        self.compile_fn()(&sources.into(), |output| result = output);
+        result
     }
 
     #[cfg(test)]
@@ -334,26 +339,33 @@ impl Compiler {
         }
     }
 
-    fn compile_fn(&self) -> impl FnOnce(&Sources) -> Result<Output, String> + Send + 'static {
+    fn compile_fn<D>(&self) -> impl FnOnce(&Sources, D) + Send + 'static
+    where
+        D: FnOnce(Result<Output, String>),
+    {
         let engine = Arc::clone(&self.engine);
         let given = self.given.clone();
         let root = self.root.clone().unwrap_or_default();
         let backend = self.backend.clone();
         let stop = self.stop.clone();
-        move |sources| match backend {
+        move |sources, deliver| match backend {
             Backend::Embedded => {
                 set_files(&engine, &given, sources);
-                Ok(presswork_typst::analyze(&engine, &sources.main))
+                analyze_then(&engine, &sources.main, |output| deliver(Ok(output)));
             }
             Backend::Program(program) => {
                 set_files(&engine, &given, sources);
-                let mut output = program
-                    .run(&root, &sources.main, &stop)
-                    .map_err(|error| error.to_string())?;
-                output.analysis = Some(presswork_typst::source_analysis(&engine, &sources.main));
-                Ok(output)
+                let output = program.run(&root, &sources.main, &stop);
+                deliver(
+                    output
+                        .map_err(|error| error.to_string())
+                        .map(|output| Output {
+                            analysis: Some(source_analysis(&engine, &sources.main)),
+                            ..output
+                        }),
+                );
             }
-            Backend::Unavailable => Ok(Output::default()),
+            Backend::Unavailable => deliver(Ok(Output::default())),
         }
     }
 }
