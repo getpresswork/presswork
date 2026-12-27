@@ -7,6 +7,9 @@ use std::time::{Duration, Instant};
 use presswork_typst::{Datetime, Fonts, World, analyze};
 use support::{Numbers, memory_in_mib, show, slow_and_median};
 
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 const CHAPTERS: usize = 30;
 const PARAGRAPHS: usize = 30;
 const WORDS: usize = 95;

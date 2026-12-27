@@ -11,6 +11,9 @@ use presswork_project::{ExportFormat, ExportProfile, TypesetSettings};
 use presswork_typst::{Datetime, Fonts, Output, World, analyze};
 use support::{Numbers, memory_in_mib, show, slow_and_median};
 
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 const TEMPLATE: &str = include_str!("complicated_book/template.typ");
 const CHAPTERS: usize = 3;
 const SECTIONS: usize = 10;

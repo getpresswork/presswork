@@ -3535,3 +3535,12 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A new title or a longer paragraph can need three layouts, and each layout left its results in the cache for three more edits. In a complicated book of 1,070 pages, the process used 2.8 GB after nine changes. Now it uses 1.8 GB, and an edit takes the same time. In a book of 5,000 pages, a new title filled the memory of a computer with 16 GB. Now it needs 8.8 GB.
 - **Not in this version:** An export after an edit needs as much time as the start of the book, because it does not use the results of the preview.
 - **Other options:** Keep the results of one compilation, which makes an undo slow and still keeps the results of each layout in it. Keep only the last layout after an edit, which makes an edit with three layouts two times slower.
+
+## D369. The memory allocator mimalloc
+
+- **Status:** Accepted, 2026-12-27. **Origin:** Default.
+- **Decision:** The desktop app and the command-line tool use the allocator [mimalloc](https://github.com/microsoft/mimalloc) and not the allocator of the operating system. The performance tests use it too.
+  - On Linux, it does not use huge memory pages, which saves 5% of the memory.
+- **Reason:** Typst makes and removes many small objects in more than one thread. In a complicated book of 1,070 pages on Linux, an edit takes 1.0 to 1.2 seconds with mimalloc and 1.2 to 1.6 seconds without it. The memory is almost the same.
+- **Not in this version:** Measurements on Windows and macOS.
+- **Other options:** The allocator jemalloc, which gives almost the same result and does not support Windows with the usual compiler. Link-time optimization of the program, which makes the build two times longer and an edit not faster.

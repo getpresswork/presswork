@@ -16,6 +16,7 @@ workspace = true
 clap.workspace = true
 directories.workspace = true
 fluent-bundle.workspace = true
+mimalloc.workspace = true
 presswork-language.workspace = true
 presswork-project.workspace = true
 presswork-toolchain.workspace = true

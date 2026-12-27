@@ -58,6 +58,7 @@ lettre = { version = "0.11.25", default-features = false, features = ["builder",
 loro = { version = "1.18.0", default-features = false }
 lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "xz"] }
 lucide-icons = { version = "1.73.0", default-features = false }
+mimalloc = { version = "0.1.52", default-features = false, features = ["no_thp"] }
 object_store = { version = "0.14.2", default-features = false, features = ["fs"] }
 ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
 png = "0.18.1"

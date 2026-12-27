@@ -35,6 +35,7 @@ futures.workspace = true
 iced = { workspace = true, features = ["advanced", "image-without-codecs", "markdown", "tokio"] }
 jiff.workspace = true
 keyring-core.workspace = true
+mimalloc.workspace = true
 png.workspace = true
 qrcode.workspace = true
 rfd.workspace = true
