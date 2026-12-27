@@ -98,6 +98,11 @@ impl App {
         edited
     }
 
+    pub(super) fn has_words_for_index(&self) -> bool {
+        let text = self.editor.document().buffer().to_string();
+        self.words_for_index(&text).is_some()
+    }
+
     fn words_for_index(&self, text: &str) -> Option<(String, usize)> {
         let selection = self.editor.document().selection().primary();
         let range = if selection.start() == selection.end() {

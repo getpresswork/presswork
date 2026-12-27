@@ -1,14 +1,18 @@
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, text, tooltip};
-use iced::{Element, Fill, Length};
-use presswork_typst::Problem;
+use iced::{Element, Fill, Length, padding};
+use presswork_project::LengthUnit;
+use presswork_typst::{Problem, ProblemKind};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
-use crate::problems::problem_sentence;
+use crate::problems::{problem_sentence, problem_text};
 
 pub(crate) const PANEL_WIDTH: f32 = 340.0;
 
@@ -39,10 +43,13 @@ pub(crate) fn view<'a>(
     } else {
         let mut args = FluentArgs::new();
         args.set("count", problems.len());
-        let rows = problems
-            .iter()
-            .enumerate()
-            .map(|(index, problem)| problem_row(index, problem, shown == Some(index), localizer));
+        let rows = groups(problems).into_iter().flat_map(|(fault, places)| {
+            let heading = heading(fault, places.len(), localizer);
+            let rows = places
+                .into_iter()
+                .map(|index| problem_row(index, &problems[index], shown == Some(index), localizer));
+            std::iter::once(heading).chain(rows)
+        });
         content = content
             .push(
                 text(localizer.format("typeset-count", &args))
@@ -59,28 +66,147 @@ pub(crate) fn view<'a>(
         .into()
 }
 
+/// The faults that are worst for a reader come first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Fault {
+    Margins,
+    Widow,
+    Orphan,
+    ShortLine,
+    Hyphens,
+    LooseLine,
+    Grid,
+    Other,
+}
+
+impl Fault {
+    fn of(kind: &ProblemKind) -> Self {
+        match kind {
+            ProblemKind::OutsideMargins { .. } => Self::Margins,
+            ProblemKind::Widow => Self::Widow,
+            ProblemKind::Orphan => Self::Orphan,
+            ProblemKind::ShortLastLine { .. } => Self::ShortLine,
+            ProblemKind::StackedHyphens { .. } => Self::Hyphens,
+            ProblemKind::LooseLine { .. } => Self::LooseLine,
+            ProblemKind::OffGrid { .. } => Self::Grid,
+            _ => Self::Other,
+        }
+    }
+
+    fn text_id(self) -> &'static str {
+        match self {
+            Self::Margins => "typeset-margins",
+            Self::Widow => "typeset-widows",
+            Self::Orphan => "typeset-orphans",
+            Self::ShortLine => "typeset-short-lines",
+            Self::Hyphens => "typeset-hyphens",
+            Self::LooseLine => "typeset-loose-lines",
+            Self::Grid => "typeset-grid",
+            Self::Other => "typeset-other",
+        }
+    }
+}
+
+/// How bad a problem is compared with the others of its group.
+fn size_of(kind: &ProblemKind) -> u64 {
+    match kind {
+        ProblemKind::OutsideMargins { distance } => u64::from(distance.unsigned_abs()),
+        ProblemKind::ShortLastLine { characters } => {
+            u64::MAX - u64::try_from(*characters).unwrap_or(0)
+        }
+        ProblemKind::StackedHyphens { lines } => u64::try_from(*lines).unwrap_or(0),
+        ProblemKind::LooseLine { spacing } => u64::from(*spacing),
+        ProblemKind::OffGrid { offset, .. } => u64::from(offset.unsigned_abs()),
+        _ => 0,
+    }
+}
+
+fn groups(problems: &[Problem]) -> BTreeMap<Fault, Vec<usize>> {
+    let mut groups: BTreeMap<Fault, Vec<usize>> = BTreeMap::new();
+    for (index, problem) in problems.iter().enumerate() {
+        groups
+            .entry(Fault::of(&problem.kind))
+            .or_default()
+            .push(index);
+    }
+    for places in groups.values_mut() {
+        places.sort_by_key(|index| Reverse(size_of(&problems[*index].kind)));
+    }
+    groups
+}
+
+fn heading<'a>(fault: Fault, count: usize, localizer: &Localizer) -> Element<'a, Message> {
+    let words = format!("{} · {count}", localizer.text(fault.text_id()));
+    container(text(words).font(font::UI_SEMIBOLD).size(font_size::SMALL))
+        .padding(padding::top(gap::S).left(gap::S).bottom(gap::XXS))
+        .into()
+}
+
+/// The size of the problem in a few letters. The full sentence is in the
+/// tooltip.
+fn measure(kind: &ProblemKind, localizer: &Localizer) -> Option<String> {
+    let mut args = FluentArgs::new();
+    let id = match kind {
+        ProblemKind::OutsideMargins { distance } => {
+            return Some(format!(
+                "{} mm",
+                LengthUnit::Mm.format(distance.unsigned_abs())
+            ));
+        }
+        ProblemKind::OffGrid { offset, unit } => {
+            return Some(format!(
+                "{} {}",
+                unit.format(offset.unsigned_abs()),
+                unit.name()
+            ));
+        }
+        ProblemKind::LooseLine { spacing } => return Some(format!("{spacing}%")),
+        ProblemKind::ShortLastLine { characters } => {
+            args.set("count", *characters);
+            "typeset-characters"
+        }
+        ProblemKind::StackedHyphens { lines } => {
+            args.set("count", *lines);
+            "typeset-lines"
+        }
+        _ => return None,
+    };
+    Some(localizer.format(id, &args))
+}
+
+fn row_words(problem: &Problem, localizer: &Localizer) -> String {
+    if Fault::of(&problem.kind) == Fault::Other {
+        return problem_text(problem, localizer);
+    }
+    let mut args = FluentArgs::new();
+    args.set("page", problem.page.map_or(0, |page| page + 1));
+    match measure(&problem.kind, localizer) {
+        Some(measure) => {
+            args.set("measure", measure);
+            localizer.format("typeset-measure-page", &args)
+        }
+        None => localizer.format("typeset-page", &args),
+    }
+}
+
 fn problem_row<'a>(
     index: usize,
     problem: &Problem,
     shown: bool,
     localizer: &Localizer,
 ) -> Element<'a, Message> {
-    let page = problem.page.map_or_default(|page| (page + 1).to_string());
-    let content = row![
-        text(problem_sentence(problem, localizer))
-            .size(font_size::SMALL)
-            .width(Fill),
-        text(page)
-            .font(font::MONO)
-            .size(font_size::SMALL)
-            .style(style::muted)
-    ]
-    .spacing(gap::S);
-    let show = button(content)
-        .padding([gap::XS, gap::S])
+    let words = row_words(problem, localizer);
+    let show = button(text(words).size(font_size::SMALL))
+        .padding([gap::XXS, gap::S])
         .width(Fill)
         .style(style::list_item(shown))
         .on_press(Message::Show(index));
+    let show = chrome::tip(
+        show,
+        problem_sentence(problem, localizer),
+        tooltip::Position::Bottom,
+    );
+    let show = container(show).id(format!("qa-problem-{index}"));
     if problem.source.is_none() {
         return show.into();
     }
@@ -103,11 +229,11 @@ fn problem_row<'a>(
 mod tests {
     use iced::widget::Id;
     use iced_test::simulator;
-    use presswork_typst::{ProblemKind, SourceRange};
+    use presswork_typst::SourceRange;
 
     use super::*;
 
-    const SENTENCE: &str = "The last line of a paragraph has only 3 characters.";
+    const ROW: &str = "3 characters · page 1";
 
     fn short_line(source: Option<SourceRange>) -> Problem {
         Problem {
@@ -135,15 +261,15 @@ mod tests {
     }
 
     #[test]
-    fn each_problem_shows_its_sentence_and_its_page() {
+    fn each_problem_shows_its_size_and_its_page() {
         let localizer = Localizer::english();
         let problems = [short_line(Some(SourceRange::Main(17..20)))];
 
         let mut ui = simulator(panel(&localizer, &problems));
 
         assert!(ui.find("1 problem in the layout").is_ok());
-        assert!(ui.find(SENTENCE).is_ok());
-        assert!(ui.find("1").is_ok());
+        assert!(ui.find("Short last lines · 1").is_ok());
+        assert!(ui.find(ROW).is_ok());
     }
 
     #[test]
@@ -152,7 +278,7 @@ mod tests {
         let problems = [short_line(Some(SourceRange::Main(17..20)))];
         let mut ui = simulator(panel(&localizer, &problems));
 
-        ui.click(SENTENCE).unwrap();
+        ui.click(ROW).unwrap();
 
         assert_eq!(ui.into_messages().collect::<Vec<_>>(), [Message::Show(0)]);
     }
@@ -176,7 +302,34 @@ mod tests {
         let mut ui = simulator(panel(&localizer, &problems));
 
         assert!(ui.find(Id::from("qa-source-0".to_owned())).is_err());
-        assert!(ui.find(SENTENCE).is_ok());
+        assert!(ui.find(ROW).is_ok());
+    }
+
+    #[test]
+    fn equal_problems_are_one_group_with_the_worst_first() {
+        let loose = |page, spacing| Problem {
+            page: Some(page),
+            kind: ProblemKind::LooseLine { spacing },
+            source: None,
+            area: None,
+        };
+        let widow = Problem {
+            page: Some(4),
+            kind: ProblemKind::Widow,
+            source: None,
+            area: None,
+        };
+        let problems = [loose(0, 151), widow, loose(11, 215)];
+
+        let groups: Vec<_> = groups(&problems).into_iter().collect();
+
+        assert_eq!(
+            groups,
+            [(Fault::Widow, vec![1]), (Fault::LooseLine, vec![2, 0])]
+        );
+        let localizer = Localizer::english();
+        assert_eq!(row_words(&problems[2], &localizer), "215% · page 12");
+        assert_eq!(row_words(&problems[1], &localizer), "Page 5");
     }
 
     #[test]

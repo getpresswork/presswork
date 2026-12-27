@@ -1302,6 +1302,21 @@ export-form-colors-gray = Gray only
 typeset-title = Typesetting QA
 typeset-empty = Presswork found no problems in the layout.
 typeset-needs-engine = The QA report is available only with the built-in Typst engine.
+typeset-margins = Text in the margins
+typeset-widows = Last lines alone on a page
+typeset-orphans = First lines alone on a page
+typeset-short-lines = Short last lines
+typeset-hyphens = Hyphens in sequence
+typeset-loose-lines = Wide word spaces
+typeset-grid = Lines off the baseline grid
+typeset-other = Other problems
+typeset-page = Page { $page }
+typeset-measure-page = { $measure } · page { $page }
+typeset-characters = { $count ->
+    [one] 1 character
+   *[other] { $count } characters
+}
+typeset-lines = { $count } lines
 typeset-source = Show the source in the Write workspace
 typeset-count = { $count ->
     [one] 1 problem in the layout

@@ -284,7 +284,7 @@ fn board_script() -> Script {
 fn typeset_script() -> Script {
     let start = LOOSE_PAGE.find(LONG_WORD).unwrap();
     Script::starts_at(Target::Window { x: 0.5, y: 0.6 })
-        .moves(Target::Beginning("The word spaces in this line are"), 700)
+        .moves(Target::Id("qa-problem-0"), 700)
         .click()
         .wait(700)
         .moves(Target::Id("qa-source-0"), 400)

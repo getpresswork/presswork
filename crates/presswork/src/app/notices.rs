@@ -1,8 +1,13 @@
 use std::path::PathBuf;
+use std::time::Duration;
 
-use iced::{Element, Task};
+use iced::{Element, Subscription, Task};
+use presswork_ui::style::Tone;
 
 use super::{App, Message, Pending, notice_bar};
+use crate::notifications;
+
+const CARD_TIME: Duration = Duration::from_secs(8);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum NoticeAction {
@@ -24,6 +29,13 @@ impl NoticeAction {
         }
     }
 
+    fn tone(&self) -> Tone {
+        match self {
+            Self::Adopt(_) | Self::OpenPage(_) => Tone::Accent,
+            Self::SupportBundle | Self::UseSaved(_) | Self::UseDisk => Tone::Warning,
+        }
+    }
+
     fn is_about_the_project(&self) -> bool {
         matches!(self, Self::Adopt(_) | Self::UseSaved(_) | Self::UseDisk)
     }
@@ -42,6 +54,38 @@ impl App {
         });
         self.offers.push(Offer { text, action });
         self.notice = None;
+    }
+
+    /// Shows a notice about something that went well.
+    pub(super) fn report(&mut self, text: String) {
+        self.notifications.set_good_news(&text);
+        self.notice = Some(text);
+    }
+
+    /// Puts a new notice into the list. The open list already shows it, so then
+    /// no card is necessary.
+    pub(super) fn list_notice(&mut self) {
+        self.notifications
+            .record(self.notice.as_deref(), notifications::clock);
+        if self.notifications.is_open() {
+            self.notice = None;
+        }
+    }
+
+    /// A notice without an action closes by itself.
+    pub(super) fn notice_time(&self) -> Subscription<Message> {
+        if self.notice.is_none() {
+            return Subscription::none();
+        }
+        iced::time::every(CARD_TIME)
+            .with(self.notifications.number())
+            .map(|(number, _)| Message::NoticeEnds(number))
+    }
+
+    pub(super) fn end_notice(&mut self, number: u64) {
+        if self.notifications.number() == number {
+            self.notice = None;
+        }
     }
 
     pub(super) fn shown_notice(&self) -> Option<&str> {
@@ -112,8 +156,14 @@ impl App {
             .offers
             .last()
             .filter(|_| self.notice.is_none())
-            .map(|offer| self.localizer.text(offer.action.text_id()));
-        Some(notice_bar(self.shown_notice()?, action))
+            .map(|offer| &offer.action);
+        let tone = match action {
+            Some(action) => action.tone(),
+            None if self.notifications.is_good_news(self.notice.as_deref()) => Tone::Accent,
+            None => Tone::Warning,
+        };
+        let words = action.map(|action| self.localizer.text(action.text_id()));
+        Some(notice_bar(self.shown_notice()?, tone, words))
     }
 }
 
@@ -133,6 +183,54 @@ mod tests {
 
     fn shows(app: &App, words: &str) -> bool {
         simulator(app.view()).find(words).is_ok()
+    }
+
+    #[test]
+    fn a_notice_closes_by_itself_but_a_later_one_stays() {
+        let mut app = app();
+        app.notice = Some("The file did not open.".to_owned());
+        send(&mut app, Message::CloseMenu);
+        let first = app.notifications.number();
+        app.notice = Some("The folder did not open.".to_owned());
+        send(&mut app, Message::CloseMenu);
+
+        send(&mut app, Message::NoticeEnds(first));
+        assert!(shows(&app, "The folder did not open."));
+
+        let number = app.notifications.number();
+        send(&mut app, Message::NoticeEnds(number));
+        assert!(!shows(&app, "The folder did not open."));
+        assert!(app.notifications.unread() > 0);
+    }
+
+    #[test]
+    fn an_offer_does_not_close_by_itself() {
+        let mut app = app();
+        app.offer(
+            "A release is available.".to_owned(),
+            NoticeAction::OpenPage(String::new()),
+        );
+        send(&mut app, Message::CloseMenu);
+
+        let number = app.notifications.number();
+        send(&mut app, Message::NoticeEnds(number));
+
+        assert!(shows(&app, PAGE));
+    }
+
+    #[test]
+    fn the_open_list_shows_a_notice_in_place_of_the_card() {
+        let mut app = app();
+        send(
+            &mut app,
+            Message::Notifications(notifications::Message::Toggle),
+        );
+
+        app.notice = Some("The file did not open.".to_owned());
+        send(&mut app, Message::CloseMenu);
+
+        assert_eq!(app.notice, None);
+        assert!(shows(&app, "The file did not open."));
     }
 
     #[test]

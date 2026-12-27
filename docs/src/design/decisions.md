@@ -2885,7 +2885,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D313. Notices in a card and a notification list
 
-- **Status:** Default, 2026-12-21.
+- **Status:** Default, 2026-12-21. D383 adds the notices that close by themselves.
 - **Decision:**
   - A notice shows in a card at the bottom right of the window, above the status bar. It does not push the workspace down. The card uses the popup style with a warning icon, because not all notices are errors.
   - A Notifications tool window at the bottom of the right strip lists each notice with its time, the newest first. It keeps 100 notices in memory and does not save them.
@@ -3693,3 +3693,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Details:** The tasks, the members, and the files already have this question. Actions in the rows of a list have the accent color, as links have.
 - **Reason:** These actions have an immediate result for other persons, and Presswork cannot undo them. One incorrect click was sufficient.
 - **Other options:** A dialog, which hides the row. An undo for each action, which the server does not have.
+
+## D383. Notices that close, and problems in groups
+
+- **Status:** Accepted, 2026-12-27. This adds to D185, D311, and D313. **Origin:** Project owner (a review of the interface). Default (the details).
+- **Decision:**
+  - A notice without a button closes after 8 seconds. It stays in the list, and the icon of the list keeps its mark. A notice with a button stays until the person acts.
+  - While the list of the notifications is open, a new notice shows only in the list. The card covered the buttons of the list.
+  - A notice about a result, for example an export of a file, has an information icon. The warning icon stays for problems.
+  - The typesetting QA report shows one heading for each kind of problem with the number of problems. Each row has the size and the page, for example "215% · page 12", with the largest first. The tooltip has the full sentence.
+  - Alt and a number opens a tool window also when a text field has the focus. The text fields do not get these keys.
+- **Reason:** A notice stayed for the full session if nobody closed it. In a book, the report had 480 equal sentences, and the worst lines were between the harmless ones.

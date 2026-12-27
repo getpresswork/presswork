@@ -36,6 +36,8 @@ pub(crate) struct Notifications {
     open: bool,
     entries: Vec<Entry>,
     last: Option<String>,
+    good_news: Option<String>,
+    number: u64,
     unread: usize,
 }
 
@@ -72,6 +74,7 @@ impl Notifications {
         self.unread = 0;
     }
 
+    /// Returns true if the notice is new.
     pub(crate) fn record(&mut self, notice: Option<&str>, time: impl FnOnce() -> String) {
         if notice == self.last.as_deref() {
             return;
@@ -80,6 +83,7 @@ impl Notifications {
         let Some(notice) = notice else {
             return;
         };
+        self.number += 1;
         self.entries.insert(
             0,
             Entry {
@@ -91,6 +95,19 @@ impl Notifications {
         if !self.open {
             self.unread += 1;
         }
+    }
+
+    /// The number of the last notice.
+    pub(crate) fn number(&self) -> u64 {
+        self.number
+    }
+
+    pub(crate) fn set_good_news(&mut self, text: &str) {
+        self.good_news = Some(text.to_owned());
+    }
+
+    pub(crate) fn is_good_news(&self, notice: Option<&str>) -> bool {
+        notice.is_some() && notice == self.good_news.as_deref()
     }
 
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {

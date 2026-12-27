@@ -104,7 +104,7 @@ impl App {
         if *key == keyboard::Key::Named(keyboard::key::Named::F6) && modifiers.shift() {
             return Some(self.start_rename());
         }
-        if !strip::jumps(modifiers) {
+        if !strip::jumps(modifiers) || self.open_form().is_some() {
             return None;
         }
         let digit = key.to_latin(physical)?;

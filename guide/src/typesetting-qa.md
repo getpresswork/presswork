@@ -20,6 +20,7 @@ The report examines only paragraphs. Headings and table cells do not count. But 
 
 ## Use the report
 
+- Problems of the same kind are in one group with their number. The largest problems come first, for example the line with the widest word spaces. Point at a problem to read the full sentence.
 - Click a problem to scroll the preview to it. The preview puts a box around each problem.
 - Click the pen button next to a problem to open the Write workspace with the source of the line selected.
 - In the Write workspace, the **Problems** button of the preview shows or hides the boxes.

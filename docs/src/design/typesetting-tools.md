@@ -76,7 +76,7 @@ If the PDF file is from a different rights holder, Presswork links the result to
 
 ## Typesetting QA report
 
-The typesetting QA report examines the compiled layout. It finds these problems:
+The typesetting QA report examines the compiled layout. It shows the problems in groups, with the largest ones first (D383). It finds these problems:
 
 - Widows: the last line of a paragraph at the top of a page.
 - Orphans: the first line of a paragraph at the bottom of a page.

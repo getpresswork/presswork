@@ -1,6 +1,6 @@
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{Id, button, column, container, rule, space, stack, tooltip};
-use iced::{Element, Fill};
+use iced::{Element, Event, Fill, keyboard};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::{size, space as gap, style};
 
@@ -39,12 +39,27 @@ pub(crate) const KEYS: [(&str, char); 9] = [
     (INBOX, '0'),
 ];
 
-pub(crate) fn jumps(modifiers: iced::keyboard::Modifiers) -> bool {
+pub(crate) fn jumps(modifiers: keyboard::Modifiers) -> bool {
     if cfg!(target_os = "macos") {
         modifiers.logo() && !modifiers.alt() && !modifiers.shift()
     } else {
         modifiers.alt() && !modifiers.control() && !modifiers.shift()
     }
+}
+
+/// The keys that open a tool window. A text field must not write their digits.
+pub(crate) fn is_jump(event: &Event) -> bool {
+    let Event::Keyboard(keyboard::Event::KeyPressed {
+        key,
+        physical_key,
+        modifiers,
+        ..
+    }) = event
+    else {
+        return false;
+    };
+    let digit = key.to_latin(*physical_key);
+    jumps(*modifiers) && KEYS.iter().any(|(_, key)| Some(*key) == digit)
 }
 
 fn shortcut(id: &str) -> Option<String> {

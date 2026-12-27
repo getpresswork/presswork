@@ -33,6 +33,7 @@ use presswork_typst::{
 use presswork_ui::entrance::{Ground, entrance, set_motion};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::island::island;
+use presswork_ui::pass_by::pass_by;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::theme::{self as ui_theme, Mode};
 use presswork_ui::{font, font_size, size, space as gap};
@@ -477,6 +478,7 @@ pub(crate) enum Message {
     DoubleShift,
     Focused,
     DismissNotice,
+    NoticeEnds(u64),
     NoticeAction,
     KeepUnsaved,
     UpdateFound(Option<update_check::Update>),
@@ -1997,7 +1999,7 @@ impl App {
         } else if changed > 0 {
             let mut args = FluentArgs::new();
             args.set("count", changed);
-            self.notice = Some(self.localizer.format("files-paths-changed", &args));
+            self.report(self.localizer.format("files-paths-changed", &args));
         }
     }
 
@@ -2752,7 +2754,9 @@ impl App {
         tracing::info!(total, files = changed.len(), "Text replaced in the project");
         self.project_search.search_again();
         self.completions = None;
-        self.notice = problem.or_else(|| {
+        if problem.is_some() {
+            self.notice = problem;
+        } else {
             let mut args = FluentArgs::new();
             args.set("total", total);
             args.set("files", self.file_list(&changed));
@@ -2761,8 +2765,8 @@ impl App {
             } else {
                 "search-replaced"
             };
-            Some(self.localizer.format(id, &args))
-        });
+            self.report(self.localizer.format(id, &args));
+        }
         self.request_compile()
     }
 
@@ -3319,7 +3323,7 @@ impl App {
                 }
                 let mut args = FluentArgs::new();
                 args.set("name", name);
-                self.notice = Some(self.localizer.format("definition-in-library", &args));
+                self.report(self.localizer.format("definition-in-library", &args));
                 Task::none()
             }
             None => Task::none(),
@@ -4357,7 +4361,7 @@ impl App {
             chat_files::Event::Saved(name, Ok(())) => {
                 let mut args = FluentArgs::new();
                 args.set("name", name);
-                self.notice = Some(self.localizer.format("chat-file-saved", &args));
+                self.report(self.localizer.format("chat-file-saved", &args));
             }
             chat_files::Event::Saved(_, Err(failure)) => {
                 let reason = match failure {
@@ -5220,8 +5224,7 @@ impl App {
             self.show_current_heading(),
         ]);
         self.keep_one_in_each_group(&side);
-        self.notifications
-            .record(self.notice.as_deref(), notifications::clock);
+        self.list_notice();
         let document = self.follow_document();
         let task = Task::batch([task, self.follow_server_project(), document]);
         if let Some(live) = &mut self.live {
@@ -5498,6 +5501,7 @@ impl App {
             Message::OpenRecent(folder) => return self.open_recent(folder),
             Message::Home(action) => self.home_action(action),
             Message::OpenScratchpad => return self.after_question(Pending::Scratchpad),
+            Message::NoticeEnds(number) => self.end_notice(number),
             Message::DismissNotice => self.dismiss_notice(),
             Message::NoticeAction => return self.notice_action(),
             Message::KeepUnsaved => self.unsaved_tick(Instant::now()),
@@ -5569,6 +5573,7 @@ impl App {
             window::events().filter_map(window_event),
             live,
             unsaved,
+            self.notice_time(),
         ])
     }
 
@@ -5781,7 +5786,7 @@ impl App {
                 .map(Message::Support),
             support_bundle::Message::Picked(path) => {
                 if let support_bundle::Outcome::Saved(path) = support.picked(path) {
-                    self.notice = Some(support_bundle::saved_text(&self.localizer, &path));
+                    self.report(support_bundle::saved_text(&self.localizer, &path));
                     self.support = None;
                 }
                 Task::none()
@@ -6183,7 +6188,10 @@ impl App {
         for layer in self.question_layers() {
             layers = layers.push(layer);
         }
-        chrome::window(self.frame(self.main_window), layers)
+        chrome::window(
+            self.frame(self.main_window),
+            pass_by(layers, strip::is_jump),
+        )
     }
 
     fn question_layers(&self) -> Vec<Element<'_, Message>> {
@@ -6532,7 +6540,9 @@ impl App {
         if self.index.is_open() && self.project.is_some() {
             let note = (self.compiler.backend() != &Backend::Embedded)
                 .then(|| self.localizer.text("index-needs-engine"));
-            let index = self.index.view(&self.localizer, note);
+            let index = self
+                .index
+                .view(&self.localizer, note, self.has_words_for_index());
             side.push(("index", index.map(Message::Index)));
         }
         if self.related.is_open() && self.tickets.document().is_some() {
@@ -7466,12 +7476,16 @@ fn surface<'a>(islands: impl Into<Element<'a, Message>>) -> Element<'a, Message>
 const BALLOON_WIDTH: f32 = 380.0;
 const BALLOON_BOTTOM: f32 = 40.0;
 
-fn notice_bar(notice: &str, action: Option<String>) -> Element<'_, Message> {
+fn notice_bar(notice: &str, tone: Tone, action: Option<String>) -> Element<'_, Message> {
     let card = container(
         row![
-            icon(Icon::CircleAlert)
-                .size(size::ICON_SMALL)
-                .style(style::tone(Tone::Warning)),
+            icon(if tone == Tone::Warning {
+                Icon::CircleAlert
+            } else {
+                Icon::Info
+            })
+            .size(size::ICON_SMALL)
+            .style(style::tone(tone)),
             text(notice).size(font_size::SMALL).width(Fill),
         ]
         .push(action.map(|words| {
@@ -8592,7 +8606,7 @@ mod tests {
     }
 
     const SHORT_END: &str = "A line of text \\ it.";
-    const SHORT_END_PROBLEM: &str = "The last line of a paragraph has only 3 characters.";
+    const SHORT_END_PROBLEM: &str = "qa-problem-0";
 
     fn typeset_app() -> App {
         let mut app = compiled_app(SHORT_END);
@@ -8606,7 +8620,7 @@ mod tests {
 
         let mut ui = simulator(app.view());
 
-        assert!(ui.find(SHORT_END_PROBLEM).is_ok());
+        assert!(ui.find("3 characters · page 1").is_ok());
         assert!(ui.find(iced::widget::Id::from("page-0".to_owned())).is_ok());
     }
 
@@ -8614,7 +8628,7 @@ mod tests {
     fn a_click_on_a_layout_problem_shows_it_in_the_preview() {
         let mut app = typeset_app();
 
-        click_in(&mut app, SHORT_END_PROBLEM);
+        click_in(&mut app, iced_test::selector::id(SHORT_END_PROBLEM));
 
         assert_eq!(app.workspace, Workspace::Typeset);
         let area = app.quality[0].area.unwrap();
@@ -8649,7 +8663,7 @@ mod tests {
 
         let mut ui = simulator(app.view());
 
-        assert!(ui.find(SHORT_END_PROBLEM).is_ok());
+        assert!(ui.find("3 characters · page 1").is_ok());
         assert!(
             ui.find(iced::widget::Id::from("page-0".to_owned()))
                 .is_err()
@@ -8659,7 +8673,7 @@ mod tests {
     #[test]
     fn a_new_compilation_forgets_the_shown_problem() {
         let mut app = typeset_app();
-        click_in(&mut app, SHORT_END_PROBLEM);
+        click_in(&mut app, iced_test::selector::id(SHORT_END_PROBLEM));
 
         app.compile_now();
 

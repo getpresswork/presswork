@@ -110,7 +110,12 @@ impl IndexPanel {
         (!name.is_empty() && path.last() != Some(&name)).then_some((path, name))
     }
 
-    pub(crate) fn view(&self, localizer: &Localizer, note: Option<String>) -> Element<'_, Message> {
+    pub(crate) fn view(
+        &self,
+        localizer: &Localizer,
+        note: Option<String>,
+        can_mark: bool,
+    ) -> Element<'_, Message> {
         let mut actions = vec![tool_header::action(
             Icon::Plus,
             localizer.text("index-mark"),
@@ -133,7 +138,7 @@ impl IndexPanel {
                     .size(font_size::SMALL)
                     .style(style::muted),
                 small_button(localizer.text("index-mark"), style::secondary)
-                    .on_press(Message::Mark),
+                    .on_press_maybe(can_mark.then_some(Message::Mark)),
             ]
             .spacing(gap::S)
             .into()
@@ -297,14 +302,14 @@ mod tests {
     }
 
     fn shows(panel: &IndexPanel, words: &str) -> bool {
-        simulator(panel.view(&Localizer::english(), None))
+        simulator(panel.view(&Localizer::english(), None, true))
             .find(words)
             .is_ok()
     }
 
     fn clicks(panel: &IndexPanel, label: &str) -> Vec<Message> {
         let localizer = Localizer::english();
-        let mut ui = simulator(panel.view(&localizer, None));
+        let mut ui = simulator(panel.view(&localizer, None, true));
         ui.click(label).unwrap();
         ui.into_messages().collect()
     }
@@ -395,7 +400,7 @@ mod tests {
         assert!(shows(&panel, "Mark the selected words"));
         assert_eq!(clicks(&panel, "Mark the selected words"), [Message::Mark]);
         assert!(
-            simulator(panel.view(&Localizer::english(), Some("No engine".to_owned())))
+            simulator(panel.view(&Localizer::english(), Some("No engine".to_owned()), true))
                 .find("No engine")
                 .is_ok()
         );

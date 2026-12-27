@@ -170,7 +170,6 @@ pub(crate) enum Target {
     Page { x: f32, y: f32 },
     Id(&'static str),
     Words(String),
-    Beginning(&'static str),
     Tool { words: String, symbol: String },
     Field,
 }
@@ -473,9 +472,6 @@ impl Recorder {
                 })
             }
             Target::Words(words) => self.find(|candidate| words_in(&candidate, |all| all == words)),
-            Target::Beginning(words) => {
-                self.find(|candidate| words_in(&candidate, |all| all.starts_with(words)))
-            }
             Target::Tool { words, symbol } => self
                 .find(|candidate| words_in(&candidate, |all| all == words))
                 .or_else(|| self.find(|candidate| words_in(&candidate, |all| all == symbol))),
