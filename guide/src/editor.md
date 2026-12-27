@@ -32,6 +32,8 @@ A click on a PDF file shows its pages in the right pane. Refer to [Write next to
 - While you type code, for example after `#`, the editor shows completions. Push Ctrl+Space to see the completions at the cursor.
 - Up and Down select an item. Enter or Tab inserts it. Escape closes the list.
 - For a reference after `@`, the list shows each label with its kind and its page, for example "Figure, page 4: A cat".
+- While you write the arguments of a function, for example in `#figure(`, a box above the line shows its parameters. The current parameter has a mark. Escape closes the box, and Ctrl+Shift+Space shows it again.
+- For your own functions, write a comment above the function to get a text in the box. For example, `// - body (content): The words of the note.`
 - Keep the mouse pointer on the text for half a second to see a tooltip. A tooltip shows, for example, the description of a function or a length in other units.
 
 ## Go to definition

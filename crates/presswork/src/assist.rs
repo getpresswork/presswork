@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use futures::channel::oneshot;
-use presswork_typst::{Analysis, Completions, Definition, Tooltip};
+use presswork_typst::{Analysis, Completions, Definition, Signature, Tooltip};
 
 pub(crate) fn definition(
     analysis: Analysis,
@@ -29,6 +29,15 @@ pub(crate) fn completions(
     explicit: bool,
 ) -> impl Future<Output = Option<Completions>> + Send + 'static {
     run(move || analysis.completions(file.as_deref(), &text, offset, explicit))
+}
+
+pub(crate) fn signature(
+    analysis: Analysis,
+    file: Option<PathBuf>,
+    text: String,
+    offset: usize,
+) -> impl Future<Output = Option<Signature>> + Send + 'static {
+    run(move || analysis.signature(file.as_deref(), &text, offset))
 }
 
 fn run<T: Send + 'static>(

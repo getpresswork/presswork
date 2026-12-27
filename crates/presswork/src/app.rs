@@ -133,6 +133,7 @@ mod details;
 mod documents;
 mod focus;
 mod forms;
+mod hints;
 mod images;
 mod notices;
 mod organizations;
@@ -206,6 +207,9 @@ struct Help {
     tooltip: Option<presswork_editor::Tooltip>,
     completions: Option<presswork_editor::CompletionList>,
     is_explicit: bool,
+    /// The hint, and the position of the parenthesis of its call.
+    hint: Option<(usize, presswork_editor::Hint)>,
+    closed_hint: Option<usize>,
 }
 
 pub(crate) struct App {
@@ -425,6 +429,11 @@ pub(crate) enum Message {
         definition: Option<presswork_typst::Definition>,
     },
     Complete(presswork_editor::CompletionEvent),
+    HintFound {
+        revision: u64,
+        offset: usize,
+        signature: Option<presswork_typst::Signature>,
+    },
     CompletionsFound {
         revision: u64,
         offset: usize,
@@ -2149,9 +2158,7 @@ impl App {
         }
         self.tabs.add(path);
         self.apply_suggesting();
-        self.help.hovered = None;
-        self.help.tooltip = None;
-        self.help.completions = None;
+        self.help = Help::default();
         true
     }
 
@@ -2553,6 +2560,11 @@ impl App {
         }
         self.people.stop_following();
         let typed = matches!(action, presswork_editor::Action::Insert(_));
+        let starts_call = matches!(
+            &action,
+            presswork_editor::Action::Replace { text, select, .. }
+                if text.get(..select.start).is_some_and(|before| before.ends_with('('))
+        );
         let revision = self.editor.revision();
         let head = self.cursor();
         match self.editor.perform(action, Instant::now()) {
@@ -2571,17 +2583,27 @@ impl App {
                 self.help.completions = None;
             }
             let compile = Task::batch([self.share_manifest(), self.request_compile()]);
+            let hint = if typed || self.help.hint.is_some() || starts_call {
+                self.request_hint()
+            } else {
+                Task::none()
+            };
             if !typed && self.help.completions.is_none() {
-                return compile;
+                return Task::batch([compile, hint]);
             }
             let explicit = self.help.completions.is_some() && self.help.is_explicit;
-            return Task::batch([compile, self.request_completions(explicit)]);
+            return Task::batch([compile, hint, self.request_completions(explicit)]);
         }
         if self.cursor() == head {
             return Task::none();
         }
         self.help.completions = None;
-        self.follow_cursor()
+        let hint = if self.help.hint.is_some() {
+            self.request_hint()
+        } else {
+            Task::none()
+        };
+        Task::batch([hint, self.follow_cursor()])
     }
 
     fn cursor(&self) -> Position {
@@ -3255,6 +3277,11 @@ impl App {
                 definition,
             } => return self.definition_found(revision, definition),
             Message::Complete(event) => return self.complete(event),
+            Message::HintFound {
+                revision,
+                offset,
+                signature,
+            } => self.hint_found(revision, offset, signature),
             Message::CompletionsFound {
                 revision,
                 offset,
@@ -3351,6 +3378,7 @@ impl App {
     fn complete(&mut self, event: CompletionEvent) -> Task<Message> {
         match event {
             CompletionEvent::Request => return self.request_completions(true),
+            CompletionEvent::Hint => return self.show_hint(),
             CompletionEvent::Correct => return self.request_corrections(),
             CompletionEvent::Next => {
                 if let Some(list) = &mut self.help.completions {
@@ -3368,7 +3396,11 @@ impl App {
                 }
             }
             CompletionEvent::Choose(index) => return self.apply_completion(index),
-            CompletionEvent::Close => self.help.completions = None,
+            CompletionEvent::Close => {
+                if self.help.completions.take().is_none() {
+                    self.close_hint();
+                }
+            }
         }
         Task::none()
     }
@@ -5480,6 +5512,7 @@ impl App {
             | Message::Definition(_)
             | Message::DefinitionFound { .. }
             | Message::Complete(_)
+            | Message::HintFound { .. }
             | Message::CompletionsFound { .. }) => return self.assist_message(message),
             Message::NumberFound(number, result) => return self.number_found(number, result),
             Message::Server(message) => return self.server(message),
@@ -6626,6 +6659,7 @@ impl App {
             .tooltip(self.help.tooltip.as_ref())
             .on_complete(Message::Complete)
             .completions(self.help.completions.as_ref())
+            .hint(self.help.hint.as_ref().map(|(_, hint)| hint))
             .on_definition(Message::Definition)
             .on_other_paste(|| Message::PasteOther)
             .remote_cursors(self.people.cursors())
@@ -7608,7 +7642,7 @@ mod tests {
     use presswork_typst::{DesignField, Diagnostic};
     use presswork_ui::theme::Scheme;
 
-    fn insert(text: &str) -> Message {
+    pub(super) fn insert(text: &str) -> Message {
         Message::Editor(presswork_editor::Action::Insert(text.to_owned()))
     }
 
@@ -7674,7 +7708,7 @@ mod tests {
 
     const TWO_PAGES: &str = "First page.\n#pagebreak()\nSecond page.";
 
-    fn compiled_app(text: &str) -> App {
+    pub(super) fn compiled_app(text: &str) -> App {
         let mut app = app();
         app.editor = Editor::new(text);
         app.compile_now();
@@ -7697,7 +7731,7 @@ mod tests {
         Message::Preview(presswork_preview::Action::Click(point))
     }
 
-    fn move_to(offset: usize) -> Message {
+    pub(super) fn move_to(offset: usize) -> Message {
         Message::Editor(presswork_editor::Action::MoveTo {
             position: Position::new(offset),
             extend: false,

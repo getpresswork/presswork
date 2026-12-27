@@ -67,6 +67,7 @@ Until the project model is ready, the Write workspace shows a scratch document. 
 | Ctrl+A, Ctrl+C, Ctrl+X, and Ctrl+V | Select all, copy, cut, and paste. |
 | Ctrl+Z, and Ctrl+Y or Ctrl+Shift+Z | Undo and redo. |
 | Ctrl+Space | Show the completions at the cursor. |
+| Ctrl+Shift+Space | Show the parameters of the function at the cursor. |
 | Ctrl+. | Show the corrections for the spelling or house style problem at the cursor. In a suggestion, accept or reject the suggestion. |
 | Ctrl+Shift+E | Start or stop suggestion mode. |
 | F12 | Go to the definition of the item at the cursor. |
@@ -108,6 +109,16 @@ While you type Typst code, the editor shows completions, for example after `#`. 
 - If you move the cursor, the list closes.
 
 Tooltips and completions use the text in the editor, also if it changed after the last compilation (D172).
+
+### Function hints
+
+While you write the arguments of a call, a box above the line shows the function and its parameters (D394).
+
+- The current parameter has a mark. The box shows its values and one sentence about it.
+- The box shows a maximum of eight parameters. The completion list has all named parameters.
+- Escape closes the hint for this call. If the completion list is open, the first Escape closes the list.
+- Ctrl+Shift+Space shows the hint again.
+- In a content block, for example `[text]`, no hint shows.
 
 ### Corrections
 

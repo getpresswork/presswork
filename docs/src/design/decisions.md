@@ -3815,3 +3815,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A click that does nothing looks like a fault. A person must be able to read each file that has an effect on the book.
 - **Not in this version:** Changes to a file on the server that is not a document.
 - **Other options:** To make a document of each text file at the start. Then `library.yml` has two owners, and a change by a person is lost at the next change of the library.
+
+## D394. Function hints
+
+- **Status:** Accepted, 2026-12-27. This adds to D169 and D172. **Origin:** Project owner (the function). Default (the details).
+- **Decision:**
+  - While a person writes the arguments of a call, a box above the line shows the function and its parameters. The current parameter has a mark. Below the parameters, the box shows the values that the parameter accepts and one sentence about it.
+  - The hint is for functions of the Typst library, for functions of the document, and for functions from other files and packages. For a function of the document, the text comes from the comment above it, in the form `- name (type): text`.
+  - A set rule shows only the parameters that it can set.
+  - The box shows a maximum of eight parameters. It always shows the positional parameters and the current one.
+  - The hint closes at the end of the call, in a content block, and with Escape. After Escape it stays closed for that call. Ctrl+Shift+Space shows it again.
+  - The hint reads only the text and the library. It does not compile.
+- **Reason:** A person must know the sequence of the arguments and the default values without a move to the documentation. In a book of 800 pages, one compilation takes seconds, so a hint that needs one comes too late.
+- **Not in this version:** Hints for methods of a value, for example `rows.map()`, because the type of the value needs a compilation. Hints for a function that `with` makes.
+- **Other options:** The parameters in the completion list, which shows only the named parameters and closes at the next key.

@@ -64,6 +64,7 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Ctrl+Z | Undo. |
 | Ctrl+Y or Ctrl+Shift+Z | Redo. |
 | Ctrl+Space | Show the completions. |
+| Ctrl+Shift+Space | Show the parameters of the function at the cursor. |
 | Ctrl+. | Show the corrections, or accept or reject a suggestion. |
 | Ctrl+Shift+E | Start or stop suggestion mode. |
 | F12 | Go to the definition, or open the ticket or the task of a reference such as `// #12`. |
