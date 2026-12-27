@@ -366,7 +366,7 @@ fn param(info: &ParamInfo) -> Option<DocParam> {
     })
 }
 
-fn cast_text(info: &CastInfo) -> String {
+pub(crate) fn cast_text(info: &CastInfo) -> String {
     let mut parts: Vec<String> = Vec::new();
     info.walk(|info| {
         let part = match info {
@@ -412,7 +412,7 @@ fn rank(page: &DocPage, words: &[String]) -> Option<usize> {
         .sum()
 }
 
-fn summary(docs: &str) -> String {
+pub(crate) fn summary(docs: &str) -> String {
     let paragraph = docs
         .trim_start()
         .split("\n\n")
