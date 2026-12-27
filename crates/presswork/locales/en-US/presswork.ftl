@@ -1180,6 +1180,8 @@ readiness-more = { $count ->
     [one] 1 more problem
    *[other] { $count } more problems
 }
+readiness-fewer = Show fewer problems
+readiness-pages = Pages:
 readiness-layout = { $count ->
     [one] 1 problem in the layout
    *[other] { $count } problems in the layout
@@ -1200,6 +1202,10 @@ readiness-isbn = The book has a cover and no ISBN
 readiness-cover = The book has an ISBN and no cover
 
 publish-title = Export
+publish-problems-above = { $count ->
+    [one] 1 problem. Refer to the list above.
+   *[other] { $count } problems. Refer to the list above.
+}
 publish-default-note = The project has no export profiles. Presswork uses one PDF profile. Click Add profile or Edit to make your own profiles.
 publish-program-note = Typst { $version } does the export for this project. Presswork does not do the preflight checks with this version.
 publish-no-project = Open a project to export it.

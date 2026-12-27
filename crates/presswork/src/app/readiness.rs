@@ -1,24 +1,62 @@
+use std::collections::HashMap;
 use std::path::Path;
 
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, text};
 use iced::{Element, Fill, Task};
-use presswork_typst::{COVER_FILE, Severity, SourceRange};
+use presswork_typst::{COVER_FILE, Problem, Severity, SourceRange};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::small_button;
 use presswork_ui::{font, font_size, size, space as gap};
 
 use super::{App, Message, Positions};
-use crate::i18n::FluentArgs;
+use crate::i18n::{FluentArgs, Localizer};
 use crate::library_view::{self, Part};
-use crate::problems::profile_text;
+use crate::problems::{profile_sentence, profile_text};
+use crate::publish_view;
 use crate::workspace::Workspace;
 
 const MOST_SHOWN: usize = 10;
+const MOST_PAGES: usize = 20;
+
+/// Problems with the same sentence.
+#[derive(Debug, PartialEq, Eq)]
+struct Group {
+    sentence: String,
+    places: Vec<usize>,
+}
+
+fn groups(found: &[(String, Problem)], localizer: &Localizer) -> Vec<Group> {
+    let mut groups: Vec<Group> = Vec::new();
+    let mut known = HashMap::new();
+    for (index, (profile, problem)) in found.iter().enumerate() {
+        let sentence = profile_sentence(profile, problem, localizer);
+        // A problem without a page has no link, so it needs its own row.
+        if problem.page.is_none() {
+            groups.push(Group {
+                sentence,
+                places: vec![index],
+            });
+            continue;
+        }
+        let place = *known.entry(sentence.clone()).or_insert(groups.len());
+        match groups.get_mut(place) {
+            Some(group) => group.places.push(index),
+            None => groups.push(Group {
+                sentence,
+                places: vec![index],
+            }),
+        }
+    }
+    groups
+}
 
 #[cfg(test)]
-const TEXT_IDS: [&str; 11] = [
+const TEXT_IDS: [&str; 13] = [
     "readiness-more",
+    "readiness-fewer",
+    "readiness-pages",
     "readiness-tickets",
     "readiness-title",
     "readiness-none",
@@ -146,42 +184,90 @@ impl App {
     }
 
     fn found_list(&self) -> Element<'_, Message> {
-        let found = self.publish.found();
-        let words = |text: String, tone| {
-            iced::widget::text(text)
-                .size(font_size::SMALL)
-                .style(style::tone(tone))
+        let groups = groups(self.publish.found(), &self.localizer);
+        let hidden = groups.len().saturating_sub(MOST_SHOWN);
+        let shown = if self.publish.shows_all() {
+            groups.len()
+        } else {
+            MOST_SHOWN
         };
-        let shown = found.iter().take(MOST_SHOWN).enumerate();
-        let mut list = column(shown.map(|(index, (profile, problem))| {
-            let text = words(
-                profile_text(profile, problem, &self.localizer),
-                Tone::Warning,
-            );
-            button(text)
-                .width(Fill)
-                .padding([gap::XXS, gap::S])
-                .style(style::list_item(false))
-                .on_press_maybe(
-                    problem
-                        .source
-                        .is_some()
-                        .then_some(Message::ShowFound(index)),
-                )
-                .into()
-        }));
-        if let Some(more) = found.len().checked_sub(MOST_SHOWN).filter(|more| *more > 0) {
+        let rows = groups
+            .into_iter()
+            .take(shown)
+            .map(|group| self.found_row(group));
+        let more = (hidden > 0).then(|| {
+            let id = if self.publish.shows_all() {
+                "readiness-fewer"
+            } else {
+                "readiness-more"
+            };
             let mut args = FluentArgs::new();
-            args.set("count", more);
-            let more = words(
-                self.localizer.format("readiness-more", &args),
-                Tone::Neutral,
-            );
-            list = list.push(container(more).padding([gap::XXS, gap::S]));
-        }
-        container(list)
+            args.set("count", hidden);
+            small_button(self.localizer.format(id, &args), style::link)
+                .on_press(Message::Publish(publish_view::Message::ShowAll))
+        });
+        container(column(rows).push(more))
             .padding(iced::padding::left(size::ICON + gap::S))
             .into()
+    }
+
+    fn found_row(&self, group: Group) -> Element<'_, Message> {
+        let found = self.publish.found();
+        let link = |index: usize| {
+            let (_, problem) = &found[index];
+            problem
+                .source
+                .is_some()
+                .then_some(Message::ShowFound(index))
+        };
+        let words = |text: String| {
+            iced::widget::text(text)
+                .size(font_size::SMALL)
+                .style(style::tone(Tone::Warning))
+        };
+        if let [index] = group.places[..] {
+            let (profile, problem) = &found[index];
+            let text = profile_text(profile, problem, &self.localizer);
+            return button(publish_view::problem_line(
+                words(text),
+                problem.source.is_some(),
+            ))
+            .width(Fill)
+            .padding([gap::XXS, gap::S])
+            .style(style::list_item(false))
+            .on_press_maybe(link(index))
+            .into();
+        }
+        let count = group.places.len();
+        let shown = if self.publish.shows_all() {
+            count
+        } else {
+            MOST_PAGES
+        };
+        let pages = group.places.into_iter().take(shown).map(|index| {
+            let page = found[index].1.page.map_or(0, |page| page + 1);
+            button(text(page.to_string()).size(font_size::SMALL))
+                .padding([0.0, gap::XS])
+                .style(style::link)
+                .on_press_maybe(link(index))
+                .into()
+        });
+        let others = count.saturating_sub(shown);
+        let others = (others > 0).then(|| {
+            button(text(format!("+{others}")).size(font_size::SMALL))
+                .padding([0.0, gap::XS])
+                .style(style::link)
+                .on_press(Message::Publish(publish_view::Message::ShowAll))
+        });
+        let label = text(self.localizer.text("readiness-pages"))
+            .size(font_size::SMALL)
+            .style(style::muted);
+        column![
+            words(format!("{} · {count}", group.sentence)),
+            row![label].extend(pages).push(others).wrap(),
+        ]
+        .padding([gap::XXS, gap::S])
+        .into()
     }
 
     pub(super) fn readiness_area(&self) -> Option<Element<'_, Message>> {
@@ -235,7 +321,6 @@ mod tests {
 
     use super::super::send;
     use super::*;
-    use crate::i18n::Localizer;
 
     fn opened(manifest: &str, text: &str) -> (App, tempfile::TempDir) {
         let folder = tempfile::tempdir().unwrap();
@@ -321,10 +406,44 @@ mod tests {
             .map(|shade| format!("#text(fill: rgb(\"#ff00{shade}\"))[Red]"))
             .collect();
         let text = paragraphs.join("\n\n");
-        let (app, _folder) = opened("\n[[export]]\nname = \"print\"\ncolors = \"cmyk\"\n", &text);
+        let (mut app, _folder) =
+            opened("\n[[export]]\nname = \"print\"\ncolors = \"cmyk\"\n", &text);
 
         assert_eq!(app.open_checks(), [(Check::Print, 12)]);
-        assert!(shows(&app, "2 more problems"));
+        let mut ui = simulator(app.readiness_area().unwrap());
+        ui.click("2 more problems").unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        for message in messages {
+            send(&mut app, message);
+        }
+
+        assert!(!shows(&app, "2 more problems"));
+        assert!(shows(&app, "Show fewer problems"));
+    }
+
+    #[test]
+    fn equal_problems_are_one_row_with_a_link_for_each_page() {
+        let chapter = "= One\n=== Deep\n\n";
+        let text = format!("{chapter}#pagebreak()\n{chapter}#pagebreak()\n{chapter}");
+        let (mut app, _folder) = opened("\n[[export]]\nname = \"print\"\n", &text);
+        assert_eq!(app.open_checks(), [(Check::Print, 3)]);
+        assert_eq!(
+            groups(app.publish.found(), &app.localizer)
+                .into_iter()
+                .map(|group| group.places)
+                .collect::<Vec<_>>(),
+            [[0, 1, 2]]
+        );
+
+        let mut ui = simulator(app.readiness_area().unwrap());
+        ui.click("3").unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        for message in messages {
+            send(&mut app, message);
+        }
+
+        assert_eq!(app.workspace, Workspace::Write);
+        assert!(app.cursor().offset() > 2 * chapter.len());
     }
 
     #[test]

@@ -4,7 +4,7 @@
 
 ## Before you publish
 
-The **Publish** workspace starts with a list of the open problems of the document. Click a line to go to the first problem. Below **Problems for the export profiles**, each problem shows with its page. Click a problem to go to its place in the text.
+The **Publish** workspace starts with a list of the open problems of the document. Click a line to go to the first problem. Below **Problems for the export profiles**, each problem shows with its page. Click a problem to go to its place in the text. If a problem occurs more than one time, one row shows the number and a link for each page. Click **… more problems** to see the full list.
 
 | Line | Meaning |
 | --- | --- |

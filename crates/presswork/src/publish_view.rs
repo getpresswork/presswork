@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{button, column, container, row, rule, text};
+use iced::widget::{Text, button, column, container, row, rule, text};
 use iced::{Element, Fill};
 use presswork_project::{ExportFormat, ExportProfile, ProfileChange, ProfileChangeError, Project};
 use presswork_typst::Problem;
@@ -40,6 +40,7 @@ pub(crate) enum Message {
     Keep,
     ConfirmRemove(usize),
     Form(export_form::Message),
+    ShowAll,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -64,11 +65,25 @@ pub(crate) struct PublishView {
     removing: Option<usize>,
     trouble: Option<Trouble>,
     found: Vec<(String, Problem)>,
+    all: bool,
 }
 
 impl PublishView {
     pub(crate) fn set_found(&mut self, found: Vec<(String, Problem)>) {
         self.found = found;
+    }
+
+    pub(crate) fn shows_all(&self) -> bool {
+        self.all
+    }
+
+    /// The list above the profiles already has each of these problems.
+    fn is_above(&self, profile: &str, problems: &[Problem]) -> bool {
+        problems.iter().all(|problem| {
+            self.found.iter().any(|(name, known)| {
+                known == problem && (name == profile || !problem.kind.depends_on_profile())
+            })
+        })
     }
 
     pub(crate) fn found(&self) -> &[(String, Problem)] {
@@ -152,6 +167,7 @@ impl PublishView {
                 self.removing = Some(index);
             }
             Message::Keep => self.removing = None,
+            Message::ShowAll => self.all = !self.all,
             Message::ConfirmRemove(index) => {
                 return self.write(project, &ProfileChange::Remove(index));
             }
@@ -414,38 +430,53 @@ impl PublishView {
                         .style(style::tone(Tone::Success)),
                 );
                 lines = lines.push(file_buttons(index, report, localizer));
-                for (number, problem) in report.problems.iter().enumerate() {
-                    let mark = problem.source.is_some().then(|| {
-                        icon(Icon::SquarePen)
-                            .size(size::ICON_SMALL)
-                            .style(style::tone(Tone::Accent))
-                    });
-                    lines = lines.push(
-                        button(
-                            row![]
-                                .push(mark)
-                                .push(
-                                    text(problem_text(problem, localizer))
-                                        .size(font_size::SMALL)
-                                        .style(style::tone(Tone::Warning)),
-                                )
-                                .spacing(gap::XS)
-                                .align_y(Vertical::Center),
+                if !report.problems.is_empty() && self.is_above(&profile.name, &report.problems) {
+                    let mut args = FluentArgs::new();
+                    args.set("count", report.problems.len());
+                    return lines
+                        .push(
+                            text(localizer.format("publish-problems-above", &args))
+                                .size(font_size::SMALL)
+                                .style(style::tone(Tone::Warning)),
                         )
-                        .padding([gap::XXS, 0.0])
-                        .style(style::ghost)
-                        .on_press_maybe(
-                            problem
-                                .source
-                                .is_some()
-                                .then_some(Message::ShowProblem(index, number)),
-                        ),
+                        .width(Fill)
+                        .into();
+                }
+                for (number, problem) in report.problems.iter().enumerate() {
+                    let words = text(problem_text(problem, localizer))
+                        .size(font_size::SMALL)
+                        .style(style::tone(Tone::Warning));
+                    lines = lines.push(
+                        button(problem_line(words, problem.source.is_some()))
+                            .padding([gap::XXS, 0.0])
+                            .style(style::ghost)
+                            .on_press_maybe(
+                                problem
+                                    .source
+                                    .is_some()
+                                    .then_some(Message::ShowProblem(index, number)),
+                            ),
                     );
                 }
             }
         }
         lines.width(Fill).into()
     }
+}
+
+/// The mark at the start tells that a click goes to the source.
+pub(crate) fn problem_line<'a, M: 'a>(words: Text<'a>, has_source: bool) -> Element<'a, M> {
+    let mark = has_source.then(|| {
+        icon(Icon::SquarePen)
+            .size(size::ICON_SMALL)
+            .style(style::tone(Tone::Accent))
+    });
+    row![]
+        .push(mark)
+        .push(words)
+        .spacing(gap::XS)
+        .align_y(Vertical::Center)
+        .into()
 }
 
 pub(crate) fn export_id(index: usize) -> String {
@@ -664,6 +695,21 @@ mod tests {
         let localizer = Localizer::english();
         let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), true, None));
         assert!(ui.find("Exporting…").is_ok());
+    }
+
+    #[test]
+    fn problems_that_the_list_above_has_do_not_show_again() {
+        let mut view = PublishView::default();
+        let run = view.start(0).unwrap();
+        let done = report();
+        let known = done.problems.iter().cloned();
+        view.set_found(known.map(|known| ("print".to_owned(), known)).collect());
+
+        view.finish(0, run, Ok(done.clone()));
+
+        assert!(view.is_above("print", &done.problems));
+        view.set_found(Vec::new());
+        assert!(!view.is_above("print", &done.problems));
     }
 
     #[test]

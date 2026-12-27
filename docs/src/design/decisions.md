@@ -3704,3 +3704,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The typesetting QA report shows one heading for each kind of problem with the number of problems. Each row has the size and the page, for example "215% · page 12", with the largest first. The tooltip has the full sentence.
   - Alt and a number opens a tool window also when a text field has the focus. The text fields do not get these keys.
 - **Reason:** A notice stayed for the full session if nobody closed it. In a book, the report had 480 equal sentences, and the worst lines were between the harmless ones.
+
+## D384. Equal problems in one row before the export
+
+- **Status:** Accepted, 2026-12-27. This adds to D283 and D336. **Origin:** Project owner (a review of the interface). Default (the details).
+- **Decision:**
+  - In **Before you publish**, problems with the same sentence are one row with their number and a link for each page.
+  - The list shows 10 rows and 20 pages for each row. A button shows all of them.
+  - A problem that has a place in the source has the edit icon, as below the export profiles.
+  - After an export, the profile shows only the number of its problems if the list above already has them.
+- **Reason:** The list showed 10 of 49 lines, and there was no way to see the others before an export. After the export, the same lines showed a second time.
