@@ -13,9 +13,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-iced = { workspace = true, features = ["image-without-codecs"] }
+iced = { workspace = true, features = ["image-without-codecs", "tokio"] }
 presswork-typst.workspace = true
 presswork-ui.workspace = true
+tokio = { workspace = true, features = ["time"] }
 
 [dev-dependencies]
 iced_test.workspace = true

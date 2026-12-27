@@ -41,7 +41,12 @@ impl App {
             return Task::none();
         };
         let read = PdfView::read_file(project.root().join(file)).map(Message::Source);
-        let mut source = PdfView::local(display_path(file));
+        let title = display_path(file);
+        let shown = self.beside.source.as_ref().map(PdfView::title);
+        if shown == Some(title.as_str()) {
+            return Task::batch([read, self.show_pane(Pane::Source)]);
+        }
+        let mut source = PdfView::local(title);
         self.beside
             .recognition
             .set_data_folder(self.toolchains.data_folder());
@@ -304,6 +309,26 @@ mod tests {
         iced_test::simulator(app.source_area().unwrap())
             .find(words)
             .is_ok()
+    }
+
+    #[test]
+    fn a_pdf_file_that_opens_again_stays_on_the_screen() {
+        let (mut app, folder) = opened("");
+        let file = Path::new("proof.pdf");
+        let pages = presswork_ocr::testing::pdf(&[presswork_ocr::testing::lines(&["Paper."])]);
+        fs::write(folder.path().join(file), &pages).unwrap();
+        let _ = app.open_pdf(file);
+        assert!(shows(&app, "Presswork gets the file."));
+        let reading = presswork_ocr::PdfReader::open(pages).unwrap();
+        run(
+            &mut app,
+            Message::Source(pdf_view::Message::Opened(Ok(reading))),
+        );
+
+        let _ = app.open_pdf(file);
+
+        assert!(!shows(&app, "Presswork gets the file."));
+        assert!(shows(&app, "of 1"));
     }
 
     #[test]

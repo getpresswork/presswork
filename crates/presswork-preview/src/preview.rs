@@ -46,6 +46,9 @@ const PROBLEM_RADIUS: f32 = 2.0;
 const PROBLEM_FILL_ALPHA: f32 = 0.12;
 const WIDE_PROBLEM: f32 = 640.0;
 const TIP_WIDTH: f32 = 320.0;
+/// The newest of these can still load when the page changes again.
+const KEPT_BELOW: usize = 2;
+const LOAD_TIME: std::time::Duration = std::time::Duration::from_millis(500);
 const TIP_DELAY: std::time::Duration = std::time::Duration::from_millis(500);
 pub const PROBLEM_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
 const KEEP_TIME: std::time::Duration = std::time::Duration::from_millis(500);
@@ -188,6 +191,8 @@ impl Page {
 pub struct Rendered {
     keys: Vec<ImageKey>,
     images: Vec<(ImageKey, presswork_typst::PageImage)>,
+    /// The number of the drawing whose images had time to load.
+    loaded: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -227,6 +232,10 @@ pub struct Preview {
     pages: Vec<Page>,
     document: Option<Arc<PagedDocument>>,
     images: HashMap<ImageKey, image::Handle>,
+    /// The last images of each page that changed. They stay below the new image,
+    /// because the page is white until that one is drawn and loaded.
+    before: HashMap<(usize, ImageSize), Vec<image::Handle>>,
+    drawings: u64,
     pending: HashSet<ImageKey>,
     pixel_per_pt: f32,
     zoom: Zoom,
@@ -453,6 +462,7 @@ impl Preview {
 
     pub fn show(&mut self, output: &Output, pixel_per_pt: f32) {
         self.pixel_per_pt = pixel_per_pt;
+        let shown = self.shown_images();
         if let Some(pages) = &output.pages {
             self.document = None;
             self.images.clear();
@@ -476,6 +486,34 @@ impl Preview {
             self.document = Some(Arc::clone(document));
             self.layout_pages();
         }
+        self.drawings += 1;
+        self.before = shown
+            .into_iter()
+            .filter_map(|((index, size), mut images)| {
+                let new = self.image(index, size).map(|image| image.id());
+                images.retain(|image| Some(image.id()) != new);
+                (!images.is_empty()).then_some(((index, size), images))
+            })
+            .collect();
+    }
+
+    fn shown_images(&self) -> HashMap<(usize, ImageSize), Vec<image::Handle>> {
+        let height = self.viewport.map_or(0.0, |viewport| viewport.height);
+        let thumbnails = if self.thumbnails {
+            self.thumbnails_near(height, 0.0)
+        } else {
+            0..0
+        };
+        self.near_pages()
+            .map(|index| (index, ImageSize::Page))
+            .chain(thumbnails.map(|index| (index, ImageSize::Thumbnail)))
+            .map(|(index, size)| {
+                let mut images = self.before.get(&(index, size)).cloned().unwrap_or_default();
+                images.extend(self.image(index, size));
+                images.drain(..images.len().saturating_sub(KEPT_BELOW));
+                ((index, size), images)
+            })
+            .collect()
     }
 
     fn layout_pages(&mut self) {
@@ -577,8 +615,26 @@ impl Preview {
         }
         Task::batch([
             self.start(pages, on_rendered.clone()),
-            self.start(thumbnails, on_rendered),
+            self.start(thumbnails, on_rendered.clone()),
+            self.forget_before(on_rendered),
         ])
+    }
+
+    /// Without this, each changed page uses the memory of two images.
+    fn forget_before<T: Send + 'static>(
+        &self,
+        on_rendered: impl Fn(Rendered) -> T + Send + 'static,
+    ) -> Task<T> {
+        if self.before.is_empty() || !self.pending.is_empty() {
+            return Task::none();
+        }
+        let loaded = Rendered {
+            loaded: Some(self.drawings),
+            ..Rendered::default()
+        };
+        Task::perform(async { tokio::time::sleep(LOAD_TIME).await }, move |()| {
+            on_rendered(loaded.clone())
+        })
     }
 
     fn start<T: Send + 'static>(
@@ -608,7 +664,7 @@ impl Preview {
             async move {
                 receiver.await.unwrap_or(Rendered {
                     keys,
-                    images: Vec::new(),
+                    ..Rendered::default()
                 })
             },
             on_rendered,
@@ -616,6 +672,13 @@ impl Preview {
     }
 
     pub fn rendered(&mut self, rendered: Rendered) {
+        if let Some(drawing) = rendered.loaded {
+            if drawing == self.drawings {
+                self.before.clear();
+            }
+            return;
+        }
+        self.drawings += 1;
         for key in &rendered.keys {
             self.pending.remove(key);
         }
@@ -672,6 +735,23 @@ impl Preview {
         }
         let key = self.image_key(index, ImageSize::Page)?;
         self.images.get(&key).cloned()
+    }
+
+    fn image(&self, index: usize, size: ImageSize) -> Option<image::Handle> {
+        match size {
+            ImageSize::Page => self.page_image(index),
+            ImageSize::Thumbnail => self.thumbnail_image(index),
+        }
+    }
+
+    fn sheet<'a, Message: 'a>(
+        &self,
+        index: usize,
+        size: ImageSize,
+        bounds: Size,
+    ) -> Element<'a, Message> {
+        let before = self.before.get(&(index, size)).into_iter().flatten();
+        sheet(before.cloned().chain(self.image(index, size)), bounds)
     }
 
     fn thumbnail_image(&self, index: usize) -> Option<image::Handle> {
@@ -1177,11 +1257,9 @@ impl Preview {
         let heights = self.thumbnail_heights();
         let near = self.thumbnails_near(view, NEAR_SCREENS);
         let shown = near.clone().map(|index| {
-            let picture = sheet(
-                self.thumbnail_image(index),
-                THUMBNAIL_WIDTH,
-                self.pages[index].thumbnail_height(),
-            );
+            let height = self.pages[index].thumbnail_height();
+            let bounds = Size::new(THUMBNAIL_WIDTH, height);
+            let picture = self.sheet(index, ImageSize::Thumbnail, bounds);
             let number = text((index + 1).to_string())
                 .size(font_size::CAPTION)
                 .font(font::MONO)
@@ -1239,12 +1317,9 @@ impl Preview {
         on_action: impl Fn(Action) -> Message + Copy + 'a,
     ) -> Element<'a, Message> {
         let page = &self.pages[index];
-        let content = container(sheet(
-            self.page_image(index),
-            page.width * PX_PER_PT * scale,
-            page.height * PX_PER_PT * scale,
-        ))
-        .id(format!("page-{index}"));
+        let bounds = Size::new(page.width, page.height) * (PX_PER_PT * scale);
+        let content =
+            container(self.sheet(index, ImageSize::Page, bounds)).id(format!("page-{index}"));
         let marks = self.problem_marks_on(index, scale);
         let content: Element<'a, Message> = if marks.is_empty() {
             content.into()
@@ -1314,6 +1389,7 @@ fn draw(document: &PagedDocument, wanted: &[Wanted], bleed: bool) -> Rendered {
                     .map(|page| (wanted.key, page))
             })
             .collect(),
+        loaded: None,
     }
 }
 
@@ -1322,16 +1398,18 @@ fn height_of(items: &[f32], spacing: f32) -> f32 {
 }
 
 fn sheet<'a, Message: 'a>(
-    picture: Option<image::Handle>,
-    width: f32,
-    height: f32,
+    pictures: impl Iterator<Item = image::Handle>,
+    bounds: Size,
 ) -> Element<'a, Message> {
-    let picture: Element<'a, Message> = match picture {
-        Some(handle) => image(handle).width(width).height(height).into(),
-        None => space().width(width).height(height).into(),
-    };
-    let edge = container(space().width(width).height(height)).style(style::paper);
-    stack![picture, edge].into()
+    let empty = || space().width(bounds.width).height(bounds.height);
+    let pictures = pictures.map(|picture| {
+        image(picture)
+            .width(bounds.width)
+            .height(bounds.height)
+            .into()
+    });
+    let edge = container(empty()).style(style::paper);
+    stack![empty()].extend(pictures).push(edge).into()
 }
 
 /// The items of a column that are in the view or not more than some screens away.
@@ -1589,6 +1667,66 @@ mod tests {
 
         assert_eq!(preview.render_now(), 1);
         assert!(preview.page_image(2).is_some());
+    }
+
+    fn images_below(preview: &Preview) -> Vec<usize> {
+        let mut below: Vec<usize> = preview.before.keys().map(|(index, _)| *index).collect();
+        below.sort_unstable();
+        below
+    }
+
+    #[test]
+    fn a_changed_page_keeps_its_last_image_until_the_new_one_is_loaded() {
+        let mut preview = Preview::default();
+        preview.show(&small_pages(&["One.", "Two."]), 2.0);
+        preview.render_now();
+        let last = preview.page_image(1).unwrap().id();
+
+        preview.show(&small_pages(&["One.", "Three."]), 2.0);
+        assert!(preview.page_image(1).is_none());
+        assert_eq!(images_below(&preview), [1]);
+        preview.show(&small_pages(&["One.", "Four."]), 2.0);
+        assert_eq!(preview.before[&(1, ImageSize::Page)][0].id(), last);
+        preview.render_now();
+        assert_eq!(images_below(&preview), [1]);
+
+        let loaded = |drawing| Rendered {
+            loaded: Some(drawing),
+            ..Rendered::default()
+        };
+        preview.rendered(loaded(preview.drawings - 1));
+        assert_eq!(images_below(&preview), [1]);
+        preview.rendered(loaded(preview.drawings));
+        assert_eq!(images_below(&preview), [0; 0]);
+    }
+
+    #[test]
+    fn a_page_that_changes_fast_keeps_its_last_two_images() {
+        let mut preview = Preview::default();
+        let mut drawn = Vec::new();
+        for text in ["One.", "Two.", "Three.", "Four."] {
+            preview.show(&small_pages(&[text]), 2.0);
+            preview.render_now();
+            drawn.push(preview.page_image(0).unwrap().id());
+        }
+
+        let below = &preview.before[&(0, ImageSize::Page)];
+        let below: Vec<_> = below.iter().map(image::Handle::id).collect();
+
+        assert_eq!(below, drawn[1..3]);
+    }
+
+    #[test]
+    fn the_last_images_go_away_after_the_new_ones_are_drawn() {
+        let mut preview = Preview::default();
+        preview.show(&small_pages(&["One."]), 2.0);
+        preview.render_now();
+        assert_eq!(preview.render(|_| ()).units(), 0);
+
+        preview.show(&small_pages(&["Two."]), 2.0);
+        preview.render_now();
+
+        assert_eq!(preview.render(|_| ()).units(), 1);
     }
 
     #[test]

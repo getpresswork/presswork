@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::futures::channel::oneshot;
@@ -51,6 +52,7 @@ const READ_AT: f32 = 1.0 / 3.0;
 const SAME: f32 = 0.5;
 const PAGE_INPUT_WIDTH: f32 = 64.0;
 const PERCENT_WIDTH: f32 = 48.0;
+const LOAD_TIME: Duration = Duration::from_millis(500);
 const FIND_WIDTH: f32 = 220.0;
 const SELECTION_ALPHA: f32 = 0.3;
 const MATCH: Color = Color::from_rgb(1.0, 0.6, 0.1);
@@ -116,6 +118,9 @@ impl From<ScrollView> for Viewport {
 pub(crate) enum Message {
     Opened(Result<PdfReader, Trouble>),
     Drawn(usize, f32, Option<image::Handle>),
+    Loaded(u64),
+    /// An answer about the file with this number. The file can change before it comes.
+    Answer(u64, Box<Message>),
     TextRead(usize, Option<Arc<PageText>>),
     Scrolled(Viewport),
     Density(f32),
@@ -196,6 +201,10 @@ pub(crate) struct PdfView {
     viewport: Option<Viewport>,
     place: Place,
     images: HashMap<usize, (f32, image::Handle)>,
+    /// The last image stays below the new one until that one is loaded.
+    before: HashMap<usize, image::Handle>,
+    file: u64,
+    drawings: u64,
     drawing: HashSet<usize>,
     blank: HashSet<usize>,
     texts: HashMap<usize, Arc<PageText>>,
@@ -275,6 +284,9 @@ impl PdfView {
                 within: 0.0,
             },
             images: HashMap::new(),
+            before: HashMap::new(),
+            file: 0,
+            drawings: 0,
             drawing: HashSet::new(),
             blank: HashSet::new(),
             texts: HashMap::new(),
@@ -361,7 +373,7 @@ impl PdfView {
         });
         let engine = Arc::clone(engine);
         self.recognizing = Some(page);
-        Task::perform(
+        self.ask(
             async move {
                 let image = receiver.await.ok()?;
                 let read = move || engine.read_page(&image, width);
@@ -481,11 +493,21 @@ impl PdfView {
                 self.drawing.remove(&page);
                 match drawn {
                     Some(image) => {
-                        self.images.insert(page, (resolution, image));
+                        if let Some((_, last)) = self.images.insert(page, (resolution, image)) {
+                            self.before.insert(page, last);
+                        }
                     }
                     None => {
                         self.blank.insert(page);
                     }
+                }
+                self.forget_before()
+            }
+            Message::Answer(file, _) if file != self.file => Task::none(),
+            Message::Answer(_, message) => return self.update(*message),
+            Message::Loaded(drawing) => {
+                if drawing == self.drawings {
+                    self.before.clear();
                 }
                 Task::none()
             }
@@ -594,6 +616,18 @@ impl PdfView {
         );
         self.place.page = self.place.page.min(pages.saturating_sub(1));
         self.state = State::Ready(reader);
+        self.file += 1;
+        let last = self.images.drain().map(|(page, (_, image))| (page, image));
+        self.before.extend(last);
+        self.drawing.clear();
+        self.blank.clear();
+        self.texts.clear();
+        self.reading.clear();
+        self.recognizing = None;
+        self.recognized.clear();
+        self.pressed = None;
+        self.selection = None;
+        self.search = None;
     }
 
     fn sizes(&self) -> &[(f32, f32)] {
@@ -932,8 +966,19 @@ impl PdfView {
                 drawn.rgba,
             ));
         });
-        Task::perform(receiver, move |drawn| {
+        self.ask(receiver, move |drawn| {
             Message::Drawn(page, resolution, drawn.ok())
+        })
+    }
+
+    fn forget_before(&mut self) -> Task<Message> {
+        if self.before.is_empty() {
+            return Task::none();
+        }
+        self.drawings += 1;
+        let drawing = self.drawings;
+        Task::perform(async { tokio::time::sleep(LOAD_TIME).await }, move |()| {
+            Message::Loaded(drawing)
         })
     }
 
@@ -948,7 +993,18 @@ impl PdfView {
         reader.text(page, move |text| {
             let _ = sender.send(Arc::new(text));
         });
-        Task::perform(receiver, move |text| Message::TextRead(page, text.ok()))
+        self.ask(receiver, move |text| Message::TextRead(page, text.ok()))
+    }
+
+    fn ask<T: Send + 'static>(
+        &self,
+        answer: impl Future<Output = T> + Send + 'static,
+        message: impl Fn(T) -> Message + Send + 'static,
+    ) -> Task<Message> {
+        let file = self.file;
+        Task::perform(answer, move |answer| {
+            Message::Answer(file, Box::new(message(answer)))
+        })
     }
 
     pub(crate) fn view<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
@@ -1268,14 +1324,16 @@ impl PdfView {
     }
 
     fn page_view(&self, page: usize, size: Size, scale: f32) -> Element<'_, Message> {
-        let picture: Element<'_, Message> = match self.images.get(&page) {
-            Some((_, picture)) => image(picture.clone())
+        let draw = |picture: &image::Handle| {
+            image(picture.clone())
                 .content_fit(ContentFit::Fill)
                 .width(size.width)
                 .height(size.height)
-                .into(),
-            None => space().into(),
         };
+        let new = self.images.get(&page).map(|(_, picture)| draw(picture));
+        let picture = stack![space().width(size.width).height(size.height)]
+            .push(self.before.get(&page).map(draw))
+            .push(new);
         let selected = self
             .selection
             .is_some_and(|selection| selection.page == page);
@@ -1732,6 +1790,46 @@ mod tests {
         assert!(view.known_scale() < fitted);
         settle(&mut view, Message::FitWidth);
         assert!((view.known_scale() - fitted).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn a_page_keeps_its_last_image_until_the_new_one_is_loaded() {
+        let mut view = reading();
+        settle(&mut view, viewport(0.0));
+        let last = view.images[&0].1.id();
+
+        let mut tasks = vec![view.update(Message::ZoomIn)];
+        while let Some(task) = tasks.pop() {
+            for message in run_task(task) {
+                if !matches!(message, Message::Loaded(_)) {
+                    tasks.push(view.update(message));
+                }
+            }
+        }
+        assert_eq!(view.before[&0].id(), last);
+
+        let _ = view.update(Message::Loaded(view.drawings - 1));
+        assert!(!view.before.is_empty());
+        let _ = view.update(Message::Loaded(view.drawings));
+        assert!(view.before.is_empty());
+    }
+
+    #[test]
+    fn a_file_that_opens_again_keeps_the_page_and_its_image() {
+        let mut view = reading();
+        settle(&mut view, viewport(900.0));
+        settle(&mut view, Message::ZoomIn);
+        let (page, zoom) = (view.current_page(), view.zoom);
+        let last = view.images[&page].1.id();
+        let old_answer = Message::Answer(view.file, Box::new(Message::TextRead(0, None)));
+
+        let _ = view.update(Message::Opened(Ok(book())));
+
+        assert_eq!((view.current_page(), view.zoom), (page, zoom));
+        assert!(view.images.is_empty());
+        assert_eq!(view.before[&page].id(), last);
+        let _ = view.update(old_answer);
+        assert!(view.texts.is_empty());
     }
 
     #[test]

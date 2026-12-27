@@ -3737,3 +3737,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - All tests of Typst must pass with the corrections and without them. A test of Presswork compares the official pages with the pages of the official program.
 - **Reason:** A person who shares a book with users of the official Typst, or who must keep the page breaks of a finished book, needs the official pages. The managed toolchain runs the official program, but then the Structure panel, the jumps, and the typesetting QA report are not available.
 - **Other options:** The official crates as a second engine in the program, which makes Presswork much larger and needs each function two times. The official program from GitHub for the built-in version, which loses the functions above. The official pages as the default, which can lose text without a message.
+
+## D387. A page never becomes white between two pictures
+
+- **Status:** Accepted, 2026-12-27. This adds to D202, D297, and D337. **Origin:** Project owner (no flash on a reload). Default (the details).
+- **Decision:**
+  - The preview keeps the last picture of each page that changed. The new picture is on top of it.
+  - The last picture goes away half a second after all new pictures are drawn. A page that changes fast keeps its last two pictures.
+  - The PDF reader does the same after a change of the zoom.
+  - A PDF file that opens again keeps its page, its zoom, and its pictures until the new ones are there.
+- **Reason:** After each word, the changed page was white for 100 to 170 milliseconds: first while Presswork drew the picture, then while the graphics library loaded it. That library shows a new picture only one or more frames after the first request. A PDF file that opened again after an export started at its first page.
+- **Other options:** The new picture only after the library loaded it. The library can load a picture before its first use only for one window, but the preview can be in two windows.
