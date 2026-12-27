@@ -31,6 +31,8 @@ pub struct CompletionList {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompletionEvent {
     Request,
+    /// Show the parameters of the function at the cursor.
+    Hint,
     Correct,
     Next,
     Previous,
@@ -73,17 +75,21 @@ pub(crate) fn completion_key(
     key: &Key,
     modifiers: Modifiers,
     open: bool,
+    has_hint: bool,
 ) -> Option<CompletionEvent> {
     match key {
+        Key::Named(Named::Space) if modifiers.control() && modifiers.shift() => {
+            Some(CompletionEvent::Hint)
+        }
         Key::Named(Named::Space) if modifiers.control() => Some(CompletionEvent::Request),
         Key::Character(character) if character.as_str() == "." && modifiers.command() => {
             Some(CompletionEvent::Correct)
         }
+        Key::Named(Named::Escape) if open || has_hint => Some(CompletionEvent::Close),
         _ if !open => None,
         Key::Named(Named::ArrowDown) => Some(CompletionEvent::Next),
         Key::Named(Named::ArrowUp) => Some(CompletionEvent::Previous),
         Key::Named(Named::Enter | Named::Tab) => Some(CompletionEvent::Accept),
-        Key::Named(Named::Escape) => Some(CompletionEvent::Close),
         _ => None,
     }
 }
@@ -188,14 +194,17 @@ mod tests {
         let period = Key::Character(".".into());
 
         assert_eq!(
-            completion_key(&period, Modifiers::COMMAND, false),
+            completion_key(&period, Modifiers::COMMAND, false, false),
             Some(CompletionEvent::Correct)
         );
         assert_eq!(
-            completion_key(&period, Modifiers::COMMAND, true),
+            completion_key(&period, Modifiers::COMMAND, true, false),
             Some(CompletionEvent::Correct)
         );
-        assert_eq!(completion_key(&period, Modifiers::empty(), false), None);
+        assert_eq!(
+            completion_key(&period, Modifiers::empty(), false, false),
+            None
+        );
     }
 
     #[test]
@@ -215,23 +224,23 @@ mod tests {
         let none = Modifiers::empty();
 
         assert_eq!(
-            completion_key(&Key::Named(Named::ArrowDown), none, true),
+            completion_key(&Key::Named(Named::ArrowDown), none, true, false),
             Some(CompletionEvent::Next)
         );
         assert_eq!(
-            completion_key(&Key::Named(Named::ArrowUp), none, true),
+            completion_key(&Key::Named(Named::ArrowUp), none, true, false),
             Some(CompletionEvent::Previous)
         );
         assert_eq!(
-            completion_key(&Key::Named(Named::Enter), none, true),
+            completion_key(&Key::Named(Named::Enter), none, true, false),
             Some(CompletionEvent::Accept)
         );
         assert_eq!(
-            completion_key(&Key::Named(Named::Tab), none, true),
+            completion_key(&Key::Named(Named::Tab), none, true, false),
             Some(CompletionEvent::Accept)
         );
         assert_eq!(
-            completion_key(&Key::Named(Named::Escape), none, true),
+            completion_key(&Key::Named(Named::Escape), none, true, false),
             Some(CompletionEvent::Close)
         );
     }
@@ -239,15 +248,20 @@ mod tests {
     #[test]
     fn without_a_list_only_control_space_asks_for_completions() {
         assert_eq!(
-            completion_key(&Key::Named(Named::ArrowDown), Modifiers::empty(), false),
+            completion_key(
+                &Key::Named(Named::ArrowDown),
+                Modifiers::empty(),
+                false,
+                false
+            ),
             None
         );
         assert_eq!(
-            completion_key(&Key::Named(Named::Space), Modifiers::CTRL, false),
+            completion_key(&Key::Named(Named::Space), Modifiers::CTRL, false, false),
             Some(CompletionEvent::Request)
         );
         assert_eq!(
-            completion_key(&Key::Named(Named::Space), Modifiers::empty(), false),
+            completion_key(&Key::Named(Named::Space), Modifiers::empty(), false, false),
             None
         );
     }

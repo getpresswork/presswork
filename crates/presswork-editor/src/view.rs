@@ -24,6 +24,7 @@ use crate::complete::{self, CompletionEvent, CompletionList};
 use crate::editor::Editor;
 use crate::fold;
 use crate::highlight::Highlighter;
+use crate::hint::{self, Hint};
 use crate::layout::{LINE_HEIGHT, Layout, TEXT_SIZE, row_height};
 use crate::vim::{Vim, VimKey, VimMode};
 
@@ -54,6 +55,9 @@ const DOT: f32 = 2.0;
 const EMPTY_MARK_WIDTH: f32 = 6.0;
 const HOVER_DELAY: Duration = Duration::from_millis(500);
 const TOOLTIP_WIDTH: f32 = 420.0;
+const HINT_WIDTH: f32 = 560.0;
+const HINT_MARK: f32 = 2.0;
+const MOST_COLUMNS: usize = 200;
 const TOOLTIP_PADDING: f32 = 8.0;
 const TOOLTIP_GAP: f32 = 4.0;
 const TOOLTIP_TEXT_SIZE: f32 = 13.0;
@@ -82,6 +86,7 @@ pub struct EditorView<'a, Message> {
     tooltip: Option<&'a Tooltip>,
     on_complete: Option<Box<dyn Fn(CompletionEvent) -> Message + 'a>>,
     completions: Option<&'a CompletionList>,
+    hint: Option<&'a Hint>,
     on_definition: Option<Box<dyn Fn(Position) -> Message + 'a>>,
     on_other_paste: Option<Box<dyn Fn() -> Message + 'a>>,
     remote_cursors: &'a [RemoteCursor],
@@ -131,6 +136,7 @@ pub fn view<'a, Message>(
         tooltip: None,
         on_complete: None,
         completions: None,
+        hint: None,
         on_definition: None,
         on_other_paste: None,
         remote_cursors: &[],
@@ -181,6 +187,12 @@ impl<'a, Message> EditorView<'a, Message> {
     #[must_use]
     pub fn completions(mut self, completions: Option<&'a CompletionList>) -> Self {
         self.completions = completions;
+        self
+    }
+
+    #[must_use]
+    pub fn hint(mut self, hint: Option<&'a Hint>) -> Self {
+        self.hint = hint;
         self
     }
 
@@ -542,7 +554,8 @@ impl<'a, Message> EditorView<'a, Message> {
                 self.editor.document().selection().primary().head,
             ));
             shell.capture_event();
-        } else if let Some(event) = complete::completion_key(key, modifiers, open)
+        } else if let Some(event) =
+            complete::completion_key(key, modifiers, open, self.hint.is_some())
             && let Some(on_complete) = &self.on_complete
         {
             shell.publish(on_complete(event));
@@ -1103,6 +1116,105 @@ impl<'a, Message> EditorView<'a, Message> {
         });
     }
 
+    fn draw_hint(&self, state: &State, renderer: &mut Renderer, bounds: Rectangle, hint: &Hint) {
+        let origin = state.origin(bounds);
+        let line = state.layout.caret(hint.line);
+        let start = state.layout.caret(hint.start);
+        let left = if (start.y - line.y).abs() < 1.0 {
+            start
+        } else {
+            line
+        };
+        let anchor = Rectangle::new(
+            Point::new(origin.x + left.x, origin.y + line.y),
+            Size::new(CARET_WIDTH, line.height),
+        );
+        if !bounds.intersects(&anchor) {
+            return;
+        }
+        let width = HINT_WIDTH.min(bounds.width) - 2.0 * TOOLTIP_PADDING;
+        let measured = |content: &str, font: iced::Font| {
+            Paragraph::with_text(small_text(
+                content,
+                font,
+                Size::new(width, f32::INFINITY),
+                text::Wrapping::WordOrGlyph,
+            ))
+            .min_bounds()
+        };
+        let cell = measured("0", font::MONO);
+        let columns = (1..MOST_COLUMNS)
+            .take_while(|count| column(*count) * cell.width <= width)
+            .count();
+        let cells = hint::places(&hint.parts, columns);
+        let rows = cells.last().map_or(1, |(row, _)| row + 1);
+        let used =
+            hint.parts.iter().zip(&cells).map(|(part, (_, at))| {
+                column(at + part.text.trim_end().chars().count()) * cell.width
+            });
+        let mut size = Size::new(used.fold(0.0, f32::max), column(rows) * cell.height);
+        let mut lines = Vec::new();
+        for (words, font, color) in [
+            (&hint.values, font::MONO, self.colors.accent),
+            (&hint.docs, font::UI, self.colors.ink),
+        ] {
+            let Some(words) = words else { continue };
+            let needs = measured(words, font);
+            size.width = size.width.max(needs.width);
+            size.height += TOOLTIP_GAP;
+            lines.push((words, font, color, size.height));
+            size.height += needs.height;
+        }
+        let size = Size::new(
+            size.width.min(width) + 2.0 * TOOLTIP_PADDING,
+            size.height + 2.0 * TOOLTIP_PADDING,
+        );
+        let placed = tooltip_bounds(anchor, size, bounds);
+        let corner = Point::new(placed.x + TOOLTIP_PADDING, placed.y + TOOLTIP_PADDING);
+        renderer.with_layer(bounds, |renderer| {
+            fill_box(renderer, placed, self.colors);
+            for (part, (row, at)) in hint.parts.iter().zip(cells) {
+                let place = Point::new(
+                    corner.x + column(at) * cell.width,
+                    corner.y + column(row) * cell.height,
+                );
+                let words = part.text.trim_end_matches([' ', ',']);
+                if part.current {
+                    renderer.fill_quad(
+                        Quad {
+                            bounds: Rectangle::new(
+                                Point::new(place.x - HINT_MARK, place.y),
+                                Size::new(
+                                    column(words.chars().count()) * cell.width + 2.0 * HINT_MARK,
+                                    cell.height,
+                                ),
+                            ),
+                            border: Border {
+                                radius: 3.0.into(),
+                                ..Border::default()
+                            },
+                            ..Quad::default()
+                        },
+                        self.colors.accent_soft,
+                    );
+                }
+                let color = if part.current {
+                    self.colors.ink
+                } else {
+                    self.colors.ink_muted
+                };
+                let line = Size::new(f32::INFINITY, cell.height);
+                let words = small_text(part.text.clone(), font::MONO, line, text::Wrapping::None);
+                renderer.fill_text(words, place, color, bounds);
+            }
+            for (words, font, color, top) in lines {
+                let area = Size::new(width, bounds.height);
+                let words = small_text(words.clone(), font, area, text::Wrapping::WordOrGlyph);
+                renderer.fill_text(words, Point::new(corner.x, corner.y + top), color, bounds);
+            }
+        });
+    }
+
     fn input_method(&self, state: &State, bounds: Rectangle) -> InputMethod<&'static str> {
         let caret = state
             .layout
@@ -1340,6 +1452,10 @@ struct Hover {
     position: Position,
     since: Instant,
     reported: bool,
+}
+
+fn column(count: usize) -> f32 {
+    f32::from(u16::try_from(count).unwrap_or(u16::MAX))
 }
 
 fn tooltip_bounds(anchor: Rectangle, size: Size, bounds: Rectangle) -> Rectangle {
@@ -1763,6 +1879,11 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
         });
         if let Some(tooltip) = self.tooltip {
             self.draw_tooltip(state, renderer, bounds, tooltip);
+        } else if let Some(hint) = self.hint
+            && state.focus.is_some()
+            && !self.takes_commands()
+        {
+            self.draw_hint(state, renderer, bounds, hint);
         }
         self.draw_completions(state, renderer, bounds);
     }
@@ -1910,6 +2031,7 @@ mod tests {
     use presswork_ui::color::LIGHT;
 
     use super::*;
+    use crate::hint::HintPart;
     use crate::layout::tests::load_fonts;
 
     fn actions(text: &str, interact: impl FnOnce(&mut Simulator<'_, Action>)) -> Vec<Action> {
@@ -2932,6 +3054,61 @@ mod tests {
         let placed = tooltip_bounds(caret_at(700.0, 300.0), Size::new(200.0, 50.0), screen());
 
         assert!((placed.x - 600.0).abs() < 0.01, "{placed:?}");
+    }
+
+    fn hint() -> Hint {
+        let part = |text: &str, current| HintPart {
+            text: text.to_owned(),
+            current,
+        };
+        Hint {
+            line: Position::new(8),
+            start: Position::new(8),
+            parts: vec![
+                part("figure(", false),
+                part("body, ", true),
+                part("caption: none", false),
+                part(")", false),
+            ],
+            values: Some("body: content".to_owned()),
+            docs: Some("The content of the figure.".to_owned()),
+        }
+    }
+
+    #[test]
+    fn a_view_with_a_hint_draws() {
+        load_fonts();
+        let editor = Editor::new("#figure()");
+        let hint = hint();
+        let theme = presswork_ui::theme::light();
+        let mut with = simulator(
+            view(&editor, &LIGHT, |action| action)
+                .autofocus(true)
+                .hint(Some(&hint)),
+        );
+        let _ = with.simulate([]);
+
+        assert!(with.snapshot(&theme).is_ok());
+    }
+
+    #[test]
+    fn escape_closes_the_hint() {
+        load_fonts();
+        let editor = Editor::new("#figure()");
+        let hint = hint();
+        let mut ui = simulator(
+            view(&editor, &LIGHT, |_| None)
+                .autofocus(true)
+                .hint(Some(&hint))
+                .on_complete(Some),
+        );
+
+        ui.tap_key(Named::Escape);
+
+        assert_eq!(
+            ui.into_messages().flatten().collect::<Vec<_>>(),
+            [CompletionEvent::Close]
+        );
     }
 
     #[test]
