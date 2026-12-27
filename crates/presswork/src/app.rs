@@ -27,8 +27,8 @@ use presswork_project::{
 use presswork_text::{ChangeSet, Position, Unit, line_replacements};
 use presswork_toolchain::{Engine, Packages, Version, VersionReq, choose, parse_pin};
 use presswork_typst::{
-    Analysis, Diagnostic, Downloader, Jump, LabelKind, LabelTarget, Output, PagePoint, Problem,
-    Program, Severity, SourceRange,
+    Analysis, Diagnostic, Downloader, Jump, LabelKind, LabelTarget, Output, PageLayout, PagePoint,
+    Problem, Program, Severity, SourceRange,
 };
 use presswork_ui::entrance::{Ground, entrance, set_motion};
 use presswork_ui::icon::{Icon, icon};
@@ -936,7 +936,7 @@ impl App {
     }
 
     fn typeset_document(&self) -> Option<Arc<presswork_typst::PagedDocument>> {
-        if self.compiler.backend() != &Backend::Embedded {
+        if !self.compiler.backend().is_embedded() {
             return None;
         }
         self.compiled
@@ -4814,9 +4814,16 @@ impl App {
         })
     }
 
+    fn layout(&self) -> PageLayout {
+        match &self.project {
+            Some(project) if !project.manifest().typst_corrections => PageLayout::Official,
+            _ => PageLayout::Corrected,
+        }
+    }
+
     fn backend(&self) -> Backend {
         match self.choice() {
-            None | Some(Choice::Engine(Engine::Embedded)) => Backend::Embedded,
+            None | Some(Choice::Engine(Engine::Embedded)) => Backend::Embedded(self.layout()),
             Some(Choice::Engine(Engine::Managed(version))) => self
                 .toolchains
                 .executable(&version)
@@ -4907,12 +4914,13 @@ impl App {
         }
     }
 
-    fn use_typst(&mut self, version: &Version) {
+    fn use_typst(&mut self, version: &Version, layout: PageLayout) {
         let Some(project) = &mut self.project else {
             return;
         };
-        match project.set_pin(&format!("={version}")) {
-            Ok(()) => tracing::info!(%version, "Typst pin written"),
+        let corrections = layout == PageLayout::Corrected;
+        match project.set_typst(&format!("={version}"), corrections) {
+            Ok(()) => tracing::info!(%version, corrections, "Typst pin written"),
             Err(error) => {
                 tracing::warn!(%error, %version, "Typst pin not written");
                 let mut args = FluentArgs::new();
@@ -5064,8 +5072,8 @@ impl App {
     }
 
     fn toolchain_message(&mut self, message: toolchain_panel::Message) -> Task<Message> {
-        if let toolchain_panel::Message::Use(version) = &message {
-            self.use_typst(version);
+        if let toolchain_panel::Message::Use(version, layout) = &message {
+            self.use_typst(version, *layout);
             let shared = self.send_manifest();
             return Task::batch([shared, self.sync_backend()]);
         }
@@ -5746,7 +5754,10 @@ impl App {
         support_bundle::Facts {
             presswork: env!("CARGO_PKG_VERSION").to_owned(),
             system: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
-            typst: self.toolchains.embedded().to_string(),
+            typst: match self.layout() {
+                PageLayout::Corrected => self.toolchains.embedded().to_string(),
+                PageLayout::Official => format!("{}, official pages", self.toolchains.embedded()),
+            },
             installed: self
                 .toolchains
                 .installed()
@@ -6090,7 +6101,7 @@ impl App {
             islands = islands.push(lower(
                 "toolchains",
                 self.toolchains
-                    .view(&self.localizer, choice.as_ref())
+                    .view(&self.localizer, choice.as_ref(), self.layout())
                     .map(Message::Toolchains),
             ));
         }
@@ -6532,14 +6543,14 @@ impl App {
             ));
         }
         if self.outline.is_open() {
-            let note = (self.compiler.backend() != &Backend::Embedded)
+            let note = (!self.compiler.backend().is_embedded())
                 .then(|| self.localizer.text("outline-needs-engine"));
             let current = self.heading_trail().last().copied();
             let outline = self.outline.view(&self.localizer, current, note);
             side.push(("outline", outline.map(Message::Outline)));
         }
         if self.index.is_open() && self.project.is_some() {
-            let note = (self.compiler.backend() != &Backend::Embedded)
+            let note = (!self.compiler.backend().is_embedded())
                 .then(|| self.localizer.text("index-needs-engine"));
             let index = self
                 .index
@@ -6794,7 +6805,7 @@ impl App {
     }
 
     fn typeset_area(&self) -> Element<'_, Message> {
-        let available = self.compiler.backend() == &Backend::Embedded;
+        let available = self.compiler.backend().is_embedded();
         let detached = self.preview_window.is_some();
         let tickets = self.preview.is_commenting().then(|| {
             self.ticket_area().map(|message| match message {
@@ -6845,7 +6856,7 @@ impl App {
         let (profiles, from_manifest) = export_profiles(project);
         let pinned = match self.compiler.backend() {
             Backend::Program(program) => Some(program.version().to_string()),
-            Backend::Embedded | Backend::Unavailable => None,
+            Backend::Embedded(_) | Backend::Unavailable => None,
         };
         let export = self
             .publish
@@ -6901,7 +6912,11 @@ impl App {
         let (id, tone) = match self.choice() {
             None | Some(Choice::Engine(Engine::Embedded)) => {
                 args.set("version", self.toolchains.embedded().to_string());
-                ("status-typst", None)
+                let id = match self.layout() {
+                    PageLayout::Corrected => "status-typst",
+                    PageLayout::Official => "status-typst-official",
+                };
+                (id, None)
             }
             Some(Choice::Engine(Engine::Managed(version))) => {
                 args.set("version", version.to_string());
@@ -11536,7 +11551,10 @@ mod tests {
 
         send(
             &mut app,
-            Message::Toolchains(toolchain_panel::Message::Use(embedded.clone())),
+            Message::Toolchains(toolchain_panel::Message::Use(
+                embedded.clone(),
+                PageLayout::Corrected,
+            )),
         );
 
         let manifest = fs::read_to_string(folder.path().join("presswork.toml")).unwrap();
@@ -11546,6 +11564,39 @@ mod tests {
                 .find(format!("Typst {embedded}"))
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn a_project_gets_the_pages_of_the_official_typst_and_back() {
+        let folder = pinned_book("0.15");
+        // The official Typst puts this footnote on a page before its reference.
+        let text = "#set page(width: 200pt, height: 120pt, margin: 10pt)\n\
+                    #set text(size: 10pt)\n\
+                    #lorem(2) Reference#footnote[Entry #lorem(30)#footnote[#lorem(10)]]. #lorem(40)";
+        fs::write(folder.path().join("main.typ"), text).unwrap();
+        let mut app = app();
+        open(&mut app, &folder);
+        let embedded = app.toolchains.embedded().clone();
+        let is_together = |app: &mut App| {
+            app.compile_now();
+            let pages = presswork_typst::proof_pages(&app.typeset_document().unwrap()).unwrap();
+            let page = |word| pages.iter().position(|page| page.text.contains(word));
+            page("Entry") == page("Reference")
+        };
+        let use_layout = |app: &mut App, layout| {
+            let message = toolchain_panel::Message::Use(embedded.clone(), layout);
+            send(app, Message::Toolchains(message));
+        };
+        assert!(is_together(&mut app));
+
+        use_layout(&mut app, PageLayout::Official);
+        let shows = |app: &App, words: String| simulator(app.view()).find(words).is_ok();
+        assert!(shows(&app, format!("Typst {embedded}, official pages")));
+        assert!(!is_together(&mut app));
+
+        use_layout(&mut app, PageLayout::Corrected);
+        assert!(shows(&app, format!("Typst {embedded}")));
+        assert!(is_together(&mut app));
     }
 
     fn fake_install(root: &std::path::Path, version: &str) -> PathBuf {

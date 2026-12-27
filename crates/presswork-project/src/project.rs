@@ -147,13 +147,19 @@ impl Project {
         Ok(())
     }
 
-    pub fn set_pin(&mut self, pin: &str) -> Result<(), ProjectError> {
+    /// Writes the Typst version and the choice of the corrections, which only the
+    /// built-in Typst uses.
+    pub fn set_typst(&mut self, pin: &str, corrections: bool) -> Result<(), ProjectError> {
         let path = self.root.join(MANIFEST);
         let io_error = |source| ProjectError::Io {
             path: path.clone(),
             source,
         };
-        let text = with_pin(&fs::read_to_string(&path).map_err(io_error)?, pin)?;
+        let text = with_pin(
+            &fs::read_to_string(&path).map_err(io_error)?,
+            pin,
+            corrections,
+        )?;
         let manifest = Manifest::parse(&text)?;
         self.write_manifest(&text)?;
         self.manifest = manifest;
@@ -481,7 +487,7 @@ mod tests {
         let folder = folder(&[(MANIFEST, "[project]\nname = \"A\"\n"), ("main.typ", "")]);
         let mut project = Project::open(folder.path()).unwrap();
 
-        project.set_pin("0.14").unwrap();
+        project.set_typst("0.14", true).unwrap();
 
         assert_eq!(project.manifest().typst.as_deref(), Some("0.14"));
         assert_eq!(

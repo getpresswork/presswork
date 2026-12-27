@@ -37,7 +37,7 @@ index f6b5537..3ef41d2 100644
  
                      let body = self.body();
 diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
-index aa79756..724255d 100644
+index 924dfe8..026a506 100644
 --- a/crates/typst-layout/src/flow/distribute.rs
 +++ b/crates/typst-layout/src/flow/distribute.rs
 @@ -1,3 +1,4 @@

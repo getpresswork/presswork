@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Sun, 27 Dec 2026 13:41:53 +0000
+Subject: [PATCH] Make the corrections of pages optional
+
+A program can now select the pages of the official release, or the pages
+with corrections. The official pages are the default.
+
+If the environment has TYPST_CORRECTIONS, the tests use the corrections.
+
+diff --git a/crates/typst-library/src/lib.rs b/crates/typst-library/src/lib.rs
+index 21d733e..fcef6a3 100644
+--- a/crates/typst-library/src/lib.rs
++++ b/crates/typst-library/src/lib.rs
+@@ -180,6 +180,9 @@ pub struct Library {
+     pub std: Binding,
+     /// In-development features that were enabled.
+     pub features: Features,
++    /// Whether the layout uses the corrections that change pages. Without them,
++    /// each page is the same as with the official release.
++    pub corrections: bool,
+ }
+ 
+ /// Configurable builder for the standard library.
+@@ -190,6 +193,7 @@ pub struct LibraryBuilder {
+     routines: &'static Routines,
+     inputs: Option<Dict>,
+     features: Features,
++    corrections: bool,
+ }
+ 
+ impl LibraryBuilder {
+@@ -200,6 +204,7 @@ impl LibraryBuilder {
+             routines,
+             inputs: None,
+             features: Features::default(),
++            corrections: false,
+         }
+     }
+ 
+@@ -217,6 +222,12 @@ impl LibraryBuilder {
+         self
+     }
+ 
++    /// Configure whether the layout uses the corrections that change pages.
++    pub fn with_corrections(mut self, corrections: bool) -> Self {
++        self.corrections = corrections;
++        self
++    }
++
+     /// Consumes the builder and returns a `Library`.
+     pub fn build(self) -> Library {
+         let math = math::module();
+@@ -230,6 +241,7 @@ impl LibraryBuilder {
+             rules: (self.routines.rules)(),
+             std: Binding::detached(global),
+             features: self.features,
++            corrections: self.corrections,
+         }
+     }
+ }
+diff --git a/tests/src/world.rs b/tests/src/world.rs
+index 84bc970..dae2dbe 100644
+--- a/tests/src/world.rs
++++ b/tests/src/world.rs
+@@ -171,7 +171,10 @@ fn library() -> Library {
+     // Set page width to 120pt with 10pt margins, so that the inner page is
+     // exactly 100pt wide. Page height is unbounded and font size is 10pt so
+     // that it multiplies to nice round numbers.
+-    let mut lib = Library::builder().with_features(Features::all()).build();
++    let mut lib = Library::builder()
++        .with_features(Features::all())
++        .with_corrections(std::env::var_os("TYPST_CORRECTIONS").is_some())
++        .build();
+ 
+     // Hook up helpers into the global scope.
+     lib.global.scope_mut().define_func::<test>();

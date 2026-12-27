@@ -25,7 +25,7 @@ use presswork_text::{ChangeSet, Edit, Position, Suggestion, SuggestionKind};
 use presswork_toolchain::{
     Digest, PackageIndex, PackageInfo, Platform, Release, ReleaseFile, Version,
 };
-use presswork_typst::{CoverField, QuotedText, SourceRange};
+use presswork_typst::{CoverField, PageLayout, QuotedText, SourceRange};
 use uuid::Uuid;
 
 use crate::admin_panel::{Message as AdminMessage, Section, Team};
@@ -293,19 +293,14 @@ fn render_screens() {
     render(&mut app, "plan-workspace");
 
     send(&mut app, Message::SelectWorkspace(Workspace::Write));
-    send(
-        &mut app,
-        Message::Toolchains(ToolchainMessage::Use(Version::new(0, 14, 1))),
-    );
-    send(&mut app, Message::Toolchains(ToolchainMessage::Toggle));
-    send(
-        &mut app,
-        Message::Toolchains(ToolchainMessage::Loaded(Ok(sample_releases()))),
-    );
-    send(
-        &mut app,
-        Message::Toolchains(ToolchainMessage::Progress(Version::new(0, 14, 1), 45)),
-    );
+    for message in [
+        ToolchainMessage::Use(Version::new(0, 14, 1), PageLayout::Corrected),
+        ToolchainMessage::Toggle,
+        ToolchainMessage::Loaded(Ok(sample_releases())),
+        ToolchainMessage::Progress(Version::new(0, 14, 1), 45),
+    ] {
+        send(&mut app, Message::Toolchains(message));
+    }
     render(&mut app, "toolchains");
     send(&mut app, Message::Toolchains(ToolchainMessage::Toggle));
 

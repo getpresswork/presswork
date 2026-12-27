@@ -86,4 +86,4 @@ pub use typst::foundations::Datetime;
 pub use typst_layout::PagedDocument;
 pub use version::version;
 pub use word_count::{Chapter, Words, count_words};
-pub use world::World;
+pub use world::{PageLayout, World};

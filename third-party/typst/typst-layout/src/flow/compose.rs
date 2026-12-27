@@ -190,10 +190,12 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
     fn column(&mut self, locator: Locator, regions: Regions) -> FlowResult<Frame> {
         // Reset column insertion when starting a new column.
         self.column_insertions = Insertions::default();
-        self.footnote_spill = None;
-        self.footnote_queue.clear();
-        self.moved_footnotes.clear();
-        self.reserved = Abs::zero();
+        if self.corrects() {
+            self.footnote_spill = None;
+            self.footnote_queue.clear();
+            self.moved_footnotes.clear();
+            self.reserved = Abs::zero();
+        }
 
         // Process footnote spill.
         if let Some(spill) = self.work.footnote_spill.take() {
@@ -359,17 +361,14 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
         }
 
         // Handle footnotes in the float.
-        match placed.scope {
-            PlacementScope::Column => {
-                self.footnotes(regions, &frame, need, false, migratable)?;
-            }
-            PlacementScope::Parent => {
-                self.float_footnotes.extend(
-                    find_in_frame::<FootnoteElem>(&frame)
-                        .into_iter()
-                        .map(|(_, note)| (self.column, note)),
-                );
-            }
+        if placed.scope == PlacementScope::Parent && self.corrects() {
+            self.float_footnotes.extend(
+                find_in_frame::<FootnoteElem>(&frame)
+                    .into_iter()
+                    .map(|(_, note)| (self.column, note)),
+            );
+        } else {
+            self.footnotes(regions, &frame, need, false, migratable)?;
         }
 
         // Determine the float's vertical alignment. We can unwrap the inner
@@ -593,8 +592,9 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
         // Lay out nested footnotes. The outer footnote is already in place, so
         // the frame's origin element can't migrate anymore. A nested footnote
         // that doesn't fit is queued.
+        let migratable = migratable && !self.corrects();
         for (_, note) in nested {
-            match self.footnote(note, regions, flow_need, false, origin) {
+            match self.footnote(note, regions, flow_need, migratable, origin) {
                 // This footnote was already processed or queued.
                 Ok(_) => {}
                 // Footnotes always request a relayout when processed for the
@@ -602,7 +602,10 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
                 // about to do so afterwards. Without this check, the first
                 // inner footnote interrupts processing of the following ones.
                 Err(Stop::Relayout(_)) => {}
-                // A fatal error.
+                // Either of
+                // - A `Stop::Finish` indicating that the frame's origin element
+                //   should migrate, only without the corrections.
+                // - A fatal error.
                 err => return err,
             }
         }
@@ -644,9 +647,10 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
     /// too. Otherwise, it comes before its reference.
     fn move_footnotes(&mut self, inner: &Frame) -> bool {
         let area = &self.column_insertions;
-        if self.moved_footnotes.is_empty()
-            && self.footnote_queue.is_empty()
-            && area.footnotes.iter().all(|note| note.origin.is_none())
+        if !self.corrects()
+            || self.moved_footnotes.is_empty()
+                && self.footnote_queue.is_empty()
+                && area.footnotes.iter().all(|note| note.origin.is_none())
         {
             return false;
         }
@@ -734,6 +738,11 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
             space += self.config.footnote.clearance + separator.height();
         }
         space
+    }
+
+    /// Whether the layout uses the corrections that change pages.
+    pub fn corrects(&self) -> bool {
+        self.engine.library.corrections
     }
 
     /// Checks whether an insertion was already processed and doesn't need to be

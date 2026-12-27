@@ -17,6 +17,7 @@ pub const PDF_ARCHIVES: [&str; 11] = [
 ];
 pub const PDF_ACCESSIBLE: &str = "ua-1";
 pub const PDF_PRINTER: &str = "x-4";
+const CORRECTIONS: &str = "typst-corrections";
 const PRINTER_VERSION: &str = "1.6";
 const DEFAULT_PPI: u32 = 144;
 const RESOLUTIONS: RangeInclusive<u32> = 1..=65_535;
@@ -28,6 +29,8 @@ pub struct Manifest {
     pub name: String,
     pub main: PathBuf,
     pub typst: Option<String>,
+    /// Whether the built-in Typst uses the corrections that change pages.
+    pub typst_corrections: bool,
     pub exports: Vec<ExportProfile>,
     pub typeset: TypesetSettings,
     pub publication: Publication,
@@ -357,11 +360,18 @@ struct File {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
 struct Section {
     name: String,
     #[serde(default = "default_main")]
     main: PathBuf,
     typst: Option<String>,
+    #[serde(default = "default_corrections")]
+    typst_corrections: bool,
+}
+
+fn default_corrections() -> bool {
+    true
 }
 
 fn default_main() -> PathBuf {
@@ -575,13 +585,18 @@ fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>
     ]
 }
 
-pub(crate) fn with_pin(text: &str, pin: &str) -> Result<String, ProjectError> {
+pub(crate) fn with_pin(text: &str, pin: &str, corrections: bool) -> Result<String, ProjectError> {
     let mut document = editable(text)?;
     let project = document
         .get_mut("project")
         .and_then(toml_edit::Item::as_table_like_mut)
         .ok_or_else(|| ProjectError::InvalidManifest("missing [project] table".to_owned()))?;
     set_value(project, "typst", pin.into());
+    if corrections {
+        project.remove(CORRECTIONS);
+    } else {
+        set_value(project, CORRECTIONS, false.into());
+    }
     Ok(document.to_string())
 }
 
@@ -615,6 +630,7 @@ impl Manifest {
             name: file.project.name,
             main: file.project.main,
             typst: file.project.typst,
+            typst_corrections: file.project.typst_corrections,
             exports: file.exports,
             typeset: file.typeset,
             publication: file.publication,
@@ -640,6 +656,7 @@ mod tests {
                 name: "The Book".to_owned(),
                 main: PathBuf::from("book.typ"),
                 typst: Some("0.15".to_owned()),
+                typst_corrections: true,
                 exports: Vec::new(),
                 typeset: TypesetSettings::default(),
                 publication: Publication::default(),
@@ -760,7 +777,7 @@ mod tests {
 
     #[test]
     fn a_pin_goes_into_the_project_table() {
-        let text = with_pin("[project]\nname = \"Notes\"\n", "0.14").unwrap();
+        let text = with_pin("[project]\nname = \"Notes\"\n", "0.14", true).unwrap();
 
         assert_eq!(
             Manifest::parse(&text).unwrap().typst.as_deref(),
@@ -773,14 +790,35 @@ mod tests {
         let text = "# The field notes\n[project]\nname = \"Notes\"  # short name\ntypst = \"0.13\"  # for the printer\n\n[[export]]\nname = \"print\"\n";
 
         assert_eq!(
-            with_pin(text, "0.14").unwrap(),
+            with_pin(text, "0.14", true).unwrap(),
             "# The field notes\n[project]\nname = \"Notes\"  # short name\ntypst = \"0.14\"  # for the printer\n\n[[export]]\nname = \"print\"\n"
         );
     }
 
     #[test]
+    fn the_official_pages_are_a_choice_of_the_project() {
+        let text = "[project]\nname = \"Notes\"\n";
+        assert!(Manifest::parse(text).unwrap().typst_corrections);
+
+        let official = with_pin(text, "=0.15.1", false).unwrap();
+
+        assert!(official.contains("typst-corrections = false"));
+        assert!(!Manifest::parse(&official).unwrap().typst_corrections);
+    }
+
+    #[test]
+    fn a_pin_with_the_corrections_removes_the_choice_of_the_official_pages() {
+        let text = "[project]\nname = \"Notes\"\ntypst-corrections = false\n";
+
+        let corrected = with_pin(text, "=0.15.1", true).unwrap();
+
+        assert!(!corrected.contains("typst-corrections"));
+        assert!(Manifest::parse(&corrected).unwrap().typst_corrections);
+    }
+
+    #[test]
     fn a_pin_needs_a_project_table() {
-        let error = with_pin("name = \"Notes\"\n", "0.14").unwrap_err();
+        let error = with_pin("name = \"Notes\"\n", "0.14", true).unwrap_err();
 
         assert!(matches!(error, ProjectError::InvalidManifest(_)));
     }

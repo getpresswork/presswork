@@ -300,7 +300,11 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         // A footnote in this line must leave space for the full group of lines.
         // Otherwise, the group moves to the next region without the footnote.
         let height = line.frame.height();
-        let need = if improvable { line.need.max(height) } else { height };
+        let need = if improvable && self.composer.corrects() {
+            line.need.max(height)
+        } else {
+            height
+        };
         self.frame(line.frame.clone(), line.align, false, false, need)
     }
 
@@ -380,7 +384,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
 
         // If the frame doesn't continue the frame in the last region, put the
         // spill into a region that has the expected space.
-        if !continues && self.regions.may_progress() {
+        if !continues && self.composer.corrects() && self.regions.may_progress() {
             self.composer.work.spill = Some(spill);
             return Err(Stop::Finish(false));
         }
@@ -432,7 +436,9 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
             // The footnotes of the sticky blocks move with them, so their space
             // doesn't count.
             let mut regions = self.regions;
-            regions.size.y += self.composer.footnote_space() + self.composer.reserved;
+            if self.composer.corrects() {
+                regions.size.y += self.composer.footnote_space() + self.composer.reserved;
+            }
             if self.sticky.is_none()
                 && *self.stickable.get_or_insert_with(|| regions.may_progress())
             {
@@ -440,15 +446,21 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
             }
         }
 
+        // If the frame isn't sticky, we can forget a previous snapshot. We
+        // interrupt a group of sticky blocks, if there was one, so we reset
+        // the saved stickable check for the next group of sticky blocks.
+        let interrupts = !sticky && !frame.is_empty();
+        if interrupts && !self.composer.corrects() {
+            self.sticky = None;
+            self.stickable = None;
+        }
+
         // Handle footnotes. If they don't fit, the frame moves to the next
         // region, and a preceding sticky block must move with it.
         self.composer
             .footnotes(&self.regions, &frame, need, breakable, true)?;
 
-        if !sticky && !frame.is_empty() {
-            // If the frame isn't sticky, we can forget a previous snapshot. We
-            // interrupt a group of sticky blocks, if there was one, so we reset
-            // the saved stickable check for the next group of sticky blocks.
+        if interrupts {
             self.sticky = None;
             self.stickable = None;
         }

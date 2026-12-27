@@ -107,7 +107,7 @@ impl Output {
                 profile,
                 main,
                 created,
-                engine: Engine::BuiltIn(analysis.document()),
+                engine: Engine::BuiltIn(analysis.document(), analysis.world().layout()),
                 compile: self.duration,
                 export: start.elapsed(),
                 diagnostics: &self.diagnostics,
@@ -379,6 +379,21 @@ mod tests {
 
         let cover = output.other_document(Path::new("cover.typ"), &[]).unwrap();
         assert_eq!(cover.analysis.unwrap().outline()[0].title, "Print");
+    }
+
+    #[test]
+    fn the_build_report_tells_that_the_pages_are_the_official_ones() {
+        let folder = tempfile::tempdir().unwrap();
+        let world = world(folder.path()).into_inner().unwrap();
+        let world = Mutex::new(world.with_page_layout(crate::PageLayout::Official));
+        let profile = profile(ExportFormat::Svg, "out/page-{p}.svg");
+
+        let export = analyze(&world, "One.")
+            .export_profile(&profile, folder.path(), Path::new("main.typ"))
+            .unwrap();
+
+        let report = json(folder.path(), &export.report);
+        assert_eq!(report["engine"], "built-in-official-pages");
     }
 
     #[test]

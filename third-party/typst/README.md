@@ -19,6 +19,7 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | --- | --- | --- |
 | Compute the hash of a query result one time | A document with many citations compiles much faster. | No |
 | Share the glyphs of a text item | A document needs less memory. | No |
+| Make the corrections of pages optional | A project can select the pages of the official Typst ([D386](../../docs/src/design/decisions.md)). | No |
 | Keep a footnote with its reference | A footnote is not on a page before its reference ([typst/typst#5314](https://github.com/typst/typst/issues/5314)). | Yes |
 | Continue a split block without a loss of text | A table or a block across two pages keeps all its text. | Yes |
 | Stop a running compilation | Presswork can stop a compilation that takes too long. | No |
@@ -29,8 +30,9 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 
 - Do not change the files in the `typst-*` folders. Change a patch, then run the script. CI makes sure that the crates agree with the patches.
 - A patch can correct the pages. It does not add functions or settings to the Typst language. So each document also compiles with the official Typst.
+- A change that can move content to a different place runs only if `Library::corrections` is on. Without it, each page is the same as with the official release.
 - Each patch that changes pages has a test in `crates/presswork-typst/tests/typst_patches.rs`.
-- All tests of Typst must pass with the patches. If a patch corrects a test page of Typst, the patch also contains the new page.
+- All tests of Typst must pass with the corrections and without them. The tests use the corrections if the environment has the variable `TYPST_CORRECTIONS`.
 - Keep each patch small and about one subject. Then it is easy to move to the next Typst version.
 
 ## Change a patch
@@ -42,11 +44,12 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
    ```
 
 2. Change the code in the clone, and commit it. To change a patch, change its commit, for example with `git commit --fixup` and `git rebase --autosquash v0.15.1`.
-3. Run the tests of Typst in the clone. The option gives the path of the changed krilla:
+3. Run the tests of Typst in the clone, without the corrections and then with them. The option gives the path of the changed krilla:
 
    ```sh
-   cargo test --workspace --test tests \
-     --config "patch.crates-io.krilla.path='/path/to/presswork/third-party/krilla/krilla'"
+   krilla="patch.crates-io.krilla.path='/path/to/presswork/third-party/krilla/krilla'"
+   cargo test --workspace --test tests --config "${krilla}"
+   TYPST_CORRECTIONS=1 cargo test --workspace --test tests --config "${krilla}"
    ```
 
 4. Write the commits into this folder:

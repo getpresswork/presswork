@@ -36,7 +36,7 @@ You can compare two build reports. Presswork shows the differences in fonts, pac
 
 In milestone 2, each export writes its build report as a JSON file, `<profile name>.report.json`, in the folder of the export files (D184). The next export with the same profile writes over it. The report contains:
 
-- `presswork`, `typst`, and `engine`: the versions and the engine.
+- `presswork`, `typst`, and `engine`: the versions and the engine. The engine is `built-in`, `built-in-official-pages`, or `program`.
 - `profile`: the export profile, with the keys of the manifest.
 - `created`: the time of the export in Coordinated Universal Time (UTC). The PDF file has the same creation time.
 - `pages`: the number of pages.

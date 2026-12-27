@@ -8,16 +8,34 @@ use typst::syntax::package::PackageSpec;
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
-use typst::{Feature, Library, LibraryExt};
+use typst::{Feature, Library, LibraryBuilder, LibraryExt};
 use typst_layout::PagedDocument;
 
 use crate::files::Files;
 use crate::fonts::Fonts;
 use crate::package::{DownloadError, Downloader, PackageName, package_cache};
 
+/// The two editions of the built-in Typst. They have the same version and the
+/// same language.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum PageLayout {
+    /// With the corrections of Presswork, which can change pages.
+    #[default]
+    Corrected,
+    /// Each page is the same as with the official release.
+    Official,
+}
+
+impl PageLayout {
+    fn library(self) -> LibraryBuilder {
+        Library::builder().with_corrections(self == Self::Corrected)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct World {
     library: LazyHash<Library>,
+    layout: PageLayout,
     fonts: Arc<Fonts>,
     root: Option<PathBuf>,
     main: FileId,
@@ -32,7 +50,8 @@ pub struct World {
 impl World {
     #[must_use]
     pub fn new(fonts: Arc<Fonts>, today: Option<Datetime>) -> Self {
-        Self::with_library(fonts, today, LazyHash::new(Library::default()))
+        let layout = PageLayout::default();
+        Self::with_library(fonts, today, LazyHash::new(layout.library().build()))
     }
 
     pub(crate) fn with_library(
@@ -42,6 +61,7 @@ impl World {
     ) -> Self {
         Self {
             library,
+            layout: PageLayout::default(),
             fonts,
             root: None,
             main: main_id(),
@@ -55,7 +75,9 @@ impl World {
     }
 
     pub(crate) fn for_html(&self) -> Self {
-        let library = Library::builder()
+        let library = self
+            .layout
+            .library()
             .with_features([Feature::Html].into_iter().collect())
             .build();
         Self {
@@ -71,7 +93,7 @@ impl World {
             .map(|(name, value)| ((*name).into(), value.as_str().into_value()))
             .collect();
         Self {
-            library: LazyHash::new(Library::builder().with_inputs(inputs).build()),
+            library: LazyHash::new(self.layout.library().with_inputs(inputs).build()),
             ..self
         }
     }
@@ -83,6 +105,18 @@ impl World {
             ..self.clone()
         };
         Some(world.with_inputs(inputs))
+    }
+
+    #[must_use]
+    pub fn with_page_layout(mut self, layout: PageLayout) -> Self {
+        self.library = LazyHash::new(layout.library().build());
+        self.layout = layout;
+        self
+    }
+
+    #[must_use]
+    pub fn layout(&self) -> PageLayout {
+        self.layout
     }
 
     #[must_use]

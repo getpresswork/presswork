@@ -34,6 +34,7 @@ output = "out/field-notes.pdf"
 | `[project]` | `name` | The name of the project. Necessary. |
 | `[project]` | `main` | The path of the main Typst file. The default is `main.typ`. |
 | `[project]` | `typst` | The Typst version that the project needs. Refer to [Typst versions](typst-versions.md). |
+| `[project]` | `typst-corrections` | `false` selects the pages of the official Typst. Refer to [Typst versions](typst-versions.md#official-pages-or-corrected-pages). |
 | `[typeset]` | | The limits of the typesetting QA report. Refer to [Typesetting QA](typesetting-qa.md#change-the-limits). |
 | `[publication]` | | The details of the book, for example `publisher` and `isbn`. Refer to [Details of the book](export.md#details-of-the-book). |
 | `[[export]]` | | One export profile. Refer to [Export and preflight](export.md#export-profiles). |

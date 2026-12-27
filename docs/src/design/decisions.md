@@ -3572,7 +3572,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D373. Patches for Typst
 
-- **Status:** Accepted, 2026-12-27. D376 adds patches for the PDF library of Typst. **Origin:** Project owner (the patches, their place, and corrections that change pages). Default (the details).
+- **Status:** Accepted, 2026-12-27. D376 adds patches for the PDF library of Typst. D386 adds a setting for the official pages. **Origin:** Project owner (the patches, their place, and corrections that change pages). Default (the details).
 - **Decision:**
   - Presswork uses the official Typst releases with its own patches. The patches are in `third-party/typst/patches`, one for each subject.
   - The repository also contains the crates that the patches change, now `typst-html`, `typst-layout`, and `typst-library`. So a build needs no other step. A script writes these crates from the files on crates.io and the patches.
@@ -3725,3 +3725,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The sign-in form adds `https://` to an address without it. It never adds `http://`. A problem with the address shows below its field.
   - Before the first project, **New project…** is the main button on the Home tab.
 - **Reason:** A paragraph is one line in the source. One new word gave 16 red and 16 green rows. A list of times does not help to find the version with the lost text.
+
+## D386. Official pages or corrected pages
+
+- **Status:** Accepted, 2026-12-27. This adds to D373. **Origin:** Project owner (both are available). Default (the details).
+- **Decision:**
+  - The built-in Typst has two layouts: the corrected pages, and the pages of the official release. Each project selects one in the Toolchains panel. The corrected pages stay the default.
+  - One engine gives both. A switch in its library, `corrections`, turns off the parts of the patches that change pages. The patches for speed, memory, margins, PDF/X-4, and the stop of a compilation stay on.
+  - The project file has `typst-corrections = false` for the official pages. The command line reads the same key, and the build report names the layout.
+  - The status bar shows **official pages** while a project uses them.
+  - All tests of Typst must pass with the corrections and without them. A test of Presswork compares the official pages with the pages of the official program.
+- **Reason:** A person who shares a book with users of the official Typst, or who must keep the page breaks of a finished book, needs the official pages. The managed toolchain runs the official program, but then the Structure panel, the jumps, and the typesetting QA report are not available.
+- **Other options:** The official crates as a second engine in the program, which makes Presswork much larger and needs each function two times. The official program from GitHub for the built-in version, which loses the functions above. The official pages as the default, which can lose text without a message.

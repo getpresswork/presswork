@@ -1413,13 +1413,15 @@ logs-find = Find in the logs
 logs-empty = No log entries agree with the filter.
 
 status-typst = Typst { $version }
+status-typst-official = Typst { $version }, official pages
 status-typst-missing = Typst { $pin } is not installed
 status-typst-invalid = The Typst pin is not valid
 
 toolchains-title = Typst versions and dictionaries
 toolchains-installed = Installed
 toolchains-available = Available on GitHub
-toolchains-built-in = Built in
+toolchains-built-in = Built in, with corrections
+toolchains-built-in-official = Built in, official pages
 toolchains-in-use = In use
 toolchains-use = Use for this project
 toolchains-remove = Remove
@@ -1431,7 +1433,8 @@ toolchains-retry = Try again
 toolchains-all-installed = All available versions are installed.
 toolchains-size = { $megabytes } MB
 toolchains-project-none = Open a project to select its Typst version.
-toolchains-project-built-in = This project uses the built-in Typst { $version }.
+toolchains-project-built-in = This project uses the built-in Typst { $version } with the corrections of Presswork for footnotes and split tables.
+toolchains-project-official = This project uses the built-in Typst { $version }. Its pages are the same as with the official Typst.
 toolchains-project-managed = This project uses Typst { $version } for the preview. The exports, completion, and other editor help need the built-in Typst { $embedded }.
 toolchains-project-missing = This project pins Typst { $pin }. Install a version that agrees with the pin.
 toolchains-project-invalid = The Typst pin "{ $pin }" in presswork.toml is not valid.

@@ -11,6 +11,7 @@ use iced::{Element, Fill, FillPortion, Task};
 use presswork_toolchain::{
     Client, Engine, Platform, Progress, Release, Toolchains, Version, VersionReq,
 };
+use presswork_typst::PageLayout;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
@@ -29,14 +30,16 @@ const PROGRESS_GIRTH: f32 = 4.0;
 const MEGABYTE: u64 = 1_000_000;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 26] = [
+pub(crate) const TEXT_IDS: [&str; 29] = [
     "status-typst",
+    "status-typst-official",
     "status-typst-missing",
     "status-typst-invalid",
     "toolchains-title",
     "toolchains-installed",
     "toolchains-available",
     "toolchains-built-in",
+    "toolchains-built-in-official",
     "toolchains-in-use",
     "toolchains-use",
     "toolchains-remove",
@@ -49,6 +52,7 @@ pub(crate) const TEXT_IDS: [&str; 26] = [
     "toolchains-size",
     "toolchains-project-none",
     "toolchains-project-built-in",
+    "toolchains-project-official",
     "toolchains-project-managed",
     "toolchains-project-missing",
     "toolchains-project-invalid",
@@ -79,6 +83,13 @@ enum Problem {
     NoFolder,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Use {
+    Now,
+    Possible,
+    NoProject,
+}
+
 #[derive(Debug)]
 pub(crate) struct ToolchainPanel {
     toolchains: Option<Toolchains>,
@@ -104,7 +115,7 @@ pub(crate) enum Message {
     Progress(Version, u8),
     Installed(Version, Result<(), String>),
     Remove(Version),
-    Use(Version),
+    Use(Version, PageLayout),
     Dictionaries(dictionary_list::Message),
 }
 
@@ -231,7 +242,7 @@ impl ToolchainPanel {
                 self.refresh();
             }
             Message::Remove(version) => self.remove(&version),
-            Message::Use(_) => {}
+            Message::Use(..) => {}
             Message::Dictionaries(message) => {
                 let client = self.client();
                 return self
@@ -342,6 +353,7 @@ impl ToolchainPanel {
         &self,
         localizer: &Localizer,
         choice: Option<&Choice>,
+        layout: PageLayout,
     ) -> Element<'_, Message> {
         let header = tool_header::view(
             localizer,
@@ -350,7 +362,7 @@ impl ToolchainPanel {
             Vec::new(),
             Message::Close,
         );
-        let project = text(self.project_text(localizer, choice))
+        let project = text(self.project_text(localizer, choice, layout))
             .size(font_size::SMALL)
             .style(style::muted);
         let pin = match choice {
@@ -358,7 +370,7 @@ impl ToolchainPanel {
             _ => None,
         };
         let lists = row![
-            container(self.installed_list(localizer, choice)).width(FillPortion(1)),
+            container(self.installed_list(localizer, choice, layout)).width(FillPortion(1)),
             rule::vertical(1).style(style::hairline),
             container(self.available_list(localizer, pin)).width(FillPortion(1)),
             rule::vertical(1).style(style::hairline),
@@ -382,13 +394,21 @@ impl ToolchainPanel {
             .into()
     }
 
-    fn project_text(&self, localizer: &Localizer, choice: Option<&Choice>) -> String {
+    fn project_text(
+        &self,
+        localizer: &Localizer,
+        choice: Option<&Choice>,
+        layout: PageLayout,
+    ) -> String {
         let mut args = FluentArgs::new();
         let id = match choice {
             None => "toolchains-project-none",
             Some(Choice::Engine(Engine::Embedded)) => {
                 args.set("version", self.embedded.to_string());
-                "toolchains-project-built-in"
+                match layout {
+                    PageLayout::Corrected => "toolchains-project-built-in",
+                    PageLayout::Official => "toolchains-project-official",
+                }
             }
             Some(Choice::Engine(Engine::Managed(version))) => {
                 args.set("version", version.to_string());
@@ -411,25 +431,26 @@ impl ToolchainPanel {
         &self,
         localizer: &Localizer,
         choice: Option<&Choice>,
+        layout: PageLayout,
     ) -> Element<'_, Message> {
-        let in_use = |version: &Version| match choice {
-            Some(Choice::Engine(Engine::Embedded)) => *version == self.embedded,
-            Some(Choice::Engine(Engine::Managed(managed))) => version == managed,
-            _ => false,
+        let used = match choice {
+            Some(Choice::Engine(Engine::Embedded)) => Some((&self.embedded, Some(layout))),
+            Some(Choice::Engine(Engine::Managed(version))) => Some((version, None)),
+            _ => None,
         };
-        let project_open = choice.is_some();
-        let mut rows = vec![version_row(
-            localizer,
-            &self.embedded,
-            true,
-            in_use(&self.embedded),
-            project_open,
-        )];
-        rows.extend(
-            self.installed.iter().map(|version| {
-                version_row(localizer, version, false, in_use(version), project_open)
-            }),
-        );
+        let built_in = [PageLayout::Corrected, PageLayout::Official]
+            .map(|layout| (&self.embedded, Some(layout)));
+        let installed = self.installed.iter().map(|version| (version, None));
+        let rows = built_in.into_iter().chain(installed).map(|engine| {
+            let state = if used == Some(engine) {
+                Use::Now
+            } else if choice.is_some() {
+                Use::Possible
+            } else {
+                Use::NoProject
+            };
+            version_row(localizer, engine.0, engine.1, state)
+        });
         column![
             heading(localizer, "toolchains-installed"),
             scrollable(column(rows).spacing(gap::XS)).height(Fill)
@@ -529,9 +550,8 @@ impl ToolchainPanel {
 fn version_row<'a>(
     localizer: &Localizer,
     version: &Version,
-    built_in: bool,
-    in_use: bool,
-    project_open: bool,
+    layout: Option<PageLayout>,
+    state: Use,
 ) -> Element<'a, Message> {
     let mut content = row![
         text(version.to_string())
@@ -542,24 +562,28 @@ fn version_row<'a>(
     .spacing(gap::S)
     .height(ROW_HEIGHT)
     .align_y(Vertical::Center);
-    if built_in {
-        content = content.push(muted(localizer.text("toolchains-built-in")));
+    if let Some(layout) = layout {
+        let words = match layout {
+            PageLayout::Corrected => "toolchains-built-in",
+            PageLayout::Official => "toolchains-built-in-official",
+        };
+        content = content.push(muted(localizer.text(words)));
     }
     content = content.push(space().width(Fill));
-    if in_use {
+    if state == Use::Now {
         content = content.push(
             text(localizer.text("toolchains-in-use"))
                 .size(font_size::SMALL)
                 .style(style::tone(Tone::Success)),
         );
-    } else if project_open {
+    } else if state == Use::Possible {
         content = content.push(action(
             Icon::Pin,
             localizer.text("toolchains-use"),
-            Message::Use(version.clone()),
+            Message::Use(version.clone(), layout.unwrap_or_default()),
         ));
     }
-    if !built_in {
+    if layout.is_none() {
         content = content.push(action(
             Icon::Trash2,
             localizer.text("toolchains-remove"),
@@ -750,7 +774,7 @@ mod tests {
         let _ = panel.update(Message::Toggle);
 
         assert!(panel.is_open());
-        let mut ui = simulator(panel.view(&Localizer::english(), None));
+        let mut ui = simulator(panel.view(&Localizer::english(), None, PageLayout::Corrected));
         assert!(ui.find("Presswork gets the list of versions.").is_ok());
     }
 
@@ -758,7 +782,7 @@ mod tests {
     fn the_hide_button_closes_the_panel() {
         let root = tempfile::tempdir().unwrap();
         let panel = panel(root.path());
-        let mut ui = simulator(panel.view(&Localizer::english(), None));
+        let mut ui = simulator(panel.view(&Localizer::english(), None, PageLayout::Corrected));
 
         ui.click(iced_test::selector::id(tool_header::hide_id("toolchains")))
             .unwrap();
@@ -855,7 +879,7 @@ mod tests {
             "the network request failed: timeout".to_owned()
         )));
 
-        let mut ui = simulator(panel.view(&Localizer::english(), None));
+        let mut ui = simulator(panel.view(&Localizer::english(), None, PageLayout::Corrected));
         assert!(
             ui.find(
                 "Presswork cannot get the list of versions. The network request failed: timeout."
@@ -876,7 +900,7 @@ mod tests {
 
         load(&mut panel, vec![small, large]);
 
-        let mut ui = simulator(panel.view(&Localizer::english(), None));
+        let mut ui = simulator(panel.view(&Localizer::english(), None, PageLayout::Corrected));
         assert!(ui.find("22 MB").is_ok());
         assert!(ui.find("23 MB").is_ok());
     }
@@ -889,7 +913,7 @@ mod tests {
 
         let _ = panel.update(Message::Progress(version("0.15.0"), 45));
 
-        let mut ui = simulator(panel.view(&Localizer::english(), None));
+        let mut ui = simulator(panel.view(&Localizer::english(), None, PageLayout::Corrected));
         assert!(ui.find("Installing 45%").is_ok());
         assert!(ui.find("Install").is_err());
     }
@@ -906,7 +930,7 @@ mod tests {
 
         assert_eq!(panel.installed(), [version("0.15.0")]);
         assert_eq!(available(&panel, None), Vec::<String>::new());
-        let mut ui = simulator(panel.view(&Localizer::english(), None));
+        let mut ui = simulator(panel.view(&Localizer::english(), None, PageLayout::Corrected));
         assert!(ui.find("Installing 100%").is_err());
     }
 
@@ -920,7 +944,7 @@ mod tests {
             Err("the archive is damaged: bad header".to_owned()),
         ));
 
-        let mut ui = simulator(panel.view(&Localizer::english(), None));
+        let mut ui = simulator(panel.view(&Localizer::english(), None, PageLayout::Corrected));
         assert!(
             ui.find("Typst 0.15.0 is not installed. The archive is damaged: bad header.")
                 .is_ok()
@@ -945,7 +969,8 @@ mod tests {
         let panel = panel(root.path());
         let choice = Choice::Engine(Engine::Managed(version("0.14.2")));
 
-        let mut ui = simulator(panel.view(&Localizer::english(), Some(&choice)));
+        let mut ui =
+            simulator(panel.view(&Localizer::english(), Some(&choice), PageLayout::Corrected));
 
         assert!(ui.find("In use").is_ok());
         assert!(ui.find("Use for this project").is_ok());
@@ -961,12 +986,37 @@ mod tests {
         let panel = panel(root.path());
         let choice = Choice::Engine(Engine::Missing(VersionReq::parse("=0.13.1").unwrap()));
 
-        let mut ui = simulator(panel.view(&Localizer::english(), Some(&choice)));
+        let mut ui =
+            simulator(panel.view(&Localizer::english(), Some(&choice), PageLayout::Corrected));
         ui.click("Use for this project").unwrap();
 
         assert!(matches!(
             ui.into_messages().collect::<Vec<_>>().as_slice(),
-            [Message::Use(used)] if *used == version("0.15.1")
+            [Message::Use(used, PageLayout::Corrected)] if *used == version("0.15.1")
+        ));
+    }
+
+    #[test]
+    fn a_project_can_use_the_official_pages_of_the_built_in_version() {
+        let root = tempfile::tempdir().unwrap();
+        let panel = panel(root.path());
+        let choice = Choice::Engine(Engine::Embedded);
+        let localizer = Localizer::english();
+
+        let mut ui = simulator(panel.view(&localizer, Some(&choice), PageLayout::Corrected));
+        assert!(ui.find("Built in, with corrections").is_ok());
+        assert!(ui.find("Built in, official pages").is_ok());
+        ui.click("Use for this project").unwrap();
+        assert!(matches!(
+            ui.into_messages().collect::<Vec<_>>().as_slice(),
+            [Message::Use(_, PageLayout::Official)]
+        ));
+
+        let mut ui = simulator(panel.view(&localizer, Some(&choice), PageLayout::Official));
+        ui.click("Use for this project").unwrap();
+        assert!(matches!(
+            ui.into_messages().collect::<Vec<_>>().as_slice(),
+            [Message::Use(_, PageLayout::Corrected)]
         ));
     }
 
@@ -975,7 +1025,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let panel = panel(root.path());
 
-        let mut ui = simulator(panel.view(&Localizer::english(), None));
+        let mut ui = simulator(panel.view(&Localizer::english(), None, PageLayout::Corrected));
 
         assert!(ui.find("Use for this project").is_err());
         assert!(
@@ -1012,7 +1062,7 @@ mod tests {
         let mut panel = panel(root.path());
         let _ = panel.update(Message::Toggle);
 
-        let _ = panel.update(Message::Use(version("0.15.1")));
+        let _ = panel.update(Message::Use(version("0.15.1"), PageLayout::Official));
         assert!(panel.is_open());
         let _ = panel.update(Message::Close);
 
@@ -1044,7 +1094,7 @@ mod tests {
         assert_eq!(panel.problem, Some(Problem::NoFolder));
         assert!(panel.installing.is_empty());
         assert_eq!(panel.executable(&version("0.15.0")), None);
-        let mut ui = simulator(panel.view(&Localizer::english(), None));
+        let mut ui = simulator(panel.view(&Localizer::english(), None, PageLayout::Corrected));
         assert!(
             ui.find("Presswork cannot find a folder for the Typst versions.")
                 .is_ok()
@@ -1093,7 +1143,7 @@ mod tests {
             Err("the server answered with the HTTP status 404".to_owned()),
         )));
 
-        let mut ui = simulator(panel.view(&Localizer::english(), None));
+        let mut ui = simulator(panel.view(&Localizer::english(), None, PageLayout::Corrected));
         assert!(
             ui.find("Presswork cannot download the German (Germany) dictionary. The server answered with the HTTP status 404.")
                 .is_ok()
@@ -1107,15 +1157,30 @@ mod tests {
         let panel = panel(root.path());
         let localizer = Localizer::english();
 
-        let built_in = panel.project_text(&localizer, Some(&Choice::Engine(Engine::Embedded)));
-        let invalid = panel.project_text(&localizer, Some(&Choice::InvalidPin("x".to_owned())));
+        let built_in = panel.project_text(
+            &localizer,
+            Some(&Choice::Engine(Engine::Embedded)),
+            PageLayout::Corrected,
+        );
+        let invalid = panel.project_text(
+            &localizer,
+            Some(&Choice::InvalidPin("x".to_owned())),
+            PageLayout::Corrected,
+        );
 
-        assert_eq!(built_in, "This project uses the built-in Typst 0.15.1.");
+        assert_eq!(
+            built_in,
+            "This project uses the built-in Typst 0.15.1 with the corrections of Presswork for footnotes and split tables."
+        );
         assert_eq!(
             invalid,
             "The Typst pin \"x\" in presswork.toml is not valid."
         );
-        let mut ui = simulator(panel.view(&localizer, Some(&Choice::Engine(Engine::Embedded))));
+        let mut ui = simulator(panel.view(
+            &localizer,
+            Some(&Choice::Engine(Engine::Embedded)),
+            PageLayout::Corrected,
+        ));
         assert!(ui.find("In use").is_ok());
     }
 

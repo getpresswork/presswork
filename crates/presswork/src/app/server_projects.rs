@@ -1203,7 +1203,11 @@ pub(super) mod tests {
         let (mut app, mut receiver) = opened();
         all_arrive(&mut app);
         sent(&mut receiver);
-        app.project.as_mut().unwrap().set_pin("=0.14.2").unwrap();
+        app.project
+            .as_mut()
+            .unwrap()
+            .set_typst("=0.14.2", true)
+            .unwrap();
 
         let _ = app.send_manifest();
 

@@ -31,8 +31,14 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: typst
-      - run: cargo test --workspace --test tests --config "patch.crates-io.krilla.path='${GITHUB_WORKSPACE}/third-party/krilla/krilla'"
+      - name: Test the official pages
+        run: cargo test --workspace --test tests --config "patch.crates-io.krilla.path='${GITHUB_WORKSPACE}/third-party/krilla/krilla'"
         working-directory: typst
+      - name: Test the corrected pages
+        run: cargo test --workspace --test tests --config "patch.crates-io.krilla.path='${GITHUB_WORKSPACE}/third-party/krilla/krilla'"
+        working-directory: typst
+        env:
+          TYPST_CORRECTIONS: "1"
 
   krilla:
     name: Tests of krilla

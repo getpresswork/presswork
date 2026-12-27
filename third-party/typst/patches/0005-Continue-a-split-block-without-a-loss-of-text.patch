@@ -76,10 +76,10 @@ index 8f09201..a91a1ed 100644
  
      /// The alignment of the breakable block.
 diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
-index 7ddda43..aa79756 100644
+index f7e8163..924dfe8 100644
 --- a/crates/typst-layout/src/flow/distribute.rs
 +++ b/crates/typst-layout/src/flow/distribute.rs
-@@ -372,13 +372,22 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -376,13 +376,22 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
  
          // Lay out the spilled remains.
          let align = spill.align();
@@ -89,7 +89,7 @@ index 7ddda43..aa79756 100644
 +
 +        // If the frame doesn't continue the frame in the last region, put the
 +        // spill into a region that has the expected space.
-+        if !continues && self.regions.may_progress() {
++        if !continues && self.composer.corrects() && self.regions.may_progress() {
 +            self.composer.work.spill = Some(spill);
 +            return Err(Stop::Finish(false));
 +        }

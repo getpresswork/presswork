@@ -29,14 +29,37 @@ The value is a version requirement. `0.14` accepts each 0.14 release. `=0.14.2` 
 
 **Remove** deletes an installed version. Presswork lists Typst 0.11.0 and later.
 
-## Differences from the official Typst
+## Official pages or corrected pages
 
-The built-in engine is Typst with corrections from Presswork. The language is the same, so each document also compiles with the official Typst. But the pages can be different in these conditions:
+The built-in engine is Typst 0.15.1 with corrections from Presswork. The language is the same, so each document also compiles with the official Typst. Each project selects one of these:
 
-- A footnote moves its reference to the next page. With the official Typst, the footnote can then stay on the page before its reference. The heading above this paragraph can stay alone at the end of a page.
-- A footnote that is in a different footnote does not fit on the page. With the official Typst, the page can then become larger than the paper, or the footnote is not in the document.
-- A figure across all columns has a footnote in its caption. The official Typst does not show this footnote.
-- A table or a block goes across two pages and has a long footnote. With the official Typst, some of its text can then be on no page.
+| In the panel | Pages |
+| --- | --- |
+| **Built in, with corrections** | A footnote stays with its reference, and a split table keeps all its text. New projects use this. |
+| **Built in, official pages** | Each page is the same as with the official Typst 0.15.1, also if it has one of the faults below. |
+
+1. Click the Typst version in the status bar.
+2. Click **Use for this project** next to the pages that you want.
+
+The preview, the exports, the Structure panel, and the typesetting QA report work with both. The status bar shows **official pages** while a project uses them. Presswork keeps the choice in `presswork.toml`:
+
+```toml
+[project]
+name = "Field Notes"
+typst = "=0.15.1"
+typst-corrections = false
+```
+
+Select the official pages if a different person also compiles the book with the Typst program or the Typst web app, or if a finished book must keep its page breaks.
+
+With the official pages, the result is different in these conditions:
+
+- A footnote moves its reference to the next page. The footnote can then stay on the page before its reference. A heading can stay alone at the end of a page.
+- A footnote that is in a different footnote does not fit on the page. The page can then become larger than the paper, or the footnote is not in the document.
+- A figure across all columns has a footnote in its caption. The footnote does not show.
+- A table or a block goes across two pages and has a long footnote. Some of its text can then be on no page.
+
+An installed version is always the official program, without the corrections. If a new Presswork has a newer built-in Typst, a project with an exact pin needs the installed version. A project with the official pages then keeps its pages. A project with the corrections can get different page breaks.
 
 ## Changes with a different version
 

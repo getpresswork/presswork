@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 //! Typst's standard library.
 //!
 //! This crate also contains all of the compiler's central type definitions as
@@ -180,6 +181,9 @@ pub struct Library {
     pub std: Binding,
     /// In-development features that were enabled.
     pub features: Features,
+    /// Whether the layout uses the corrections that change pages. Without them,
+    /// each page is the same as with the official release.
+    pub corrections: bool,
 }
 
 /// Configurable builder for the standard library.
@@ -190,6 +194,7 @@ pub struct LibraryBuilder {
     routines: &'static Routines,
     inputs: Option<Dict>,
     features: Features,
+    corrections: bool,
 }
 
 impl LibraryBuilder {
@@ -200,6 +205,7 @@ impl LibraryBuilder {
             routines,
             inputs: None,
             features: Features::default(),
+            corrections: false,
         }
     }
 
@@ -217,6 +223,12 @@ impl LibraryBuilder {
         self
     }
 
+    /// Configure whether the layout uses the corrections that change pages.
+    pub fn with_corrections(mut self, corrections: bool) -> Self {
+        self.corrections = corrections;
+        self
+    }
+
     /// Consumes the builder and returns a `Library`.
     pub fn build(self) -> Library {
         let math = math::module();
@@ -230,6 +242,7 @@ impl LibraryBuilder {
             rules: (self.routines.rules)(),
             std: Binding::detached(global),
             features: self.features,
+            corrections: self.corrections,
         }
     }
 }

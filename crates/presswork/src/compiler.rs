@@ -6,8 +6,8 @@ use futures::channel::oneshot;
 use presswork_project::ExportProfile;
 pub(crate) use presswork_typst::Export;
 use presswork_typst::{
-    Downloader, ExportError, Fonts, Output, ProfileError, Program, Scheduler, Stop, World,
-    analyze_then, source_analysis, today,
+    Downloader, ExportError, Fonts, Output, PageLayout, ProfileError, Program, Scheduler, Stop,
+    World, analyze_then, source_analysis, today,
 };
 
 pub(crate) const SCALE: f32 = 2.0;
@@ -65,9 +65,22 @@ impl From<String> for Sources {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Backend {
-    Embedded,
+    Embedded(PageLayout),
     Program(Program),
     Unavailable,
+}
+
+impl Backend {
+    pub(crate) fn is_embedded(&self) -> bool {
+        self.layout().is_some()
+    }
+
+    fn layout(&self) -> Option<PageLayout> {
+        match self {
+            Self::Embedded(layout) => Some(*layout),
+            Self::Program(_) | Self::Unavailable => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -102,7 +115,7 @@ impl Compiler {
             downloader: None,
             root: None,
             main: PathBuf::from("main.typ"),
-            backend: Backend::Embedded,
+            backend: Backend::Embedded(PageLayout::default()),
             scheduler: Scheduler::default(),
             generation: 0,
             stop: Stop::new(PROGRAM_TIME_LIMIT),
@@ -120,8 +133,8 @@ impl Compiler {
         self.main = main.to_path_buf();
         self.longest = None;
         self.given.clear();
-        self.engine = self.new_engine();
         self.backend = backend;
+        self.engine = self.new_engine();
         self.restart();
     }
 
@@ -129,8 +142,8 @@ impl Compiler {
         self.root = None;
         self.longest = None;
         self.given.clear();
+        self.backend = Backend::Embedded(PageLayout::default());
         self.engine = self.new_engine();
-        self.backend = Backend::Embedded;
         self.restart();
     }
 
@@ -140,7 +153,11 @@ impl Compiler {
             Some(root) => World::open(fonts, today(), root.clone(), &self.main),
             None => World::new(fonts, today()),
         };
-        Arc::new(Mutex::new(world.with_downloader(self.downloader.clone())))
+        let layout = self.backend.layout().unwrap_or_default();
+        let world = world
+            .with_page_layout(layout)
+            .with_downloader(self.downloader.clone());
+        Arc::new(Mutex::new(world))
     }
 
     pub(crate) fn backend(&self) -> &Backend {
@@ -164,7 +181,11 @@ impl Compiler {
         if self.backend == backend {
             return false;
         }
+        let layout = self.backend.layout();
         self.backend = backend;
+        if self.backend.layout().is_some_and(|new| Some(new) != layout) {
+            self.engine = self.new_engine();
+        }
         self.restart();
         true
     }
@@ -231,7 +252,7 @@ impl Compiler {
     }
 
     fn leave_behind(&mut self) -> bool {
-        if self.backend != Backend::Embedded || self.still_running() == MOST_LEFT_BEHIND {
+        if !self.backend.is_embedded() || self.still_running() == MOST_LEFT_BEHIND {
             return false;
         }
         tracing::warn!("A compilation takes too long, so it stops and a new one starts");
@@ -323,7 +344,7 @@ impl Compiler {
                 return Err(ExportFailure::Outside(path));
             }
             match backend {
-                Backend::Embedded => {
+                Backend::Embedded(_) => {
                     set_files(&engine, &given, sources);
                     Ok(presswork_typst::analyze(&engine, &sources.main)
                         .export_profile(&profile, &root, &main)?)
@@ -351,7 +372,7 @@ impl Compiler {
         let backend = self.backend.clone();
         let stop = self.stop.clone();
         move |sources, deliver| match backend {
-            Backend::Embedded => {
+            Backend::Embedded(_) => {
                 set_files(&engine, &given, sources);
                 analyze_then(&engine, &sources.main, &stop, |output| deliver(Ok(output)));
             }
@@ -415,6 +436,8 @@ mod tests {
 
     use super::*;
 
+    const EMBEDDED: Backend = Backend::Embedded(PageLayout::Corrected);
+
     #[test]
     fn a_job_compiles_the_text_on_another_thread() {
         let compiler = Compiler::new();
@@ -428,7 +451,7 @@ mod tests {
     fn project_compiler() -> (Compiler, tempfile::TempDir) {
         let folder = tempfile::tempdir().unwrap();
         let mut compiler = Compiler::new();
-        compiler.open(folder.path(), Path::new("main.typ"), Backend::Embedded);
+        compiler.open(folder.path(), Path::new("main.typ"), EMBEDDED);
         (compiler, folder)
     }
 
@@ -487,7 +510,7 @@ mod tests {
 
         assert_eq!(error_count(&compiler.run_now(import).unwrap()), 0);
         let folder = tempfile::tempdir().unwrap();
-        compiler.open(folder.path(), Path::new("main.typ"), Backend::Embedded);
+        compiler.open(folder.path(), Path::new("main.typ"), EMBEDDED);
         assert_eq!(error_count(&compiler.run_now(import).unwrap()), 0);
         compiler.scratch();
         assert_eq!(error_count(&compiler.run_now(import).unwrap()), 0);
@@ -790,7 +813,7 @@ mod tests {
             assert_eq!(compiler.patience(), Duration::from_secs(120));
         }
 
-        compiler.open(folder.path(), Path::new("main.typ"), Backend::Embedded);
+        compiler.open(folder.path(), Path::new("main.typ"), EMBEDDED);
         assert_eq!(compiler.patience(), FIRST_PATIENCE);
         compiler.finish(Duration::from_millis(50));
         assert_eq!(compiler.patience(), PATIENCE);
@@ -830,7 +853,7 @@ mod tests {
 
         let second = compiler.stop.clone();
         let folder = std::env::temp_dir();
-        compiler.open(&folder, Path::new("main.typ"), Backend::Embedded);
+        compiler.open(&folder, Path::new("main.typ"), EMBEDDED);
         assert!(second.is_cancelled());
     }
 
@@ -843,7 +866,7 @@ mod tests {
 
         compiler.scratch();
 
-        assert_eq!(compiler.backend(), &Backend::Embedded);
+        assert_eq!(compiler.backend(), &EMBEDDED);
         assert_eq!(compiler.root, None);
         assert!(compiler.generation() > generation);
         let output = compiler.run_now("Hello.").unwrap();

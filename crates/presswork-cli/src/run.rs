@@ -9,8 +9,8 @@ use presswork_project::{
 };
 use presswork_toolchain::{Engine, Packages, Version, choose, parse_pin};
 use presswork_typst::{
-    Analysis, Diagnostic, Fonts, Misspelling, Output, Problem, ProblemKind, ProfileError, Severity,
-    SourceRange, StyleProblem, World, analyze, today,
+    Analysis, Diagnostic, Fonts, Misspelling, Output, PageLayout, Problem, ProblemKind,
+    ProfileError, Severity, SourceRange, StyleProblem, World, analyze, today,
 };
 
 use crate::cli::{Cli, Command, Target};
@@ -64,6 +64,7 @@ fn work(target: &Target, build: bool, console: &mut Console<'_>) -> Result<(), F
         project.root().to_path_buf(),
         &manifest.main,
     )
+    .with_page_layout(layout(manifest))
     .with_downloader(Packages::downloader(USER_AGENT));
     let output = analyze(&Mutex::new(world), &text);
     let places = Places {
@@ -218,6 +219,14 @@ fn load_dictionaries(folder: Option<&Path>) -> Dictionaries {
         }
     }
     dictionaries
+}
+
+fn layout(manifest: &Manifest) -> PageLayout {
+    if manifest.typst_corrections {
+        PageLayout::Corrected
+    } else {
+        PageLayout::Official
+    }
 }
 
 fn accept_pin(manifest: &Manifest, console: &mut Console<'_>) -> Result<(), Failed> {
@@ -760,6 +769,23 @@ mod tests {
             ran.err
         );
         assert!(!folder.path().join("main.pdf").exists());
+    }
+
+    #[test]
+    fn a_project_can_have_the_pages_of_the_official_typst() {
+        let folder = project(&[
+            (
+                "presswork.toml",
+                "[project]\nname = \"Notes\"\ntypst-corrections = false\n",
+            ),
+            ("main.typ", "Hello."),
+        ]);
+
+        let ran = presswork(&["build", &argument(&folder)]);
+
+        assert_eq!(ran.code, SUCCESS, "{}", ran.err);
+        let report = fs::read_to_string(folder.path().join("PDF.report.json")).unwrap();
+        assert!(report.contains("\"built-in-official-pages\""), "{report}");
     }
 
     #[test]

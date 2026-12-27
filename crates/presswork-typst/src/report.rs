@@ -14,12 +14,14 @@ use typst_layout::PagedDocument;
 use crate::compile::{Diagnostic, Severity};
 use crate::outline::SourceRange;
 use crate::preflight::{Problem, ProblemKind};
+use crate::world::PageLayout;
 
 const BUILT_IN: &str = "built-in";
+const OFFICIAL_PAGES: &str = "built-in-official-pages";
 const PROGRAM: &str = "program";
 
 pub(crate) enum Engine<'a> {
-    BuiltIn(Option<&'a PagedDocument>),
+    BuiltIn(Option<&'a PagedDocument>, PageLayout),
     Program {
         version: String,
         pages: Option<usize>,
@@ -115,9 +117,12 @@ fn place<'a>(main: &'a Path, source: Option<&'a SourceRange>) -> Option<Place<'a
 
 pub(crate) fn report(inputs: &Inputs<'_>) -> serde_json::Result<Vec<u8>> {
     let (typst, engine, pages, fonts) = match &inputs.engine {
-        Engine::BuiltIn(document) => (
+        Engine::BuiltIn(document, layout) => (
             crate::version().to_owned(),
-            BUILT_IN,
+            match layout {
+                PageLayout::Corrected => BUILT_IN,
+                PageLayout::Official => OFFICIAL_PAGES,
+            },
             Some(document.map_or(0, |document| document.pages().len())),
             document.map_or_else(Vec::new, fonts),
         ),

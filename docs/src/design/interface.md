@@ -246,6 +246,7 @@ A project is a folder with a `presswork.toml` manifest. The manifest has a `[pro
 | `name` | The name of the project. | No default. This key is necessary. |
 | `main` | The path of the main Typst file, relative to the folder. | `main.typ` |
 | `typst` | The Typst version that the project needs, for example `0.15`. | No pin |
+| `typst-corrections` | `false` selects the pages of the official Typst (D386) | `true` |
 
 Presswork ignores the keys that it does not know. So an older Presswork release can open a project from a newer release.
 
