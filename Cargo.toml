@@ -106,6 +106,7 @@ typst-pdf = "0.15.1"
 typst-render = "0.15.1"
 typst-svg = "0.15.1"
 typst-syntax = "0.15.1"
+typstyle-core = { version = "0.15.4", default-features = false }
 tracing-subscriber ={ version = "0.3.23", default-features = false, features = ["std", "registry", "env-filter", "tracing-log"] }
 unic-langid = "0.9.6"
 unicode-segmentation = "1.13.3"

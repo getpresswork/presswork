@@ -33,6 +33,8 @@ pub struct Manifest {
     pub typst_corrections: bool,
     pub exports: Vec<ExportProfile>,
     pub typeset: TypesetSettings,
+    /// The names of the source checks that the project does not use.
+    pub ignored_checks: Vec<String>,
     pub publication: Publication,
 }
 
@@ -357,6 +359,14 @@ struct File {
     publication: Publication,
     #[serde(default)]
     typeset: TypesetSettings,
+    #[serde(default)]
+    source: SourceSection,
+}
+
+#[derive(Default, Deserialize)]
+struct SourceSection {
+    #[serde(default)]
+    ignore: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -600,6 +610,24 @@ pub(crate) fn with_pin(text: &str, pin: &str, corrections: bool) -> Result<Strin
     Ok(document.to_string())
 }
 
+pub(crate) fn with_ignored_check(text: &str, name: &str) -> Result<String, ProjectError> {
+    let invalid = || ProjectError::InvalidManifest("the ignore list in [source]".to_owned());
+    let mut document = editable(text)?;
+    let ignore = document
+        .entry("source")
+        .or_insert_with(toml_edit::table)
+        .as_table_like_mut()
+        .ok_or_else(invalid)?
+        .entry("ignore")
+        .or_insert_with(|| toml_edit::value(toml_edit::Array::new()))
+        .as_array_mut()
+        .ok_or_else(invalid)?;
+    if !ignore.iter().any(|known| known.as_str() == Some(name)) {
+        ignore.push(name);
+    }
+    Ok(document.to_string())
+}
+
 impl Manifest {
     #[must_use]
     pub fn export_profiles(&self) -> Vec<ExportProfile> {
@@ -633,6 +661,7 @@ impl Manifest {
             typst_corrections: file.project.typst_corrections,
             exports: file.exports,
             typeset: file.typeset,
+            ignored_checks: file.source.ignore,
             publication: file.publication,
         })
     }
@@ -659,9 +688,42 @@ mod tests {
                 typst_corrections: true,
                 exports: Vec::new(),
                 typeset: TypesetSettings::default(),
+                ignored_checks: Vec::new(),
                 publication: Publication::default(),
             }
         );
+    }
+
+    #[test]
+    fn the_source_table_gives_the_ignored_checks() {
+        let text = "[project]\nname = \"A\"\n\n[source]\nignore = [\"unused-figure\", \"later\"]\n";
+        assert_eq!(
+            Manifest::parse(text).unwrap().ignored_checks,
+            ["unused-figure", "later"]
+        );
+    }
+
+    #[test]
+    fn an_ignored_check_goes_into_the_source_table_one_time() {
+        let text = "[project]\nname = \"A\" # ours\n";
+
+        let one = with_ignored_check(text, "unused-figure").unwrap();
+        let two = with_ignored_check(&one, "unused-import").unwrap();
+        let again = with_ignored_check(&two, "unused-import").unwrap();
+
+        assert!(two.starts_with(text));
+        assert_eq!(
+            Manifest::parse(&two).unwrap().ignored_checks,
+            ["unused-figure", "unused-import"]
+        );
+        assert_eq!(again, two);
+    }
+
+    #[test]
+    fn an_ignore_list_that_is_not_a_list_refuses_the_change() {
+        let text = "[project]\nname = \"A\"\n\n[source]\nignore = 1\n";
+        assert!(with_ignored_check(text, "unused-figure").is_err());
+        assert!(with_ignored_check("source = 1\n", "unused-figure").is_err());
     }
 
     #[test]

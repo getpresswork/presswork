@@ -37,6 +37,7 @@ typst-layout.workspace = true
 typst-pdf.workspace = true
 typst-render.workspace = true
 typst-svg.workspace = true
+typstyle-core.workspace = true
 
 [dev-dependencies]
 mimalloc.workspace = true

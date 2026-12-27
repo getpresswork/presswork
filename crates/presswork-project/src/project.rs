@@ -6,7 +6,8 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::error::{ProfileChangeError, ProjectError};
 use crate::manifest::{
-    ExportProfile, MANIFEST, Manifest, ProfileChange, with_pin, with_profile_change,
+    ExportProfile, MANIFEST, Manifest, ProfileChange, with_ignored_check, with_pin,
+    with_profile_change,
 };
 use crate::publication::{Publication, with_publication};
 use crate::template::{TITLE, Template};
@@ -150,16 +151,21 @@ impl Project {
     /// Writes the Typst version and the choice of the corrections, which only the
     /// built-in Typst uses.
     pub fn set_typst(&mut self, pin: &str, corrections: bool) -> Result<(), ProjectError> {
+        self.edit_manifest(|text| with_pin(text, pin, corrections))
+    }
+
+    /// Writes the name of a source check that the project does not use.
+    pub fn ignore_check(&mut self, name: &str) -> Result<(), ProjectError> {
+        self.edit_manifest(|text| with_ignored_check(text, name))
+    }
+
+    fn edit_manifest(
+        &mut self,
+        change: impl FnOnce(&str) -> Result<String, ProjectError>,
+    ) -> Result<(), ProjectError> {
         let path = self.root.join(MANIFEST);
-        let io_error = |source| ProjectError::Io {
-            path: path.clone(),
-            source,
-        };
-        let text = with_pin(
-            &fs::read_to_string(&path).map_err(io_error)?,
-            pin,
-            corrections,
-        )?;
+        let text = fs::read_to_string(&path).map_err(|source| ProjectError::Io { path, source })?;
+        let text = change(&text)?;
         let manifest = Manifest::parse(&text)?;
         self.write_manifest(&text)?;
         self.manifest = manifest;
