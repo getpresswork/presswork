@@ -2605,7 +2605,7 @@ impl App {
         } else {
             Task::none()
         };
-        Task::batch([hint, self.follow_cursor()])
+        Task::batch([hint, self.follow_cursor(None)])
     }
 
     fn cursor(&self) -> Position {
@@ -3893,17 +3893,21 @@ impl App {
         });
     }
 
-    fn follow_cursor(&mut self) -> Task<Message> {
+    /// Marks the place of the cursor in the preview. The text of a caption can be
+    /// on more than one page, and a place on the preferred page is first.
+    fn follow_cursor(&mut self, preferred: Option<usize>) -> Task<Message> {
         let offset = self
             .pages_map_of_active()
             .to_compiled(self.cursor().offset());
-        let point = self.pages_analysis.as_ref().and_then(|analysis| {
-            analysis
-                .jump_from_cursor(self.active_file(), offset)
-                .first()
-                .copied()
-        });
-        match point {
+        let points = self
+            .pages_analysis
+            .as_ref()
+            .map_or_default(|analysis| analysis.jump_from_cursor(self.active_file(), offset));
+        let point = points
+            .iter()
+            .find(|point| Some(point.page) == preferred)
+            .or(points.first());
+        match point.copied() {
             Some(point) => self.preview.show_point(point, Instant::now()),
             None => Task::none(),
         }
@@ -3913,7 +3917,10 @@ impl App {
         match self.source_at(point) {
             Ok(offset) => {
                 self.move_cursor(offset);
-                Task::batch([operation::focus(EDITOR), self.follow_cursor()])
+                Task::batch([
+                    operation::focus(EDITOR),
+                    self.follow_cursor(Some(point.page)),
+                ])
             }
             Err(task) => task,
         }
@@ -7876,6 +7883,23 @@ mod tests {
         send(&mut app, move_to(TWO_PAGES.find("Second").unwrap()));
 
         assert_eq!(app.preview.marked().map(|point| point.page), Some(1));
+    }
+
+    #[test]
+    fn a_click_on_a_caption_in_a_list_of_figures_marks_the_list() {
+        let text = "#outline(target: figure)\n#pagebreak()\n#figure([X], caption: [Yield])";
+        let mut app = compiled_app(text);
+        let point = app
+            .pages_analysis
+            .as_ref()
+            .unwrap()
+            .jump_from_cursor(None, text.find("Yield").unwrap() + 2)[0];
+        assert_eq!(point.page, 1);
+
+        send(&mut app, click(point));
+
+        assert_eq!(app.preview.marked().map(|point| point.page), Some(1));
+        assert_eq!(app.cursor(), Position::new(text.find("Yield").unwrap() + 2));
     }
 
     #[test]

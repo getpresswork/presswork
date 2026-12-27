@@ -2,12 +2,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use typst::World as _;
-use typst::introspection::PagedPosition;
+use typst::foundations::{Content, NativeElement as _};
+use typst::introspection::{Introspector as _, PagedPosition};
 use typst::layout::{Abs, Frame, FrameItem, Point};
+use typst::model::{FigureElem, HeadingElem};
 use typst::syntax::{FileId, LinkedNode, Side, Source, Span, SyntaxKind, VirtualRoot};
 use typst_ide::IdeWorld;
 use typst_layout::PagedDocument;
 
+use crate::outline::point_of;
 use crate::world::{World, file_id};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -136,7 +139,7 @@ impl Analysis {
             return Vec::new();
         };
         let within = u16::try_from(offset.saturating_sub(node.offset())).unwrap_or(u16::MAX);
-        let found: Vec<(usize, Glyph)> = document
+        let mut found: Vec<(usize, Glyph)> = document
             .pages()
             .iter()
             .enumerate()
@@ -147,6 +150,11 @@ impl Analysis {
         let Some(nearest) = found.iter().map(|(_, glyph)| glyph.at).max() else {
             return Vec::new();
         };
+        if found.len() > 1
+            && let Some(own) = element_page(document, &node)
+        {
+            found.sort_by_key(|(page, _)| page.abs_diff(own));
+        }
         found
             .into_iter()
             .filter(|(_, glyph)| glyph.at == nearest)
@@ -163,6 +171,25 @@ impl Analysis {
 struct Glyph {
     at: u16,
     point: Point,
+}
+
+/// The page of the heading or the figure around a text. The same text can also
+/// be in a table of contents or in a page header.
+fn element_page(document: &PagedDocument, text: &LinkedNode<'_>) -> Option<usize> {
+    let introspector = document.introspector();
+    let elements: Vec<Content> = [HeadingElem::ELEM, FigureElem::ELEM]
+        .iter()
+        .flat_map(|element| introspector.query(&element.select()))
+        .collect();
+    std::iter::successors(Some(text), |node| node.parent())
+        .filter(|node| !node.span().is_detached())
+        .find_map(|node| {
+            elements
+                .iter()
+                .find(|element| element.span() == node.span())
+        })
+        .and_then(|element| point_of(document, element))
+        .map(|point| point.page)
 }
 
 fn is_text(node: &LinkedNode<'_>) -> bool {
@@ -265,6 +292,22 @@ mod tests {
             points.iter().map(|point| point.page).collect::<Vec<_>>(),
             [1]
         );
+    }
+
+    #[test]
+    fn the_place_of_a_heading_or_a_caption_is_before_the_lists_of_contents() {
+        let text = "#outline()\n#outline(target: figure)\n#pagebreak()\n= Results\n#pagebreak()\n#figure([X], caption: [Yield])";
+        let analysis = analysis(text);
+        let pages = |word: &str| -> Vec<usize> {
+            analysis
+                .jump_from_cursor(None, start_of(text, word) + 1)
+                .iter()
+                .map(|point| point.page)
+                .collect()
+        };
+
+        assert_eq!(pages("Results"), [1, 0]);
+        assert_eq!(pages("Yield"), [2, 0]);
     }
 
     #[test]
