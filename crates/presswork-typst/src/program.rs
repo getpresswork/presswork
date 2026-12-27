@@ -321,13 +321,14 @@ fn parse_diagnostics(output: &str, text: &str) -> Vec<Diagnostic> {
         .lines()
         .filter_map(|line| {
             let (location, severity, message) = split_diagnostic(line)?;
-            let range = location
-                .and_then(main_position)
+            let position = location.and_then(main_position);
+            let range = position
                 .and_then(|(line, column)| lines.line_column_to_byte(line, column))
                 .map(|start| start..start + token_length(&text[start..]));
             Some(Diagnostic {
                 severity,
                 source: range.map(SourceRange::Main),
+                line: position.map(|(line, _)| line),
                 message: message.to_owned(),
                 hints: Vec::new(),
             })
@@ -524,6 +525,7 @@ mod tests {
             [Diagnostic {
                 severity: Severity::Error,
                 source: Some(SourceRange::Main(11..23)),
+                line: Some(1),
                 message: "unknown variable: unknown-name".to_owned(),
                 hints: Vec::new(),
             }]

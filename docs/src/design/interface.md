@@ -226,7 +226,7 @@ In milestone 1, the status bar shows these items:
 
 - The project name and the open file, or "No project open". For a server document, the path of the document and the state of the connection.
 - "Not saved" if the open file has changes that are not saved. Click it to save the file.
-- The duration of the last compilation and the position of the cursor, in the Write workspace.
+- The duration of the last compilation and the position of the cursor, in the Write workspace. If the text has errors, "Not compiled" and the number of errors show in place of the duration. Click this text to go to the first error (D377).
 - The Typst version that the project uses. If no installed version agrees with the pin of the project, the item shows a warning. Click it to open the Toolchains panel. The preview then shows the version with an **Install** button. The button opens the panel and installs the newest version that agrees with the pin (D284).
 - The number of log errors and warnings.
 
@@ -234,7 +234,7 @@ The **Suggest** button starts or stops suggestion mode. While suggestion mode is
 
 The Toolchains panel, the log panel, the chat panel, the inbox, and the notifications open at the bottom of the window.
 
-With a server document, the status bar shows more items. If the window is narrower than 1800 pixels, the status bar does not show the duration of the compilation. If it is narrower than 1350 pixels, it also does not show the cursor position (D232).
+With a server document, the status bar shows more items. If the window is narrow, the status bar hides the duration of the compilation, then the number of words, and then the cursor position (D232, D377). It always shows a failed compilation.
 
 ## Projects
 

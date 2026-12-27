@@ -3626,3 +3626,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Not in this version:** ICC profiles that come with Presswork, because their licenses are different for each profile. A conversion of RGB colors to CMYK in Presswork. A soft proof. PDF/X-1a and PDF/X-3, which do not permit transparency. PDF/X-4p, which only names the ICC profile. PDF/X files from a different Typst version.
 - **Limit:** There is no free program that validates PDF/X. The tests examine the parts of the file, but a printer or Adobe Acrobat must confirm it.
 - **Other options:** A conversion of the PDF file with Ghostscript, which changes fonts and transparency and is a large program. PDF/X-6, which few printers accept at this time.
+
+## D377. The state of the compilation
+
+- **Status:** Accepted, 2026-12-27. This adds to D180. **Origin:** Project owner (a review of the interface). Default (the details).
+- **Decision:**
+  - The status bar shows "Not compiled" and the number of errors if the last compilation has errors. A click goes to the first error. The bar shows this text at each width of the window.
+  - The status bar shows the duration, the number of words, and the cursor position if there is sufficient space for them. The limits are different when the preview is beside the editor.
+  - The error bar of the preview gives the file of the error if the error is not in the open file. It lies on top of the pages, so the pages do not move. It shows only after the error stays for 1 second.
+  - Each button in the toolbar of the preview has a tooltip.
+- **Reason:** "Compiled in 20 ms" was also the text after an error, so the pages looked correct when they were old. An error of half a word moved the pages down and up again at each pause.
+- **Other options:** The error only in the preview. A gray layer on the old pages, which makes them difficult to read.

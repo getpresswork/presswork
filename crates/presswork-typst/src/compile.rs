@@ -2,6 +2,8 @@ use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use typst::diag::{self, SourceDiagnostic, SourceResult, Warned};
+use typst::syntax::DiagSpan;
+use typst::{World as _, WorldExt as _};
 use typst_layout::PagedDocument;
 
 use crate::continued::{compile_from, compile_new};
@@ -23,6 +25,7 @@ pub enum Severity {
 pub struct Diagnostic {
     pub severity: Severity,
     pub source: Option<SourceRange>,
+    pub line: Option<usize>,
     pub message: String,
     pub hints: Vec<String>,
 }
@@ -119,6 +122,7 @@ fn convert(world: &World, diagnostic: &SourceDiagnostic) -> Diagnostic {
             diag::Severity::Warning => Severity::Warning,
         },
         source: source_range(world, diagnostic.span),
+        line: line(world, diagnostic.span),
         message: diagnostic.message.to_string(),
         hints: diagnostic
             .hints
@@ -126,6 +130,11 @@ fn convert(world: &World, diagnostic: &SourceDiagnostic) -> Diagnostic {
             .map(|hint| hint.v.to_string())
             .collect(),
     }
+}
+
+fn line(world: &World, span: DiagSpan) -> Option<usize> {
+    let source = world.source(span.id()?).ok()?;
+    source.lines().byte_to_line(world.range(span)?.start)
 }
 
 #[cfg(test)]
@@ -200,6 +209,13 @@ mod tests {
                 1..13
             ))
         );
+    }
+
+    #[test]
+    fn an_error_has_the_line_of_its_file() {
+        let compilation = compile(&world("One.\n\n#unknown"));
+
+        assert_eq!(errors(&compilation)[0].line, Some(2));
     }
 
     #[test]

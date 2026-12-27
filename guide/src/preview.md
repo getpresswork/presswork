@@ -1,8 +1,8 @@
 # The preview
 
-The preview at the right of the editor shows the typeset pages. After each change to the text, Presswork compiles the document again. The status bar shows the time of the last compilation.
+The preview at the right of the editor shows the typeset pages. After each change to the text, Presswork compiles the document again. The status bar shows the time of the last compilation. If the text has errors, it shows **Not compiled** and the number of errors. Click this text to go to the first error.
 
-If the text has an error, the preview keeps the last good pages. A bar above the pages shows the first error and its line. The editor underlines errors and warnings.
+If the text has an error, the preview keeps the last good pages. A bar above the pages shows the first error, its file, and its line. The editor underlines errors and warnings.
 
 ## Toolbar
 

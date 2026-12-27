@@ -849,13 +849,28 @@ status-words = { $count ->
 }
 status-words-selected = { $selected } of { $words } words
 status-compiled = Compiled in { $milliseconds } ms
+status-not-compiled = { $count ->
+    [one] Not compiled: 1 error
+   *[other] Not compiled: { $count } errors
+}
 status-compile-runs = Typst compiles the text…
 status-compile-slow = Typst needs a long time for the text
 status-compile-slow-note = The preview shows the earlier text. This compilation is much slower than usual. Examine your last changes for a loop that does not end. Presswork starts a new compilation after your next change.
 
 preview-empty = The preview shows the pages after the first compilation.
 preview-error = Line { $line }: { $message }
+preview-error-in-file = { $file }, line { $line }: { $message }
 preview-error-without-line = { $message }
+preview-old-pages = The pages are from the last correct text.
+preview-page-list = Show the page list
+preview-spreads = Two pages side by side
+preview-guides = Show the guides
+preview-problem-marks = Show the layout problems
+preview-smaller = Smaller
+preview-larger = Larger
+preview-fit-width = Fit the width
+preview-detach = Open the preview in its own window
+preview-attach = Put the preview back beside the text
 preview-needs-typst = This project needs Typst { $pin }, which is not installed.
 preview-invalid-pin = The Typst pin in presswork.toml is not valid. Correct the pin to see the preview.
 preview-program-error = Presswork cannot run the Typst program. { $error }

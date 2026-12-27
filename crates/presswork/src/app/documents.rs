@@ -4,12 +4,13 @@ use std::time::Instant;
 
 use iced::{Element, Task};
 use presswork_preview::{Action, Preview, Rendered};
-use presswork_typst::{Analysis, Jump, Output, PagePoint, Severity, SourceRange};
+use presswork_typst::{Analysis, Jump, Output, PagePoint, SourceRange};
 
+use super::compiling::{first_error, lasting_problem, preview_words, problem_text};
 use super::{App, Message, Pane, Positions};
 use crate::compiler;
 use crate::files;
-use crate::i18n::FluentArgs;
+use crate::i18n::{FluentArgs, Localizer};
 use crate::pdf_view::PdfView;
 use crate::text_recognition::TextRecognition;
 use crate::versions::Versions;
@@ -44,18 +45,17 @@ pub(super) struct DocumentPreview {
 }
 
 impl DocumentPreview {
-    fn show(&mut self, output: &Output) {
+    fn show(&mut self, output: &Output, localizer: &Localizer) -> Task<Action> {
         self.preview.show(output, compiler::SCALE);
-        let error = output
-            .diagnostics
-            .iter()
-            .find(|diagnostic| diagnostic.severity == Severity::Error);
-        self.preview
-            .set_problem(error.map(|error| error.message.clone()));
+        let error = first_error(output);
+        let waits = self.preview.set_problem(
+            error.map(|error| problem_text(localizer, error, self.file.as_deref(), error.line)),
+        );
         self.problem = error.and_then(|error| self.source(error.source.clone()?));
         if output.has_pages() {
             self.analysis.clone_from(&output.analysis);
         }
+        lasting_problem(waits)
     }
 
     fn source(&self, source: SourceRange) -> Option<SourceRange> {
@@ -145,7 +145,12 @@ impl App {
                 }
                 self.beside.document.is_running = false;
                 if let Some(output) = output {
-                    self.beside.document.show(&output);
+                    let problem = self
+                        .beside
+                        .document
+                        .show(&output, &self.localizer)
+                        .map(|action| Message::Document(DocumentMessage::Preview(action)));
+                    return Task::batch([problem, self.beside.document.render()]);
                 }
             }
             DocumentMessage::Rendered(rendered) => self.beside.document.preview.rendered(rendered),
@@ -206,7 +211,7 @@ impl App {
 
     pub(super) fn document_area(&self) -> Option<Element<'_, Message>> {
         self.beside.document.file.as_ref()?;
-        let words = self.localizer.text("preview-empty");
+        let words = preview_words(&self.localizer, self.localizer.text("preview-empty"));
         Some(self.beside.document.preview.view(words, |action| {
             Message::Document(DocumentMessage::Preview(action))
         }))

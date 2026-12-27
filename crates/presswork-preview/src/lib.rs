@@ -4,5 +4,6 @@ mod preview;
 mod testing;
 
 pub use preview::{
-    Action, Arrangement, CommentMark, Preview, ProblemMark, Rendered, Viewport, Zoom,
+    Action, Arrangement, CommentMark, PROBLEM_WAIT, Preview, ProblemMark, Rendered, Viewport,
+    Words, Zoom,
 };

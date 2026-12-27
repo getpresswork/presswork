@@ -1,15 +1,20 @@
+use std::path::Path;
 use std::time::Duration;
 
 use iced::futures::{SinkExt as _, Stream};
-use iced::widget::{container, text, tooltip};
+use iced::widget::{button, container, text, tooltip};
 use iced::{Element, Task};
+use presswork_preview::{Action, PROBLEM_WAIT, Words};
+use presswork_text::Position;
+use presswork_typst::{Diagnostic, Output, Severity, SourceRange};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::{font_size, space as gap};
 
 use super::{App, Message, compiled, status_text};
 use crate::chrome;
 use crate::compiler::Progress;
-use crate::i18n::FluentArgs;
+use crate::files::display_path;
+use crate::i18n::{FluentArgs, Localizer};
 
 const SHOWN: Duration = Duration::from_secs(1);
 
@@ -39,6 +44,50 @@ impl App {
         Task::none()
     }
 
+    pub(super) fn show_compile_problem(&mut self, output: &Output) -> Task<Message> {
+        let error = first_error(output);
+        if error.is_none() {
+            self.compiler.compiled_in = Some(output.duration);
+        }
+        let problem = error.map(|error| {
+            let line = match error.main_range() {
+                Some(range) if self.main_active() => {
+                    let start = self.compiled_map.to_editor(range.start, true);
+                    let text = self.editor.document().buffer();
+                    Some(text.line_of(Position::new(start)))
+                }
+                _ => error.line,
+            };
+            let main = self
+                .project
+                .as_ref()
+                .map(|project| project.manifest().main.as_path());
+            problem_text(&self.localizer, error, main, line)
+        });
+        lasting_problem(self.preview.set_problem(problem)).map(Message::Preview)
+    }
+
+    pub(super) fn failed_status(&self) -> Option<Element<'_, Message>> {
+        self.preview.shown_problem()?;
+        let errors = self.compiled.as_ref().map_or(0, |output| {
+            output
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.severity == Severity::Error)
+                .count()
+        });
+        let mut args = FluentArgs::new();
+        args.set("count", errors);
+        let words = text(self.localizer.format("status-not-compiled", &args))
+            .size(font_size::SMALL)
+            .style(style::tone(Tone::Danger));
+        let button = button(words)
+            .padding([gap::XXS, gap::S])
+            .style(style::ghost)
+            .on_press(Message::Preview(Action::ShowProblem));
+        Some(button.into())
+    }
+
     pub(super) fn compile_status(&self) -> Option<Element<'_, Message>> {
         match self.compiler.progress() {
             Progress::Runs => Some(status_text(self.localizer.text("status-compile-runs"))),
@@ -52,15 +101,71 @@ impl App {
                 self.localizer.text("status-compile-slow-note"),
                 tooltip::Position::Top,
             )),
-            Progress::Quick => self.compiled.as_ref().map(|output| {
+            Progress::Quick => self.compiler.compiled_in.map(|duration| {
                 let mut args = FluentArgs::new();
-                let milliseconds = u64::try_from(output.duration.as_millis())
+                let milliseconds = u64::try_from(duration.as_millis())
                     .unwrap_or(u64::MAX)
                     .max(1);
                 args.set("milliseconds", milliseconds);
                 status_text(self.localizer.format("status-compiled", &args))
             }),
         }
+    }
+}
+
+pub(super) fn first_error(output: &Output) -> Option<&Diagnostic> {
+    output
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.severity == Severity::Error)
+}
+
+pub(super) fn problem_text(
+    localizer: &Localizer,
+    error: &Diagnostic,
+    main: Option<&Path>,
+    line: Option<usize>,
+) -> String {
+    let mut args = FluentArgs::new();
+    args.set("message", error.message.clone());
+    let Some(line) = line else {
+        return localizer.format("preview-error-without-line", &args);
+    };
+    args.set("line", line + 1);
+    let file = match &error.source {
+        Some(SourceRange::File(file, _)) => Some(file.as_path()),
+        Some(SourceRange::Main(_)) | None => main,
+    };
+    let Some(file) = file else {
+        return localizer.format("preview-error", &args);
+    };
+    args.set("file", display_path(file));
+    localizer.format("preview-error-in-file", &args)
+}
+
+pub(super) fn lasting_problem(waits: Option<Action>) -> Task<Action> {
+    waits.map_or_else(Task::none, |action| {
+        Task::perform(
+            async { tokio::time::sleep(PROBLEM_WAIT).await },
+            move |()| action,
+        )
+    })
+}
+
+pub(super) fn preview_words(localizer: &Localizer, empty: String) -> Words {
+    let text = |id| localizer.text(id);
+    Words {
+        empty,
+        old_pages: text("preview-old-pages"),
+        page_list: text("preview-page-list"),
+        spreads: text("preview-spreads"),
+        guides: text("preview-guides"),
+        problem_marks: text("preview-problem-marks"),
+        smaller: text("preview-smaller"),
+        larger: text("preview-larger"),
+        fit_width: text("preview-fit-width"),
+        detach: text("preview-detach"),
+        attach: text("preview-attach"),
     }
 }
 

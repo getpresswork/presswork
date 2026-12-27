@@ -149,6 +149,8 @@ mod windowing;
 mod without_server;
 mod writing;
 
+use compiling::preview_words;
+
 const MARK_SIZE: f32 = 16.0;
 const BRAND: &str = "presswork-menu";
 const EDITOR: &str = "editor";
@@ -160,10 +162,26 @@ const EDITOR_BAR: f32 = 36.0;
 const EDITOR_LABELS: f32 = 560.0;
 const MAIN_WINDOW: Size = Size::new(1280.0, 800.0);
 const PREVIEW_WINDOW: Size = Size::new(720.0, 900.0);
-const ROOMY_STATUS_BAR: f32 = 1800.0;
-const NARROW_STATUS_BAR: f32 = 1350.0;
 const COMPACT_STATUS_BAR: f32 = 900.0;
+const DURATION_FROM: Widths = Widths {
+    alone: 1000.0,
+    together: 1200.0,
+};
+const WORDS_FROM: Widths = Widths {
+    alone: 760.0,
+    together: 1000.0,
+};
+const POSITION_FROM: Widths = Widths {
+    alone: 0.0,
+    together: 1100.0,
+};
 const BIBLIOGRAPHY_FILE: &str = local_bibliography::FILE;
+
+#[derive(Debug, Clone, Copy)]
+struct Widths {
+    alone: f32,
+    together: f32,
+}
 
 #[derive(Debug, Default)]
 struct Dialogs {
@@ -2163,6 +2181,7 @@ impl App {
     fn clear_pages(&mut self) {
         self.preview = Preview::default();
         self.compiled = None;
+        self.compiler.compiled_in = None;
         self.compiled_revision = None;
         self.pages_analysis = None;
         self.outline.set_analysis(None);
@@ -4800,7 +4819,8 @@ impl App {
         {
             return self.missing_typst(pin);
         }
-        self.preview.view(self.preview_text(), Message::Preview)
+        let words = preview_words(&self.localizer, self.preview_text());
+        self.preview.view(words, Message::Preview)
     }
 
     fn missing_typst(&self, pin: VersionReq) -> Element<'_, Message> {
@@ -4912,7 +4932,7 @@ impl App {
         );
         self.preview.show(&output, compiler::SCALE);
         let pages = self.preview.render(Message::PagesRendered);
-        self.preview.set_problem(self.problem(&output));
+        let problem = self.show_compile_problem(&output);
         let mut checks = Task::none();
         if output.has_pages() {
             self.pages_analysis.clone_from(&output.analysis);
@@ -4940,9 +4960,10 @@ impl App {
             Task::none()
         };
         if self.compiler.finish(duration) {
-            return Task::batch([pages, checks, proofread, compare, self.start_compile()]);
+            let again = self.start_compile();
+            return Task::batch([pages, checks, proofread, compare, problem, again]);
         }
-        Task::batch([pages, checks, proofread, compare])
+        Task::batch([pages, checks, proofread, compare, problem])
     }
 
     fn check_inputs(&self) -> (TypesetSettings, Vec<ExportProfile>) {
@@ -5139,31 +5160,12 @@ impl App {
             diagnostics: vec![Diagnostic {
                 severity: Severity::Error,
                 source: None,
+                line: None,
                 message: self.localizer.format("preview-program-error", &args),
                 hints: Vec::new(),
             }],
             ..Output::default()
         }
-    }
-
-    fn problem(&self, output: &Output) -> Option<String> {
-        let error = output
-            .diagnostics
-            .iter()
-            .find(|diagnostic| diagnostic.severity == Severity::Error)?;
-        let mut args = FluentArgs::new();
-        args.set("message", error.message.clone());
-        let Some(range) = error.main_range() else {
-            return Some(self.localizer.format("preview-error-without-line", &args));
-        };
-        let start = self.compiled_map.to_editor(range.start, true);
-        let line = self
-            .editor
-            .document()
-            .buffer()
-            .line_of(Position::new(start));
-        args.set("line", line + 1);
-        Some(self.localizer.format("preview-error", &args))
     }
 
     pub(crate) fn title(&self) -> String {
@@ -6838,7 +6840,7 @@ impl App {
         self.localizer.format("status-position", &args)
     }
 
-    fn typst_button(&self) -> Element<'_, Message> {
+    fn typst_button(&self, compact: bool) -> Element<'_, Message> {
         let mut args = FluentArgs::new();
         let (id, tone) = match self.choice() {
             None | Some(Choice::Engine(Engine::Embedded)) => {
@@ -6855,19 +6857,29 @@ impl App {
             }
             Some(Choice::InvalidPin(_)) => ("status-typst-invalid", Some(Tone::Danger)),
         };
-        let mut label = text(self.localizer.format(id, &args)).size(font_size::SMALL);
-        if let Some(tone) = tone {
-            label = label.style(style::tone(tone));
-        }
-        button(
-            row![icon(Icon::Package).size(size::ICON_SMALL), label]
+        let words = self.localizer.format(id, &args);
+        let is_short = compact && tone.is_none();
+        let label = (!is_short).then(|| {
+            let label = text(words.clone()).size(font_size::SMALL);
+            match tone {
+                Some(tone) => label.style(style::tone(tone)),
+                None => label,
+            }
+        });
+        let button = button(
+            row![icon(Icon::Package).size(size::ICON_SMALL)]
+                .push(label)
                 .spacing(gap::XS)
                 .align_y(Vertical::Center),
         )
         .padding([gap::XXS, gap::S])
         .style(style::tab(self.toolchains.is_open()))
-        .on_press(Message::Toolchains(toolchain_panel::Message::Toggle))
-        .into()
+        .on_press(Message::Toolchains(toolchain_panel::Message::Toggle));
+        if is_short {
+            chrome::tip(button, words, tooltip::Position::Top)
+        } else {
+            button.into()
+        }
     }
 
     fn suggest_button(&self) -> Element<'_, Message> {
@@ -6955,17 +6967,22 @@ impl App {
 
     fn status_bar_content(&self, width: f32) -> Element<'_, Message> {
         let (errors, warnings) = self.logs.counts();
-        let busy = self.tickets.document().is_some();
+        let has = |from: Widths| {
+            let together = self.tickets.document().is_some();
+            width >= if together { from.together } else { from.alone }
+        };
         let mut indicators = row![].spacing(gap::XS).align_y(Vertical::Center);
         if self.workspace == Workspace::Write {
-            if width >= COMPACT_STATUS_BAR && (!busy || width >= ROOMY_STATUS_BAR) {
-                indicators = indicators.extend(self.compile_status());
-            }
-            if width >= COMPACT_STATUS_BAR && (!busy || width >= NARROW_STATUS_BAR) {
+            let compiled = match self.failed_status() {
+                None if has(DURATION_FROM) => self.compile_status(),
+                failed => failed,
+            };
+            indicators = indicators.extend(compiled);
+            if has(WORDS_FROM) {
                 let words = self.beside.words.text(&self.localizer);
                 indicators = indicators.push(words.map(status_text));
             }
-            if !busy || width >= NARROW_STATUS_BAR {
+            if has(POSITION_FROM) {
                 indicators = indicators.push(status_text(self.cursor_position()));
             }
             if let Some(vim) = &self.vim {
@@ -6988,7 +7005,7 @@ impl App {
         {
             indicators = indicators.push(waiting.map(Message::Offline));
         }
-        indicators = indicators.push(self.typst_button());
+        indicators = indicators.push(self.typst_button(width < COMPACT_STATUS_BAR));
 
         if errors > 0 {
             indicators = indicators.push(count_button(
@@ -7484,6 +7501,7 @@ mod tests {
         Diagnostic {
             severity: Severity::Error,
             source: Some(SourceRange::Main(offset..offset + 1)),
+            line: None,
             message: "unknown variable: x".to_owned(),
             hints: Vec::new(),
         }
@@ -11224,6 +11242,7 @@ mod tests {
         let error = Diagnostic {
             severity: Severity::Error,
             source: Some(SourceRange::Main(line_two..line_two + 1)),
+            line: None,
             message: "unknown variable: x".to_owned(),
             hints: Vec::new(),
         };
@@ -11237,7 +11256,89 @@ mod tests {
 
         let mut ui = simulator(app.view());
 
+        assert!(ui.find("Line 2: unknown variable: x").is_err());
+        drop(ui);
+        problem_lasts(&mut app);
+        let mut ui = simulator(app.view());
         assert!(ui.find("Line 2: unknown variable: x").is_ok());
+    }
+
+    fn problem_lasts(app: &mut App) {
+        let action = presswork_preview::Action::ProblemLasts(1);
+        send(app, Message::Preview(action));
+    }
+
+    fn app_with_errors(count: usize) -> App {
+        let mut app = app();
+        send(
+            &mut app,
+            compiled(Output {
+                duration: Duration::from_millis(85),
+                ..Output::default()
+            }),
+        );
+        let diagnostics = (0..count).map(error_at).collect();
+        send(
+            &mut app,
+            compiled(Output {
+                duration: Duration::from_millis(1),
+                diagnostics,
+                ..Output::default()
+            }),
+        );
+        app
+    }
+
+    #[test]
+    fn an_error_that_lasts_replaces_the_time_of_the_compilation() {
+        let mut app = app_with_errors(2);
+        let shows = |app: &App, words: &str| simulator(app.view()).find(words).is_ok();
+        assert!(shows(&app, "Compiled in 85 ms"));
+
+        problem_lasts(&mut app);
+
+        assert!(shows(&app, "Not compiled: 2 errors"));
+        assert!(!shows(&app, "Compiled in 85 ms"));
+        send(&mut app, compiled(Output::default()));
+        assert!(shows(&app, "Compiled in 1 ms"));
+    }
+
+    #[test]
+    fn a_click_on_the_failed_compilation_goes_to_the_error() {
+        let mut app = app_with_errors(1);
+        problem_lasts(&mut app);
+        let mut ui = simulator(app.view());
+
+        ui.click("Not compiled: 1 error").unwrap();
+
+        assert!(ui.into_messages().any(|message| matches!(
+            message,
+            Message::Preview(presswork_preview::Action::ShowProblem)
+        )));
+    }
+
+    #[test]
+    fn a_narrow_status_bar_shows_a_failed_compilation_before_all_other_facts() {
+        let mut app = app_with_errors(1);
+        problem_lasts(&mut app);
+        let mut ui = simulator(app.status_bar_content(chrome::MINIMUM_SIZE.width));
+
+        assert!(ui.find("Not compiled: 1 error").is_ok());
+        assert!(ui.find("Typst 0.15.1").is_err());
+        assert!(ui.find("Line 1, column 1").is_ok());
+    }
+
+    #[test]
+    fn an_error_in_a_chapter_names_its_file_and_line() {
+        let (mut app, _folder) = chapter_app("One.\n\n#unknown\n");
+        problem_lasts(&mut app);
+
+        let mut ui = simulator(app.view());
+
+        assert!(
+            ui.find("chapters/one.typ, line 3: unknown variable: unknown")
+                .is_ok()
+        );
     }
 
     #[test]
@@ -11474,6 +11575,7 @@ mod tests {
                 error: "the program does not start: not found".to_owned(),
             },
         );
+        problem_lasts(&mut app);
 
         let mut ui = simulator(app.view());
         assert!(

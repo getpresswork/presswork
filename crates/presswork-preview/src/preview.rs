@@ -44,8 +44,10 @@ const PROBLEM_PADDING: f32 = 2.0;
 const PROBLEM_BORDER: f32 = 1.5;
 const PROBLEM_RADIUS: f32 = 2.0;
 const PROBLEM_FILL_ALPHA: f32 = 0.12;
+const WIDE_PROBLEM: f32 = 640.0;
 const TIP_WIDTH: f32 = 320.0;
 const TIP_DELAY: std::time::Duration = std::time::Duration::from_millis(500);
+pub const PROBLEM_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
 const KEEP_TIME: std::time::Duration = std::time::Duration::from_millis(500);
 const GRID_LINE: f32 = 1.0;
 const GRID_SPACING: f32 = 2.0;
@@ -110,6 +112,7 @@ pub enum Action {
     Thumbnails,
     GoToPage(usize),
     ShowProblem,
+    ProblemLasts(u64),
     ProblemMarks,
     Comments,
     OpenComment(u128),
@@ -118,6 +121,21 @@ pub enum Action {
     Click(PagePoint),
     Scrolled(Viewport),
     ThumbnailsScrolled(f32),
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Words {
+    pub empty: String,
+    pub old_pages: String,
+    pub page_list: String,
+    pub spreads: String,
+    pub guides: String,
+    pub problem_marks: String,
+    pub smaller: String,
+    pub larger: String,
+    pub fit_width: String,
+    pub detach: String,
+    pub attach: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -198,6 +216,13 @@ struct Frame {
 }
 
 #[derive(Debug, Clone, Default)]
+struct CompileProblem {
+    text: Option<String>,
+    lasts: bool,
+    run: u64,
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct Preview {
     pages: Vec<Page>,
     document: Option<Arc<PagedDocument>>,
@@ -209,7 +234,7 @@ pub struct Preview {
     thumbnails: bool,
     thumbnails_top: f32,
     guides: bool,
-    problem: Option<String>,
+    problem: CompileProblem,
     detached: bool,
     viewport: Option<Viewport>,
     mark: Option<(PagePoint, Instant)>,
@@ -660,8 +685,20 @@ impl Preview {
         self.images.len()
     }
 
-    pub fn set_problem(&mut self, problem: Option<String>) {
-        self.problem = problem;
+    #[must_use = "send the action after `PROBLEM_WAIT`"]
+    pub fn set_problem(&mut self, problem: Option<String>) -> Option<Action> {
+        let is_new = problem.is_some() && self.problem.text.is_none();
+        self.problem.lasts &= problem.is_some();
+        self.problem.text = problem;
+        is_new.then(|| {
+            self.problem.run += 1;
+            Action::ProblemLasts(self.problem.run)
+        })
+    }
+
+    #[must_use]
+    pub fn shown_problem(&self) -> Option<&str> {
+        self.problem.text.as_deref().filter(|_| self.problem.lasts)
     }
 
     pub fn set_detached(&mut self, detached: bool) {
@@ -828,6 +865,10 @@ impl Preview {
                 self.layout_pages();
                 return;
             }
+            Action::ProblemLasts(run) => {
+                self.problem.lasts |= run == self.problem.run && self.problem.text.is_some();
+                return;
+            }
             Action::ProblemMarks => {
                 self.problem_marks_visibility = match self.problem_marks_visibility {
                     Visibility::Shown => Visibility::Hidden,
@@ -895,20 +936,16 @@ impl Preview {
 
     pub fn view<'a, Message: Clone + 'a>(
         &'a self,
-        empty: String,
+        words: Words,
         on_action: impl Fn(Action) -> Message + Copy + 'a,
     ) -> Element<'a, Message> {
-        let mut content = column![];
-        if let Some(problem) = &self.problem {
-            content = content.push(problem_banner(problem, on_action(Action::ShowProblem)));
-        }
         let body: Element<'a, Message> = if self.pages.is_empty() {
-            container(
+            let empty = container(
                 column![
                     icon(Icon::FileText)
                         .size(size::ICON_LARGE)
                         .style(style::muted),
-                    text(empty)
+                    text(words.empty)
                         .style(style::muted)
                         .width(EMPTY_WIDTH)
                         .align_x(Horizontal::Center),
@@ -916,12 +953,15 @@ impl Preview {
                 .spacing(gap::S)
                 .align_x(Horizontal::Center),
             )
-            .center(Fill)
-            .into()
+            .center(Fill);
+            let problem = self
+                .shown_problem()
+                .map(|problem| problem_banner(problem, None, on_action(Action::ShowProblem)));
+            stack![empty].push(problem).into()
         } else {
-            responsive(move |size| self.pages_view(size, on_action)).into()
+            responsive(move |size| self.pages_view(size, &words, on_action)).into()
         };
-        container(content.push(body))
+        container(body)
             .width(Fill)
             .height(Fill)
             .style(style::page)
@@ -951,61 +991,85 @@ impl Preview {
         &self,
         width: f32,
         scale: f32,
+        words: &Words,
         on_action: impl Fn(Action) -> Message,
     ) -> Element<'a, Message> {
         let percent = scale * 100.0;
         let thumbnails = tool(
             Icon::PanelLeft,
             self.thumbnails,
+            &words.page_list,
             on_action(Action::Thumbnails),
         );
         let mut marks = row![
             tool(
                 Icon::BookOpen,
                 self.arrangement == Arrangement::Spreads,
+                &words.spreads,
                 on_action(Action::Spreads)
             ),
-            tool(Icon::Frame, self.guides, on_action(Action::Guides)),
+            tool(
+                Icon::Frame,
+                self.guides,
+                &words.guides,
+                on_action(Action::Guides)
+            ),
             tool(
                 Icon::TriangleAlert,
                 self.shows_problem_marks(),
+                &words.problem_marks,
                 on_action(Action::ProblemMarks)
             ),
         ]
         .spacing(gap::XXS);
         let mut one_row = ONE_ROW_TOOLBAR;
-        if let Some(words) = &self.comment_tool {
+        if let Some(comment) = &self.comment_tool {
             one_row += COMMENT_TOOL;
-            marks = marks.push(
-                tooltip(
-                    tool(
-                        Icon::MessageSquarePlus,
-                        self.is_commenting(),
-                        on_action(Action::Comments),
-                    ),
-                    tip(words.clone()),
-                    tooltip::Position::Bottom,
-                )
-                .gap(gap::XS),
-            );
+            marks = marks.push(tool(
+                Icon::MessageSquarePlus,
+                self.is_commenting(),
+                comment,
+                on_action(Action::Comments),
+            ));
         }
         let window = if self.detached {
-            tool(Icon::Columns2, false, on_action(Action::Attach))
+            tool(
+                Icon::Columns2,
+                false,
+                &words.attach,
+                on_action(Action::Attach),
+            )
         } else {
-            tool(Icon::ExternalLink, false, on_action(Action::Detach))
+            tool(
+                Icon::ExternalLink,
+                false,
+                &words.detach,
+                on_action(Action::Detach),
+            )
         };
         let zoom = row![
-            tool(Icon::ZoomOut, false, on_action(Action::ZoomOut)),
+            tool(
+                Icon::ZoomOut,
+                false,
+                &words.smaller,
+                on_action(Action::ZoomOut)
+            ),
             text(format!("{percent:.0}%"))
                 .size(font_size::SMALL)
                 .font(font::MONO)
                 .style(style::muted)
                 .width(PERCENT_WIDTH)
                 .align_x(Horizontal::Center),
-            tool(Icon::ZoomIn, false, on_action(Action::ZoomIn)),
+            tool(
+                Icon::ZoomIn,
+                false,
+                &words.larger,
+                on_action(Action::ZoomIn)
+            ),
             tool(
                 Icon::MoveHorizontal,
                 self.zoom == Zoom::FitWidth,
+                &words.fit_width,
                 on_action(Action::FitWidth)
             ),
             space().width(gap::S),
@@ -1032,6 +1096,7 @@ impl Preview {
     fn pages_view<'a, Message: Clone + 'a>(
         &'a self,
         size: Size,
+        words: &Words,
         on_action: impl Fn(Action) -> Message + Copy + 'a,
     ) -> Element<'a, Message> {
         let strip = if self.thumbnails {
@@ -1040,7 +1105,7 @@ impl Preview {
             0.0
         };
         let Frame { scale, width } = self.frame(size.width - strip);
-        let toolbar = self.toolbar(size.width, scale, on_action);
+        let toolbar = self.toolbar(size.width, scale, words, on_action);
         let slot = self.pages.iter().map(|page| page.width).fold(0.0, f32::max) * PX_PER_PT * scale;
         let rows = self.rows();
         let heights = self.heights(&rows, scale);
@@ -1084,6 +1149,14 @@ impl Preview {
             .on_scroll(move |viewport| on_action(Action::Scrolled(viewport.into())))
             .width(Fill)
             .height(Fill);
+        let problem = self.shown_problem().map(|problem| {
+            problem_banner(
+                problem,
+                Some((words.old_pages.clone(), size.width >= WIDE_PROBLEM)),
+                on_action(Action::ShowProblem),
+            )
+        });
+        let pages = stack![pages].push(problem);
         if self.thumbnails {
             let strip = self.thumbnails_view(size.height, on_action);
             return column![
@@ -1365,36 +1438,52 @@ fn tip<'a, Message: 'a>(words: impl text::IntoFragment<'a>) -> Element<'a, Messa
 fn tool<'a, Message: Clone + 'a>(
     symbol: Icon,
     selected: bool,
+    words: &str,
     message: Message,
 ) -> Element<'a, Message> {
-    button(icon(symbol))
+    let tool = button(icon(symbol))
         .padding(gap::XS)
         .style(style::tab(selected))
-        .on_press(message)
+        .on_press(message);
+    tooltip(tool, tip(words.to_owned()), tooltip::Position::Bottom)
+        .gap(gap::XS)
+        .delay(TIP_DELAY)
         .into()
 }
 
 fn problem_banner<'a, Message: Clone + 'a>(
     problem: &'a str,
+    pages: Option<(String, bool)>,
     on_press: Message,
 ) -> Element<'a, Message> {
-    button(
-        row![
-            icon(Icon::CircleAlert)
-                .size(size::ICON_SMALL)
-                .style(style::tone(Tone::Danger)),
-            text(problem)
-                .size(font_size::SMALL)
-                .style(style::tone(Tone::Danger)),
-        ]
-        .spacing(gap::XS)
-        .align_y(Vertical::Center),
-    )
-    .padding([gap::XS, gap::M])
-    .width(Fill)
-    .style(style::notice(Tone::Danger))
-    .on_press(on_press)
-    .into()
+    let line = row![
+        icon(Icon::CircleAlert)
+            .size(size::ICON_SMALL)
+            .style(style::tone(Tone::Danger)),
+        text(problem)
+            .size(font_size::SMALL)
+            .width(Fill)
+            .style(style::tone(Tone::Danger)),
+    ]
+    .spacing(gap::XS)
+    .align_y(Vertical::Center);
+    let content: Element<'a, Message> = match pages {
+        None => line.into(),
+        Some((pages, is_wide)) => {
+            let pages = text(pages).size(font_size::SMALL).style(style::muted);
+            if is_wide {
+                line.push(pages).into()
+            } else {
+                column![line, pages].spacing(gap::XXS).into()
+            }
+        }
+    };
+    button(content)
+        .padding([gap::XS, gap::M])
+        .width(Fill)
+        .style(style::notice(Tone::Danger))
+        .on_press(on_press)
+        .into()
 }
 
 #[cfg(test)]
@@ -1406,6 +1495,20 @@ mod tests {
     use super::*;
 
     const EMPTY: &str = "The preview shows the pages after the first compilation.";
+
+    fn words() -> Words {
+        Words {
+            empty: EMPTY.to_owned(),
+            old_pages: "The pages are old.".to_owned(),
+            guides: "Show the guides".to_owned(),
+            ..Words::default()
+        }
+    }
+
+    fn set_lasting_problem(preview: &mut Preview, problem: &str) {
+        let action = preview.set_problem(Some(problem.to_owned())).unwrap();
+        preview.perform(action);
+    }
 
     fn output(pages: usize) -> Output {
         Output {
@@ -1602,7 +1705,7 @@ mod tests {
     }
 
     fn clicked(preview: &Preview, symbol: Icon) -> Vec<Action> {
-        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        let mut ui = simulator(preview.view(words(), |action| action));
         ui.click(symbol.unicode().to_string()).unwrap();
         ui.into_messages().collect()
     }
@@ -1619,7 +1722,7 @@ mod tests {
                     ..iced::Settings::default()
                 },
                 (width, 400.0),
-                preview.view(EMPTY.to_owned(), |action| action),
+                preview.view(words(), |action| action),
             );
             for symbol in [
                 Icon::PanelLeft,
@@ -1660,7 +1763,7 @@ mod tests {
     #[test]
     fn the_view_tells_what_to_expect_before_the_first_compilation() {
         let preview = Preview::default();
-        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        let mut ui = simulator(preview.view(words(), |action| action));
 
         assert!(ui.find(EMPTY).is_ok());
     }
@@ -1668,8 +1771,8 @@ mod tests {
     #[test]
     fn a_click_on_the_problem_asks_to_show_it() {
         let mut preview = Preview::default();
-        preview.set_problem(Some("Line 2: unknown variable".to_owned()));
-        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        set_lasting_problem(&mut preview, "Line 2: unknown variable");
+        let mut ui = simulator(preview.view(words(), |action| action));
 
         ui.click("Line 2: unknown variable").unwrap();
 
@@ -1679,13 +1782,75 @@ mod tests {
         );
     }
 
+    const OLD_PAGES: &str = "The pages are old.";
+
+    fn shows(preview: &Preview, text: &str) -> bool {
+        simulator(preview.view(words(), |action| action))
+            .find(text)
+            .is_ok()
+    }
+
+    #[test]
+    fn a_new_problem_shows_only_when_it_lasts() {
+        let mut preview = Preview::default();
+        let first = preview.set_problem(Some("First".to_owned())).unwrap();
+        assert!(!shows(&preview, "First"));
+
+        assert_eq!(preview.set_problem(None), None);
+        let second = preview.set_problem(Some("Second".to_owned())).unwrap();
+        preview.perform(first);
+        assert!(!shows(&preview, "Second"));
+
+        preview.perform(second);
+        assert!(shows(&preview, "Second"));
+    }
+
+    #[test]
+    fn the_next_problem_replaces_a_shown_problem_at_once() {
+        let mut preview = Preview::default();
+        set_lasting_problem(&mut preview, "First");
+
+        assert_eq!(preview.set_problem(Some("Second".to_owned())), None);
+
+        assert!(shows(&preview, "Second"));
+        assert!(!shows(&preview, "First"));
+    }
+
+    #[test]
+    fn the_problem_tells_that_the_pages_are_old() {
+        let mut preview = Preview::default();
+        set_lasting_problem(&mut preview, "First");
+        assert!(!shows(&preview, OLD_PAGES));
+
+        preview.show(&output(1), 2.0);
+
+        assert!(shows(&preview, OLD_PAGES));
+    }
+
+    #[test]
+    fn the_problem_does_not_move_the_pages() {
+        let mut preview = Preview::default();
+        preview.show(&output(1), 2.0);
+        let page = |preview: &Preview| {
+            simulator(preview.view(words(), |action| action))
+                .find(iced::widget::Id::from("page-0".to_owned()))
+                .unwrap()
+                .bounds()
+        };
+        let before = page(&preview);
+
+        set_lasting_problem(&mut preview, "First");
+
+        assert_eq!(page(&preview), before);
+    }
+
     #[test]
     fn the_view_shows_the_problem_above_the_pages() {
         let mut preview = Preview::default();
         preview.show(&output(1), 2.0);
-        preview.set_problem(Some("Line 2: unknown variable".to_owned()));
+        set_lasting_problem(&mut preview, "Line 2: unknown variable");
 
-        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        let mut ui = simulator(preview.view(words(), |action| action));
 
         assert!(ui.find("Line 2: unknown variable").is_ok());
         assert!(ui.find(EMPTY).is_err());
@@ -1722,7 +1887,7 @@ mod tests {
         for _ in 0..20 {
             preview.perform(Action::ZoomOut);
         }
-        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        let mut ui = simulator(preview.view(words(), |action| action));
 
         ui.click(iced::widget::Id::from("page-0".to_owned()))
             .unwrap();
@@ -1829,7 +1994,7 @@ mod tests {
         preview.show(&output(4), 2.0);
         preview.perform(Action::Spreads);
 
-        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        let mut ui = simulator(preview.view(words(), |action| action));
 
         for index in 0..4 {
             assert!(
@@ -1847,7 +2012,7 @@ mod tests {
 
         assert_eq!(clicked(&preview, Icon::PanelLeft), [Action::Thumbnails]);
         preview.perform(Action::Thumbnails);
-        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        let mut ui = simulator(preview.view(words(), |action| action));
         assert!(
             ui.find(iced::widget::Id::from("thumbnail-2".to_owned()))
                 .is_ok()
@@ -1859,7 +2024,7 @@ mod tests {
         let mut preview = Preview::default();
         preview.show(&output(3), 2.0);
         preview.perform(Action::Thumbnails);
-        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        let mut ui = simulator(preview.view(words(), |action| action));
 
         ui.click(iced::widget::Id::from("thumbnail-1".to_owned()))
             .unwrap();
@@ -1871,7 +2036,7 @@ mod tests {
     }
 
     fn position(preview: &Preview, id: String) -> Option<f32> {
-        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        let mut ui = simulator(preview.view(words(), |action| action));
         ui.find(iced::widget::Id::from(id))
             .ok()
             .map(|found| found.bounds().y)
@@ -2007,7 +2172,7 @@ mod tests {
         let mut preview = Preview::default();
         preview.show(&output(200), 2.0);
         preview.perform(Action::Thumbnails);
-        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        let mut ui = simulator(preview.view(words(), |action| action));
 
         ui.point_at(Point::new(THUMBNAIL_STRIP / 2.0, 400.0));
         ui.simulate([iced::Event::Mouse(iced::mouse::Event::WheelScrolled {
@@ -2088,7 +2253,7 @@ mod tests {
         for _ in 0..20 {
             preview.perform(Action::ZoomOut);
         }
-        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        let mut ui = simulator(preview.view(words(), |action| action));
 
         ui.click(iced::widget::Id::from("page-0".to_owned()))
             .unwrap();
@@ -2273,7 +2438,7 @@ mod tests {
 
         assert!(!preview.is_commenting());
         let symbol = Icon::MessageSquarePlus.unicode().to_string();
-        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        let mut ui = simulator(preview.view(words(), |action| action));
         assert!(ui.find(symbol).is_err());
     }
 
@@ -2317,7 +2482,7 @@ mod tests {
         preview.perform(Action::ZoomIn);
         preview.perform(Action::ZoomOut);
         preview.set_problem_marks(vec![short_line(0)]);
-        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        let mut ui = simulator(preview.view(words(), |action| action));
         let page = ui
             .find(iced::widget::Id::from("page-0".to_owned()))
             .unwrap()
@@ -2601,7 +2766,7 @@ mod tests {
         let mut preview = Preview::default();
         preview.show(&a5_page(), 2.0);
         preview.set_problem_marks(vec![short_line(0)]);
-        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        let mut ui = simulator(preview.view(words(), |action| action));
         let mark = ui
             .find(iced::widget::Id::from("problem-0-0".to_owned()))
             .unwrap()

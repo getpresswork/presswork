@@ -91,6 +91,7 @@ pub(crate) struct Compiler {
     progress: Progress,
     left_behind: Vec<Weak<Mutex<World>>>,
     longest: Option<Duration>,
+    pub(crate) compiled_in: Option<Duration>,
     given: Vec<(PathBuf, String)>,
 }
 
@@ -109,6 +110,7 @@ impl Compiler {
             progress: Progress::default(),
             left_behind: Vec::new(),
             longest: None,
+            compiled_in: None,
             given: Vec::new(),
         }
     }
