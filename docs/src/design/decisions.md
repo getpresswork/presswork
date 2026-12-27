@@ -3792,3 +3792,12 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The suffix is only for people. The pin in `presswork.toml` and `sys.version` in a document stay `0.15.1`.
 - **Reason:** Both editions have the language of the same release, so a document and a pin must work with both. But a person who compares two PDF files must see which edition made them.
 - **Other options:** A pin with the suffix, for example `=0.15.1-pw`. In a version number, a suffix marks a version before the release, so the usual pins would not accept it, and the official program would refuse the project.
+
+## D392. A copy of the task follows the pointer
+
+- **Status:** Accepted, 2026-12-27. This adds to D295. **Origin:** Project owner (show the task that moves). Default (the details).
+- **Decision:**
+  - While a person drags a task on the board or on the calendar, a copy with its title follows the pointer. The task at its old place becomes gray.
+  - The column or the day below the pointer gets the accent color. After a release, the task goes there.
+  - The copy shows after a movement of 4 pixels. A smaller movement is a click, and it opens the details.
+- **Reason:** Without a copy, a person does not see which task moves, and a small task on a calendar is easy to miss.

@@ -418,6 +418,7 @@ When a server document is open, the Plan workspace shows the tasks of its projec
 - The due date is a calendar date, for example `2026-12-24`. An empty field removes the date. A date that is not valid changes nothing, and a message tells the correct form.
 - **List**, **Board**, and **Calendar** at the top select the view (D295). The board has a column for each state. Drag a task to a different column to change its state.
 - The calendar shows one month, with each task on its due date. Drag a task to a different day to change the date. A task without a due date is below the calendar.
+- While you drag a task, a copy of it follows the pointer, and the column or the day below the pointer gets the accent color (D392).
 - A click on a task in the board or the calendar opens its details at the right.
 - The list and the members load again each time that you select the Plan workspace.
 

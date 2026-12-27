@@ -23,6 +23,7 @@ Select **Board** or **Calendar** at the top of the project tasks to see the same
 
 - The board has the columns **To do**, **In progress**, and **Done**. Drag a task to a different column when its state changes.
 - The calendar shows the due dates of one month. **Previous** and **Next** show a different month, and **This month** goes back.
+- While you drag a task, a copy of it follows the pointer. The day or the column that gets the task has the accent color.
 - Drag a task to a different day to change its due date. The tasks without a due date are below the calendar. Drag a task there to remove its date.
 - Click a task to open its details.
 

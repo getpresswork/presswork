@@ -1,11 +1,12 @@
 use iced::alignment::Vertical;
-use iced::widget::{column, container, mouse_area, responsive, row, space};
-use iced::{Element, Fill, Length, Shrink, Task, Theme, mouse};
+use iced::widget::{column, container, mouse_area, pin, responsive, row, space, stack};
+use iced::{Border, Element, Fill, Length, Point, Shrink, Size, Task, Theme, mouse};
 use jiff::ToSpan;
 use jiff::civil::Date;
 use presswork_api::{Patch, Task as ProjectTask, TaskChange, TaskState};
 use presswork_ui::line::line;
 use presswork_ui::style::{self, Tone};
+use presswork_ui::theme::colors;
 use presswork_ui::widget::text;
 use presswork_ui::widget::{scrollable, small_button};
 use presswork_ui::{font, font_size, line_height, space as gap};
@@ -20,6 +21,11 @@ const DETAILS_WIDTH: f32 = 360.0;
 const NO_DATE_HEIGHT: f32 = 72.0;
 const DAY_LINE: f32 = font_size::SMALL * 1.3;
 const DAY_ITEM: f32 = DAY_LINE + 2.0 * gap::XXS;
+const COPY_WIDTH: f32 = 200.0;
+const COPY_HEIGHT: f32 = 24.0;
+const COPY_FROM_POINTER: f32 = 12.0;
+/// A hand that clicks also moves the pointer a little.
+const DRAG_START: f32 = 4.0;
 const DAYS_IN_A_WEEK: usize = 7;
 const DAYS_IN_VIEW: usize = 42;
 
@@ -37,12 +43,78 @@ pub(crate) enum Place {
     Day(Option<Date>),
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Grabbed {
+    task: Uuid,
+    from: Option<Point>,
+    pub(super) at: Option<Point>,
+}
+
+impl Grabbed {
+    fn new(task: Uuid) -> Self {
+        Self {
+            task,
+            from: None,
+            at: None,
+        }
+    }
+
+    fn move_to(&mut self, point: Point) {
+        let from = *self.from.get_or_insert(point);
+        if self.at.is_some() || from.distance(point) >= DRAG_START {
+            self.at = Some(point);
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub(super) struct Board {
     pub(super) layout: Layout,
     pub(super) month: Option<Date>,
-    pub(super) grabbed: Option<Uuid>,
+    pub(super) grabbed: Option<Grabbed>,
     pub(super) over: Option<Place>,
+}
+
+impl Board {
+    /// The task that moves with the pointer, and the position of the pointer.
+    fn dragged(&self) -> Option<(Uuid, Point)> {
+        let grabbed = self.grabbed?;
+        Some((grabbed.task, grabbed.at?))
+    }
+
+    fn drags(&self, task: Uuid) -> bool {
+        self.dragged().is_some_and(|(dragged, _)| dragged == task)
+    }
+
+    fn hand(&self) -> mouse::Interaction {
+        if self.dragged().is_some() {
+            mouse::Interaction::Grabbing
+        } else {
+            mouse::Interaction::Grab
+        }
+    }
+}
+
+fn copy_position(pointer: Point, view: Size) -> Point {
+    let inside =
+        |at: f32, length: f32, limit: f32| (at + COPY_FROM_POINTER).min(limit - length).max(0.0);
+    Point::new(
+        inside(pointer.x, COPY_WIDTH, view.width),
+        inside(pointer.y, COPY_HEIGHT, view.height),
+    )
+}
+
+fn landing(theme: &Theme) -> container::Style {
+    let colors = colors(theme);
+    let frame = style::frame(theme);
+    container::Style {
+        background: Some(colors.accent_soft.into()),
+        border: Border {
+            color: colors.accent,
+            ..frame.border
+        },
+        ..frame
+    }
 }
 
 pub(super) fn weeks(month: Date) -> Vec<Vec<Date>> {
@@ -87,7 +159,12 @@ impl TaskList {
                 self.board.month =
                     step.and_then(|step| self.month().checked_add(step.months()).ok());
             }
-            Message::Grab(id) => self.board.grabbed = Some(*id),
+            Message::Grab(id) => self.board.grabbed = Some(Grabbed::new(*id)),
+            Message::Move(point) => {
+                if let Some(grabbed) = &mut self.board.grabbed {
+                    grabbed.move_to(*point);
+                }
+            }
             Message::Over(place) => self.board.over = Some(*place),
             Message::LetGo => {
                 self.board.grabbed = None;
@@ -101,7 +178,7 @@ impl TaskList {
 
     fn drop_on(&mut self, place: Place, connection: &Connection) -> Task<Message> {
         self.board.over = None;
-        let Some(id) = self.board.grabbed.take() else {
+        let Some(id) = self.board.grabbed.take().map(|grabbed| grabbed.task) else {
             return Task::none();
         };
         let Some((state, due)) = self.task(id).map(|task| (task.state, task.due_date)) else {
@@ -282,7 +359,7 @@ impl TaskList {
     fn day_item<'a>(&self, task: &'a ProjectTask, width: Length) -> Element<'a, Message> {
         let done = task.state == TaskState::Done;
         let title = line(task.title.as_str()).size(font_size::SMALL);
-        let title = if done {
+        let title = if done || self.board.drags(task.id) {
             title.style(style::muted)
         } else if task.due_date.is_some_and(|date| date < self.today) {
             title.style(style::tone(Tone::Danger))
@@ -296,7 +373,7 @@ impl TaskList {
                 .style(style::code_block),
         )
         .on_press(Message::Grab(task.id))
-        .interaction(mouse::Interaction::Grab)
+        .interaction(self.board.hand())
         .into()
     }
 
@@ -321,15 +398,36 @@ impl TaskList {
         if let Some((words, tone)) = due_text(task, self.today, localizer) {
             line = line.push(text(words).size(font_size::SMALL).style(style::tone(tone)));
         }
+        let title = text(task.title.as_str());
+        let title = if self.board.drags(task.id) {
+            title.style(style::muted)
+        } else {
+            title
+        };
         mouse_area(
-            container(column![text(task.title.as_str()), line.wrap()].spacing(gap::XXS))
+            container(column![title, line.wrap()].spacing(gap::XXS))
                 .padding([gap::XS, gap::S])
                 .width(Fill)
                 .style(style::card),
         )
         .on_press(Message::Grab(task.id))
-        .interaction(mouse::Interaction::Grab)
+        .interaction(self.board.hand())
         .into()
+    }
+
+    fn copy(&self) -> Option<Element<'_, Message>> {
+        let (id, pointer) = self.board.dragged()?;
+        let task = self.task(id)?;
+        Some(
+            responsive(move |view| {
+                let copy = container(line(task.title.as_str()))
+                    .padding([gap::XS, gap::S])
+                    .width(COPY_WIDTH)
+                    .style(style::popup);
+                pin(copy).position(copy_position(pointer, view)).into()
+            })
+            .into(),
+        )
     }
 
     fn target<'a>(
@@ -338,7 +436,7 @@ impl TaskList {
         content: Element<'a, Message>,
         height: Length,
     ) -> Element<'a, Message> {
-        let chosen = self.board.grabbed.is_some() && self.board.over == Some(place);
+        let chosen = self.board.dragged().is_some() && self.board.over == Some(place);
         mouse_area(
             container(content)
                 .width(Fill)
@@ -347,7 +445,7 @@ impl TaskList {
                 .clip(true)
                 .style(move |theme: &Theme| {
                     if chosen {
-                        style::code_block(theme)
+                        landing(theme)
                     } else {
                         style::frame(theme)
                     }
@@ -363,7 +461,13 @@ impl TaskList {
         main: Element<'a, Message>,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
-        let main = mouse_area(main).on_exit(Message::LetGo);
+        let mut main = mouse_area(main).on_exit(Message::LetGo);
+        if self.board.grabbed.is_some() {
+            main = main.on_move(Message::Move);
+        }
+        // The stack is always here, because a different tree of widgets loses the
+        // position of the scrollable lists.
+        let main = stack![main].push(self.copy());
         let Some(task) = self.editing.and_then(|id| self.task(id)) else {
             return main.into();
         };

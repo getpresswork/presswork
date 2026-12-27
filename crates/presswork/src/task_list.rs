@@ -1,6 +1,6 @@
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space};
-use iced::{Element, Fill, Length, Task, Theme, padding};
+use iced::{Element, Fill, Length, Point, Task, Theme, padding};
 use jiff::ToSpan;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -102,6 +102,7 @@ pub(crate) enum Message {
     Show(Layout),
     Month(Option<i8>),
     Grab(Uuid),
+    Move(Point),
     Over(Place),
     Drop(Place),
     LetGo,
@@ -312,6 +313,7 @@ impl TaskList {
             Message::Show(_)
             | Message::Month(_)
             | Message::Grab(_)
+            | Message::Move(_)
             | Message::Over(_)
             | Message::Drop(_)
             | Message::LetGo => return self.board_message(&message, connection),
@@ -1485,6 +1487,68 @@ mod tests {
             vec![Message::Grab(COVER), Message::LetGo, Message::Drop(done)],
         );
         assert_eq!(list.state_of(COVER), Some(TaskState::InProgress));
+    }
+
+    #[test]
+    fn a_copy_of_the_task_follows_the_pointer() {
+        let mut list = loaded();
+        send_all(
+            &mut list,
+            vec![
+                Message::Show(Layout::Calendar),
+                Message::Month(Some(1)),
+                Message::Grab(COVER),
+                Message::Move(Point::new(100.0, 100.0)),
+            ],
+        );
+        assert!(!shows(&list, "Proof the cover"));
+
+        let mut places = Vec::new();
+        for x in [150.0, 250.0] {
+            let _ = list.update(Message::Move(Point::new(x, 100.0)), &connection());
+            let localizer = Localizer::english();
+            let mut ui = simulator(list.view(&localizer));
+            places.push(ui.find("Proof the cover").unwrap().bounds().x);
+        }
+
+        assert!((places[1] - places[0] - 100.0).abs() < 1.0, "{places:?}");
+    }
+
+    #[test]
+    fn a_small_movement_of_the_pointer_is_a_click() {
+        let mut list = loaded();
+        send_all(
+            &mut list,
+            vec![
+                Message::Show(Layout::Calendar),
+                Message::Month(Some(1)),
+                Message::Grab(COVER),
+                Message::Move(Point::new(100.0, 100.0)),
+                Message::Move(Point::new(102.0, 101.0)),
+            ],
+        );
+
+        assert!(!shows(&list, "Proof the cover"));
+    }
+
+    #[test]
+    fn the_copy_goes_away_after_the_release() {
+        let mut list = loaded();
+        let day = Place::Day(Some(date(2026, 11, 26)));
+        send_all(
+            &mut list,
+            vec![
+                Message::Show(Layout::Calendar),
+                Message::Month(Some(1)),
+                Message::Grab(COVER),
+                Message::Move(Point::new(100.0, 100.0)),
+                Message::Move(Point::new(200.0, 100.0)),
+                Message::Drop(day),
+            ],
+        );
+
+        assert!(!shows(&list, "Proof the cover"));
+        assert_eq!(list.task(COVER).unwrap().due_date, Some(date(2026, 11, 26)));
     }
 
     #[test]
