@@ -454,7 +454,7 @@ When a server document is open, the Research workspace shows the library of its 
 - To find a passage, open **Find in the pages**, type words, and push Enter. This is a search on the server, so it is in its own tab. The results show each page that has all the words, with its printed page number and the text around the words.
 - To read the file of an edition, select **Read** in the details, or **Open the page** below a result (D297). The reader takes the place of the library until you select **Library** or push Escape.
   - The pages have the resolution of the display, so the letters are sharp on a display with a high scale.
-  - The page field shows the printed page number. Type a printed page number and push Enter to go to that page.
+  - The page field shows the printed page number. If this is not the number of the PDF page, the place in the file is next to the field, for example "105 (1 of 2)". Type a printed page number and push Enter to go to that page.
   - Type words in **Find in the file** and push Enter. Push Enter again to go to the next place.
   - Drag across the text to select it, or double-click a word. Select **Copy**, or push Ctrl+C (Cmd+C on macOS).
   - **Cite this page** puts the citation of the page at the cursor of the document. With a selection, **Cite the quotation** also puts the selected text there.

@@ -64,7 +64,7 @@ const HIGHLIGHT_ALPHA: f32 = 0.22;
 const SELECTED_HIGHLIGHT_ALPHA: f32 = 0.42;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 22] = [
+pub(crate) const TEXT_IDS: [&str; 23] = [
     "reader-scan",
     "reader-recognize",
     "reader-recognize-files",
@@ -80,6 +80,7 @@ pub(crate) const TEXT_IDS: [&str; 22] = [
     "reader-loading",
     "reader-not-pdf",
     "reader-page-count",
+    "reader-page-place",
     "reader-find",
     "reader-matches",
     "reader-no-matches",
@@ -1179,12 +1180,18 @@ impl PdfView {
     }
 
     fn page_tools<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
+        let page = self.current_page();
+        let label = self.label(page);
+        let number = page + 1;
         let mut args = FluentArgs::new();
+        args.set("page", number);
         args.set("pages", self.sizes().len());
-        let shown = self
-            .page_input
-            .clone()
-            .unwrap_or_else(|| self.label(self.current_page()));
+        let place = if label == number.to_string() {
+            "reader-page-count"
+        } else {
+            "reader-page-place"
+        };
+        let shown = self.page_input.clone().unwrap_or(label);
         row![
             text_input("", &shown)
                 .on_input(Message::PageInput)
@@ -1194,7 +1201,7 @@ impl PdfView {
                 .padding([gap::XS, gap::S])
                 .width(PAGE_INPUT_WIDTH)
                 .style(style::field),
-            text(localizer.format("reader-page-count", &args))
+            text(localizer.format(place, &args))
                 .size(font_size::SMALL)
                 .style(style::muted),
         ]
@@ -1587,7 +1594,7 @@ mod tests {
         assert_eq!(view.images.len(), 3);
         assert_eq!((view.drawing.len(), view.blank.len()), (0, 0));
         assert!(shows(&view, "Field Notes"));
-        assert!(shows(&view, "of 3"));
+        assert!(shows(&view, "(1 of 3)"));
         assert!(shows(&view, "Cite this page"));
         assert_eq!(view.citation().as_deref(), Some("@field-notes[p. iii]"));
     }
@@ -1621,6 +1628,26 @@ mod tests {
 
         assert_eq!(view.current_page(), 1);
         assert_eq!(view.citation().as_deref(), Some("@field-notes[p. iv]"));
+    }
+
+    #[test]
+    fn a_printed_label_shows_with_the_place_of_the_page() {
+        let mut view = reading();
+        settle(&mut view, Message::PageInput("iv".to_owned()));
+        settle(&mut view, Message::GoToPage);
+
+        assert_eq!(view.label(view.current_page()), "iv");
+        assert!(shows(&view, "(2 of 3)"));
+        assert!(!shows(&view, "of 3"));
+    }
+
+    #[test]
+    fn a_label_that_is_the_number_of_the_page_shows_the_count_only() {
+        let mut view = reading();
+        view.labels.clear();
+
+        assert!(shows(&view, "of 3"));
+        assert!(!shows(&view, "(1 of 3)"));
     }
 
     #[test]

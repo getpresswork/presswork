@@ -532,6 +532,7 @@ reader-back = Library
 reader-loading = Presswork gets the file.
 reader-not-pdf = Presswork cannot read this PDF file.
 reader-page-count = of { $pages }
+reader-page-place = ({ $page } of { $pages })
 reader-find = Find in the file
 reader-matches = { $current } of { $count }
 reader-no-matches = No matches
