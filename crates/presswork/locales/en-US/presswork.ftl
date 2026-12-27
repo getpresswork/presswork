@@ -936,6 +936,9 @@ files-path-invalid = Presswork cannot use { $file } as a file name. Use a path i
 files-exists = A file with the name { $file } is already in the project.
 files-make-error = Presswork cannot make { $file }.
 files-read-error = Presswork cannot read { $file }.
+files-not-text = { $file } is not text in UTF-8, so the editor cannot show it. Save it as UTF-8 in a different program.
+files-from-library = Presswork makes { $file } from the library of the organization. Change the works in Research.
+files-only-on-server = { $file } is a file on the server and not a shared text. You can read it here, but you cannot change it.
 files-rename-error = Presswork cannot rename { $file }.
 files-paths-changed = Presswork changed the paths in { $count ->
     [one] 1 file

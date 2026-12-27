@@ -78,6 +78,8 @@ pub(crate) struct ServerProject {
     kept: BTreeSet<PathBuf>,
     changes: u64,
     manifest_changed: bool,
+    /// The documents that this program asked the server to make.
+    making: BTreeSet<PathBuf>,
 }
 
 pub(crate) fn projects_folder() -> Option<PathBuf> {
@@ -130,6 +132,7 @@ impl ServerProject {
             kept,
             changes: 0,
             manifest_changed: false,
+            making: BTreeSet::new(),
         };
         for document in documents {
             opened.add(document.clone());
@@ -331,7 +334,22 @@ impl ServerProject {
         })
     }
 
-    pub(crate) fn make(&self, connection: &Connection, path: PathBuf) -> Task<Message> {
+    /// The server has no text for this file: the library writes it, or it is not
+    /// a document.
+    pub(crate) fn only_reads(&self, path: &Path) -> bool {
+        path != Path::new(MANIFEST) && !self.documents.contains_key(path) && !self.makes(path)
+    }
+
+    pub(crate) fn makes(&self, path: &Path) -> bool {
+        self.making.contains(path)
+    }
+
+    pub(crate) fn made(&mut self, path: &Path) {
+        self.making.remove(path);
+    }
+
+    pub(crate) fn make(&mut self, connection: &Connection, path: PathBuf) -> Task<Message> {
+        self.making.insert(path.clone());
         let project = self.id;
         let name = files::display_path(&path);
         let Connection { api, token, .. } = connection.clone();

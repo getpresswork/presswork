@@ -55,6 +55,43 @@ pub enum Action {
     Redo,
 }
 
+impl Action {
+    #[must_use]
+    pub fn changes_text(&self) -> bool {
+        match self {
+            Self::Replace { .. }
+            | Self::ReplaceAll(_)
+            | Self::Paste(_)
+            | Self::Insert(_)
+            | Self::Newline
+            | Self::Surround(_)
+            | Self::Comment(_)
+            | Self::Indent { .. }
+            | Self::MoveLines { .. }
+            | Self::Duplicate
+            | Self::Delete(_)
+            | Self::Accept(_)
+            | Self::Reject(_)
+            | Self::Undo
+            | Self::Redo => true,
+            Self::AddCursor(_)
+            | Self::AddCursorLine { .. }
+            | Self::SelectNext
+            | Self::SelectEvery
+            | Self::SingleCursor
+            | Self::MoveEach { .. }
+            | Self::Fold(_)
+            | Self::Unfold(_)
+            | Self::Move { .. }
+            | Self::MoveTo { .. }
+            | Self::Select(_)
+            | Self::SelectAll
+            | Self::SelectWord(_)
+            | Self::SelectLine(_) => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Emphasis {
     Strong,

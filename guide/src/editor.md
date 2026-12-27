@@ -14,6 +14,8 @@ The Write workspace shows the editor in the middle. The editor knows Typst: it c
 
 The tool windows at the left have two groups, with a line between their buttons. The upper group has Files, Search, and Tickets. The lower group has Structure, Book index, and Related. One window of each group shows at a time.
 
+All text files open in the editor, for example `.yml`, `.toml`, `.csv`, and `.bib` files. In a project on a server, some files are only for reading. For example, Presswork makes `library.yml` from the library of the organization.
+
 A click on a PDF file shows its pages in the right pane. Refer to [Write next to a source](tasks-chat-library.md#write-next-to-a-source).
 
 ## Bold, italic, lists, and comments
@@ -34,7 +36,7 @@ A click on a PDF file shows its pages in the right pane. Refer to [Write next to
 
 ## Go to definition
 
-Push F12, or Ctrl+click a name, to go to its definition. For a function of the Typst library, **Docs** opens at its page. For a package from Typst Universe, **Packages** opens.
+Push F12, or Ctrl+click a name, to go to its definition. For a function of the Typst library, **Docs** opens at its page. For a package from Typst Universe, **Packages** opens. For a file name such as `"works.yml"`, the file opens. For a citation such as `@press`, the bibliography file opens at the work.
 
 ## Rename a label
 

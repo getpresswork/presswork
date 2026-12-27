@@ -3801,3 +3801,17 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The column or the day below the pointer gets the accent color. After a release, the task goes there.
   - The copy shows after a movement of 4 pixels. A smaller movement is a click, and it opens the details.
 - **Reason:** Without a copy, a person does not see which task moves, and a small task on a calendar is easy to miss.
+
+## D393. Each text file opens
+
+- **Status:** Accepted, 2026-12-27. This adds to D173 and D211. **Origin:** Project owner (`.yml` files and `presswork.toml` did not open). Default (the details).
+- **Decision:**
+  - In a project on a server, a text file that is not a shared document also opens. Before, a click on it only selected its row.
+  - `presswork.toml` opens for changes. The first change makes the document on the server, and then all members have the same file.
+  - The other files of this kind open only to read, for example `library.yml`, which Presswork makes from the library of the organization. An attempt to change such a file shows a notice that tells where to make the change.
+  - If a file with the extension of a text file is not UTF-8, a notice tells it.
+  - The files panel also shows a link to a file in a different folder. It does not show a link to a folder, because such a link can lead back to its own parent.
+  - Go to definition also operates on a file name in a call, for example `bibliography("works.yml")`, and on a citation. A citation goes to the entry of the work in the bibliography file.
+- **Reason:** A click that does nothing looks like a fault. A person must be able to read each file that has an effect on the book.
+- **Not in this version:** Changes to a file on the server that is not a document.
+- **Other options:** To make a document of each text file at the start. Then `library.yml` has two owners, and a change by a person is lost at the next change of the library.

@@ -2106,10 +2106,6 @@ impl App {
             self.file_panel.unselect();
             return true;
         }
-        if self.is_only_a_file(path) {
-            self.file_panel.select(path.to_path_buf());
-            return false;
-        }
         self.save_before_leaving(&root);
         let next = match self.others.remove(path) {
             Some(open) => open,
@@ -2126,6 +2122,11 @@ impl App {
                 }
                 Err(files::ReadError::NotText) => {
                     self.file_panel.select(path.to_path_buf());
+                    if server_project::is_text(path) {
+                        let mut args = FluentArgs::new();
+                        args.set("file", files::display_path(path));
+                        self.notice = Some(self.localizer.format("files-not-text", &args));
+                    }
                     return false;
                 }
                 Err(files::ReadError::Io) => {
@@ -2312,6 +2313,7 @@ impl App {
                     tracing::warn!(%error, "The bibliography of the library was not kept");
                 }
                 self.compiler.set_file(Path::new(BIBLIOGRAPHY_FILE), &yaml);
+                self.show_library_text(&yaml);
                 self.refresh_files();
                 self.request_compile()
             }
@@ -2542,6 +2544,9 @@ impl App {
     }
 
     fn edit(&mut self, action: presswork_editor::Action) -> Task<Message> {
+        if self.refuses(&action) {
+            return Task::none();
+        }
         let action = self.with_comment_sign(action);
         if let Some(vim) = &mut self.vim {
             vim.typed(&action);
@@ -2565,7 +2570,7 @@ impl App {
             {
                 self.help.completions = None;
             }
-            let compile = self.request_compile();
+            let compile = Task::batch([self.share_manifest(), self.request_compile()]);
             if !typed && self.help.completions.is_none() {
                 return compile;
             }
@@ -2756,6 +2761,9 @@ impl App {
         let author = self.editor.suggesting().map(str::to_owned);
         let (mut total, mut changed, mut problem) = (0, Vec::new(), None);
         for path in self.project_search.found_files() {
+            if self.only_reads(&path) {
+                continue;
+            }
             let (count, notice) = self.replace_in_file(&root, &path, author.clone());
             total += count;
             if count > 0 {
@@ -3302,16 +3310,14 @@ impl App {
                     self.notice = Some(self.localizer.format("definition-other-file", &args));
                     return Task::none();
                 }
+                let Some(range) = range else {
+                    return self.file_message(file_panel::Message::Open(path));
+                };
                 if !self.open_file(&path) {
                     return Task::none();
                 }
-                let select = match range {
-                    Some(range) => {
-                        let range = self.preview_map().range_to_editor(range);
-                        self.select_range(range.start, range.end)
-                    }
-                    None => Task::none(),
-                };
+                let range = self.preview_map().range_to_editor(range);
+                let select = self.select_range(range.start, range.end);
                 Task::batch([select, operation::focus(EDITOR)])
             }
             Some(presswork_typst::Definition::Package(package)) => {

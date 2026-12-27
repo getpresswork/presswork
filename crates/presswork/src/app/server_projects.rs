@@ -3,12 +3,12 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use presswork_api::{Document, HouseStyleText};
-use presswork_editor::Editor;
+use presswork_editor::{Action, Editor};
 use presswork_project::{MANIFEST, Project, template_files};
 use presswork_text::{ChangeSet, Edit, Position};
 use uuid::Uuid;
 
-use super::{App, Message, Pending, replace_in_editor, write_file};
+use super::{App, BIBLIOGRAPHY_FILE, Message, Pending, replace_in_editor, write_file};
 use crate::files::{self, OpenFile};
 use crate::history_view::HistoryView;
 use crate::house_style_panel;
@@ -450,6 +450,9 @@ impl App {
                 self.request_compile()
             }
             server_project::Message::Made(project, path, result) if project == open => {
+                if let Some(server) = &mut self.server_project {
+                    server.made(&path);
+                }
                 match result {
                     Ok(document) => self.start_document(&path, document),
                     Err(problem) => {
@@ -584,6 +587,9 @@ impl App {
             self.open_file(&main);
         }
         self.others.remove(path);
+        if path == Path::new(MANIFEST) {
+            return;
+        }
         self.removed_files.push(path.to_path_buf());
         if let Err(error) = fs::remove_file(root.join(path)) {
             tracing::warn!(%error, path = %path.display(), "The file stays in the folder");
@@ -619,6 +625,13 @@ impl App {
             self.move_open_file(&old, &new);
         }
         for (path, document) in changes.added {
+            if self
+                .server_project
+                .as_ref()
+                .is_some_and(|server| !server.makes(&path))
+            {
+                self.await_text(&path);
+            }
             self.start_document(&path, document);
         }
         self.refresh_files();
@@ -637,7 +650,7 @@ impl App {
         let Some(connection) = self.connection() else {
             return Task::none();
         };
-        let Some(server) = &self.server_project else {
+        let Some(server) = &mut self.server_project else {
             return Task::none();
         };
         let made = server.make(&connection, path.to_path_buf());
@@ -719,11 +732,70 @@ impl App {
         self.make_on_server(path)
     }
 
-    pub(super) fn is_only_a_file(&self, path: &Path) -> bool {
+    pub(super) fn only_reads(&self, path: &Path) -> bool {
         self.server_project
             .as_ref()
-            .is_some_and(|server| server.document(path).is_none())
-            && !self.others.contains_key(path)
+            .is_some_and(|server| server.only_reads(path))
+    }
+
+    /// The words about a file that the editor shows but cannot change.
+    fn read_only(&self) -> Option<String> {
+        let file = self.file.as_deref().filter(|file| self.only_reads(file))?;
+        let id = if file == Path::new(BIBLIOGRAPHY_FILE) {
+            "files-from-library"
+        } else {
+            "files-only-on-server"
+        };
+        let mut args = FluentArgs::new();
+        args.set("file", files::display_path(file));
+        Some(self.localizer.format(id, &args))
+    }
+
+    pub(super) fn refuses(&mut self, action: &Action) -> bool {
+        let Some(words) = action.changes_text().then(|| self.read_only()).flatten() else {
+            return false;
+        };
+        self.notice = Some(words);
+        true
+    }
+
+    /// The first change of the project file puts it on the server.
+    pub(super) fn share_manifest(&mut self) -> Task<Message> {
+        let path = Path::new(MANIFEST);
+        let is_new = self.file.as_deref() == Some(path)
+            && self
+                .server_project
+                .as_ref()
+                .is_some_and(|server| server.document(path).is_none() && !server.makes(path));
+        if is_new {
+            self.make_on_server(path)
+        } else {
+            Task::none()
+        }
+    }
+
+    /// The text of the server takes the place of the text of this computer.
+    fn await_text(&mut self, path: &Path) {
+        if self.file.as_deref() == Some(path) {
+            self.editor = Editor::new("");
+            self.saved = self.editor.revision();
+            self.apply_suggesting();
+        } else if let Some(open) = self.others.get_mut(path) {
+            *open = new_file("");
+        }
+    }
+
+    pub(super) fn show_library_text(&mut self, text: &str) {
+        let path = Path::new(BIBLIOGRAPHY_FILE);
+        if self.file.as_deref() == Some(path) {
+            if self.editor.document().buffer().to_string() != text {
+                self.editor = Editor::new(text);
+                self.saved = self.editor.revision();
+                self.apply_suggesting();
+            }
+        } else if let Some(open) = self.others.get_mut(path) {
+            *open = new_file(text);
+        }
     }
 }
 
@@ -747,6 +819,7 @@ pub(super) mod tests {
     use super::*;
     use crate::file_panel;
     use crate::live_session;
+    use crate::project_search;
     use crate::server_dialog::{self, Listed, Shelf};
     use crate::{menu, new_project};
 
@@ -1196,6 +1269,140 @@ pub(super) mod tests {
                 .iter()
                 .any(|message| matches!(message, ClientMessage::Updates { document: MAIN, .. }))
         );
+    }
+
+    fn root(app: &App) -> PathBuf {
+        app.project.as_ref().unwrap().root().to_path_buf()
+    }
+
+    fn click(app: &mut App, path: &str) {
+        app.refresh_files();
+        send(
+            app,
+            Message::Files(file_panel::Message::Open(PathBuf::from(path))),
+        );
+    }
+
+    #[test]
+    fn a_text_file_that_is_not_a_shared_text_opens_only_to_read() {
+        let (mut app, _receiver) = opened();
+        all_arrive(&mut app);
+        fs::write(root(&app).join("rows.yml"), "- one\n").unwrap();
+
+        click(&mut app, "rows.yml");
+        send(&mut app, insert("x"));
+
+        assert_eq!(app.file.as_deref(), Some(Path::new("rows.yml")));
+        assert_eq!(text_of(&app), "- one\n");
+        let notice = app.notice.as_deref().unwrap();
+        assert!(notice.contains("You can read it here"), "{notice}");
+    }
+
+    #[test]
+    fn a_replacement_in_the_project_leaves_a_file_that_is_not_a_shared_text() {
+        let (mut app, _receiver) = opened();
+        all_arrive(&mut app);
+        let rows = root(&app).join("rows.yml");
+        fs::write(&rows, "- paper\n").unwrap();
+        app.refresh_files();
+        for message in [
+            project_search::Message::Toggle,
+            project_search::Message::Query("paper".to_owned()),
+            project_search::Message::Replacement("ink".to_owned()),
+        ] {
+            send(&mut app, Message::ProjectSearch(message));
+        }
+
+        let _ = app.replace_in_project();
+        send(&mut app, Message::KeepUnsaved);
+
+        assert_eq!(fs::read_to_string(&rows).unwrap(), "- paper\n");
+        assert_eq!(
+            fs::read_to_string(root(&app).join(chapter())).unwrap(),
+            "= On ink"
+        );
+    }
+
+    #[test]
+    fn the_bibliography_of_the_library_opens_and_follows_the_library() {
+        let (mut app, _receiver) = opened();
+        all_arrive(&mut app);
+        fs::write(root(&app).join(BIBLIOGRAPHY_FILE), "press: {}\n").unwrap();
+        click(&mut app, BIBLIOGRAPHY_FILE);
+        assert_eq!(text_of(&app), "press: {}\n");
+
+        app.show_library_text("ink: {}\n");
+        send(&mut app, insert("x"));
+
+        assert_eq!(text_of(&app), "ink: {}\n");
+        let notice = app.notice.as_deref().unwrap();
+        assert!(notice.contains("Change the works in Research"), "{notice}");
+    }
+
+    /// A project from before the server kept the project file.
+    fn without_settings() -> (App, mpsc::UnboundedReceiver<ClientMessage>) {
+        let (mut app, receiver) = opened();
+        all_arrive(&mut app);
+        listed(
+            &mut app,
+            vec![
+                document(CHAPTER, "chapters/one.typ"),
+                document(MAIN, "main.typ"),
+            ],
+            Vec::new(),
+        );
+        fs::write(root(&app).join(MANIFEST), SHORT).unwrap();
+        click(&mut app, MANIFEST);
+        assert_eq!(text_of(&app), SHORT);
+        (app, receiver)
+    }
+
+    const SHORT: &str = "[project]\nname = \"Notes\"\n";
+
+    #[test]
+    fn the_first_change_of_the_project_file_puts_it_on_the_server() {
+        let (mut app, mut receiver) = without_settings();
+
+        send(&mut app, insert("# "));
+        assert!(
+            app.server_project
+                .as_ref()
+                .unwrap()
+                .makes(Path::new(MANIFEST))
+        );
+        send(&mut app, insert("Ann "));
+        sent(&mut receiver);
+        send(
+            &mut app,
+            Message::ServerProject(server_project::Message::Made(
+                PROJECT,
+                PathBuf::from(MANIFEST),
+                Ok(document(SETTINGS, MANIFEST)),
+            )),
+        );
+        arrives(&mut app, SETTINGS, &TextDocument::new());
+
+        let text = format!("# Ann {SHORT}");
+        assert_eq!(text_of(&app), text);
+        let mut server = TextDocument::new();
+        for message in sent(&mut receiver) {
+            if let ClientMessage::Updates { document, data, .. } = message {
+                assert_eq!(document, SETTINGS);
+                server.merge(&data).unwrap();
+            }
+        }
+        assert_eq!(server.text(), text);
+    }
+
+    #[test]
+    fn the_project_file_of_another_person_replaces_the_one_on_this_computer() {
+        let (mut app, _receiver) = without_settings();
+
+        listed(&mut app, documents(), Vec::new());
+        let other = "[project]\nname = \"The Notes\"\n";
+        arrives(&mut app, SETTINGS, &server_text(other));
+
+        assert_eq!(text_of(&app), other);
     }
 
     #[test]

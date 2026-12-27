@@ -127,6 +127,7 @@ In a suggestion, Ctrl+. shows "Accept the suggestion" and "Reject the suggestion
 Push F12 or Ctrl+click a name to go to the definition of the item (D173).
 
 - The editor opens the file of the definition and selects the name in the definition. For a reference, the editor selects the element with the label. Without a project, a definition in another file gives a note with the name of the file.
+- For a file name in a call, for example `image("cat.png")` or `yaml("rows.yml")`, the editor opens the file. For a citation, it opens the bibliography file at the entry of the work (D393).
 - If the item is part of the Typst library, for example `text` or `calc.pow`, **Docs** opens at its page (D208). If the documentation has no page for it, a note tells that it is part of the Typst library.
 - If the item comes from a package of Typst Universe, for example the path in `#import "@preview/cetz:0.3.4"`, **Packages** opens at the package. A package on this computer, for example `@local/name:1.0.0`, gives a note.
 
@@ -264,7 +265,7 @@ The Structure tool window shows the headings of the document at the left of the 
 The files panel shows the files of the project above the outline (D204).
 
 - The panel shows the folders and the files of the project folder. It does not show hidden files, for example the `.presswork` folder.
-- Click a file to open it in the editor. The location in the status bar shows the name of the file. A text file opens. A click on a file that is not text, for example an image, selects its row, and the editor keeps the open file (D211). An image has an image icon.
+- Click a file to open it in the editor. The location in the status bar shows the name of the file. A text file opens. In a project on a server, a text file that is not a shared document opens only to read, and `presswork.toml` becomes a document at its first change (D393). A click on a file that is not text, for example an image, selects its row, and the editor keeps the open file (D211). An image has an image icon.
 - The changes in each open file stay when you open another file. A dot after the name marks a file with changes that are not saved.
 - The preview always compiles the main file with the changes of all open files, also when the changes are not saved.
 - Ctrl+S saves the file in the editor. Before Presswork closes, the dialog names all files with changes, and **Save** saves all of them.
