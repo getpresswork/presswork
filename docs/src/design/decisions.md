@@ -3467,7 +3467,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D363. A compilation continues from the earlier pages
 
-- **Status:** Accepted, 2026-12-26. **Origin:** Default.
+- **Status:** Accepted, 2026-12-26. **Origin:** Default. D373 replaces two parts: Presswork now uses changed Typst crates, and an export can be different from the file of the official command line.
 - **Decision:** After an edit, the built-in Typst engine starts with the page numbers, headings, and references of the last pages that it made.
   - Typst examines if the new pages agree with these values. If they agree, one layout is sufficient. If not, the engine makes the layout again from the new pages, not more than three times in total.
   - If the pages do not agree after three layouts, or if there is an error, the usual compilation of Typst starts. Its pages and its messages are the result.
@@ -3569,3 +3569,17 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The preview keeps up to 128 small images. It removes all of them when the strip closes.
 - **Reason:** The thumbnails used the images of the pages (D180). Since D202, the preview has these images only near the current page, so almost all thumbnails were empty. In a book of 792 pages with complex figures, one small image takes 7 ms, and 128 of them use approximately 16 MB. An image of a page uses approximately 4.5 MB.
 - **Other options:** The full images of the pages for the thumbnails, which use much more memory. Small images of all pages after each compilation, which delay the preview of a long book.
+
+## D373. Patches for Typst
+
+- **Status:** Accepted, 2026-12-27. **Origin:** Project owner (the patches, their place, and corrections that change pages). Default (the details).
+- **Decision:**
+  - Presswork uses the official Typst releases with its own patches. The patches are in `third-party/typst/patches`, one for each subject.
+  - The repository also contains the crates that the patches change, now `typst-html`, `typst-layout`, and `typst-library`. So a build needs no other step. A script writes these crates from the files on crates.io and the patches.
+  - A patch can correct pages. It adds no functions or settings to the Typst language, so each document also compiles with the official Typst.
+  - Presswork follows the releases of Typst, not its daily versions. For a new release, Git moves the patches to the new version. The patches stay in Presswork. The project does not send them to Typst.
+  - CI fails if the crates do not agree with the patches, or if the build uses an official crate in place of a changed crate. If a patch changes, CI also runs the tests of Typst with the patches.
+  - The first patches make citations faster, decrease the memory of text, keep a footnote with its reference, and keep all text of a split table or block.
+- **Reason:** Citations used almost all the time of a compilation in a long book, and only Typst can correct this. In a book of 5,014 pages with 15,195 citations, a changed word took approximately 30 seconds and now takes 2 to 4 seconds. In official Typst, a footnote can come before its reference, and a table can lose text at a page break without a message. A printed book must not have these faults.
+- **Not in this version:** A setting for the pages of the official Typst 0.15.1. The managed toolchain runs the official program only for a different version.
+- **Other options:** A public or a private fork, which needs a second repository. Only the patches in the repository, which needs a script and a network connection before each build. No corrections that change pages.

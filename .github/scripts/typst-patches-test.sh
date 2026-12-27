@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+scripts="$(cd "$(dirname "$0")" && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "${work}"' EXIT
+failures=0
+
+fail() {
+  echo "Failed: $1."
+  failures=$((failures + 1))
+}
+
+export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@localhost
+export GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@localhost
+
+# A Typst repository with two releases. The second release adds a line above the changed line.
+typst="${work}/typst"
+mkdir -p "${typst}/crates/typst-one/src" "${typst}/crates/typst-two/src" "${work}/files" "${work}/bin"
+git init --quiet "${typst}"
+publish() {
+  local version="$1"
+  local name
+  git -C "${typst}" add --all
+  git -C "${typst}" commit --quiet --message "Version ${version}"
+  git -C "${typst}" tag "v${version}"
+  for name in typst-one typst-two; do
+    mkdir -p "${work}/${name}-${version}"
+    cp -R "${typst}/crates/${name}/src" "${work}/${name}-${version}/src"
+    echo "[package]" > "${work}/${name}-${version}/Cargo.toml"
+    echo "a lock file" > "${work}/${name}-${version}/Cargo.lock"
+    tar -czf "${work}/files/${name}-${version}.crate" -C "${work}" "${name}-${version}"
+  done
+}
+printf 'one\ntwo\nthree\nfour\nfive\n' > "${typst}/crates/typst-one/src/lib.rs"
+echo 'other' > "${typst}/crates/typst-one/src/other.rs"
+echo 'two' > "${typst}/crates/typst-two/src/lib.rs"
+publish 1.0.0
+printf 'zero\none\ntwo\nthree\nfour\nfive\n' > "${typst}/crates/typst-one/src/lib.rs"
+publish 1.1.0
+
+digest() {
+  sha256sum "${work}/files/typst-one-$1.crate" | cut -d ' ' -f 1
+}
+
+cat > "${work}/bin/curl" << EOF
+#!/usr/bin/env bash
+set -euo pipefail
+url="\${*: -1}"
+case "\${url}" in
+  https://static.crates.io/*) cp "${work}/files/\$(basename "\${url}")" "\$3" ;;
+  https://index.crates.io/ty/ps/typst-one)
+    echo '{"name":"typst-one","vers":"1.0.0","cksum":"$(digest 1.0.0)","yanked":false}'
+    echo '{"name":"typst-one","vers":"1.1.0","cksum":"$(digest 1.1.0)","yanked":false}'
+    ;;
+  *) exit 1 ;;
+esac
+EOF
+chmod +x "${work}/bin/curl"
+export PATH="${work}/bin:${PATH}"
+export GIT_CONFIG_COUNT=1
+export GIT_CONFIG_KEY_0="url.file://${typst}.insteadOf"
+export GIT_CONFIG_VALUE_0="https://github.com/typst/typst"
+
+# A repository that changes only the crate "typst-one".
+root="${work}/presswork"
+folder="${root}/third-party/typst"
+mkdir -p "${root}/.github/scripts" "${folder}/patches"
+cp "${scripts}/typst-patches.sh" "${root}/.github/scripts/"
+script="${root}/.github/scripts/typst-patches.sh"
+echo "# crate version sha256" > "${folder}/crates.txt"
+echo "typst-one 1.0.0 $(digest 1.0.0)" >> "${folder}/crates.txt"
+cat > "${folder}/patches/0001-Change-two-crates.patch" << 'EOF'
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Test <test@localhost>
+Date: Sun, 27 Dec 2026 08:00:00 +0000
+Subject: [PATCH] Change two crates
+
+diff --git a/crates/typst-one/src/lib.rs b/crates/typst-one/src/lib.rs
+--- a/crates/typst-one/src/lib.rs
++++ b/crates/typst-one/src/lib.rs
+@@ -1,5 +1,5 @@
+ one
+ two
+ three
+-four
++changed
+ five
+diff --git a/crates/typst-two/src/lib.rs b/crates/typst-two/src/lib.rs
+--- a/crates/typst-two/src/lib.rs
++++ b/crates/typst-two/src/lib.rs
+@@ -1 +1 @@
+-two
++changed too
+EOF
+lock() {
+  printf '[[package]]\nname = "typst-one"\nversion = "1.0.0"\n%s' "$1" > "${root}/Cargo.lock"
+}
+lock ""
+notice="// Presswork changed this file. Refer to third-party/typst/README.md."
+
+bash "${script}" build
+[[ "$(cat "${folder}/typst-one/src/lib.rs")" == "$(printf '%s\none\ntwo\nthree\nchanged\nfive' "${notice}")" ]] \
+  || fail "a changed file has the patch and a notice"
+[[ "$(cat "${folder}/typst-one/src/other.rs")" == "other" ]] || fail "other files stay the same"
+[[ ! -e "${folder}/typst-one/Cargo.lock" ]] || fail "the lock file of the release is not necessary"
+[[ ! -e "${folder}/typst-two" ]] || fail "a crate that is not in the list is not in the repository"
+
+bash "${script}" check > /dev/null || fail "crates that agree with the patches are correct"
+
+echo "by hand" >> "${folder}/typst-one/src/other.rs"
+if bash "${script}" check > /dev/null 2>&1; then fail "a change by hand is an error"; fi
+bash "${script}" build
+
+lock 'source = "registry+https://github.com/rust-lang/crates.io-index"'
+if bash "${script}" check > /dev/null 2>&1; then fail "the use of an official crate is an error"; fi
+lock ""
+
+cp "${folder}/crates.txt" "${work}/crates.txt"
+echo "typst-one 1.0.0 0000" > "${folder}/crates.txt"
+if bash "${script}" build 2> /dev/null; then fail "a file with a different digest is an error"; fi
+cp "${work}/crates.txt" "${folder}/crates.txt"
+
+clone="${work}/clone"
+bash "${script}" open "${clone}"
+[[ "$(git -C "${clone}" log --format=%s v1.0.0..HEAD)" == "Change two crates" ]] \
+  || fail "a clone has one commit for each patch"
+[[ "$(cat "${clone}/crates/typst-two/src/lib.rs")" == "changed too" ]] \
+  || fail "a clone has the changes of all crates"
+
+git -C "${clone}" fetch --quiet --depth 1 origin tag v1.1.0
+git -C "${clone}" rebase --quiet --onto v1.1.0 v1.0.0
+bash "${script}" save "${clone}"
+grep -q -x "typst-one 1.1.0 $(digest 1.1.0)" "${folder}/crates.txt" \
+  || fail "the list has the version and the digest of the new release"
+[[ "$(cat "${folder}/typst-one/src/lib.rs")" == "$(printf '%s\nzero\none\ntwo\nthree\nchanged\nfive' "${notice}")" ]] \
+  || fail "the new release has the patch"
+bash "${script}" check > /dev/null || fail "the saved patches agree with the crates"
+
+if bash "${script}" 2> /dev/null; then fail "the script needs a command"; fi
+if bash "${script}" open 2> /dev/null; then fail "the command needs a folder"; fi
+
+if [[ "${failures}" -ne 0 ]]; then
+  echo "${failures} patch tests failed."
+  exit 1
+fi
+echo "All patch tests passed."

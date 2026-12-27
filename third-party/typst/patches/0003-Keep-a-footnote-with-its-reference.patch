@@ -1,0 +1,608 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Sun, 27 Dec 2026 07:27:55 +0000
+Subject: [PATCH] Keep a footnote with its reference
+
+A footnote takes space from the text. So its reference could move to the
+next page after the footnote was in place, and the footnote came before its
+reference (typst/typst#5314). Now the footnote moves too.
+
+- A footnote leaves space for all lines that must stay with its reference.
+- A heading stays with a paragraph that moves because of its footnote.
+- A footnote in a footnote does not end a page too early.
+- A figure across all columns does not lose its footnotes.
+
+diff --git a/crates/typst-layout/src/flow/compose.rs b/crates/typst-layout/src/flow/compose.rs
+index 5a7ebfe..72e2e87 100644
+--- a/crates/typst-layout/src/flow/compose.rs
++++ b/crates/typst-layout/src/flow/compose.rs
+@@ -1,5 +1,7 @@
+ use std::num::NonZeroUsize;
++use std::rc::Rc;
+ 
++use rustc_hash::{FxHashMap, FxHashSet};
+ use typst_library::diag::SourceResult;
+ use typst_library::engine::Engine;
+ use typst_library::foundations::{Content, NativeElement, Packed, Resolve, Smart};
+@@ -48,7 +50,10 @@ pub fn compose(
+         column_insertions: Insertions::default(),
+         work,
+         footnote_spill: None,
++        float_footnotes: vec![],
+         footnote_queue: vec![],
++        moved_footnotes: FxHashSet::default(),
++        reserved: Abs::zero(),
+     }
+     .page(locator, regions)
+ }
+@@ -74,7 +79,17 @@ pub struct Composer<'a, 'b, 'x, 'y> {
+     // use `work.floats` directly. This is not super clean; probably there's a
+     // better way.
+     footnote_spill: Option<std::vec::IntoIter<Frame>>,
+-    footnote_queue: Vec<Packed<FootnoteElem>>,
++    /// Footnotes of the page-level floats, with the index of the column that
++    /// shows them. The columns lose their insertions when such a float starts
++    /// the page layout again.
++    float_footnotes: Vec<(usize, Packed<FootnoteElem>)>,
++    footnote_queue: Vec<(Packed<FootnoteElem>, Option<Location>)>,
++    /// Footnotes that the current column leaves out, because their reference
++    /// moved to a later region when they took their space.
++    moved_footnotes: FxHashSet<Location>,
++    /// The space that these footnotes took. It stays free, so that their
++    /// references do not come back.
++    pub reserved: Abs,
+ }
+ 
+ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
+@@ -174,6 +189,10 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
+     fn column(&mut self, locator: Locator, regions: Regions) -> FlowResult<Frame> {
+         // Reset column insertion when starting a new column.
+         self.column_insertions = Insertions::default();
++        self.footnote_spill = None;
++        self.footnote_queue.clear();
++        self.moved_footnotes.clear();
++        self.reserved = Abs::zero();
+ 
+         // Process footnote spill.
+         if let Some(spill) = self.work.footnote_spill.take() {
+@@ -187,9 +206,13 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
+             // Shrink the available space by the space used by column
+             // insertions.
+             let mut pod = regions;
+-            pod.size.y -= self.column_insertions.height();
++            pod.size.y -= self.column_insertions.height() + self.reserved;
+ 
+             match self.column_contents(pod) {
++                Ok(frame) if self.move_footnotes(&frame) => {
++                    *self.work = checkpoint.clone();
++                    continue;
++                }
+                 Ok(frame) => break frame,
+                 Err(Stop::Finish(_)) => unreachable!(),
+                 Err(Stop::Relayout(PlacementScope::Column)) => {
+@@ -201,7 +224,14 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
+         };
+         drop(checkpoint);
+ 
+-        self.work.footnotes.extend(self.footnote_queue.drain(..));
++        if !self.moved_footnotes.is_empty() {
++            Rc::make_mut(&mut self.work.moved_footnotes)
++                .extend(self.moved_footnotes.drain());
++        }
++
++        self.work
++            .footnotes
++            .extend(self.footnote_queue.drain(..).map(|(note, _)| note));
+         if let Some(spill) = self.footnote_spill.take() {
+             self.work.footnote_spill = Some(spill);
+         }
+@@ -235,7 +265,18 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
+     fn column_contents(&mut self, regions: Regions) -> FlowResult<Frame> {
+         // Process pending footnotes.
+         for note in std::mem::take(&mut self.work.footnotes) {
+-            self.footnote(note, &mut regions.clone(), Abs::zero(), false)?;
++            self.footnote(note, &mut regions.clone(), Abs::zero(), false, None)?;
++        }
++
++        // Process the footnotes of page-level floats.
++        for (_, note) in self
++            .float_footnotes
++            .iter()
++            .filter(|(column, _)| *column == self.column)
++            .cloned()
++            .collect::<Vec<_>>()
++        {
++            self.footnote(note, &mut regions.clone(), Abs::zero(), false, None)?;
+         }
+ 
+         // Process pending floats.
+@@ -317,7 +358,18 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
+         }
+ 
+         // Handle footnotes in the float.
+-        self.footnotes(regions, &frame, need, false, migratable)?;
++        match placed.scope {
++            PlacementScope::Column => {
++                self.footnotes(regions, &frame, need, false, migratable)?;
++            }
++            PlacementScope::Parent => {
++                self.float_footnotes.extend(
++                    find_in_frame::<FootnoteElem>(&frame)
++                        .into_iter()
++                        .map(|(_, note)| (self.column, note)),
++                );
++            }
++        }
+ 
+         // Determine the float's vertical alignment. We can unwrap the inner
+         // `Option` because `Custom(None)` is checked for during collection.
+@@ -394,7 +446,8 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
+             let flow_need = if breakable { y } else { flow_need };
+ 
+             // Process the footnote.
+-            match self.footnote(elem, &mut regions, flow_need, migratable) {
++            let origin = elem.location();
++            match self.footnote(elem, &mut regions, flow_need, migratable, origin) {
+                 // The footnote was already processed or queued.
+                 Ok(()) => {}
+                 // First handle more footnotes before relayouting.
+@@ -421,12 +474,17 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
+     }
+ 
+     /// Handles a single footnote.
++    ///
++    /// The `origin` is the footnote whose reference must be in this column: the
++    /// footnote itself, or the one that contains it. It is `None` if the
++    /// reference is in an earlier region.
+     fn footnote(
+         &mut self,
+         elem: Packed<FootnoteElem>,
+         regions: &mut Regions,
+         flow_need: Abs,
+         migratable: bool,
++        origin: Option<Location>,
+     ) -> FlowResult<()> {
+         // Ignore reference footnotes and already processed ones.
+         let loc = elem.location().unwrap();
+@@ -435,10 +493,14 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
+         }
+ 
+         // If there is already a queued spill or footnote, queue this one as
+-        // well. We don't want to disrupt the order.
++        // well. We don't want to disrupt the order. A footnote that moved must
++        // not take space in this column again.
+         let area = &mut self.column_insertions;
+-        if self.footnote_spill.is_some() || !self.footnote_queue.is_empty() {
+-            self.footnote_queue.push(elem);
++        if self.footnote_spill.is_some()
++            || !self.footnote_queue.is_empty()
++            || self.moved_footnotes.contains(&loc)
++        {
++            self.footnote_queue.push((elem, origin));
+             return Ok(());
+         }
+ 
+@@ -504,7 +566,7 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
+             if migratable && regions.may_progress() {
+                 return Err(Stop::Finish(false));
+             } else if regions.may_progress() || !flow_need.is_zero() {
+-                self.footnote_queue.push(elem);
++                self.footnote_queue.push((elem, origin));
+                 return Ok(());
+             }
+         }
+@@ -516,8 +578,10 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
+         }
+ 
+         // Save the footnote's frame.
+-        area.push_footnote(self.config, first);
+-        area.skips.push(loc);
++        area.push_footnote(
++            self.config,
++            Footnote { frame: first, loc: Some(loc), origin },
++        );
+         regions.size.y -= note_need;
+ 
+         // Save the spill.
+@@ -525,9 +589,11 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
+             self.footnote_spill = Some(iter);
+         }
+ 
+-        // Lay out nested footnotes.
++        // Lay out nested footnotes. The outer footnote is already in place, so
++        // the frame's origin element can't migrate anymore. A nested footnote
++        // that doesn't fit is queued.
+         for (_, note) in nested {
+-            match self.footnote(note, regions, flow_need, migratable) {
++            match self.footnote(note, regions, flow_need, false, origin) {
+                 // This footnote was already processed or queued.
+                 Ok(_) => {}
+                 // Footnotes always request a relayout when processed for the
+@@ -535,10 +601,7 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
+                 // about to do so afterwards. Without this check, the first
+                 // inner footnote interrupts processing of the following ones.
+                 Err(Stop::Relayout(_)) => {}
+-                // Either of
+-                // - A `Stop::Finish` indicating that the frame's origin element
+-                //   should migrate to uphold the footnote invariant.
+-                // - A fatal error.
++                // A fatal error.
+                 err => return err,
+             }
+         }
+@@ -561,7 +624,7 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
+ 
+         // Save the footnote's frame.
+         let frame = iter.next().unwrap();
+-        area.push_footnote(self.config, frame);
++        area.push_footnote(self.config, Footnote { frame, loc: None, origin: None });
+ 
+         // Save the spill.
+         if !iter.as_slice().is_empty() {
+@@ -571,12 +634,113 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
+         Ok(())
+     }
+ 
++    /// Takes the footnotes out of the column whose reference is not in it, and
++    /// returns whether the column needs another layout.
++    ///
++    /// A footnote takes space from the text. So its reference can move to a
++    /// later region after the footnote is in place, for example because a
++    /// heading must stay with the next paragraph. The footnote must then move
++    /// too. Otherwise, it comes before its reference.
++    fn move_footnotes(&mut self, inner: &Frame) -> bool {
++        let area = &self.column_insertions;
++        if self.moved_footnotes.is_empty()
++            && self.footnote_queue.is_empty()
++            && area.footnotes.iter().all(|note| note.origin.is_none())
++        {
++            return false;
++        }
++
++        let floats = || {
++            [area, &self.page_insertions]
++                .into_iter()
++                .flat_map(|area| area.top_floats.iter().chain(&area.bottom_floats))
++        };
++        let mut notes = find_in_frame::<FootnoteElem>(inner);
++        for (_, frame) in floats() {
++            find_in_frame_impl(&mut notes, frame, Abs::zero());
++        }
++
++        let references: FxHashSet<_> =
++            notes.iter().filter_map(|(_, note)| note.location()).collect();
++        let lost: FxHashSet<_> = area
++            .footnotes
++            .iter()
++            .filter_map(|note| note.origin)
++            .filter(|origin| !references.contains(origin))
++            .collect();
++
++        let has_content = has_content(inner) || floats().next().is_some();
++        if lost.is_empty() && !has_content && !self.reserved.is_zero() {
++            // Don't leave the column empty to keep space for the footnotes.
++            self.reserved = Abs::zero();
++            return true;
++        }
++
++        if lost.is_empty() {
++            // Only a footnote with a reference in this column waits for the next
++            // region. The footnotes keep the order of their references.
++            let order: FxHashMap<_, _> = notes
++                .iter()
++                .enumerate()
++                .filter_map(|(i, (_, note))| Some((note.location()?, i)))
++                .collect();
++            self.footnote_queue
++                .retain(|(_, origin)| origin.is_none_or(|loc| order.contains_key(&loc)));
++            self.footnote_queue
++                .sort_by_key(|(_, origin)| origin.map(|loc| order[&loc]));
++            self.moved_footnotes.retain(|loc| !order.contains_key(loc));
++            return false;
++        }
++
++        // A reference moves only one time, and only if there is other content.
++        // Otherwise, the footnote and its reference could move without an end.
++        let movable = has_content && self.work.moved_footnotes.is_disjoint(&lost);
++
++        if self.footnote_spill.is_some()
++            && area
++                .footnotes
++                .iter()
++                .rfind(|note| note.loc.is_some())
++                .is_some_and(|note| note.origin.is_some_and(|loc| lost.contains(&loc)))
++        {
++            self.footnote_spill = None;
++        }
++
++        let before = self.column_insertions.height();
++        self.column_insertions.remove_footnotes(self.config, &lost);
++        if movable {
++            self.reserved += before - self.column_insertions.height();
++        }
++        self.footnote_queue
++            .retain(|(_, origin)| origin.is_none_or(|loc| !lost.contains(&loc)));
++        self.moved_footnotes.extend(lost);
++        true
++    }
++
++    /// The space of the footnotes whose references are in this column. If the
++    /// references move to the next region, the footnotes move too.
++    pub fn footnote_space(&self) -> Abs {
++        let area = &self.column_insertions;
++        let mut space = area
++            .footnotes
++            .iter()
++            .filter(|note| note.origin.is_some())
++            .map(|note| self.config.footnote.gap + note.frame.height())
++            .sum();
++        if let Some(separator) = &area.footnote_separator
++            && area.footnotes.iter().all(|note| note.origin.is_some())
++        {
++            space += self.config.footnote.clearance + separator.height();
++        }
++        space
++    }
++
+     /// Checks whether an insertion was already processed and doesn't need to be
+     /// handled again.
+     fn skipped(&self, loc: Location) -> bool {
+         self.work.skips.contains(&loc)
+-            || self.page_insertions.skips.contains(&loc)
+-            || self.column_insertions.skips.contains(&loc)
++            || self.page_insertions.contains(loc)
++            || self.column_insertions.contains(loc)
+     }
+ 
+     /// The amount of width needed by insertions.
+@@ -628,12 +792,22 @@ fn layout_footnote(
+     })
+ }
+ 
+-/// An additive list of insertions.
++/// A footnote in the bottom area.
++struct Footnote {
++    frame: Frame,
++    /// The location of the footnote. This is `None` for the rest of a footnote
++    /// from the previous region.
++    loc: Option<Location>,
++    /// The footnote whose reference must be in the same column.
++    origin: Option<Location>,
++}
++
++/// A list of insertions.
+ #[derive(Default)]
+ struct Insertions<'a, 'b> {
+     top_floats: Vec<(&'b PlacedChild<'a>, Frame)>,
+     bottom_floats: Vec<(&'b PlacedChild<'a>, Frame)>,
+-    footnotes: Vec<Frame>,
++    footnotes: Vec<Footnote>,
+     footnote_separator: Option<Frame>,
+     top_size: Abs,
+     bottom_size: Abs,
+@@ -664,10 +838,33 @@ impl<'a, 'b> Insertions<'a, 'b> {
+     }
+ 
+     /// Add a footnote to the bottom area.
+-    fn push_footnote(&mut self, config: &Config, frame: Frame) {
+-        self.width.set_max(frame.width());
+-        self.bottom_size += config.footnote.gap + frame.height();
+-        self.footnotes.push(frame);
++    fn push_footnote(&mut self, config: &Config, note: Footnote) {
++        self.width.set_max(note.frame.width());
++        self.bottom_size += config.footnote.gap + note.frame.height();
++        self.footnotes.push(note);
++    }
++
++    /// Remove the footnotes that have one of these origins, and the separator if
++    /// no footnote stays.
++    fn remove_footnotes(&mut self, config: &Config, origins: &FxHashSet<Location>) {
++        self.footnotes.retain(|note| {
++            let keep = note.origin.is_none_or(|loc| !origins.contains(&loc));
++            if !keep {
++                self.bottom_size -= config.footnote.gap + note.frame.height();
++            }
++            keep
++        });
++        if self.footnotes.is_empty()
++            && let Some(separator) = self.footnote_separator.take()
++        {
++            self.bottom_size -= config.footnote.clearance + separator.height();
++        }
++    }
++
++    /// Whether the float or footnote is one of the insertions.
++    fn contains(&self, loc: Location) -> bool {
++        self.skips.contains(&loc)
++            || self.footnotes.iter().any(|note| note.loc == Some(loc))
+     }
+ 
+     /// Add a footnote separator to the bottom area.
+@@ -688,6 +885,9 @@ impl<'a, 'b> Insertions<'a, 'b> {
+     /// by distribution or column layout.
+     fn finalize(self, work: &mut Work, config: &Config, inner: Frame) -> Frame {
+         work.extend_skips(&self.skips);
++        work.extend_skips(
++            &self.footnotes.iter().filter_map(|note| note.loc).collect::<Vec<_>>(),
++        );
+ 
+         if self.top_floats.is_empty()
+             && self.bottom_floats.is_empty()
+@@ -746,7 +946,7 @@ impl<'a, 'b> Insertions<'a, 'b> {
+             output.push_frame(Point::with_y(y), frame);
+         }
+ 
+-        for frame in self.footnotes {
++        for Footnote { frame, .. } in self.footnotes {
+             offset_bottom += config.footnote.gap;
+             let y = offset_bottom;
+             offset_bottom += frame.height();
+@@ -963,3 +1163,12 @@ fn find_in_frame_impl<T: NativeElement>(
+         }
+     }
+ }
++
++/// Whether something in the frame is visible.
++fn has_content(frame: &Frame) -> bool {
++    frame.items().any(|(_, item)| match item {
++        FrameItem::Group(group) => has_content(&group.frame),
++        FrameItem::Link(..) | FrameItem::Tag(_) => false,
++        _ => true,
++    })
++}
+diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
+index 111bcd1..7ddda43 100644
+--- a/crates/typst-layout/src/flow/distribute.rs
++++ b/crates/typst-layout/src/flow/distribute.rs
+@@ -25,7 +25,10 @@ pub fn distribute(composer: &mut Composer, regions: Regions) -> FlowResult<Frame
+         Err(Stop::Finish(forced)) => forced,
+         Err(err) => return Err(err),
+     };
+-    let region = Region::new(regions.size, regions.expand);
++    // The space of the footnotes that moved is not for the content, but it is
++    // part of the region.
++    let size = regions.size + Size::with_y(distributor.composer.reserved);
++    let region = Region::new(size, regions.expand);
+     distributor.finalize(region, init, forced)
+ }
+ 
+@@ -282,17 +285,20 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+         // following lines grouped by widow/orphan prevention, does not fit into
+         // the current region, but does fit into the next region, finish the
+         // region.
+-        if !self.regions.size.y.fits(line.need)
+-            && self
+-                .regions
+-                .iter()
+-                .nth(1)
+-                .is_some_and(|region| region.y.fits(line.need))
+-        {
++        let improvable = self
++            .regions
++            .iter()
++            .nth(1)
++            .is_some_and(|region| region.y.fits(line.need));
++        if !self.regions.size.y.fits(line.need) && improvable {
+             return Err(Stop::Finish(false));
+         }
+ 
+-        self.frame(line.frame.clone(), line.align, false, false)
++        // A footnote in this line must leave space for the full group of lines.
++        // Otherwise, the group moves to the next region without the footnote.
++        let height = line.frame.height();
++        let need = if improvable { line.need.max(height) } else { height };
++        self.frame(line.frame.clone(), line.align, false, false, need)
+     }
+ 
+     /// Processes an unbreakable block.
+@@ -318,7 +324,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+             return Err(Stop::Finish(false));
+         }
+ 
+-        self.frame(frame, single.align, single.sticky, false)
++        let need = frame.height();
++        self.frame(frame, single.align, single.sticky, false, need)
+     }
+ 
+     /// Processes a breakable block.
+@@ -341,7 +348,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+             return Err(Stop::Finish(false));
+         }
+ 
+-        self.frame(frame, multi.align, multi.sticky, true)?;
++        let need = frame.height();
++        self.frame(frame, multi.align, multi.sticky, true, need)?;
+ 
+         // If the block didn't fully fit into the current region, save it into
+         // the `spill` and finish the region.
+@@ -365,7 +373,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+         // Lay out the spilled remains.
+         let align = spill.align();
+         let (frame, spill) = spill.layout(self.composer.engine, self.regions)?;
+-        self.frame(frame, align, false, true)?;
++        let need = frame.height();
++        self.frame(frame, align, false, true, need)?;
+ 
+         // If there's still more, save it into the `spill` and finish the
+         // region.
+@@ -378,12 +387,16 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+     }
+ 
+     /// Processes an in-flow frame, generated from a line or block.
++    ///
++    /// The `need` is the height of the frame and of the content that must be in
++    /// the same region.
+     fn frame(
+         &mut self,
+         frame: Frame,
+         align: Axes<FixedAlignment>,
+         sticky: bool,
+         breakable: bool,
++        need: Abs,
+     ) -> FlowResult<()> {
+         if sticky {
+             // If the frame is sticky and we haven't remembered a preceding
+@@ -403,12 +416,24 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+             // Note that, since the whole region is checked, this ensures sticky
+             // blocks at the top of a block - but not necessarily of the page -
+             // can still be migrated.
++            //
++            // The footnotes of the sticky blocks move with them, so their space
++            // doesn't count.
++            let mut regions = self.regions;
++            regions.size.y += self.composer.footnote_space() + self.composer.reserved;
+             if self.sticky.is_none()
+-                && *self.stickable.get_or_insert_with(|| self.regions.may_progress())
++                && *self.stickable.get_or_insert_with(|| regions.may_progress())
+             {
+                 self.sticky = Some(self.snapshot());
+             }
+-        } else if !frame.is_empty() {
++        }
++
++        // Handle footnotes. If they don't fit, the frame moves to the next
++        // region, and a preceding sticky block must move with it.
++        self.composer
++            .footnotes(&self.regions, &frame, need, breakable, true)?;
++
++        if !sticky && !frame.is_empty() {
+             // If the frame isn't sticky, we can forget a previous snapshot. We
+             // interrupt a group of sticky blocks, if there was one, so we reset
+             // the saved stickable check for the next group of sticky blocks.
+@@ -416,15 +441,6 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+             self.stickable = None;
+         }
+ 
+-        // Handle footnotes.
+-        self.composer.footnotes(
+-            &self.regions,
+-            &frame,
+-            frame.height(),
+-            breakable,
+-            true,
+-        )?;
+-
+         // Push an item for the frame.
+         self.regions.size.y -= frame.height();
+         self.flush_tags();
+diff --git a/crates/typst-layout/src/flow/mod.rs b/crates/typst-layout/src/flow/mod.rs
+index 66d560f..4c14f42 100644
+--- a/crates/typst-layout/src/flow/mod.rs
++++ b/crates/typst-layout/src/flow/mod.rs
+@@ -308,6 +308,8 @@ struct Work<'a, 'b> {
+     /// they were already handled and incorporated as column or page level
+     /// insertions.
+     skips: Rc<FxHashSet<Location>>,
++    /// Footnotes that moved to a later region together with their reference.
++    moved_footnotes: Rc<FxHashSet<Location>>,
+ }
+ 
+ impl<'a, 'b> Work<'a, 'b> {
+@@ -321,6 +323,7 @@ impl<'a, 'b> Work<'a, 'b> {
+             footnote_spill: None,
+             tags: EcoVec::new(),
+             skips: Rc::new(FxHashSet::default()),
++            moved_footnotes: Rc::new(FxHashSet::default()),
+         }
+     }
+ 

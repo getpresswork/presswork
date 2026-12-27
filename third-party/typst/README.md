@@ -1,0 +1,70 @@
+# Typst with the patches of Presswork
+
+Presswork uses the official Typst releases with a small number of patches. This folder contains the patches and the crates that they change. [D373](../../docs/src/design/decisions.md) tells the reason.
+
+| Path | Content |
+| --- | --- |
+| `crates.txt` | The changed crates, with the version and the digest of each official file on crates.io |
+| `patches/` | One patch for each change, in the format of `git format-patch` |
+| `typst-*/` | The official crates with the patches. A script writes these folders. |
+| `NOTICE` | The notices of Typst for its parts from other projects |
+
+The root `Cargo.toml` uses the changed crates in its section `[patch.crates-io]`. All other Typst crates come from crates.io.
+
+Typst has the Apache License 2.0, the same as Presswork. A changed file starts with a comment that tells it.
+
+## The patches
+
+| Patch | Effect | Changes pages |
+| --- | --- | --- |
+| Compute the hash of a query result one time | A document with many citations compiles much faster. | No |
+| Share the glyphs of a text item | A document needs less memory. | No |
+| Keep a footnote with its reference | A footnote is not on a page before its reference ([typst/typst#5314](https://github.com/typst/typst/issues/5314)). | Yes |
+| Continue a split block without a loss of text | A table or a block across two pages keeps all its text. | Yes |
+
+## Rules
+
+- Do not change the files in the `typst-*` folders. Change a patch, then run the script. CI makes sure that the crates agree with the patches.
+- A patch can correct the pages. It does not add functions or settings to the Typst language. So each document also compiles with the official Typst.
+- Each patch that changes pages has a test in `crates/presswork-typst/tests/typst_patches.rs`.
+- All tests of Typst must pass with the patches. If a patch corrects a test page of Typst, the patch also contains the new page.
+- Keep each patch small and about one subject. Then it is easy to move to the next Typst version.
+
+## Change a patch
+
+1. Clone Typst with the patches. Each patch is one commit:
+
+   ```sh
+   bash .github/scripts/typst-patches.sh open ../typst-presswork
+   ```
+
+2. Change the code in the clone, and commit it. To change a patch, change its commit, for example with `git commit --fixup` and `git rebase --autosquash v0.15.1`.
+3. Run the tests of Typst in the clone:
+
+   ```sh
+   cargo test --workspace --test tests
+   ```
+
+4. Write the commits into this folder:
+
+   ```sh
+   bash .github/scripts/typst-patches.sh save ../typst-presswork
+   ```
+
+5. Run the tests of Presswork.
+
+A patch cannot change a `Cargo.toml` file of Typst, because crates.io writes a different file.
+
+## Move to a new Typst version
+
+1. Clone Typst with the patches, as above.
+2. Get the new version, and move the commits to it. In this example, the new version is 0.16.0:
+
+   ```sh
+   git fetch --depth 1 origin tag v0.16.0
+   git rebase --onto v0.16.0 v0.15.1
+   ```
+
+3. If Git stops at a conflict, correct the code, then run `git rebase --continue`. If Typst now has its own correction, remove the patch with `git rebase --skip`.
+4. Run the tests of Typst, then save the patches, as above. The script writes the new version and its digests into `crates.txt`.
+5. Change the version of all Typst crates in the root `Cargo.toml`, and run the tests of Presswork.

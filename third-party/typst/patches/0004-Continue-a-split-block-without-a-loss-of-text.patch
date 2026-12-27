@@ -1,0 +1,106 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Sun, 27 Dec 2026 07:27:55 +0000
+Subject: [PATCH] Continue a split block without a loss of text
+
+A block or a table that goes across two pages was laid out again when a
+footnote took space on the second page. It could then break at a different
+place, after the first page was final. The text between was on no page.
+
+diff --git a/crates/typst-layout/src/flow/collect.rs b/crates/typst-layout/src/flow/collect.rs
+index 8f09201..a91a1ed 100644
+--- a/crates/typst-layout/src/flow/collect.rs
++++ b/crates/typst-layout/src/flow/collect.rs
+@@ -473,6 +473,7 @@ impl<'a> MultiChild<'a> {
+             spill = Some(MultiSpill {
+                 exist_non_empty_frame,
+                 multi: self,
++                placed: typst_utils::hash128(&frame),
+                 full: regions.full,
+                 first: regions.size.y,
+                 backlog: vec![],
+@@ -546,6 +547,8 @@ fn layout_multi_impl(
+ pub struct MultiSpill<'a, 'b> {
+     pub(super) exist_non_empty_frame: bool,
+     multi: &'b MultiChild<'a>,
++    /// The hash of the last frame that is in its region.
++    placed: u128,
+     first: Abs,
+     full: Abs,
+     backlog: Vec<Abs>,
+@@ -554,11 +557,16 @@ pub struct MultiSpill<'a, 'b> {
+ 
+ impl MultiSpill<'_, '_> {
+     /// Build the spill's frames given regions.
++    ///
++    /// The returned boolean is `false` if the frame does not continue the last
++    /// one. This occurs if the space in this region is not the expected space,
++    /// for example because of footnotes, and the block now breaks at a different
++    /// place. The content between the two frames would then be in none of them.
+     pub fn layout(
+         mut self,
+         engine: &mut Engine,
+         regions: Regions,
+-    ) -> SourceResult<(Frame, Option<Self>)> {
++    ) -> SourceResult<(Frame, Option<Self>, bool)> {
+         // The first region becomes unchangeable and committed to our backlog.
+         self.backlog.push(regions.size.y);
+ 
+@@ -588,7 +596,10 @@ impl MultiSpill<'_, '_> {
+             .multi
+             .layout_full(engine, pod)?
+             .into_iter()
+-            .skip(self.backlog.len());
++            .skip(self.backlog.len() - 1);
++        let continues = frames
++            .next()
++            .is_some_and(|last| typst_utils::hash128(&last) == self.placed);
+ 
+         // Ensure that the backlog never shrinks, so that unwrapping below is at
+         // least fairly safe. Note that the whole region juggling here is
+@@ -602,6 +613,7 @@ impl MultiSpill<'_, '_> {
+ 
+         // Save the first frame.
+         let frame = frames.next().unwrap();
++        self.placed = typst_utils::hash128(&frame);
+ 
+         // If there's more, return a `spill`.
+         let mut spill = None;
+@@ -609,7 +621,7 @@ impl MultiSpill<'_, '_> {
+             spill = Some(self);
+         }
+ 
+-        Ok((frame, spill))
++        Ok((frame, spill, continues))
+     }
+ 
+     /// The alignment of the breakable block.
+diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
+index 7ddda43..aa79756 100644
+--- a/crates/typst-layout/src/flow/distribute.rs
++++ b/crates/typst-layout/src/flow/distribute.rs
+@@ -372,13 +372,22 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+ 
+         // Lay out the spilled remains.
+         let align = spill.align();
+-        let (frame, spill) = spill.layout(self.composer.engine, self.regions)?;
++        let (frame, rest, continues) =
++            spill.clone().layout(self.composer.engine, self.regions)?;
++
++        // If the frame doesn't continue the frame in the last region, put the
++        // spill into a region that has the expected space.
++        if !continues && self.regions.may_progress() {
++            self.composer.work.spill = Some(spill);
++            return Err(Stop::Finish(false));
++        }
++
+         let need = frame.height();
+         self.frame(frame, align, false, true, need)?;
+ 
+         // If there's still more, save it into the `spill` and finish the
+         // region.
+-        if let Some(spill) = spill {
++        if let Some(spill) = rest {
+             self.composer.work.spill = Some(spill);
+             return Err(Stop::Finish(false));
+         }

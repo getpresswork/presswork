@@ -15,6 +15,11 @@ This product includes Lucide icons (https://lucide.dev).
 Copyright (c) Lucide Contributors and Cole Bemis (Feather).
 Licensed under the ISC License, with portions under the MIT License.
 
+This product includes Typst (https://github.com/typst/typst), and it changes parts of it.
+Copyright The Typst Project Developers.
+Licensed under the Apache License, Version 2.0.
+Refer to third-party/typst/README.md for the changes, and to third-party/typst/NOTICE for the notices of Typst.
+
 This product includes the fonts of typst-assets (https://github.com/typst/typst-assets):
 - Libertinus Serif, licensed under the SIL Open Font License, Version 1.1.
 - New Computer Modern, licensed under the GUST Font License, Version 1.0.

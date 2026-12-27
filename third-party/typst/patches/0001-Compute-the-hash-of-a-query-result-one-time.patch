@@ -1,0 +1,293 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Sun, 27 Dec 2026 07:27:54 +0000
+Subject: [PATCH] Compute the hash of a query result one time
+
+The hash of all citations was computed again for each citation. In a book
+with 15,000 citations, this used most of the time of a compilation.
+
+diff --git a/crates/typst-bundle/src/introspect.rs b/crates/typst-bundle/src/introspect.rs
+index badd455..4765e4a 100644
+--- a/crates/typst-bundle/src/introspect.rs
++++ b/crates/typst-bundle/src/introspect.rs
+@@ -10,8 +10,8 @@ use typst_layout::PagedIntrospector;
+ use typst_library::diag::StrResult;
+ use typst_library::foundations::{Content, Label, Selector};
+ use typst_library::introspection::{
+-    DocumentPosition, ElementIntrospector, ElementIntrospectorBuilder, Introspector,
+-    Location,
++    DocumentPosition, ElementIntrospector, ElementIntrospectorBuilder, Elements,
++    Introspector, Location,
+ };
+ use typst_library::model::{AssetElem, DocumentElem, LinkElem, Numbering};
+ use typst_syntax::VirtualPath;
+@@ -77,7 +77,7 @@ impl BundleIntrospector {
+ }
+ 
+ impl Introspector for BundleIntrospector {
+-    fn query(&self, selector: &Selector) -> EcoVec<Content> {
++    fn query(&self, selector: &Selector) -> Elements {
+         self.elements.query(selector)
+     }
+ 
+diff --git a/crates/typst-html/src/introspect.rs b/crates/typst-html/src/introspect.rs
+index b74021e..e0cd50a 100644
+--- a/crates/typst-html/src/introspect.rs
++++ b/crates/typst-html/src/introspect.rs
+@@ -6,8 +6,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
+ use typst_library::diag::StrResult;
+ use typst_library::foundations::{Content, Label, Selector};
+ use typst_library::introspection::{
+-    DocumentPosition, ElementIntrospector, ElementIntrospectorBuilder, HtmlPosition,
+-    Introspector, Location,
++    DocumentPosition, ElementIntrospector, ElementIntrospectorBuilder, Elements,
++    HtmlPosition, Introspector, Location,
+ };
+ use typst_library::layout::{Frame, FrameItem, Point, Transform};
+ use typst_library::model::{Destination, LinkElem, Numbering};
+@@ -68,7 +68,7 @@ impl HtmlIntrospector {
+ }
+ 
+ impl Introspector for HtmlIntrospector {
+-    fn query(&self, selector: &Selector) -> EcoVec<Content> {
++    fn query(&self, selector: &Selector) -> Elements {
+         self.elements.query(selector)
+     }
+ 
+diff --git a/crates/typst-layout/src/introspect.rs b/crates/typst-layout/src/introspect.rs
+index f0ba1c0..fca58e1 100644
+--- a/crates/typst-layout/src/introspect.rs
++++ b/crates/typst-layout/src/introspect.rs
+@@ -7,8 +7,8 @@ use rustc_hash::FxHashSet;
+ use typst_library::diag::StrResult;
+ use typst_library::foundations::{Content, Label, Selector};
+ use typst_library::introspection::{
+-    DocumentPosition, ElementIntrospector, ElementIntrospectorBuilder, Introspector,
+-    Location, PagedPosition,
++    DocumentPosition, ElementIntrospector, ElementIntrospectorBuilder, Elements,
++    Introspector, Location, PagedPosition,
+ };
+ use typst_library::layout::{Frame, FrameItem, Point, Transform};
+ use typst_library::model::{Destination, Numbering};
+@@ -75,7 +75,7 @@ impl PagedIntrospector {
+ }
+ 
+ impl Introspector for PagedIntrospector {
+-    fn query(&self, selector: &Selector) -> EcoVec<Content> {
++    fn query(&self, selector: &Selector) -> Elements {
+         self.elements.query(selector)
+     }
+ 
+diff --git a/crates/typst-library/src/introspection/introspector.rs b/crates/typst-library/src/introspection/introspector.rs
+index 4a2ac49..58df786 100644
+--- a/crates/typst-library/src/introspection/introspector.rs
++++ b/crates/typst-library/src/introspection/introspector.rs
+@@ -1,14 +1,15 @@
+ use std::collections::BTreeSet;
+ use std::hash::Hash;
+ use std::num::NonZeroUsize;
+-use std::ops::Range;
+-use std::sync::RwLock;
++use std::ops::{Deref, Range};
++use std::sync::{Arc, RwLock};
+ 
+ use comemo::{Track, Tracked};
+ use ecow::{EcoString, EcoVec};
+ use rustc_hash::{FxHashMap, FxHashSet};
+ use smallvec::SmallVec;
+ use typst_syntax::VirtualPath;
++use typst_utils::LazyHash;
+ 
+ use crate::diag::{StrResult, bail};
+ use crate::foundations::{Content, Label, Repr, Selector};
+@@ -28,7 +29,7 @@ use crate::model::Numbering;
+ #[comemo::track]
+ pub trait Introspector: Send + Sync {
+     /// Queries for all matching elements.
+-    fn query(&self, selector: &Selector) -> EcoVec<Content>;
++    fn query(&self, selector: &Selector) -> Elements;
+ 
+     /// Queries for the first element that matches the selector.
+     fn query_first(&self, selector: &Selector) -> Option<Content>;
+@@ -98,8 +99,8 @@ impl EmptyIntrospector {
+ }
+ 
+ impl Introspector for EmptyIntrospector {
+-    fn query(&self, _: &Selector) -> EcoVec<Content> {
+-        EcoVec::new()
++    fn query(&self, _: &Selector) -> Elements {
++        Elements::default()
+     }
+ 
+     fn query_first(&self, _: &Selector) -> Option<Content> {
+@@ -191,13 +192,13 @@ pub struct ElementIntrospector<P> {
+ 
+ impl<P> ElementIntrospector<P> {
+     /// Queries for all matching elements.
+-    pub fn query(&self, selector: &Selector) -> EcoVec<Content> {
++    pub fn query(&self, selector: &Selector) -> Elements {
+         let hash = typst_utils::hash128(selector);
+         if let Some(output) = self.queries.get(hash) {
+             return output;
+         }
+ 
+-        let output = match selector {
++        let output: EcoVec<Content> = match selector {
+             Selector::Elem(..) => self
+                 .all()
+                 .filter(|elem| selector.matches(elem, None))
+@@ -244,7 +245,7 @@ impl<P> ElementIntrospector<P> {
+                     .collect()
+             }
+             Selector::Before { selector, end, inclusive } => {
+-                let mut list = self.query(selector);
++                let mut list = self.query(selector).to_list();
+                 if let Some(end) = self.query_first(end) {
+                     // Determine which elements are before `end`.
+                     let split = match self.binary_search(&list, &end) {
+@@ -258,7 +259,7 @@ impl<P> ElementIntrospector<P> {
+                 list
+             }
+             Selector::After { selector, start, inclusive } => {
+-                let mut list = self.query(selector);
++                let mut list = self.query(selector).to_list();
+                 if let Some(start) = self.query_first(start) {
+                     // Determine which elements are after `start`.
+                     let split = match self.binary_search(&list, &start) {
+@@ -337,6 +338,7 @@ impl<P> ElementIntrospector<P> {
+             Selector::Can(_) | Selector::Regex(_) => EcoVec::new(),
+         };
+ 
++        let output = Elements::from(output);
+         self.queries.insert(hash, output.clone());
+         output
+     }
+@@ -682,16 +684,65 @@ impl<K, V> Default for MultiMap<K, V> {
+     }
+ }
+ 
++/// The elements that a query found. The hash of the full list is computed one
++/// time only, however often the list is used.
++#[derive(Debug, Clone, PartialEq, Hash)]
++pub struct Elements(Arc<LazyHash<EcoVec<Content>>>);
++
++impl Elements {
++    fn to_list(&self) -> EcoVec<Content> {
++        EcoVec::clone(self)
++    }
++}
++
++impl Default for Elements {
++    fn default() -> Self {
++        EcoVec::new().into()
++    }
++}
++
++impl From<EcoVec<Content>> for Elements {
++    fn from(list: EcoVec<Content>) -> Self {
++        Self(Arc::new(LazyHash::new(list)))
++    }
++}
++
++impl Deref for Elements {
++    type Target = EcoVec<Content>;
++
++    fn deref(&self) -> &Self::Target {
++        &self.0
++    }
++}
++
++impl IntoIterator for Elements {
++    type Item = Content;
++    type IntoIter = ecow::vec::IntoIter<Content>;
++
++    fn into_iter(self) -> Self::IntoIter {
++        self.to_list().into_iter()
++    }
++}
++
++impl<'a> IntoIterator for &'a Elements {
++    type Item = &'a Content;
++    type IntoIter = std::slice::Iter<'a, Content>;
++
++    fn into_iter(self) -> Self::IntoIter {
++        self.iter()
++    }
++}
++
+ /// Caches queries.
+ #[derive(Default)]
+-struct QueryCache(RwLock<FxHashMap<u128, EcoVec<Content>>>);
++struct QueryCache(RwLock<FxHashMap<u128, Elements>>);
+ 
+ impl QueryCache {
+-    fn get(&self, hash: u128) -> Option<EcoVec<Content>> {
++    fn get(&self, hash: u128) -> Option<Elements> {
+         self.0.read().unwrap().get(&hash).cloned()
+     }
+ 
+-    fn insert(&self, hash: u128, output: EcoVec<Content>) {
++    fn insert(&self, hash: u128, output: Elements) {
+         self.0.write().unwrap().insert(hash, output);
+     }
+ }
+diff --git a/crates/typst-library/src/introspection/query.rs b/crates/typst-library/src/introspection/query.rs
+index aa58fac..b244e0a 100644
+--- a/crates/typst-library/src/introspection/query.rs
++++ b/crates/typst-library/src/introspection/query.rs
+@@ -1,5 +1,5 @@
+ use comemo::Tracked;
+-use ecow::{EcoString, EcoVec, eco_format};
++use ecow::{EcoString, eco_format};
+ use typst_syntax::Span;
+ 
+ use super::{History, Introspect};
+@@ -8,7 +8,7 @@ use crate::engine::Engine;
+ use crate::foundations::{
+     Array, Content, Context, Label, LocatableSelector, Repr, Selector, Value, func,
+ };
+-use crate::introspection::Introspector;
++use crate::introspection::{Elements, Introspector};
+ 
+ /// Finds elements in the document.
+ ///
+@@ -180,7 +180,7 @@ pub fn query(
+ pub struct QueryIntrospection(pub Selector, pub Span);
+ 
+ impl Introspect for QueryIntrospection {
+-    type Output = EcoVec<Content>;
++    type Output = Elements;
+ 
+     fn introspect(
+         &self,
+diff --git a/crates/typst-library/src/model/bibliography.rs b/crates/typst-library/src/model/bibliography.rs
+index f318e3b..c1eb64c 100644
+--- a/crates/typst-library/src/model/bibliography.rs
++++ b/crates/typst-library/src/model/bibliography.rs
+@@ -32,7 +32,7 @@ use crate::foundations::{
+     Selector, ShowSet, Smart, StyleChain, Styles, Synthesize, Value, elem,
+ };
+ use crate::introspection::{
+-    EmptyIntrospector, History, Introspect, Introspector, Locatable, Location,
++    Elements, EmptyIntrospector, History, Introspect, Introspector, Locatable, Location,
+     QueryIntrospection,
+ };
+ use crate::layout::{BlockElem, Em, HElem, PadElem};
+@@ -730,7 +730,7 @@ impl Works {
+         traced: Tracked<Traced>,
+         sink: TrackedMut<Sink>,
+         route: Tracked<Route>,
+-        bibs_and_groups: &[Content],
++        bibs_and_groups: &Elements,
+     ) -> StrResult<Arc<Works>> {
+         let mut engine = Engine {
+             world,
+@@ -1613,7 +1613,7 @@ pub struct CslIndentElem {
+ struct BibliographyIntrospection(Span);
+ 
+ impl Introspect for BibliographyIntrospection {
+-    type Output = EcoVec<Content>;
++    type Output = Elements;
+ 
+     fn introspect(
+         &self,

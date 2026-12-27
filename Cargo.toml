@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["third-party"]
 
 [workspace.package]
 version = "0.4.6"
@@ -130,3 +131,9 @@ unwrap_used = "warn"
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# These crates are the official releases with the patches of Presswork. Refer to third-party/typst/README.md.
+[patch.crates-io]
+typst-html = { path = "third-party/typst/typst-html" }
+typst-layout = { path = "third-party/typst/typst-layout" }
+typst-library = { path = "third-party/typst/typst-library" }

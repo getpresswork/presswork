@@ -1,0 +1,92 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Sun, 27 Dec 2026 07:27:55 +0000
+Subject: [PATCH] Share the glyphs of a text item
+
+A copy of a text item made a copy of its glyphs. The copies of a line use
+the same glyphs now, so a document needs less memory.
+
+diff --git a/crates/typst-layout/src/inline/shaping.rs b/crates/typst-layout/src/inline/shaping.rs
+index 36e6698..3f566de 100644
+--- a/crates/typst-layout/src/inline/shaping.rs
++++ b/crates/typst-layout/src/inline/shaping.rs
+@@ -442,7 +442,7 @@ impl<'a> ShapedText<'a> {
+                 fill: fill.clone(),
+                 stroke: stroke.clone().map(|s| s.unwrap_or_default()),
+                 text: self.text[range.start - self.base..range.end - self.base].into(),
+-                glyphs,
++                glyphs: glyphs.into(),
+             };
+ 
+             let width = item.width();
+diff --git a/crates/typst-layout/src/math/fragment/glyph.rs b/crates/typst-layout/src/math/fragment/glyph.rs
+index 77d0259..eed35ad 100644
+--- a/crates/typst-layout/src/math/fragment/glyph.rs
++++ b/crates/typst-layout/src/math/fragment/glyph.rs
+@@ -169,7 +169,7 @@ impl GlyphFragment {
+             stroke: styles.resolve(TextElem::stroke).map(|s| s.unwrap_or_default()),
+             lang: styles.get(TextElem::lang),
+             region: styles.get(TextElem::region),
+-            glyphs,
++            glyphs: glyphs.into(),
+         };
+ 
+         let mut fragment = Self {
+@@ -193,7 +193,7 @@ impl GlyphFragment {
+     }
+ 
+     fn with_span(mut self, span: Span) -> Self {
+-        for glyph in &mut self.item.glyphs {
++        for glyph in self.item.glyphs.make_mut() {
+             glyph.span = (span, 0);
+         }
+         self
+@@ -208,7 +208,7 @@ impl GlyphFragment {
+         let italics = italics_correction(&self.item.font, id).unwrap_or_default();
+         let width = self.item.width();
+         if !extended_shape {
+-            self.item.glyphs[0].x_advance += italics;
++            self.item.glyphs.make_mut()[0].x_advance += italics;
+         }
+         let italics = italics.at(self.item.size);
+ 
+@@ -288,7 +288,7 @@ impl GlyphFragment {
+ 
+         // This is either good or the best we've got.
+         if short_target <= best_advance || construction.assembly.is_none() {
+-            self.item.glyphs = vec![Glyph {
++            self.item.glyphs = ecow::eco_vec![Glyph {
+                 id: best_id.0,
+                 x_advance: self.item.font.x_advance(best_id.0).unwrap_or_default(),
+                 x_offset: Em::zero(),
+@@ -693,7 +693,7 @@ fn assemble(
+         }
+     }
+ 
+-    base.item.glyphs = glyphs;
++    base.item.glyphs = glyphs.into();
+     base.italics_correction = base
+         .item
+         .font
+diff --git a/crates/typst-library/src/text/item.rs b/crates/typst-library/src/text/item.rs
+index 04f0c4c..b342d94 100644
+--- a/crates/typst-library/src/text/item.rs
++++ b/crates/typst-library/src/text/item.rs
+@@ -1,7 +1,7 @@
+ use std::fmt::{self, Debug, Formatter};
+ use std::ops::Range;
+ 
+-use ecow::EcoString;
++use ecow::{EcoString, EcoVec};
+ use typst_syntax::Span;
+ 
+ use crate::layout::{Abs, Em, Point, Rect};
+@@ -27,7 +27,7 @@ pub struct TextItem {
+     pub text: EcoString,
+     /// The glyphs. The number of glyphs may be different from the number of
+     /// characters in the plain text due to e.g. ligatures.
+-    pub glyphs: Vec<Glyph>,
++    pub glyphs: EcoVec<Glyph>,
+ }
+ 
+ impl TextItem {

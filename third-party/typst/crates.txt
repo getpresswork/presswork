@@ -1,0 +1,5 @@
+# The Typst crates that Presswork changes, and the SHA-256 digests of the official files on crates.io.
+# crate version sha256
+typst-html 0.15.1 f41bcfbe480b640c4447d8bf9bb59020da610f239aa032d53328651a03572c09
+typst-layout 0.15.1 1916c407baf8f8815e5d50030eed6d5ac6a0702d927b3c156e38db7a618499e2
+typst-library 0.15.1 12becd02464849f1507f3c4ef3f401a4d28d5938cc74b6acc6f1d703458bf393

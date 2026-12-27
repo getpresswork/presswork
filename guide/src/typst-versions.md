@@ -29,6 +29,15 @@ The value is a version requirement. `0.14` accepts each 0.14 release. `=0.14.2` 
 
 **Remove** deletes an installed version. Presswork lists Typst 0.11.0 and later.
 
+## Differences from the official Typst
+
+The built-in engine is Typst with corrections from Presswork. The language is the same, so each document also compiles with the official Typst. But the pages can be different in these conditions:
+
+- A footnote moves its reference to the next page. With the official Typst, the footnote can then stay on the page before its reference. The heading above this paragraph can stay alone at the end of a page.
+- A footnote that is in a different footnote does not fit on the page. With the official Typst, the page can then become larger than the paper, or the footnote is not in the document.
+- A figure across all columns has a footnote in its caption. The official Typst does not show this footnote.
+- A table or a block goes across two pages and has a long footnote. With the official Typst, some of its text can then be on no page.
+
 ## Changes with a different version
 
 With a version that is not built in, the preview and the exports use that version. Completion, tooltips, and go to definition use the built-in engine, because they need only the text. These functions need the pages of the built-in engine, and are not available then:

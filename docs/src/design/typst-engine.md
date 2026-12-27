@@ -11,7 +11,7 @@ Presswork uses Typst in two ways:
 | Embedded engine | Live preview, exports, diagnostics, completion, tooltips, the outline, and jumps between source and pages | The version in this Presswork release, now 0.15 |
 | Managed toolchain | Live preview, exports, and diagnostics of projects that pin a different Typst version | Each version that the toolchain manager installs |
 
-The embedded engine links the Typst crates into Presswork. It gives access to the document model. So the interface can connect each element on a page to its source.
+The embedded engine links the Typst crates into Presswork, with the patches of Presswork (D373). It gives access to the document model. So the interface can connect each element on a page to its source.
 
 The managed toolchain runs the official Typst command-line tool. It gives the exact output of the pinned version. Refer to [Toolchains](toolchains.md).
 
@@ -35,6 +35,14 @@ Presswork stops the managed toolchain in these conditions:
 Presswork does not stop the program when you type. One compilation always finishes, and then Presswork compiles the newest text. So the preview also updates while you type without a pause.
 
 All engine functions are behind the `Engine` trait. A later release can add worker processes that link other Typst versions. Then all functions are available for each version.
+
+## Patches
+
+Presswork corrects some faults of Typst and makes it faster (D373). The patches are in the folder `third-party/typst`, with the official crates that they change. Its `README.md` lists the patches and tells how to move them to a new Typst version.
+
+- A patch can change pages. So a document can have different page breaks with the official Typst.
+- A patch does not change the Typst language. So each document also compiles with the official Typst.
+- CI makes sure that the crates agree with the patches. If a patch changes, CI also runs all tests of Typst.
 
 ## The Typst world
 
