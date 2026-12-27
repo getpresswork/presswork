@@ -14,7 +14,7 @@ use crate::i18n::{FluentArgs, Localizer};
 
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
-    Tried(u64, Trial),
+    Tried(u64, Box<Trial>),
     Ended(u64),
     /// Shows the repair with this change, or the pages as they are.
     Show(Option<i32>),
@@ -68,7 +68,7 @@ impl RepairSearch {
             .name("repair".to_owned())
             .spawn(move || {
                 analysis.repair(&problem, &settings, &stop, |trial| {
-                    let _ = sender.unbounded_send(Message::Tried(run, trial));
+                    let _ = sender.unbounded_send(Message::Tried(run, Box::new(trial)));
                 });
                 let _ = sender.unbounded_send(Message::Ended(run));
             });
