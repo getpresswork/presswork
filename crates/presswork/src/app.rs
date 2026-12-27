@@ -2902,6 +2902,10 @@ impl App {
                 let figure = self.outline.figure(index).cloned();
                 figure.map_or_else(Task::none, |figure| self.go_to(figure.point, figure.source))
             }
+            outline_panel::Message::Scrolled(top) => {
+                self.outline.scrolled(top);
+                Task::none()
+            }
         }
     }
 

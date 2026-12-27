@@ -250,6 +250,7 @@ The Structure tool window shows the headings of the document at the left of the 
 - Each heading shows its number, text, and page. The indent shows the level of the heading.
 - The page is the printed page number. If the page has no numbering, it is the position of the page in the document.
 - The heading that contains the cursor has the accent color.
+- The panel builds only the rows in view and some rows near them (D370).
 - Click a heading to open its file and to move the cursor to the start of the heading. The editor gets the keyboard focus, and the preview shows and marks the heading.
 - The figures, tables, and code listings show after the heading of their page, one step to the right (D315). Each has an icon for its kind and shows its caption. A figure without a caption shows its kind, for example "Table". Click it to go to it.
 - The **Structure** icon at the left edge of the window opens or closes the panel. In a narrow window, close the panel to give more space to the editor.

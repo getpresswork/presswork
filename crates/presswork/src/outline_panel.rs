@@ -1,10 +1,11 @@
 use std::path::Path;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, text};
+use iced::widget::{button, column, container, responsive, row, space, text};
 use iced::{Element, Fill, padding};
 use presswork_typst::{Analysis, Figure, Heading, LabelKind, PagePoint, SourceRange};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::rows::Rows;
 use presswork_ui::widget::scrollable;
 use presswork_ui::{font, font_size, size, space as gap, style};
 
@@ -12,12 +13,14 @@ use crate::i18n::Localizer;
 use crate::tool_header;
 
 const MAX_INDENT_LEVEL: u16 = 6;
+const ROW: f32 = 25.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Message {
     Toggle,
     Select(usize),
     SelectFigure(usize),
+    Scrolled(f32),
 }
 
 enum Row {
@@ -30,6 +33,7 @@ pub(crate) struct OutlinePanel {
     open: bool,
     headings: Vec<Heading>,
     figures: Vec<Figure>,
+    top: f32,
 }
 
 impl Default for OutlinePanel {
@@ -38,6 +42,7 @@ impl Default for OutlinePanel {
             open: true,
             headings: Vec::new(),
             figures: Vec::new(),
+            top: 0.0,
         }
     }
 }
@@ -49,6 +54,11 @@ impl OutlinePanel {
 
     pub(crate) fn toggle(&mut self) {
         self.open = !self.open;
+        self.top = 0.0;
+    }
+
+    pub(crate) fn scrolled(&mut self, top: f32) {
+        self.top = top;
     }
 
     pub(crate) fn set_headings(&mut self, headings: Vec<Heading>) {
@@ -151,12 +161,42 @@ impl OutlinePanel {
             .into()
     }
 
-    pub(crate) fn view(
-        &self,
+    fn list<'a>(
+        &'a self,
+        rows: &[Row],
+        current: Option<usize>,
+        height: f32,
         localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let all = Rows {
+            count: rows.len(),
+            height: ROW + gap::XXS,
+        };
+        let visible = all.visible(self.top, height);
+        let above = all.offset(visible.start);
+        let below = all.below(&visible);
+        let shown = rows[visible].iter().map(|row| match *row {
+            Row::Heading(index) => {
+                heading_row(index, &self.headings[index], current == Some(index))
+            }
+            Row::Figure(index, level) => figure_row(index, &self.figures[index], level, localizer),
+        });
+        scrollable(column![
+            space().height(above),
+            column(shown).spacing(gap::XXS),
+            space().height(below)
+        ])
+        .height(Fill)
+        .on_scroll(|viewport| Message::Scrolled(viewport.absolute_offset().y))
+        .into()
+    }
+
+    pub(crate) fn view<'a>(
+        &'a self,
+        localizer: &'a Localizer,
         cursor: Option<usize>,
         note: Option<String>,
-    ) -> Element<'_, Message> {
+    ) -> Element<'a, Message> {
         let note = note.or_else(|| {
             (self.headings.is_empty() && self.figures.is_empty())
                 .then(|| localizer.text("outline-empty"))
@@ -165,17 +205,8 @@ impl OutlinePanel {
             text(note).size(font_size::SMALL).style(style::muted).into()
         } else {
             let current = cursor.and_then(|cursor| self.current(cursor));
-            let rows = self.rows().into_iter().map(|row| match row {
-                Row::Heading(index) => {
-                    heading_row(index, &self.headings[index], current == Some(index))
-                }
-                Row::Figure(index, level) => {
-                    figure_row(index, &self.figures[index], level, localizer)
-                }
-            });
-            scrollable(column(rows).spacing(gap::XXS))
-                .height(Fill)
-                .into()
+            let rows = self.rows();
+            responsive(move |size| self.list(&rows, current, size.height, localizer)).into()
         };
         container(
             column![
@@ -265,6 +296,7 @@ fn figure_row<'a>(
                 .bottom(gap::XS),
         )
         .width(Fill)
+        .height(ROW)
         .style(style::list_item(false))
         .on_press(Message::SelectFigure(index))
         .into()
@@ -298,6 +330,7 @@ fn heading_row(index: usize, heading: &Heading, current: bool) -> Element<'_, Me
                 .bottom(gap::XS),
         )
         .width(Fill)
+        .height(ROW)
         .style(style::list_item(current))
         .on_press(Message::Select(index))
         .into()
@@ -308,6 +341,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use iced::{Event, Point, mouse};
     use iced_test::simulator;
 
     fn heading(title: &str, source: Option<SourceRange>) -> Heading {
@@ -500,6 +534,57 @@ mod tests {
             .unwrap();
 
         assert_eq!(ui.into_messages().collect::<Vec<_>>(), [Message::Toggle]);
+    }
+
+    fn long_panel() -> OutlinePanel {
+        let mut panel = OutlinePanel::default();
+        panel.set_headings(
+            (0..3000)
+                .map(|number| heading(&format!("Part {number}"), None))
+                .collect(),
+        );
+        panel
+    }
+
+    #[test]
+    fn a_long_structure_builds_only_the_rows_that_show() {
+        let mut panel = long_panel();
+        let localizer = Localizer::english();
+        let shows = |panel: &OutlinePanel| {
+            let mut ui = simulator(panel.view(&localizer, None, None));
+            ["Part 0", "Part 1000", "Part 2999"].map(|title| ui.find(title).is_ok())
+        };
+
+        assert_eq!(shows(&panel), [true, false, false]);
+        panel.scrolled(1000.0 * (ROW + gap::XXS));
+        assert_eq!(shows(&panel), [false, true, false]);
+        panel.scrolled(1_000_000.0);
+        assert_eq!(shows(&panel), [false, false, true]);
+    }
+
+    #[test]
+    fn the_wheel_moves_the_rows_of_a_long_structure() {
+        let panel = long_panel();
+        let localizer = Localizer::english();
+        let mut ui = simulator(panel.view(&localizer, None, None));
+
+        ui.point_at(Point::new(60.0, 300.0));
+        ui.simulate([Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: 0.0, y: -270.0 },
+        })]);
+
+        assert_eq!(ui.into_messages().last(), Some(Message::Scrolled(270.0)));
+    }
+
+    #[test]
+    fn a_panel_that_opens_again_starts_at_the_top() {
+        let mut panel = long_panel();
+        panel.scrolled(900.0);
+
+        panel.toggle();
+        panel.toggle();
+
+        assert!(panel.top.abs() < f32::EPSILON);
     }
 
     #[test]

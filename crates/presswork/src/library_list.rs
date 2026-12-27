@@ -1,11 +1,11 @@
 use std::cmp::Reverse;
-use std::ops::Range;
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{Text, button, column, container, row, rule, space, text, tooltip};
 use iced::{Element, Fill, Theme};
 use presswork_api::{Edition, FileState, SearchHit, Work};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::rows::Rows;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, small_button};
 use presswork_ui::{font, font_size, size, space as gap};
@@ -17,7 +17,6 @@ use crate::library_view::Message;
 
 pub(crate) const LIST: &str = "library-works-list";
 const ROW: f32 = 44.0;
-const SPARE_ROWS: usize = 4;
 const HINT_WIDTH: f32 = 260.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -84,10 +83,6 @@ fn matches(work: &Work, parts: &[&str]) -> bool {
     );
     let about = about.join("\n").to_lowercase();
     parts.iter().all(|part| about.contains(part))
-}
-
-fn offset(rows: usize) -> f32 {
-    f32::from(u16::try_from(rows).unwrap_or(u16::MAX)) * ROW
 }
 
 #[derive(Debug, Default)]
@@ -169,11 +164,11 @@ impl WorkList {
     }
 
     pub(crate) fn reveal(&mut self, works: &[Work], selected: Option<Uuid>) {
-        self.top = self.clamped(self.height);
+        self.top = self.rows().top(self.top, self.height);
         let Some(place) = self.place(works, selected).filter(|_| self.height >= ROW) else {
             return;
         };
-        let (start, end) = (offset(place), offset(place + 1));
+        let (start, end) = (self.rows().offset(place), self.rows().offset(place + 1));
         if start < self.top {
             self.top = start;
         } else if end > self.top + self.height {
@@ -181,18 +176,11 @@ impl WorkList {
         }
     }
 
-    fn clamped(&self, height: f32) -> f32 {
-        self.top.min(offset(self.shown.len()) - height).max(0.0)
-    }
-
-    fn visible(&self, height: f32) -> Range<usize> {
-        let top = self.clamped(height);
-        let rows = self.shown.len();
-        let above = (0..rows).take_while(|row| offset(row + 1) <= top).count();
-        let seen = (above..rows)
-            .take_while(|row| offset(*row) < top + height)
-            .count();
-        above.saturating_sub(SPARE_ROWS)..(above + seen + SPARE_ROWS).min(rows)
+    fn rows(&self) -> Rows {
+        Rows {
+            count: self.shown.len(),
+            height: ROW,
+        }
     }
 
     pub(crate) fn view<'a>(
@@ -203,9 +191,9 @@ impl WorkList {
         height: f32,
         localizer: &Localizer,
     ) -> Element<'a, Message> {
-        let visible = self.visible(height);
-        let above = offset(visible.start);
-        let below = offset(self.shown.len() - visible.end);
+        let visible = self.rows().visible(self.top, height);
+        let above = self.rows().offset(visible.start);
+        let below = self.rows().below(&visible);
         let rows = self.shown[visible]
             .iter()
             .filter_map(|index| works.get(*index))
@@ -384,6 +372,8 @@ fn hit_row<'a>(hit: &'a SearchHit, active: bool, localizer: &Localizer) -> Eleme
 
 #[cfg(test)]
 mod tests {
+    use iced_test::simulator;
+
     use super::*;
 
     fn work(number: u128, title: &str, creator: &str, year: Option<i32>) -> Work {
@@ -500,16 +490,18 @@ mod tests {
 
     #[test]
     fn a_long_list_builds_only_the_rows_that_show() {
-        let (mut list, _) = many(500);
+        let (mut list, works) = many(500);
+        let localizer = Localizer::english();
+        let titles = |list: &WorkList| {
+            let mut ui = simulator(list.view(&works, None, false, 440.0, &localizer));
+            [0, 200, 499].map(|index| ui.find(works[index].title.as_str()).is_ok())
+        };
 
-        let first = list.visible(440.0);
-        assert_eq!(first, 0..10 + SPARE_ROWS);
-
-        list.scrolled(offset(200), 440.0);
-        assert_eq!(list.visible(440.0), 196..214);
-
-        list.scrolled(offset(9000), 440.0);
-        assert_eq!(list.visible(440.0), 486..500);
+        assert_eq!(titles(&list), [true, false, false]);
+        list.scrolled(list.rows().offset(200), 440.0);
+        assert_eq!(titles(&list), [false, true, false]);
+        list.scrolled(list.rows().offset(9000), 440.0);
+        assert_eq!(titles(&list), [false, false, true]);
     }
 
     #[test]

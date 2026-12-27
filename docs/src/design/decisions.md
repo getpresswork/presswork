@@ -3544,3 +3544,11 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Typst makes and removes many small objects in more than one thread. In a complicated book of 1,070 pages on Linux, an edit takes 1.0 to 1.2 seconds with mimalloc and 1.2 to 1.6 seconds without it. The memory is almost the same.
 - **Not in this version:** Measurements on Windows and macOS.
 - **Other options:** The allocator jemalloc, which gives almost the same result and does not support Windows with the usual compiler. Link-time optimization of the program, which makes the build two times longer and an edit not faster.
+
+## D370. The Structure panel builds only the rows in view
+
+- **Status:** Accepted, 2026-12-27. **Origin:** Default.
+- **Decision:** The Structure panel builds the rows that a person sees and four more on each side. An empty space replaces the other rows, so the scroll bar has the correct size. All rows have the same height. The list of works in the library did this already, and the two lists now use the same calculation.
+- **Reason:** The window builds the panel again after each keystroke. In a book of 5,000 pages, the panel has some thousand rows. With all of them, six keystrokes needed 2.2 seconds of work in the window. With the rows in view, they needed 2.0 seconds. D371 removes the larger part.
+- **Not in this version:** The Index panel builds all its rows. It is closed at the start, and its rows do not have the same height.
+- **Other options:** Build the panel again only after a compilation. The widgets of iced for this keep all rows, and each scroll and each click still examines all of them.
