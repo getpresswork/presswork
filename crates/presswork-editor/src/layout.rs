@@ -162,6 +162,17 @@ impl Layout {
         }
     }
 
+    /// The right edge of the words in the rows that are in the range.
+    pub(crate) fn words_end(&self, range: Range<f32>) -> f32 {
+        let rows = self.visible(range.clone()).flat_map(|(_, line)| {
+            let runs = line.paragraph.buffer().layout_runs();
+            runs.map(|run| (line.top + run.line_top, run))
+        });
+        rows.filter(|(top, run)| *top < range.end && top + run.line_height > range.start)
+            .flat_map(|(_, run)| run.glyphs.iter().map(|glyph| glyph.x + glyph.w))
+            .fold(0.0, f32::max)
+    }
+
     pub(crate) fn hit(&self, point: Point) -> Position {
         let Some(last) = self.lines.iter().rev().find(|line| !line.hidden) else {
             return Position::default();
@@ -482,6 +493,17 @@ pub(crate) mod tests {
             layout.vertical(Position::new(4), None, row_height()).0,
             Position::new(5)
         );
+    }
+
+    #[test]
+    fn the_words_end_at_the_longest_row_of_the_range() {
+        let layout = layout("Ink\nInk and paper\n\nInk", 400.0);
+        let row = row_height();
+        let end = |position| layout.caret(Position::new(position)).x;
+
+        assert!((layout.words_end(0.0..row) - end(3)).abs() < 0.5);
+        assert!((layout.words_end(row * 0.5..row * 1.5) - end(17)).abs() < 0.5);
+        assert!(layout.words_end(row * 2.0..row * 3.0).abs() < f32::EPSILON);
     }
 
     #[test]

@@ -3916,3 +3916,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The box of a free space starts 6 points below the baseline of the last line.
 - **Reason:** The last correct compilation can come in the middle of a word, so the undo left half a sentence in the book. The border of the box touched the parts of letters that go below the baseline.
 - **Other options:** The groups of the undo history. A pause of half a second starts a new group, so a group can also end in the middle of a sentence. The height of the letters of the last line for the box. It gives almost the same place, and it needs the font of each line.
+
+## D402. Names and buttons that stay clear
+
+- **Status:** Default, 2026-12-27. This changes the place of the label in D221.
+- **Decision:**
+  - The label with the name of a person uses the first place without words: after the cursor, above it, or below it.
+  - If all three places have words, the label shows the initials of the person in the right margin, on the row of the cursor.
+  - A label does not cover your cursor, the mark of a fold, or the label of a different person.
+  - A dialog with a long form gives the height to its buttons and its error text first. The form gets the rest, and it scrolls.
+- **Reason:** The label covered words in the line above the cursor while two persons wrote in one chapter. In the smallest window, six dialogs lost their buttons, because a column gives the height to its first parts.
+- **Other options:** A label that is partly transparent. The words below it are still hard to read. A larger smallest window. It does not help on a small screen.

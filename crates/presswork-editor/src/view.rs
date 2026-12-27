@@ -63,6 +63,7 @@ const TOOLTIP_GAP: f32 = 4.0;
 const TOOLTIP_TEXT_SIZE: f32 = 13.0;
 const REMOTE_TINT: f32 = 0.22;
 const LABEL_PADDING: f32 = 3.0;
+const LABEL_GAP: f32 = 4.0;
 const LABEL_TEXT_SIZE: f32 = 11.0;
 const LABEL_SHOWN: Duration = Duration::from_secs(3);
 
@@ -282,6 +283,7 @@ impl<'a, Message> EditorView<'a, Message> {
     ) {
         let origin = state.origin(bounds);
         let mut labelled = Vec::new();
+        let mut space = self.label_space(state, bounds, visible);
         for (cursor, _, head) in self.remote_selections() {
             let caret = state.layout.caret(head);
             if caret.y + caret.height < visible.start || caret.y > visible.end {
@@ -302,41 +304,73 @@ impl<'a, Message> EditorView<'a, Message> {
                 continue;
             }
             labelled.push(std::ptr::from_ref(cursor));
-            let paragraph = Paragraph::with_text(small_label(cursor.name.as_str()));
-            let size = Size::new(
-                paragraph.min_width() + 2.0 * LABEL_PADDING,
-                paragraph.min_height() + 2.0 * LABEL_PADDING,
+            let (name, label) = name_label(&state.layout, &cursor.name, caret, &space);
+            self.draw_label(
+                renderer,
+                bounds,
+                name,
+                label + (origin - Point::ORIGIN),
+                cursor,
             );
-            let above = caret.y - size.height;
-            let y = if above < visible.start {
-                caret.y + caret.height
-            } else {
-                above
-            };
-            let label = Rectangle::new(Point::new(x, origin.y + y), size);
-            renderer.with_layer(bounds, |renderer| {
-                renderer.fill_quad(
-                    Quad {
-                        bounds: label,
-                        border: Border {
-                            radius: 3.0.into(),
-                            ..Border::default()
-                        },
-                        ..Quad::default()
-                    },
-                    cursor.color,
-                );
-                renderer.fill_text(
-                    Text {
-                        bounds: Size::new(paragraph.min_width() + 1.0, paragraph.min_height()),
-                        ..small_label(cursor.name.clone())
-                    },
-                    Point::new(label.x + LABEL_PADDING, label.y + LABEL_PADDING),
-                    self.colors.page,
-                    label,
-                );
-            });
+            space.taken.push(label);
         }
+    }
+
+    fn label_space(
+        &self,
+        state: &State,
+        bounds: Rectangle,
+        visible: &std::ops::Range<f32>,
+    ) -> LabelSpace {
+        let folds = self.editor.folds().iter().filter_map(|fold| {
+            let header = fold::header_line(self.editor.document().buffer(), fold);
+            fold_mark(state, Point::ORIGIN, header)
+        });
+        let carets = self.editor.document().selection().ranges().iter();
+        LabelSpace {
+            visible: visible.clone(),
+            right: bounds.width - state.gutter,
+            taken: carets
+                .map(|range| {
+                    let caret = state.layout.caret(range.head);
+                    Rectangle::new(caret.position(), Size::new(CARET_WIDTH, caret.height))
+                })
+                .chain(folds)
+                .collect(),
+        }
+    }
+
+    fn draw_label(
+        &self,
+        renderer: &mut Renderer,
+        bounds: Rectangle,
+        name: String,
+        label: Rectangle,
+        cursor: &RemoteCursor,
+    ) {
+        renderer.with_layer(bounds, |renderer| {
+            renderer.fill_quad(
+                Quad {
+                    bounds: label,
+                    border: Border {
+                        radius: 3.0.into(),
+                        ..Border::default()
+                    },
+                    ..Quad::default()
+                },
+                cursor.color,
+            );
+            let words = label.shrink(LABEL_PADDING);
+            renderer.fill_text(
+                Text {
+                    bounds: Size::new(words.width + 1.0, words.height),
+                    ..small_label(name)
+                },
+                words.position(),
+                self.colors.page,
+                label,
+            );
+        });
     }
 
     fn shown_marks(
@@ -1663,6 +1697,79 @@ fn small_text<Content>(
         shaping: text::Shaping::Advanced,
         wrapping,
     }
+}
+
+/// The places of the text that a name can use. All lengths start at the text.
+struct LabelSpace {
+    visible: std::ops::Range<f32>,
+    right: f32,
+    taken: Vec<Rectangle>,
+}
+
+impl LabelSpace {
+    fn is_free(&self, layout: &Layout, label: Rectangle) -> bool {
+        let rows = label.y..label.y + label.height;
+        self.visible.start <= rows.start
+            && rows.end <= self.visible.end
+            && label.x + label.width <= self.right
+            && layout.words_end(rows) <= label.x + 0.5
+            && !self.is_taken(label)
+    }
+
+    fn is_taken(&self, label: Rectangle) -> bool {
+        let label = label.shrink(0.5);
+        self.taken.iter().any(|taken| taken.intersects(&label))
+    }
+}
+
+/// The name is next to the cursor, above it, or below it, but only where there
+/// are no words. If all these places have words, the initials are in the margin.
+fn name_label(
+    layout: &Layout,
+    name: &str,
+    caret: Rectangle,
+    space: &LabelSpace,
+) -> (String, Rectangle) {
+    let size = label_size(name);
+    let middle = |size: Size| caret.y + (caret.height - size.height) / 2.0;
+    let x = (caret.x - CARET_WIDTH / 2.0).min(space.right - size.width);
+    let free = [
+        Point::new(caret.x + LABEL_GAP, middle(size)),
+        Point::new(x, caret.y - size.height),
+        Point::new(x, caret.y + caret.height),
+    ]
+    .map(|place| Rectangle::new(place, size))
+    .into_iter()
+    .find(|label| space.is_free(layout, *label));
+    if let Some(label) = free {
+        return (name.to_owned(), label);
+    }
+    let name = initials(name);
+    let size = label_size(&name);
+    let mut label = Rectangle::new(Point::new(space.right - size.width, middle(size)), size);
+    while space.is_taken(label) {
+        label.y += row_height();
+    }
+    (name, label)
+}
+
+fn label_size(name: &str) -> Size {
+    let paragraph = Paragraph::with_text(small_label(name));
+    Size::new(
+        paragraph.min_width() + 2.0 * LABEL_PADDING,
+        paragraph.min_height() + 2.0 * LABEL_PADDING,
+    )
+}
+
+fn initials(name: &str) -> String {
+    let mut words = name.split_whitespace();
+    let first = words.next();
+    [first, words.next_back()]
+        .into_iter()
+        .flatten()
+        .filter_map(|word| word.chars().next())
+        .flat_map(char::to_uppercase)
+        .collect()
 }
 
 fn small_label<Content>(content: Content) -> Text<Content> {
@@ -3474,6 +3581,76 @@ mod tests {
 
         assert_eq!(without, 0);
         assert!(with > 0);
+    }
+
+    /// The label of a person at the end of the marked part of the text.
+    fn label_after(
+        before: &str,
+        after: &str,
+        taken: Vec<Rectangle>,
+    ) -> (String, Rectangle, Layout) {
+        load_fonts();
+        let editor = Editor::new(&format!("{before}{after}"));
+        let mut layout = Layout::default();
+        layout.update(&editor, &mut Highlighter::default(), &LIGHT, 300.0);
+        let caret = layout.caret(Position::new(before.len()));
+        let space = LabelSpace {
+            visible: -PADDING_TOP..400.0,
+            right: 300.0 + PADDING_RIGHT,
+            taken,
+        };
+        let (name, label) = name_label(&layout, "Bob Moss", caret, &space);
+        (name, label, layout)
+    }
+
+    fn covers_words(layout: &Layout, label: Rectangle) -> bool {
+        layout.words_end(label.y..label.y + label.height) > label.x + 0.5
+    }
+
+    #[test]
+    fn the_name_of_a_person_covers_no_words() {
+        let line = "The ink must dry before the sheets are folded";
+        for (before, after, expected) in [
+            ("The ink", "", "Bob Moss"),
+            ("The ink", " must dry", "Bob Moss"),
+            ("Ink\n\nThe ink", " must dry", "Bob Moss"),
+            ("A line of text\nThe ink", " must dry\n\nInk", "Bob Moss"),
+            (line, " two times in each direction.", "BM"),
+            (
+                &format!("{line}\n{line}"),
+                &format!(" {line}\n{line}"),
+                "BM",
+            ),
+        ] {
+            let (name, label, layout) = label_after(before, after, Vec::new());
+
+            assert_eq!(name, expected, "{before}|{after}");
+            assert!(!covers_words(&layout, label), "{before}|{after}: {label:?}");
+        }
+    }
+
+    #[test]
+    fn the_names_of_two_persons_at_one_place_do_not_overlap() {
+        let line = "The ink must dry before the sheets are folded";
+        for after in ["", " two times in each direction."] {
+            let (_, first, _) = label_after(line, after, Vec::new());
+
+            let (_, second, _) = label_after(line, after, vec![first]);
+
+            assert!(!first.intersects(&second), "{first:?} {second:?}");
+        }
+    }
+
+    #[test]
+    fn a_name_has_the_first_letters_of_its_first_and_last_word() {
+        for (name, expected) in [
+            ("Bob", "B"),
+            ("ann marie field", "AF"),
+            ("\u{00e9}lise Moss", "\u{00c9}M"),
+            ("", ""),
+        ] {
+            assert_eq!(initials(name), expected);
+        }
     }
 
     #[test]
