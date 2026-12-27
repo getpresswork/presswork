@@ -7,8 +7,8 @@ use iced::alignment::{Horizontal, Vertical};
 use iced::futures::channel::oneshot;
 use iced::widget::scrollable::{AbsoluteOffset, Direction, Viewport as ScrollView};
 use iced::widget::{
-    button, column, container, image, operation, pin, responsive, row, rule, space, stack, text,
-    tooltip,
+    Column, button, column, container, image, operation, pin, responsive, row, rule, space, stack,
+    text, tooltip,
 };
 use iced::{Border, Color, Element, Fill, Point, Rectangle, Size, Task};
 use presswork_typst::{
@@ -39,6 +39,7 @@ const COMMENT_TOOL: f32 = 32.0;
 const COMMENT_SIZE: f32 = 24.0;
 const THUMBNAIL_WIDTH: f32 = 72.0;
 const THUMBNAIL_STRIP: f32 = 120.0;
+const THUMBNAIL_NUMBER: f32 = 15.0;
 const PROBLEM_PADDING: f32 = 2.0;
 const PROBLEM_BORDER: f32 = 1.5;
 const PROBLEM_RADIUS: f32 = 2.0;
@@ -113,6 +114,7 @@ pub enum Action {
     Attach,
     Click(PagePoint),
     Scrolled(Viewport),
+    ThumbnailsScrolled(f32),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -176,6 +178,7 @@ pub struct Preview {
     zoom: Zoom,
     arrangement: Arrangement,
     thumbnails: bool,
+    thumbnails_top: f32,
     guides: bool,
     problem: Option<String>,
     detached: bool,
@@ -435,26 +438,23 @@ impl Preview {
     }
 
     fn near_pages(&self) -> Range<usize> {
-        let count = self.pages.len();
         let Some(viewport) = self.viewport else {
-            return 0..count.min(FIRST_PAGES);
+            return 0..self.pages.len().min(FIRST_PAGES);
         };
         let Frame { scale, .. } = self.frame(viewport.width);
-        let above = viewport.top - viewport.height * NEAR_SCREENS;
-        let below = viewport.top + viewport.height * (1.0 + NEAR_SCREENS);
-        let mut top = PADDING;
-        let mut near: Option<Range<usize>> = None;
-        for row in self.rows() {
-            if top > below {
-                break;
-            }
-            let height = self.row_height(&row) * PX_PER_PT * scale + PAGE_GAP;
-            if top + height >= above {
-                near = Some(near.map_or(row.clone(), |near| near.start..row.end));
-            }
-            top += height;
+        let rows = self.rows();
+        let near = near(&self.heights(&rows, scale), PAGE_GAP, viewport);
+        let pages = rows.get(near).unwrap_or_default();
+        match (pages.first(), pages.last()) {
+            (Some(first), Some(last)) => first.start..last.end,
+            _ => 0..0,
         }
-        near.unwrap_or(0..0)
+    }
+
+    fn heights(&self, rows: &[Range<usize>], scale: f32) -> Vec<f32> {
+        rows.iter()
+            .map(|row| self.row_height(row) * PX_PER_PT * scale)
+            .collect()
     }
 
     fn wanted(&self) -> Vec<(usize, u128)> {
@@ -721,6 +721,11 @@ impl Preview {
             }
             Action::Thumbnails => {
                 self.thumbnails = !self.thumbnails;
+                self.thumbnails_top = 0.0;
+                return;
+            }
+            Action::ThumbnailsScrolled(top) => {
+                self.thumbnails_top = top;
                 return;
             }
             Action::Guides => {
@@ -942,28 +947,35 @@ impl Preview {
         let Frame { scale, width } = self.frame(size.width - strip);
         let toolbar = self.toolbar(size.width, scale, on_action);
         let slot = self.pages.iter().map(|page| page.width).fold(0.0, f32::max) * PX_PER_PT * scale;
-        let near = self.near_pages();
-        let rows = self.rows().into_iter().map(|shown| match self.arrangement {
-            Arrangement::Pages => {
-                self.page_view(shown.start, scale, near.contains(&shown.start), on_action)
-            }
-            Arrangement::Spreads => {
-                let half = |index: Option<usize>, align: Horizontal| -> Element<'a, Message> {
-                    let content = match index {
-                        Some(index) => {
-                            self.page_view(index, scale, near.contains(&index), on_action)
-                        }
-                        None => space().into(),
+        let rows = self.rows();
+        let heights = self.heights(&rows, scale);
+        let near = near(
+            &heights,
+            PAGE_GAP,
+            Viewport {
+                top: self.viewport.map_or(0.0, |viewport| viewport.top),
+                height: size.height,
+                width: size.width - strip,
+            },
+        );
+        let shown = rows[near.clone()]
+            .iter()
+            .map(|shown| match self.arrangement {
+                Arrangement::Pages => self.page_view(shown.start, scale, on_action),
+                Arrangement::Spreads => {
+                    let half = |index: Option<usize>, align: Horizontal| -> Element<'a, Message> {
+                        let content = match index {
+                            Some(index) => self.page_view(index, scale, on_action),
+                            None => space().into(),
+                        };
+                        container(content).width(slot).align_x(align).into()
                     };
-                    container(content).width(slot).align_x(align).into()
-                };
-                let left = shown.clone().find(|index| index % 2 == 1);
-                let right = shown.clone().find(|index| index % 2 == 0);
-                row![half(left, Horizontal::Right), half(right, Horizontal::Left)].into()
-            }
-        });
-        let pages = column(rows)
-            .spacing(PAGE_GAP)
+                    let left = shown.clone().find(|index| index % 2 == 1);
+                    let right = shown.clone().find(|index| index % 2 == 0);
+                    row![half(left, Horizontal::Right), half(right, Horizontal::Left)].into()
+                }
+            });
+        let pages = part_of_column(&heights, PAGE_GAP, near, shown)
             .padding(PADDING)
             .align_x(Horizontal::Center)
             .width(width);
@@ -977,7 +989,7 @@ impl Preview {
             .width(Fill)
             .height(Fill);
         if self.thumbnails {
-            let strip = self.thumbnails_view(on_action);
+            let strip = self.thumbnails_view(size.height, on_action);
             return column![
                 toolbar,
                 row![strip, rule::vertical(1).style(style::hairline), pages]
@@ -989,16 +1001,33 @@ impl Preview {
 
     fn thumbnails_view<'a, Message: Clone + 'a>(
         &'a self,
+        view: f32,
         on_action: impl Fn(Action) -> Message + Copy + 'a,
     ) -> Element<'a, Message> {
         let current = self.current_page();
-        let near = self.near_pages();
-        let items = self.pages.iter().enumerate().map(|(index, page)| {
-            let height = page.height / page.width.max(1.0) * THUMBNAIL_WIDTH;
-            let picture = self.sheet(index, near.contains(&index), THUMBNAIL_WIDTH, height);
+        let with_image = self.near_pages();
+        let picture_height = |page: &Page| page.height / page.width.max(1.0) * THUMBNAIL_WIDTH;
+        let heights: Vec<f32> = self
+            .pages
+            .iter()
+            .map(|page| picture_height(page) + THUMBNAIL_NUMBER + 3.0 * gap::XS)
+            .collect();
+        let near = near(
+            &heights,
+            gap::S,
+            Viewport {
+                top: self.thumbnails_top,
+                height: view,
+                width: THUMBNAIL_STRIP,
+            },
+        );
+        let shown = near.clone().map(|index| {
+            let height = picture_height(&self.pages[index]);
+            let picture = self.sheet(index, with_image.contains(&index), THUMBNAIL_WIDTH, height);
             let number = text((index + 1).to_string())
                 .size(font_size::CAPTION)
-                .font(font::MONO);
+                .font(font::MONO)
+                .height(THUMBNAIL_NUMBER);
             container(
                 button(
                     column![picture, number]
@@ -1014,12 +1043,14 @@ impl Preview {
         });
         container(
             scrollable(
-                column(items)
-                    .spacing(gap::S)
+                part_of_column(&heights, gap::S, near, shown)
                     .padding(gap::S)
                     .align_x(Horizontal::Center)
                     .width(Fill),
             )
+            .on_scroll(move |viewport| {
+                on_action(Action::ThumbnailsScrolled(viewport.absolute_offset().y))
+            })
             .height(Fill),
         )
         .width(THUMBNAIL_STRIP)
@@ -1042,13 +1073,12 @@ impl Preview {
         &'a self,
         index: usize,
         scale: f32,
-        near: bool,
         on_action: impl Fn(Action) -> Message + Copy + 'a,
     ) -> Element<'a, Message> {
         let page = &self.pages[index];
         let content = container(self.sheet(
             index,
-            near,
+            true,
             page.width * PX_PER_PT * scale,
             page.height * PX_PER_PT * scale,
         ))
@@ -1126,6 +1156,46 @@ fn draw(
             })
             .collect(),
     }
+}
+
+fn height_of(items: &[f32], spacing: f32) -> f32 {
+    (items.iter().map(|height| height + spacing).sum::<f32>() - spacing).max(0.0)
+}
+
+/// The items of a column that are in the view or not more than one screen away.
+fn near(items: &[f32], spacing: f32, view: Viewport) -> Range<usize> {
+    let end = height_of(items, spacing) + 2.0 * PADDING - view.height;
+    let first = view.top.min(end).max(0.0) - view.height * NEAR_SCREENS;
+    let last = first + view.height * (1.0 + 2.0 * NEAR_SCREENS);
+    let mut top = PADDING;
+    let mut near: Option<Range<usize>> = None;
+    for (index, height) in items.iter().enumerate() {
+        if top > last {
+            break;
+        }
+        top += height + spacing;
+        if top >= first {
+            near = Some(near.map_or(index, |near| near.start)..index + 1);
+        }
+    }
+    near.unwrap_or(0..0)
+}
+
+/// A column that has only a part of its items and an empty space for the others.
+fn part_of_column<'a, Message: 'a>(
+    items: &[f32],
+    spacing: f32,
+    part: Range<usize>,
+    shown: impl Iterator<Item = Element<'a, Message>>,
+) -> Column<'a, Message> {
+    let empty = |items: &[f32]| space().height(height_of(items, spacing));
+    let above = (part.start > 0).then(|| empty(&items[..part.start]));
+    let below = (part.end < items.len()).then(|| empty(&items[part.end..]));
+    column![]
+        .push(above)
+        .extend(shown)
+        .push(below)
+        .spacing(spacing)
 }
 
 fn scroll_task<T>(top: f32) -> Task<T> {
@@ -1697,6 +1767,80 @@ mod tests {
         assert!(
             ui.into_messages()
                 .any(|action| action == Action::GoToPage(1))
+        );
+    }
+
+    fn position(preview: &Preview, id: String) -> Option<f32> {
+        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+        ui.find(iced::widget::Id::from(id))
+            .ok()
+            .map(|found| found.bounds().y)
+    }
+
+    #[test]
+    fn a_long_book_builds_only_the_pages_near_the_view_at_their_usual_positions() {
+        for arrangement in [Arrangement::Pages, Arrangement::Spreads] {
+            let mut preview = Preview::default();
+            preview.show(&output(200), 2.0);
+            preview.arrangement = arrangement;
+            let first = position(&preview, "page-0".to_owned()).unwrap();
+            assert_eq!(position(&preview, "page-150".to_owned()), None);
+
+            let Frame { scale, .. } = preview.frame(1024.0);
+            let top = preview.row_top(150, scale).unwrap();
+            preview.perform(scrolled(top, 700.0, 1024.0));
+
+            assert_eq!(position(&preview, "page-0".to_owned()), None);
+            let page = position(&preview, "page-150".to_owned()).unwrap();
+            assert!((page - first - (top - PADDING)).abs() < 1.0, "{page}");
+        }
+    }
+
+    #[test]
+    fn a_book_that_gets_shorter_shows_its_last_pages() {
+        let mut preview = Preview::default();
+        preview.show(&output(200), 2.0);
+        preview.perform(scrolled(90_000.0, 700.0, 1024.0));
+
+        preview.show(&output(1), 2.0);
+
+        assert!(position(&preview, "page-0".to_owned()).is_some());
+    }
+
+    #[test]
+    fn many_thumbnails_build_only_the_ones_near_the_view() {
+        let mut preview = Preview::default();
+        preview.show(&output(200), 2.0);
+        preview.perform(Action::Thumbnails);
+        let first = position(&preview, "thumbnail-0".to_owned()).unwrap();
+        let second = position(&preview, "thumbnail-1".to_owned()).unwrap();
+        assert_eq!(position(&preview, "thumbnail-150".to_owned()), None);
+
+        let top = 150.0 * (second - first);
+        preview.perform(Action::ThumbnailsScrolled(top));
+
+        assert_eq!(position(&preview, "thumbnail-0".to_owned()), None);
+        let thumbnail = position(&preview, "thumbnail-150".to_owned()).unwrap();
+        assert!((thumbnail - first - top).abs() < 1.0, "{thumbnail}");
+    }
+
+    #[test]
+    fn the_wheel_moves_the_thumbnails() {
+        let mut preview = Preview::default();
+        preview.show(&output(200), 2.0);
+        preview.perform(Action::Thumbnails);
+        let mut ui = simulator(preview.view(EMPTY.to_owned(), |action| action));
+
+        ui.point_at(Point::new(THUMBNAIL_STRIP / 2.0, 400.0));
+        ui.simulate([iced::Event::Mouse(iced::mouse::Event::WheelScrolled {
+            delta: iced::mouse::ScrollDelta::Pixels { x: 0.0, y: -300.0 },
+        })]);
+
+        assert_eq!(
+            ui.into_messages()
+                .filter(|action| matches!(action, Action::ThumbnailsScrolled(_)))
+                .last(),
+            Some(Action::ThumbnailsScrolled(300.0))
         );
     }
 

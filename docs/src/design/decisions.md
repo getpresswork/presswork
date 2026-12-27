@@ -3552,3 +3552,10 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The window builds the panel again after each keystroke. In a book of 5,000 pages, the panel has some thousand rows. With all of them, six keystrokes needed 2.2 seconds of work in the window. With the rows in view, they needed 2.0 seconds. D371 removes the larger part.
 - **Not in this version:** The Index panel builds all its rows. It is closed at the start, and its rows do not have the same height.
 - **Other options:** Build the panel again only after a compilation. The widgets of iced for this keep all rows, and each scroll and each click still examines all of them.
+
+## D371. The preview builds only the pages near the view
+
+- **Status:** Accepted, 2026-12-27. **Origin:** Default.
+- **Decision:** The preview builds widgets only for the pages in view and for one screen of pages above and below. The strip with the small pages does the same. An empty space replaces the other pages, so the scroll bar and the position of each page do not change.
+- **Reason:** The preview drew only the images of the near pages (D202), but it built the widgets of all pages after each keystroke. In a book of 5,000 pages, six keystrokes needed 2.0 seconds of work in the window. Now they need 0.1 seconds. In a book of 1,070 pages, D370 and this decision together changed the time from 0.45 to 0.13 seconds. So the length of the book has almost no effect.
+- **Other options:** Keep the widgets of all pages between two keystrokes. Iced then still examines all of them for each layout and for each event.
