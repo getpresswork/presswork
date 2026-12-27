@@ -1320,7 +1320,10 @@ fn vim_key(
             _ => None,
         };
     }
-    if (modifiers.command() && !modifiers.alt()) || adds_next_place(physical, modifiers) {
+    if (modifiers.command() && !modifiers.alt())
+        || adds_next_place(physical, modifiers)
+        || is_key_of_the_app(physical, modifiers)
+    {
         return None;
     }
     let typed = text?.chars().next().filter(|typed| !typed.is_control())?;
@@ -1331,6 +1334,22 @@ fn vim_key(
         None => typed,
     };
     Some(VimKey::Character { typed, latin })
+}
+
+/// The app uses these keys, thus the editor does not.
+fn is_key_of_the_app(letter: Option<char>, modifiers: keyboard::Modifiers) -> bool {
+    use keyboard::Modifiers;
+
+    if cfg!(target_os = "macos") {
+        return match letter {
+            Some('f') => modifiers == Modifiers::ALT | Modifiers::SHIFT,
+            Some('x') => modifiers == Modifiers::LOGO | Modifiers::SHIFT,
+            _ => false,
+        };
+    }
+    modifiers.alt()
+        && !modifiers.control()
+        && letter.is_some_and(|letter| letter.is_ascii_digit() || modifiers.shift())
 }
 
 fn adds_next_place(letter: Option<char>, modifiers: keyboard::Modifiers) -> bool {
@@ -1361,6 +1380,9 @@ fn command(
     let letter = key.to_latin(physical_key);
     if adds_next_place(letter, modifiers) {
         return Some(Command::Act(Action::SelectNext));
+    }
+    if is_key_of_the_app(letter, modifiers) {
+        return None;
     }
     if modifiers.command() {
         let shortcut = match letter {
@@ -1434,12 +1456,7 @@ fn command(
         _ => {
             let text = text?;
             let shortcut_only = modifiers.command() && !modifiers.alt();
-            let tool_window = !cfg!(target_os = "macos")
-                && modifiers.alt()
-                && !modifiers.control()
-                && text.chars().all(|character| character.is_ascii_digit());
-            if shortcut_only || tool_window || text.is_empty() || text.chars().any(char::is_control)
-            {
+            if shortcut_only || text.is_empty() || text.chars().any(char::is_control) {
                 return None;
             }
             Some(Command::Act(Action::Insert(text.to_owned())))
@@ -2202,6 +2219,18 @@ mod tests {
             .collect();
 
         assert!(columns.len() >= 7, "{columns:?}");
+    }
+
+    #[test]
+    fn the_vim_mode_leaves_the_keys_of_the_app_to_the_app() {
+        let format = vim_key(
+            &Key::Character("F".into()),
+            Physical::Code(Code::KeyF),
+            Modifiers::ALT | Modifiers::SHIFT,
+            Some("F"),
+        );
+
+        assert!(format.is_none());
     }
 
     #[test]
@@ -3287,6 +3316,14 @@ mod tests {
             key_command(&letter("1"), Modifiers::ALT, Some("1")).is_some(),
             cfg!(target_os = "macos")
         );
+        let format = key_command(&letter("f"), Modifiers::ALT | Modifiers::SHIFT, Some("F"));
+        assert_eq!(format, None);
+        let index = if cfg!(target_os = "macos") {
+            Modifiers::LOGO | Modifiers::SHIFT
+        } else {
+            Modifiers::ALT | Modifiers::SHIFT
+        };
+        assert_eq!(key_command(&letter("x"), index, Some("X")), None);
         assert_eq!(key_command(&letter("q"), none, Some("\u{1}")), None);
         assert_eq!(key_command(&letter("q"), none, Some("")), None);
         assert_eq!(key_command(&Key::Unidentified, none, None), None);
