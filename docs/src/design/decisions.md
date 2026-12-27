@@ -3869,3 +3869,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** In the last weeks of a book, a small edit can move lines on approved pages, and nobody sees it before the printer does. A question before each edit would interrupt the work, so the edit stays and the undo is near. A printer often accepts only the changed pages.
 - **Not in this version:** Locks that a team shares. An export of only the changed pages for a standard with document structure, because Typst cannot tag a part of a document. A comparison for a different Typst program, because Presswork does not have its pages.
 - **Other options:** A lock on the text of a chapter. It does not find a page that changes because of an edit in a different chapter. A question at each change of a locked page. The project owner did not select it.
+
+## D398. The reason for free space on a page
+
+- **Status:** Accepted, 2026-12-27. This adds to D372. **Origin:** Project owner (the function, and a new patch to Typst for it). Default (the details).
+- **Decision:**
+  - A click on the free space at the end of a page or a column shows why it is there: the content that did not fit, the height that it needs, and the height that is free.
+  - The note names a figure by its number, and a heading that moved with the content by its title. A button selects the content in the source.
+  - A patch to Typst keeps the reason at the point where the layout ends a region. It keeps the size of the free space, the height of the next content, and its source. It does not change a page.
+  - The free height is rounded down and the necessary height is rounded up. Thus the numbers never look as if the content fits.
+- **Reason:** An author sees a half-empty page and cannot find the cause. Only the layout knows it, because the cause can be a rule for widows, a footnote, or a heading that must stay with a figure. A calculation after the layout would have to do the layout again.
+- **Not in this version:** Free space in a table cell or in a box. Free space above content that is centered or at the bottom of the page. A proposal that corrects the page.
+- **Other options:** A list of all pages with much free space in the typesetting report. It can come later from the same data. An estimate from the sizes on the next page. It is wrong when the content changes its size there.

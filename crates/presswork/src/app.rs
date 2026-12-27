@@ -140,6 +140,7 @@ mod images;
 mod notices;
 mod organizations;
 mod outside;
+mod page_gaps;
 mod page_locks;
 mod places;
 mod project_tickets;
@@ -279,6 +280,7 @@ pub(crate) struct App {
     elsewhere: Vec<Opened>,
     offers: Vec<notices::Offer>,
     approved: page_locks::ApprovedPages,
+    gap_source: Option<SourceRange>,
     main_window: window::Id,
     preview_window: Option<window::Id>,
     beside: documents::Beside,
@@ -666,6 +668,7 @@ impl App {
             elsewhere: Vec::new(),
             offers: Vec::new(),
             approved: page_locks::ApprovedPages::default(),
+            gap_source: None,
             main_window: window::Id::unique(),
             preview_window: None,
             beside: documents::Beside::default(),
@@ -2639,6 +2642,11 @@ impl App {
             }
             presswork_preview::Action::GoToPage(page) => self.preview.go_to_page(page),
             presswork_preview::Action::Locks => return self.open_page_locks(),
+            presswork_preview::Action::ShowGapSource => return self.show_gap_source(),
+            presswork_preview::Action::CloseGapNote => {
+                self.preview.set_gap_note(None);
+                return Task::none();
+            }
             presswork_preview::Action::Scrolled(viewport) => {
                 self.preview.scrolled(viewport, Instant::now())
             }
@@ -3961,6 +3969,9 @@ impl App {
     }
 
     fn jump_to_source(&mut self, point: PagePoint) -> Task<Message> {
+        if self.explains_gap(point) {
+            return Task::none();
+        }
         match self.source_at(point) {
             Ok(offset) => {
                 self.move_cursor(offset);

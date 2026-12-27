@@ -14,13 +14,14 @@ use typst_library::introspection::{
 };
 use typst_library::layout::{
     Abs, AlignElem, Alignment, Axes, BlockElem, ColbreakElem, FixedAlignment, FlushElem,
-    Fr, Fragment, Frame, FrameParent, Inherit, PagebreakElem, PlaceElem, PlacementScope,
-    Ratio, Region, Regions, Rel, Size, Sizing, Spacing, VElem,
+    Fr, Fragment, Frame, FrameItem, FrameParent, Inherit, PagebreakElem, PlaceElem,
+    PlacementScope, Ratio, Region, Regions, Rel, Size, Sizing, Spacing, VElem,
 };
 use typst_library::model::ParElem;
 use typst_library::routines::Pair;
 use typst_library::text::TextElem;
 use typst_library::{Library, World};
+use typst_syntax::Span;
 use typst_utils::{LazyHash, Protected, SliceExt};
 
 use super::{FlowMode, layout_multi_block, layout_single_block};
@@ -367,12 +368,42 @@ pub enum Child<'a> {
     Break(bool),
 }
 
+impl Child<'_> {
+    /// The source of the child, if it has one.
+    pub fn span(&self) -> Span {
+        match self {
+            Self::Line(line) => line.span(),
+            Self::Single(single) => single.span(),
+            Self::Multi(multi) => multi.span(),
+            Self::Placed(placed) => placed.elem.span(),
+            _ => Span::detached(),
+        }
+    }
+}
+
 /// A child that encapsulates a layouted line of a paragraph.
 #[derive(Debug)]
 pub struct LineChild {
     pub frame: Frame,
     pub align: Axes<FixedAlignment>,
     pub need: Abs,
+}
+
+impl LineChild {
+    /// The source of the first content in the line.
+    pub fn span(&self) -> Span {
+        first_span(&self.frame).unwrap_or(Span::detached())
+    }
+}
+
+/// The source of the first content in the frame.
+fn first_span(frame: &Frame) -> Option<Span> {
+    frame.items().find_map(|(_, item)| match item {
+        FrameItem::Group(group) => first_span(&group.frame),
+        FrameItem::Text(text) => text.glyphs.first().map(|glyph| glyph.span.0),
+        FrameItem::Shape(_, span) | FrameItem::Image(_, _, span) => Some(*span),
+        FrameItem::Link(..) | FrameItem::Tag(_) => None,
+    })
 }
 
 /// A child that encapsulates a prepared unbreakable block.
@@ -389,6 +420,11 @@ pub struct SingleChild<'a> {
 }
 
 impl SingleChild<'_> {
+    /// The source of the block.
+    pub fn span(&self) -> Span {
+        self.elem.span()
+    }
+
     /// Build the child's frame given the region's base size.
     pub fn layout(&self, engine: &mut Engine, region: Region) -> SourceResult<Frame> {
         self.cell.get_or_init(region, |mut region| {
@@ -455,6 +491,11 @@ pub struct MultiChild<'a> {
 }
 
 impl<'a> MultiChild<'a> {
+    /// The source of the block.
+    pub fn span(&self) -> Span {
+        self.elem.span()
+    }
+
     /// Build the child's frames given regions.
     pub fn layout<'b>(
         &'b self,
@@ -623,6 +664,11 @@ impl MultiSpill<'_, '_> {
         }
 
         Ok((frame, spill, continues))
+    }
+
+    /// The source of the breakable block.
+    pub fn span(&self) -> Span {
+        self.multi.span()
     }
 
     /// The alignment of the breakable block.

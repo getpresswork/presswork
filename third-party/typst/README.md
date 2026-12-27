@@ -25,6 +25,7 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | Stop a running compilation | Presswork can stop a compilation that takes too long. | No |
 | Give the margins of a page | The typesetting checks and the guides know the text area of a page. | No |
 | Export PDF/X-4 files | An export profile can make a file for a printer. This patch needs the changed [krilla](../krilla/README.md). | No |
+| Give the free space at the end of a region | Presswork can tell a person why the lower part of a page is empty. | No |
 
 ## Rules
 

@@ -1,14 +1,17 @@
 // Presswork changed this file. Refer to third-party/typst/README.md.
+use ecow::{EcoVec, eco_vec};
 use typst_library::engine::check_stop;
 use typst_library::introspection::Tag;
 use typst_library::layout::{
-    Abs, Axes, FixedAlignment, Fr, Frame, FrameItem, Point, Region, Regions, Rel, Size,
+    Abs, Axes, FixedAlignment, Fr, Frame, FrameItem, Point, Region, RegionEnd,
+    RegionEndCause, Regions, Rel, Size,
 };
+use typst_syntax::Span;
 use typst_utils::Numeric;
 
 use super::{
-    Child, Composer, FlowResult, LineChild, MultiChild, MultiSpill, PlacedChild,
-    SingleChild, Stop, Work,
+    Child, Composer, FlowMode, FlowResult, LineChild, MultiChild, MultiSpill,
+    PlacedChild, SingleChild, Stop, Work,
 };
 
 /// Distributes as many children as fit from `composer.work` into the first
@@ -20,6 +23,7 @@ pub fn distribute(composer: &mut Composer, regions: Regions) -> FlowResult<Frame
         items: vec![],
         sticky: None,
         stickable: None,
+        blocked: None,
     };
     let init = distributor.snapshot();
     let forced = match distributor.run() {
@@ -67,6 +71,29 @@ struct Distributor<'a, 'b, 'x, 'y, 'z> {
     /// blocks are supposed to always be in the same page as the subsequent
     /// frame, but that is impossible in that case, which is thus pathological.
     stickable: Option<bool>,
+    /// Why the region ended, if there is more content.
+    blocked: Option<Blocked>,
+}
+
+/// The content that has no place in the region.
+struct Blocked {
+    cause: RegionEndCause,
+    /// The free space at the time that the content did not fit.
+    left: Abs,
+    need: Option<Abs>,
+    next: EcoVec<Span>,
+}
+
+impl Blocked {
+    /// All content has a place.
+    fn end() -> Self {
+        Self {
+            cause: RegionEndCause::End,
+            left: Abs::zero(),
+            need: None,
+            next: EcoVec::new(),
+        }
+    }
 }
 
 /// A snapshot of the distribution state.
@@ -281,7 +308,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         // If the line doesn't fit and a followup region may improve things,
         // finish the region.
         if !self.regions.size.y.fits(line.frame.height()) && self.regions.may_progress() {
-            return Err(Stop::Finish(false));
+            let need = Some(line.frame.height());
+            return Err(self.block(RegionEndCause::Line, need, line.span()));
         }
 
         // If the line's need, which includes its own height and that of
@@ -294,7 +322,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
             .nth(1)
             .is_some_and(|region| region.y.fits(line.need));
         if !self.regions.size.y.fits(line.need) && improvable {
-            return Err(Stop::Finish(false));
+            return Err(self.block(RegionEndCause::Lines, Some(line.need), line.span()));
         }
 
         // A footnote in this line must leave space for the full group of lines.
@@ -305,7 +333,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         } else {
             height
         };
-        self.frame(line.frame.clone(), line.align, false, false, need)
+        self.frame(line.frame.clone(), line.align, false, false, need, line.span())
     }
 
     /// Processes an unbreakable block.
@@ -318,8 +346,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
 
         // Handle fractionally sized blocks.
         if let Some(fr) = single.fr {
-            self.composer
-                .footnotes(&self.regions, &frame, Abs::zero(), false, true)?;
+            self.footnotes(&frame, Abs::zero(), false, single.span())?;
             self.flush_tags();
             self.items.push(Item::Fr(fr, 0, Some(single)));
             return Ok(());
@@ -328,11 +355,12 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         // If the block doesn't fit and a followup region may improve things,
         // finish the region.
         if !self.regions.size.y.fits(frame.height()) && self.regions.may_progress() {
-            return Err(Stop::Finish(false));
+            let need = Some(frame.height());
+            return Err(self.block(RegionEndCause::Block, need, single.span()));
         }
 
         let need = frame.height();
-        self.frame(frame, single.align, single.sticky, false, need)
+        self.frame(frame, single.align, single.sticky, false, need, single.span())
     }
 
     /// Processes a breakable block.
@@ -340,7 +368,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         // Skip directly if the region is already (over)full. `line` and
         // `single` implicitly do this through their `fits` checks.
         if self.regions.is_full() {
-            return Err(Stop::Finish(false));
+            return Err(self.block(RegionEndCause::Block, None, multi.span()));
         }
 
         // Lay out the block.
@@ -352,15 +380,17 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
             // If the first frame is empty, but there are non-empty frames in
             // the spill, the whole child should be put in the next region to
             // avoid any invisible orphans at the end of this region.
-            return Err(Stop::Finish(false));
+            return Err(self.block_start(&frame, multi.span()));
         }
 
         let need = frame.height();
-        self.frame(frame, multi.align, multi.sticky, true, need)?;
+        let explained = !frame.region_ends().is_empty();
+        self.frame(frame, multi.align, multi.sticky, true, need, multi.span())?;
 
         // If the block didn't fully fit into the current region, save it into
         // the `spill` and finish the region.
         if let Some(spill) = spill {
+            self.block_rest(explained, multi.span());
             self.composer.work.spill = Some(spill);
             self.composer.work.advance();
             return Err(Stop::Finish(false));
@@ -379,6 +409,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
 
         // Lay out the spilled remains.
         let align = spill.align();
+        let span = spill.span();
         let (frame, rest, continues) =
             spill.clone().layout(self.composer.engine, self.regions)?;
 
@@ -386,15 +417,18 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         // spill into a region that has the expected space.
         if !continues && self.composer.corrects() && self.regions.may_progress() {
             self.composer.work.spill = Some(spill);
+            self.block_rest(false, span);
             return Err(Stop::Finish(false));
         }
 
         let need = frame.height();
-        self.frame(frame, align, false, true, need)?;
+        let explained = !frame.region_ends().is_empty();
+        self.frame(frame, align, false, true, need, span)?;
 
         // If there's still more, save it into the `spill` and finish the
         // region.
         if let Some(spill) = rest {
+            self.block_rest(explained, span);
             self.composer.work.spill = Some(spill);
             return Err(Stop::Finish(false));
         }
@@ -413,6 +447,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         sticky: bool,
         breakable: bool,
         need: Abs,
+        span: Span,
     ) -> FlowResult<()> {
         if sticky {
             // If the frame is sticky and we haven't remembered a preceding
@@ -457,8 +492,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
 
         // Handle footnotes. If they don't fit, the frame moves to the next
         // region, and a preceding sticky block must move with it.
-        self.composer
-            .footnotes(&self.regions, &frame, need, breakable, true)?;
+        self.footnotes(&frame, need, breakable, span)?;
 
         if interrupts {
             self.sticky = None;
@@ -491,8 +525,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
             self.regions.size.y -= weak_spacing;
         } else {
             let frame = placed.layout(self.composer.engine, self.regions.base())?;
-            self.composer
-                .footnotes(&self.regions, &frame, Abs::zero(), true, true)?;
+            self.footnotes(&frame, Abs::zero(), true, Span::detached())?;
             self.flush_tags();
             self.items.push(Item::Placed(frame, placed));
         }
@@ -504,7 +537,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         // If there are still pending floats, finish the region instead of
         // adding more content to it.
         if !self.composer.work.floats.is_empty() {
-            return Err(Stop::Finish(false));
+            return Err(self.block(RegionEndCause::Floats, None, Span::detached()));
         }
         Ok(())
     }
@@ -516,9 +549,80 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
             && (!self.regions.backlog.is_empty() || self.regions.last.is_some())
         {
             self.composer.work.advance();
+            self.block(RegionEndCause::Break, None, Span::detached());
             return Err(Stop::Finish(true));
         }
         Ok(())
+    }
+
+    /// Processes the footnotes in a frame that moves to the next region if they
+    /// don't fit.
+    fn footnotes(
+        &mut self,
+        frame: &Frame,
+        need: Abs,
+        breakable: bool,
+        span: Span,
+    ) -> FlowResult<()> {
+        let result = self.composer.footnotes(&self.regions, frame, need, breakable, true);
+        if let Err(Stop::Finish(_)) = result {
+            return Err(self.block(RegionEndCause::Footnote, None, span));
+        }
+        result
+    }
+
+    /// Ends the region and keeps the reason.
+    fn block(&mut self, cause: RegionEndCause, need: Option<Abs>, span: Span) -> Stop {
+        self.blocked = Some(Blocked {
+            cause,
+            left: self.regions.size.y + self.composer.reserved,
+            need,
+            next: self.sources(span),
+        });
+        Stop::Finish(false)
+    }
+
+    /// Ends the region because the first part of a breakable block doesn't fit.
+    /// The empty frame has the reason if the block contains text.
+    fn block_start(&mut self, frame: &Frame, span: Span) -> Stop {
+        let inner = frame.region_ends().last().map(|(_, end)| end.clone());
+        let left = self.regions.size.y + self.composer.reserved;
+        let need = inner.as_ref().and_then(|end| Some(left + end.need? - end.size.y));
+        let cause = inner.as_ref().map_or(RegionEndCause::Block, |end| end.cause);
+        let stop = self.block(cause, need, span);
+        if let (Some(blocked), Some(end)) = (&mut self.blocked, inner) {
+            blocked.next.extend(end.next);
+        }
+        stop
+    }
+
+    /// Keeps the reason for the end of a region in a breakable block, if the
+    /// frame of the block does not have it.
+    fn block_rest(&mut self, explained: bool, span: Span) {
+        if !explained {
+            self.blocked = Some(Blocked {
+                cause: RegionEndCause::Rest,
+                left: self.regions.size.y + self.composer.reserved,
+                need: None,
+                next: eco_vec![span],
+            });
+        }
+    }
+
+    /// The sources of the elements that start before the next child, and of the
+    /// child.
+    fn sources(&self, child: Span) -> EcoVec<Span> {
+        self.composer
+            .work
+            .tags
+            .iter()
+            .filter_map(|tag| match tag {
+                Tag::Start(elem, _) => Some(elem.span()),
+                Tag::End(..) => None,
+            })
+            .chain(std::iter::once(child))
+            .filter(|span| !span.is_detached())
+            .collect()
     }
 
     /// Arranges the produced items into an output frame.
@@ -530,6 +634,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         init: DistributionSnapshot<'a, 'b>,
         forced: bool,
     ) -> FlowResult<Frame> {
+        let mut sticky = EcoVec::new();
         if forced {
             // If this is the very end of the flow, flush pending tags.
             self.flush_tags();
@@ -541,7 +646,9 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
             // the flow, restore the saved checkpoint to move the sticky
             // suffix to the next region.
             if let Some(snapshot) = self.sticky.take() {
-                self.restore(snapshot)
+                self.restore(snapshot);
+                let head = self.composer.work.head();
+                sticky = self.sources(head.map_or(Span::detached(), Child::span));
             }
         }
 
@@ -595,6 +702,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         // Determine the region's size.
         let size = region.expand.select(region.size, used.min(region.size));
         let free = size.y - used.y;
+        let rest = region.size.y - used.y;
 
         let mut output = Frame::soft(size);
         let mut ruler = FixedAlignment::Start;
@@ -658,6 +766,29 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
                     output.push_frame(pos, frame);
                 }
             }
+        }
+
+        // Keep the reason for the free space at the end of the region.
+        let end =
+            self.composer.config.mode == FlowMode::Root && self.composer.work.done();
+        if let Some(blocked) = self.blocked.or_else(|| end.then(Blocked::end))
+            && ruler == FixedAlignment::Start
+            && rest > Abs::zero()
+            && rest.is_finite()
+        {
+            // The footnote of a reference that moved has no place here.
+            let moved = self.composer.reserved > Abs::zero();
+            let end = RegionEnd {
+                size: Size::new(region.size.x, rest),
+                need: blocked
+                    .need
+                    .filter(|_| !moved)
+                    .map(|need| need + rest - blocked.left),
+                cause: if moved { RegionEndCause::Footnote } else { blocked.cause },
+                next: blocked.next,
+                sticky,
+            };
+            output.push_region_end(Point::with_y(offset), end);
         }
 
         Ok(output)

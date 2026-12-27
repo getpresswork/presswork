@@ -23,10 +23,23 @@ If the text has an error, the preview keeps the last good pages. A bar above the
 - Click a link to a label in the pages to go to its target.
 - Move the cursor in the editor. The preview marks the place on the pages for a short time, and scrolls to it if necessary.
 
+## Find why a page has free space
+
+Click the free space below the text of a page. Presswork marks the free space and gives the reason, for example "Figure 3.29 needs 84 mm, and 61 mm are free." The usual reasons are:
+
+- The next figure, table, equation, or line does not fit.
+- Lines must stay together, or a heading must stay with the text after it.
+- The next line has a footnote that does not fit.
+- The source or the template has a page break or a column break.
+
+Click **Show it in the source** to select the content that did not fit. To close the note, click the free space again.
+
+The need includes the space before the content. Presswork gives no reason for the free space if the content is centered or at the bottom of the page.
+
 ## Right pane
 
 At the right edge of the window, the icons **Preview**, **Docs**, and **Packages** select what the right pane shows. Click the icon of the open item to close the pane and give more space to the editor. Refer to [Typst documentation and packages](docs-and-packages.md). If a project is open, the **History** icon also shows. Refer to [Revisions and history](history.md).
 
 ## Limits
 
-The guides, the problem marks, the page locks, the jumps between the text and the pages, and the outline need the built-in Typst engine. If your project uses a different Typst version, these functions are not available. Refer to [Typst versions](typst-versions.md).
+The guides, the problem marks, the page locks, the reasons for free space, the jumps between the text and the pages, and the outline need the built-in Typst engine. If your project uses a different Typst version, these functions are not available. Refer to [Typst versions](typst-versions.md).

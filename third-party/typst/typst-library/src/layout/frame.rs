@@ -1,8 +1,11 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 //! Finished documents.
 
 use std::fmt::{self, Debug, Formatter};
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
+use ecow::EcoVec;
 use typst_syntax::Span;
 use typst_utils::{LazyHash, Numeric};
 
@@ -27,6 +30,8 @@ pub struct Frame {
     ///
     /// Determines whether it is a boundary for gradient drawing.
     kind: FrameKind,
+    /// Why the regions in this frame ended before they were full.
+    ends: RegionEnds,
 }
 
 /// Constructor, accessors and setters.
@@ -42,6 +47,7 @@ impl Frame {
             baseline: None,
             items: Arc::new(LazyHash::new(vec![])),
             kind,
+            ends: RegionEnds::default(),
         }
     }
 
@@ -147,6 +153,12 @@ impl Frame {
     pub fn items(&self) -> std::slice::Iter<'_, (Point, FrameItem)> {
         self.items.iter()
     }
+
+    /// The free spaces at the ends of the regions in this frame, with the
+    /// positions of their top-left corners.
+    pub fn region_ends(&self) -> &[(Point, RegionEnd)] {
+        self.ends.0.as_deref().map_or(&[], Vec::as_slice)
+    }
 }
 
 /// Insert items and subframes.
@@ -173,11 +185,18 @@ impl Frame {
         Arc::make_mut(&mut self.items).extend(items);
     }
 
+    /// Add the reason for the end of a region, with the position of the free
+    /// space.
+    pub fn push_region_end(&mut self, pos: Point, end: RegionEnd) {
+        self.ends.extend(std::iter::once((pos, end)));
+    }
+
     /// Add a frame at a position in the foreground.
     ///
     /// Automatically decides whether to inline the frame or to include it as a
     /// group based on the number of items in it.
     pub fn push_frame(&mut self, pos: Point, frame: Frame) {
+        self.ends.append(pos, &frame.ends);
         if self.should_inline(&frame) {
             self.inline(self.layer(), pos, frame);
         } else {
@@ -211,6 +230,7 @@ impl Frame {
 
     /// Add a frame at a position in the background.
     pub fn prepend_frame(&mut self, pos: Point, frame: Frame) {
+        self.ends.append(pos, &frame.ends);
         if self.should_inline(&frame) {
             self.inline(0, pos, frame);
         } else {
@@ -279,6 +299,7 @@ impl Frame {
 impl Frame {
     /// Remove all items from the frame.
     pub fn clear(&mut self) {
+        self.ends = RegionEnds::default();
         if Arc::strong_count(&self.items) == 1 {
             Arc::make_mut(&mut self.items).clear();
         } else {
@@ -303,6 +324,7 @@ impl Frame {
     /// Move the baseline and contents of the frame by an offset.
     pub fn translate(&mut self, offset: Point) {
         if !offset.is_zero() {
+            self.ends.translate(offset);
             if let Some(baseline) = &mut self.baseline {
                 *baseline += offset.y;
             }
@@ -315,6 +337,7 @@ impl Frame {
     /// Move the contents of the frame without changing the baseline.
     pub fn translate_visual(&mut self, offset: Point) {
         if !offset.is_zero() {
+            self.ends.translate(offset);
             for (point, _) in Arc::make_mut(&mut self.items).iter_mut() {
                 *point += offset;
             }
@@ -344,6 +367,7 @@ impl Frame {
     /// Arbitrarily transform the contents of the frame.
     pub fn transform(&mut self, transform: Transform) {
         if !self.is_empty() {
+            self.ends = RegionEnds::default();
             self.group(|g| g.transform = transform);
         }
     }
@@ -379,6 +403,7 @@ impl Frame {
     {
         let mut wrapper = Frame::soft(self.size);
         wrapper.baseline = self.baseline;
+        wrapper.ends = std::mem::take(&mut self.ends);
         let mut group = GroupItem::new(std::mem::take(self));
         f(&mut group);
         wrapper.push(Point::zero(), FrameItem::Group(group));
@@ -448,6 +473,74 @@ impl Debug for Frame {
             .entries(self.items.iter().map(|(_, item)| item))
             .finish()
     }
+}
+
+/// The free space at the end of a region, and why the region ended there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RegionEnd {
+    /// The size of the free space.
+    pub size: Size,
+    /// The height that the next content needs, with the spacing before it.
+    /// This is `None` if the layout does not know it.
+    pub need: Option<Abs>,
+    /// Why the next content is not in the region.
+    pub cause: RegionEndCause,
+    /// The sources of the content that has no place in the region. The outer
+    /// elements are before the inner ones.
+    pub next: EcoVec<Span>,
+    /// The sources of the sticky content, for example a heading, that moved to
+    /// the next region together with this content.
+    pub sticky: EcoVec<Span>,
+}
+
+/// Why a region has free space at its end.
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+pub enum RegionEndCause {
+    /// The next line does not fit.
+    Line,
+    /// The next line fits, but not the lines that must be with it.
+    Lines,
+    /// The next block does not fit, or its first part does not.
+    Block,
+    /// The next part of a block that started in this region does not fit.
+    Rest,
+    /// The footnote of the next content does not fit.
+    Footnote,
+    /// The floating elements before a flush have no place in this region.
+    Floats,
+    /// The source has a column break.
+    Break,
+    /// The page has no more content.
+    End,
+}
+
+/// The ends of the regions in a frame. They are not part of the layout, so two
+/// frames that differ only in them have the same hash.
+#[derive(Default, Clone)]
+struct RegionEnds(Option<Arc<Vec<(Point, RegionEnd)>>>);
+
+impl RegionEnds {
+    fn extend(&mut self, ends: impl Iterator<Item = (Point, RegionEnd)>) {
+        Arc::make_mut(self.0.get_or_insert_default()).extend(ends);
+    }
+
+    fn append(&mut self, pos: Point, other: &Self) {
+        if let Some(ends) = &other.0 {
+            self.extend(ends.iter().map(|(p, end)| (*p + pos, end.clone())));
+        }
+    }
+
+    fn translate(&mut self, offset: Point) {
+        if let Some(ends) = &mut self.0 {
+            for (point, _) in Arc::make_mut(ends) {
+                *point += offset;
+            }
+        }
+    }
+}
+
+impl Hash for RegionEnds {
+    fn hash<H: Hasher>(&self, _: &mut H) {}
 }
 
 /// The hardness of a frame.

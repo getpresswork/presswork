@@ -7,10 +7,10 @@ use iced::alignment::{Horizontal, Vertical};
 use iced::futures::channel::oneshot;
 use iced::widget::scrollable::{AbsoluteOffset, Direction, Viewport as ScrollView};
 use iced::widget::{
-    Column, button, column, container, image, operation, pin, responsive, row, rule, space, stack,
-    tooltip,
+    Column, button, column, container, float, image, opaque, operation, pin, responsive, row, rule,
+    space, stack, tooltip,
 };
-use iced::{Border, Color, Element, Fill, Point, Rectangle, Size, Task};
+use iced::{Border, Color, Element, Fill, Point, Rectangle, Size, Task, Vector};
 use presswork_typst::{
     Analysis, Grid, Insets, Output, PagePoint, PagedDocument, Severity, page_key, page_sizes,
     render_page,
@@ -18,8 +18,7 @@ use presswork_typst::{
 use presswork_ui::color::LIGHT;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::text;
-use presswork_ui::widget::{scrollable, scrollbar};
+use presswork_ui::widget::{scrollable, scrollbar, small_button, text};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::page::page_area;
@@ -62,6 +61,9 @@ const KEPT_AROUND: usize = 8;
 const KEPT_THUMBNAILS: usize = 128;
 const THUMBNAILS_AT_ONCE: usize = 8;
 const THUMBNAIL_SCALE: f32 = 2.0;
+const GAP_NOTE_WIDTH: f32 = 300.0;
+/// A lower free space has its note above it.
+const GAP_NOTE_HEIGHT: f32 = 110.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProblemMark {
@@ -69,6 +71,16 @@ pub struct ProblemMark {
     pub area: presswork_typst::Area,
     pub text: String,
     pub severity: Severity,
+}
+
+/// The free space that a person clicked, and why it is there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GapNote {
+    pub page: usize,
+    pub area: presswork_typst::Area,
+    pub text: String,
+    /// The words of the button that shows the content in the source.
+    pub show: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -120,6 +132,8 @@ pub enum Action {
     ProblemMarks,
     Comments,
     OpenComment(u128),
+    ShowGapSource,
+    CloseGapNote,
     Locks,
     Detach,
     Attach,
@@ -259,6 +273,7 @@ pub struct Preview {
     keep_until: Option<Instant>,
     baseline_grid: Option<Grid>,
     page_marks: PageMarks,
+    gap_note: Option<GapNote>,
 }
 
 /// Pages with a mark in the page list. The numbers are the indexes of the pages.
@@ -272,6 +287,15 @@ struct PageMarks {
 }
 
 impl Preview {
+    pub fn set_gap_note(&mut self, note: Option<GapNote>) {
+        self.gap_note = note;
+    }
+
+    #[must_use]
+    pub fn gap_note(&self) -> Option<&GapNote> {
+        self.gap_note.as_ref()
+    }
+
     pub fn set_page_marks(&mut self, locked: Vec<usize>, changed: Vec<usize>, edited: Vec<usize>) {
         self.page_marks = PageMarks {
             locked: locked.into_iter().collect(),
@@ -453,6 +477,64 @@ impl Preview {
             .collect()
     }
 
+    fn gap_note_on<'a, Message: Clone + 'a>(
+        &'a self,
+        page: usize,
+        scale: f32,
+        on_action: impl Fn(Action) -> Message,
+    ) -> Option<Element<'a, Message>> {
+        let note = self.gap_note.as_ref().filter(|note| note.page == page)?;
+        let shown = self.pages.get(page)?;
+        let ratio = PX_PER_PT * scale;
+        let area = Rectangle::new(
+            Point::new(
+                (to_f32(note.area.x) + shown.bleed.left) * ratio,
+                (to_f32(note.area.y) + shown.bleed.top) * ratio,
+            ),
+            Size::new(
+                to_f32(note.area.width) * ratio,
+                to_f32(note.area.height) * ratio,
+            ),
+        );
+        let space = container(space())
+            .width(area.width)
+            .height(area.height)
+            .style(|_| marked_area(LIGHT.accent));
+        let close = tool_button(Icon::X).on_press(on_action(Action::CloseGapNote));
+        let words = text(note.text.as_str()).size(font_size::SMALL);
+        let show = note.show.as_ref().map(|words| {
+            small_button(words.clone(), style::secondary).on_press(on_action(Action::ShowGapSource))
+        });
+        let card = container(
+            row![column![words].push(show).spacing(gap::S).width(Fill), close].spacing(gap::S),
+        )
+        .max_width(GAP_NOTE_WIDTH)
+        .padding(gap::S)
+        .style(style::popup);
+        let width = shown.width * ratio;
+        let (top, bottom, side) = if area.height < GAP_NOTE_HEIGHT {
+            (0.0, area.y - gap::XS, Vertical::Bottom)
+        } else {
+            (area.y, area.y + area.height, Vertical::Center)
+        };
+        let reach = area.height;
+        let card = float(opaque(card))
+            .translate(move |card, shown| Vector::new(0.0, shift_into(card, shown, reach)));
+        let card = container(card)
+            .width(width)
+            .height(bottom - top)
+            .padding([0.0, gap::S])
+            .align_x(Horizontal::Center)
+            .align_y(side);
+        Some(
+            stack![
+                pin(space).position(area.position()),
+                pin(card).position(Point::new(0.0, top)),
+            ]
+            .into(),
+        )
+    }
+
     fn problem_marks_on(&self, page: usize, scale: f32) -> Vec<(Rectangle, &ProblemMark)> {
         let Some(shown) = self.pages.get(page).filter(|_| self.shows_problem_marks()) else {
             return Vec::new();
@@ -484,6 +566,7 @@ impl Preview {
 
     pub fn show(&mut self, output: &Output, pixel_per_pt: f32) {
         self.pixel_per_pt = pixel_per_pt;
+        self.gap_note = None;
         let shown = self.shown_images();
         if let Some(pages) = &output.pages {
             self.document = None;
@@ -994,6 +1077,8 @@ impl Preview {
             Action::GoToPage(_)
             | Action::OpenComment(_)
             | Action::ShowProblem
+            | Action::ShowGapSource
+            | Action::CloseGapNote
             | Action::Locks
             | Action::Detach
             | Action::Attach
@@ -1426,6 +1511,7 @@ impl Preview {
                 )
             },
         );
+        let content = content.push(self.gap_note_on(index, scale, on_action));
         page_area(content, move |point| {
             on_action(Action::Click(PagePoint {
                 page: index,
@@ -1547,25 +1633,48 @@ fn problem_view<'a, Message: 'a>(
     };
     let area = container(space().width(size.width).height(size.height))
         .id(id)
-        .style(move |_| container::Style {
-            background: Some(
-                Color {
-                    a: PROBLEM_FILL_ALPHA,
-                    ..color
-                }
-                .into(),
-            ),
-            border: Border {
-                color,
-                width: PROBLEM_BORDER,
-                radius: PROBLEM_RADIUS.into(),
-            },
-            ..container::Style::default()
-        });
+        .style(move |_| marked_area(color));
     tooltip(area, tip(mark.text.as_str()), tooltip::Position::Top)
         .gap(gap::XS)
         .delay(TIP_DELAY)
         .into()
+}
+
+/// The vertical distance that brings a note into the visible part of the pages.
+/// The note stays near its free space, which is `reach` high.
+fn shift_into(note: Rectangle, visible: Rectangle, reach: f32) -> f32 {
+    let limit = note.height + reach;
+    let top = visible.y + gap::S - note.y;
+    let bottom = visible.y + visible.height - gap::S - note.y - note.height;
+    if top > 0.0 {
+        top.min(limit)
+    } else {
+        bottom.clamp(-limit, 0.0)
+    }
+}
+
+fn marked_area(color: Color) -> container::Style {
+    container::Style {
+        background: Some(
+            Color {
+                a: PROBLEM_FILL_ALPHA,
+                ..color
+            }
+            .into(),
+        ),
+        border: Border {
+            color,
+            width: PROBLEM_BORDER,
+            radius: PROBLEM_RADIUS.into(),
+        },
+        ..container::Style::default()
+    }
+}
+
+fn tool_button<'a, Message: 'a>(symbol: Icon) -> button::Button<'a, Message> {
+    button(icon(symbol).size(size::ICON_SMALL))
+        .padding(gap::XXS)
+        .style(style::ghost)
 }
 
 fn comment_view<'a, Message: Clone + 'a>(
@@ -2660,6 +2769,55 @@ mod tests {
         let symbol = Icon::MessageSquarePlus.unicode().to_string();
         let mut ui = simulator(preview.view(words(), |action| action));
         assert!(ui.find(symbol).is_err());
+    }
+
+    #[test]
+    fn the_note_of_a_free_space_has_its_words_and_two_buttons() {
+        for height in [40.0, 120.0] {
+            let mut preview = Preview::default();
+            preview.show(&a5_pages(1), 2.0);
+            preview.set_gap_note(Some(GapNote {
+                page: 0,
+                area: presswork_typst::Area {
+                    x: 40.0,
+                    y: 200.0,
+                    width: 300.0,
+                    height,
+                },
+                text: "The next line needs 5 mm, and 4 mm are free.".to_owned(),
+                show: Some("Show it in the source".to_owned()),
+            }));
+
+            assert_eq!(clicked(&preview, Icon::X), [Action::CloseGapNote]);
+            let mut ui = simulator(preview.view(words(), |action| action));
+            assert!(
+                ui.find("The next line needs 5 mm, and 4 mm are free.")
+                    .is_ok()
+            );
+            ui.click("Show it in the source").unwrap();
+            assert_eq!(
+                ui.into_messages().collect::<Vec<_>>(),
+                [Action::ShowGapSource]
+            );
+
+            preview.show(&a5_pages(1), 2.0);
+            assert_eq!(preview.gap_note(), None);
+        }
+    }
+
+    #[test]
+    fn a_note_moves_into_the_visible_pages_but_stays_near_its_free_space() {
+        let visible = Rectangle::new(Point::new(0.0, 100.0), Size::new(400.0, 500.0));
+        let shift = |y: f32| {
+            let note = Rectangle::new(Point::new(50.0, y), Size::new(300.0, 80.0));
+            shift_into(note, visible, 60.0)
+        };
+
+        assert!(shift(300.0).abs() < f32::EPSILON);
+        assert!((shift(60.0) - (40.0 + gap::S)).abs() < 0.01);
+        assert!((shift(560.0) + 40.0 + gap::S).abs() < 0.01);
+        assert!((shift(-900.0) - 140.0).abs() < 0.01);
+        assert!((shift(1900.0) + 140.0).abs() < 0.01);
     }
 
     #[test]
