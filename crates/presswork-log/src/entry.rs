@@ -51,6 +51,12 @@ impl LogEntry {
     pub fn area(&self) -> &str {
         area_of(&self.target)
     }
+
+    #[must_use]
+    pub fn is_from_presswork(&self) -> bool {
+        let krate = self.target.split("::").next().unwrap_or_default();
+        krate == "presswork" || krate.starts_with("presswork_")
+    }
 }
 
 #[must_use]
@@ -106,6 +112,22 @@ mod tests {
     #[test]
     fn area_of_an_external_crate_is_the_crate_name() {
         assert_eq!(area_of("wgpu_core::device"), "wgpu_core");
+    }
+
+    #[test]
+    fn only_the_entries_of_our_crates_are_from_presswork() {
+        for (target, own) in [
+            ("presswork::app", true),
+            ("presswork_typst::world", true),
+            ("wgpu_core::device", false),
+            ("log", false),
+        ] {
+            let entry = LogEntry {
+                target: target.to_owned(),
+                ..LogEntry::default()
+            };
+            assert_eq!(entry.is_from_presswork(), own, "{target}");
+        }
     }
 
     #[test]

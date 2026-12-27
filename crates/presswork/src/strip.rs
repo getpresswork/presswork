@@ -99,15 +99,24 @@ pub(crate) fn view<'a>(side: Side, top: Vec<Tool>, bottom: Vec<Tool>) -> Element
         .into()
 }
 
-fn tool_button<'a>(side: Side, tool: Tool) -> Element<'a, Message> {
+/// The tooltip of an open tool window covers its title.
+fn tip_words(tool: &Tool) -> Option<String> {
+    if tool.open {
+        return None;
+    }
     let mut words = if tool.unread > 0 {
         format!("{} {}", tool.words, tool.unread)
     } else {
-        tool.words
+        tool.words.clone()
     };
     if let Some(key) = shortcut(tool.id) {
         words = format!("{words} ({key})");
     }
+    Some(words)
+}
+
+fn tool_button<'a>(side: Side, tool: Tool) -> Element<'a, Message> {
+    let words = tip_words(&tool);
     let control = button(container(icon(tool.symbol).size(size::ICON_STRIP)).center(Fill))
         .width(size::STRIP_BUTTON)
         .height(size::STRIP_BUTTON)
@@ -132,9 +141,11 @@ fn tool_button<'a>(side: Side, tool: Tool) -> Element<'a, Message> {
         Side::Left => tooltip::Position::Right,
         Side::Right => tooltip::Position::Left,
     };
-    container(chrome::tip(layers, words, position))
-        .id(tool.id)
-        .into()
+    let content = match words {
+        Some(words) => chrome::tip(layers, words, position),
+        None => layers.into(),
+    };
+    container(content).id(tool.id).into()
 }
 
 #[cfg(test)]
@@ -177,6 +188,12 @@ mod tests {
 
             assert_eq!(ui.find(id(mark_id(INBOX))).is_ok(), marked);
         }
+    }
+
+    #[test]
+    fn only_a_closed_tool_has_a_tooltip() {
+        assert_eq!(tip_words(&tool(0, true)), None);
+        assert!(tip_words(&tool(3, false)).unwrap().starts_with("Inbox 3 ("));
     }
 
     #[test]

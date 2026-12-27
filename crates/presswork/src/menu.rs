@@ -293,7 +293,7 @@ mod tests {
         ("New window", Item::NewWindow),
         ("Save", Item::Save),
         ("Connect to a server…", Item::Connect),
-        ("Typst versions", Item::Typst),
+        ("Typst versions and dictionaries", Item::Typst),
         ("Typst documentation", Item::Documentation),
         ("Typst packages", Item::Packages),
         ("Settings…", Item::Settings),

@@ -22,7 +22,7 @@ The value is a version requirement. `0.14` accepts each 0.14 release. `=0.14.2` 
 
 ## Install a version
 
-1. Select **Typst versions** in the Presswork menu, or click the Typst version in the status bar.
+1. Select **Typst versions and dictionaries** in the Presswork menu, or click the Typst version in the status bar.
 2. The panel lists the installed versions and the versions that are available on GitHub.
 3. Click **Install** next to a version. Presswork downloads it, checks its digest, and installs it.
 4. Click **Use for this project** to write an exact pin into `presswork.toml`. Presswork keeps the comments and the layout of the file.

@@ -3659,3 +3659,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Each command shows its keys, and the Presswork menu shows the same keys.
   - In the **New project** dialog, the Up and Down keys select a template, and Enter makes the project.
 - **Reason:** The command with the exact name was below 6 figures. The arrow keys moved the selection out of the visible part of the list.
+
+## D380. Signals for the things that do not work
+
+- **Status:** Accepted, 2026-12-27. This adds to D189, D212, and D313. **Origin:** Project owner (a review of the interface). Default (the details).
+- **Decision:**
+  - The settings tell the languages that Presswork checks. Without a dictionary, they tell that Presswork does not check the spelling, and a button opens the list of the dictionaries. The panel is now named "Typst versions and dictionaries".
+  - The status bar counts only the log entries of Presswork, not those of its libraries. It shows the number of warnings only if there is an error or if the log panel is open.
+  - The **Notifications** icon has a mark until the person opens the list or closes the notice.
+  - **Suggest** and the list of persons show only where a person can write text.
+  - The borders of text fields, lists, and check boxes have more contrast, as WCAG 1.4.11 asks.
+- **Reason:** Without a dictionary, no word has a mark, and the text looks correct. People read the number of the log warnings as problems of their document. Empty check boxes looked selected in the dark theme.

@@ -134,6 +134,10 @@ impl ToolchainPanel {
         self.toolchains.as_ref()?.root().parent()
     }
 
+    pub(crate) fn installed_dictionaries(&self) -> &[String] {
+        self.dictionaries.installed()
+    }
+
     pub(crate) fn dictionary_root(&self) -> Option<PathBuf> {
         self.dictionaries.root()
     }

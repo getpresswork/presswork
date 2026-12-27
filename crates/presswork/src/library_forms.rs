@@ -69,9 +69,10 @@ impl Lookup {
                 .size(font_size::SMALL)
                 .style(style::muted),
             row![
+                space::horizontal(),
+                cancel_button(localizer),
                 dialog_button(localizer.text("library-lookup-add"), style::primary)
                     .on_press_maybe(ready.then_some(Message::LookUp)),
-                cancel_button(localizer),
             ]
             .spacing(gap::S),
         ]
@@ -204,9 +205,10 @@ impl PageForm {
             )
             .push(
                 row![
+                    space::horizontal(),
+                    cancel_button(localizer),
                     dialog_button(localizer.text("library-page-map-save"), style::primary)
                         .on_press_maybe((!self.sending).then_some(Message::SavePageMap)),
-                    cancel_button(localizer),
                 ]
                 .spacing(gap::S),
             )
@@ -403,9 +405,10 @@ impl Draft {
                 .into();
         }
         row![
+            space::horizontal(),
+            cancel_button(localizer),
             dialog_button(localizer.text("library-form-add"), style::primary)
                 .on_press_maybe(self.ready().then_some(Message::Upload)),
-            cancel_button(localizer),
         ]
         .spacing(gap::S)
         .into()

@@ -24,4 +24,6 @@ If a PDF file is open while you change the size, open it again to get sharp page
 
 ## Spelling
 
+A line tells the languages that Presswork checks. Without a dictionary, Presswork does not check the spelling. Click **Dictionaries…** to download one.
+
 **Open personal dictionary** opens your own word list in the text editor of your system. Refer to [Spelling and house style](spelling.md).

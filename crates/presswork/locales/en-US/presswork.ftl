@@ -212,7 +212,7 @@ support-cancel = Cancel
 support-saved = The support bundle is in { $path }.
 support-failed = Presswork cannot write the file.
 menu-save = Save
-menu-typst = Typst versions
+menu-typst = Typst versions and dictionaries
 menu-docs = Typst documentation
 menu-packages = Typst packages
 menu-settings = Settings…
@@ -236,6 +236,9 @@ settings-personal-words = Open personal dictionary
 settings-close = Close
 settings-appearance = Appearance
 settings-spelling = Spelling
+settings-dictionaries = Dictionaries…
+settings-no-dictionary = No dictionary is installed. Presswork does not check the spelling.
+settings-languages = Presswork checks the spelling of: { $languages }.
 settings-search = Search the settings
 settings-nothing = No setting has these words.
 menu-bold = Bold
@@ -1353,6 +1356,14 @@ style-error-empty = Rule { $rule } in { $file } has an empty text or pattern.
 style-error-pattern = The pattern of rule { $rule } in { $file } is not valid: { $problem }.
 
 logs-toggle = Logs
+logs-errors = { $count ->
+    [one] 1 error in the logs
+   *[other] { $count } errors in the logs
+}
+logs-warnings = { $count ->
+    [one] 1 warning in the logs
+   *[other] { $count } warnings in the logs
+}
 logs-title = Logs
 logs-level-error = Error
 logs-level-warn = Warning
@@ -1370,7 +1381,7 @@ status-typst = Typst { $version }
 status-typst-missing = Typst { $pin } is not installed
 status-typst-invalid = The Typst pin is not valid
 
-toolchains-title = Typst versions
+toolchains-title = Typst versions and dictionaries
 toolchains-installed = Installed
 toolchains-available = Available on GitHub
 toolchains-built-in = Built in

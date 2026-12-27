@@ -11,7 +11,7 @@ The bar at the top of the window has these items:
 - **Open folder** opens a project folder.
 - **New window** opens one more window with the Home tab. Each window shows one project. If a project is open in a window already, Presswork shows that window. Click X at the top right to close only that window. Presswork keeps the size and the position of the window for each project. When you open the project again, its window goes back to them.
 
-The status bar at the bottom shows the open file, the time of the last compilation, and the cursor position. It also shows the Typst version and the number of log errors and warnings.
+The status bar at the bottom shows the open file, the time of the last compilation, and the cursor position. It also shows the Typst version. If Presswork itself has a problem, it shows the number of log errors.
 
 The icons at the left and right edges of the window open and close the panels. Point at an icon to see its name. An icon with a mark has unread items.
 

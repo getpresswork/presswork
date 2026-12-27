@@ -1,15 +1,15 @@
 use iced::alignment::Vertical;
-use iced::widget::{button, checkbox, column, container, row, space, text, text_input, tooltip};
+use iced::widget::{button, column, container, row, space, text, text_input, tooltip};
 use iced::{Element, Fill};
 use presswork_ui::icon::icon;
 use presswork_ui::theme::Scheme;
-use presswork_ui::widget::dialog_button;
+use presswork_ui::widget::{checkbox, dialog_button, small_button};
 use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::app::Message as AppMessage;
 use crate::appearance::{Appearance, Brightness, Scale};
 use crate::chrome;
-use crate::i18n::Localizer;
+use crate::i18n::{FluentArgs, Localizer};
 use crate::menu::Item;
 
 const LABEL_WIDTH: f32 = 120.0;
@@ -19,7 +19,7 @@ const PAGE_HEIGHT: f32 = 220.0;
 pub(crate) const SEARCH: &str = "settings-search";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 11] = [
+pub(crate) const TEXT_IDS: [&str; 13] = [
     "settings-scale",
     "settings-title",
     "settings-colors",
@@ -29,6 +29,8 @@ pub(crate) const TEXT_IDS: [&str; 11] = [
     "settings-close",
     "settings-appearance",
     "settings-spelling",
+    "settings-dictionaries",
+    "settings-no-dictionary",
     "settings-search",
     "settings-nothing",
 ];
@@ -74,7 +76,7 @@ impl Section {
                 "settings-windows",
             ],
             Self::Editor => &["settings-editor"],
-            Self::Spelling => &[],
+            Self::Spelling => &["settings-dictionaries"],
         }
     }
 
@@ -95,6 +97,7 @@ impl Section {
 pub(crate) enum Message {
     Section(Section),
     Query(String),
+    Dictionaries,
 }
 
 #[derive(Debug, Default)]
@@ -118,6 +121,7 @@ impl SettingsDialog {
         match message {
             Message::Section(section) => self.section = section,
             Message::Query(query) => self.query = query,
+            Message::Dictionaries => self.toggle(),
         }
     }
 
@@ -132,6 +136,7 @@ impl SettingsDialog {
         &self,
         localizer: &Localizer,
         appearance: &Appearance,
+        dictionaries: &[String],
     ) -> Element<'a, AppMessage> {
         let shown = self.shown(localizer);
         let current = if shown.contains(&self.section) {
@@ -156,7 +161,7 @@ impl SettingsDialog {
                     .style(style::muted)
                     .into()
             },
-            |section| page(section, localizer, appearance),
+            |section| page(section, localizer, appearance, dictionaries),
         );
         let search = text_input(&localizer.text("settings-search"), &self.query)
             .id(SEARCH)
@@ -188,6 +193,7 @@ fn page<'a>(
     section: Section,
     localizer: &Localizer,
     appearance: &Appearance,
+    dictionaries: &[String],
 ) -> Element<'a, AppMessage> {
     let choice = |item: Item, selected: bool| -> Element<'a, AppMessage> {
         button(text(localizer.text(item.text_id())).size(font_size::SMALL))
@@ -234,13 +240,26 @@ fn page<'a>(
             ),
             line(String::new(), check(Item::Vim, appearance.vim())),
         ],
-        Section::Spelling => vec![
-            button(text(localizer.text(Item::PersonalWords.text_id())).size(font_size::SMALL))
-                .padding([gap::XS, gap::S])
-                .style(style::secondary)
-                .on_press(AppMessage::MenuItem(Item::PersonalWords))
+        Section::Spelling => {
+            let open = |words, message| small_button(words, style::secondary).on_press(message);
+            vec![
+                text(spelling_text(localizer, dictionaries))
+                    .size(font_size::SMALL)
+                    .into(),
+                row![
+                    open(
+                        localizer.text("settings-dictionaries"),
+                        AppMessage::Settings(Message::Dictionaries),
+                    ),
+                    open(
+                        localizer.text(Item::PersonalWords.text_id()),
+                        AppMessage::MenuItem(Item::PersonalWords),
+                    ),
+                ]
+                .spacing(gap::S)
                 .into(),
-        ],
+            ]
+        }
     };
     column![
         text(localizer.text(section.text_id())).font(font::UI_SEMIBOLD),
@@ -248,6 +267,19 @@ fn page<'a>(
     ]
     .spacing(gap::M)
     .into()
+}
+
+fn spelling_text(localizer: &Localizer, dictionaries: &[String]) -> String {
+    if dictionaries.is_empty() {
+        return localizer.text("settings-no-dictionary");
+    }
+    let languages: Vec<String> = dictionaries
+        .iter()
+        .map(|tag| localizer.text(&format!("dictionary-{tag}")))
+        .collect();
+    let mut args = FluentArgs::new();
+    args.set("languages", languages.join(", "));
+    localizer.format("settings-languages", &args)
 }
 
 fn size_row<'a>(localizer: &Localizer, appearance: &Appearance) -> Element<'a, AppMessage> {
@@ -311,7 +343,7 @@ mod tests {
         ] {
             appearance.set_scale(change());
             let dialog = dialog(Section::Appearance, "");
-            let mut ui = simulator(dialog.view(&localizer, &appearance));
+            let mut ui = simulator(dialog.view(&localizer, &appearance, &[]));
             assert!(ui.find(percent).is_ok(), "{percent}");
         }
     }
@@ -338,7 +370,7 @@ mod tests {
             (Section::Editor, "Close", Item::Settings),
         ] {
             let dialog = dialog(section, "");
-            let mut ui = simulator(dialog.view(&localizer, &Appearance::default()));
+            let mut ui = simulator(dialog.view(&localizer, &Appearance::default(), &[]));
 
             ui.click(label).unwrap();
 
@@ -351,10 +383,24 @@ mod tests {
     }
 
     #[test]
+    fn the_spelling_page_tells_which_languages_have_a_dictionary() {
+        let localizer = Localizer::english();
+        let none = "No dictionary is installed. Presswork does not check the spelling.";
+        let two = "Presswork checks the spelling of: English (United States), German (Austria).";
+        let tags = ["en-US", "de-AT"].map(str::to_owned);
+
+        for (installed, words) in [(&tags[..0], none), (&tags[..], two)] {
+            let dialog = dialog(Section::Spelling, "");
+            let mut ui = simulator(dialog.view(&localizer, &Appearance::default(), installed));
+            assert!(ui.find(words).is_ok(), "{words}");
+        }
+    }
+
+    #[test]
     fn a_click_on_a_section_shows_its_page() {
         let localizer = Localizer::english();
         let dialog = dialog(Section::Appearance, "");
-        let mut ui = simulator(dialog.view(&localizer, &Appearance::default()));
+        let mut ui = simulator(dialog.view(&localizer, &Appearance::default(), &[]));
 
         ui.click("Spelling").unwrap();
 
@@ -374,7 +420,7 @@ mod tests {
         let vim = dialog(Section::Appearance, "VIM");
 
         assert_eq!(vim.shown(&localizer), [Section::Editor]);
-        let mut ui = simulator(vim.view(&localizer, &Appearance::default()));
+        let mut ui = simulator(vim.view(&localizer, &Appearance::default(), &[]));
         assert!(ui.find("Adwaita").is_err());
         assert!(
             ui.find(localizer.text(Item::Vim.text_id()).as_str())
@@ -383,7 +429,7 @@ mod tests {
 
         let nothing = dialog(Section::Appearance, "zzz");
         assert_eq!(nothing.shown(&localizer), Vec::<Section>::new());
-        let mut ui = simulator(nothing.view(&localizer, &Appearance::default()));
+        let mut ui = simulator(nothing.view(&localizer, &Appearance::default(), &[]));
         assert!(ui.find("No setting has these words.").is_ok());
     }
 

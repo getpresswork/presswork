@@ -5447,7 +5447,7 @@ impl App {
             message @ (Message::Compiled { .. } | Message::CompileFailed { .. }) => {
                 return self.compile_message(message);
             }
-            Message::Settings(message) => self.settings.update(message),
+            Message::Settings(message) => return self.settings_message(message),
             Message::Notifications(message) => self.notifications.update(message),
             Message::Preview(action) => return self.preview_action(action),
             Message::PagesRendered(rendered) => return self.pages_rendered(rendered),
@@ -6148,7 +6148,11 @@ impl App {
             );
         }
         if self.settings.is_open() {
-            layers = layers.push(self.settings.view(&self.localizer, &self.appearance));
+            layers = layers.push(self.settings.view(
+                &self.localizer,
+                &self.appearance,
+                self.toolchains.installed_dictionaries(),
+            ));
         }
         if let Some(support) = &self.support {
             layers = layers.push(support.view(&self.localizer).map(Message::Support));
@@ -6360,7 +6364,7 @@ impl App {
             id: strip::NOTIFICATIONS,
             symbol: Icon::Bell,
             words: self.localizer.text("notifications-toggle"),
-            unread: 0,
+            unread: self.notifications.unread(),
             open: self.notifications.is_open(),
             message: Message::Notifications(notifications::Message::Toggle),
         });
@@ -6994,6 +6998,16 @@ impl App {
         )
     }
 
+    fn settings_message(&mut self, message: settings_dialog::Message) -> Task<Message> {
+        let opens_the_panel =
+            message == settings_dialog::Message::Dictionaries && !self.toolchains.is_open();
+        self.settings.update(message);
+        if !opens_the_panel {
+            return Task::none();
+        }
+        self.update(Message::Toolchains(toolchain_panel::Message::Toggle))
+    }
+
     fn status_bar(&self) -> Element<'_, Message> {
         responsive(move |available| self.status_bar_content(available.width))
             .height(size::STATUS_BAR)
@@ -7007,7 +7021,7 @@ impl App {
             width >= if together { from.together } else { from.alone }
         };
         let mut indicators = row![].spacing(gap::XS).align_y(Vertical::Center);
-        if self.workspace == Workspace::Write {
+        if self.shows_write() {
             let compiled = match self.failed_status() {
                 None if has(DURATION_FROM) => self.compile_status(),
                 failed => failed,
@@ -7026,7 +7040,7 @@ impl App {
             }
             indicators = indicators.push(self.suggest_button());
         }
-        if self.workspace == Workspace::Write
+        if self.shows_write()
             && let Some(chips) = self
                 .people
                 .view(&self.localizer, ui_theme::colors(&self.theme()))
@@ -7043,17 +7057,21 @@ impl App {
         indicators = indicators.push(self.typst_button(width < COMPACT_STATUS_BAR));
 
         if errors > 0 {
+            let words = self.log_text("logs-errors", errors);
             indicators = indicators.push(count_button(
                 Icon::CircleX,
                 errors,
+                words,
                 Tone::Danger,
                 Level::Error,
             ));
         }
-        if warnings > 0 {
+        if warnings > 0 && (errors > 0 || self.logs.is_open()) {
+            let words = self.log_text("logs-warnings", warnings);
             indicators = indicators.push(count_button(
                 Icon::TriangleAlert,
                 warnings,
+                words,
                 Tone::Warning,
                 Level::Warn,
             ));
@@ -7073,6 +7091,12 @@ impl App {
         .align_y(Vertical::Center)
         .style(style::chrome)
         .into()
+    }
+
+    fn log_text(&self, id: &str, count: usize) -> String {
+        let mut args = FluentArgs::new();
+        args.set("count", count);
+        self.localizer.format(id, &args)
     }
 
     fn location_view(&self) -> Element<'_, Message> {
@@ -7488,7 +7512,13 @@ fn status_text<'a>(content: String) -> Element<'a, Message> {
         .into()
 }
 
-fn count_button<'a>(symbol: Icon, count: usize, tone: Tone, level: Level) -> Element<'a, Message> {
+fn count_button<'a>(
+    symbol: Icon,
+    count: usize,
+    words: String,
+    tone: Tone,
+    level: Level,
+) -> Element<'a, Message> {
     let content = row![
         icon(symbol).size(size::ICON_SMALL).style(style::tone(tone)),
         text(count.to_string())
@@ -7498,11 +7528,11 @@ fn count_button<'a>(symbol: Icon, count: usize, tone: Tone, level: Level) -> Ele
     ]
     .spacing(gap::XXS)
     .align_y(Vertical::Center);
-    button(content)
+    let control = button(content)
         .padding([gap::XXS, gap::XS + gap::XXS])
         .style(style::ghost)
-        .on_press(Message::Logs(log_panel::Message::Show(level)))
-        .into()
+        .on_press(Message::Logs(log_panel::Message::Show(level)));
+    chrome::tip(control, words, tooltip::Position::Top)
 }
 
 #[cfg(test)]
@@ -11941,6 +11971,46 @@ mod tests {
     }
 
     #[test]
+    fn the_dictionaries_button_of_the_settings_opens_their_panel() {
+        let mut app = app();
+        send(&mut app, Message::MenuItem(menu::Item::Settings));
+
+        for _ in 0..2 {
+            let message = settings_dialog::Message::Dictionaries;
+            send(&mut app, Message::Settings(message));
+
+            assert!(!app.settings.is_open());
+            assert!(app.toolchains.is_open());
+            send(&mut app, Message::MenuItem(menu::Item::Settings));
+        }
+    }
+
+    #[test]
+    fn the_status_bar_shows_warnings_only_beside_the_logs_or_an_error() {
+        let store = presswork_log::LogStore::with_capacity(10);
+        let push = |level| {
+            store.push(LogEntry {
+                level,
+                target: "presswork::app".to_owned(),
+                ..LogEntry::default()
+            });
+        };
+        push(Level::Warn);
+        let mut app = App::with_toolchains(store.clone(), None);
+        let shown = |app: &App| simulator(app.status_bar_content(1280.0)).find("1").is_ok();
+        assert!(!shown(&app));
+
+        send(&mut app, Message::Logs(log_panel::Message::Toggle));
+        assert!(shown(&app));
+        send(&mut app, Message::Logs(log_panel::Message::Toggle));
+        assert!(!shown(&app));
+
+        push(Level::Error);
+        send(&mut app, Message::Logs(log_panel::Message::Changed));
+        assert!(shown(&app));
+    }
+
+    #[test]
     fn a_selected_brightness_does_not_follow_the_system() {
         let mut app = app();
         let dark = menu::Item::Brightness(crate::appearance::Brightness::Dark);
@@ -12091,6 +12161,7 @@ mod tests {
         for (level, message) in [(Level::Info, "Compiled"), (Level::Error, "Connection lost")] {
             store.push(LogEntry {
                 level,
+                target: "presswork::app".to_owned(),
                 message: message.to_owned(),
                 ..LogEntry::default()
             });
@@ -12204,9 +12275,10 @@ mod tests {
             send(&mut app, message);
         }
 
-        assert!(simulator(app.view()).find("Typst versions").is_ok());
+        let shows = |app: &App| simulator(app.view()).find("Typst packages").is_ok();
+        assert!(shows(&app));
         send(&mut app, Message::CloseMenu);
-        assert!(simulator(app.view()).find("Typst versions").is_err());
+        assert!(!shows(&app));
     }
 
     #[test]

@@ -69,7 +69,7 @@ impl LogPanel {
         let count = |level| {
             self.entries
                 .iter()
-                .filter(|entry| entry.level == level)
+                .filter(|entry| entry.level == level && entry.is_from_presswork())
                 .count()
         };
         (count(Level::Error), count(Level::Warn))
@@ -343,6 +343,11 @@ mod tests {
         for level in [Level::Error, Level::Warn, Level::Warn, Level::Info] {
             store.push(entry(level, "a"));
         }
+
+        store.push(LogEntry {
+            target: "wgpu_core::device".to_owned(),
+            ..entry(Level::Warn, "a")
+        });
 
         let panel = LogPanel::new(store);
 

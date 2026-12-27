@@ -78,6 +78,7 @@ impl App {
         if self.notice.take().is_none() {
             self.offers.pop();
         }
+        self.notifications.mark_read();
     }
 
     pub(super) fn notice_action(&mut self) -> Task<Message> {

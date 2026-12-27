@@ -79,7 +79,7 @@ The window of the detached preview has its own top bar. It shows the title of th
 | Connect to a server… | | Opens the sign-in dialog. It shows without a connection. Refer to [Server projects](#server-projects). |
 | Account… | | Shows the sessions and the personal access tokens of your account in the main area (D249). This item shows while a server connection is open. |
 | Administration… | | Shows the administration panel of an organization in the main area. It has an overview, the members, the invites, the house style (D318), and the activity (D239). Server administrators also see the server, all organizations, all users, and the failed jobs (D240). This item shows only for administrators while a server connection is open. |
-| Typst versions | | Opens or closes the Toolchains panel. |
+| Typst versions and dictionaries | | Opens or closes the Toolchains panel. |
 | Typst documentation | F1 | Shows the Typst documentation next to the editor (D208). |
 | Typst packages | | Shows the packages of Typst Universe next to the editor (D208). |
 | Logs | | Opens or closes the log panel. |
@@ -104,6 +104,7 @@ Editor:
 - **Use Vim keys** sets the Vim keys on or off (D279).
 Spelling:
 
+- A line tells the languages that Presswork checks. If there is no dictionary, it tells that Presswork does not check the spelling. **Dictionaries…** opens the panel that downloads them (D380).
 - **Open personal dictionary** opens your personal dictionary in the text editor of the system (D212).
 
 ### Editor bar
@@ -228,7 +229,7 @@ In milestone 1, the status bar shows these items:
 - "Not saved" if the open file has changes that are not saved. Click it to save the file.
 - The duration of the last compilation and the position of the cursor, in the Write workspace. If the text has errors, "Not compiled" and the number of errors show in place of the duration. Click this text to go to the first error (D377).
 - The Typst version that the project uses. If no installed version agrees with the pin of the project, the item shows a warning. Click it to open the Toolchains panel. The preview then shows the version with an **Install** button. The button opens the panel and installs the newest version that agrees with the pin (D284).
-- The number of log errors and warnings.
+- The number of errors in the log of Presswork (D380).
 
 The **Suggest** button starts or stops suggestion mode. While suggestion mode is on, the button stays pressed. Refer to [Editorial tools](editorial.md#suggestion-mode).
 

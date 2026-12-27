@@ -4,7 +4,7 @@ Presswork checks the text of your documents after each compilation. It examines 
 
 ## Download the dictionaries
 
-1. Select **Typst versions** in the Presswork menu. The Toolchains panel opens at the bottom of the window.
+1. Select **Typst versions and dictionaries** in the Presswork menu, or click **Dictionaries…** in the [settings](settings.md). The Toolchains panel opens at the bottom of the window.
 2. In the dictionaries column, click **Download** next to each language that you need.
 
 There are 14 dictionaries. They are English (United States and United Kingdom), German (Germany, Austria, and Switzerland), French, Spanish, and Italian. They are also Dutch, Portuguese (Brazil and Portugal), Polish, Russian, and Danish. Presswork checks the digest of each file.

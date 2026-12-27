@@ -83,6 +83,10 @@ impl DictionaryList {
         list
     }
 
+    pub(crate) fn installed(&self) -> &[String] {
+        &self.installed
+    }
+
     pub(crate) fn root(&self) -> Option<PathBuf> {
         self.root.clone()
     }

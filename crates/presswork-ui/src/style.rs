@@ -408,8 +408,9 @@ pub fn field(theme: &Theme, status: text_input::Status) -> text_input::Style {
     let colors = colors(theme);
     let border = match status {
         text_input::Status::Focused { .. } => colors.accent,
-        text_input::Status::Hovered => colors.rule_strong,
-        text_input::Status::Active | text_input::Status::Disabled => colors.rule,
+        text_input::Status::Hovered => colors.ink_faint,
+        text_input::Status::Active => colors.rule_strong,
+        text_input::Status::Disabled => colors.rule,
     };
     text_input::Style {
         background: colors.raised.into(),
@@ -441,8 +442,9 @@ pub fn area_or_error(correct: bool) -> impl Fn(&Theme, text_editor::Status) -> t
         let border = match status {
             _ if !correct => colors.danger,
             text_editor::Status::Focused { .. } => colors.accent,
-            text_editor::Status::Hovered => colors.rule_strong,
-            text_editor::Status::Active | text_editor::Status::Disabled => colors.rule,
+            text_editor::Status::Hovered => colors.ink_faint,
+            text_editor::Status::Active => colors.rule_strong,
+            text_editor::Status::Disabled => colors.rule,
         };
         text_editor::Style {
             background: colors.raised.into(),
@@ -495,8 +497,8 @@ pub fn choice(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
     let colors = colors(theme);
     let border = match status {
         pick_list::Status::Opened { .. } => colors.accent,
-        pick_list::Status::Hovered => colors.rule_strong,
-        pick_list::Status::Active => colors.rule,
+        pick_list::Status::Hovered => colors.ink_faint,
+        pick_list::Status::Active => colors.rule_strong,
     };
     pick_list::Style {
         text_color: colors.ink,
@@ -716,7 +718,7 @@ mod tests {
         let menu = choices(&light());
 
         assert_eq!(quiet.background, Background::Color(LIGHT.raised));
-        assert_eq!(quiet.border.color, LIGHT.rule);
+        assert_eq!(quiet.border.color, LIGHT.rule_strong);
         assert_eq!(opened.border.color, DARK.accent);
         assert_eq!(
             menu.selected_background,
@@ -998,7 +1000,7 @@ mod tests {
         let border = |correct| area_or_error(correct)(&theme, status).border.color;
 
         assert_eq!(border(false), LIGHT.danger);
-        assert_eq!(border(true), LIGHT.rule);
+        assert_eq!(border(true), LIGHT.rule_strong);
     }
 
     #[test]
@@ -1027,7 +1029,7 @@ mod tests {
         let hovered = field(&theme, text_input::Status::Hovered);
         let active = field(&theme, text_input::Status::Active);
 
-        assert_eq!(hovered.border.color, LIGHT.rule_strong);
-        assert_eq!(active.border.color, LIGHT.rule);
+        assert_eq!(hovered.border.color, LIGHT.ink_faint);
+        assert_eq!(active.border.color, LIGHT.rule_strong);
     }
 }

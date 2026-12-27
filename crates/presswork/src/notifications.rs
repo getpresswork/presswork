@@ -36,6 +36,7 @@ pub(crate) struct Notifications {
     open: bool,
     entries: Vec<Entry>,
     last: Option<String>,
+    unread: usize,
 }
 
 pub(crate) fn clock() -> String {
@@ -55,9 +56,20 @@ impl Notifications {
 
     pub(crate) fn update(&mut self, message: Message) {
         match message {
-            Message::Toggle => self.open = !self.open,
+            Message::Toggle => {
+                self.open = !self.open;
+                self.unread = 0;
+            }
             Message::Clear => self.entries.clear(),
         }
+    }
+
+    pub(crate) fn unread(&self) -> usize {
+        self.unread
+    }
+
+    pub(crate) fn mark_read(&mut self) {
+        self.unread = 0;
     }
 
     pub(crate) fn record(&mut self, notice: Option<&str>, time: impl FnOnce() -> String) {
@@ -76,6 +88,9 @@ impl Notifications {
             },
         );
         self.entries.truncate(KEPT);
+        if !self.open {
+            self.unread += 1;
+        }
     }
 
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
@@ -190,6 +205,23 @@ mod tests {
         }
 
         assert_eq!(notifications.count(), 0);
+    }
+
+    #[test]
+    fn a_notice_is_new_until_the_list_opens_or_the_person_closes_it() {
+        let mut notifications = Notifications::default();
+        notifications.record(Some("Saved."), at("09:00"));
+        notifications.record(Some("Update ready."), at("09:01"));
+        assert_eq!(notifications.unread(), 2);
+
+        notifications.update(Message::Toggle);
+        notifications.record(Some("Exported."), at("09:02"));
+        assert_eq!(notifications.unread(), 0);
+
+        notifications.update(Message::Toggle);
+        notifications.record(Some("Saved."), at("09:03"));
+        notifications.mark_read();
+        assert_eq!(notifications.unread(), 0);
     }
 
     #[test]
