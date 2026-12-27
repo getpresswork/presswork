@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
@@ -465,7 +466,7 @@ const OUTLINE_ENTRY_RULE: ShowFn<OutlineEntry> = |elem, engine, styles| {
     let span = elem.span();
     let context = Context::new(None, Some(styles));
 
-    let mut realized = elem.body().at(span)?;
+    let mut realized = elem.body(engine).at(span)?;
 
     if let Some(prefix) = elem.prefix(engine, context.track(), span)? {
         let wrapped = HtmlElem::new(tag::span)

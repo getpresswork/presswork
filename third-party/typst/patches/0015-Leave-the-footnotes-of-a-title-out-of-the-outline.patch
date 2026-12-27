@@ -1,0 +1,122 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Sun, 27 Dec 2026 19:33:00 +0000
+Subject: [PATCH] Leave the footnotes of a title out of the outline
+
+An outline copies the content of each title or caption. A footnote in this
+content was on the page of the outline a second time, and it changed the
+numbers of all footnotes. The copy now does not have the footnote.
+
+diff --git a/crates/typst-html/src/rules.rs b/crates/typst-html/src/rules.rs
+index f56fbb1..e97da4a 100644
+--- a/crates/typst-html/src/rules.rs
++++ b/crates/typst-html/src/rules.rs
+@@ -465,7 +465,7 @@ const OUTLINE_ENTRY_RULE: ShowFn<OutlineEntry> = |elem, engine, styles| {
+     let span = elem.span();
+     let context = Context::new(None, Some(styles));
+ 
+-    let mut realized = elem.body().at(span)?;
++    let mut realized = elem.body(engine).at(span)?;
+ 
+     if let Some(prefix) = elem.prefix(engine, context.track(), span)? {
+         let wrapped = HtmlElem::new(tag::span)
+diff --git a/crates/typst-layout/src/rules.rs b/crates/typst-layout/src/rules.rs
+index 00adabd..bb5ea03 100644
+--- a/crates/typst-layout/src/rules.rs
++++ b/crates/typst-layout/src/rules.rs
+@@ -421,7 +421,7 @@ const OUTLINE_ENTRY_RULE: ShowFn<OutlineEntry> = |elem, engine, styles| {
+     let context = context.track();
+ 
+     let prefix = elem.prefix(engine, context, span)?;
+-    let body = elem.body().at(span)?;
++    let body = elem.body(engine).at(span)?;
+     let page = elem.page(engine, context, span)?;
+     let alt = {
+         let prefix = prefix.as_ref().map(|p| p.plain_text()).unwrap_or_default();
+diff --git a/crates/typst-library/src/model/footnote.rs b/crates/typst-library/src/model/footnote.rs
+index 4464a06..03db7c4 100644
+--- a/crates/typst-library/src/model/footnote.rs
++++ b/crates/typst-library/src/model/footnote.rs
+@@ -83,6 +83,12 @@ pub struct FootnoteElem {
+     /// footnote this one should point to.
+     #[required]
+     pub body: FootnoteBody,
++
++    /// Whether to leave out footnotes, because the content is a copy of content
++    /// that already has them.
++    #[internal]
++    #[ghost]
++    pub omitted: bool,
+ }
+ 
+ #[scope]
+diff --git a/crates/typst-library/src/model/outline.rs b/crates/typst-library/src/model/outline.rs
+index e1a0d45..ba7964a 100644
+--- a/crates/typst-library/src/model/outline.rs
++++ b/crates/typst-library/src/model/outline.rs
+@@ -20,7 +20,7 @@ use crate::layout::{
+     Abs, Axes, BlockBody, BlockElem, BoxElem, Dir, Em, Fr, HElem, Length, Region, Rel,
+     RepeatElem, Sides,
+ };
+-use crate::model::{HeadingElem, NumberingPattern, ParElem, Refable};
++use crate::model::{FootnoteElem, HeadingElem, NumberingPattern, ParElem, Refable};
+ use crate::pdf::PdfMarkerTag;
+ use crate::text::{LocalName, SpaceElem, TextElem};
+ 
+@@ -653,7 +653,7 @@ impl OutlineEntry {
+         context: Tracked<Context>,
+         span: Span,
+     ) -> SourceResult<Content> {
+-        let body = self.body().at(span)?;
++        let body = self.body(engine).at(span)?;
+         let page = self.page(engine, context, span)?;
+         self.build_inner(context, span, body, page)
+     }
+@@ -662,8 +662,17 @@ impl OutlineEntry {
+     /// entry in the outline. For a heading, this is its @heading.body[`body`];
+     /// for a figure a caption and for equations, it is empty.
+     #[func]
+-    pub fn body(&self) -> StrResult<Content> {
+-        Ok(self.outlinable()?.body())
++    pub fn body(&self, engine: &mut Engine) -> StrResult<Content> {
++        let body = self.outlinable()?.body();
++        if !engine.library.corrections
++            || body.query_first_naive(&FootnoteElem::ELEM.select()).is_none()
++        {
++            return Ok(body);
++        }
++
++        // The title already has the footnote. A second one in the outline would
++        // show the entry again and change the numbers of all footnotes.
++        Ok(body.set(FootnoteElem::omitted, true))
+     }
+ 
+     /// The page number of this entry's element, formatted with the numbering
+diff --git a/crates/typst-realize/src/lib.rs b/crates/typst-realize/src/lib.rs
+index 4fde947..056761d 100644
+--- a/crates/typst-realize/src/lib.rs
++++ b/crates/typst-realize/src/lib.rs
+@@ -29,8 +29,8 @@ use typst_library::layout::{
+ };
+ use typst_library::math::{EquationElem, Mathy};
+ use typst_library::model::{
+-    CiteElem, CiteGroup, DocumentElem, EnumElem, ListElem, ListItemLike, ListLike,
+-    ParElem, ParbreakElem, TermsElem,
++    CiteElem, CiteGroup, DocumentElem, EnumElem, FootnoteElem, ListElem, ListItemLike,
++    ListLike, ParElem, ParbreakElem, TermsElem,
+ };
+ use typst_library::routines::{Arenas, FragmentKind, Pair, RealizationKind};
+ use typst_library::text::{LinebreakElem, SmartQuoteElem, SpaceElem, TextElem};
+@@ -252,6 +252,12 @@ fn visit<'a>(
+         return Ok(());
+     }
+ 
++    // Omitted footnotes must have no effect on the counter, so they can't have a
++    // tag.
++    if content.is::<FootnoteElem>() && styles.get(FootnoteElem::omitted) {
++        return Ok(());
++    }
++
+     // Transformations for content based on the realization kind. Needs
+     // to happen before show rules.
+     if visit_kind_rules(s, content, styles)? {

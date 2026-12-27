@@ -58,7 +58,7 @@ index 2fe0519..97a67f6 100644
  
  impl LineChild {
 diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
-index 556434b..f3a0f5f 100644
+index ac0a795..5f6bead 100644
 --- a/crates/typst-layout/src/flow/distribute.rs
 +++ b/crates/typst-layout/src/flow/distribute.rs
 @@ -339,7 +339,14 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {

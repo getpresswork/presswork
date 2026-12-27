@@ -106,7 +106,7 @@ index a91a1ed..72f8c76 100644
      pub fn align(&self) -> Axes<FixedAlignment> {
          self.multi.align
 diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
-index 026a506..514a049 100644
+index 026a506..9e275be 100644
 --- a/crates/typst-layout/src/flow/distribute.rs
 +++ b/crates/typst-layout/src/flow/distribute.rs
 @@ -1,13 +1,16 @@
@@ -355,8 +355,8 @@ index 026a506..514a049 100644
 +    /// The empty frame has the reason if the block contains text.
 +    fn block_start(&mut self, frame: &Frame, span: Span) -> Stop {
 +        let inner = frame.region_ends().last().map(|(_, end)| end.clone());
-+        let left = self.regions.size.y + self.composer.reserved;
-+        let need = inner.as_ref().and_then(|end| Some(left + end.need? - end.size.y));
++        let height = self.regions.size.y;
++        let need = inner.as_ref().and_then(|end| Some(height + end.need? - end.size.y));
 +        let cause = inner.as_ref().map_or(RegionEndCause::Block, |end| end.cause);
 +        let stop = self.block(cause, need, span);
 +        if let (Some(blocked), Some(end)) = (&mut self.blocked, inner) {

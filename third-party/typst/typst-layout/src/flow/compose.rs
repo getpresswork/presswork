@@ -11,7 +11,7 @@ use typst_library::introspection::{
     SplitLocator, Tag,
 };
 use typst_library::layout::{
-    Abs, Axes, Dir, FixedAlignment, Fragment, Frame, FrameItem, FrameParent, Inherit,
+    Abs, Axes, Dir, Em, FixedAlignment, Fragment, Frame, FrameItem, FrameParent, Inherit,
     OuterHAlignment, PlacementScope, Point, Region, Regions, Rel, Size,
 };
 use typst_library::model::{
@@ -24,6 +24,10 @@ use typst_utils::{NonZeroExt, Numeric};
 use super::{
     Config, FlowMode, FlowResult, LineNumberConfig, PlacedChild, Stop, Work, distribute,
 };
+
+/// The number of lines of text that a column with footnotes has at least, if there
+/// is more text for it.
+const MIN_LINES: usize = 3;
 
 /// Composes the contents of a single page/region. A region can have multiple
 /// columns/subregions.
@@ -55,6 +59,10 @@ pub fn compose(
         footnote_queue: vec![],
         moved_footnotes: FxHashSet::default(),
         reserved: Abs::zero(),
+        height: Abs::zero(),
+        room: Abs::zero(),
+        displaced: false,
+        text: ColumnText::default(),
     }
     .page(locator, regions)
 }
@@ -79,7 +87,7 @@ pub struct Composer<'a, 'b, 'x, 'y> {
     // footnotes otherwise). For floats, we revisit them anyway, so it's okay to
     // use `work.floats` directly. This is not super clean; probably there's a
     // better way.
-    footnote_spill: Option<std::vec::IntoIter<Frame>>,
+    footnote_spill: Option<FootnoteSpill>,
     /// Footnotes of the page-level floats, with the index of the column that
     /// shows them. The columns lose their insertions when such a float starts
     /// the page layout again.
@@ -91,6 +99,28 @@ pub struct Composer<'a, 'b, 'x, 'y> {
     /// The space that these footnotes took. It stays free, so that their
     /// references do not come back.
     pub reserved: Abs,
+    /// The height of the current column, with its insertions.
+    height: Abs,
+    /// The part of the column that the footnotes leave to the text.
+    room: Abs,
+    /// Whether a footnote is not in the current column with its reference,
+    /// because the reference left the column and came back.
+    displaced: bool,
+    /// The in-flow content of the current column.
+    pub text: ColumnText,
+}
+
+/// The in-flow content of a column.
+#[derive(Debug, Default, Copy, Clone)]
+pub struct ColumnText {
+    /// The number of lines of text, without headings and other sticky blocks.
+    /// It is only known for a column with footnotes.
+    pub lines: usize,
+    /// The height of the content.
+    pub height: Abs,
+    /// The height that also has a place for the next content. This is `None` if
+    /// there is no content that more space brings into the column.
+    pub wanted: Option<Abs>,
 }
 
 impl<'a, 'b> Composer<'a, 'b, '_, '_> {
@@ -187,9 +217,76 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
     }
 
     /// Lay out a column, including column insertions.
+    ///
+    /// A long footnote takes all the space that it gets. If that leaves less than
+    /// [`MIN_LINES`] lines of text, the footnotes get less space, and the footnote
+    /// continues in the next column.
     fn column(&mut self, locator: Locator, regions: Regions) -> FlowResult<Frame> {
+        self.room = Abs::zero();
+        if !self.corrects()
+            || self.config.mode != FlowMode::Root
+            || !regions.size.y.is_finite()
+        {
+            return self.fill_column(locator, regions);
+        }
+
+        let start = self.work.clone();
+        let mut best = self.fill_column(locator.relayout(), regions)?;
+        let mut best_text = self.text;
+        if best_text.lines >= MIN_LINES || best_text.wanted.is_none() {
+            return Ok(best);
+        }
+
+        let step = Em::new(1.2).resolve(self.config.shared);
+        let limit = 0.75 * regions.size.y;
+        let mut best_work = self.work.clone();
+        let mut best_room = Abs::zero();
+        let mut room = Abs::zero();
+        let mut wanted = best_text.wanted;
+        while best_text.lines < MIN_LINES
+            && let Some(height) = wanted
+        {
+            room = height.max(room + step);
+            if room > limit || step <= Abs::zero() {
+                break;
+            }
+
+            *self.work = start.clone();
+            self.room = room;
+            let frame = self.fill_column(locator.relayout(), regions)?;
+            if self.displaced {
+                continue;
+            }
+
+            wanted = self.text.wanted;
+            if self.text.lines > best_text.lines {
+                best = frame;
+                best_text = self.text;
+                best_work = self.work.clone();
+                best_room = room;
+            }
+        }
+
+        // Give the footnotes the space that the text does not use.
+        if best_text.height < best_room {
+            *self.work = start;
+            self.room = best_text.height;
+            let frame = self.fill_column(locator.relayout(), regions)?;
+            if self.text.lines >= best_text.lines && !self.displaced {
+                return Ok(frame);
+            }
+        }
+
+        *self.work = best_work;
+        Ok(best)
+    }
+
+    /// Lay out a column, with at least `self.room` for the text.
+    fn fill_column(&mut self, locator: Locator, regions: Regions) -> FlowResult<Frame> {
         // Reset column insertion when starting a new column.
         self.column_insertions = Insertions::default();
+        self.height = regions.size.y;
+        self.displaced = false;
         if self.corrects() {
             self.footnote_spill = None;
             self.footnote_queue.clear();
@@ -199,7 +296,7 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
 
         // Process footnote spill.
         if let Some(spill) = self.work.footnote_spill.take() {
-            self.footnote_spill(spill, regions.base())?;
+            self.footnote_spill(spill, regions)?;
         }
 
         // This loop can restart column layout when requested to do so by a
@@ -495,6 +592,7 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
         // If there is already a queued spill or footnote, queue this one as
         // well. We don't want to disrupt the order. A footnote that moved must
         // not take space in this column again.
+        self.displaced |= self.moved_footnotes.contains(&loc);
         let area = &mut self.column_insertions;
         if self.footnote_spill.is_some()
             || !self.footnote_queue.is_empty()
@@ -519,17 +617,52 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
         let mut pod = *regions;
         pod.expand.y = false;
         pod.size.y -= flow_need + separator_need + self.config.footnote.gap;
+        let mut pod_height = pod.size.y;
 
-        // Layout the footnote entry.
-        let frames = layout_footnote(self.engine, self.config, &elem, pod)?.into_frames();
+        // The next columns also have a separator above the rest of the footnote.
+        let mut backlog = vec![];
+        if self.corrects() {
+            let need = self.separator_space(regions.base())? + self.config.footnote.gap;
+            backlog.extend(pod.backlog.iter().map(|&height| below(height, need)));
+            pod.backlog = &backlog;
+            pod.last = pod.last.map(|height| below(height, need));
+        }
 
-        // Find nested footnotes in the entry.
-        let nested = find_in_frames::<FootnoteElem>(&frames);
+        // Layout the footnote entry. It leaves space for the text, if its first
+        // line has a place in the rest.
+        let most = self.height
+            - self.column_insertions.height()
+            - self.room
+            - separator_need
+            - self.config.footnote.gap;
+        let mut frames = vec![];
+        if !self.room.is_zero() && most < pod.size.y {
+            let size = Size::new(pod.size.x, most);
+            let pod = Regions { size, ..pod };
+            frames = layout_footnote(self.engine, self.config, &elem, pod)?.into_frames();
+            if frames.first().is_some_and(|frame| !frame.is_empty()) {
+                pod_height = most;
+            } else {
+                frames.clear();
+            }
+        }
+        if frames.is_empty() {
+            frames = layout_footnote(self.engine, self.config, &elem, pod)?.into_frames();
+        }
+
+        // Find nested footnotes in the entry. The references in the rest of the
+        // entry are in the next columns, and so are their footnotes.
+        let nested = if self.corrects() {
+            find_in_frame::<FootnoteElem>(&frames[0])
+        } else {
+            find_in_frames::<FootnoteElem>(&frames)
+        };
 
         // Check if there are any non-empty frames.
         let exist_non_empty_frame = frames.iter().any(|f| !f.is_empty());
 
         // Extract the first frame.
+        let hash = typst_utils::hash128(&frames[..1]);
         let mut iter = frames.into_iter();
         let first = iter.next().unwrap();
         let note_need = self.config.footnote.gap + first.height();
@@ -572,6 +705,7 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
         }
 
         // Save the separator.
+        let area = &mut self.column_insertions;
         if let Some(frame) = separator {
             area.push_footnote_separator(self.config, frame);
             regions.size.y -= separator_need;
@@ -586,7 +720,13 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
 
         // Save the spill.
         if !iter.as_slice().is_empty() {
-            self.footnote_spill = Some(iter);
+            self.footnote_spill = Some(FootnoteSpill {
+                note: elem,
+                full: regions.full,
+                heights: vec![pod_height],
+                hash: Some(hash),
+                frames: iter,
+            });
         }
 
         // Lay out nested footnotes. The outer footnote is already in place, so
@@ -617,25 +757,48 @@ impl<'a, 'b> Composer<'a, 'b, '_, '_> {
     /// Handles spillover from a footnote.
     fn footnote_spill(
         &mut self,
-        mut iter: std::vec::IntoIter<Frame>,
-        base: Size,
+        mut spill: FootnoteSpill,
+        regions: Regions,
     ) -> SourceResult<()> {
-        let area = &mut self.column_insertions;
+        let base = regions.base();
+        if self.corrects() {
+            let need = self.separator_space(base)? + self.config.footnote.gap;
+            spill.fit(self.engine, self.config, regions, need, self.room)?;
+        }
 
         // Create and save the separator.
+        let area = &mut self.column_insertions;
         let separator = layout_footnote_separator(self.engine, self.config, base)?;
         area.push_footnote_separator(self.config, separator);
 
         // Save the footnote's frame.
-        let frame = iter.next().unwrap();
+        let frame = spill.frames.next().unwrap();
+        if self.corrects() {
+            let nested = find_in_frame::<FootnoteElem>(&frame);
+            let queued = std::mem::take(&mut self.work.footnotes);
+            self.work.footnotes =
+                nested.into_iter().map(|(_, note)| note).chain(queued).collect();
+        }
+        let area = &mut self.column_insertions;
         area.push_footnote(self.config, Footnote { frame, loc: None, origin: None });
 
         // Save the spill.
-        if !iter.as_slice().is_empty() {
-            self.footnote_spill = Some(iter);
+        if !spill.frames.as_slice().is_empty() {
+            self.footnote_spill = Some(spill);
         }
 
         Ok(())
+    }
+
+    /// The space of the footnote separator.
+    fn separator_space(&mut self, base: Size) -> SourceResult<Abs> {
+        let frame = layout_footnote_separator(self.engine, self.config, base)?;
+        Ok(self.config.footnote.clearance + frame.height())
+    }
+
+    /// Whether the current column has footnotes, and the text needs a count.
+    pub fn counts_lines(&self) -> bool {
+        self.corrects() && !self.column_insertions.footnotes.is_empty()
     }
 
     /// Takes the footnotes out of the column whose reference is not in it, and
@@ -800,6 +963,70 @@ fn layout_footnote(
         }
         fragment
     })
+}
+
+/// The rest of a height below something. A column that is too small for both of
+/// them keeps its full height, because the content must be somewhere.
+fn below(height: Abs, need: Abs) -> Abs {
+    if height > need { height - need } else { height }
+}
+
+/// The rest of a footnote that continues in the next column.
+#[derive(Clone)]
+pub struct FootnoteSpill {
+    note: Packed<FootnoteElem>,
+    /// The full height of the column with the reference.
+    full: Abs,
+    /// The heights that the footnote had in the columns before.
+    heights: Vec<Abs>,
+    /// The hash of the frames in the columns before. This is `None` if the heights
+    /// of the frames are not known.
+    hash: Option<u128>,
+    /// The rest of the frames. They have the heights that were expected when the
+    /// footnote started.
+    frames: std::vec::IntoIter<Frame>,
+}
+
+impl FootnoteSpill {
+    /// Lays out the next frame again for the height of this column.
+    ///
+    /// Each column keeps the `need` of the separator free, and this column also
+    /// keeps the `room` for the text free.
+    fn fit(
+        &mut self,
+        engine: &mut Engine,
+        config: &Config,
+        regions: Regions,
+        need: Abs,
+        room: Abs,
+    ) -> SourceResult<()> {
+        let Some(hash) = self.hash else { return Ok(()) };
+        let before = self.heights.len();
+        self.heights.push(below(regions.size.y, need + room));
+        let backlog: Vec<_> = self.heights[1..]
+            .iter()
+            .copied()
+            .chain(regions.backlog.iter().map(|&next| below(next, need)))
+            .collect();
+        let pod = Regions {
+            size: Size::new(regions.size.x, self.heights[0]),
+            expand: Axes::new(regions.expand.x, false),
+            full: self.full,
+            backlog: &backlog,
+            last: regions.last.map(|last| below(last, need)),
+        };
+
+        // The new frames must continue the text of the columns before.
+        let mut frames = layout_footnote(engine, config, &self.note, pod)?.into_frames();
+        self.hash = (frames.len() > before
+            && !frames[before].is_empty()
+            && typst_utils::hash128(&frames[..before]) == hash)
+            .then(|| typst_utils::hash128(&frames[..=before]));
+        if self.hash.is_some() {
+            self.frames = frames.split_off(before).into_iter();
+        }
+        Ok(())
+    }
 }
 
 /// A footnote in the bottom area.

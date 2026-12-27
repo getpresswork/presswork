@@ -142,3 +142,4 @@ typst-html = { path = "third-party/typst/typst-html" }
 typst-layout = { path = "third-party/typst/typst-layout" }
 typst-library = { path = "third-party/typst/typst-library" }
 typst-pdf = { path = "third-party/typst/typst-pdf" }
+typst-realize = { path = "third-party/typst/typst-realize" }

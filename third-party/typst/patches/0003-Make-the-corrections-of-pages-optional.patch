@@ -6,8 +6,26 @@ Subject: [PATCH] Make the corrections of pages optional
 A program can now select the pages of the official release, or the pages
 with corrections. The official pages are the default.
 
-If the environment has TYPST_CORRECTIONS, the tests use the corrections.
+If the environment has TYPST_CORRECTIONS, the tests and the program of Typst
+use the corrections.
 
+diff --git a/crates/typst-cli/src/world.rs b/crates/typst-cli/src/world.rs
+index 62d27a2..0b00d0b 100644
+--- a/crates/typst-cli/src/world.rs
++++ b/crates/typst-cli/src/world.rs
+@@ -64,7 +64,11 @@ impl SystemWorld {
+             let features =
+                 process_args.features.iter().copied().map(Into::into).collect();
+ 
+-            Library::builder().with_inputs(inputs).with_features(features).build()
++            Library::builder()
++                .with_inputs(inputs)
++                .with_features(features)
++                .with_corrections(std::env::var_os("TYPST_CORRECTIONS").is_some())
++                .build()
+         };
+ 
+         let now = match world_args.creation_timestamp {
 diff --git a/crates/typst-library/src/lib.rs b/crates/typst-library/src/lib.rs
 index 21d733e..fcef6a3 100644
 --- a/crates/typst-library/src/lib.rs

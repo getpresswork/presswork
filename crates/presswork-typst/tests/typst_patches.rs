@@ -55,6 +55,28 @@ const NOTE_IN_LAST_LINE: &str = "#set page(width: 200pt, height: 80pt, margin: 1
     #set text(size: 10pt)\n\
     One \\ Two \\ Three \\ Four#footnote[Entry]";
 
+const LONG_NOTE: &str = "#set page(width: 200pt, height: 200pt, margin: 10pt)\n\
+    #set text(size: 10pt)\n\
+    Line 0#footnote(range(40).map(i => [Entry #i.]).join(linebreak()))\n\
+    #for i in range(1, 30) [\\ Line #i.]";
+
+const NOTE_IN_LONG_NOTE: &str = "#set page(width: 200pt, height: 200pt, margin: 10pt)\n\
+    #set text(size: 10pt)\n\
+    Line 0#footnote[\n\
+      #for i in range(20) [Entry #i. \\ ]\n\
+      Reference#footnote[Inner]\n\
+    ]\n\
+    #for i in range(1, 30) [\\ Line #i.]";
+
+const NOTES_IN_TITLES: &str = "#set page(width: 300pt, height: 200pt, margin: 20pt)\n\
+    #set footnote(numbering: \"[1]\")\n\
+    #outline()\n\
+    #outline(title: none, target: figure)\n\
+    #pagebreak()\n\
+    = Chapter#footnote[Entry in a heading]\n\
+    #figure(rect(), caption: [Picture#footnote[Entry in a caption]])\n\
+    Text#footnote[Entry in the text]";
+
 fn document_of(text: &str, layout: PageLayout) -> Option<PagedDocument> {
     let today = Datetime::from_ymd(2026, 12, 27);
     let mut world = World::new(Arc::new(Fonts::embedded()), today).with_page_layout(layout);
@@ -257,6 +279,69 @@ fn the_last_line_of_a_paragraph_is_not_alone_because_of_its_footnote() {
     assert_eq!(page_of(&pages, "Entry"), page_of(&pages, "Four"));
 }
 
+#[test]
+fn each_page_has_three_lines_of_text_above_a_long_footnote() {
+    let pages = pages(LONG_NOTE).unwrap();
+
+    let last = page_of(&pages, "Entry 39.").unwrap();
+    assert!(last > 0);
+    for page in &pages[..=last] {
+        assert!(page.matches("Line").count() >= 3, "{page}");
+    }
+}
+
+#[test]
+fn a_long_footnote_keeps_all_its_lines_in_the_correct_sequence() {
+    let text = pages(LONG_NOTE).unwrap().join(" ");
+
+    let entries: Vec<usize> = text
+        .split("Entry ")
+        .skip(1)
+        .filter_map(|rest| rest.split('.').next()?.parse().ok())
+        .collect();
+    assert_eq!(entries, (0..40).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_footnote_in_the_rest_of_a_footnote_is_on_the_page_of_its_reference() {
+    let pages = pages(NOTE_IN_LONG_NOTE).unwrap();
+
+    assert_ne!(page_of(&pages, "Reference"), Some(0));
+    assert_eq!(page_of(&pages, "Inner"), page_of(&pages, "Reference"));
+}
+
+#[test]
+fn a_footnote_keeps_its_text_on_pages_that_are_too_small_for_it() {
+    for height in (14..=50).step_by(4) {
+        let text = format!(
+            "#set page(width: 90pt, height: {height}pt, margin: 5pt)\n\
+             #set text(size: 7pt)\n\
+             Reference#footnote(range(40).map(i => [word#i.]).join(\" \")) More text"
+        );
+        let text = pages(&text).unwrap().join(" ");
+
+        let words = (0..40).filter(|i| text.contains(&format!("word{i}.")));
+        assert_eq!(words.count(), 40, "{height} pt");
+    }
+}
+
+#[test]
+fn an_outline_does_not_have_the_footnotes_of_the_titles() {
+    let pages = pages(NOTES_IN_TITLES).unwrap();
+
+    assert!(pages[0].contains("Chapter"));
+    assert!(pages[0].contains("Picture"));
+    assert!(!pages[0].contains("Entry"), "{}", pages[0]);
+}
+
+#[test]
+fn an_outline_does_not_change_the_numbers_of_the_footnotes() {
+    let pages = pages(NOTES_IN_TITLES).unwrap();
+
+    assert!(!pages[0].contains('['), "{}", pages[0]);
+    assert!(pages[1].contains("Text [3]"), "{}", pages[1]);
+}
+
 /// The expected values come from the program of the official release 0.15.1.
 #[test]
 fn the_official_layout_has_the_pages_of_the_official_release() {
@@ -272,6 +357,14 @@ fn the_official_layout_has_the_pages_of_the_official_release() {
     assert_eq!(places(HEADING, ["Title", "Reference"]), [Some(0), Some(1)]);
     assert_eq!(places(WIDE_FIGURE, ["Reference", "Entry"]), [Some(0), None]);
     assert_eq!(places(LONG_NOTE_IN_NOTE, ["Inner", "Entry"]), [None, None]);
+    assert_eq!(
+        places(LONG_NOTE, ["Line 1.", "Entry 39."]),
+        [Some(2), Some(2)]
+    );
+    assert_eq!(
+        places(NOTES_IN_TITLES, ["Chapter", "Entry in a heading"]),
+        [Some(0), Some(0)]
+    );
     let document = document_of(LONG_NOTE_IN_NOTE, PageLayout::Official).unwrap();
     let heights: Vec<String> = page_sizes(&document, false)
         .iter()

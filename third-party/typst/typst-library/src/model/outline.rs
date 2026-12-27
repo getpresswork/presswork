@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use std::num::NonZeroUsize;
 use std::str::FromStr;
 
@@ -20,7 +21,7 @@ use crate::layout::{
     Abs, Axes, BlockBody, BlockElem, BoxElem, Dir, Em, Fr, HElem, Length, Region, Rel,
     RepeatElem, Sides,
 };
-use crate::model::{HeadingElem, NumberingPattern, ParElem, Refable};
+use crate::model::{FootnoteElem, HeadingElem, NumberingPattern, ParElem, Refable};
 use crate::pdf::PdfMarkerTag;
 use crate::text::{LocalName, SpaceElem, TextElem};
 
@@ -653,7 +654,7 @@ impl OutlineEntry {
         context: Tracked<Context>,
         span: Span,
     ) -> SourceResult<Content> {
-        let body = self.body().at(span)?;
+        let body = self.body(engine).at(span)?;
         let page = self.page(engine, context, span)?;
         self.build_inner(context, span, body, page)
     }
@@ -662,8 +663,17 @@ impl OutlineEntry {
     /// entry in the outline. For a heading, this is its @heading.body[`body`];
     /// for a figure a caption and for equations, it is empty.
     #[func]
-    pub fn body(&self) -> StrResult<Content> {
-        Ok(self.outlinable()?.body())
+    pub fn body(&self, engine: &mut Engine) -> StrResult<Content> {
+        let body = self.outlinable()?.body();
+        if !engine.library.corrections
+            || body.query_first_naive(&FootnoteElem::ELEM.select()).is_none()
+        {
+            return Ok(body);
+        }
+
+        // The title already has the footnote. A second one in the outline would
+        // show the entry again and change the numbers of all footnotes.
+        Ok(body.set(FootnoteElem::omitted, true))
     }
 
     /// The page number of this entry's element, formatted with the numbering

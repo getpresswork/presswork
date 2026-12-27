@@ -62,6 +62,8 @@ With the official pages, the result is different in these conditions:
 - A long table has its caption above it. The caption and the heading before it can then stay alone at the end of a page.
 - The first entry of an outline does not fit on the page. The title of the outline then stays there alone.
 - The last line of a paragraph has a footnote that does not fit. This line then moves to the next page alone.
+- A long footnote takes the space of the text. A page can then have only one or two lines of text above it, or no text.
+- A heading or a caption has a footnote, and the document has an outline. The footnote is then also on the page of the outline, and the numbers of all footnotes change.
 
 An installed version is always the official program, without the corrections. If a new Presswork has a newer built-in Typst, a project with an exact pin needs the installed version. A project with the official pages then keeps its pages. A project with the corrections can get different page breaks.
 

@@ -12,7 +12,7 @@ it was longer than the page, and its heading stayed alone (typst/typst#8926).
 Such a block does not move now, because its next part follows it.
 
 diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
-index 514a049..53cb9a9 100644
+index 9e275be..51ff1c2 100644
 --- a/crates/typst-layout/src/flow/distribute.rs
 +++ b/crates/typst-layout/src/flow/distribute.rs
 @@ -384,7 +384,10 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {

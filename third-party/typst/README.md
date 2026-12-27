@@ -30,6 +30,8 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | Keep a caption with the table below it | A heading or a caption does not stay alone at the end of a page before a long table ([typst/typst#8926](https://github.com/typst/typst/issues/8926)). | Yes |
 | Keep the title of an outline with its first entry | The title of an outline does not stay alone at the end of a page ([typst/typst#7063](https://github.com/typst/typst/issues/7063)). | Yes |
 | Keep the last lines of a paragraph together with a footnote | A footnote does not move the last line of a paragraph alone to the next page ([typst/typst#5376](https://github.com/typst/typst/issues/5376)). | Yes |
+| Leave space for text above a long footnote | Each page has three lines of text or more above a long footnote. | Yes |
+| Leave the footnotes of a title out of the outline | A footnote of a title is in the document one time, and it does not change the other numbers. | Yes |
 
 ## Rules
 
@@ -37,7 +39,7 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 - A patch can correct the pages. It does not add functions or settings to the Typst language. So each document also compiles with the official Typst.
 - A change that can move content to a different place runs only if `Library::corrections` is on. Without it, each page is the same as with the official release.
 - Each patch that changes pages has a test in `crates/presswork-typst/tests/typst_patches.rs`.
-- All tests of Typst must pass with the corrections and without them. The tests use the corrections if the environment has the variable `TYPST_CORRECTIONS`.
+- All tests of Typst must pass with the corrections and without them. The tests, and a Typst program that you build from the clone, use the corrections if the environment has the variable `TYPST_CORRECTIONS`.
 - Keep each patch small and about one subject. Then it is easy to move to the next Typst version.
 
 ## Change a patch

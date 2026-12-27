@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use std::num::NonZeroUsize;
 use std::str::FromStr;
 
@@ -83,6 +84,12 @@ pub struct FootnoteElem {
     /// footnote this one should point to.
     #[required]
     pub body: FootnoteBody,
+
+    /// Whether to leave out footnotes, because the content is a copy of content
+    /// that already has them.
+    #[internal]
+    #[ghost]
+    pub omitted: bool,
 }
 
 #[scope]

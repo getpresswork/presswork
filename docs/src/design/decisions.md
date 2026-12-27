@@ -3894,3 +3894,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The official Typst 0.15.1 has these faults, and each one can be in a normal book. An incorrect page number in a list of figures is the worst of them, because nobody sees it on the page itself. Typst has no correction in a release.
 - **Not in this version:** A figure in a column that goes below the end of the page after a figure across all columns ([typst/typst#9089](https://github.com/typst/typst/issues/9089)).
 - **Other options:** A move of the figure itself to the later position in the document. The figures could then get different numbers. The method of the pull request [typst/typst#8602](https://github.com/typst/typst/pull/8602) for footnotes. Presswork uses it, with a change for its other corrections.
+
+## D400. Long footnotes and footnotes in titles
+
+- **Status:** Accepted, 2026-12-27. This adds to D373, D386, and D399. **Origin:** Project owner (the correction of Typst faults that documents work around). Default (the method and the limits).
+- **Decision:**
+  - A page with a footnote has three lines of text or more, if there is more text for it. A long footnote gets less space and continues on the next page. Headings do not count as lines of text. The text gets not more than three quarters of the page for this.
+  - The rest of a footnote is laid out again for the page where it is.
+  - The copy of a title or a caption in an outline does not have its footnotes.
+  - The official pages (D386) keep these faults.
+- **Reason:** A footnote of more than one page removed the text from two or three pages, so a reader did not find the next line of the text. A footnote in a heading was in the document two times, and all later numbers were incorrect. Authors had to write large workarounds for both.
+- **Not in this version:** A setting for the number of lines. The language must stay the same as in the official Typst.
+- **Other options:** Two lines, the same as for the first and the last lines of a paragraph. Two lines above a full page of small text look like a mistake.

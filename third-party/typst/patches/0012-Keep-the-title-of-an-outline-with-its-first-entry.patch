@@ -8,7 +8,7 @@ frame with the area of the link stayed on the page. The title then stayed
 there alone (typst/typst#7063).
 
 diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
-index 53cb9a9..556434b 100644
+index 51ff1c2..ac0a795 100644
 --- a/crates/typst-layout/src/flow/distribute.rs
 +++ b/crates/typst-layout/src/flow/distribute.rs
 @@ -133,6 +133,13 @@ impl Item<'_, '_> {

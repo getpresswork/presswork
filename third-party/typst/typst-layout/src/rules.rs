@@ -422,7 +422,7 @@ const OUTLINE_ENTRY_RULE: ShowFn<OutlineEntry> = |elem, engine, styles| {
     let context = context.track();
 
     let prefix = elem.prefix(engine, context, span)?;
-    let body = elem.body().at(span)?;
+    let body = elem.body(engine).at(span)?;
     let page = elem.page(engine, context, span)?;
     let alt = {
         let prefix = prefix.as_ref().map(|p| p.plain_text()).unwrap_or_default();

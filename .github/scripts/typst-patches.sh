@@ -61,6 +61,11 @@ write_crates() {
     includes+=("--include=${name}/*")
   done < "${crates}"
 
+  sed -n 's|^+++ b/crates/\([^/]*\)/.*|\1|p' "${folder}"/patches/*.patch | sort -u | while read -r name; do
+    if ! names | grep -qx "${name}" && grep -qx "name = \"${name}\"" "${root}/Cargo.lock"; then
+      fail "A patch changes ${name}, and Presswork uses it, but crates.txt does not have it."
+    fi
+  done
   for patch in "${folder}"/patches/*.patch; do
     (cd "${work}" && GIT_CEILING_DIRECTORIES="$(dirname "${work}")" \
       git apply -p2 --whitespace=nowarn "${includes[@]}" "${patch}")

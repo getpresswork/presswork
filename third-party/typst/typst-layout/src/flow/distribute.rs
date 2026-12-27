@@ -10,7 +10,7 @@ use typst_syntax::Span;
 use typst_utils::Numeric;
 
 use super::{
-    Child, Composer, FlowMode, FlowResult, LineChild, MultiChild, MultiSpill,
+    Child, ColumnText, Composer, FlowMode, FlowResult, LineChild, MultiChild, MultiSpill,
     PlacedChild, SingleChild, Stop, Work,
 };
 
@@ -110,10 +110,58 @@ enum Item<'a, 'b> {
     Abs(Abs, u8),
     /// Fractional spacing or a fractional block.
     Fr(Fr, u8, Option<&'b SingleChild<'a>>),
-    /// A frame for a laid out line or block.
-    Frame(Frame, Axes<FixedAlignment>),
+    /// A frame for a laid out line or block, and what it is.
+    Frame(Frame, Axes<FixedAlignment>, FrameKind),
     /// A frame for an absolutely (not floatingly) placed child.
     Placed(Frame, &'b PlacedChild<'a>),
+}
+
+/// The content of a frame in a distribution.
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+enum FrameKind {
+    /// A line of a paragraph.
+    Line,
+    /// A block.
+    Block,
+    /// A block that must stay with the next one, for example a heading.
+    Sticky,
+}
+
+impl FrameKind {
+    /// The number of lines of text in a frame of this kind.
+    fn lines(self, frame: &Frame) -> usize {
+        match self {
+            Self::Line => 1,
+            Self::Block => text_lines(frame),
+            Self::Sticky => 0,
+        }
+    }
+}
+
+/// The number of lines of text in a frame. Text on almost the same baseline, for
+/// example a superscript, is on the same line.
+fn text_lines(frame: &Frame) -> usize {
+    fn collect(frame: &Frame, y: Abs, texts: &mut Vec<(Abs, Abs)>) {
+        for (pos, item) in frame.items() {
+            match item {
+                FrameItem::Group(group) => collect(&group.frame, y + pos.y, texts),
+                FrameItem::Text(text) => texts.push((y + pos.y, text.size)),
+                _ => {}
+            }
+        }
+    }
+
+    let mut texts = vec![];
+    collect(frame, Abs::zero(), &mut texts);
+    texts.sort();
+    let mut last = None;
+    texts
+        .into_iter()
+        .filter(|&(y, size)| {
+            let before = last.replace(y);
+            before.is_none_or(|before| y - before > 0.6 * size)
+        })
+        .count()
 }
 
 impl Item<'_, '_> {
@@ -122,7 +170,7 @@ impl Item<'_, '_> {
     fn migratable(&self) -> bool {
         match self {
             Self::Tag(_) => true,
-            Self::Frame(frame, _) => {
+            Self::Frame(frame, ..) => {
                 frame.size().is_zero()
                     && frame.items().all(|(_, item)| {
                         matches!(item, FrameItem::Link(_, _) | FrameItem::Tag(_))
@@ -347,7 +395,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
             && line.group.is_some_and(|group| {
                 self.regions.iter().nth(1).is_some_and(|region| region.y.fits(group))
             });
-        self.frame(line.frame.clone(), line.align, sticky, false, need, line.span())
+        let kind = FrameKind::Line;
+        self.frame(line.frame.clone(), line.align, kind, sticky, false, need, line.span())
     }
 
     /// Processes an unbreakable block.
@@ -374,7 +423,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         }
 
         let need = frame.height();
-        self.frame(frame, single.align, single.sticky, false, need, single.span())
+        let kind = if single.sticky { FrameKind::Sticky } else { FrameKind::Block };
+        self.frame(frame, single.align, kind, single.sticky, false, need, single.span())
     }
 
     /// Processes a breakable block.
@@ -404,7 +454,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         // A block that continues in the next region is already before its next
         // part, so it must not move there.
         let sticky = multi.sticky && !(spill.is_some() && self.composer.corrects());
-        self.frame(frame, multi.align, sticky, true, need, multi.span())?;
+        let kind = if multi.sticky { FrameKind::Sticky } else { FrameKind::Block };
+        self.frame(frame, multi.align, kind, sticky, true, need, multi.span())?;
 
         // If the block didn't fully fit into the current region, save it into
         // the `spill` and finish the region.
@@ -442,7 +493,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
 
         let need = frame.height();
         let explained = !frame.region_ends().is_empty();
-        self.frame(frame, align, false, true, need, span)?;
+        self.frame(frame, align, FrameKind::Block, false, true, need, span)?;
 
         // If there's still more, save it into the `spill` and finish the
         // region.
@@ -459,10 +510,12 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
     ///
     /// The `need` is the height of the frame and of the content that must be in
     /// the same region.
+    #[allow(clippy::too_many_arguments)]
     fn frame(
         &mut self,
         frame: Frame,
         align: Axes<FixedAlignment>,
+        kind: FrameKind,
         sticky: bool,
         breakable: bool,
         need: Abs,
@@ -521,7 +574,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         // Push an item for the frame.
         self.regions.size.y -= frame.height();
         self.flush_tags();
-        self.items.push(Item::Frame(frame, align));
+        self.items.push(Item::Frame(frame, align, kind));
         Ok(())
     }
 
@@ -605,8 +658,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
     /// The empty frame has the reason if the block contains text.
     fn block_start(&mut self, frame: &Frame, span: Span) -> Stop {
         let inner = frame.region_ends().last().map(|(_, end)| end.clone());
-        let left = self.regions.size.y + self.composer.reserved;
-        let need = inner.as_ref().and_then(|end| Some(left + end.need? - end.size.y));
+        let height = self.regions.size.y;
+        let need = inner.as_ref().and_then(|end| Some(height + end.need? - end.size.y));
         let cause = inner.as_ref().map_or(RegionEndCause::Block, |end| end.cause);
         let stop = self.block(cause, need, span);
         if let (Some(blocked), Some(end)) = (&mut self.blocked, inner) {
@@ -676,6 +729,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         let mut frs = Fr::zero();
         let mut used = Size::zero();
         let mut has_fr_child = false;
+        let mut lines = 0;
+        let counts_lines = self.composer.counts_lines();
 
         // Determine the amount of used space and the sum of fractionals.
         for item in &self.items {
@@ -685,13 +740,27 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
                     frs += *v;
                     has_fr_child |= child.is_some();
                 }
-                Item::Frame(frame, _) => {
+                Item::Frame(frame, _, kind) => {
                     used.y += frame.height();
                     used.x.set_max(frame.width());
+                    if counts_lines {
+                        lines += kind.lines(frame);
+                    }
                 }
                 Item::Tag(_) | Item::Placed(..) => {}
             }
         }
+
+        // What the column has, and the height that it needs for the next content.
+        let wanted = match &self.blocked {
+            _ if forced => None,
+            Some(Blocked { cause: RegionEndCause::Floats, .. }) => None,
+            Some(Blocked { left, need: Some(need), .. }) => {
+                Some(region.size.y - *left + *need)
+            }
+            _ => Some(used.y),
+        };
+        self.composer.text = ColumnText { lines, height: used.y, wanted };
 
         // When we have fractional spacing, occupy the remaining space with it.
         let mut fr_space = Abs::zero();
@@ -750,7 +819,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
                     }
                     offset += length;
                 }
-                Item::Frame(frame, align) => {
+                Item::Frame(frame, align, _) => {
                     ruler = ruler.max(align.y);
 
                     let x = align.x.position(size.x - frame.width());
