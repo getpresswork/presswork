@@ -1341,7 +1341,7 @@ fn is_key_of_the_app(letter: Option<char>, modifiers: keyboard::Modifiers) -> bo
     use keyboard::Modifiers;
 
     if cfg!(target_os = "macos") {
-        return match letter {
+        return match letter.map(|letter| letter.to_ascii_lowercase()) {
             Some('f') => modifiers == Modifiers::ALT | Modifiers::SHIFT,
             Some('x') => modifiers == Modifiers::LOGO | Modifiers::SHIFT,
             _ => false,
