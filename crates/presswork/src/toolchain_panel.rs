@@ -405,7 +405,7 @@ impl ToolchainPanel {
         let id = match choice {
             None => "toolchains-project-none",
             Some(Choice::Engine(Engine::Embedded)) => {
-                args.set("version", self.embedded.to_string());
+                args.set("version", layout.label(&self.embedded));
                 match layout {
                     PageLayout::Corrected => "toolchains-project-built-in",
                     PageLayout::Official => "toolchains-project-official",
@@ -556,8 +556,9 @@ fn version_row<'a>(
     layout: Option<PageLayout>,
     state: Use,
 ) -> Element<'a, Message> {
+    let name = layout.map_or_else(|| version.to_string(), |layout| layout.label(version));
     let mut content = row![
-        text(version.to_string())
+        text(name)
             .font(font::MONO)
             .size(font_size::SMALL)
             .width(VERSION_WIDTH)
@@ -1012,6 +1013,8 @@ mod tests {
         let mut ui = simulator(panel.view(&localizer, Some(&choice), PageLayout::Corrected));
         assert!(ui.find("Built in, with corrections").is_ok());
         assert!(ui.find("Built in, official pages").is_ok());
+        assert!(ui.find("0.15.1-pw").is_ok());
+        assert!(ui.find("0.15.1").is_ok());
         ui.click("Use for this project").unwrap();
         assert!(matches!(
             ui.into_messages().collect::<Vec<_>>().as_slice(),
@@ -1176,7 +1179,7 @@ mod tests {
 
         assert_eq!(
             built_in,
-            "This project uses the built-in Typst 0.15.1 with the corrections of Presswork for footnotes and split tables."
+            "This project uses the built-in Typst 0.15.1-pw with the corrections of Presswork for footnotes and split tables."
         );
         assert_eq!(
             invalid,

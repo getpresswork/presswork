@@ -5777,10 +5777,7 @@ impl App {
         support_bundle::Facts {
             presswork: env!("CARGO_PKG_VERSION").to_owned(),
             system: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
-            typst: match self.layout() {
-                PageLayout::Corrected => self.toolchains.embedded().to_string(),
-                PageLayout::Official => format!("{}, official pages", self.toolchains.embedded()),
-            },
+            typst: self.layout().label(self.toolchains.embedded()),
             installed: self
                 .toolchains
                 .installed()
@@ -6936,7 +6933,7 @@ impl App {
         let mut args = FluentArgs::new();
         let (id, tone) = match self.choice() {
             None | Some(Choice::Engine(Engine::Embedded)) => {
-                args.set("version", self.toolchains.embedded().to_string());
+                args.set("version", self.layout().label(self.toolchains.embedded()));
                 let id = match self.layout() {
                     PageLayout::Corrected => "status-typst",
                     PageLayout::Official => "status-typst-official",
@@ -11506,7 +11503,7 @@ mod tests {
         let mut ui = simulator(app.status_bar_content(chrome::MINIMUM_SIZE.width));
 
         assert!(ui.find("Not compiled: 1 error").is_ok());
-        assert!(ui.find("Typst 0.15.1").is_err());
+        assert!(ui.find("Typst 0.15.1-pw").is_err());
         assert!(ui.find("Line 1, column 1").is_ok());
     }
 
@@ -11552,7 +11549,7 @@ mod tests {
         let mut ui = simulator(app.view());
 
         assert!(
-            ui.find(format!("Typst {}", presswork_typst::version()))
+            ui.find(format!("Typst {}-pw", presswork_typst::version()))
                 .is_ok()
         );
     }
@@ -11584,7 +11581,7 @@ mod tests {
         let mut app = app();
         let mut ui = simulator(app.view());
 
-        ui.click(format!("Typst {}", presswork_typst::version()))
+        ui.click(format!("Typst {}-pw", presswork_typst::version()))
             .unwrap();
         for message in ui.into_messages() {
             send(&mut app, message);
@@ -11612,7 +11609,7 @@ mod tests {
         assert!(manifest.contains(&format!("typst = \"={embedded}\"")));
         assert!(
             simulator(app.view())
-                .find(format!("Typst {embedded}"))
+                .find(format!("Typst {embedded}-pw"))
                 .is_ok()
         );
     }
@@ -11646,7 +11643,7 @@ mod tests {
         assert!(!is_together(&mut app));
 
         use_layout(&mut app, PageLayout::Corrected);
-        assert!(shows(&app, format!("Typst {embedded}")));
+        assert!(shows(&app, format!("Typst {embedded}-pw")));
         assert!(is_together(&mut app));
     }
 

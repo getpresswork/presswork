@@ -3782,3 +3782,13 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The report found the problems, but the user had to correct each one by hand and then look for new problems on the pages after it. In a test book with 281 pages, a search found a repair for 17 of 21 problems, and 16 of these repairs changed only one page. A search took 2.2 seconds.
 - **Not in this version:** One command that repairs all paragraphs. A proposal for how many characters to add or remove when no letterspacing is sufficient.
 - **Other options:** A limit of 1.5 percent, which corrects more paragraphs, but a reader can see the difference. A different `costs` value for the paragraph, which moves the lines but cannot make a line shorter. Small text edits by AI (M8), which need a review of the words.
+
+## D391. The corrected Typst has a name of its own
+
+- **Status:** Accepted, 2026-12-27. This adds to D386. **Origin:** Project owner (the suffix). Default (the details).
+- **Decision:**
+  - Presswork shows the built-in Typst with the corrections as `0.15.1-pw`. The official pages keep the plain version `0.15.1`.
+  - The suffix shows in the Toolchains panel, in the status bar, in the support bundle, and in the `typst` field of the build report.
+  - The suffix is only for people. The pin in `presswork.toml` and `sys.version` in a document stay `0.15.1`.
+- **Reason:** Both editions have the language of the same release, so a document and a pin must work with both. But a person who compares two PDF files must see which edition made them.
+- **Other options:** A pin with the suffix, for example `=0.15.1-pw`. In a version number, a suffix marks a version before the release, so the usual pins would not accept it, and the official program would refuse the project.

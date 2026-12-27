@@ -35,13 +35,13 @@ The built-in engine is Typst 0.15.1 with corrections from Presswork. The languag
 
 | In the panel | Pages |
 | --- | --- |
-| **Built in, with corrections** | A footnote stays with its reference, and a split table keeps all its text. New projects use this. |
-| **Built in, official pages** | Each page is the same as with the official Typst 0.15.1, also if it has one of the faults below. |
+| **0.15.1-pw**, built in, with corrections | A footnote stays with its reference, and a split table keeps all its text. New projects use this. |
+| **0.15.1**, built in, official pages | Each page is the same as with the official Typst 0.15.1, also if it has one of the faults below. |
 
 1. Click the Typst version in the status bar.
 2. Click **Use for this project** next to the pages that you want.
 
-The preview, the exports, the Structure panel, and the typesetting QA report work with both. The status bar shows **official pages** while a project uses them. Presswork keeps the choice in `presswork.toml`:
+The preview, the exports, the Structure panel, and the typesetting QA report work with both. The status bar shows **Typst 0.15.1-pw** for the corrected pages, and **Typst 0.15.1, official pages** for the official ones. The suffix is only a name for people. The pin has no suffix, and `sys.version` in a document is the same with both. Presswork keeps the choice in `presswork.toml`:
 
 ```toml
 [project]

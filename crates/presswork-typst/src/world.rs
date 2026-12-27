@@ -27,6 +27,16 @@ pub enum PageLayout {
 }
 
 impl PageLayout {
+    /// The version for people to read. The pin of a project has no suffix, because
+    /// both editions have the language of the same release.
+    #[must_use]
+    pub fn label(self, version: impl std::fmt::Display) -> String {
+        match self {
+            Self::Corrected => format!("{version}-pw"),
+            Self::Official => version.to_string(),
+        }
+    }
+
     fn library(self) -> LibraryBuilder {
         Library::builder().with_corrections(self == Self::Corrected)
     }
@@ -317,6 +327,12 @@ mod tests {
 
     use super::*;
     use crate::compile::{Severity, compile};
+
+    #[test]
+    fn only_the_version_with_the_corrections_has_a_suffix() {
+        assert_eq!(PageLayout::Corrected.label("0.15.1"), "0.15.1-pw");
+        assert_eq!(PageLayout::Official.label("0.15.1"), "0.15.1");
+    }
 
     fn folder(files: &[(&str, &str)]) -> TempDir {
         let folder = tempfile::tempdir().unwrap();

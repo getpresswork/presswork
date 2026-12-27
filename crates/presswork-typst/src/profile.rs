@@ -418,7 +418,7 @@ mod tests {
         );
         assert_eq!(export.report, Path::new("out/test.report.json"));
         let report = json(folder.path(), &export.report);
-        assert_eq!(report["typst"], crate::version());
+        assert_eq!(report["typst"], "0.15.1-pw");
         assert_eq!(report["engine"], "built-in");
         assert_eq!(report["profile"]["name"], "test");
         assert_eq!(report["pages"], 2);

@@ -118,7 +118,7 @@ fn place<'a>(main: &'a Path, source: Option<&'a SourceRange>) -> Option<Place<'a
 pub(crate) fn report(inputs: &Inputs<'_>) -> serde_json::Result<Vec<u8>> {
     let (typst, engine, pages, fonts) = match &inputs.engine {
         Engine::BuiltIn(document, layout) => (
-            crate::version().to_owned(),
+            layout.label(crate::version()),
             match layout {
                 PageLayout::Corrected => BUILT_IN,
                 PageLayout::Official => OFFICIAL_PAGES,
