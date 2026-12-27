@@ -79,6 +79,15 @@ pub(crate) fn compile_beside(world: &World) -> Compilation {
     finish(world, Instant::now(), typst::compile(world), None)
 }
 
+/// Starts from the pages of the open document and keeps its cache as it is.
+pub(crate) fn compile_trial(world: &World, earlier: &PagedDocument) -> Compilation {
+    let start = Instant::now();
+    match compile_from(world, earlier, || ()) {
+        Some((compiled, layouts)) => finish(world, start, compiled, Some(layouts)),
+        None => compile_beside(world),
+    }
+}
+
 pub(crate) fn clean_cache(has_document: bool) {
     comemo::evict(if has_document {
         KEPT_LAYOUTS

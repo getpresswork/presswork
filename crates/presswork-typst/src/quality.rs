@@ -14,28 +14,30 @@ use crate::margins::text_outside;
 use crate::preflight::{Problem, ProblemKind};
 
 const NEW_LINE: f64 = 0.5;
-const HYPHENS: [char; 3] = ['\u{ad}', '-', '\u{2010}'];
+pub(crate) const HYPHENS: [char; 3] = ['\u{ad}', '-', '\u{2010}'];
 const GRID_TOLERANCE: f64 = 0.1;
 const TIE: f64 = 1e-6;
 const SIZE_TOLERANCE: f64 = 0.05;
 const MICROMETERS_PER_POINT: f64 = 25_400.0 / 72.0;
+const MEASURED_LETTERS: usize = 16;
 
 #[derive(Debug, Clone, PartialEq)]
-struct Line {
-    page: usize,
+pub(crate) struct Line {
+    pub(crate) page: usize,
     y: f64,
     size: f64,
-    text: String,
+    pub(crate) text: String,
     spacing: u32,
-    span: Span,
+    pub(crate) letterspacing: f64,
+    pub(crate) span: Span,
     area: Area,
 }
 
-struct Finding {
-    page: usize,
-    kind: ProblemKind,
+pub(crate) struct Finding {
+    pub(crate) page: usize,
+    pub(crate) kind: ProblemKind,
     span: Span,
-    area: Area,
+    pub(crate) area: Area,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -83,7 +85,7 @@ impl Analysis {
         let paragraphs = paragraphs(document);
         let mut found = Vec::new();
         for lines in &paragraphs {
-            check(lines, settings, &mut found);
+            found.extend(faults(lines, settings));
         }
         if let (Some(step), Some(grid)) = (
             settings.baseline_grid,
@@ -112,6 +114,12 @@ impl Analysis {
             })
             .collect()
     }
+}
+
+pub(crate) fn faults(lines: &[Line], settings: &TypesetSettings) -> Vec<Finding> {
+    let mut found = Vec::new();
+    check(lines, settings, &mut found);
+    found
 }
 
 fn check(lines: &[Line], settings: &TypesetSettings, found: &mut Vec<Finding>) {
@@ -292,7 +300,7 @@ struct Open {
     artifact: bool,
 }
 
-fn paragraphs(document: &PagedDocument) -> Vec<Vec<Line>> {
+pub(crate) fn paragraphs(document: &PagedDocument) -> Vec<Vec<Line>> {
     let mut paragraphs = Paragraphs::default();
     for (page, content) in document.pages().iter().enumerate() {
         paragraphs.frame(&content.frame, Point::zero(), page);
@@ -366,6 +374,7 @@ impl Paragraphs {
                 size: text.size.to_pt(),
                 text: String::new(),
                 spacing: 100,
+                letterspacing: letterspacing(text),
                 span: text
                     .glyphs
                     .first()
@@ -394,6 +403,20 @@ fn spacing(text: &TextItem) -> u32 {
         })
         .max()
         .unwrap_or(100)
+}
+
+/// The space that most of the first letters have in addition to their width, in
+/// parts of the type size. Kerning changes only some of the letters.
+fn letterspacing(text: &TextItem) -> f64 {
+    let mut spaces: Vec<f64> = text
+        .glyphs
+        .iter()
+        .filter(|glyph| text.text.get(glyph.range()) != Some(" "))
+        .take(MEASURED_LETTERS)
+        .filter_map(|glyph| Some(glyph.x_advance.get() - text.font.x_advance(glyph.id)?.get()))
+        .collect();
+    spaces.sort_by(f64::total_cmp);
+    spaces.get(spaces.len() / 2).copied().unwrap_or(0.0)
 }
 
 #[expect(
@@ -433,6 +456,7 @@ mod tests {
             size: 10.0,
             text: text.to_owned(),
             spacing: 100,
+            letterspacing: 0.0,
             span: Span::detached(),
             area: Area {
                 x: 0.0,

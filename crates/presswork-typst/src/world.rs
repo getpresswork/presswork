@@ -224,6 +224,10 @@ impl World {
         self.overlays.get(&self.main).map_or("", Source::text)
     }
 
+    pub(crate) fn set_source(&mut self, source: Source) {
+        self.overlays.insert(source.id(), source);
+    }
+
     fn set_overlay(&mut self, id: FileId, text: &str) {
         match self.overlays.get_mut(&id) {
             Some(source) => {
