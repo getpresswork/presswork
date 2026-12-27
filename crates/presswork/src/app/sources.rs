@@ -372,6 +372,7 @@ mod tests {
             .analysis
             .unwrap()
             .export(&presswork_typst::ExportSettings {
+                print_profile: None,
                 format: presswork_typst::Format::Pdf,
                 standards: Vec::new(),
                 pixel_per_pt: 1.0,

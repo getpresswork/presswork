@@ -1,6 +1,8 @@
 * text=auto eol=lf
+third-party/krilla/krilla/** linguist-generated linguist-vendored
 third-party/typst/typst-*/** linguist-generated linguist-vendored
 
+*.icc binary
 *.icns binary
 *.ico binary
 *.otf binary

@@ -16,6 +16,8 @@ pub const PDF_ARCHIVES: [&str; 11] = [
     "a-1b", "a-1a", "a-2b", "a-2u", "a-2a", "a-3b", "a-3u", "a-3a", "a-4", "a-4f", "a-4e",
 ];
 pub const PDF_ACCESSIBLE: &str = "ua-1";
+pub const PDF_PRINTER: &str = "x-4";
+const PRINTER_VERSION: &str = "1.6";
 const DEFAULT_PPI: u32 = 144;
 const RESOLUTIONS: RangeInclusive<u32> = 1..=65_535;
 const INK_LIMITS: RangeInclusive<u32> = 100..=400;
@@ -114,6 +116,8 @@ pub struct ExportProfile {
     #[serde(default)]
     pub max_ink: Option<u32>,
     #[serde(default)]
+    pub icc_profile: Option<PathBuf>,
+    #[serde(default)]
     pub cover: Option<PathBuf>,
 }
 
@@ -140,8 +144,14 @@ impl ExportProfile {
             bleed: None,
             safe_margin: None,
             max_ink: None,
+            icc_profile: None,
             cover: None,
         }
+    }
+
+    #[must_use]
+    pub fn is_for_printer(&self) -> bool {
+        self.format == ExportFormat::Pdf && self.standards.iter().any(|name| name == PDF_PRINTER)
     }
 
     #[must_use]
@@ -192,6 +202,11 @@ impl ExportProfile {
         }
         if self.format == ExportFormat::Pdf && !standards_agree(&self.standards) {
             problems.push(ProfileProblem::Standards);
+        }
+        match &self.icc_profile {
+            Some(path) if !is_inside(path) => problems.push(ProfileProblem::IccOutside),
+            None if self.is_for_printer() => problems.push(ProfileProblem::NoIccProfile),
+            _ => {}
         }
         let is_wrong = |ppi: Option<u32>| ppi.is_some_and(|ppi| !RESOLUTIONS.contains(&ppi));
         if self.format == ExportFormat::Png && is_wrong(self.ppi) {
@@ -288,9 +303,20 @@ fn standards_agree(standards: &[String]) -> bool {
     let version = among(standards, &PDF_VERSIONS);
     let archive = among(standards, &PDF_ARCHIVES);
     let accessible = among(standards, &[PDF_ACCESSIBLE]);
-    let counts = [version.len(), archive.len(), accessible.len()];
+    let printer = among(standards, &[PDF_PRINTER]);
+    let counts = [
+        version.len(),
+        archive.len(),
+        accessible.len(),
+        printer.len(),
+    ];
     if counts.iter().any(|count| *count > 1) || counts.iter().sum::<usize>() != standards.len() {
         return false;
+    }
+    if !printer.is_empty() {
+        return archive.is_empty()
+            && accessible.is_empty()
+            && version.iter().all(|version| *version == PRINTER_VERSION);
     }
     let archive = archive.first().copied().unwrap_or_default();
     let lowest = if archive.starts_with("a-4") {
@@ -501,7 +527,7 @@ fn without_table(text: &str, index: usize) -> Result<String, ProjectError> {
     ))
 }
 
-fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>); 13] {
+fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>); 14] {
     let string = |text: &str| toml_edit::Value::from(text);
     let number = |number: u32| toml_edit::Value::from(i64::from(number));
     let format = profile.format;
@@ -512,6 +538,7 @@ fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>
     };
     let main = written(&profile.main);
     let (output, cover) = (written(&profile.output), written(&profile.cover));
+    let icc_profile = written(&profile.icc_profile);
     let colors = profile.colors.map(|colors| match colors {
         Colors::Cmyk => "cmyk",
         Colors::Gray => "gray",
@@ -543,6 +570,7 @@ fn settings(profile: &ExportProfile) -> [(&'static str, Option<toml_edit::Value>
                 .map(|margin| string(&margin.to_string())),
         ),
         ("max-ink", profile.max_ink.map(number)),
+        ("icc-profile", icc_profile.as_deref().map(string)),
         ("cover", cover.as_deref().map(string)),
     ]
 }
@@ -782,6 +810,7 @@ mod tests {
                     bleed: None,
                     safe_margin: None,
                     max_ink: None,
+                    icc_profile: None,
                     cover: None,
                 },
                 ExportProfile {
@@ -797,6 +826,7 @@ mod tests {
                     bleed: None,
                     safe_margin: None,
                     max_ink: None,
+                    icc_profile: None,
                     cover: None,
                 },
             ]
@@ -1064,15 +1094,17 @@ mod tests {
             standards_agree(&names)
         };
 
-        let good: [&[&str]; 6] = [
+        let good: [&[&str]; 8] = [
             &[],
             &["2.0"],
             &["a-2b", "ua-1"],
             &["1.4", "a-1b"],
             &["1.7", "a-3u", "ua-1"],
             &["2.0", "a-4"],
+            &["x-4"],
+            &["1.6", "x-4"],
         ];
-        let wrong: [&[&str]; 9] = [
+        let wrong: [&[&str]; 12] = [
             &["2.0", "a-2b"],
             &["2.0", "a-3b"],
             &["x-9"],
@@ -1082,6 +1114,9 @@ mod tests {
             &["1.7", "a-4"],
             &["a-4", "ua-1"],
             &["2.0", "ua-1"],
+            &["1.7", "x-4"],
+            &["x-4", "a-2b"],
+            &["x-4", "ua-1"],
         ];
         for names in good {
             assert!(agree(names), "{names:?}");
@@ -1140,6 +1175,30 @@ mod tests {
             profile.problems(&[], Path::new("main.typ")),
             [ProfileProblem::CoverOutside]
         );
+    }
+
+    #[test]
+    fn a_profile_for_a_printer_needs_an_icc_profile_in_the_project() {
+        let text = "[project]\nname = \"Book\"\n\n[[export]]\nname = \"print\"\nstandards = [\"x-4\"]\nicc-profile = \"print/coated.icc\"\n";
+        let mut profile = profile(text, 0);
+        let main = Path::new("main.typ");
+
+        assert!(profile.is_for_printer());
+        assert_eq!(profile.icc_profile, Some(PathBuf::from("print/coated.icc")));
+        assert_eq!(profile.problems(&[], main), []);
+        assert!(settings(&profile).iter().any(|(key, value)| {
+            *key == "icc-profile"
+                && value.as_ref().and_then(toml_edit::Value::as_str) == Some("print/coated.icc")
+        }));
+
+        profile.icc_profile = Some(PathBuf::from("../coated.icc"));
+        assert_eq!(profile.problems(&[], main), [ProfileProblem::IccOutside]);
+
+        profile.icc_profile = None;
+        assert_eq!(profile.problems(&[], main), [ProfileProblem::NoIccProfile]);
+
+        profile.format = ExportFormat::Png;
+        assert_eq!(profile.problems(&[], main), []);
     }
 
     #[test]

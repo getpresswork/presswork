@@ -58,9 +58,11 @@ esac
 EOF
 chmod +x "${work}/bin/curl"
 export PATH="${work}/bin:${PATH}"
-export GIT_CONFIG_COUNT=1
+export GIT_CONFIG_COUNT=2
 export GIT_CONFIG_KEY_0="url.file://${typst}.insteadOf"
 export GIT_CONFIG_VALUE_0="https://github.com/typst/typst"
+export GIT_CONFIG_KEY_1="url.file://${typst}.insteadOf"
+export GIT_CONFIG_VALUE_1="https://github.com/LaurenzV/krilla"
 
 # A repository that changes only the crate "typst-one".
 root="${work}/presswork"
@@ -122,7 +124,7 @@ if bash "${script}" build 2> /dev/null; then fail "a file with a different diges
 cp "${work}/crates.txt" "${folder}/crates.txt"
 
 clone="${work}/clone"
-bash "${script}" open "${clone}"
+bash "${script}" open typst "${clone}"
 [[ "$(git -C "${clone}" log --format=%s v1.0.0..HEAD)" == "Change two crates" ]] \
   || fail "a clone has one commit for each patch"
 [[ "$(cat "${clone}/crates/typst-two/src/lib.rs")" == "changed too" ]] \
@@ -130,15 +132,29 @@ bash "${script}" open "${clone}"
 
 git -C "${clone}" fetch --quiet --depth 1 origin tag v1.1.0
 git -C "${clone}" rebase --quiet --onto v1.1.0 v1.0.0
-bash "${script}" save "${clone}"
+bash "${script}" save typst "${clone}"
 grep -q -x "typst-one 1.1.0 $(digest 1.1.0)" "${folder}/crates.txt" \
   || fail "the list has the version and the digest of the new release"
 [[ "$(cat "${folder}/typst-one/src/lib.rs")" == "$(printf '%s\nzero\none\ntwo\nthree\nchanged\nfive' "${notice}")" ]] \
   || fail "the new release has the patch"
 bash "${script}" check > /dev/null || fail "the saved patches agree with the crates"
 
+# The second project has a different name for its tags. It has the same content.
+cp -R "${folder}" "${root}/third-party/krilla"
+git -C "${typst}" tag krilla-v1.1.0 v1.1.0
+bash "${script}" open krilla "${work}/second"
+[[ "$(git -C "${work}/second" describe --tags --abbrev=0 --match 'krilla-v*')" == "krilla-v1.1.0" ]] \
+  || fail "each project has its own tags"
+bash "${script}" save krilla "${work}/second"
+[[ "$(head -n 1 "${root}/third-party/krilla/typst-one/src/lib.rs")" == "${notice/typst/krilla}" ]] \
+  || fail "the notice names the folder of the project"
+bash "${script}" check > /dev/null || fail "the crates of all projects agree with their patches"
+echo "by hand" >> "${root}/third-party/krilla/typst-one/src/other.rs"
+if bash "${script}" check > /dev/null 2>&1; then fail "a check includes all projects"; fi
+
 if bash "${script}" 2> /dev/null; then fail "the script needs a command"; fi
-if bash "${script}" open 2> /dev/null; then fail "the command needs a folder"; fi
+if bash "${script}" open typst 2> /dev/null; then fail "the command needs a folder"; fi
+if bash "${script}" open other "${work}/other" 2> /dev/null; then fail "a project that is not known is an error"; fi
 
 if [[ "${failures}" -ne 0 ]]; then
   echo "${failures} patch tests failed."

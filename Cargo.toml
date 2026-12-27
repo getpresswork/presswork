@@ -60,6 +60,7 @@ loro = { version = "1.18.0", default-features = false }
 lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "xz"] }
 lucide-icons = { version = "1.73.0", default-features = false }
 mimalloc = { version = "0.1.52", default-features = false, features = ["no_thp"] }
+moxcms = { version = "0.8.1", default-features = false }
 object_store = { version = "0.14.2", default-features = false, features = ["fs"] }
 ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
 png = "0.18.1"
@@ -132,9 +133,11 @@ unwrap_used = "warn"
 [profile.dev.package."*"]
 opt-level = 2
 
-# These crates are the official releases with the patches of Presswork. Refer to third-party/typst/README.md.
+# These crates are the official releases with the patches of Presswork. Refer to the README.md files in third-party.
 [patch.crates-io]
+krilla = { path = "third-party/krilla/krilla" }
 typst-eval = { path = "third-party/typst/typst-eval" }
 typst-html = { path = "third-party/typst/typst-html" }
 typst-layout = { path = "third-party/typst/typst-layout" }
 typst-library = { path = "third-party/typst/typst-library" }
+typst-pdf = { path = "third-party/typst/typst-pdf" }

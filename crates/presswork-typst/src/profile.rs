@@ -12,6 +12,7 @@ use crate::compile::{Compilation, Severity, compile_after, compile_beside};
 use crate::cover::{FRONT_INPUT, GUIDES_INPUT, PAGES_INPUT};
 use crate::epub::{Picture, epub};
 use crate::export::{ExportError, ExportSettings, Format};
+use crate::icc::PrintProfile;
 use crate::ide::Analysis;
 use crate::job::Output;
 use crate::outline::SourceRange;
@@ -42,6 +43,10 @@ pub enum ProfileError {
     Program(String),
     #[error("cannot read the cover image {}", .0.display())]
     Cover(PathBuf),
+    #[error("cannot find the ICC profile {}", .0.display())]
+    MissingIccProfile(PathBuf),
+    #[error("cannot use the ICC profile {}. It must be a file with the CMYK colors of a printer", .0.display())]
+    IccProfile(PathBuf),
 }
 
 impl Output {
@@ -77,7 +82,10 @@ impl Output {
         let created = Timestamp::now();
         let start = Instant::now();
         let contents = if let Some(format) = page_format(profile.format) {
-            analysis.export(&settings(profile, format, datetime(created)))?
+            analysis.export(&ExportSettings {
+                print_profile: print_profile(profile, root)?,
+                ..settings(profile, format, datetime(created))
+            })?
         } else {
             let modified = created.strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
             let cover = self.cover_image(profile, root)?;
@@ -201,6 +209,7 @@ impl Output {
         let images = analysis.export(&ExportSettings {
             format: Format::Png,
             standards: Vec::new(),
+            print_profile: None,
             pixel_per_pt: FRONT_HEIGHT / height,
             date: None,
         })?;
@@ -270,10 +279,29 @@ fn settings(profile: &ExportProfile, format: Format, date: Option<Datetime>) -> 
     ExportSettings {
         format,
         standards: profile.standards.clone(),
+        print_profile: None,
         pixel_per_pt: f32::from(u16::try_from(profile.resolution()).unwrap_or(u16::MAX))
             / POINTS_PER_INCH,
         date,
     }
+}
+
+fn print_profile(
+    profile: &ExportProfile,
+    root: &Path,
+) -> Result<Option<PrintProfile>, ProfileError> {
+    profile
+        .icc_profile
+        .as_ref()
+        .filter(|_| profile.is_for_printer())
+        .map(|path| {
+            let file = root.join(path);
+            if !file.is_file() {
+                return Err(ProfileError::MissingIccProfile(path.clone()));
+            }
+            PrintProfile::read(&file).ok_or_else(|| ProfileError::IccProfile(path.clone()))
+        })
+        .transpose()
 }
 
 #[cfg(test)]
@@ -531,6 +559,39 @@ mod tests {
         assert!(matches!(
             output.export_profile(&book, folder.path(), Path::new("main.typ")),
             Err(ProfileError::Cover(path)) if path == Path::new("out/book.epub")
+        ));
+    }
+
+    #[test]
+    fn a_profile_for_a_printer_reads_its_icc_profile() {
+        let folder = tempfile::tempdir().unwrap();
+        let icc = crate::icc::tests::profile(*b"prtr", *b"CMYK", "Test Coated");
+        fs::write(folder.path().join("coated.icc"), icc).unwrap();
+        fs::write(folder.path().join("wrong.icc"), "text").unwrap();
+        let output = analyze(
+            &world(folder.path()),
+            "#set document(title: [Book])\nHello.",
+        );
+        let mut print = profile(ExportFormat::Pdf, "print.pdf");
+        print.standards = vec!["x-4".to_owned()];
+        print.icc_profile = Some(PathBuf::from("coated.icc"));
+
+        let made = output.export_profile(&print, folder.path(), Path::new("main.typ"));
+
+        assert_eq!(made.unwrap().files, [PathBuf::from("print.pdf")]);
+        let pdf = fs::read(folder.path().join("print.pdf")).unwrap();
+        assert!(String::from_utf8_lossy(&pdf).contains("(Test Coated)"));
+
+        print.icc_profile = Some(PathBuf::from("wrong.icc"));
+        assert!(matches!(
+            output.export_profile(&print, folder.path(), Path::new("main.typ")),
+            Err(ProfileError::IccProfile(path)) if path == Path::new("wrong.icc")
+        ));
+
+        print.icc_profile = Some(PathBuf::from("missing.icc"));
+        assert!(matches!(
+            output.export_profile(&print, folder.path(), Path::new("main.typ")),
+            Err(ProfileError::MissingIccProfile(path)) if path == Path::new("missing.icc")
         ));
     }
 

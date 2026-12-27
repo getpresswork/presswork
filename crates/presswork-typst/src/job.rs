@@ -305,6 +305,7 @@ mod tests {
                 .analysis
                 .unwrap()
                 .export(&crate::ExportSettings {
+                    print_profile: None,
                     format: crate::Format::Svg,
                     standards: Vec::new(),
                     pixel_per_pt: 1.0,

@@ -86,6 +86,7 @@ output = "out/pages/page-{0p}.png"
 | `standards` | PDF standards, for example `["a-2b", "ua-1"]`. | None |
 | `output` | The path of the file in the project folder. For PNG and SVG, `{p}` is the page number, and `{0p}` is the page number with zeros at the start. | Next to the main file |
 | `ppi` | The resolution of PNG files. | `144` |
+| `icc-profile` | The color profile of your printer, for example `"print/coated.icc"`. The standard `x-4` needs this key. Refer to [Files for a printer](#files-for-a-printer). | None |
 | `cover` | The cover image of an e-book, for example `"art/cover.png"`. The value `"cover.typ"` uses the front of the [print cover](cover.md). | No cover |
 | `image-ppi` | Preflight: the lowest resolution of images. | No check |
 | `page-size` | Preflight: the trim size of each page, for example `"6in x 9in"`. | No check |
@@ -94,7 +95,31 @@ output = "out/pages/page-{0p}.png"
 | `max-ink` | Preflight: the largest sum of the four inks of a color in percent, for example `240`. Your printer tells this limit. The check does not include images. | No check |
 | `colors` | Preflight: `cmyk` permits cyan, magenta, yellow, and black (CMYK), gray, and spot colors. `gray` permits only gray. | No check |
 
-The standards are `1.4`, `1.5`, `1.6`, `1.7`, `2.0`, `a-1b`, `a-1a`, `a-2b`, `a-2u`, `a-2a`, `a-3b`, `a-3u`, `a-3a`, `a-4`, `a-4f`, `a-4e`, and `ua-1`.
+The standards are `1.4`, `1.5`, `1.6`, `1.7`, `2.0`, `a-1b`, `a-1a`, `a-2b`, `a-2u`, `a-2a`, `a-3b`, `a-3u`, `a-3a`, `a-4`, `a-4f`, `a-4e`, `ua-1`, and `x-4`.
+
+## Files for a printer
+
+Many printers ask for a PDF/X-4 file. This standard makes sure that the file contains all that the printer needs: the fonts, the trim size of each page, and the colors of the printing process.
+
+1. Ask your printer for the International Color Consortium (ICC) profile of the printing process. It is a file with the extension `.icc` or `.icm`.
+2. Put the file into the project folder.
+3. In the **Publish** workspace, click **Edit** next to the profile for the printer.
+4. Select **Make a file for a printer (PDF/X-4)**.
+5. In **ICC profile**, type the path of the file, for example `print/coated.icc`.
+6. Click **Save**, then click **Export**.
+7. Send the file to your printer for a test before you order the book.
+
+The document needs a title, for example `#set document(title: [Field Notes])`.
+
+A PDF/X-4 file is different from other PDF files:
+
+- Black and gray text uses only the black ink. Without PDF/X-4, a printer can mix it from all four inks.
+- Colors from `cmyk(…)` go to the printer without a change. The printer converts red, green, and blue (RGB) colors with the ICC profile. This includes black and gray colors in SVG images. To find RGB colors in your document, set **Colors** of the profile to CMYK.
+- The file has no links and no tags for screen readers. For a file to read on a screen, make a second profile.
+- The file cannot contain an image that is a PDF file. Preflight shows these images. Use an SVG file in its place.
+- The file cannot also be a PDF/A or a PDF/UA file.
+
+Presswork makes these files only with its built-in Typst engine. If the project uses a [different Typst version](typst-versions.md), the export gives an error.
 
 ## E-books
 

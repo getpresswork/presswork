@@ -53,12 +53,12 @@ The first part is the dialog **Book details** (D329). It keeps the details of on
 
 ## Print production
 
-- Typst documents can use cyan, magenta, yellow, and black (CMYK) colors. Export profiles can contain International Color Consortium (ICC) profiles and an output intent.
+- Typst documents can use cyan, magenta, yellow, and black (CMYK) colors. An export profile can contain the International Color Consortium (ICC) profile of the printer (D376).
 - Presswork can add crop marks, bleed marks, and color bars.
 - Presswork can impose pages, for example as a saddle-stitched booklet or as signatures for a bound book. Presswork does the imposition with a Typst document that places the pages of the exported PDF file.
-- Presswork can make PDF/X files for printers.
+- Presswork can make PDF/X-4 files for printers (D376).
 
-The method for PDF/X output is an open question. Typst does not export PDF/X at this time. The two options are a future Typst function or a conversion tool in the toolchain manager. The export profile hides the method. So the method can change without an effect on projects.
+The official Typst does not export PDF/X. Presswork has patches for Typst and for its PDF library that add PDF/X-4. The export profile hides the method. So the method can change without an effect on projects.
 
 ## Asset library
 

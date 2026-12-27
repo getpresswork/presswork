@@ -23,6 +23,7 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | Continue a split block without a loss of text | A table or a block across two pages keeps all its text. | Yes |
 | Stop a running compilation | Presswork can stop a compilation that takes too long. | No |
 | Give the margins of a page | The typesetting checks and the guides know the text area of a page. | No |
+| Export PDF/X-4 files | An export profile can make a file for a printer. This patch needs the changed [krilla](../krilla/README.md). | No |
 
 ## Rules
 
@@ -37,20 +38,21 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 1. Clone Typst with the patches. Each patch is one commit:
 
    ```sh
-   bash .github/scripts/typst-patches.sh open ../typst-presswork
+   bash .github/scripts/typst-patches.sh open typst ../typst-presswork
    ```
 
 2. Change the code in the clone, and commit it. To change a patch, change its commit, for example with `git commit --fixup` and `git rebase --autosquash v0.15.1`.
-3. Run the tests of Typst in the clone:
+3. Run the tests of Typst in the clone. The option gives the path of the changed krilla:
 
    ```sh
-   cargo test --workspace --test tests
+   cargo test --workspace --test tests \
+     --config "patch.crates-io.krilla.path='/path/to/presswork/third-party/krilla/krilla'"
    ```
 
 4. Write the commits into this folder:
 
    ```sh
-   bash .github/scripts/typst-patches.sh save ../typst-presswork
+   bash .github/scripts/typst-patches.sh save typst ../typst-presswork
    ```
 
 5. Run the tests of Presswork.
@@ -68,5 +70,6 @@ A patch cannot change a `Cargo.toml` file of Typst, because crates.io writes a d
    ```
 
 3. If Git stops at a conflict, correct the code, then run `git rebase --continue`. If Typst now has its own correction, remove the patch with `git rebase --skip`.
-4. Run the tests of Typst, then save the patches, as above. The script writes the new version and its digests into `crates.txt`.
-5. Change the version of all Typst crates in the root `Cargo.toml`, and run the tests of Presswork.
+4. If the new version uses a different krilla, move the [patches for krilla](../krilla/README.md) too.
+5. Run the tests of Typst, then save the patches, as above. The script writes the new version and its digests into `crates.txt`.
+6. Change the version of all Typst crates in the root `Cargo.toml`, and run the tests of Presswork.

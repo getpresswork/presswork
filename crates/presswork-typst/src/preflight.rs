@@ -30,6 +30,7 @@ pub struct Rules {
     pub bleed: Option<Length>,
     pub safe_margin: Option<Length>,
     pub maximum_ink: Option<u32>,
+    pub is_for_printer: bool,
 }
 
 impl Rules {
@@ -42,6 +43,7 @@ impl Rules {
             bleed: profile.bleed,
             safe_margin: profile.safe_margin,
             maximum_ink: profile.max_ink,
+            is_for_printer: profile.is_for_printer(),
         }
     }
 }
@@ -54,6 +56,7 @@ pub enum ProblemKind {
         minimum: u32,
     },
     MissingAltText,
+    PdfImage,
     SkippedHeading {
         level: usize,
         previous: usize,
@@ -125,6 +128,7 @@ impl ProblemKind {
         matches!(
             self,
             Self::LowResolution { .. }
+                | Self::PdfImage
                 | Self::PageSize { .. }
                 | Self::Color { .. }
                 | Self::GradientSpace { .. }
@@ -503,6 +507,9 @@ impl Check<'_> {
         if image.alt().is_none() {
             self.push(ProblemKind::MissingAltText, source.clone(), area);
         }
+        if self.rules.is_for_printer && matches!(image.kind(), ImageKind::Pdf(_)) {
+            self.push(ProblemKind::PdfImage, source.clone(), area);
+        }
         if let (Some(minimum), ImageKind::Raster(raster)) = (self.rules.minimum_ppi, image.kind()) {
             let scale_x = transform.sx.get().hypot(transform.ky.get());
             let scale_y = transform.kx.get().hypot(transform.sy.get());
@@ -602,6 +609,41 @@ mod tests {
 
     fn problems(text: &str, rules: Rules) -> Vec<Problem> {
         output(text).0.preflight(&rules)
+    }
+
+    #[test]
+    fn a_pdf_image_is_a_problem_in_a_file_for_a_printer() {
+        let page = output("#set page(width: 1in, height: 1in)\nText.").0;
+        let settings = crate::ExportSettings {
+            format: crate::Format::Pdf,
+            standards: Vec::new(),
+            print_profile: None,
+            pixel_per_pt: 1.0,
+            date: None,
+        };
+        let pdf = page.analysis.unwrap().export(&settings).unwrap().remove(0);
+        let text = "#image(\"figure.pdf\", alt: \"A figure\")";
+        let (_, folder) = output("");
+        fs::write(folder.path().join("figure.pdf"), pdf).unwrap();
+        let world = Mutex::new(World::open(
+            Arc::new(Fonts::embedded()),
+            None,
+            folder.path().to_path_buf(),
+            Path::new("main.typ"),
+        ));
+        let output = analyze(&world, text);
+
+        let found = |is_for_printer| {
+            let rules = Rules {
+                is_for_printer,
+                ..Rules::default()
+            };
+            kinds(&output.preflight(&rules))
+        };
+
+        assert_eq!(found(true), [(Some(0), ProblemKind::PdfImage)]);
+        assert_eq!(found(false), []);
+        assert!(ProblemKind::PdfImage.depends_on_profile());
     }
 
     #[test]

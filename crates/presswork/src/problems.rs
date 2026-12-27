@@ -42,6 +42,7 @@ pub(crate) fn problem_sentence(problem: &Problem, localizer: &Localizer) -> Stri
             "problem-resolution"
         }
         ProblemKind::MissingAltText => "problem-alt",
+        ProblemKind::PdfImage => "problem-pdf-image",
         ProblemKind::SkippedHeading { level, previous } => {
             args.set("level", *level);
             args.set("previous", *previous);

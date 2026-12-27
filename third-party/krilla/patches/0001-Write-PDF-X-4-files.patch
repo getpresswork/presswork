@@ -1,0 +1,809 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Sun, 27 Dec 2026 08:40:23 +0000
+Subject: [PATCH] Write PDF/X-4 files
+
+
+diff --git a/crates/krilla/src/chunk_container.rs b/crates/krilla/src/chunk_container.rs
+index 0530dd2..76a5985 100644
+--- a/crates/krilla/src/chunk_container.rs
++++ b/crates/krilla/src/chunk_container.rs
+@@ -192,7 +192,11 @@ impl ChunkContainer {
+             instance_id.as_bytes().to_vec(),
+         ));
+ 
+-        xmp.rendition_class(RenditionClass::Proof);
++        xmp.rendition_class(if validators.exchange().is_some() {
++            RenditionClass::Default
++        } else {
++            RenditionClass::Proof
++        });
+         sc.serialize_settings().pdf_version().write_xmp(&mut xmp);
+ 
+         let named_destinations = sc.global_objects.named_destinations.take();
+diff --git a/crates/krilla/src/configure/mod.rs b/crates/krilla/src/configure/mod.rs
+index 187cd55..a86d1ba 100644
+--- a/crates/krilla/src/configure/mod.rs
++++ b/crates/krilla/src/configure/mod.rs
+@@ -3,7 +3,7 @@
+ pub mod validate;
+ mod version;
+ 
+-pub use validate::{Accessibility, Archival, ValidationError, Validator, Validators};
++pub use validate::{Accessibility, Archival, Exchange, ValidationError, Validator, Validators};
+ pub use version::PdfVersion;
+ 
+ use crate::configure::validate::ValidatorsBuilder;
+@@ -64,6 +64,12 @@ impl ConfigurationBuilder {
+         self
+     }
+ 
++    /// Set the PDF/X validator, overwriting the current one if already set.
++    pub fn with_exchange_validator(mut self, exchange: Exchange) -> Self {
++        self.validators = self.validators.with_exchange_validator(exchange);
++        self
++    }
++
+     /// Build the [`Configuration`], returning an error if the validators and version are incompatible.
+     pub fn finish(self) -> Result<Configuration, ConfigurationError> {
+         let validators = self
+diff --git a/crates/krilla/src/configure/validate.rs b/crates/krilla/src/configure/validate.rs
+index e92da05..896f022 100644
+--- a/crates/krilla/src/configure/validate.rs
++++ b/crates/krilla/src/configure/validate.rs
+@@ -142,6 +142,10 @@ pub enum ValidationError {
+     EmbeddedPDF(Option<Location>),
+     /// A feature only available in a later PDF version was required.
+     RequiresNewerPdfVersion(VersionedFeature, Option<Location>),
++    /// The standard needs a
++    /// [`print_condition`](crate::SerializeSettings::print_condition), but the
++    /// settings do not have one.
++    MissingPrintCondition,
+ }
+ 
+ /// Features that may require a later PDF version than the current one.
+@@ -171,6 +175,7 @@ impl VersionedFeature {
+ pub struct Validators {
+     a: Option<Archival>,
+     ua: Option<Accessibility>,
++    x: Option<Exchange>,
+ }
+ 
+ impl Validators {
+@@ -179,19 +184,20 @@ impl Validators {
+     pub fn prohibits(self, error: &ValidationError) -> Option<Self> {
+         let a = self.a.filter(|v| v.prohibits(error));
+         let ua = self.ua.filter(|v| v.prohibits(error));
++        let x = self.x.filter(|v| v.prohibits(error));
+ 
+-        let any = a.is_some() || ua.is_some();
+-        any.then_some(Self { a, ua })
++        let any = a.is_some() || ua.is_some() || x.is_some();
++        any.then_some(Self { a, ua, x })
+     }
+ 
+     /// Returns `true` if no validators are set.
+     pub fn is_empty(self) -> bool {
+-        self.a.is_none() && self.ua.is_none()
++        self.a.is_none() && self.ua.is_none() && self.x.is_none()
+     }
+ 
+     /// Returns the number of set validators.
+     pub fn len(self) -> usize {
+-        (if self.a.is_some() { 1 } else { 0 }) + (if self.ua.is_some() { 1 } else { 0 })
++        self.into_iter().count()
+     }
+ 
+     /// Returns the PDF/A validator, if set.
+@@ -204,6 +210,11 @@ impl Validators {
+         self.ua
+     }
+ 
++    /// Return the PDF/X validator, if any.
++    pub fn exchange(self) -> Option<Exchange> {
++        self.x
++    }
++
+     /// Whether the font must supply valid Unicode code points for each of the
+     /// drawn glyphs.
+     pub(crate) fn requires_codepoint_mappings(self) -> bool {
+@@ -283,7 +294,9 @@ impl Validators {
+     }
+ 
+     pub(crate) fn output_intent(self) -> Option<OutputIntentSubtype<'static>> {
+-        self.a.map(Archival::output_intent)
++        self.a
++            .map(Archival::output_intent)
++            .or(self.x.map(Exchange::output_intent))
+     }
+ 
+     pub(crate) fn write_xmp(self, xmp: &mut XmpWriter) {
+@@ -304,6 +317,10 @@ impl Validators {
+         if let Some(ua) = self.ua {
+             ua.write_xmp(xmp);
+         }
++
++        if let Some(x) = self.x {
++            x.write_xmp(xmp);
++        }
+     }
+ 
+     /// Returns the maximum PDF version allowed by all active validators.
+@@ -311,6 +328,7 @@ impl Validators {
+         self.a
+             .map_or(PdfVersion::MAX, |v| v.max())
+             .min(self.ua.map_or(PdfVersion::MAX, |v| v.max()))
++            .min(self.x.map_or(PdfVersion::MAX, |v| v.max()))
+     }
+ 
+     /// Returns the minimum PDF version required by all active validators, if any.
+@@ -318,17 +336,22 @@ impl Validators {
+         self.a
+             .and_then(|v| v.min())
+             .max(self.ua.and_then(|v| v.min()))
++            .max(self.x.and_then(|v| v.min()))
+     }
+ }
+ 
+ impl IntoIterator for Validators {
+     type Item = Validator;
+-    type IntoIter = std::iter::Flatten<std::array::IntoIter<Option<Validator>, 2>>;
++    type IntoIter = std::iter::Flatten<std::array::IntoIter<Option<Validator>, 3>>;
+ 
+     fn into_iter(self) -> Self::IntoIter {
+-        [self.a.map(Validator::A), self.ua.map(Validator::Ua)]
+-            .into_iter()
+-            .flatten()
++        [
++            self.a.map(Validator::A),
++            self.ua.map(Validator::Ua),
++            self.x.map(Validator::X),
++        ]
++        .into_iter()
++        .flatten()
+     }
+ }
+ 
+@@ -342,6 +365,7 @@ impl ValidatorsBuilder {
+         match validator {
+             Validator::A(a) => self.with_archival_validator(a),
+             Validator::Ua(ua) => self.with_accessibility_validator(ua),
++            Validator::X(x) => self.with_exchange_validator(x),
+         }
+     }
+ 
+@@ -357,6 +381,12 @@ impl ValidatorsBuilder {
+         self
+     }
+ 
++    /// Set the PDF/X validator, overwriting the current one if already set.
++    pub fn with_exchange_validator(mut self, exchange: Exchange) -> Self {
++        self.0.x = Some(exchange);
++        self
++    }
++
+     pub(crate) fn finish(self) -> Result<Validators, Validators> {
+         let min = self.0.min().unwrap_or(PdfVersion::MIN);
+         let max = self.0.max();
+@@ -376,6 +406,8 @@ pub enum Validator {
+     A(Archival),
+     /// A PDF/UA accessibility validator.
+     Ua(Accessibility),
++    /// A PDF/X exchange validator.
++    X(Exchange),
+ }
+ 
+ impl Validator {
+@@ -383,6 +415,7 @@ impl Validator {
+         match self {
+             Self::A(a) => a.requires_codepoint_mappings(),
+             Self::Ua(ua) => ua.requires_codepoint_mappings(),
++            Self::X(x) => x.requires_codepoint_mappings(),
+         }
+     }
+ 
+@@ -390,6 +423,7 @@ impl Validator {
+         match self {
+             Self::A(a) => a.requires_tagging(),
+             Self::Ua(ua) => ua.requires_tagging(),
++            Self::X(x) => x.requires_tagging(),
+         }
+     }
+ 
+@@ -397,6 +431,7 @@ impl Validator {
+         match self {
+             Self::A(a) => a.requires_xmp_metadata(),
+             Self::Ua(ua) => ua.requires_xmp_metadata(),
++            Self::X(x) => x.requires_xmp_metadata(),
+         }
+     }
+ 
+@@ -405,6 +440,7 @@ impl Validator {
+         match self {
+             Self::A(a) => a.min(),
+             Self::Ua(ua) => ua.min(),
++            Self::X(x) => x.min(),
+         }
+     }
+ 
+@@ -413,6 +449,7 @@ impl Validator {
+         match self {
+             Self::A(a) => a.max(),
+             Self::Ua(ua) => ua.max(),
++            Self::X(x) => x.max(),
+         }
+     }
+ 
+@@ -421,6 +458,7 @@ impl Validator {
+         match self {
+             Self::A(a) => a.as_str(),
+             Self::Ua(ua) => ua.as_str(),
++            Self::X(x) => x.as_str(),
+         }
+     }
+ }
+@@ -437,6 +475,12 @@ impl From<Accessibility> for Validator {
+     }
+ }
+ 
++impl From<Exchange> for Validator {
++    fn from(x: Exchange) -> Self {
++        Self::X(x)
++    }
++}
++
+ /// A PDF/A conformance level.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+ #[allow(non_camel_case_types)]
+@@ -557,6 +601,7 @@ impl Archival {
+                 | ValidationError::InvalidCodepointMapping(_, _, _, _)
+                 | ValidationError::UnicodePrivateArea(_, _, _, _)
+                 | ValidationError::NoDocumentTitle
++                | ValidationError::MissingPrintCondition
+                 | ValidationError::MissingHeadingTitle
+                 | ValidationError::MissingDocumentOutline
+                 | ValidationError::EmbeddedFile(_, _)
+@@ -601,6 +646,7 @@ impl Archival {
+                 | ValidationError::TooLongDictionary
+                 | ValidationError::TooLargeFloat
+                 | ValidationError::NoDocumentTitle
++                | ValidationError::MissingPrintCondition
+                 | ValidationError::Transparency(_)
+                 | ValidationError::MissingHeadingTitle
+                 | ValidationError::MissingDocumentOutline
+@@ -671,6 +717,7 @@ impl Archival {
+                 | ValidationError::ContainsPostScript(_)
+                 | ValidationError::NoDocumentLanguage
+                 | ValidationError::NoDocumentTitle
++                | ValidationError::MissingPrintCondition
+                 | ValidationError::MissingAltText(_)
+                 | ValidationError::MissingHeadingTitle
+                 | ValidationError::MissingDocumentOutline
+@@ -1134,7 +1181,8 @@ impl Accessibility {
+                     EmbedError::Existence | EmbedError::MissingDate | EmbedError::MissingMimeType,
+                     _,
+                 )
+-                | ValidationError::MissingDocumentDate,
++                | ValidationError::MissingDocumentDate
++                | ValidationError::MissingPrintCondition,
+             ) => false,
+         }
+     }
+@@ -1201,6 +1249,125 @@ impl Accessibility {
+     }
+ }
+ 
++/// PDF/X validators, for files that go to a printer.
++///
++/// These standards need a [`print_condition`](crate::SerializeSettings::print_condition).
++/// The following requirements are not checked, so make sure to meet them yourself:
++/// - Each page has a trim box.
++/// - No page has annotations.
++/// - No PDF/A validator is active at the same time.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++pub enum Exchange {
++    /// The validator for the PDF/X-4 standard.
++    X4,
++}
++
++impl Exchange {
++    fn prohibits(self, error: &ValidationError) -> bool {
++        match (self, error) {
++            (
++                Self::X4,
++                ValidationError::InconsistentSeparationFallback(_)
++                | ValidationError::RestrictedLicense(_)
++                | ValidationError::NoDocumentTitle
++                | ValidationError::MissingDocumentDate
++                | ValidationError::EmbeddedFile(EmbedError::Existence, _)
++                | ValidationError::EmbeddedPDF(_)
++                | ValidationError::MissingPrintCondition,
++            ) => true,
++            (
++                Self::X4,
++                ValidationError::TooLongString
++                | ValidationError::TooLongName
++                | ValidationError::TooLongArray
++                | ValidationError::TooLongDictionary
++                | ValidationError::TooLargeFloat
++                | ValidationError::TooManyIndirectObjects
++                | ValidationError::TooHighQNestingLevel
++                | ValidationError::ContainsPostScript(_)
++                | ValidationError::MissingCMYKProfile
++                | ValidationError::ContainsNotDefGlyph(_, _, _)
++                | ValidationError::NoCodepointMapping(_, _, _)
++                | ValidationError::InvalidCodepointMapping(_, _, _, _)
++                | ValidationError::UnicodePrivateArea(_, _, _, _)
++                | ValidationError::NoDocumentLanguage
++                | ValidationError::MissingAltText(_)
++                | ValidationError::MissingHeadingTitle
++                | ValidationError::MissingDocumentOutline
++                | ValidationError::MissingAnnotationAltText(_)
++                | ValidationError::Transparency(_)
++                | ValidationError::ImageInterpolation(_)
++                | ValidationError::EmbeddedFile(
++                    EmbedError::MissingDate
++                    | EmbedError::MissingDescription
++                    | EmbedError::MissingMimeType,
++                    _,
++                )
++                | ValidationError::MissingTagging
++                | ValidationError::RequiresNewerPdfVersion(
++                    VersionedFeature::HeaderFooterArtifactSubtypes
++                    | VersionedFeature::StructureOrderTabbing
++                    | VersionedFeature::TableHeaderScope,
++                    _,
++                ),
++            ) => false,
++        }
++    }
++
++    fn requires_codepoint_mappings(self) -> bool {
++        match self {
++            Self::X4 => false,
++        }
++    }
++
++    fn requires_tagging(self) -> bool {
++        match self {
++            Self::X4 => false,
++        }
++    }
++
++    fn requires_xmp_metadata(self) -> bool {
++        match self {
++            Self::X4 => true,
++        }
++    }
++
++    fn output_intent(self) -> OutputIntentSubtype<'static> {
++        match self {
++            Self::X4 => OutputIntentSubtype::PDFX,
++        }
++    }
++
++    fn write_xmp(self, xmp: &mut XmpWriter) {
++        xmp.pdfx_version(self.as_str());
++        xmp.trapped(false);
++        xmp.version_id("1");
++    }
++
++    /// The string representation of the validator.
++    pub fn as_str(self) -> &'static str {
++        match self {
++            Self::X4 => "PDF/X-4",
++        }
++    }
++
++    /// Return the minimum allowed PDF version that is compatible with this validator.
++    pub const fn min(self) -> Option<PdfVersion> {
++        match self {
++            // PDF/X-4 is specified against PDF 1.6.
++            Self::X4 => Some(PdfVersion::Pdf16),
++        }
++    }
++
++    /// Return the maximum allowed PDF version that is compatible with this validator.
++    pub const fn max(self) -> PdfVersion {
++        match self {
++            // PDF/X-4 is specified against PDF 1.6.
++            Self::X4 => PdfVersion::Pdf16,
++        }
++    }
++}
++
+ #[derive(Debug, Default, Clone, PartialEq)]
+ pub(crate) struct ValidationStore {
+     /// Maps from the name of a Separation colorant to a hash of its fallback
+diff --git a/crates/krilla/src/graphics/color.rs b/crates/krilla/src/graphics/color.rs
+index 559305c..b52002e 100644
+--- a/crates/krilla/src/graphics/color.rs
++++ b/crates/krilla/src/graphics/color.rs
+@@ -130,7 +130,7 @@ impl RegularColor {
+     pub(crate) fn color_space(&self, sc: &mut SerializeContext) -> RegularColorSpace {
+         match self {
+             Self::Rgb(r) => r.color_space(sc.serialize_settings().no_device_cs),
+-            Self::Luma(_) => luma::color_space(sc.serialize_settings().no_device_cs),
++            Self::Luma(_) => luma::color_space(sc.serialize_settings().no_device_gray()),
+             Self::Cmyk(_) => match cmyk::color_space(&sc.serialize_settings()) {
+                 None => {
+                     sc.register_validation_error(ValidationError::MissingCMYKProfile);
+diff --git a/crates/krilla/src/graphics/image.rs b/crates/krilla/src/graphics/image.rs
+index 22a68ca..fb1aa40 100644
+--- a/crates/krilla/src/graphics/image.rs
++++ b/crates/krilla/src/graphics/image.rs
+@@ -407,7 +407,7 @@ impl Image {
+                     rgb::color_space(sc.serialize_settings().no_device_cs).into()
+                 }
+                 ImageColorspace::Luma => {
+-                    luma::color_space(sc.serialize_settings().no_device_cs).into()
++                    luma::color_space(sc.serialize_settings().no_device_gray()).into()
+                 }
+                 ImageColorspace::Cmyk => match cmyk::color_space(&sc.serialize_settings()) {
+                     None => {
+diff --git a/crates/krilla/src/graphics/shading_function.rs b/crates/krilla/src/graphics/shading_function.rs
+index 0b652a8..74056ac 100644
+--- a/crates/krilla/src/graphics/shading_function.rs
++++ b/crates/krilla/src/graphics/shading_function.rs
+@@ -278,7 +278,7 @@ impl Resourceable for ShadingFunction {
+ 
+ fn shading_color_space(sc: &mut SerializeContext, color: Color, use_opacities: bool) -> ColorSpace {
+     if use_opacities {
+-        luma::color_space(sc.serialize_settings().no_device_cs).into()
++        luma::color_space(sc.serialize_settings().no_device_gray()).into()
+     } else {
+         color.color_space(sc)
+     }
+diff --git a/crates/krilla/src/graphics/xobject.rs b/crates/krilla/src/graphics/xobject.rs
+index 28d6f38..a6512a8 100644
+--- a/crates/krilla/src/graphics/xobject.rs
++++ b/crates/krilla/src/graphics/xobject.rs
+@@ -6,7 +6,7 @@ use pdf_writer::{Finish, Name, Ref};
+ use crate::chunk_container::ChunkContainer;
+ use crate::configure::ValidationError;
+ use crate::geom::Rect;
+-use crate::graphics::color::{rgb, DEVICE_RGB};
++use crate::graphics::color::{rgb, DeviceColorSpace, DEVICE_CMYK, DEVICE_RGB};
+ use crate::resource;
+ use crate::resource::{Resource, Resourceable};
+ use crate::serialize::{Cacheable, MaybeDeviceColorSpace, SerializeContext};
+@@ -89,10 +89,14 @@ impl Cacheable for XObject {
+         // So while we don't technically always need to write it, let's just play it save
+         // and always add a group color space in case we have a transparency group.
+         let transparency_group_cs = if use_transparency_group {
+-            Some(sc.register_colorspace(
+-                chunk_container,
+-                rgb::color_space(serialize_settings.no_device_cs).into(),
+-            ))
++            // Colors of a print document must not go through RGB. Otherwise,
++            // black text would come out in all four inks.
++            let color_space = if serialize_settings.validators().exchange().is_some() {
++                DeviceColorSpace::Cmyk.into()
++            } else {
++                rgb::color_space(serialize_settings.no_device_cs)
++            };
++            Some(sc.register_colorspace(chunk_container, color_space.into()))
+         } else {
+             None
+         };
+@@ -130,6 +134,9 @@ impl Cacheable for XObject {
+ 
+                 match transparency_group_cs {
+                     MaybeDeviceColorSpace::DeviceRgb => pdf_cs.primitive(DEVICE_RGB.to_pdf_name()),
++                    MaybeDeviceColorSpace::DeviceCMYK => {
++                        pdf_cs.primitive(DEVICE_CMYK.to_pdf_name())
++                    }
+                     // Can only be SRGB
+                     MaybeDeviceColorSpace::ColorSpace(cs) => pdf_cs.primitive(cs.get_ref()),
+                     _ => unreachable!(),
+diff --git a/crates/krilla/src/interchange/metadata.rs b/crates/krilla/src/interchange/metadata.rs
+index 18dde72..86f85aa 100644
+--- a/crates/krilla/src/interchange/metadata.rs
++++ b/crates/krilla/src/interchange/metadata.rs
+@@ -5,6 +5,7 @@
+ //! in the document via [`Document::set_metadata`].
+ //!
+ //! [`Document::set_metadata`]: crate::document::Document::set_metadata
++use pdf_writer::types::TrappingStatus;
+ use pdf_writer::{Finish, Pdf, Ref, TextStr};
+ use std::cell::LazyCell;
+ use xmp_writer::{LangId, Timezone, XmpWriter};
+@@ -199,6 +200,10 @@ impl Metadata {
+             xmp.modify_date(date);
+             xmp.create_date(date);
+ 
++            if sc.serialize_settings().validators().exchange().is_some() {
++                xmp.metadata_date(date);
++            }
++
+             if sc
+                 .serialize_settings()
+                 .validators()
+@@ -292,6 +297,10 @@ impl Metadata {
+                 document_info.modified_date(pdf_date(date_time));
+                 document_info.creation_date(pdf_date(date_time));
+             }
++
++            if config.validators().exchange().is_some() {
++                document_info.trapped(TrappingStatus::NotTrapped);
++            }
+         }
+     }
+ }
+diff --git a/crates/krilla/src/lib.rs b/crates/krilla/src/lib.rs
+index 49818ff..871eb85 100644
+--- a/crates/krilla/src/lib.rs
++++ b/crates/krilla/src/lib.rs
+@@ -176,4 +176,4 @@ pub use document::*;
+ pub use graphics::*;
+ pub use interactive::*;
+ pub use interchange::*;
+-pub use serialize::SerializeSettings;
++pub use serialize::{PrintCondition, SerializeSettings};
+diff --git a/crates/krilla/src/serialize.rs b/crates/krilla/src/serialize.rs
+index eca1657..c2b4d7d 100644
+--- a/crates/krilla/src/serialize.rs
++++ b/crates/krilla/src/serialize.rs
+@@ -80,6 +80,12 @@ pub struct SerializeSettings {
+     /// This is usually not required, but it is for example required when exporting
+     /// to PDF/A and using a CMYK color, since they have to be device-independent.
+     pub cmyk_profile: Option<ICCProfile<4>>,
++    /// The printing process that the document is made for.
++    ///
++    /// The [PDF/X validators](crate::configure::Exchange) require it. Gray and
++    /// CMYK colors then are the inks of this process, so black text is printed
++    /// with black ink only.
++    pub print_condition: Option<PrintCondition>,
+     /// A validator and PDF version used for export.
+     ///
+     /// In case validation fails, export will fail, and a list of validation errors that
+@@ -118,6 +124,15 @@ pub struct SerializeSettings {
+     pub render_svg_glyph_fn: RenderSvgGlyphFn,
+ }
+ 
++/// A printing process.
++#[derive(Clone, Debug, PartialEq, Eq, Hash)]
++pub struct PrintCondition {
++    /// The name of the process, for example `Coated FOGRA39`.
++    pub name: String,
++    /// The ICC profile of the process. It must be the profile of a printer.
++    pub profile: ICCProfile<4>,
++}
++
+ pub type RenderSvgGlyphFn = fn(&[u8], rgb::Color, GlyphId, (f32, f32), &mut Surface) -> Option<()>;
+ 
+ impl SerializeSettings {
+@@ -129,6 +144,11 @@ impl SerializeSettings {
+         self.configuration.validators()
+     }
+ 
++    /// Whether gray colors should be device-independent.
++    pub(crate) fn no_device_gray(&self) -> bool {
++        self.no_device_cs && self.validators().exchange().is_none()
++    }
++
+     /// Whether the `/AF` key is supported, accounting for the PDF version and active standards.
+     pub(crate) fn supports_associated_files(&self) -> bool {
+         self.configuration.version().specifies_associated_files()
+@@ -145,6 +165,7 @@ impl Default for SerializeSettings {
+             no_device_cs: false,
+             xmp_metadata: true,
+             cmyk_profile: None,
++            print_condition: None,
+             configuration: Configuration::default(),
+             enable_tagging: true,
+             render_svg_glyph_fn: |_, _, _, _, _| None,
+@@ -686,6 +707,11 @@ impl SerializeContext {
+ impl SerializeContext {
+     fn serialize_destination_profiles(&mut self, chunk_container: &mut ChunkContainer) {
+         let validators = self.serialize_settings.validators();
++        if validators.exchange().is_some() {
++            self.serialize_print_condition(chunk_container);
++            return;
++        }
++
+         chunk_container.non_stream.destination_profiles =
+             validators.output_intent().map(|subtype| {
+                 let root_ref = self.new_ref();
+@@ -720,6 +746,31 @@ impl SerializeContext {
+             });
+     }
+ 
++    fn serialize_print_condition(&mut self, chunk_container: &mut ChunkContainer) {
++        let subtype = self.serialize_settings.validators().output_intent();
++        let (Some(subtype), Some(condition)) =
++            (subtype, self.serialize_settings.print_condition.clone())
++        else {
++            self.register_validation_error(ValidationError::MissingPrintCondition);
++            return;
++        };
++
++        let root_ref = self.new_ref();
++        let mut chunk = self.new_chunk();
++
++        let mut array = chunk.indirect(root_ref).array();
++        array
++            .push()
++            .start::<OutputIntent>()
++            .subtype(subtype)
++            .output_condition_identifier(TextStr(&condition.name))
++            .info(TextStr(&condition.name))
++            .dest_output_profile(self.register_cacheable(chunk_container, condition.profile));
++        array.finish();
++
++        chunk_container.non_stream.destination_profiles = Some((root_ref, chunk));
++    }
++
+     fn serialize_page_label_tree(&mut self, chunk_container: &mut ChunkContainer) {
+         if let Some(container) = PageLabelContainer::new(
+             &self
+diff --git a/tests/src/main.rs b/tests/src/main.rs
+index 517a7a3..05a8d89 100644
+--- a/tests/src/main.rs
++++ b/tests/src/main.rs
+@@ -16,7 +16,9 @@ use difference::{Changeset, Difference};
+ use krilla::action::LinkAction;
+ use krilla::annotation::{Annotation, LinkAnnotation, Target};
+ use krilla::color::{cmyk, luma, rgb};
+-use krilla::configure::{Accessibility, Archival, Configuration, ConfigurationBuilder, PdfVersion};
++use krilla::configure::{
++    Accessibility, Archival, Configuration, ConfigurationBuilder, Exchange, PdfVersion,
++};
+ use krilla::error::KrillaError;
+ use krilla::geom::{Path, PathBuilder, Point, Transform};
+ use krilla::icc::ICCProfile;
+@@ -34,7 +36,7 @@ use krilla::text::Font;
+ use krilla::text::{GlyphId, KrillaGlyph};
+ use krilla::Data;
+ use krilla::Document;
+-use krilla::SerializeSettings;
++use krilla::{PrintCondition, SerializeSettings};
+ use krilla_svg::{render_svg_glyph, SurfaceExt, SvgSettings};
+ use oxipng::{InFile, OutFile};
+ #[cfg(feature = "visreg")]
+@@ -892,6 +894,7 @@ pub fn settings_1() -> SerializeSettings {
+         no_device_cs: false,
+         xmp_metadata: false,
+         cmyk_profile: None,
++        print_condition: None,
+         enable_tagging: true,
+         configuration: Configuration::default(),
+         render_svg_glyph_fn: render_svg_glyph,
+@@ -1181,6 +1184,24 @@ pub fn settings_33() -> SerializeSettings {
+     }
+ }
+ 
++pub fn settings_34() -> SerializeSettings {
++    SerializeSettings {
++        no_device_cs: true,
++        configuration: ConfigurationBuilder::new()
++            .with_exchange_validator(Exchange::X4)
++            .finish()
++            .unwrap(),
++        print_condition: Some(PrintCondition {
++            name: "ECI CMYK v2".to_string(),
++            profile: ICCProfile::new(
++                &std::fs::read(ASSETS_PATH.join("icc/eciCMYK_v2.icc")).unwrap(),
++            )
++            .unwrap(),
++        }),
++        ..settings_1()
++    }
++}
++
+ pub fn metadata_1() -> Metadata {
+     Metadata::new()
+         .language("en".to_string())
+diff --git a/tests/src/validate.rs b/tests/src/validate.rs
+index 5c78354..3772dc1 100644
+--- a/tests/src/validate.rs
++++ b/tests/src/validate.rs
+@@ -1,6 +1,6 @@
+ use krilla::action::LinkAction;
+ use krilla::annotation::{Annotation, LinkAnnotation, Target};
+-use krilla::color::{rgb, separation};
++use krilla::color::{luma, rgb, separation};
+ use krilla::configure::validate::VersionedFeature;
+ use krilla::configure::{Accessibility, ConfigurationBuilder, PdfVersion, ValidationError};
+ use krilla::embed::EmbedError;
+@@ -22,8 +22,8 @@ use crate::{
+     blue_fill, cmyk_fill, dummy_text_with_spans, green_fill, load_jpg_image, load_png_image, loc,
+     metadata_1, metadata_2, rect_to_path, red_fill, settings_1, settings_13, settings_15,
+     settings_17, settings_19, settings_20, settings_23, settings_24, settings_32, settings_33,
+-    settings_7, settings_8, settings_9, stops_with_2_solid_1, validation_errors, youtube_link,
+-    NOTO_SANS,
++    settings_34, settings_7, settings_8, settings_9, stops_with_2_solid_1, validation_errors,
++    youtube_link, NOTO_SANS,
+ };
+ use crate::{Document, SerializeSettings};
+ 
+@@ -1236,3 +1236,89 @@ fn validate_pdf14_tagged_annotation_no_ua() {
+ 
+     assert!(document.finish().is_ok());
+ }
++
++fn exchange_impl(settings: SerializeSettings) -> Document {
++    let mut document = Document::new_with(settings);
++    let mut page = document.start_page();
++    let mut surface = page.surface();
++    surface.set_fill(Some(Fill {
++        paint: luma::Color::black().into(),
++        ..Default::default()
++    }));
++    surface.draw_path(&rect_to_path(10.0, 10.0, 30.0, 30.0));
++    surface.push_isolated();
++    surface.set_fill(Some(cmyk_fill(0.5)));
++    surface.draw_path(&rect_to_path(30.0, 30.0, 70.0, 70.0));
++    surface.set_fill(Some(red_fill(1.0)));
++    surface.draw_path(&rect_to_path(70.0, 70.0, 90.0, 90.0));
++    surface.pop();
++    surface.finish();
++    page.finish();
++    document.set_metadata(metadata_2());
++    document
++}
++
++fn exchange_pdf() -> String {
++    let pdf = exchange_impl(settings_34()).finish().unwrap();
++    String::from_utf8_lossy(&pdf).into_owned()
++}
++
++#[test]
++fn validate_pdf_x4_output_intent() {
++    let pdf = exchange_pdf();
++
++    assert!(pdf.starts_with("%PDF-1.6"));
++    assert!(pdf.contains("/S /GTS_PDFX"));
++    assert!(pdf.contains("/OutputConditionIdentifier (ECI CMYK v2)"));
++    assert!(pdf.contains("/N 4"));
++}
++
++#[test]
++fn validate_pdf_x4_metadata() {
++    let pdf = exchange_pdf();
++
++    assert!(pdf.contains("/Trapped /False"));
++    for property in [
++        "<pdfxid:GTS_PDFXVersion>PDF/X-4</pdfxid:GTS_PDFXVersion>",
++        "<pdf:Trapped>False</pdf:Trapped>",
++        "<xmpMM:VersionID>1</xmpMM:VersionID>",
++        "<xmpMM:RenditionClass>default</xmpMM:RenditionClass>",
++        "<xmp:MetadataDate>",
++    ] {
++        assert!(pdf.contains(property), "{property} is missing");
++    }
++}
++
++#[test]
++fn validate_pdf_x4_uses_the_inks() {
++    let pdf = exchange_pdf();
++
++    // Black is black ink, CMYK colors are not converted, and transparent
++    // content does not go through RGB.
++    assert!(pdf.contains("0 g\n"));
++    assert!(pdf.contains(" k\n"));
++    assert!(pdf.contains("/CS /DeviceCMYK"));
++    // RGB colors stay device-independent.
++    assert!(!pdf.contains("DeviceRGB"));
++    assert!(!pdf.contains(" rg\n"));
++}
++
++#[test]
++fn validate_pdf_x4_missing_requirements() {
++    let mut document = Document::new_with(SerializeSettings {
++        print_condition: None,
++        ..settings_34()
++    });
++    document.start_page().finish();
++    document.set_metadata(Metadata::new());
++
++    let errors = validation_errors(document.finish());
++
++    for error in [
++        ValidationError::MissingPrintCondition,
++        ValidationError::NoDocumentTitle,
++        ValidationError::MissingDocumentDate,
++    ] {
++        assert!(errors.contains(&error), "{error:?} is missing");
++    }
++}

@@ -1,9 +1,11 @@
+use typst::diag::SourceDiagnostic;
 use typst::foundations::Datetime;
 use typst::utils::Scalar;
 use typst_layout::PagedDocument;
 use typst_pdf::{PdfOptions, PdfStandard, PdfStandards, Timestamp};
 use typst_render::RenderOptions;
 
+use crate::icc::PrintProfile;
 use crate::ide::Analysis;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -18,6 +20,7 @@ pub enum Format {
 pub struct ExportSettings {
     pub format: Format,
     pub standards: Vec<String>,
+    pub print_profile: Option<PrintProfile>,
     pub pixel_per_pt: f32,
     pub date: Option<Datetime>,
 }
@@ -28,6 +31,8 @@ pub enum ExportError {
     UnknownStandard(String),
     #[error("{0}")]
     Standards(String),
+    #[error("the ICC profile {0} is not correct")]
+    PrintProfile(String),
     #[error("{}", .0.join("; "))]
     Failed(Vec<String>),
     #[error("a page image did not encode: {0}")]
@@ -55,23 +60,22 @@ pub fn export(
                     standard(name).ok_or_else(|| ExportError::UnknownStandard(name.clone()))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let standards = PdfStandards::new(&list)
+            let mut standards = PdfStandards::new(&list)
                 .map_err(|error| ExportError::Standards(error.message().to_string()))?;
+            if let Some(PrintProfile { name, data }) = &settings.print_profile {
+                standards = standards
+                    .with_print_condition(name, data)
+                    .ok_or_else(|| ExportError::PrintProfile(name.clone()))?;
+            }
             let options = PdfOptions {
                 standards,
                 timestamp: settings.date.map(Timestamp::new_utc),
+                tagged: !list.contains(&PdfStandard::X_4),
                 ..PdfOptions::default()
             };
             typst_pdf::pdf(document, &options)
                 .map(|bytes| vec![bytes])
-                .map_err(|problems| {
-                    ExportError::Failed(
-                        problems
-                            .iter()
-                            .map(|problem| problem.message.to_string())
-                            .collect(),
-                    )
-                })
+                .map_err(|problems| ExportError::Failed(problems.iter().map(with_hints).collect()))
         }
         Format::Png => {
             let options = RenderOptions {
@@ -115,8 +119,18 @@ fn standard(name: &str) -> Option<PdfStandard> {
         "a-4f" => PdfStandard::A_4f,
         "a-4e" => PdfStandard::A_4e,
         "ua-1" => PdfStandard::Ua_1,
+        "x-4" => PdfStandard::X_4,
         _ => return None,
     })
+}
+
+fn with_hints(problem: &SourceDiagnostic) -> String {
+    let hints: Vec<&str> = problem.hints.iter().map(|hint| hint.v.as_str()).collect();
+    if hints.is_empty() {
+        problem.message.to_string()
+    } else {
+        format!("{} ({})", problem.message, hints.join("; "))
+    }
 }
 
 #[cfg(test)]
@@ -141,6 +155,7 @@ mod tests {
         ExportSettings {
             format,
             standards: standards.iter().map(|name| (*name).to_owned()).collect(),
+            print_profile: None,
             pixel_per_pt: 1.0,
             date: Datetime::from_ymd_hms(2026, 11, 20, 12, 0, 0),
         }
@@ -182,6 +197,104 @@ mod tests {
 
         let text = String::from_utf8_lossy(&files[0]);
         assert!(text.contains("pdfaid"), "no PDF/A identification");
+    }
+
+    fn print_settings() -> ExportSettings {
+        let data = crate::icc::tests::profile(*b"prtr", *b"CMYK", "Test Coated");
+        ExportSettings {
+            print_profile: Some(PrintProfile {
+                name: "Test Coated".to_owned(),
+                data,
+            }),
+            ..settings(Format::Pdf, &["x-4"])
+        }
+    }
+
+    fn print_file(text: &str) -> String {
+        let text = format!("#set document(title: [Book])\n{text}");
+        let files = export(&document(&text), &print_settings()).unwrap();
+        String::from_utf8_lossy(&files[0]).into_owned()
+    }
+
+    #[test]
+    fn a_file_for_a_printer_tells_its_standard_and_its_process() {
+        let pdf = print_file("Text.");
+
+        assert!(pdf.starts_with("%PDF-1.6"));
+        for part in [
+            "<pdfxid:GTS_PDFXVersion>PDF/X-4</pdfxid:GTS_PDFXVersion>",
+            "/GTS_PDFX",
+            "(Test Coated)",
+            "/Trapped/False",
+        ] {
+            assert!(pdf.contains(part), "{part} is missing");
+        }
+    }
+
+    #[test]
+    fn each_page_for_a_printer_has_a_trim_box() {
+        let pdf = print_file("One.\n#pagebreak()\n#set page(bleed: 3mm)\nTwo.");
+
+        assert_eq!(pdf.matches("/TrimBox").count(), 2);
+    }
+
+    #[test]
+    fn a_file_for_a_printer_has_no_links() {
+        let text = "= Start <start>\n#link(\"https://example.com\")[Page] and @start.\n#set heading(numbering: \"1.\")";
+        let screen = export(
+            &document(&format!("#set heading(numbering: \"1.\")\n{text}")),
+            &settings(Format::Pdf, &[]),
+        )
+        .unwrap();
+        let print = print_file(&format!("#set heading(numbering: \"1.\")\n{text}"));
+
+        assert!(String::from_utf8_lossy(&screen[0]).contains("/Annots"));
+        assert!(!print.contains("/Annots"));
+    }
+
+    #[test]
+    fn a_file_for_a_printer_needs_a_print_profile() {
+        let result = export(
+            &document("#set document(title: [Book])\nText."),
+            &settings(Format::Pdf, &["x-4"]),
+        );
+
+        let problem = "PDF/X-4 error: missing ICC profile of the printer".to_owned();
+        assert_eq!(result, Err(ExportError::Failed(vec![problem])));
+    }
+
+    #[test]
+    fn an_error_of_an_export_tells_how_to_correct_the_document() {
+        let result = export(&document("Text."), &print_settings());
+
+        let problem = "PDF/X-4 error: missing document title \
+            (set the title with `set document(title: [...])`)";
+        assert_eq!(result, Err(ExportError::Failed(vec![problem.to_owned()])));
+    }
+
+    #[test]
+    fn a_print_profile_that_is_not_correct_gives_an_error() {
+        let wrong = ExportSettings {
+            print_profile: Some(PrintProfile {
+                name: "Wrong".to_owned(),
+                data: b"text".to_vec(),
+            }),
+            ..print_settings()
+        };
+
+        let result = export(&document("Text."), &wrong);
+
+        assert_eq!(result, Err(ExportError::PrintProfile("Wrong".to_owned())));
+    }
+
+    #[test]
+    fn a_file_for_a_printer_is_not_an_archive_file() {
+        let result = export(&document("Text."), &settings(Format::Pdf, &["x-4", "a-2b"]));
+
+        assert!(
+            matches!(result, Err(ExportError::Standards(_))),
+            "{result:?}"
+        );
     }
 
     #[test]

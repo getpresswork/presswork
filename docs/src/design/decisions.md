@@ -3572,7 +3572,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D373. Patches for Typst
 
-- **Status:** Accepted, 2026-12-27. **Origin:** Project owner (the patches, their place, and corrections that change pages). Default (the details).
+- **Status:** Accepted, 2026-12-27. D376 adds patches for the PDF library of Typst. **Origin:** Project owner (the patches, their place, and corrections that change pages). Default (the details).
 - **Decision:**
   - Presswork uses the official Typst releases with its own patches. The patches are in `third-party/typst/patches`, one for each subject.
   - The repository also contains the crates that the patches change, now `typst-html`, `typst-layout`, and `typst-library`. So a build needs no other step. A script writes these crates from the files on crates.io and the patches.
@@ -3611,3 +3611,18 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Typst gives no warning when a long word or a wide table goes into the margin. In print, the binding or the cut can remove this text. Pages with different top margins cannot use one grid from the top edge of the page.
 - **Not in this version:** Images and lines that go into the margins. Many books do this with intent.
 - **Other options:** The check only when the manifest asks for it. The box around the content of a page in place of the margins.
+
+## D376. PDF/X-4 files for printers
+
+- **Status:** Accepted, 2026-12-27. This adds to D182, D184, and D373. **Origin:** Project owner (the patch). Default (the details).
+- **Decision:** An export profile can make a PDF/X-4 file with the standard `x-4`. The key `icc-profile` gives the path of the ICC profile of the printer.
+  - Two sets of patches add the standard: one for Typst and one for krilla, the PDF library of Typst. The patches for krilla are in `third-party/krilla`, with the same structure and the same script as the patches for Typst. The commands `open` and `save` of the script now need the name of the project.
+  - The file has PDF version 1.6, a trim box on each page, all fonts, and the ICC profile as its output intent.
+  - Black and gray colors use only the black ink. CMYK colors stay the same. RGB colors keep their sRGB profile, and the printer converts them.
+  - The file has no links and no structure for screen readers.
+  - The export gives an error if the ICC profile is missing, or if it is not a CMYK profile of a printer. It also gives an error if the document has no title or contains an attached file or an image that is a PDF file. Preflight finds these images before the export.
+  - PDF/X-4 does not go together with PDF/A or PDF/UA in one file.
+- **Reason:** Many printers ask for PDF/X. In other PDF files from Typst, black text is a gray color with a profile. A printer can then make it from four inks, and small text is not sharp.
+- **Not in this version:** ICC profiles that come with Presswork, because their licenses are different for each profile. A conversion of RGB colors to CMYK in Presswork. A soft proof. PDF/X-1a and PDF/X-3, which do not permit transparency. PDF/X-4p, which only names the ICC profile. PDF/X files from a different Typst version.
+- **Limit:** There is no free program that validates PDF/X. The tests examine the parts of the file, but a printer or Adobe Acrobat must confirm it.
+- **Other options:** A conversion of the PDF file with Ghostscript, which changes fonts and transparency and is a large program. PDF/X-6, which few printers accept at this time.

@@ -399,7 +399,9 @@ impl From<ProfileError> for ExportFailure {
             ProfileError::Export(error) => Self::Export(error.to_string()),
             ProfileError::Write { path, source } => Self::Write(path, source.to_string()),
             ProfileError::Program(message) => Self::Export(message),
-            error @ ProfileError::Cover(_) => Self::Export(error.to_string()),
+            error @ (ProfileError::Cover(_)
+            | ProfileError::MissingIccProfile(_)
+            | ProfileError::IccProfile(_)) => Self::Export(error.to_string()),
         }
     }
 }

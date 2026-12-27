@@ -8,7 +8,8 @@ mod template;
 pub use error::{ProfileChangeError, ProfileProblem, ProjectError};
 pub use manifest::{
     BaselineFrom, Colors, ExportFormat, ExportProfile, HOUSE_STYLE, MANIFEST, Manifest,
-    PDF_ACCESSIBLE, PDF_ARCHIVES, PDF_VERSIONS, ProfileChange, TypesetSettings, WORD_LIST,
+    PDF_ACCESSIBLE, PDF_ARCHIVES, PDF_PRINTER, PDF_VERSIONS, ProfileChange, TypesetSettings,
+    WORD_LIST,
 };
 pub use measure::{Length, LengthUnit, PageSize};
 pub use project::{Project, default_manifest, template_files};

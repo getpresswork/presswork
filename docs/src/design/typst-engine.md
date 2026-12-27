@@ -38,7 +38,7 @@ All engine functions are behind the `Engine` trait. A later release can add work
 
 ## Patches
 
-Presswork corrects some faults of Typst and makes it faster (D373). The patches are in the folder `third-party/typst`, with the official crates that they change. Its `README.md` lists the patches and tells how to move them to a new Typst version.
+Presswork corrects some faults of Typst and makes it faster (D373). It also adds PDF/X-4 files (D376). The patches are in the folder `third-party/typst`, with the official crates that they change. Its `README.md` lists the patches and tells how to move them to a new Typst version. The folder `third-party/krilla` has the same structure for krilla, the PDF library of Typst.
 
 - A patch can change pages. So a document can have different page breaks with the official Typst.
 - A patch does not change the Typst language. So each document also compiles with the official Typst.
@@ -142,6 +142,8 @@ HTML export is experimental in Typst. Presswork shows it only if you turn on exp
 In milestone 2, a profile has a name, a format (PDF, PNG, or SVG), PDF standards, and an output path. It also has the resolution of PNG files, and the lowest resolution of images. Inputs and HTML export come later. The keys of the manifest are in [Interface](interface.md).
 
 An export runs on its own thread. It compiles the text of the editor without page images, does the preflight checks, and writes the files. `typst-pdf` makes the PDF files, `typst-render` the PNG files, and `typst-svg` the SVG files. A PDF/A file must have a creation date, so the export gives the current time in Coordinated Universal Time (UTC) (D182). Then the export writes a build report next to the files (D184).
+
+A profile with the standard `x-4` makes a PDF/X-4 file for a printer (D376). The export reads the ICC profile of the printer from the project folder and puts it into the file.
 
 ## Preflight
 

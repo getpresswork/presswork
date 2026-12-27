@@ -36,6 +36,10 @@ pub enum ProfileProblem {
     MainOutside,
     #[error("the cover image is outside the project folder")]
     CoverOutside,
+    #[error("the ICC profile is outside the project folder")]
+    IccOutside,
+    #[error("PDF/X-4 needs the ICC profile of the printer")]
+    NoIccProfile,
     #[error("the PDF standards do not agree")]
     Standards,
     #[error("the ink limit is not between 100 and 400 percent")]

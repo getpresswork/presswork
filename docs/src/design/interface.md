@@ -269,10 +269,11 @@ The manifest can also have `[[export]]` tables. Each table is an export profile:
 | `bleed` | The smallest bleed on each side of each page, for example `"3mm"` (D308). | No check |
 | `safe-margin` | The smallest distance between a text and the edge of the page (D328). | No check |
 | `max-ink` | The largest sum of the inks of a color in percent (D328). | No check |
+| `icc-profile` | The ICC profile of the printer, as a path in the project folder (D376). | No default. The standard `x-4` needs this key. |
 | `cover` | The cover image of an e-book, or the Typst file of the print cover (D324, D326). | No cover |
 | `colors` | The colors that preflight accepts: `cmyk` for cyan, magenta, yellow, and black (CMYK), gray, and spot colors, or `gray` for gray colors only. | No check |
 
-The names of the standards are `1.4`, `1.5`, `1.6`, `1.7`, `2.0`, `a-1b`, `a-1a`, `a-2b`, `a-2u`, `a-2a`, `a-3b`, `a-3u`, `a-3a`, `a-4`, `a-4f`, `a-4e`, and `ua-1`.
+The names of the standards are `1.4`, `1.5`, `1.6`, `1.7`, `2.0`, `a-1b`, `a-1a`, `a-2b`, `a-2u`, `a-2a`, `a-3b`, `a-3u`, `a-3a`, `a-4`, `a-4f`, `a-4e`, `ua-1`, and `x-4`.
 
 ```toml
 [project]

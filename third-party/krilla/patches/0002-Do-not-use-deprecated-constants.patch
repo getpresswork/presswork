@@ -1,0 +1,18 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Sun, 27 Dec 2026 08:45:30 +0000
+Subject: [PATCH] Do not use deprecated constants
+
+
+diff --git a/crates/krilla/src/interactive/annotation.rs b/crates/krilla/src/interactive/annotation.rs
+index 91c4cff..8321cb6 100644
+--- a/crates/krilla/src/interactive/annotation.rs
++++ b/crates/krilla/src/interactive/annotation.rs
+@@ -6,7 +6,6 @@
+ //! that are supported are "link annotations", which allow you associate a certain region of
+ //! the page with a link.
+ 
+-use core::f32;
+ 
+ use pdf_writer::types::AnnotationFlags;
+ use pdf_writer::{Finish, Name, Ref, TextStr};

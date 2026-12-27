@@ -1637,6 +1637,7 @@ fn render_reader(app: &mut App) {
     let edition = Uuid::from_u128(20);
     let output = crate::compiler::Compiler::new().run_now(HANDBOOK).unwrap();
     let settings = presswork_typst::ExportSettings {
+        print_profile: None,
         format: presswork_typst::Format::Pdf,
         standards: Vec::new(),
         pixel_per_pt: 1.0,

@@ -22,6 +22,8 @@ use crate::report::{Engine, Inputs};
 const PIXELS_PER_INCH: &str = "144";
 const NO_EPUB: &str =
     "EPUB files need the built-in Typst engine. Remove the Typst version of the project.";
+const NO_PRINTER: &str =
+    "PDF/X-4 files need the built-in Typst engine. Remove the Typst version of the project.";
 const EXPORT_FILE: &str = "export.pdf";
 const MAIN_FILE: &str = "<stdin>";
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
@@ -170,6 +172,9 @@ impl Program {
         let main = profile.main_in(main);
         if profile.format == ExportFormat::Epub {
             return Err(ProfileError::Program(NO_EPUB.to_owned()));
+        }
+        if profile.is_for_printer() {
+            return Err(ProfileError::Program(NO_PRINTER.to_owned()));
         }
         let failed = |error: &dyn std::fmt::Display| ProfileError::Program(error.to_string());
         let own_text = profile
@@ -855,6 +860,30 @@ mod tests {
 
         assert!(
             matches!(result, Err(ProfileError::Outside(_))),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn a_file_for_a_printer_needs_the_built_in_engine() {
+        let root = tempfile::tempdir().unwrap();
+        let program = Program::new(root.path().join("no-typst"), Version::new(0, 14, 2));
+        let profile = ExportProfile {
+            standards: vec!["x-4".to_owned()],
+            ..print()
+        };
+
+        let result = program.export_profile(
+            &profile,
+            root.path(),
+            Path::new("main.typ"),
+            "Text.",
+            None,
+            &Stop::new(Duration::from_secs(5)),
+        );
+
+        assert!(
+            matches!(&result, Err(ProfileError::Program(message)) if message == NO_PRINTER),
             "{result:?}"
         );
     }

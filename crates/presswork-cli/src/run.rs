@@ -355,6 +355,7 @@ impl Console<'_> {
                 "problem-resolution"
             }
             ProblemKind::MissingAltText => "problem-alt",
+            ProblemKind::PdfImage => "problem-pdf-image",
             ProblemKind::SkippedHeading { level, previous } => {
                 args.set("level", *level);
                 args.set("previous", *previous);
@@ -527,7 +528,9 @@ impl Console<'_> {
                 args.set("error", message.clone());
                 "export-failed"
             }
-            ProfileError::Cover(_) => {
+            ProfileError::Cover(_)
+            | ProfileError::MissingIccProfile(_)
+            | ProfileError::IccProfile(_) => {
                 args.set("error", format!("{error}."));
                 "export-failed"
             }

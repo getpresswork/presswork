@@ -2,22 +2,33 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-folder="${root}/third-party/typst"
-crates="${folder}/crates.txt"
-upstream="https://github.com/typst/typst"
-work="$(mktemp -d)"
-trap 'rm -rf "${work}"' EXIT
-notice="// Presswork changed this file. Refer to third-party/typst/README.md."
+temporary="$(mktemp -d)"
+trap 'rm -rf "${temporary}"' EXIT
 
 usage() {
   cat >&2 << 'EOF'
 Usage: typst-patches.sh COMMAND
-  build        Write the changed crates from the Typst release and the patches.
-  check        Make sure that the crates in the repository agree with the patches.
-  open FOLDER  Clone Typst into FOLDER, with one commit for each patch.
-  save FOLDER  Write the patches from the commits in FOLDER, then build.
+  build                Write the changed crates from the official releases and the patches.
+  check                Make sure that the crates in the repository agree with the patches.
+  open PROJECT FOLDER  Clone PROJECT into FOLDER, with one commit for each patch.
+  save PROJECT FOLDER  Write the patches from the commits in FOLDER, then build.
+PROJECT is typst or krilla.
 EOF
   exit 1
+}
+
+# Selects the project that the other functions use.
+use() {
+  case "$1" in
+    typst) upstream="https://github.com/typst/typst" prefix="v" ;;
+    krilla) upstream="https://github.com/LaurenzV/krilla" prefix="krilla-v" ;;
+    *) usage ;;
+  esac
+  folder="${root}/third-party/$1"
+  crates="${folder}/crates.txt"
+  notice="// Presswork changed this file. Refer to third-party/$1/README.md."
+  work="${temporary}/$1"
+  mkdir -p "${work}"
 }
 
 fail() {
@@ -78,14 +89,13 @@ check() {
       fail "${name} does not agree with the patches. Change a patch, not the crate. Then run typst-patches.sh build."
     fi
     if grep -A 2 -x "name = \"${name}\"" "${root}/Cargo.lock" | grep -q '^source'; then
-      fail "Cargo.lock uses the official ${name}, without the patches. Move the patches to the new Typst version."
+      fail "Cargo.lock uses the official ${name}, without the patches. Move the patches to the new version."
     fi
   done
-  echo "The changed Typst crates agree with the patches."
 }
 
 open() {
-  git -c advice.detachedHead=false clone --quiet --depth 1 --branch "v$(release)" "${upstream}" "$1"
+  git -c advice.detachedHead=false clone --quiet --depth 1 --branch "${prefix}$(release)" "${upstream}" "$1"
   git -C "$1" config user.name "The Presswork Authors"
   git -C "$1" config user.email "presswork@localhost"
   git -C "$1" switch --quiet --create presswork
@@ -94,8 +104,8 @@ open() {
 
 save() {
   local tag version name digest
-  tag="$(git -C "$1" describe --tags --abbrev=0 --match 'v*')"
-  version="${tag#v}"
+  tag="$(git -C "$1" describe --tags --abbrev=0 --match "${prefix}*")"
+  version="${tag#"${prefix}"}"
   if [[ "${version}" != "$(release)" ]]; then
     for name in $(names); do
       digest="$(curl -fsSL "https://index.crates.io/${name:0:2}/${name:2:2}/${name}" \
@@ -112,7 +122,16 @@ save() {
 }
 
 case "${1:-} $#" in
-  "build 1" | "check 1") "$1" ;;
-  "open 2" | "save 2") "$1" "$2" ;;
+  "build 1" | "check 1")
+    for project in "${root}"/third-party/*/; do
+      use "$(basename "${project}")"
+      "$1"
+    done
+    [[ "$1" == "build" ]] || echo "The changed crates agree with the patches."
+    ;;
+  "open 3" | "save 3")
+    use "$2"
+    "$1" "$3"
+    ;;
   *) usage ;;
 esac

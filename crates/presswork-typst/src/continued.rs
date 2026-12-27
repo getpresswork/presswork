@@ -170,6 +170,7 @@ mod tests {
 
     fn pages(output: &Output) -> Vec<Vec<u8>> {
         let settings = ExportSettings {
+            print_profile: None,
             format: Format::Svg,
             standards: Vec::new(),
             pixel_per_pt: 1.0,

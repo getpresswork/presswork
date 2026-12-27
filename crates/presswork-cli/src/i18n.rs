@@ -69,6 +69,7 @@ mod tests {
             "problem-on-page",
             "problem-resolution",
             "problem-alt",
+            "problem-pdf-image",
             "problem-font",
             "problem-glyphs",
             "problem-page-size",

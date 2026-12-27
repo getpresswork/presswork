@@ -4,7 +4,7 @@ use iced::widget::{column, container, pick_list, row, space, text, text_input};
 use iced::{Element, Fill, padding};
 use presswork_project::{
     Colors, ExportFormat, ExportProfile, Length, Manifest, PDF_ACCESSIBLE, PDF_ARCHIVES,
-    PDF_VERSIONS, PageSize, ProfileChange, ProfileProblem,
+    PDF_PRINTER, PDF_VERSIONS, PageSize, ProfileChange, ProfileProblem,
 };
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, dialog, dialog_button, scrollable};
@@ -20,7 +20,14 @@ const LABEL_WIDTH: f32 = 180.0;
 const FORM_HEIGHT: f32 = 480.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 58] = [
+pub(crate) const TEXT_IDS: [&str; 65] = [
+    "export-form-printer",
+    "export-form-printer-on",
+    "export-form-printer-hint",
+    "export-form-icc",
+    "export-form-icc-hint",
+    "export-form-icc-missing",
+    "export-form-icc-problem",
     "export-form-safe-margin",
     "export-form-safe-margin-hint",
     "export-form-ink",
@@ -96,6 +103,7 @@ pub(crate) enum Field {
     SafeMargin,
     Ink,
     Colors,
+    Icc,
     Cover,
 }
 
@@ -103,6 +111,7 @@ pub(crate) enum Field {
 pub(crate) enum Message {
     Set(Field, String),
     Accessible(bool),
+    Printer(bool),
     Save,
     Cancel,
 }
@@ -121,6 +130,8 @@ pub(crate) struct ExportForm {
     version: String,
     archive: String,
     accessible: bool,
+    printer: bool,
+    icc: String,
     image_ppi: String,
     page_size: String,
     bleed: String,
@@ -184,6 +195,11 @@ impl ExportForm {
             version: among(&PDF_VERSIONS),
             archive: among(&PDF_ARCHIVES),
             accessible: !among(&[PDF_ACCESSIBLE]).is_empty(),
+            printer: !among(&[PDF_PRINTER]).is_empty(),
+            icc: original
+                .icc_profile
+                .as_deref()
+                .map_or_else(String::new, shown_path),
             image_ppi: number(original.image_ppi),
             page_size: original.page_size_text().unwrap_or_default(),
             bleed: length(original.bleed),
@@ -205,6 +221,7 @@ impl ExportForm {
         match message {
             Message::Set(field, text) => self.set(field, text),
             Message::Accessible(on) => self.accessible = on,
+            Message::Printer(on) => self.printer = on,
             Message::Save | Message::Cancel => {}
         }
     }
@@ -223,6 +240,7 @@ impl ExportForm {
             Field::Bleed => self.bleed = text,
             Field::SafeMargin => self.safe_margin = text,
             Field::Ink => self.ink = text,
+            Field::Icc => self.icc = text,
             Field::Cover => self.cover = text,
             Field::Colors => {
                 self.colors = COLORS
@@ -263,10 +281,12 @@ impl ExportForm {
 
     fn standards(&self) -> Vec<String> {
         let accessible = self.accessible.then(|| PDF_ACCESSIBLE.to_owned());
+        let printer = self.printer.then(|| PDF_PRINTER.to_owned());
         let chosen: Vec<String> = [self.version.clone(), self.archive.clone()]
             .into_iter()
             .filter(|name| !name.is_empty())
             .chain(accessible)
+            .chain(printer)
             .collect();
         let old = &self.original.standards;
         if chosen.len() == old.len() && chosen.iter().all(|name| old.contains(name)) {
@@ -320,6 +340,8 @@ impl ExportForm {
             (!text.is_empty()).then(|| PathBuf::from(text.replace('\\', "/")))
         };
         let cover = path(&self.cover).filter(|_| self.format == ExportFormat::Epub);
+        let icc_profile =
+            path(&self.icc).filter(|_| self.printer && self.format == ExportFormat::Pdf);
         let profile = ExportProfile {
             name: self.name.trim().to_owned(),
             format: self.format,
@@ -333,6 +355,7 @@ impl ExportForm {
             bleed,
             safe_margin,
             max_ink,
+            icc_profile,
             cover,
         };
         let problems = profile.problems(&self.others, &self.main);
@@ -343,7 +366,9 @@ impl ExportForm {
     fn shown_troubles(&self, troubles: Vec<Trouble>) -> Vec<Trouble> {
         troubles
             .into_iter()
-            .filter(|(_, id)| self.tried || *id != "export-form-no-name")
+            .filter(|(_, id)| {
+                self.tried || !["export-form-no-name", "export-form-icc-missing"].contains(id)
+            })
             .collect()
     }
 
@@ -443,6 +468,9 @@ impl ExportForm {
         .spacing(gap::M);
         match self.format {
             ExportFormat::Pdf => {
+                for line in self.printer_lines(&lines) {
+                    content = content.push(line);
+                }
                 for line in self.standard_lines(&lines) {
                     content = content.push(line);
                 }
@@ -469,6 +497,25 @@ impl ExportForm {
         content.push(self.check_lines(&lines)).into()
     }
 
+    fn printer_lines<'a>(&'a self, lines: &Lines<'_>) -> Vec<Element<'a, Message>> {
+        let switch = lines.switch(
+            "export-form-printer",
+            "export-form-printer-on",
+            "export-form-printer-hint",
+            self.printer,
+            Message::Printer,
+        );
+        if !self.printer {
+            return vec![switch];
+        }
+        let icc = lines.line(
+            Field::Icc,
+            Some("export-form-icc-hint"),
+            lines.input(Field::Icc, "print/PSOcoated_v3.icc", &self.icc),
+        );
+        vec![switch, icc]
+    }
+
     fn standard_lines<'a>(&'a self, lines: &Lines<'_>) -> [Element<'a, Message>; 3] {
         let words = |id: &str| lines.localizer.text(id);
         let names = |none: &str, names: &[&'static str]| -> Vec<Choice<&'static str>> {
@@ -491,18 +538,13 @@ impl ExportForm {
                     &self.archive,
                 ),
             ),
-            row![
-                text(words("export-form-accessible")).width(LABEL_WIDTH),
-                column![
-                    checkbox(self.accessible)
-                        .label(words("export-form-accessible-on"))
-                        .on_toggle(Message::Accessible),
-                    muted(words("export-form-accessible-hint")),
-                ]
-                .spacing(gap::XXS)
-                .width(Fill),
-            ]
-            .into(),
+            lines.switch(
+                "export-form-accessible",
+                "export-form-accessible-on",
+                "export-form-accessible-hint",
+                self.accessible,
+                Message::Accessible,
+            ),
             lines.line(
                 Field::Version,
                 None,
@@ -598,6 +640,28 @@ impl Lines<'_> {
         input.into()
     }
 
+    fn switch<'a>(
+        &self,
+        label: &str,
+        words: &str,
+        hint: &str,
+        is_on: bool,
+        message: fn(bool) -> Message,
+    ) -> Element<'a, Message> {
+        row![
+            text(self.localizer.text(label)).width(LABEL_WIDTH),
+            column![
+                checkbox(is_on)
+                    .label(self.localizer.text(words))
+                    .on_toggle(message),
+                muted(self.localizer.text(hint)),
+            ]
+            .spacing(gap::XXS)
+            .width(Fill),
+        ]
+        .into()
+    }
+
     fn line<'a>(
         &self,
         field: Field,
@@ -662,7 +726,9 @@ fn pick<'a>(
 }
 
 fn shows_standard(name: &str) -> bool {
-    PDF_VERSIONS.contains(&name) || PDF_ARCHIVES.contains(&name) || name == PDF_ACCESSIBLE
+    PDF_VERSIONS.contains(&name)
+        || PDF_ARCHIVES.contains(&name)
+        || [PDF_ACCESSIBLE, PDF_PRINTER].contains(&name)
 }
 
 fn shown_path(path: &Path) -> String {
@@ -701,6 +767,8 @@ fn trouble(problem: ProfileProblem) -> Trouble {
         ProfileProblem::OutputName => (Field::Output, "export-form-output-name"),
         ProfileProblem::OutputExtension => (Field::Output, "export-form-output-extension"),
         ProfileProblem::CoverOutside => (Field::Cover, "export-form-cover-problem"),
+        ProfileProblem::IccOutside => (Field::Icc, "export-form-icc-problem"),
+        ProfileProblem::NoIccProfile => (Field::Icc, "export-form-icc-missing"),
         ProfileProblem::Ink => (Field::Ink, "export-form-ink-problem"),
         ProfileProblem::Standards => (Field::Archive, "export-form-standards-problem"),
         ProfileProblem::Ppi => (Field::Ppi, "export-form-ppi-problem"),
@@ -723,6 +791,7 @@ fn label_id(field: Field) -> &'static str {
         Field::SafeMargin => "export-form-safe-margin",
         Field::Ink => "export-form-ink",
         Field::Colors => "export-form-colors",
+        Field::Icc => "export-form-icc",
         Field::Cover => "export-form-cover",
     }
 }
@@ -927,10 +996,45 @@ mod tests {
     }
 
     #[test]
+    fn a_file_for_a_printer_needs_an_icc_profile() {
+        let mut form = edit(0);
+        assert!(!shows(&form, "ICC profile"));
+
+        form.update(Message::Accessible(false));
+        set(&mut form, Field::Archive, "");
+        form.update(Message::Printer(true));
+        let words = "PDF/X-4 needs the ICC profile of your printer.";
+        assert!(shows(&form, "ICC profile") && !shows(&form, words));
+        assert!(form.change().is_none());
+        assert!(shows(&form, words));
+
+        set(&mut form, Field::Icc, "print\\coated.icc");
+        let Some(ProfileChange::Edit(0, profile)) = form.change() else {
+            panic!("no change");
+        };
+        assert_eq!(profile.standards, ["x-4"]);
+        assert_eq!(profile.icc_profile, Some(PathBuf::from("print/coated.icc")));
+    }
+
+    #[test]
+    fn an_archive_file_is_not_a_file_for_a_printer() {
+        let mut form = edit(0);
+
+        form.update(Message::Printer(true));
+        set(&mut form, Field::Icc, "coated.icc");
+
+        assert!(form.change().is_none());
+        assert!(shows(
+            &form,
+            "These PDF standards do not agree. Select a different standard or a different PDF version."
+        ));
+    }
+
+    #[test]
     fn a_standard_that_presswork_does_not_know_shows_before_save_removes_it() {
-        let manifest = Manifest::parse(&PRINT.replace("\"ua-1\"", "\"x-4\"")).unwrap();
+        let manifest = Manifest::parse(&PRINT.replace("\"ua-1\"", "\"x-9\"")).unwrap();
         let mut form = ExportForm::edit(&manifest, 0).unwrap();
-        let words = "Presswork does not know these PDF standards: x-4. Save removes them.";
+        let words = "Presswork does not know these PDF standards: x-9. Save removes them.";
 
         assert!(shows(&form, words));
         assert!(!shows(&edit(0), words));
