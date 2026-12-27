@@ -478,7 +478,7 @@ Both answers contain the status and the version of the server.
 
 ## Database tests
 
-The database tests use the PostgreSQL server that the `PRESSWORK_TEST_DATABASE_URL` variable gives. Each test makes its own database and applies the migrations. Without the variable, the database tests stop at once and write a note. Refer to D105 in [Decisions](decisions.md).
+The database tests use the PostgreSQL server that the `PRESSWORK_TEST_DATABASE_URL` variable gives. Each test makes its own database and applies the migrations. The database goes away at the end of the test, also when the test fails. A stopped run leaves its databases, and the first test of a later run removes them after one hour. Without the variable, the database tests stop at once and write a note. Refer to D105 in [Decisions](decisions.md).
 
 To run the database tests on your computer, start PostgreSQL in Docker:
 

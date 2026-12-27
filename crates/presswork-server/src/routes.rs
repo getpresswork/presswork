@@ -2962,7 +2962,8 @@ mod tests {
             return;
         };
 
-        let (status, body) = get_from(router(state(database.pool)), "/api/v1/health/ready").await;
+        let (status, body) =
+            get_from(router(state(database.pool.clone())), "/api/v1/health/ready").await;
 
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["status"], "ok");
