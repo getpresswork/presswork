@@ -410,6 +410,20 @@ mod tests {
     }
 
     #[test]
+    fn a_close_request_of_the_desktop_closes_only_its_window() {
+        let mut windows = windows();
+        send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));
+        let target = windows.app(1).main_window();
+
+        for key in [0, 1] {
+            let request = app::Message::Window(target, chrome::Action::Close);
+            send(&mut windows, key, request);
+        }
+
+        assert_eq!(windows.keys(), [0]);
+    }
+
+    #[test]
     fn closing_a_window_removes_only_that_window() {
         let mut windows = windows();
         send(&mut windows, 0, app::Message::MenuItem(Item::NewWindow));

@@ -5555,6 +5555,9 @@ impl App {
         if self.preview_window == Some(id) {
             return window::close(id);
         }
+        if id != self.main_window {
+            return Task::none();
+        }
         self.quit_window()
     }
 
