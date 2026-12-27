@@ -49,7 +49,7 @@ Presswork changes all Typst files of the project, also files that are not open. 
 - Push Ctrl+H to show the replace row. **Replace** changes one result. **Replace all** changes all results in one step, and one undo restores them.
 - Escape closes the bar.
 
-To find text in all files of the project, push Ctrl+Shift+F. Click a result to open its file. **Replace all** changes the results in all files. To undo the change in a file, open the file and push Ctrl+Z.
+To find text in all files of the project, push Ctrl+Shift+F. Click a result to open its file. Type the new text, then click **Replace … results** to change the results in all files. If the field for the new text is empty, the button is red and shows **Delete … results**. A notice names the files that changed. To undo the change in a file, open the file and push Ctrl+Z.
 
 ## More cursors
 

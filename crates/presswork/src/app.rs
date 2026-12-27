@@ -175,6 +175,7 @@ const POSITION_FROM: Widths = Widths {
     alone: 0.0,
     together: 1100.0,
 };
+const NAMED_FILES: usize = 4;
 const BIBLIOGRAPHY_FILE: &str = local_bibliography::FILE;
 
 #[derive(Debug, Clone, Copy)]
@@ -2732,23 +2733,46 @@ impl App {
         };
         self.follow_disk();
         let author = self.editor.suggesting().map(str::to_owned);
-        let (mut total, mut files, mut problem) = (0, 0, None);
+        let (mut total, mut changed, mut problem) = (0, Vec::new(), None);
         for path in self.project_search.found_files() {
             let (count, notice) = self.replace_in_file(&root, &path, author.clone());
             total += count;
-            files += usize::from(count > 0);
+            if count > 0 {
+                changed.push(files::display_path(&path));
+            }
             problem = notice.or(problem);
         }
-        tracing::info!(total, files, "Text replaced in the project");
+        tracing::info!(total, files = changed.len(), "Text replaced in the project");
         self.project_search.search_again();
         self.completions = None;
         self.notice = problem.or_else(|| {
             let mut args = FluentArgs::new();
             args.set("total", total);
-            args.set("files", files);
-            Some(self.localizer.format("search-replaced", &args))
+            args.set("files", self.file_list(&changed));
+            let id = if self.project_search.deletes() {
+                "search-deleted"
+            } else {
+                "search-replaced"
+            };
+            Some(self.localizer.format(id, &args))
         });
         self.request_compile()
+    }
+
+    fn file_list(&self, files: &[String]) -> String {
+        let mut args = FluentArgs::new();
+        if files.len() > NAMED_FILES {
+            args.set("files", files[..NAMED_FILES].join(", "));
+            args.set("count", files.len() - NAMED_FILES);
+            return self.localizer.format("file-list-more", &args);
+        }
+        let Some((last, others)) = files.split_last().filter(|(_, others)| !others.is_empty())
+        else {
+            return files.concat();
+        };
+        args.set("files", others.join(", "));
+        args.set("last", last.clone());
+        self.localizer.format("file-list", &args)
     }
 
     fn replace_in_file(
@@ -6455,7 +6479,8 @@ impl App {
         let mut side = Vec::new();
         let searches = self.project.is_some() && self.project_search.is_open();
         if searches {
-            let search = self.project_search.view(&self.localizer);
+            let colors = ui_theme::colors(&self.theme());
+            let search = self.project_search.view(&self.localizer, colors);
             side.push(("search", search.map(Message::ProjectSearch)));
         }
         if self.tickets.is_open() {
@@ -8895,7 +8920,9 @@ mod tests {
 
         assert_eq!(
             app.notice.as_deref(),
-            Some("Presswork replaced 3 results in 2 files. You can undo the change in each file.")
+            Some(
+                "Presswork replaced 3 results in chapters/one.typ and main.typ. You can undo the change in each file."
+            )
         );
         assert!(editor_text(&app).starts_with("Two more. "));
         assert!(editor_text(&app).contains("chapters/Two.typ"));
@@ -8913,6 +8940,38 @@ mod tests {
         open_file(&mut app, "chapters/one.typ");
         send(&mut app, Message::Editor(presswork_editor::Action::Undo));
         assert_eq!(editor_text(&app), CHAPTER);
+    }
+
+    #[test]
+    fn an_empty_replacement_tells_that_it_deletes_before_and_after() {
+        let folder = chaptered();
+        let mut app = app();
+        open(&mut app, &folder);
+        send(&mut app, project_search_shortcut());
+        search_in_project(&mut app, "One", "");
+        let mut ui = simulator(app.view());
+        assert!(ui.find("Replace all").is_err());
+
+        ui.click("Delete 2 results").unwrap();
+        for message in ui.into_messages().collect::<Vec<_>>() {
+            send(&mut app, message);
+        }
+
+        assert_eq!(
+            app.notice.as_deref(),
+            Some(
+                "Presswork deleted 2 results in chapters/one.typ and main.typ. You can undo the change in each file."
+            )
+        );
+    }
+
+    #[test]
+    fn a_long_list_of_files_names_the_first_four() {
+        let files: Vec<String> = ["a", "b", "c", "d", "e", "f"].map(str::to_owned).into();
+
+        assert_eq!(app().file_list(&files), "a, b, c, d and 2 more files");
+        assert_eq!(app().file_list(&files[..3]), "a, b and c");
+        assert_eq!(app().file_list(&files[..1]), "a");
     }
 
     #[test]

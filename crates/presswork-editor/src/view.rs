@@ -40,6 +40,7 @@ const VIM_CURSOR_WIDTH: f32 = 9.0;
 const VIM_CURSOR_TINT: f32 = 0.5;
 const BLINK: Duration = Duration::from_millis(500);
 const WHEEL_LINES: f32 = 3.0;
+const MATCH_LINE: f32 = 1.0;
 const SELECTION_RADIUS: f32 = 2.0;
 const FOLD_ICON_SIZE: f32 = 12.0;
 const FOLD_MARK_GAP: f32 = 6.0;
@@ -352,9 +353,9 @@ impl<'a, Message> EditorView<'a, Message> {
         visible: &std::ops::Range<f32>,
     ) {
         for mark in self.shown_marks(state, visible) {
-            let color = match mark.kind {
-                MarkKind::Match => self.colors.editor.find_match,
-                MarkKind::Ticket => self.colors.editor.ticket,
+            let (color, line) = match mark.kind {
+                MarkKind::Match => (self.colors.editor.find_match, MATCH_LINE),
+                MarkKind::Ticket => (self.colors.editor.ticket, 0.0),
                 MarkKind::Error
                 | MarkKind::Warning
                 | MarkKind::Spelling
@@ -368,8 +369,9 @@ impl<'a, Message> EditorView<'a, Message> {
                     Quad {
                         bounds: row + offset,
                         border: Border {
+                            color: self.colors.warning,
+                            width: line,
                             radius: SELECTION_RADIUS.into(),
-                            ..Border::default()
                         },
                         ..Quad::default()
                     },
@@ -2582,6 +2584,21 @@ mod tests {
 
         assert_eq!(plain, 0);
         assert!(marked > 100, "{marked}");
+    }
+
+    #[test]
+    fn a_match_has_a_line_around_it() {
+        load_fonts();
+        let editor = Editor::new("        \nmore text");
+
+        let plain = pixels_with_color(view(&editor, &LIGHT, |action| action), LIGHT.warning);
+        let marked = pixels_with_color(
+            view(&editor, &LIGHT, |action| action).marks(found(0, 8)),
+            LIGHT.warning,
+        );
+
+        assert_eq!(plain, 0);
+        assert!(marked > 50, "{marked}");
     }
 
     #[test]

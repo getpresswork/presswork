@@ -3637,3 +3637,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Each button in the toolbar of the preview has a tooltip.
 - **Reason:** "Compiled in 20 ms" was also the text after an error, so the pages looked correct when they were old. An error of half a word moved the pages down and up again at each pause.
 - **Other options:** The error only in the preview. A gray layer on the old pages, which makes them difficult to read.
+
+## D378. The button of find and replace names its result
+
+- **Status:** Accepted, 2026-12-27. This adds to D292. **Origin:** Project owner (a review of the interface). Default (the details).
+- **Decision:**
+  - The button in **Find in the project** shows the number of the results, for example "Replace 18 results". With an empty replacement, it is red and shows "Delete 18 results". Without results, it is inactive.
+  - After the change, the notice names up to 4 files and the number of the other files.
+  - The found text has a mark in each row. The marks in the editor have a thin border, so they are not only a color.
+- **Reason:** "Replace all" with an empty field deleted a word in all files. Nothing told the person before or after, and one undo does not restore more than one file.
+- **Other options:** A dialog that asks each time. People learn to confirm such a dialog without a look at it. One undo for all files, which must also change files that are not open.

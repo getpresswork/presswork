@@ -144,7 +144,9 @@ Push Ctrl+F to find text in the document (D176, D177). The find bar opens above 
 Push Ctrl+Shift+F to find text in all files of the project (D292). The **Find in the project** icon at the left edge does the same. The panel shows the results of each file with the line number and the words around the result. A click on a result opens the file and selects the text.
 
 - The panel searches the Typst files and the other text files, for example `works.bib`. It does not search images or `presswork.toml`. It finds the unsaved text of the open files.
-- **Replace all** changes all results in all files. Presswork saves a file if it had no unsaved changes before. The other files stay unsaved. You can open a file and undo the change there.
+- The found text has a mark in each row, and the numbers of the lines are in one column (D378).
+- The button names what it does, for example **Replace 18 results**. If the replacement is empty, the button is red and shows **Delete 18 results** (D378).
+- The button changes all results in all files. A notice then names the files that changed. Presswork saves a file if it had no unsaved changes before. The other files stay unsaved. You can open a file and undo the change there.
 - In suggestion mode, the replacements are suggestions.
 
 ### More cursors

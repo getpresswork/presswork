@@ -1,15 +1,17 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use iced::alignment::Horizontal;
 use iced::widget::{button, column, container, rich_text, row, space, span, text, text_input};
-use iced::{Element, Fill, Font};
+use iced::{Border, Element, Fill, Font};
 use presswork_editor::Editor;
 use presswork_project::Project;
 use presswork_text::{Position, Query, Search};
+use presswork_ui::color::Colors;
 use presswork_ui::icon::Icon;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{scrollable, small_button};
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::widget::{Look, scrollable, small_button};
+use presswork_ui::{font, font_size, radius, size, space as gap};
 
 use crate::files::display_path;
 use crate::find_bar::toggle;
@@ -34,6 +36,7 @@ const MANIFEST: &str = "presswork.toml";
 const SHOWN: usize = 300;
 const BEFORE: usize = 24;
 const AFTER: usize = 60;
+const NUMBER_WIDTH: f32 = 28.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Message {
@@ -207,7 +210,24 @@ impl ProjectSearch {
         self.files.iter().map(|file| file.count).sum()
     }
 
-    pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
+    fn replace_button(&self, localizer: &Localizer) -> Element<'_, Message> {
+        let mut args = FluentArgs::new();
+        args.set("count", self.total());
+        let (id, look): (_, Look) = match (self.files.is_empty(), self.replacement.is_empty()) {
+            (true, _) => ("search-replace-all", style::secondary),
+            (false, true) => ("search-delete-count", style::danger),
+            (false, false) => ("search-replace-count", style::secondary),
+        };
+        small_button(localizer.format(id, &args), look)
+            .on_press_maybe((!self.files.is_empty()).then_some(Message::ReplaceAll))
+            .into()
+    }
+
+    pub(crate) fn deletes(&self) -> bool {
+        self.replacement.is_empty()
+    }
+
+    pub(crate) fn view(&self, localizer: &Localizer, colors: &Colors) -> Element<'_, Message> {
         let find = text_input(&localizer.text("search-placeholder"), &self.query.text)
             .id(SEARCH_INPUT)
             .on_input(Message::Query)
@@ -240,8 +260,7 @@ impl ProjectSearch {
                 localizer.text("find-pattern")
             ),
             space::horizontal(),
-            small_button(localizer.text("search-replace-all"), style::secondary)
-                .on_press_maybe((!self.files.is_empty()).then_some(Message::ReplaceAll)),
+            self.replace_button(localizer),
         ]
         .spacing(gap::XS);
         let content = column![
@@ -256,7 +275,7 @@ impl ProjectSearch {
             replace,
             options,
             self.summary(localizer),
-            scrollable(self.results(localizer)).height(Fill),
+            scrollable(self.results(localizer, colors)).height(Fill),
         ]
         .spacing(gap::S);
         container(content)
@@ -294,7 +313,7 @@ impl ProjectSearch {
         args
     }
 
-    fn results(&self, localizer: &Localizer) -> Element<'_, Message> {
+    fn results(&self, localizer: &Localizer, colors: &Colors) -> Element<'_, Message> {
         let mut results = column![].spacing(gap::XXS).width(Fill);
         let mut left = SHOWN;
         for file in &self.files {
@@ -316,7 +335,7 @@ impl ProjectSearch {
             );
             for line in file.lines.iter().take(left) {
                 left -= 1;
-                results = results.push(line_view(&file.path, line));
+                results = results.push(line_view(&file.path, line, colors));
             }
         }
         if self
@@ -337,10 +356,17 @@ impl ProjectSearch {
     }
 }
 
-fn line_view<'a>(path: &Path, line: &'a Line) -> Element<'a, Message> {
+fn line_view<'a>(path: &Path, line: &'a Line, colors: &Colors) -> Element<'a, Message> {
+    let found = Border {
+        color: colors.warning,
+        width: 1.0,
+        radius: radius::SMALL.into(),
+    };
     let words: Vec<text::Span<'a, (), Font>> = vec![
         span(line.before.as_str()),
-        span(line.found.as_str()).font(font::UI_SEMIBOLD),
+        span(line.found.as_str())
+            .background(colors.editor.find_match)
+            .border(found),
         span(line.after.as_str()),
     ];
     button(
@@ -348,7 +374,9 @@ fn line_view<'a>(path: &Path, line: &'a Line) -> Element<'a, Message> {
             text(line.number)
                 .size(font_size::SMALL)
                 .style(style::muted)
-                .font(font::MONO),
+                .font(font::MONO)
+                .width(NUMBER_WIDTH)
+                .align_x(Horizontal::Right),
             rich_text(words).size(font_size::SMALL).width(Fill),
         ]
         .spacing(gap::S),
@@ -418,6 +446,7 @@ fn first_part(words: &str) -> String {
 #[cfg(test)]
 mod tests {
     use iced_test::simulator;
+    use presswork_ui::color::LIGHT;
 
     use super::*;
 
@@ -535,7 +564,7 @@ mod tests {
         let localizer = Localizer::english();
         let mut search = search("sat");
         search.set_text(Path::new("one.typ"), ONE);
-        let mut ui = simulator(search.view(&localizer));
+        let mut ui = simulator(search.view(&localizer, &LIGHT));
 
         assert!(ui.find("1 result in 1 file").is_ok());
         ui.click("2").unwrap();
@@ -555,7 +584,7 @@ mod tests {
         search.update(Message::Pattern);
         search.update(Message::Query("(".to_owned()));
 
-        let mut ui = simulator(search.view(&localizer));
+        let mut ui = simulator(search.view(&localizer, &LIGHT));
 
         assert!(ui.find("The pattern is not valid").is_ok());
     }
@@ -563,7 +592,7 @@ mod tests {
     #[test]
     fn the_hide_button_closes_the_panel() {
         let search = search("cat");
-        let mut ui = simulator(search.view(&Localizer::english()));
+        let mut ui = simulator(search.view(&Localizer::english(), &LIGHT));
 
         ui.click(iced_test::selector::id(tool_header::hide_id("search")))
             .unwrap();
