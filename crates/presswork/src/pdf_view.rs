@@ -524,7 +524,7 @@ impl PdfView {
             }
             Message::ZoomIn | Message::ZoomOut | Message::FitWidth => {
                 self.set_zoom(&message);
-                Task::none()
+                self.return_to_place().unwrap_or_else(Task::none)
             }
             Message::PageInput(page) => {
                 self.page_input = Some(page);
@@ -738,15 +738,23 @@ impl PdfView {
             (previous.width - viewport.width).abs() > SAME
                 || (previous.content.height - viewport.content.height).abs() > SAME
         });
-        let scale = self.known_scale();
-        if resized {
-            let top = self.top_of(self.place, scale);
-            if (top - viewport.top).abs() > SAME {
-                return scroll_task(top);
-            }
+        if resized && let Some(back) = self.return_to_place() {
+            return back;
         }
-        self.place = self.place_at(viewport.top, scale);
+        self.place = self.place_at(viewport.top, self.known_scale());
         Task::none()
+    }
+
+    /// The new position applies at once. With the old position, the reader draws the pages near
+    /// a different page and drops the image of the page on the screen.
+    fn return_to_place(&mut self) -> Option<Task<Message>> {
+        let top = self.top_of(self.place, self.known_scale());
+        let viewport = self.viewport.as_mut()?;
+        if (top - viewport.top).abs() <= SAME {
+            return None;
+        }
+        viewport.top = top;
+        Some(scroll_task(top))
     }
 
     fn show(&mut self, page: usize, below: f32) -> Task<Message> {
@@ -1813,6 +1821,26 @@ mod tests {
         assert!(!view.before.is_empty());
         let _ = view.update(Message::Loaded(view.drawings));
         assert!(view.before.is_empty());
+    }
+
+    #[test]
+    fn a_zoom_far_into_a_file_keeps_the_image_of_the_page_on_the_screen() {
+        const PAGE: usize = 50;
+        let pages: Vec<_> = (0..60).map(|_| lines(&["Fold the paper."])).collect();
+        let mut view = reading();
+        let _ = view.update(Message::Opened(Ok(PdfReader::open(pdf(&pages)).unwrap())));
+        settle(&mut view, viewport(0.0));
+        let place = Place {
+            page: PAGE,
+            within: 0.0,
+        };
+        let top = view.top_of(place, view.known_scale());
+        settle(&mut view, viewport(top));
+        let shown = view.images[&PAGE].1.id();
+
+        let _ = view.update(Message::ZoomIn);
+
+        assert_eq!(view.images[&PAGE].1.id(), shown);
     }
 
     #[test]
