@@ -6,7 +6,7 @@ exclude = ["third-party"]
 [workspace.package]
 version = "0.4.6"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 license = "Apache-2.0"
 repository = "https://github.com/getpresswork/presswork"
 homepage = "https://getpresswork.github.io/presswork/"

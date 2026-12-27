@@ -117,7 +117,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D16. A pinned Rust toolchain and the Rust 2024 edition
 
-- **Status:** Accepted, 2026-11-14. **Origin:** Default.
+- **Status:** Accepted, 2026-11-14. D389 replaces the version. **Origin:** Default.
 - **Decision:** `rust-toolchain.toml` pins Rust 1.100.0. All crates use the Rust 2024 edition.
 - **Reason:** All contributors and CI get the same compiler and the same lints.
 - **Other options:** The current stable version without a pin.
@@ -3761,3 +3761,10 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A field and the button next to it have one height, with 8 pixels between them.
 - **Reason:** The measured boxes of 101 screens showed the causes. iced uses 1.3 times the type size as the height of a line, which is 15.6 or 16.9 pixels. As a result, 57 percent of the texts started between two pixels, and the rows of a list did not have equal distances. The line below the tabs of the editor was 3 pixels lower than the line below the title of the preview. In 61 screens, the rows started 4 pixels to the right of the title above them.
 - **Other options:** A larger distance between all parts, which shows less text and does not correct the edges. A test that measures all screens, which is slow and fails for each correct exception.
+
+## D389. Rust 1.101
+
+- **Status:** Accepted, 2026-12-27. This replaces the version in D16. **Origin:** Project owner.
+- **Decision:** `rust-toolchain.toml` pins Rust 1.101.0. The crates need Rust 1.101 or later.
+- **Reason:** The project stays on the current stable compiler and its lints.
+- **Other options:** Rust 1.100.0 until a crate needs a later version.
