@@ -64,6 +64,9 @@ const THUMBNAIL_SCALE: f32 = 2.0;
 const GAP_NOTE_WIDTH: f32 = 300.0;
 /// A lower free space has its note above it.
 const GAP_NOTE_HEIGHT: f32 = 110.0;
+/// The free space starts at the baseline of the last line. The box starts below
+/// the parts of letters that go under it. The length is in points.
+const GAP_DROP: f32 = 6.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProblemMark {
@@ -486,15 +489,13 @@ impl Preview {
         let note = self.gap_note.as_ref().filter(|note| note.page == page)?;
         let shown = self.pages.get(page)?;
         let ratio = PX_PER_PT * scale;
+        let free = below_letters(note.area);
         let area = Rectangle::new(
             Point::new(
-                (to_f32(note.area.x) + shown.bleed.left) * ratio,
-                (to_f32(note.area.y) + shown.bleed.top) * ratio,
+                (free.x + shown.bleed.left) * ratio,
+                (free.y + shown.bleed.top) * ratio,
             ),
-            Size::new(
-                to_f32(note.area.width) * ratio,
-                to_f32(note.area.height) * ratio,
-            ),
+            Size::new(free.width * ratio, free.height * ratio),
         );
         let space = container(space())
             .width(area.width)
@@ -1653,6 +1654,16 @@ fn shift_into(note: Rectangle, visible: Rectangle, reach: f32) -> f32 {
     }
 }
 
+/// A small free space keeps at least half of its height.
+fn below_letters(area: presswork_typst::Area) -> Rectangle {
+    let height = to_f32(area.height);
+    let drop = GAP_DROP.min(height / 2.0);
+    Rectangle::new(
+        Point::new(to_f32(area.x), to_f32(area.y) + drop),
+        Size::new(to_f32(area.width), height - drop),
+    )
+}
+
 fn marked_area(color: Color) -> container::Style {
     container::Style {
         background: Some(
@@ -2802,6 +2813,21 @@ mod tests {
 
             preview.show(&a5_pages(1), 2.0);
             assert_eq!(preview.gap_note(), None);
+        }
+    }
+
+    #[test]
+    fn the_box_of_a_free_space_starts_below_the_letters_and_ends_at_the_same_place() {
+        for (height, top) in [(60.0, 206.0), (8.0, 204.0)] {
+            let shown = below_letters(presswork_typst::Area {
+                x: 40.0,
+                y: 200.0,
+                width: 300.0,
+                height,
+            });
+
+            assert!((shown.y - top).abs() < 0.01, "{shown:?}");
+            assert!((shown.y + shown.height - 200.0 - to_f32(height)).abs() < 0.01);
         }
     }
 
