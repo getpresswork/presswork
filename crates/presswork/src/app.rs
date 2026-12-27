@@ -9379,6 +9379,20 @@ mod tests {
         send(&mut app, insert("New. "));
         assert!(app.open_file(Path::new("main.typ")));
         send(&mut app, insert("Late. "));
+        app.unsaved_tick(Instant::now());
+    }
+
+    #[test]
+    fn the_first_edit_is_kept_before_the_next_tick() {
+        let folder = chaptered();
+        let mut app = app();
+        open(&mut app, &folder);
+
+        send(&mut app, insert("Late. "));
+
+        let kept = recovery::load(folder.path());
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].text, format!("Late. {CHAPTERED_MAIN}"));
     }
 
     #[test]
