@@ -12,6 +12,7 @@ The **Publish** workspace starts with a list of the open problems of the documen
 | Problems for the export profiles | [Preflight](#preflight) found colors, images, or pages that a profile does not permit. |
 | Problems in the layout | The [typesetting QA](typesetting-qa.md) found for example widows or loose lines. |
 | Spelling and house style | The [spell checker and the house style](spelling.md) found words in any file of the project. |
+| Problems in the Typst source | The [checks of the source](source-checks.md#checks-of-the-source) found for example a variable that nothing uses. |
 | Quotations | The words or the page are different in the [library](tasks-chat-library.md#check-the-quotations). |
 | Tickets | The project has open [tickets](tickets.md) on the server. |
 | Number and cover | The [details of the book](#details-of-the-book) and the [cover](cover.md) are not complete. |
@@ -180,5 +181,7 @@ Each export writes a build report, `<profile name>.report.json`, next to the exp
 | `presswork-cli build --profile print` | Writes only the files of the profile `print`. Give the option again for more profiles. |
 | `presswork-cli check` | Compiles the project and finds preflight problems, spelling problems, and house style problems. It writes no files. |
 | `presswork-cli check books/field-notes` | Checks the project in a different folder. |
+| `presswork-cli format` | Writes all Typst files of the project in the [standard format](source-checks.md#format-a-file) and shows the files that changed. |
+| `presswork-cli format --check` | Shows the files that need a format and changes no files. It fails if there are such files. |
 
-`check` fails when it finds a preflight problem, a misspelled word, or a house style problem. It lists the typesetting QA problems too, but they do not make it fail. It uses the word list of the project, but not your personal dictionary.
+`check` fails when it finds a preflight problem, a misspelled word, or a house style problem. It lists the typesetting QA problems and the problems in the Typst source too, but they do not make it fail. It uses the word list of the project, but not your personal dictionary.

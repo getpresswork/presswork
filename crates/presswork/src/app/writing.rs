@@ -17,7 +17,7 @@ impl App {
         self.write_in_editor(Action::Comment(TYPST_COMMENT.to_owned()))
     }
 
-    fn write_in_editor(&mut self, action: Action) -> Task<Message> {
+    pub(super) fn write_in_editor(&mut self, action: Action) -> Task<Message> {
         let shown = self.select_workspace(Workspace::Write);
         let edited = self.edit(action);
         Task::batch([shown, edited, operation::focus(EDITOR)])

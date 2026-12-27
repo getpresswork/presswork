@@ -10,10 +10,11 @@ use presswork_project::{
 use presswork_toolchain::{Engine, Packages, Version, choose, parse_pin};
 use presswork_typst::{
     Analysis, Diagnostic, Fonts, Misspelling, Output, PageLayout, Problem, ProblemKind,
-    ProfileError, Severity, SourceRange, StyleProblem, World, analyze, today,
+    ProfileError, Severity, SourceProblem, SourceRange, StyleProblem, World, analyze, formatted,
+    today,
 };
 
-use crate::cli::{Cli, Command, Target};
+use crate::cli::{Cli, Command, Files, Target};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::location::line_column;
 
@@ -31,17 +32,63 @@ pub(crate) fn run(cli: &Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         out,
         err,
     };
-    let (target, build) = match &cli.command {
-        Command::Build(target) => (target, true),
-        Command::Check(target) => (target, false),
+    let done = match &cli.command {
+        Command::Build(target) => work(target, true, &mut console),
+        Command::Check(target) => work(target, false, &mut console),
+        Command::Format(files) => format(files, &mut console),
     };
-    match work(target, build, &mut console) {
+    match done {
         Ok(()) => SUCCESS,
         Err(Failed) => FAILURE,
     }
 }
 
 struct Failed;
+
+fn format(files: &Files, console: &mut Console<'_>) -> Result<(), Failed> {
+    let project = Project::open(&files.folder).map_err(|error| console.project_error(&error))?;
+    let places = Places {
+        folder: &files.folder,
+        main: &project.manifest().main,
+        text: "",
+    };
+    let is_typst = |file: &&PathBuf| {
+        file.extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("typ"))
+    };
+    let mut result = Ok(());
+    for file in project.files().iter().filter(is_typst) {
+        let path = project.root().join(file);
+        let mut fail = |id: &str, error: String| {
+            let mut args = FluentArgs::new();
+            args.set("path", places.shown(file));
+            args.set("error", error);
+            console.fail(id, &args)
+        };
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) => {
+                result = Err(fail("format-read", error.to_string()));
+                continue;
+            }
+        };
+        let Some(formatted) = formatted(&text) else {
+            result = Err(fail("format-syntax", String::new()));
+            continue;
+        };
+        if formatted == text {
+            continue;
+        }
+        if files.check {
+            result = Err(Failed);
+        } else if let Err(error) = fs::write(&path, formatted) {
+            result = Err(fail("export-write-failed", error.to_string()));
+            continue;
+        }
+        console.written(&places, file);
+    }
+    result
+}
 
 fn work(target: &Target, build: bool, console: &mut Console<'_>) -> Result<(), Failed> {
     let project = Project::open(&target.folder).map_err(|error| console.project_error(&error))?;
@@ -94,6 +141,12 @@ fn work(target: &Target, build: bool, console: &mut Console<'_>) -> Result<(), F
             .map_or_else(Vec::new, |analysis| analysis.quality(&manifest.typeset));
         for problem in &layout {
             console.problem(&places, problem, "");
+        }
+        let source = output.analysis.as_ref().map_or_else(Vec::new, |analysis| {
+            analysis.source_problems(&manifest.ignored_checks)
+        });
+        for problem in &source {
+            console.source_problem(&places, problem);
         }
         let misspelled = output
             .analysis
@@ -459,6 +512,15 @@ impl Console<'_> {
         self.report(Some(place), Severity::Warning, &message);
     }
 
+    fn source_problem(&mut self, places: &Places<'_>, problem: &SourceProblem) {
+        let mut args = FluentArgs::new();
+        args.set("name", problem.name.clone());
+        let id = format!("source-{}", problem.check.name());
+        let message = self.localizer.format(&id, &args);
+        let place = places.location(&problem.source);
+        self.report(Some(place), Severity::Warning, &message);
+    }
+
     fn style_problem(&mut self, places: &Places<'_>, style: &HouseStyle, problem: &StyleProblem) {
         let mut args = FluentArgs::new();
         args.set("text", problem.text.clone());
@@ -622,6 +684,10 @@ mod tests {
 
     fn place(folder: &tempfile::TempDir, path: &str) -> String {
         folder.path().join(path).display().to_string()
+    }
+
+    fn read(folder: &tempfile::TempDir, path: &str) -> String {
+        fs::read_to_string(folder.path().join(path)).unwrap()
     }
 
     fn argument(folder: &tempfile::TempDir) -> String {
@@ -1011,6 +1077,95 @@ mod tests {
                 "error: Rule 1 in presswork-style.toml has no text and no pattern.\n"
             )
         );
+    }
+
+    #[test]
+    fn a_check_lists_source_problems_but_does_not_fail_on_them() {
+        let folder = project(&[
+            ("presswork.toml", MANIFEST),
+            ("main.typ", "#let spare = 1\nOne #footnote[A] word.\n"),
+        ]);
+
+        let ran = presswork(&["check", &argument(&folder)]);
+
+        let main = place(&folder, "main.typ");
+        assert_eq!(ran.code, SUCCESS);
+        assert_eq!(
+            ran.err,
+            format!(
+                "{main}:1:6: warning: Nothing uses “spare”.\n\
+                 {main}:2:4: warning: This space puts a gap between the text and the number of the footnote.\n"
+            )
+        );
+    }
+
+    #[test]
+    fn a_project_can_ignore_a_source_check() {
+        let manifest = format!("{MANIFEST}\n[source]\nignore = [\"unused-variable\"]\n");
+        let folder = project(&[
+            ("presswork.toml", manifest.as_str()),
+            ("main.typ", "#let spare = 1\nOne.\n"),
+        ]);
+
+        let ran = presswork(&["check", &argument(&folder)]);
+
+        assert_eq!((ran.code, ran.err.as_str()), (SUCCESS, ""));
+    }
+
+    fn format(folder: &tempfile::TempDir, options: &[&str]) -> Ran {
+        let folder = argument(folder);
+        let mut all = vec!["presswork-cli", "format", folder.as_str()];
+        all.extend(options);
+        let cli = Cli::try_parse_from(all).unwrap();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = run(&cli, &mut out, &mut err);
+        Ran {
+            code,
+            out: String::from_utf8(out).unwrap(),
+            err: String::from_utf8(err).unwrap(),
+        }
+    }
+
+    #[test]
+    fn a_format_writes_and_names_the_files_that_change() {
+        let folder = project(&[
+            ("presswork.toml", MANIFEST),
+            ("main.typ", "#let  a=1\n"),
+            ("two.typ", "Text.\n"),
+            ("data.csv", "a,  b\n"),
+        ]);
+
+        let checked = format(&folder, &["--check"]);
+        assert_eq!(read(&folder, "main.typ"), "#let  a=1\n");
+        let written = format(&folder, &[]);
+
+        let main = format!("{}\n", place(&folder, "main.typ"));
+        assert_eq!((checked.code, checked.out), (FAILURE, main.clone()));
+        assert_eq!((written.code, written.out), (SUCCESS, main));
+        assert_eq!(read(&folder, "main.typ"), "#let a = 1\n");
+        assert_eq!(read(&folder, "data.csv"), "a,  b\n");
+        assert_eq!(format(&folder, &["--check"]).code, SUCCESS);
+    }
+
+    #[test]
+    fn a_file_with_a_syntax_error_fails_and_the_other_files_change() {
+        let folder = project(&[
+            ("presswork.toml", MANIFEST),
+            ("main.typ", "#let a = (1,\n"),
+            ("two.typ", "#let  a=1\n"),
+        ]);
+
+        let ran = format(&folder, &[]);
+
+        assert_eq!(ran.code, FAILURE);
+        assert_eq!(
+            ran.err,
+            format!(
+                "error: {} has a syntax error, so it keeps its format.\n",
+                place(&folder, "main.typ")
+            )
+        );
+        assert_eq!(read(&folder, "two.typ"), "#let a = 1\n");
     }
 
     #[test]

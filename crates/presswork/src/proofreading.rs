@@ -9,7 +9,9 @@ use presswork_editor::{Mark, MarkKind};
 use presswork_language::{Dictionaries, Dictionary, HouseStyle, RuleProblem, StyleError, WordList};
 use presswork_project::{HOUSE_STYLE, WORD_LIST};
 use presswork_text::Position;
-use presswork_typst::{Analysis, Misspelling, SourceRange, Spelling, StyleProblem};
+use presswork_typst::{
+    Analysis, Misspelling, SourceCheck, SourceProblem, SourceRange, Spelling, StyleProblem,
+};
 
 use crate::chrome::shortcut;
 use crate::i18n::{FluentArgs, Localizer};
@@ -59,6 +61,7 @@ pub(crate) struct Findings {
     spelling: Spelling,
     style: Vec<StyleProblem>,
     house_style: Arc<JoinedStyle>,
+    source: Vec<SourceProblem>,
 }
 
 #[derive(Debug, Default)]
@@ -83,6 +86,7 @@ impl JoinedStyle {
 enum Finding<'a> {
     Spelling(&'a Misspelling),
     Style(&'a StyleProblem),
+    Source(&'a SourceProblem),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,6 +100,11 @@ pub(crate) enum Correction {
         word: String,
         language: String,
     },
+    Source {
+        range: Range<usize>,
+        check: SourceCheck,
+        text: Option<String>,
+    },
 }
 
 #[derive(Debug, Default)]
@@ -106,6 +115,7 @@ pub(crate) struct Proofreader {
     style: Arc<JoinedStyle>,
     project_style: HouseStyle,
     style_text: String,
+    ignored_checks: Vec<String>,
     organization_style: HouseStyle,
     organization_text: String,
     checked: Option<(Revisions, Arc<Findings>)>,
@@ -217,15 +227,17 @@ impl Proofreader {
         self.words_text.clear();
         self.project_style = HouseStyle::default();
         self.style_text.clear();
+        self.ignored_checks.clear();
         self.organization_style = HouseStyle::default();
         self.organization_text.clear();
         self.join_styles();
     }
 
+    pub(crate) fn set_ignored_checks(&mut self, names: &[String]) {
+        names.clone_into(&mut self.ignored_checks);
+    }
+
     pub(crate) fn check(&mut self, analysis: Analysis, revisions: Revisions) -> Task<Message> {
-        if self.dictionaries.is_empty() && self.style.rules.is_empty() {
-            return Task::none();
-        }
         if self.running {
             self.queued = Some((analysis, revisions));
             return Task::none();
@@ -233,8 +245,9 @@ impl Proofreader {
         self.running = true;
         let dictionaries = Arc::clone(&self.dictionaries);
         let style = Arc::clone(&self.style);
+        let ignored = self.ignored_checks.clone();
         Task::perform(
-            background(move || findings(&analysis, &dictionaries, style)),
+            background(move || findings(&analysis, &dictionaries, style, &ignored)),
             move |findings| Message::Checked {
                 revisions,
                 findings: Arc::new(findings.unwrap_or_default()),
@@ -269,7 +282,7 @@ impl Proofreader {
                 range: Position::new(range.start)..Position::new(range.end),
                 kind: match finding {
                     Finding::Spelling(_) => MarkKind::Spelling,
-                    Finding::Style(_) => MarkKind::Style,
+                    Finding::Style(_) | Finding::Source(_) => MarkKind::Style,
                 },
             })
             .collect()
@@ -312,6 +325,11 @@ impl Proofreader {
                     range,
                     text: problem.replacement.clone()?,
                 }),
+                Finding::Source(problem) => Some(Correction::Source {
+                    range,
+                    check: problem.check,
+                    text: problem.correction.clone(),
+                }),
             })
     }
 
@@ -345,7 +363,19 @@ impl Proofreader {
             .filter_map(move |problem| {
                 Some((range_in(&problem.source, file)?, Finding::Style(problem)))
             });
-        misspellings.chain(style)
+        let source = findings
+            .into_iter()
+            .flat_map(|findings| &findings.source)
+            .filter_map(move |problem| {
+                Some((range_in(&problem.source, file)?, Finding::Source(problem)))
+            });
+        misspellings.chain(style).chain(source)
+    }
+
+    pub(crate) fn source_problems(&self) -> &[SourceProblem] {
+        self.checked
+            .as_ref()
+            .map_or(&[], |(_, findings)| &findings.source)
     }
 
     pub(crate) fn sources(&self) -> impl Iterator<Item = &SourceRange> {
@@ -368,7 +398,12 @@ impl Proofreader {
 
     #[cfg(test)]
     pub(crate) fn check_now(&mut self, analysis: &Analysis, revisions: impl Into<Revisions>) {
-        let findings = findings(analysis, &self.dictionaries, Arc::clone(&self.style));
+        let findings = findings(
+            analysis,
+            &self.dictionaries,
+            Arc::clone(&self.style),
+            &self.ignored_checks,
+        );
         let _ = self.update(Message::Checked {
             revisions: revisions.into(),
             findings: Arc::new(findings),
@@ -419,6 +454,7 @@ fn findings(
     analysis: &Analysis,
     dictionaries: &Dictionaries,
     house_style: Arc<JoinedStyle>,
+    ignored: &[String],
 ) -> Findings {
     let spelling = if dictionaries.is_empty() {
         Spelling::default()
@@ -429,6 +465,7 @@ fn findings(
         spelling,
         style: analysis.style(&house_style.rules),
         house_style,
+        source: analysis.source_problems(ignored),
     }
 }
 
@@ -467,6 +504,14 @@ fn finding_text(localizer: &Localizer, findings: &Findings, finding: &Finding<'_
                 }
                 None => message,
             }
+        }
+        Finding::Source(problem) => {
+            args.set("name", problem.name.clone());
+            format!(
+                "{}\n{}",
+                localizer.format(&format!("source-{}", problem.check.name()), &args),
+                localizer.format("proofreading-suggestions", &args)
+            )
         }
     }
 }

@@ -28,7 +28,7 @@ use presswork_text::{ChangeSet, Position, Unit, line_replacements};
 use presswork_toolchain::{Engine, Packages, Version, VersionReq, choose, parse_pin};
 use presswork_typst::{
     Analysis, Diagnostic, Downloader, Jump, LabelKind, LabelTarget, Output, PageLayout, PagePoint,
-    Problem, Program, Severity, SourceRange,
+    Problem, Program, Severity, SourceCheck, SourceRange,
 };
 use presswork_ui::entrance::{Ground, entrance, set_motion};
 use presswork_ui::icon::{Icon, icon};
@@ -147,6 +147,7 @@ mod reopening;
 mod repairs;
 mod search;
 mod server_projects;
+mod source_checks;
 mod sources;
 mod tabs;
 mod tool_windows;
@@ -407,6 +408,7 @@ enum EditMode {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ListCommand {
     AddWord(String, WordTarget),
+    IgnoreCheck(SourceCheck),
     Accept(std::ops::Range<Position>),
     Reject(std::ops::Range<Position>),
 }
@@ -3426,6 +3428,11 @@ impl App {
                 word,
                 language,
             },
+            Correction::Source { range, check, text } => Correction::Source {
+                range: map.range_to_editor(range),
+                check,
+                text,
+            },
         })
     }
 
@@ -3495,6 +3502,10 @@ impl App {
                     suggestions,
                 },
             ),
+            Some(Correction::Source { range, check, text }) => {
+                self.show_source_choices(&range, check, text);
+                Task::none()
+            }
             None => {
                 self.show_no_corrections();
                 Task::none()
@@ -3616,6 +3627,7 @@ impl App {
                     self.add_to_word_list(&word, target);
                     Task::none()
                 }
+                ListCommand::IgnoreCheck(check) => self.ignore_check(check),
                 ListCommand::Accept(range) => self.edit(presswork_editor::Action::Accept(range)),
                 ListCommand::Reject(range) => self.edit(presswork_editor::Action::Reject(range)),
             };
@@ -5164,6 +5176,8 @@ impl App {
         let Some(project) = &self.project else {
             return;
         };
+        self.proofreader
+            .set_ignored_checks(&project.manifest().ignored_checks);
         if let Some(error) = self.proofreader.read_project(project.root()) {
             self.notice = Some(proofreading::style_error_text(&self.localizer, &error));
         }
@@ -6095,6 +6109,7 @@ impl App {
             }
             menu::Item::Index => self.mark_for_index(),
             menu::Item::RenameLabel => self.start_rename(),
+            menu::Item::Format => self.format_file(),
             menu::Item::Details => self.open_details(),
             menu::Item::Cover => self.open_cover(),
             menu::Item::Focus => self.toggle_focus(),

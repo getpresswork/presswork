@@ -98,6 +98,11 @@ impl App {
         if marks_for_index(modifiers) && key.to_latin(physical) == Some('x') {
             return Some(self.mark_for_index());
         }
+        if modifiers == keyboard::Modifiers::ALT | keyboard::Modifiers::SHIFT
+            && key.to_latin(physical) == Some('f')
+        {
+            return Some(self.format_file());
+        }
         if *key == keyboard::Key::Named(keyboard::key::Named::F11) && modifiers.is_empty() {
             return Some(self.toggle_focus());
         }

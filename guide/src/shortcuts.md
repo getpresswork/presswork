@@ -71,6 +71,7 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Ctrl+Alt+M | Add a ticket on the selected text. |
 | Alt+Shift+X | Mark the selected words for the book index. |
 | Shift+F6 | Rename the label at the cursor. |
+| Alt+Shift+F | Write the Typst file in the [standard format](source-checks.md). |
 | F11 | Start or stop focus mode. |
 
 ## Find, cursors, and folds

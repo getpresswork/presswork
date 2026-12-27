@@ -1043,6 +1043,10 @@ docs-category-bundle = Bundle
 menu-focus = Focus mode
 focus-leave = Push F11 to leave focus mode.
 menu-rename-label = Rename the label…
+menu-format = Format the Typst source
+format-error = Presswork cannot format a file with a syntax error. Correct the error first.
+format-same = The file already has the standard format.
+format-suggestions = Presswork cannot format a file with suggestions. Accept or reject them, and stop suggestion mode first.
 menu-cover = Cover of the book…
 
 book-details-open = Book details…
@@ -1200,6 +1204,10 @@ readiness-layout = { $count ->
 readiness-words = { $count ->
     [one] 1 place to check for spelling and house style
    *[other] { $count } places to check for spelling and house style
+}
+readiness-source = { $count ->
+    [one] 1 problem in the Typst source
+   *[other] { $count } problems in the Typst source
 }
 readiness-quotations = { $count ->
     [one] 1 quotation does not agree with its source
@@ -1392,6 +1400,19 @@ proofreading-style = The house style does not permit “{ $text }”.
 proofreading-shared-rule = This is a rule of the organization.
 proofreading-replacement = Push { $shortcut } to change the text to “{ $replacement }”.
 proofreading-suggestions = Push { $shortcut } to show the corrections.
+source-unused-variable = Nothing uses “{ $name }”.
+source-unused-import = This file imports “{ $name }” and does not use it.
+source-unused-figure = The text has no reference to “{ $name }”.
+source-repeated-label = More than one place has the label “{ $name }”. A reference to it is an error.
+source-rule-without-effect = This rule changes nothing. No content comes after it in its block or in its file.
+source-heading-without-space = This line is not a heading. A heading has a space after “{ $name }”.
+source-space-before-footnote = This space puts a gap between the text and the number of the footnote.
+source-correct-heading-without-space = Make the line a heading
+source-correct-space-before-footnote = Remove the space
+source-ignore = Stop this check in the project
+source-ignore-detail = Presswork adds the check to the ignore list in presswork.toml.
+source-ignore-error = Presswork cannot change presswork.toml. { $error }
+source-ignore-unsaved = presswork.toml has changes that you did not save. Save the file, then stop the check.
 proofreading-no-corrections = Presswork has no corrections for the text at the cursor.
 proofreading-add-word = Add “{ $word }” to the word list
 proofreading-add-word-detail = Presswork adds the word to the file presswork-words.txt in the project folder.

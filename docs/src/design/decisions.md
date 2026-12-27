@@ -3829,3 +3829,29 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A person must know the sequence of the arguments and the default values without a move to the documentation. In a book of 800 pages, one compilation takes seconds, so a hint that needs one comes too late.
 - **Not in this version:** Hints for methods of a value, for example `rows.map()`, because the type of the value needs a compilation. Hints for a function that `with` makes.
 - **Other options:** The parameters in the completion list, which shows only the named parameters and closes at the next key.
+
+## D395. Typst formatter
+
+- **Status:** Accepted, 2026-12-27. This adds to D183. **Origin:** Project owner (the function). Default (the details).
+- **Decision:**
+  - Presswork contains the formatter typstyle as a library. Alt+Shift+F formats the open file, and one undo brings the file back.
+  - The indentation is two spaces, and the line width of code is 80 characters. There are no settings, so each project has the same format.
+  - The text in a paragraph keeps its lines. A change of these lines makes the history and the comparison of versions difficult to read.
+  - A file with a syntax error or with suggestions keeps its format. The text of a suggestion to delete is still in the file, so a format can change its position.
+  - `presswork-cli format` formats a project. With `--check`, it only finds the files that need a format, for example in CI.
+- **Reason:** The source of a book gets an even look without work. typstyle uses the same parser version as our Typst and has a compatible license. In two books with 281 and 792 pages, all pages stayed the same after the format.
+- **Not in this version:** A format at each save, and a format of only the selected text.
+- **Other options:** Our own formatter. It is much work, and it gives no advantage.
+
+## D396. Checks of the Typst source
+
+- **Status:** Accepted, 2026-12-27. This adds to D183. **Origin:** Project owner (the function). Default (the details).
+- **Decision:**
+  - Presswork has its own checks of the source: names that nothing uses, imports that nothing uses, figures with a label but without a reference, labels that occur more than one time, rules without an effect, headings without the space, and spaces before a footnote.
+  - The marks, the list at the cursor, and the line in the Publish workspace are the same as for the house style.
+  - The list at the cursor can correct two of the problems. It can also stop a check for the project, and then `presswork.toml` has the name of the check.
+  - In `presswork-cli check`, these problems are warnings, and the command does not fail on them.
+  - If the source calculates a path or a name, the checks report nothing for it. A missed problem is better than a false one.
+- **Reason:** Typst compiles such a source without a message, so a person sees the mistake late or not at all. The checks use the result of the last compilation, and they need less than 0.3 seconds for a book of 792 pages.
+- **Not in this version:** Imports of all names with `*`, and references that a person typed as text, for example "Figure 3". A house style rule can find the second type. Preflight already finds skipped heading levels.
+- **Other options:** The checks of a language server. They need a second program that compiles the book again, and they do not know about books.

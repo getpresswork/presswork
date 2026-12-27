@@ -19,6 +19,23 @@ pub(crate) enum Command {
     Build(Target),
     #[command(about = "Compile the project and find preflight problems. Write no files.")]
     Check(Target),
+    #[command(about = "Write the Typst files of the project in the standard format.")]
+    Format(Files),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Args)]
+pub(crate) struct Files {
+    #[arg(
+        long,
+        help = "Write no files. Name the files that need a change, and fail if there are any."
+    )]
+    pub(crate) check: bool,
+    #[arg(
+        value_name = "FOLDER",
+        default_value = ".",
+        help = "The project folder."
+    )]
+    pub(crate) folder: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Args)]

@@ -54,7 +54,7 @@ fn groups(found: &[(String, Problem)], localizer: &Localizer) -> Vec<Group> {
 }
 
 #[cfg(test)]
-const TEXT_IDS: [&str; 13] = [
+const TEXT_IDS: [&str; 14] = [
     "readiness-more",
     "readiness-fewer",
     "readiness-pages",
@@ -65,6 +65,7 @@ const TEXT_IDS: [&str; 13] = [
     "readiness-print",
     "readiness-layout",
     "readiness-words",
+    "readiness-source",
     "readiness-quotations",
     "readiness-isbn",
     "readiness-cover",
@@ -76,6 +77,7 @@ pub(crate) enum Check {
     Print,
     Layout,
     Words,
+    Source,
     Quotations,
     Tickets,
     Isbn,
@@ -89,6 +91,7 @@ impl Check {
             Self::Print => "readiness-print",
             Self::Layout => "readiness-layout",
             Self::Words => "readiness-words",
+            Self::Source => "readiness-source",
             Self::Quotations => "readiness-quotations",
             Self::Tickets => "readiness-tickets",
             Self::Isbn => "readiness-isbn",
@@ -100,9 +103,12 @@ impl Check {
         match self {
             Self::Errors => (Icon::CircleX, Tone::Danger),
             Self::Isbn | Self::Cover => (Icon::Info, Tone::Neutral),
-            Self::Print | Self::Layout | Self::Words | Self::Quotations | Self::Tickets => {
-                (Icon::TriangleAlert, Tone::Warning)
-            }
+            Self::Print
+            | Self::Layout
+            | Self::Words
+            | Self::Source
+            | Self::Quotations
+            | Self::Tickets => (Icon::TriangleAlert, Tone::Warning),
         }
     }
 }
@@ -129,6 +135,7 @@ impl App {
             (Check::Print, self.publish.found().len()),
             (Check::Layout, self.quality.len()),
             (Check::Words, self.proofreader.sources().count()),
+            (Check::Source, self.proofreader.source_problems().len()),
             (Check::Quotations, quotations),
             (Check::Tickets, self.project_tickets().len()),
         ];
@@ -159,6 +166,11 @@ impl App {
                 .iter()
                 .find_map(|(_, problem)| problem.source.clone()),
             Check::Words => self.proofreader.sources().next().cloned(),
+            Check::Source => self
+                .proofreader
+                .source_problems()
+                .first()
+                .map(|problem| problem.source.clone()),
             Check::Layout => return self.select_workspace(Workspace::Typeset),
             Check::Quotations => {
                 let shown = self.select_workspace(Workspace::Research);

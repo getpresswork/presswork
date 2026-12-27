@@ -13,6 +13,7 @@
 - [The preview](preview.md)
 - [Typst documentation and packages](docs-and-packages.md)
 - [Spelling and house style](spelling.md)
+- [Format and check the source](source-checks.md)
 - [Suggestions](suggestions.md)
 - [Typesetting QA](typesetting-qa.md)
 - [Book index](book-index.md)
