@@ -165,7 +165,8 @@ impl Layout {
         }
     }
 
-    /// The right edge of the words in the rows that are in the range.
+    /// The right edge of the words in the rows that are in the range. Without words,
+    /// each place is after the edge.
     pub(crate) fn words_end(&self, range: Range<f32>) -> f32 {
         let rows = self.visible(range.clone()).flat_map(|(_, line)| {
             let runs = line.paragraph.buffer().layout_runs();
@@ -173,7 +174,7 @@ impl Layout {
         });
         rows.filter(|(top, run)| *top < range.end && top + run.line_height > range.start)
             .flat_map(|(_, run)| run.glyphs.iter().map(|glyph| glyph.x + glyph.w))
-            .fold(0.0, f32::max)
+            .fold(f32::NEG_INFINITY, f32::max)
     }
 
     pub(crate) fn hit(&self, point: Point) -> Position {
@@ -525,7 +526,7 @@ pub(crate) mod tests {
 
         assert!((layout.words_end(0.0..row) - end(3)).abs() < 0.5);
         assert!((layout.words_end(row * 0.5..row * 1.5) - end(17)).abs() < 0.5);
-        assert!(layout.words_end(row * 2.0..row * 3.0).abs() < f32::EPSILON);
+        assert!(layout.words_end(row * 2.0..row * 3.0) < 0.0);
     }
 
     #[test]

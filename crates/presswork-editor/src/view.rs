@@ -3705,6 +3705,14 @@ mod tests {
     }
 
     #[test]
+    fn a_person_at_the_start_of_a_line_has_the_full_name_on_the_empty_line_below() {
+        let (name, label, layout) = label_after("", "The ink must dry\n\nInk", Vec::new());
+
+        assert_eq!(name, "Bob Moss");
+        assert!(!covers_words(&layout, label), "{label:?}");
+    }
+
+    #[test]
     fn the_names_of_two_persons_at_one_place_do_not_overlap() {
         let line = "The ink must dry before the sheets are folded";
         for after in ["", " two times in each direction."] {
