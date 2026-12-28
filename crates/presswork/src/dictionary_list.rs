@@ -5,7 +5,7 @@ use futures::SinkExt;
 use futures::channel::mpsc;
 use iced::alignment::Vertical;
 use iced::futures::Stream;
-use iced::widget::{button, column, progress_bar, row, space};
+use iced::widget::{button, column, container, progress_bar, row};
 use iced::{Element, Fill, Task};
 use presswork_toolchain::{Client, Dictionaries, DictionarySource};
 use presswork_ui::icon::{Icon, icon};
@@ -209,9 +209,9 @@ impl DictionaryList {
                     .size(font_size::CAPTION)
                     .line_height(line_height::CAPTION)
                     .style(style::muted),
-            ],
-            space().width(Fill),
-            state
+            ]
+            .width(Fill),
+            container(state).id(format!("dictionary-{}", source.tag))
         ]
         .spacing(gap::S)
         .height(ROW_HEIGHT)
@@ -282,7 +282,7 @@ fn install(
 
 #[cfg(test)]
 mod tests {
-    use iced_test::simulator;
+    use iced_test::{Simulator, simulator};
     use presswork_toolchain::{Digest, SourceFile};
 
     use super::*;
@@ -549,5 +549,25 @@ mod tests {
             text,
             "Presswork cannot remove the German (Germany) dictionary. The folder is in use."
         );
+    }
+    #[test]
+    fn the_buttons_are_in_line_in_a_narrow_panel() {
+        let list = DictionaryList::new(None);
+        let localizer = Localizer::english();
+        let size = iced::Size::new(170.0, 800.0);
+        let mut ui = Simulator::with_size(iced::Settings::default(), size, list.view(&localizer));
+
+        let places: Vec<f32> = list
+            .sources
+            .iter()
+            .map(|source| {
+                let id = iced::widget::Id::from(format!("dictionary-{}", source.tag));
+                let bounds = ui.find(iced_test::selector::id(id)).unwrap().bounds();
+                bounds.x + bounds.width
+            })
+            .collect();
+
+        assert_eq!(places, vec![places[0]; places.len()]);
+        assert!(places[0] <= size.width);
     }
 }

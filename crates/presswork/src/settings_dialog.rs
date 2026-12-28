@@ -22,13 +22,12 @@ const PAGE_HEIGHT: f32 = 220.0;
 pub(crate) const SEARCH: &str = "settings-search";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 13] = [
+pub(crate) const TEXT_IDS: [&str; 12] = [
     "settings-scale",
     "settings-title",
     "settings-colors",
     "settings-brightness",
     "settings-editor",
-    "settings-windows",
     "settings-close",
     "settings-appearance",
     "settings-spelling",
@@ -72,12 +71,7 @@ impl Section {
 
     fn labels(self) -> &'static [&'static str] {
         match self {
-            Self::Appearance => &[
-                "settings-colors",
-                "settings-brightness",
-                "settings-scale",
-                "settings-windows",
-            ],
+            Self::Appearance => &["settings-colors", "settings-brightness", "settings-scale"],
             Self::Editor => &["settings-editor"],
             Self::Spelling => &["settings-dictionaries"],
         }
@@ -238,18 +232,12 @@ fn page<'a>(
                     localizer.text("settings-scale"),
                     size_row(localizer, appearance),
                 ),
-                line(
-                    localizer.text("settings-windows"),
-                    check(Item::Motion, appearance.motion()),
-                ),
+                line(String::new(), check(Item::Motion, appearance.motion())),
             ]
         }
         Section::Editor => vec![
-            line(
-                localizer.text("settings-editor"),
-                check(Item::Autosave, appearance.autosave()),
-            ),
-            line(String::new(), check(Item::Vim, appearance.vim())),
+            check(Item::Autosave, appearance.autosave()),
+            check(Item::Vim, appearance.vim()),
         ],
         Section::Spelling => {
             let open = |words, message| {

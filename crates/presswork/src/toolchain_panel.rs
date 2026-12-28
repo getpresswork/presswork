@@ -1073,7 +1073,7 @@ mod tests {
 
         let mut ui =
             simulator(panel.view(&Localizer::english(), Some(&choice), PageLayout::Corrected));
-        ui.click("Built in, with corrections").unwrap();
+        ui.click("With corrections").unwrap();
 
         assert!(matches!(
             ui.into_messages().collect::<Vec<_>>().as_slice(),
@@ -1089,19 +1089,19 @@ mod tests {
         let localizer = Localizer::english();
 
         let mut ui = simulator(panel.view(&localizer, Some(&choice), PageLayout::Corrected));
-        assert!(ui.find("Built in, with corrections").is_ok());
-        assert!(ui.find("Built in, official pages").is_ok());
+        assert!(ui.find("With corrections").is_ok());
+        assert!(ui.find("Official pages").is_ok());
         assert!(ui.find("0.15.1-pw").is_ok());
         assert!(ui.find("0.15.1").is_ok());
-        ui.click("Built in, with corrections").unwrap();
-        ui.click("Built in, official pages").unwrap();
+        ui.click("With corrections").unwrap();
+        ui.click("Official pages").unwrap();
         assert!(matches!(
             ui.into_messages().collect::<Vec<_>>().as_slice(),
             [Message::Use(_, PageLayout::Official)]
         ));
 
         let mut ui = simulator(panel.view(&localizer, Some(&choice), PageLayout::Official));
-        ui.click("Built in, with corrections").unwrap();
+        ui.click("With corrections").unwrap();
         assert!(matches!(
             ui.into_messages().collect::<Vec<_>>().as_slice(),
             [Message::Use(_, PageLayout::Corrected)]
@@ -1115,7 +1115,7 @@ mod tests {
 
         let mut ui = simulator(panel.view(&Localizer::english(), None, PageLayout::Corrected));
 
-        ui.click("Built in, with corrections").unwrap();
+        ui.click("With corrections").unwrap();
         assert!(
             ui.find("Open a project to select its Typst version.")
                 .is_ok()
