@@ -19,11 +19,13 @@ New functions:
 - Screen reader support.
 - The Git bridge.
 - Packages that are not on Typst Universe: from a folder, from the server of a team, and from a Git repository.
-- Python tests of a book or a package, with help for their setup.
+- Python files in the editor with colors, completion, hints, problems, and a format, as for Typst files.
+- The size of a picture, when you pull its corner on the page.
 
 New patches for Typst:
 
 - While you write: pages also when a file has an error, fewer passes after an edit, the source of each style, and a warning when text goes out of its cell or box.
+- Problems: a mark on each character that comes from a different font, and the line in the source for each fault that EPUBCheck finds.
 - Memory: a limit that you set.
 - The printed page, as project settings that are off at first: facing pages that end at one height, lines on a shared grid, stricter hyphens, and your own word divisions.
 
@@ -95,6 +97,8 @@ Milestone 1 made a small version of each part, from end to end. The goal was to 
 ### Release 1.0, complete functions
 
 - Checks of the export files with veraPDF for PDF/A and PDF/UA, and with EPUBCheck for EPUB files.
+- Python tests of a book or a package, with help for their setup.
+- The splash screen.
 
 ## After 1.0
 
@@ -136,6 +140,14 @@ These parts have no version yet. The needs of the users set their sequence.
 - Proofs with the comments as notes in the PDF file, and smaller PDF files.
 - Columns that end at one height, lines that do not start or end with the same words, and “continued” above the next part of a long table.
 - Covers that a Python program draws.
+
+**Work on the page**
+
+- Text that you type on the page, with the change in the source.
+- A figure that you move between two paragraphs, a picture that you drop at its place, and a space that you change with the pointer.
+- The edges of table columns that you move with the pointer.
+- The line that used a function, and not only the line of the function, after a click on the page.
+- A list of the paragraphs that can be one line shorter or longer and still look good.
 
 **Long books**
 

@@ -4309,3 +4309,26 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The checks run only after a compilation without errors. Thus, if a hidden name stops the compilation, the error also names the line of the hidden name. If the text between two prices stops it, the error tells you to write `\$`.
 - **Reason:** Typst gives no warning for these texts, and the mistake is easy to miss on a page. The checks ran on five books and 105 templates from Typst Universe. In the books, the 15 checks that are on at first marked two places, and both were references that a person typed by hand. The three other checks marked correct text in some templates, for example an ISSN with a hyphen.
 - **Other options:** All checks on at first. An older book can then start with many marks on correct text. All checks off at first. Most persons would then not find them.
+
+## D437. Python tests in a panel
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner (uv, pytest, and when the tests run). Default (the details).
+- **Decision:**
+  - The Write workspace has the panel **Python tests**. The button at the left edge shows only if the project has tests. The menu and the search always have the command.
+  - Without tests, the panel has one button. It downloads uv, Python, and pytest, writes the first tests, runs them, and saves their measurements.
+  - Presswork asks one time for each project before it runs tests that it did not write. The answer stays on this computer.
+  - A click on a test opens its file. If the test failed, the cursor goes to the line that stopped it. The panel shows the reason below the test.
+  - With `before-export = true` in the table `[tests]`, an export starts the tests and waits for them. If a test fails, a person can show the tests or export without them.
+- **Reason:** A layout can change without a message, for example after an update of a package. A test finds this. Most authors do not have Python, so the setup must be one click. The tests are programs with full access to the computer, so a project from a different person must not start them.
+- **Not in this version:** Tests of a project on a server. `presswork-cli build` does not run the tests.
+- **Other options:** Pixi, which also gives system libraries to a project. It is a larger download, and the tests do not need these libraries. A test program of our own. Editors and CI tools do not know it. Tests after each save. The tests of a large package typeset many documents, so the processor would always work.
+
+## D438. The splash screen is a second process
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner (the splash screen, its look, and the name of the release on it). Default (the details).
+- **Decision:**
+  - Presswork starts its own program again with the argument `--splash`. This process opens a window of 800 by 500 points without a frame and draws the picture. It ends when Presswork closes the pipe to it, after the first picture of the first window. It also ends if Presswork stops.
+  - The background is a file. The process writes the name, the version, and the name of the release on it.
+  - The picture is a plate of the Encyclopédie of Diderot and d’Alembert: a typesetter at work, printed in the blue of Presswork. He is in a large pilcrow, which is the sign of Presswork. Its last stem is red, because the scribes of manuscripts drew the pilcrow in red and blue.
+- **Reason:** The graphics and the fonts take most of the start, and Presswork cannot draw before they are ready. A process can have only one event loop. The second process uses no graphics card and no fonts of the system, so it shows its picture almost at once. The app does not wait for it.
+- **Other options:** A window of the app with a picture. It shows only when the start is almost complete. A smallest time for the picture. It would hide the app from a person who can already work.

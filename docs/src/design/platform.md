@@ -11,6 +11,7 @@ The `presswork-cli` program uses the same engine as the desktop application. It 
 | `presswork-cli build --profile print` | Compiles the project and exports the print profile. |
 | `presswork-cli check` | Runs preflight, the quote checker, the spell checker, the house style rules, and the checks of the source. |
 | `presswork-cli format --check` | Finds the Typst files that do not have the standard format. |
+| `presswork-cli test` | Runs the Python tests of the project. |
 | `presswork-cli ocr scan.pdf` | Adds a text layer to a scanned PDF file. |
 | `presswork-cli toolchain install typst 0.14` | Installs a Typst version. |
 

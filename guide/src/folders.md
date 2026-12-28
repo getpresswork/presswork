@@ -22,11 +22,16 @@ Presswork keeps its data in these folders:
 | The downloaded dictionaries | `dictionaries` |
 | veraPDF, EPUBCheck, and their Java runtime | `checkers` |
 | The files for the text recognition | `text-recognition` |
+| uv, which installs Python for the tests | `uv` |
+| The Python package of Presswork for the tests | `python` |
+| The projects whose tests you trust | `trusted-projects.json` |
 | The log files | `logs` |
 
 Your server session is not in these folders. Presswork keeps it in the credential store of the system, with the name `io.github.getpresswork.Presswork`. Refer to [Connect to a server](connect.md#sign-in).
 
 On Windows, the personal dictionary and the scratchpad are in the `%APPDATA%` folder. The other data is in the `%LOCALAPPDATA%` folder.
+
+uv keeps the Python versions and the Python packages in its own folders. On Linux, these are `~/.local/share/uv` and `~/.cache/uv`. The [guide of uv](https://docs.astral.sh/uv/reference/storage/) shows them for each system.
 
 Typst packages go into the standard Typst package folders. So the Typst command-line tool uses the same packages.
 
@@ -41,6 +46,7 @@ The desktop application connects to the network only for these actions:
 | `github.com` and `software.verapdf.org` | You click **Download and check** below an export for the first time. |
 | `packages.typst.org` | A document imports a package that is not on your computer, or you use the Packages tab. |
 | `ocrs-models.s3-accelerate.amazonaws.com` | You click **Read the text** for a scan for the first time. |
+| `files.pythonhosted.org`, `pypi.org`, and `github.com` | You set up or run [Python tests](tests.md), and uv, Python, or a Python package is not on your computer. |
 | Your Presswork server | You sign in to a server. |
 
 The requests contain no personal data. They identify the application as "Presswork" with its version. The Typst documentation is built in and does not use the network.

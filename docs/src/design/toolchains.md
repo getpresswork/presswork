@@ -12,6 +12,7 @@ The toolchain manager controls these tools:
 | Pandoc | Import of Word, Markdown, and LaTeX manuscripts into Typst | GitHub releases of `jgm/pandoc` |
 | veraPDF | Check of PDF/A and PDF/UA files | `software.verapdf.org` |
 | EPUBCheck | Check of electronic publications (EPUB) | GitHub releases of `w3c/epubcheck` |
+| uv | Installs Python and the Python packages of a project | The Python Package Index |
 | Java runtime | The runtime for veraPDF and EPUBCheck, which are Java programs | GitHub releases of Eclipse Temurin |
 
 Each tool has a provider. A provider knows these things:
@@ -102,6 +103,22 @@ The file `crates/presswork-toolchain/checkers.txt` has one line for each downloa
 2. Update the line in `checkers.txt`. A new version replaces the old version when a person downloads the checker again.
 3. Run the ignored test `the_real_checkers_install_and_check` in `presswork-toolchain`. It installs both checkers and checks a correct file and an incorrect file. The "Checkers" workflow runs it on Linux, macOS, and Windows each week, and after each change of the crate.
 
+## Python
+
+A project can have tests that are Python programs (D437). Later, a Python program can also draw a cover. Both use the same base:
+
+- Presswork downloads uv into the `uv` folder in its local data folder. Then uv downloads Python and the packages. Presswork does not use or change the Python of the system.
+- The files `pyproject.toml` and `uv.lock` of the project give the version of Python and of each package. So each computer has the same versions. The environment is in the `.venv` folder of the project.
+- The Python package `presswork` is not in the Python Package Index. Presswork has it in its own program, and writes it into the `python` folder in the local data folder. So the package always agrees with the program.
+- The tests start Presswork again, with the argument `--python-engine`. This process typesets the documents of the tests, and tells the place of each line, space, and drawing. It uses the same engine as the preview.
+- pytest finds and runs the tests. A plugin in the package tells Presswork the result of each test.
+
+The file `crates/presswork-toolchain/uv.txt` has one line for each platform: the version, the size, the SHA-256 digest, and the address. To change the version of uv, do these steps:
+
+1. Get the address, the size, and the digest of each file from the page of the version in the Python Package Index.
+2. Update the lines in `uv.txt`.
+3. Run the ignored tests of `python_tests` in `presswork-cli`. They install uv and Python, and they run the first tests of a book and of a package. The "Python tests" workflow runs them on Linux, macOS, and Windows.
+
 ## Network access
 
 Presswork connects to these servers only for the actions in the table:
@@ -112,6 +129,7 @@ Presswork connects to these servers only for the actions in the table:
 | `api.github.com` | Presswork starts. It reads the release list of Presswork for the update check (D244). `PRESSWORK_UPDATE_CHECK=off` stops it. |
 | `software.verapdf.org` and `github.com` | You click **Download and check** below an export, or you run `presswork-cli build --verify` for the first time. |
 | `doi.org` and `openlibrary.org` | You add a work to the library by its digital object identifier (DOI) or International Standard Book Number (ISBN) (D294). `doi.org` sends the request to the registration agency of the DOI, for example Crossref or DataCite. |
+| `files.pythonhosted.org`, `pypi.org`, and `github.com` | You set up or run Python tests, and uv, Python, or a package is not on this computer. uv downloads Python from the releases of `astral-sh/python-build-standalone`. |
 | `packages.typst.org` | A document imports a `@preview` package that is not on this computer (D206). You open the Packages tab for the first time, or click **Try again** in it. You select a package that is not on this computer, and Presswork reads its README from the package archive. |
 
 The requests contain no personal data. They identify the application as "Presswork" with its version.

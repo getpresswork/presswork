@@ -213,5 +213,7 @@ Each export writes a build report, `<profile name>.report.json`, next to the exp
 | `presswork-cli check books/field-notes` | Checks the project in a different folder. |
 | `presswork-cli format` | Writes all Typst files of the project in the [standard format](source-checks.md#format-a-file) and shows the files that changed. |
 | `presswork-cli format --check` | Shows the files that need a format and changes no files. It fails if there are such files. |
+| `presswork-cli test` | Runs the [Python tests](tests.md) of the project. It fails if a test fails. The first run downloads uv and Python. |
+| `presswork-cli test --set-up` | Writes the first tests, and the files that they need. |
 
 `check` fails when it finds a preflight problem, a misspelled word, or a house style problem. It lists the typesetting QA problems and the problems in the Typst source too, but they do not make it fail. It uses the word list of the project, but not your personal dictionary.

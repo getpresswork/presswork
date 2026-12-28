@@ -89,6 +89,7 @@ All crates are in the `crates` folder. Each crate has one purpose. This table sh
 | `presswork-text` | Domain | Text buffer, positions, edits, selections, marks, and history. |
 | `presswork-data` | Domain | Reads TOML and YAML with errors in them, for the colors, the checks, and the completion in the editor. |
 | `presswork-project` | Domain | The project manifest and the project file tree. |
+| `presswork-python` | Adapter | Runs the Python tests of a project with uv and pytest. It has the Python package that the tests use, and the program that typesets their documents. |
 | `presswork-api` | Domain | The request, response, and event types of the server API. |
 
 ## Data flow

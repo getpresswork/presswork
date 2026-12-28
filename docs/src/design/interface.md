@@ -317,6 +317,8 @@ The manifest can also have a `[pages]` table with the settings for the look of a
 
 The Typesetting QA panel shows these settings below the report.
 
+A `[tests]` table is for the Python tests. `before-export = true` runs the tests before each export (D437). The default is `false`.
+
 A `[typeset]` table is for the typesetting QA report (D194):
 
 | Key | Value | Default |
@@ -533,6 +535,12 @@ The installers offer Presswork for Typst files and project folders (D220):
 - On Linux, the Debian package (DEB) and Red Hat package (RPM)s add the media type `text/vnd.typst` for `.typ` files and `application/x-presswork-project` for `presswork.toml` files. Presswork can open the two types.
 - On macOS, the file associations come later. A macOS application gets the files to open from an Apple Event. It does not get them from the command line.
 - A `.typ` file outside a project opens with a note only (D218).
+
+## Splash screen
+
+A splash screen shows while Presswork starts (D438). It has the sign of Presswork with a typesetter at work in it, the name, and the first two numbers of the version with the name of the release. It closes when the first window has its first picture. There is no splash screen when Presswork already runs.
+
+The background is in `crates/presswork/splash`. `uv run draw.py` in this folder draws it from the plate. A new major release can have a new plate that agrees with its name.
 
 ## Accessibility
 

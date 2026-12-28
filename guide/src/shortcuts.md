@@ -30,6 +30,7 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Keys | Tool window |
 | --- | --- |
 | Alt+1 | Files |
+| Alt+2 | [Python tests](tests.md), if the project has tests |
 | Alt+3 | Search in the project |
 | Alt+4 | Logs |
 | Alt+5 | Book index |

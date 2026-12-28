@@ -1,0 +1,127 @@
+# Python tests
+
+A test measures the pages of your book. It fails if a page is not as it must be, for example if a heading moves to a different page. The tests are Python programs that use [pytest](https://docs.pytest.org). You do not need Python on your computer.
+
+## Set up the tests
+
+1. Open a project on this computer.
+2. Select **Python tests** in the Presswork menu or in [Search everywhere](shortcuts.md).
+3. Click **Set up the tests**.
+
+The button tells the size of the first download. Presswork downloads [uv](https://docs.astral.sh/uv/), which then downloads Python and pytest. All other projects use the same copy.
+
+Presswork writes the first tests and runs them:
+
+| File | Contents |
+| --- | --- |
+| `tests/test_book.py` | The first tests. For a Typst package, the file is `tests/test_package.py`. |
+| `tests/recorded/` | The saved measurements |
+| `pyproject.toml` and `uv.lock` | The versions of Python and of the Python packages. Each computer uses the same versions. |
+
+Keep these files in the project, also in version control. The folder `.venv` has only copies, so do not share it.
+
+## Run the tests
+
+Click the triangle at the top of the panel. Presswork first saves all open files. Alt+2 opens and closes the panel of a project that has tests.
+
+Click a test to open its file. If the test failed, the cursor goes to the line that stopped it.
+
+Tests are programs. They can read and change the files on your computer. So Presswork asks you once for each project, before the first run. Run the tests only if you trust the project.
+
+To run the tests before each export, turn on **Run the tests before each export** at the bottom of the panel. If a test fails, the export waits, and you select what to do.
+
+Presswork does not run the tests of a project on a server.
+
+## Write a test
+
+A test is a function with a name that starts with `test_`. An `assert` line tells what must be true:
+
+```python
+from presswork import MM, Layout
+
+
+def test_the_preface_starts_on_a_right_hand_page(book: Layout) -> None:
+    preface = book.line("Preface", part="heading")
+
+    assert preface.page.is_right_hand
+    assert preface.top > 40 * MM
+```
+
+`book` has the pages of the main file of the project. To examine a small document, use `typeset`:
+
+```python
+from presswork import Typeset
+
+
+def test_a_quote_has_an_indent_at_both_sides(typeset: Typeset) -> None:
+    layout = typeset("""
+        #quote(block: true)[Good ink dries slowly.]
+    """)
+    quote = layout.line("Good ink")
+
+    assert quote.left > layout.pages[0].margin.left
+```
+
+The paths in the text start in the folder of the test. A path that starts with `/` starts in the project folder. `typeset(file="appendix.typ")` typesets a file. `inputs={"format": "a5"}` gives values to `sys.inputs`.
+
+### Find a place
+
+| Expression | Result |
+| --- | --- |
+| `book.line("Good ink")` | The only line with these words. The test fails if there is no such line, or more than one. |
+| `book.lines_with("ink")` | All lines with these words |
+| `book.paragraph("Good ink dries")` | The only paragraph with these words, also if they go across two lines |
+| `book.headings` | The lines of the headings |
+| `book.page("iv")` | The page with this printed number |
+| `book.pages[0]` | The first page of the file |
+| `book.labels["plate"]` | The place of the label `<plate>` |
+| `book.warnings` | The warnings from Typst |
+
+### Measure it
+
+All lengths are in points, from the left or the top edge of the page. `MM` is one millimeter in points.
+
+| Item | Measurements |
+| --- | --- |
+| Line | `page`, `part`, `text`, `left`, `right`, `top`, `bottom`, `baseline`, `size`, `font`, `weight`, `style`, `color` |
+| Line of a paragraph | also `indent`, `ratio`, `is_first`, `is_last`, `is_hyphenated` |
+| Paragraph | `text`, `lines`, `pages` |
+| Page | `number`, `label`, `width`, `height`, `margin`, `lines`, `body`, `notes`, `header`, `footer`, `spaces`, `drawings`, `is_right_hand`, `is_empty` |
+
+The `part` of a line is `text`, `heading`, `caption`, `contents`, `note`, `header`, or `footer`.
+
+## Save measurements
+
+Some values are correct because they do not change. Give them to `recorded`:
+
+```python
+from presswork import Layout, Recorded
+
+
+def test_the_headings_stay_on_their_pages(book: Layout, recorded: Recorded) -> None:
+    recorded("headings", [[line.text, line.page.label] for line in book.headings])
+```
+
+A later run compares the values with the saved values. If they are different, the test fails and shows each change:
+
+```text
+MOVED
+headings, Presses: 70 -> 72
+```
+
+If the new values are correct, click **Save the new measurements** below the test. If they are not, correct the book.
+
+## Tests without the window
+
+`presswork-cli test` runs the same tests, for example in continuous integration (CI). `presswork-cli test --set-up` writes the first files. The words after `--` go to pytest:
+
+```bash
+presswork-cli test -- -k headings
+presswork-cli test -- --record
+```
+
+The option `--record` saves the measurements. Refer to [The command-line tool](export.md#the-command-line-tool).
+
+## Remove uv and Python
+
+The Toolchains panel shows uv and its version. **Remove** deletes uv. The Python versions and the packages are in the folders of uv, and other programs can use them. [Folders and network access](folders.md) shows these folders.
