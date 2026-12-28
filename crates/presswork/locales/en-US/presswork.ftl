@@ -920,6 +920,7 @@ replace-one = Replace
 replace-all = Replace all
 
 files-title = Files
+tool-needs-server = This tool window needs a document on a server.
 files-toggle = Files
 files-new = New file
 files-add = Add files…

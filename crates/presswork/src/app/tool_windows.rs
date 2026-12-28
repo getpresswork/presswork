@@ -114,8 +114,12 @@ impl App {
         }
         let digit = key.to_latin(physical)?;
         let (id, _) = strip::KEYS.into_iter().find(|(_, key)| *key == digit)?;
-        let tool = self.tools().into_iter().find(|tool| tool.id == id)?;
-        Some(self.update(tool.message))
+        if let Some(tool) = self.tools().into_iter().find(|tool| tool.id == id) {
+            return Some(self.update(tool.message));
+        }
+        let needs_server = [strip::TICKETS, strip::RELATED, strip::CHAT, strip::INBOX];
+        (needs_server.contains(&id) && self.server_project.is_none())
+            .then(|| self.tell("tool-needs-server"))
     }
 
     fn hide_tool_windows(&mut self) -> Task<Message> {
@@ -194,6 +198,23 @@ mod tests {
             Message::FolderPicked(Some(folder.path().to_path_buf())),
         );
         (app, folder)
+    }
+
+    #[test]
+    fn the_keys_of_a_tool_window_for_teams_tell_that_it_needs_a_server() {
+        for key in ["6", "8", "9", "0"] {
+            let (mut app, _folder) = opened();
+            let modifiers = if cfg!(target_os = "macos") {
+                keyboard::Modifiers::LOGO
+            } else {
+                keyboard::Modifiers::ALT
+            };
+
+            press(&mut app, key, modifiers);
+
+            let words = "This tool window needs a document on a server.";
+            assert_eq!(app.shown_notice(), Some(words), "{key}");
+        }
     }
 
     fn press(app: &mut App, character: &str, modifiers: keyboard::Modifiers) {

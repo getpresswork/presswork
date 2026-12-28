@@ -25,7 +25,7 @@ On macOS, use Cmd in place of Ctrl, and Option in place of Alt, with the excepti
 
 ## Tool windows
 
-The numbers are the same as in the JetBrains IDEs. Each button on the side strips shows its keys when you put the pointer on it. Push the keys again to close the tool window.
+The numbers are the same as in the JetBrains IDEs. Each button on the side strips shows its keys when you put the pointer on it. Push the keys again to close the tool window. Tickets, Related, Chat, and Inbox need a document on a [server](connect.md).
 
 | Keys | Tool window |
 | --- | --- |
