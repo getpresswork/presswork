@@ -6173,7 +6173,12 @@ impl App {
         let home = directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf());
         let scrubber = support_bundle::Scrubber::new(
             home.as_deref(),
-            self.project.as_ref().map(Project::root),
+            self.project.as_ref().map(Project::root).into_iter().chain(
+                self.recent
+                    .projects()
+                    .iter()
+                    .map(|recent| recent.folder.as_path()),
+            ),
         );
         let bundle = support_bundle::collect(&facts, self.log_folder.as_deref(), &scrubber);
         self.support = Some(SupportDialog::new(

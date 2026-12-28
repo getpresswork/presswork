@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -79,12 +80,17 @@ pub(crate) struct Scrubber {
 }
 
 impl Scrubber {
-    pub(crate) fn new(home: Option<&Path>, project: Option<&Path>) -> Self {
+    pub(crate) fn new<'a>(
+        home: Option<&'a Path>,
+        projects: impl IntoIterator<Item = &'a Path>,
+    ) -> Self {
+        let mut projects: Vec<&Path> = projects.into_iter().collect();
+        // A project can be in the folder of a different project.
+        projects.sort_by_key(|path| Reverse(path.as_os_str().len()));
+        let names = projects.into_iter().map(|path| (path, PROJECT));
         let mut paths = Vec::new();
-        for (path, name) in [(project, PROJECT), (home, HOME)] {
-            let Some(path) = path.map(|path| path.to_string_lossy().into_owned()) else {
-                continue;
-            };
+        for (path, name) in names.chain(home.map(|home| (home, HOME))) {
+            let path = path.to_string_lossy().into_owned();
             let path = path.trim_end_matches(['/', '\\']).to_owned();
             if path.len() < 2 {
                 continue;
@@ -409,7 +415,10 @@ mod tests {
     fn the_home_folder_and_the_project_folder_are_hidden_in_each_form() {
         let scrubber = Scrubber::new(
             Some(Path::new(r"C:\Users\ann")),
-            Some(Path::new(r"C:\Users\ann\Books\Private Title")),
+            [
+                Path::new(r"C:\Users\ann\Books"),
+                Path::new(r"C:\Users\ann\Books\Private Title"),
+            ],
         );
 
         let text = r#"{"path":"C:\\Users\\ann\\Books\\Private Title\\main.typ"} C:\Users\ann\AppData C:/Users/ann/x"#;
@@ -432,7 +441,7 @@ mod tests {
         }
         std::fs::write(folder.path().join("other.txt"), "other").unwrap();
 
-        let bundle = collect(&facts(), Some(folder.path()), &Scrubber::new(None, None));
+        let bundle = collect(&facts(), Some(folder.path()), &Scrubber::new(None, []));
 
         let names: Vec<&str> = bundle.logs.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(
@@ -459,7 +468,7 @@ mod tests {
             .unwrap();
         }
 
-        let bundle = collect(&facts(), Some(folder.path()), &Scrubber::new(None, None));
+        let bundle = collect(&facts(), Some(folder.path()), &Scrubber::new(None, []));
 
         let names: Vec<&str> = bundle.logs.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(
@@ -497,7 +506,7 @@ mod tests {
 
     #[test]
     fn the_dialog_shows_the_content_before_it_saves() {
-        let bundle = collect(&facts(), None, &Scrubber::new(None, None));
+        let bundle = collect(&facts(), None, &Scrubber::new(None, []));
         let summary = bundle.summary.clone();
         let dialog = SupportDialog::new(bundle, file_name(facts().made));
         let localizer = Localizer::english();
@@ -519,7 +528,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("bundle.zip");
         let mut dialog = SupportDialog::new(
-            collect(&facts(), None, &Scrubber::new(None, None)),
+            collect(&facts(), None, &Scrubber::new(None, [])),
             file_name(facts().made),
         );
 

@@ -33,7 +33,7 @@ To get more details, start Presswork with the environment variable `PRESSWORK_LO
 
 Select **Make a support bundle…** in the Presswork menu. The dialog shows a summary with the version of Presswork, the system, the Typst versions, and the server state. It also lists the last 3 log files.
 
-Presswork replaces the path of your home folder with `~`, the path of the project with `[project]`, and email addresses with `[email]`. Look at the content, then select **Save…** and select a place for the compressed archive (ZIP). Presswork sends nothing.
+Presswork replaces the path of your home folder with `~`, the paths of your projects with `[project]`, and email addresses with `[email]`. Look at the content, then select **Save…** and select a place for the compressed archive (ZIP). Presswork sends nothing.
 
 ## Report a problem
 
