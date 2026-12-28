@@ -1,0 +1,55 @@
+name: Python tests
+
+on:
+  schedule:
+    - cron: "41 4 * * 3"
+  push:
+    branches: [main]
+    paths: &paths
+      - crates/presswork-python/**
+      - crates/presswork-cli/src/python.rs
+      - crates/presswork-cli/tests/python_tests.rs
+      - crates/presswork-toolchain/src/uv.rs
+      - crates/presswork-toolchain/uv.txt
+      - crates/presswork-typst/src/layout.rs
+      - .github/workflows/python.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    name: Python package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: crates/presswork-python/python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: pipx install uv==0.14.0
+      - run: uv sync --locked
+      - run: uv run ruff format --check . ../templates
+      - run: uv run ruff check .
+      - run: uv run basedpyright
+      - run: uv run python -m pytest
+
+  book:
+    name: Tests of a book (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest, windows-11-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --package presswork-cli --locked --test python_tests -- --ignored
