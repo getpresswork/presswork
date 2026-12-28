@@ -1,10 +1,9 @@
-use std::collections::HashMap;
 use std::path::Path;
 
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row};
 use iced::{Element, Fill, Task};
-use presswork_typst::{COVER_FILE, Problem, Severity, SourceRange};
+use presswork_typst::{COVER_FILE, Severity, SourceProblem, SourceRange};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
@@ -12,49 +11,23 @@ use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use super::{App, Message, Positions};
-use crate::i18n::{FluentArgs, Localizer};
+use crate::files::display_path;
+use crate::i18n::FluentArgs;
+#[cfg(test)]
+use crate::i18n::Localizer;
 use crate::library_view::{self, Part};
-use crate::problems::{profile_sentence, profile_text};
+use crate::problem_groups::Group;
+use crate::problems::profile_text;
+use crate::proofreading::source_sentence;
 use crate::publish_view;
 use crate::workspace::Workspace;
 
 const MOST_SHOWN: usize = 10;
-const MOST_PAGES: usize = 20;
-
-/// Problems with the same sentence.
-#[derive(Debug, PartialEq, Eq)]
-struct Group {
-    sentence: String,
-    places: Vec<usize>,
-}
-
-fn groups(found: &[(String, Problem)], localizer: &Localizer) -> Vec<Group> {
-    let mut groups: Vec<Group> = Vec::new();
-    let mut known = HashMap::new();
-    for (index, (profile, problem)) in found.iter().enumerate() {
-        let sentence = profile_sentence(profile, problem, localizer);
-        // A problem without a page has no link, so it needs its own row.
-        if problem.page.is_none() {
-            groups.push(Group {
-                sentence,
-                places: vec![index],
-            });
-            continue;
-        }
-        let place = *known.entry(sentence.clone()).or_insert(groups.len());
-        match groups.get_mut(place) {
-            Some(group) => group.places.push(index),
-            None => groups.push(Group {
-                sentence,
-                places: vec![index],
-            }),
-        }
-    }
-    groups
-}
+const MOST_PAGES: usize = 400;
 
 #[cfg(test)]
-const TEXT_IDS: [&str; 14] = [
+const TEXT_IDS: [&str; 15] = [
+    "readiness-all-pages",
     "readiness-more",
     "readiness-fewer",
     "readiness-pages",
@@ -187,100 +160,142 @@ impl App {
         self.show_source(source, Positions::Preview)
     }
 
+    /// Goes to the place in the source, or to the page if the source is not known.
     pub(super) fn show_found(&mut self, index: usize) -> Task<Message> {
-        let source = self
-            .publish
-            .found()
-            .get(index)
-            .and_then(|(_, problem)| problem.source.clone());
+        let Some((_, problem)) = self.publish.found().get(index) else {
+            return Task::none();
+        };
+        if problem.source.is_some() {
+            return self.show_source(problem.source.clone(), Positions::Preview);
+        }
+        let Some(page) = problem.page else {
+            return Task::none();
+        };
+        let workspace = self.select_workspace(Workspace::Write);
+        Task::batch([workspace, self.preview.go_to_page(page)])
+    }
+
+    pub(super) fn show_source_problem(&mut self, index: usize) -> Task<Message> {
+        let problem = self.proofreader.source_problems().get(index);
+        let source = problem.map(|problem| problem.source.clone());
         self.show_source(source, Positions::Preview)
     }
 
-    fn found_list(&self) -> Element<'_, Message> {
-        let groups = groups(self.publish.found(), &self.localizer);
-        let hidden = groups.len().saturating_sub(MOST_SHOWN);
-        let shown = if self.publish.shows_all() {
-            groups.len()
-        } else {
-            MOST_SHOWN
-        };
-        let rows = groups
-            .into_iter()
-            .take(shown)
-            .map(|group| self.found_row(group));
+    /// The rows of a check, with a button for the rows that do not show.
+    fn found_rows<'a>(
+        &self,
+        check: Check,
+        rows: impl ExactSizeIterator<Item = Element<'a, Message>>,
+    ) -> Element<'a, Message> {
+        let hidden = rows.len().saturating_sub(MOST_SHOWN);
+        let part = check.text_id();
+        let shows_all = self.publish.is_unfolded(part);
+        let shown = if shows_all { rows.len() } else { MOST_SHOWN };
         let more = (hidden > 0).then(|| {
-            let id = if self.publish.shows_all() {
+            let id = if shows_all {
                 "readiness-fewer"
             } else {
                 "readiness-more"
             };
             let mut args = FluentArgs::new();
             args.set("count", hidden);
-            small_button(self.localizer.format(id, &args), style::link)
-                .on_press(Message::Publish(publish_view::Message::ShowAll))
+            small_button(self.localizer.format(id, &args), style::link).on_press(unfold(part))
         });
-        container(column(rows).push(more))
+        container(column(rows.take(shown)).push(more))
             .padding(iced::padding::left(size::ICON + gap::S))
             .into()
     }
 
-    fn found_row(&self, group: Group) -> Element<'_, Message> {
+    fn found_list(&self, check: Check) -> Option<Element<'_, Message>> {
+        match check {
+            Check::Print => {
+                let groups = self.publish.groups().iter();
+                Some(self.found_rows(check, groups.map(|group| self.found_row(group))))
+            }
+            Check::Source => {
+                let problems = self.proofreader.source_problems().iter().enumerate();
+                let rows = problems.map(|(index, problem)| self.source_row(index, problem));
+                Some(self.found_rows(check, rows))
+            }
+            _ => None,
+        }
+    }
+
+    fn source_row(&self, index: usize, problem: &SourceProblem) -> Element<'_, Message> {
+        let file = match &problem.source {
+            SourceRange::File(path, _) => display_path(path),
+            SourceRange::Main(_) => self.project.as_ref().map_or_else(String::new, |project| {
+                display_path(&project.manifest().main)
+            }),
+        };
+        found_button(
+            (Icon::SquarePen, Tone::Accent),
+            source_sentence(problem, &self.localizer),
+            file,
+            Message::ShowSourceProblem(index),
+        )
+    }
+
+    fn found_row<'a>(&'a self, group: &'a Group) -> Element<'a, Message> {
         let found = self.publish.found();
-        let link = |index: usize| {
-            let (_, problem) = &found[index];
-            problem
-                .source
-                .is_some()
-                .then_some(Message::ShowFound(index))
-        };
-        let words = |text: String| {
-            presswork_ui::widget::text(text)
-                .size(font_size::SMALL)
-                .style(style::tone(Tone::Warning))
-        };
+        let is_everywhere = group.places.len() == self.approved.locks.page_count();
         if let [index] = group.places[..] {
             let (profile, problem) = &found[index];
-            let text = profile_text(profile, problem, &self.localizer);
-            return button(publish_view::problem_line(
-                words(text),
-                problem.source.is_some(),
-            ))
-            .width(Fill)
-            .padding([gap::XXS, gap::S])
-            .style(style::list_item(false))
-            .on_press_maybe(link(index))
-            .into();
+            let words = text(profile_text(profile, problem, &self.localizer))
+                .size(font_size::SMALL)
+                .style(style::tone(Tone::Warning));
+            let has_place = problem.source.is_some() || problem.page.is_some();
+            return button(publish_view::problem_line(words, problem.source.is_some()))
+                .width(Fill)
+                .padding([gap::XXS, gap::S])
+                .style(style::list_item(false))
+                .on_press_maybe(has_place.then_some(Message::ShowFound(index)))
+                .into();
         }
-        let count = group.places.len();
-        let shown = if self.publish.shows_all() {
-            count
-        } else {
-            MOST_PAGES
-        };
-        let pages = group.places.into_iter().take(shown).map(|index| {
-            let page = found[index].1.page_name.clone().unwrap_or_default();
+        let is_open = self.publish.is_unfolded(&group.sentence);
+        let mut args = FluentArgs::new();
+        args.set("count", group.places.len());
+        let line = found_button(
+            (
+                if is_open {
+                    Icon::ChevronDown
+                } else {
+                    Icon::ChevronRight
+                },
+                Tone::Neutral,
+            ),
+            group.sentence.clone(),
+            if is_everywhere {
+                self.localizer.text("readiness-all-pages")
+            } else {
+                self.localizer.format("readiness-pages", &args)
+            },
+            unfold(&group.sentence),
+        );
+        column![line]
+            .push(is_open.then(|| self.page_links(&group.places)))
+            .into()
+    }
+
+    fn page_links(&self, places: &[usize]) -> Element<'_, Message> {
+        let found = self.publish.found();
+        let pages = places.iter().take(MOST_PAGES).map(|index| {
+            let page = found[*index].1.page_name.clone().unwrap_or_default();
             button(text(page).size(font_size::SMALL))
                 .padding([0.0, gap::XS])
                 .style(style::link)
-                .on_press_maybe(link(index))
+                .on_press(Message::ShowFound(*index))
                 .into()
         });
-        let others = count.saturating_sub(shown);
+        let others = places.len().saturating_sub(MOST_PAGES);
         let others = (others > 0).then(|| {
-            button(text(format!("+{others}")).size(font_size::SMALL))
-                .padding([0.0, gap::XS])
-                .style(style::link)
-                .on_press(Message::Publish(publish_view::Message::ShowAll))
+            text(format!("+{others}"))
+                .size(font_size::SMALL)
+                .style(style::muted)
         });
-        let label = text(self.localizer.text("readiness-pages"))
-            .size(font_size::SMALL)
-            .style(style::muted);
-        column![
-            words(format!("{} · {count}", group.sentence)),
-            row![label].extend(pages).push(others).wrap(),
-        ]
-        .padding([gap::XXS, gap::S])
-        .into()
+        container(row(pages).push(others).align_y(Vertical::Center).wrap())
+            .padding(iced::padding::left(size::ICON_SMALL + gap::S))
+            .into()
     }
 
     pub(super) fn readiness_area(&self) -> Option<Element<'_, Message>> {
@@ -320,11 +335,40 @@ impl App {
             .padding([gap::XS, gap::S])
             .style(style::list_item(false))
             .on_press(Message::ShowCheck(check));
-            let found = (check == Check::Print).then(|| self.found_list());
-            column![line].push(found).into()
+            column![line].push(self.found_list(check)).into()
         });
         Some(lines.push(column(rows).spacing(gap::XXS)).into())
     }
+}
+
+fn unfold(part: &str) -> Message {
+    Message::Publish(publish_view::Message::Unfold(part.to_owned()))
+}
+
+/// A row with one problem, and at its end the pages or the file.
+fn found_button<'a>(
+    (symbol, tone): (Icon, Tone),
+    words: String,
+    place: String,
+    message: Message,
+) -> Element<'a, Message> {
+    button(
+        row![
+            icon(symbol).size(size::ICON_SMALL).style(style::tone(tone)),
+            text(words)
+                .size(font_size::SMALL)
+                .style(style::tone(Tone::Warning))
+                .width(Fill),
+            text(place).size(font_size::SMALL).style(style::muted),
+        ]
+        .spacing(gap::XS)
+        .align_y(Vertical::Center),
+    )
+    .width(Fill)
+    .padding([gap::XXS, gap::S])
+    .style(style::list_item(false))
+    .on_press(message)
+    .into()
 }
 
 #[cfg(test)]
@@ -435,29 +479,73 @@ mod tests {
         assert!(shows(&app, "Show fewer problems"));
     }
 
-    #[test]
-    fn equal_problems_are_one_row_with_a_link_for_each_page() {
-        let chapter = "= One\n=== Deep\n\n";
-        let text = format!("{chapter}#pagebreak()\n{chapter}#pagebreak()\n{chapter}");
-        let (mut app, _folder) = opened("\n[[export]]\nname = \"print\"\n", &text);
-        assert_eq!(app.open_checks(), [(Check::Print, 3)]);
-        assert_eq!(
-            groups(app.publish.found(), &app.localizer)
-                .into_iter()
-                .map(|group| group.places)
-                .collect::<Vec<_>>(),
-            [[0, 1, 2]]
-        );
-
+    fn click(app: &mut App, words: &str) {
         let mut ui = simulator(app.readiness_area().unwrap());
-        ui.click("3").unwrap();
+        ui.click(words).unwrap();
         let messages: Vec<Message> = ui.into_messages().collect();
         for message in messages {
-            send(&mut app, message);
+            send(app, message);
         }
+    }
 
+    const DEEP: &str = "A heading of level 3 comes after a heading of level 1. \
+                        Screen readers use the levels to move through the document.";
+    const PDF: &str = "\n[[export]]\nname = \"print\"\n";
+
+    #[test]
+    fn a_row_opens_the_numbers_of_its_pages_and_closes_them() {
+        let chapter = "= One\n=== Deep\n\n#pagebreak()\n";
+        let (mut app, _folder) = opened(PDF, &format!("{chapter}{chapter}{chapter}Last."));
+        assert_eq!(app.open_checks(), [(Check::Print, 3)]);
+        assert!(shows(&app, "3 pages"));
+        assert!(!shows(&app, "3"));
+
+        click(&mut app, DEEP);
+        assert!(shows(&app, "3"));
+        click(&mut app, DEEP);
+        assert!(!shows(&app, "3"));
+
+        click(&mut app, DEEP);
+        click(&mut app, "3");
         assert_eq!(app.workspace, Workspace::Write);
         assert!(app.cursor().offset() > 2 * chapter.len());
+    }
+
+    #[test]
+    fn a_problem_on_each_page_says_so() {
+        let chapter = "= One\n=== Deep\n\n#pagebreak(weak: true)\n";
+        let (app, _folder) = opened(PDF, &format!("{chapter}{chapter}{chapter}"));
+
+        assert!(shows(&app, "All pages"));
+        assert!(!shows(&app, "3 pages"));
+    }
+
+    #[test]
+    fn a_problem_without_a_source_leads_to_its_page() {
+        let bleed = format!("{PDF}bleed = \"3mm\"\n");
+        let (mut app, _folder) = opened(&bleed, "One.");
+        let line = "Page 1: Export profile “print”: \
+                    The page has a bleed of 0 mm. The profile needs 3 mm.";
+        assert_eq!(app.publish.found()[0].1.source, None);
+
+        click(&mut app, line);
+
+        assert_eq!(app.workspace, Workspace::Write);
+    }
+
+    #[test]
+    fn the_problems_in_the_source_are_a_list() {
+        let (mut app, _folder) = opened("", "#let ink = 1\n#let paper = 2\nText.");
+        app.proofread_now();
+        assert_eq!(app.open_checks(), [(Check::Source, 2)]);
+
+        assert!(shows(&app, "Nothing uses “ink”."));
+        assert!(shows(&app, "main.typ"));
+        click(&mut app, "Nothing uses “paper”.");
+
+        assert_eq!(app.workspace, Workspace::Write);
+        let selected = app.editor.document().selection().primary();
+        assert_eq!(selected.start().offset(), 18);
     }
 
     #[test]

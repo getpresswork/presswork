@@ -4,7 +4,7 @@
 
 ## Before you publish
 
-The **Publish** workspace starts with a list of the open problems of the document. Click a line to go to the first problem. Below **Problems for the export profiles**, each problem shows with its page. Click a problem to go to its place in the text. If a problem occurs more than one time, one row shows the number and a link for each page. Click **… more problems** to see the full list.
+The **Publish** workspace starts with a list of the open problems of the document. Click a line to go to the first problem. Below **Problems for the export profiles** and **Problems in the Typst source**, each problem shows with its page or its file. Click a problem to go to its place in the text. If a problem occurs on more than one page, its row shows the number of pages. Click the row to see the page numbers, then click a number to go to that page.
 
 | Line | Meaning |
 | --- | --- |

@@ -3707,7 +3707,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D384. Equal problems in one row before the export
 
-- **Status:** Accepted, 2026-12-27. This adds to D283 and D336. **Origin:** Project owner (a review of the interface). Default (the details).
+- **Status:** Accepted, 2026-12-27. This adds to D283 and D336. The links and the limits of a row are replaced by D432. **Origin:** Project owner (a review of the interface). Default (the details).
 - **Decision:**
   - In **Before you publish**, problems with the same sentence are one row with their number and a link for each page.
   - The list shows 10 rows and 20 pages for each row. A button shows all of them.
@@ -4262,3 +4262,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The Structure panel and the pages showed 67, and Typesetting QA showed 77 for the same page. A person had to calculate the difference for each problem.
 - **Not in this version:** The build report and the names of PNG and SVG files keep the position in the file, because other programs read them. The comments on a proof also keep it.
 - **Other options:** The position in all places. It is not on the page, so an author or a printer cannot use it with a printed copy. Both numbers in all places make each row longer.
+
+## D432. Rows that open in the list of problems
+
+- **Status:** Accepted, 2026-12-28. This adds to D384. **Origin:** Default.
+- **Decision:**
+  - A row with problems on more than one page shows the number of pages, or "All pages". A click opens the row and shows the page numbers. A second click closes it.
+  - An open row shows not more than 400 page numbers.
+  - The problems in the Typst source are a list with one row for each sentence and its file. A click goes to the place in the source.
+  - The buttons that showed all rows and all pages go away.
+- **Reason:** A book of 281 pages had one problem on each page. The numbers of the pages filled the window, and the other problems were below them. The line for the source checks showed only a number, so a person had to find each problem again in the editor.
+- **Other options:** Ranges such as "1-281". They are short, but a click can go only to the first page. A separate window for the list. It hides the line that the list belongs to.

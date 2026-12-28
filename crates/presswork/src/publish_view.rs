@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use iced::alignment::{Horizontal, Vertical};
@@ -19,6 +19,7 @@ use crate::export_check::{self, CheckState};
 use crate::export_form::{self, ExportForm};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::lock_dialog::pages_text;
+use crate::problem_groups::{Group, groups};
 use crate::problems::problem_text;
 use crate::toolchain_panel::sentence;
 
@@ -55,7 +56,8 @@ pub(crate) enum Message {
     Keep,
     ConfirmRemove(usize),
     Form(export_form::Message),
-    ShowAll,
+    /// Opens or closes a part of the list of problems.
+    Unfold(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -85,11 +87,13 @@ pub(crate) struct PublishView {
     /// The pages of each profile that changed after its last complete export.
     changed: HashMap<String, Vec<usize>>,
     page_names: PageNames,
-    all: bool,
+    groups: Vec<Group>,
+    unfolded: HashSet<String>,
 }
 
 impl PublishView {
-    pub(crate) fn set_found(&mut self, found: Vec<(String, Problem)>) {
+    pub(crate) fn set_found(&mut self, found: Vec<(String, Problem)>, localizer: &Localizer) {
+        self.groups = groups(&found, localizer);
         self.found = found;
     }
 
@@ -98,8 +102,12 @@ impl PublishView {
         self.page_names = names;
     }
 
-    pub(crate) fn shows_all(&self) -> bool {
-        self.all
+    pub(crate) fn is_unfolded(&self, part: &str) -> bool {
+        self.unfolded.contains(part)
+    }
+
+    pub(crate) fn groups(&self) -> &[Group] {
+        &self.groups
     }
 
     /// The list above the profiles already has each of these problems.
@@ -279,7 +287,11 @@ impl PublishView {
                 self.removing = Some(index);
             }
             Message::Keep => self.removing = None,
-            Message::ShowAll => self.all = !self.all,
+            Message::Unfold(part) => {
+                if !self.unfolded.remove(&part) {
+                    self.unfolded.insert(part);
+                }
+            }
             Message::ConfirmRemove(index) => {
                 return self.write(project, &ProfileChange::Remove(index));
             }
@@ -821,12 +833,16 @@ mod tests {
         let run = view.start(0).unwrap();
         let done = report();
         let known = done.problems.iter().cloned();
-        view.set_found(known.map(|known| ("print".to_owned(), known)).collect());
+        let localizer = Localizer::english();
+        view.set_found(
+            known.map(|known| ("print".to_owned(), known)).collect(),
+            &localizer,
+        );
 
         view.finish(0, run, Ok(done.clone()));
 
         assert!(view.is_above("print", &done.problems));
-        view.set_found(Vec::new());
+        view.set_found(Vec::new(), &localizer);
         assert!(!view.is_above("print", &done.problems));
     }
 

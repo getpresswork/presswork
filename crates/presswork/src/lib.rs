@@ -83,6 +83,7 @@ mod pdf_notes;
 mod pdf_page;
 mod pdf_view;
 mod people;
+mod problem_groups;
 mod problems;
 mod project_search;
 mod proofreading;

@@ -541,6 +541,7 @@ pub(crate) enum Message {
     Document(documents::DocumentMessage),
     ShowCheck(readiness::Check),
     ShowFound(usize),
+    ShowSourceProblem(usize),
     ShowChapter(usize),
     ShowSource(PathBuf),
     Source(pdf_view::Message),
@@ -4555,6 +4556,7 @@ impl App {
             Message::Document(message) => return self.document_message(message),
             Message::ShowCheck(check) => return self.show_check(check),
             Message::ShowFound(index) => return self.show_found(index),
+            Message::ShowSourceProblem(index) => return self.show_source_problem(index),
             Message::ShowChapter(index) => return self.show_chapter(index),
             Message::ShowSource(file) => return self.show_project_source(file),
             Message::Source(message) => return self.source_message(message),
@@ -5385,7 +5387,7 @@ impl App {
         self.shown_problem = None;
         let marks = self.problem_marks(&checks.preflight);
         self.preview.set_problem_marks(marks);
-        self.publish.set_found(checks.preflight);
+        self.publish.set_found(checks.preflight, &self.localizer);
         self.follow_pages(checks.pages);
     }
 

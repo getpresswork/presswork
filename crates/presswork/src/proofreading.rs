@@ -507,14 +507,19 @@ fn finding_text(localizer: &Localizer, findings: &Findings, finding: &Finding<'_
             }
         }
         Finding::Source(problem) => {
-            args.set("name", problem.name.clone());
             format!(
                 "{}\n{}",
-                localizer.format(&format!("source-{}", problem.check.name()), &args),
+                source_sentence(problem, localizer),
                 localizer.format("proofreading-suggestions", &args)
             )
         }
     }
+}
+
+pub(crate) fn source_sentence(problem: &SourceProblem, localizer: &Localizer) -> String {
+    let mut args = FluentArgs::new();
+    args.set("name", problem.name.clone());
+    localizer.format(&format!("source-{}", problem.check.name()), &args)
 }
 
 fn range_in(source: &SourceRange, file: Option<&Path>) -> Option<Range<usize>> {

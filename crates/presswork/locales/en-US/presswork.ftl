@@ -1237,7 +1237,11 @@ readiness-more = { $count ->
    *[other] { $count } more problems
 }
 readiness-fewer = Show fewer problems
-readiness-pages = Pages:
+readiness-all-pages = All pages
+readiness-pages = { $count ->
+    [one] 1 page
+   *[other] { $count } pages
+}
 readiness-layout = { $count ->
     [one] 1 problem in the layout
    *[other] { $count } problems in the layout
