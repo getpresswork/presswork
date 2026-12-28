@@ -207,9 +207,16 @@ struct Compared {
     editor: Option<(u64, u64)>,
 }
 
+#[derive(Debug)]
+struct Shown {
+    root: PathBuf,
+    file: PathBuf,
+    saved: u64,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Versions {
-    shown: Option<(PathBuf, u64)>,
+    shown: Option<Shown>,
     times: Vec<Timestamp>,
     words: BTreeMap<Timestamp, usize>,
     now: Option<((u64, u64), usize)>,
@@ -218,15 +225,21 @@ pub(crate) struct Versions {
 
 impl Versions {
     pub(crate) fn follow(&mut self, root: &Path, file: &Path, saved: u64) {
-        let is_same = |(path, revision): &(PathBuf, u64)| path == file && *revision == saved;
-        if self.shown.as_ref().is_some_and(is_same) {
+        // The main file has the same name in most projects.
+        let is_same_file = |shown: &Shown| shown.root == root && shown.file == file;
+        let before = self.shown.take_if(|shown| is_same_file(shown));
+        self.shown = Some(Shown {
+            root: root.to_path_buf(),
+            file: file.to_path_buf(),
+            saved,
+        });
+        if before.as_ref().is_some_and(|before| before.saved == saved) {
             return;
         }
-        if self.shown.as_ref().is_none_or(|(path, _)| path != file) {
+        if before.is_none() {
             self.compared = None;
             self.words.clear();
         }
-        self.shown = Some((file.to_path_buf(), saved));
         self.times = list(root, file);
         let known = std::mem::take(&mut self.words);
         let count = |time: &Timestamp| {
@@ -312,7 +325,7 @@ impl Versions {
 
     fn list_view<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
         let mut args = FluentArgs::new();
-        let file = self.shown.as_ref().map(|(file, _)| file.display());
+        let file = self.shown.as_ref().map(|shown| shown.file.display());
         args.set(
             "file",
             file.map_or_else(String::new, |file| file.to_string()),

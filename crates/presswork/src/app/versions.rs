@@ -123,6 +123,29 @@ mod tests {
     }
 
     #[test]
+    fn a_new_project_does_not_show_a_version_of_the_old_one() {
+        let (mut app, folder) = opened("Good paper.");
+        insert(&mut app, "Bad ink. ");
+        app.save_all();
+        send(&mut app, Message::Pane(Pane::History));
+        let versions = versions::list(folder.path(), Path::new(MAIN));
+        assert!(shows(&app, "Versions of main.typ on this computer"));
+        let select = versions::Message::Select(versions[0]);
+        send(&mut app, Message::Versions(select));
+        assert!(shows(&app, "Good paper."));
+
+        let (_, other) = opened("Another book.");
+        let other = other.path().to_path_buf();
+        send(&mut app, Message::FolderPicked(Some(other)));
+
+        send(&mut app, Message::Pane(Pane::History));
+        assert!(app.shows_pane(Pane::History));
+        assert!(!shows(&app, "Good paper."));
+        send(&mut app, Message::Versions(versions::Message::Restore));
+        assert_eq!(app.editor.document().suggestions().len(), 0);
+    }
+
+    #[test]
     fn an_old_chapter_is_typeset_with_the_rest_of_the_book() {
         let (mut app, folder) = opened("#set page(width: 60mm)\n#include \"one.typ\"");
         fs::write(folder.path().join("one.typ"), "New.").unwrap();
