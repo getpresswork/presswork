@@ -13,7 +13,7 @@ If the text has an error, the preview keeps the last good pages. A bar above the
 | Guides (a frame) | Shows the bleed, the trim line, and the text area of each page, and the baseline grid of the project. |
 | Problems (a warning triangle) | Shows or hides the boxes around typesetting problems and preflight problems. |
 | Lock pages (a lock) | Opens the [page locks](page-locks.md). The button is on if the page in the preview is locked. |
-| Zoom out and zoom in | Changes the zoom from 25% to 400%. |
+| Zoom out and zoom in | Changes the zoom from 25% to 400%. The first click starts from the size that you see. |
 | Fit width | Fits the pages to the width of the preview. |
 | Open in a window | Moves the preview into its own window, for example on a second screen. Close that window to bring the preview back. |
 

@@ -1774,8 +1774,14 @@ impl App {
                     self.file_panel.select(path.clone());
                     return self.open_pdf(&path);
                 }
+                let is_active = self.file.as_deref() == Some(path.as_path());
                 if self.open_file(&path) {
-                    return operation::focus(EDITOR);
+                    let place = if is_active {
+                        Task::none()
+                    } else {
+                        self.show_file_in_preview()
+                    };
+                    return Task::batch([operation::focus(EDITOR), place]);
                 }
             }
             file_panel::Message::Fold(folder) => self.fold(&folder),
@@ -1821,7 +1827,7 @@ impl App {
     }
 
     fn show_pane(&mut self, pane: Pane) -> Task<Message> {
-        if pane != self.pane {
+        if !self.shows_pane(pane) {
             self.preview.keep_position();
         }
         self.pane = pane;
@@ -4028,6 +4034,30 @@ impl App {
             .find(|point| Some(point.page) == preferred)
             .or(points.first());
         match point.copied() {
+            Some(point) => self.preview.show_point(point, Instant::now()),
+            None => Task::none(),
+        }
+    }
+
+    /// Shows the pages of the file that came into the editor. The cursor can be in code, and
+    /// then the heading before it gives the place.
+    fn show_file_in_preview(&mut self) -> Task<Message> {
+        let offset = self
+            .pages_map_of_active()
+            .to_compiled(self.cursor().offset());
+        let file = self.active_file();
+        // No text is before the start of the file, so the search starts after its first letter.
+        let point = self
+            .pages_analysis
+            .as_ref()
+            .and_then(|analysis| {
+                analysis
+                    .jump_from_cursor(file, offset.max(1))
+                    .first()
+                    .copied()
+            })
+            .or_else(|| self.outline.place_near(file, offset));
+        match point {
             Some(point) => self.preview.show_point(point, Instant::now()),
             None => Task::none(),
         }
@@ -11095,6 +11125,38 @@ mod tests {
     }
 
     #[test]
+    fn a_file_from_the_list_shows_its_pages_in_the_preview() {
+        for (chapter, page) in [
+            ("= One\nThe press stopped.\n", 1),
+            ("The press stopped.\n", 1),
+            ("#let gap = 10pt\n= One\nThe press stopped.\n", 1),
+        ] {
+            let folder = chaptered();
+            let main = "= Book\n#pagebreak()\n#include \"chapters/one.typ\"\n";
+            fs::write(folder.path().join("main.typ"), main).unwrap();
+            fs::write(folder.path().join("chapters/one.typ"), chapter).unwrap();
+            let mut app = app();
+            open(&mut app, &folder);
+            app.compile_now();
+
+            open_file(&mut app, "chapters/one.typ");
+
+            let marked = app.preview.marked().map(|point| point.page);
+            assert_eq!(marked, Some(page), "{chapter}");
+        }
+    }
+
+    #[test]
+    fn a_click_on_the_open_file_does_not_move_the_preview() {
+        let (mut app, _folder) = chapter_app(CHAPTER);
+        assert_eq!(app.preview.marked(), None);
+
+        open_file(&mut app, "chapters/one.typ");
+
+        assert_eq!(app.preview.marked(), None);
+    }
+
+    #[test]
     fn a_heading_of_the_main_file_opens_the_main_file() {
         let folder = chaptered();
         let mut app = app();
@@ -12227,6 +12289,20 @@ mod tests {
         let mut app = compiled_app(THREE_PAGES);
         send(&mut app, scrolled_to(1500.0));
         send(&mut app, Message::SelectWorkspace(Workspace::Typeset));
+
+        let task = app.update(scrolled_to(0.0));
+
+        assert!(task.units() > 0);
+    }
+
+    #[test]
+    fn the_preview_keeps_its_place_when_you_hide_and_show_it() {
+        let mut app = compiled_app(THREE_PAGES);
+        send(&mut app, scrolled_to(1500.0));
+        let _ = app.toggle_pane(Pane::Preview);
+        assert!(!app.shows_pane(Pane::Preview));
+        app.preview.layout_shown();
+        let _ = app.toggle_pane(Pane::Preview);
 
         let task = app.update(scrolled_to(0.0));
 

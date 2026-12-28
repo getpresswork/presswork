@@ -89,6 +89,20 @@ impl OutlinePanel {
         &self.figures
     }
 
+    /// The place of the heading before an offset, or of the first heading in the file.
+    pub(crate) fn place_near(&self, file: Option<&Path>, offset: usize) -> Option<PagePoint> {
+        let before = self.trail(file, offset).last().copied();
+        let in_file = |heading: &&Heading| match &heading.source {
+            Some(SourceRange::Main(_)) => file.is_none(),
+            Some(SourceRange::File(path, _)) => file == Some(path.as_path()),
+            None => false,
+        };
+        before
+            .and_then(|index| self.headings.get(index))
+            .or_else(|| self.headings.iter().find(in_file))
+            .and_then(|heading| heading.point)
+    }
+
     pub(crate) fn heading(&self, index: usize) -> Option<&Heading> {
         self.headings.get(index)
     }

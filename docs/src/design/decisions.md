@@ -4227,3 +4227,13 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The pages, the file list, and the settings came from the time when the project opened. A chapter that Git changed was old in the preview, and a new export profile was not there until the next start.
 - **Not in this version:** A project with a different Typst program. Presswork does not know which files this program reads, so its pages follow only the next edit. A watch of the folder while Presswork has the focus.
 - **Other options:** Compile at each focus. In a long book, this uses the processor for some seconds each time a person changes the window.
+
+## D429. The preview stays with the text
+
+- **Status:** Accepted, 2026-12-28. This adds to D204 and D427. **Origin:** Default.
+- **Decision:**
+  - A file that comes into the editor from the file list or from a tab shows its pages in the preview. The place is the text at the cursor, or the heading before it.
+  - The preview keeps its place when a person hides it and shows it again.
+  - The thumbnails move with the pages, but only as far as necessary to show the current page.
+- **Reason:** A click on a chapter in the Structure panel moved the preview, and the same click in the file list did not. After the preview came back, it was at page 1.
+- **Other options:** Move the preview also while a person types. D204 refuses this, because the pages would move during each correction.

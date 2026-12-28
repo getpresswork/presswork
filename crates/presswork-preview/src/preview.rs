@@ -369,8 +369,35 @@ impl Preview {
     }
 
     pub fn scrolled<T>(&mut self, viewport: Viewport) -> Task<T> {
-        self.restore_target(viewport)
-            .map_or_else(Task::none, |top| scroll_task(PAGES, top))
+        let before = self.current_page();
+        // Before the pages are back at their place, a different page can be in the view.
+        if let Some(top) = self.restore_target(viewport) {
+            return scroll_task(PAGES, top);
+        }
+        self.follow_in_thumbnails(before)
+            .map_or_else(Task::none, |top| scroll_task(THUMBNAILS, top))
+    }
+
+    /// Moves the thumbnails only as far as necessary to show the new current page.
+    fn follow_in_thumbnails(&mut self, before: Option<usize>) -> Option<f32> {
+        let page = self.current_page().filter(|page| Some(*page) != before)?;
+        let view = self.viewport?.height;
+        if !self.thumbnails {
+            return None;
+        }
+        let heights = self.thumbnail_heights();
+        let above: f32 = heights[..page].iter().map(|height| height + gap::S).sum();
+        let first = above;
+        let last = above + heights[page] + 2.0 * gap::S - view;
+        if (last..=first).contains(&self.thumbnails_top) {
+            return None;
+        }
+        self.thumbnails_top = if self.thumbnails_top > first {
+            first
+        } else {
+            last
+        };
+        Some(self.thumbnails_top)
     }
 
     fn restore_target(&mut self, viewport: Viewport) -> Option<f32> {
@@ -1029,25 +1056,23 @@ impl Preview {
     }
 
     pub fn perform(&mut self, action: Action) {
+        let width = self.viewport.map_or(0.0, |viewport| viewport.width);
         let current = match self.zoom {
-            Zoom::Percent(percent) => percent,
-            Zoom::FitWidth => FULL_SIZE,
+            Zoom::FitWidth if width <= 0.0 => f32::from(FULL_SIZE),
+            _ => self.frame(width).scale * f32::from(FULL_SIZE),
         };
+        let is_same = |step: u16| (f32::from(step) - current).abs() < 0.5;
         let zoom = match action {
             Action::FitWidth => Zoom::FitWidth,
-            Action::ZoomIn => Zoom::Percent(
-                STEPS
-                    .into_iter()
-                    .find(|&step| step > current)
-                    .unwrap_or(STEPS[STEPS.len() - 1]),
-            ),
-            Action::ZoomOut => Zoom::Percent(
-                STEPS
-                    .into_iter()
-                    .rev()
-                    .find(|&step| step < current)
-                    .unwrap_or(STEPS[0]),
-            ),
+            Action::ZoomIn => STEPS
+                .into_iter()
+                .find(|&step| f32::from(step) > current && !is_same(step))
+                .map_or(self.zoom, Zoom::Percent),
+            Action::ZoomOut => STEPS
+                .into_iter()
+                .rev()
+                .find(|&step| f32::from(step) < current && !is_same(step))
+                .map_or(self.zoom, Zoom::Percent),
             Action::Scrolled(viewport) => {
                 let _ = self.restore_target(viewport);
                 return;
@@ -2038,6 +2063,25 @@ mod tests {
     }
 
     #[test]
+    fn zoom_goes_on_from_the_size_that_fits_the_width() {
+        let steps = |width: f32| {
+            [Action::ZoomOut, Action::ZoomIn].map(|step| {
+                let mut preview = Preview::default();
+                preview.show(&a5_page(), 2.0);
+                preview.perform(Action::Scrolled(Viewport {
+                    width,
+                    ..Viewport::default()
+                }));
+                preview.perform(step);
+                preview.zoom()
+            })
+        };
+
+        assert_eq!(steps(400.0), [Zoom::Percent(50), Zoom::Percent(67)]);
+        assert_eq!(steps(200.0), [Zoom::FitWidth, Zoom::Percent(25)]);
+    }
+
+    #[test]
     fn zoom_stops_at_the_smallest_and_the_largest_step() {
         let mut preview = Preview::default();
         for _ in 0..20 {
@@ -2511,6 +2555,32 @@ mod tests {
 
     fn count(preview: &Preview, size: ImageSize) -> usize {
         preview.images.keys().filter(|key| key.size == size).count()
+    }
+
+    #[test]
+    fn the_thumbnails_follow_the_current_page() {
+        let mut preview = with_thumbnails(200);
+        let Frame { scale, .. } = preview.frame(600.0);
+        let mut show = |page: usize| {
+            let top = preview.row_top(page, scale).unwrap();
+            let before = preview.current_page();
+            let _ = preview.restore_target(Viewport::new(top, 400.0, 600.0));
+            let moved = preview.follow_in_thumbnails(before);
+            let heights = preview.thumbnail_heights();
+            let above = height_of(&heights[..page], gap::S) + gap::S;
+            let shown = preview.thumbnails_top..=preview.thumbnails_top + 400.0;
+            assert!(shown.contains(&above), "{page}: {shown:?}");
+            assert!(
+                shown.contains(&(above + heights[page])),
+                "{page}: {shown:?}"
+            );
+            moved.is_some()
+        };
+
+        assert!(show(150));
+        assert!(!show(150));
+        assert!(show(20));
+        assert!(!show(21));
     }
 
     #[test]
