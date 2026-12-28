@@ -4025,3 +4025,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A badge shows only an unusual state. An edition of a work shows **Standard edition** as plain text, and only if the work has more than one edition.
 - **Reason:** A sentence in the place of a list moved the items below it when the list came. Two dialogs on top of each other did not tell which one gets the keys.
 - **Other options:** A spinner. It does not keep the space of the data. A stack of dialogs with a shade between them.
+
+## D412. More functions for release 1.0, and the next patches for Typst
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner (the functions and the patches). Default (which patches wait until after 1.0). This adds to D406.
+- **Decision:**
+  - Release 1.0 also gets packages that are not on Typst Universe, and Python tests of a book or a package. The packages come from a folder, from the server of a team, or from a Git repository.
+  - uv installs Python and its packages for a project, and pytest runs the tests. Presswork asks one time for each project before it runs its tests. The tests run on a click, and before an export if the project requires them.
+  - A patch comes before 1.0 if it corrects a fault, prevents a problem, or belongs to the first group that the project owner selected. The other patches come after 1.0. The [Roadmap](roadmap.md) lists them.
+  - A patch that changes the look of a page is a project setting, and it is off at first.
+  - After 1.0, proofs with Verus examine the code for undo, for shared edits, and for changes from outside. The patches for Typst get no proofs.
+- **Reason:** Publishers have their own packages and must know that a change does not move the pages of a book. An error in the code for edits can lose the words of an author, so a proof is worth its time there. Verus supports floating-point numbers only in part, and Typst measures pages with them.
+- **Other options:** Pixi in place of uv. It also pins system libraries, but it is a larger download, and fewer persons know it. Proofs for a simplified copy of the page code of Typst. They do not show that the real code is correct.

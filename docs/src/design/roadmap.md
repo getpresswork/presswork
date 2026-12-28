@@ -4,7 +4,7 @@ This chapter tells which parts of Presswork are complete, what release 1.0 adds,
 
 ## Release 1.0 “Diderot”
 
-Release 1.0 has the functions of today and the functions below. Until then, the release train makes prereleases of 1.0 (D405). Decision D406 gives the content of the release.
+Release 1.0 has the functions of today and the functions below. Until then, the release train makes prereleases of 1.0 (D405). Decisions D406 and D412 give the content of the release.
 
 New functions:
 
@@ -18,6 +18,14 @@ New functions:
 - The translation workspace, translation memory, and XML Localization Interchange File Format (XLIFF).
 - Screen reader support.
 - The Git bridge.
+- Packages that are not on Typst Universe: from a folder, from the server of a team, and from a Git repository.
+- Python tests of a book or a package, with help for their setup.
+
+New patches for Typst:
+
+- While you write: pages also when a file has an error, fewer passes after an edit, the source of each style, and a warning when text goes out of its cell or box.
+- Memory: a limit that you set, and photos that use memory only while Typst draws them.
+- The printed page, as project settings that are off at first: facing pages that end at one height, lines on a shared grid, stricter hyphens, room after italic letters, and your own word divisions.
 
 Before the release:
 
@@ -121,11 +129,22 @@ These parts have no version yet. The needs of the users set their sequence.
 - Crossref deposits, Journal Article Tag Suite (JATS) export, and Open Researcher and Contributor ID (ORCID) identifiers.
 - The soft proof, marks, and imposition.
 - Print plans, cost estimates, and the copyfitting assistant.
-- Hyphenation exceptions.
 - The asset library and clearances.
 - Brand kits, the template gallery, the chart builder, and the tools for packages and templates.
 - Shared content blocks, variants, the structure board, and data merge.
-- Version migration and the compile profiler.
+- Version migration and the compile profiler, which tells what makes a book slow.
+- Proofs with the comments as notes in the PDF file, and smaller PDF files.
+- Columns that end at one height, lines that do not start or end with the same words, and “continued” above the next part of a long table.
+- Covers that a Python program draws.
+
+**Long books**
+
+- The pages of the last session as soon as a book opens, the pages of the first pass while Typst corrects the page numbers, and the progress of Typst.
+- Finished paragraphs that Typst uses again in the next pass.
+
+**Quality**
+
+- Proofs with Verus for undo, for shared edits, and for changes from outside.
 
 **AI assistance**
 
@@ -141,7 +160,7 @@ These parts have no version yet. The needs of the users set their sequence.
 
 - Plugins with WebAssembly, and webhooks.
 - Encryption at rest and encrypted projects. An external security audit examines them before their release.
-- Team packages and team font libraries.
+- Team font libraries.
 - Flatpak, Homebrew, and winget packages.
 - Sign-in through OpenID Connect.
 - Enterprise deployment, retention rules, audit log export, and IP allow lists.
