@@ -13,7 +13,7 @@ use zip::CompressionMethod;
 use zip::write::{SimpleFileOptions, ZipWriter};
 
 use crate::export::ExportError;
-use crate::markup::{Node, escaped, parse, text_of, visit, write_nodes};
+use crate::markup::{Node, blocks_outside_text, escaped, parse, text_of, visit, write_nodes};
 use crate::outline::source_range;
 use crate::preflight::{Problem, ProblemKind};
 use crate::world::World;
@@ -190,6 +190,7 @@ fn book(
         "body" => body = std::mem::take(&mut element.children),
         _ => {}
     });
+    let mut body = blocks_outside_text(body);
     let pictures = take_pictures(&mut body);
     let notes = notes_title(&about.language);
     let mut chapters = chapters(body, &escaped(&about.title), notes);
@@ -211,6 +212,8 @@ fn book(
         package(&about, modified, &chapters, &pictures, cover).as_bytes(),
     )?;
     add("EPUB/nav.xhtml", contents(&about, &entries).as_bytes())?;
+    // EPUBCheck does not know the flag `i`. Typst writes each of these values in lowercase.
+    let styles = styles.replace("\" i]", "\"]");
     add("EPUB/style.css", format!("{STYLE}{styles}").as_bytes())?;
     for chapter in &chapters {
         add(
@@ -700,6 +703,15 @@ mod tests {
             files.insert(name, String::from_utf8_lossy(&bytes).into_owned());
         }
         (files, names, made)
+    }
+
+    #[test]
+    fn the_styles_have_only_the_selectors_that_epubcheck_knows() {
+        let (files, ..) = made("$ x^2 $");
+
+        let style = &files["EPUB/style.css"];
+        assert!(style.contains("mover[accent=\"true\"] >"));
+        assert!(!style.contains("\" i]"));
     }
 
     #[test]

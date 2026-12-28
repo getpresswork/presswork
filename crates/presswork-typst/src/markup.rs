@@ -141,6 +141,115 @@ pub(crate) fn visit(nodes: &mut [Node], see: &mut impl FnMut(&mut Element)) {
     }
 }
 
+/// The elements in which HTML permits only text and other such elements.
+const TEXT_LEVEL: [&str; 15] = [
+    "a", "b", "code", "em", "i", "mark", "q", "s", "small", "span", "strong", "sub", "sup", "u",
+    "var",
+];
+const BLOCKS: [&str; 30] = [
+    "aside",
+    "blockquote",
+    "caption",
+    "dd",
+    "details",
+    "div",
+    "dl",
+    "dt",
+    "figcaption",
+    "figure",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "hr",
+    "li",
+    "ol",
+    "p",
+    "pre",
+    "section",
+    "table",
+    "tbody",
+    "td",
+    "tfoot",
+    "th",
+    "thead",
+    "tr",
+    "ul",
+];
+
+fn is_block(node: &Node) -> bool {
+    matches!(node, Node::Element(element) if BLOCKS.contains(&element.name.as_str()))
+}
+
+fn is_space(node: &Node) -> bool {
+    match node {
+        Node::Text(text) => text.replace("&#x20;", "").trim().is_empty(),
+        Node::Element(element) => {
+            element.name == "span"
+                && element.attribute("id").is_none()
+                && element.children.iter().all(is_space)
+        }
+    }
+}
+
+/// HTML permits no blocks in a paragraph or in an element such as `<em>`. So `<em><p>…</p></em>`
+/// becomes `<p><em>…</em></p>`, and a paragraph ends before a block and starts again after it.
+pub(crate) fn blocks_outside_text(nodes: Vec<Node>) -> Vec<Node> {
+    let mut out = Vec::with_capacity(nodes.len());
+    for node in nodes {
+        let Node::Element(mut element) = node else {
+            out.push(node);
+            continue;
+        };
+        element.children = blocks_outside_text(std::mem::take(&mut element.children));
+        let is_paragraph = element.name == "p";
+        let is_text = is_paragraph || TEXT_LEVEL.contains(&element.name.as_str());
+        if is_text && element.children.iter().any(is_block) {
+            let children = std::mem::take(&mut element.children);
+            out.extend(around_text(&mut element, children, !is_paragraph));
+        } else {
+            out.push(Node::Element(element));
+        }
+    }
+    out
+}
+
+/// Puts a copy of `around` around each part of the text between the blocks, and also around the
+/// text of the blocks if `into_blocks` is true. Only the first copy keeps the `id`.
+fn around_text(around: &mut Element, nodes: Vec<Node>, into_blocks: bool) -> Vec<Node> {
+    let mut out = Vec::with_capacity(nodes.len());
+    let mut text = Vec::new();
+    for node in nodes {
+        match node {
+            Node::Element(mut block) if BLOCKS.contains(&block.name.as_str()) => {
+                put_around(around, &mut text, &mut out);
+                if into_blocks {
+                    block.children =
+                        around_text(around, std::mem::take(&mut block.children), into_blocks);
+                }
+                out.push(Node::Element(block));
+            }
+            node => text.push(node),
+        }
+    }
+    put_around(around, &mut text, &mut out);
+    out
+}
+
+fn put_around(around: &mut Element, text: &mut Vec<Node>, out: &mut Vec<Node>) {
+    let children = std::mem::take(text);
+    if children.iter().all(is_space) {
+        return;
+    }
+    out.push(Node::Element(Element {
+        children,
+        ..around.clone()
+    }));
+    around.attributes.retain(|(name, _)| name != "id");
+}
+
 pub(crate) fn text_of(nodes: &[Node]) -> String {
     nodes
         .iter()
@@ -252,5 +361,44 @@ mod tests {
         assert_eq!(first.attributes.len(), 1);
         assert!(parse(" \n")[0].is_blank());
         assert_eq!(escaped("a < \"b\" & c"), "a &lt; &quot;b&quot; &amp; c");
+    }
+
+    fn outside(html: &str) -> String {
+        let mut out = String::new();
+        write_nodes(&blocks_outside_text(parse(html)), &mut out);
+        out
+    }
+
+    #[test]
+    fn a_text_element_goes_into_each_paragraph_that_it_contains() {
+        assert_eq!(
+            outside("<div><em id=\"a\"><p>One <b>two</b></p><p>Three</p></em></div>"),
+            "<div><p><em id=\"a\">One <b>two</b></em></p><p><em>Three</em></p></div>"
+        );
+    }
+
+    #[test]
+    fn a_text_element_goes_around_the_text_between_two_blocks() {
+        assert_eq!(
+            outside("<strong>One<ul> <li>Two</li> </ul>three</strong>"),
+            "<strong>One</strong><ul><li><strong>Two</strong></li></ul><strong>three</strong>"
+        );
+    }
+
+    #[test]
+    fn a_paragraph_ends_before_a_block_and_starts_again_after_it() {
+        assert_eq!(
+            outside(
+                "<p id=\"a\">One<ul><li>Two</li></ul><span>&#x20;</span><em><p>Three</p></em> four</p>"
+            ),
+            "<p id=\"a\">One</p><ul><li>Two</li></ul><p><em>Three</em></p><p> four</p>"
+        );
+    }
+
+    #[test]
+    fn text_elements_without_blocks_do_not_change() {
+        let html = "<p><em>One <strong>two</strong></em></p>";
+
+        assert_eq!(outside(html), html);
     }
 }
