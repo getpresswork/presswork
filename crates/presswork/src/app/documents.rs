@@ -31,6 +31,8 @@ pub(super) struct Beside {
     pub(super) document: DocumentPreview,
     pub(super) source: Option<PdfView>,
     pub(super) picture: Option<PictureView>,
+    /// The files that the Research workspace lists.
+    pub(super) sources: Vec<PathBuf>,
     pub(super) recognition: TextRecognition,
     pub(super) versions: Versions,
     pub(super) words: WordCount,

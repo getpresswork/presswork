@@ -63,6 +63,10 @@ impl DataFile {
         })
     }
 
+    pub(crate) fn has_works(&self) -> bool {
+        self.kind == Kind::Bibliography
+    }
+
     fn keys(&self) -> &'static [Key] {
         match self.kind {
             Kind::Manifest => &MANIFEST_KEYS,

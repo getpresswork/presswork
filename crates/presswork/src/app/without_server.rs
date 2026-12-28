@@ -1,9 +1,11 @@
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row};
 use iced::{Element, Fill, Task};
 use presswork_library::ImportFormat;
+use presswork_project::Project;
 use presswork_typst::Chapter;
 use presswork_ui::style;
 use presswork_ui::widget::text;
@@ -11,6 +13,7 @@ use presswork_ui::widget::{scrollable, small_button};
 use presswork_ui::{font, font_size, line_height, space as gap};
 
 use super::{App, Message, Positions, export_profiles};
+use crate::data_file::DataFile;
 use crate::files::display_path;
 use crate::i18n::FluentArgs;
 use crate::menu;
@@ -155,31 +158,19 @@ impl App {
         self.show_source(source, Positions::Preview)
     }
 
-    fn project_sources(&self) -> Vec<&PathBuf> {
-        let Some(project) = &self.project else {
-            return Vec::new();
-        };
-        let main = &project.manifest().main;
-        let (profiles, _) = export_profiles(project);
-        let made: Vec<PathBuf> = profiles
-            .iter()
-            .map(|profile| profile.template(main))
-            .collect();
-        project
-            .files()
-            .iter()
-            .filter(|file| is_source(file) && !made.contains(file))
-            .collect()
+    /// Finds the PDF files and the bibliographies of the project.
+    pub(super) fn find_sources(&mut self) {
+        self.beside.sources = self.project.as_ref().map_or_else(Vec::new, project_sources);
     }
 
     fn source_list(&self) -> Element<'_, Message> {
-        let sources = self.project_sources();
+        let sources = &self.beside.sources;
         if sources.is_empty() {
             return text(self.localizer.text("local-no-sources"))
                 .style(style::muted)
                 .into();
         }
-        column(sources.into_iter().map(|file| {
+        column(sources.iter().map(|file| {
             button(text(display_path(file)))
                 .width(Fill)
                 .padding([gap::XS, gap::S])
@@ -197,22 +188,36 @@ impl App {
     }
 }
 
-fn is_source(file: &Path) -> bool {
+fn project_sources(project: &Project) -> Vec<PathBuf> {
+    let main = &project.manifest().main;
+    let (profiles, _) = export_profiles(project);
+    let made: Vec<PathBuf> = profiles
+        .iter()
+        .map(|profile| profile.template(main))
+        .collect();
+    let is_source = |file: &&PathBuf| !made.contains(file) && is_source(project.root(), file);
+    project.files().iter().filter(is_source).cloned().collect()
+}
+
+fn is_source(root: &Path, file: &Path) -> bool {
     let is_pdf = file
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
-    is_pdf
-        || file
-            .file_name()
-            .and_then(|name| name.to_str())
-            .and_then(ImportFormat::of)
-            .is_some()
+    let format = file
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(ImportFormat::of);
+    match format {
+        None => is_pdf,
+        Some(ImportFormat::BibLatex) => true,
+        // Most YAML files are not bibliographies.
+        Some(ImportFormat::Hayagriva) => fs::read_to_string(root.join(file))
+            .is_ok_and(|text| DataFile::read(file, &text).is_some_and(|data| data.has_works())),
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-
     use iced_test::simulator;
 
     use super::super::send;
@@ -295,13 +300,19 @@ mod tests {
 
     #[test]
     fn research_lists_the_sources_of_the_project_and_not_its_exports() {
-        let files = ["notes.PDF", "main.pdf", "works.bib", "image.png"];
+        let files = [
+            "notes.PDF",
+            "main.pdf",
+            "works.bib",
+            "image.png",
+            "plates.yml",
+        ];
         let (mut app, _folder) = opened("Text.", &files);
         send(&mut app, Message::SelectWorkspace(Workspace::Research));
 
         assert!(shows(&app, "Sources · The Book"));
         assert_eq!(
-            app.project_sources(),
+            app.beside.sources,
             [Path::new("notes.PDF"), Path::new("works.bib")]
         );
         click(&mut app, "works.bib");
@@ -310,6 +321,31 @@ mod tests {
         assert_eq!(app.file.as_deref(), Some(Path::new("works.bib")));
         send(&mut app, Message::ShowSource(PathBuf::from("notes.PDF")));
         assert!(app.beside.source.is_some());
+    }
+
+    #[test]
+    fn a_yaml_file_with_works_is_a_source() {
+        let (mut app, folder) = opened("Text.", &[]);
+        let work = "faraday:\n  type: book\n  title: The Chemical History of a Candle\n";
+        fs::write(folder.path().join("works.yaml"), work).unwrap();
+        fs::write(folder.path().join("plates.yml"), "- A lighted taper\n").unwrap();
+        app.refresh_files();
+
+        send(&mut app, Message::SelectWorkspace(Workspace::Research));
+
+        assert_eq!(app.beside.sources, [Path::new("works.yaml")]);
+    }
+
+    #[test]
+    fn a_picture_opens_beside_the_text() {
+        let (mut app, _folder) = opened("Text.", &["taper.png", "notes.pdf"]);
+        for file in ["taper.png", "notes.pdf", "taper.png"] {
+            let open = crate::file_panel::Message::Open(PathBuf::from(file));
+            send(&mut app, Message::Files(open));
+
+            assert_eq!(app.source_title(), Some(file));
+        }
+        assert_eq!(app.file.as_deref(), Some(Path::new("main.typ")));
     }
 
     #[test]

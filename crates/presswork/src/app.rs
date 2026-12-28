@@ -2157,6 +2157,7 @@ impl App {
         {
             tracing::warn!(%error, "The file list was not read again");
         }
+        self.find_sources();
     }
 
     fn open_file(&mut self, path: &Path) -> bool {
@@ -4787,7 +4788,10 @@ impl App {
         match workspace {
             Workspace::Home => self.server_dialog.refresh().map(Message::Server),
             Workspace::Plan => self.load_plan(),
-            Workspace::Research => self.load_library(),
+            Workspace::Research => {
+                self.find_sources();
+                self.load_library()
+            }
             Workspace::Publish => {
                 self.show_own_proofs();
                 self.load_proofs()
