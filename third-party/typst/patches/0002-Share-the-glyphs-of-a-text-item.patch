@@ -90,3 +90,142 @@ index 04f0c4c..b342d94 100644
  }
  
  impl TextItem {
+diff --git a/tests/README.md b/tests/README.md
+index ca5a7be..ad2ae7b 100644
+--- a/tests/README.md
++++ b/tests/README.md
+@@ -147,6 +147,9 @@ attributes are currently defined:
+ - `empty`: Indicates that a test shouldn't produce any non-trivial output. If it
+   does anyway, it will fail.
+ 
++The tests of the patches of Presswork are in `suite/presswork`. The checks in
++`src/presswork.rs` compare the data that these patches add to a page.
++
+ There are, broadly speaking, three kinds of tests:
+ 
+ 1. Tests that just ensure that some code **runs successfully**:
+diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
+index 83b663e..1f6ba80 100644
+--- a/tests/ref/pdf/hashes.txt
++++ b/tests/ref/pdf/hashes.txt
+@@ -1870,6 +1870,7 @@ aab22e45d270d7ba289dcc48aa17aee9 text-kerning
+ d1ee99aadbb6d56cfc21eb214ca255f9 text-ligatures
+ 944dab6546c8d80f642b329dac4ff1e1 text-number-type
+ 93857737f68782c8057a14938f395e78 text-number-width
++e44b3021894d6d3206039aa0ce76df1a text-shares-its-glyphs
+ fef56f32308c7d98ed3289787aaa91f2 text-size-em
+ 6d747e40cab5d3aa994bad7284a8ecf6 text-size-em-nesting
+ 492f2a981e9b4c0471bf603865de8d26 text-slashed-zero-and-fractions
+diff --git a/tests/ref/render/text-shares-its-glyphs.png b/tests/ref/render/text-shares-its-glyphs.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..c8211623ab44fbe753285e5bacb16e4b85a944c3
+GIT binary patch
+literal 208
+zcmeAS@N?(olHy`uVBq!ia0vp^6+kS_0VEhE<%|3RQqw(M978H@CI7H@Xh^*BD6rdI
+zS8nSJE;06PZdE3ghj!N6T{!({?|<>@f9~@?FI%%PK0rVJ&;S1qHgWC`j=s0#F6T)*
+zPyg=voA3Bzf8MM8diMX^*Dqf^4rcV1|NmpZ!3+CX-Fcy({_lRZJ6`|(*_?=v`_pfR
+zS4IBWvF^{Q|FK88>$k~T2A4c``#1F>Qwq#_2}uS9y-)T0${f*mK~D8_^>bP0l+XkK
+Dh!tKv
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
+index 47ebdf2..08d1d7c 100644
+--- a/tests/ref/svg/hashes.txt
++++ b/tests/ref/svg/hashes.txt
+@@ -1864,6 +1864,7 @@ e6b4d26566439ccc60fad71ea85ff3e3 text-language-fallback-english
+ c3f974c8b041a1adb86dc28a1130dcc4 text-ligatures
+ a0d2d29a3b887c222d4ac4ea26c02aa1 text-number-type
+ 498d7bb59eb46e04c8603d50447b906a text-number-width
++ba6ac0b6112c053b40028358e27fdc22 text-shares-its-glyphs
+ b8d55737dc738809294e09c0e7b21a30 text-size-em
+ 23f5716d80049e511c776493098cd68d text-size-em-nesting
+ ddf8a0f4ecbc3290eb9a8faa50c7da5e text-slashed-zero-and-fractions
+diff --git a/tests/src/custom.rs b/tests/src/custom.rs
+index 3dd15c0..8717a16 100644
+--- a/tests/src/custom.rs
++++ b/tests/src/custom.rs
+@@ -8,6 +8,7 @@ use typst::model::{Document, DocumentInfo};
+ use typst_layout::PagedDocument;
+ 
+ use crate::collect::Test;
++use crate::presswork;
+ use crate::world::TestWorld;
+ 
+ /// We don't want to panic when there is a failure.
+@@ -47,7 +48,7 @@ pub fn check(test: &Test, world: &TestWorld, doc: Option<&PagedDocument>) -> Str
+                 sink.push_str("missing document");
+             }
+         }
+-        _ => {}
++        _ => sink.push_str(&presswork::check(test, doc)),
+     }
+     sink
+ }
+diff --git a/tests/src/presswork.rs b/tests/src/presswork.rs
+new file mode 100644
+index 0000000..1721428
+--- /dev/null
++++ b/tests/src/presswork.rs
+@@ -0,0 +1,38 @@
++//! Checks for the data that the patches of Presswork add to a page.
++
++use typst::layout::{Frame, FrameItem};
++use typst::text::TextItem;
++use typst_layout::PagedDocument;
++
++use crate::collect::Test;
++
++/// Returns a message for each value that is not correct.
++pub fn check(test: &Test, doc: Option<&PagedDocument>) -> String {
++    let pages = doc.map(PagedDocument::pages).unwrap_or_default();
++    match test.name.as_str() {
++        "text-shares-its-glyphs" => {
++            let shared =
++                pages.iter().filter_map(|page| first_text(&page.frame)).all(|text| {
++                    std::ptr::eq(text.glyphs.as_ptr(), text.clone().glyphs.as_ptr())
++                });
++            equal(shared, true)
++        }
++        _ => String::new(),
++    }
++}
++
++fn equal<T: PartialEq + std::fmt::Debug>(found: T, expected: T) -> String {
++    if found == expected {
++        String::new()
++    } else {
++        format!("found    {found:?}\nexpected {expected:?}\n")
++    }
++}
++
++fn first_text(frame: &Frame) -> Option<&TextItem> {
++    frame.items().find_map(|(_, item)| match item {
++        FrameItem::Text(text) => Some(text),
++        FrameItem::Group(group) => first_text(&group.frame),
++        _ => None,
++    })
++}
+diff --git a/tests/src/tests.rs b/tests/src/tests.rs
+index b6d6256..f294643 100644
+--- a/tests/src/tests.rs
++++ b/tests/src/tests.rs
+@@ -8,6 +8,7 @@ mod logger;
+ mod notes;
+ mod output;
+ mod pdftags;
++mod presswork;
+ mod report;
+ mod run;
+ mod world;
+diff --git a/tests/suite/presswork/glyphs.typ b/tests/suite/presswork/glyphs.typ
+new file mode 100644
+index 0000000..114be2e
+--- /dev/null
++++ b/tests/suite/presswork/glyphs.typ
+@@ -0,0 +1,4 @@
++// Two copies of a text item use the same glyphs.
++
++--- text-shares-its-glyphs paged ---
++Text

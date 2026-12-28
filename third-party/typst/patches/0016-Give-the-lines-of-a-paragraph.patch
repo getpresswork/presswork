@@ -344,3 +344,104 @@ index 69dab79..9834fbe 100644
      fn hash<H: Hasher>(&self, _: &mut H) {}
  }
  
+diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
+index 0406ac8..2e54062 100644
+--- a/tests/ref/pdf/hashes.txt
++++ b/tests/ref/pdf/hashes.txt
+@@ -1509,6 +1509,7 @@ a1bdb99a562d2db97dace81f9b42c711 par-show-children
+ 61c9dd3b4a1d2bbd774557a1fc16838e par-show-styles
+ a64fdf9e65b08988b5332f472e0810bc par-spacing-and-first-line-indent
+ c8dfdb306c5bfaef407e5d566743952b par-trailing-whitespace
++d4282a0000521fdf4464abaf5f2aa92d paragraph-tells-its-lines
+ 3a1ed824e4aad2d224bf8b639543dbac parser-backtracking-destructuring-whitespace
+ 8feb968e768955c679562662c69c7ee0 pdf-validation-multiple-standards
+ bf3e8999bb8e0e5b671dea8b92af3f16 place-basic
+diff --git a/tests/ref/render/paragraph-tells-its-lines.png b/tests/ref/render/paragraph-tells-its-lines.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..ed7e43e46aa22d443b3796148499669489e0e47a
+GIT binary patch
+literal 1022
+zcmV<a0|ESrP)<h;3K|Lk000e1NJLTq002e+002)200000b4u)x000BUNkl<Zc-rmO
+z|5MX-90zd!hkogo&L8To)a%MpmP&XaS9W<cB7|6h0^Q94QZhsX1r$a@0oM@6z5xN7
+ze6gT7PGBykuufor*FwfNh8qoJY_uVK7_iT?Yd`fvgKd0%@N%yoUq3wV-mmxTdH31{
+zN@`b#2{F$F<K_xuNNia)KNz_T50|%8Tv2{7`n@WE;7A%FC>MUAD&b(QrgjLxYR#?D
+z4*GmqThHExiFkR@k}QA9H-ksVPizz`kkU6E=_#ni5nR668U`Rw*c^cZsT9wmfrA=i
+zaAuGVwdzkFvjGx2K6wN_?~hb)e?s_1#OSOI08Kl)i1nAvUgj_f>kR?Jb6alyZ-%{s
+z3!~gCU}{E^P%OuR<@0=40A!0`fj|?pNrbQ9?Ptgy(j@qPl%lAiACU07Aj&mgs+!8~
+zUb=XF0)RcQLf6kBFVrKyVdQKRMoRDIOozhoTrkc-N|?#rm}%QN0~)XvEF%>+Ls@vE
+z)g`QY71cr;Q~eDe_B(|(M@CnMI%Q(+Ym*;LM<p&v$(PK|)Tek8_t;3|lSj~H{ka?&
+z6?PndOi17dbN&wQW`G8~L4t+{Y_K#q>YlIRX5pL~=*etz`NPOq_`Z(Z2Sg69?shA(
+zkoFr6xlZc`SYRmu9OU^o8*znz{N-~cCeMi3ic;1XQ=m`&vAeW|IeeyQ6Uft3vVLMv
+z!6a)#(ezzQRv6toXVR`ddEK;grjvts^R`TN;pXjI=xmy_vIk1~a!sa!d4N+no}(T5
+z*7kc#=ReHJ?HNl1n(Xa-<37aIPJ8w{Tv7nTNr*Q5RY%0me>&)8))p4GX7HIoiX@@p
+zKEBie;__w!03sJp<u?<3af)8Mmr-4=*oNtidW@?)tRPVf5O0aR&AJnd?~7nL;K6Ep
+zF=CB=jQAq3kX+Vlh%W(<I_vEbS0FI}<(ZNdcKS$MO`ty|regip6DO%)K>kmn>7azU
+zmOu$(U{Jys83ea|SU6T}z^e2IhyFWtQ{}p(UeT&7T?mLV@!V^#bgQy(a?W~)OjAxr
+zq0wsEbH9!k2owIE3!vd?jAsuJVIDu-e|Sa&=Lb-q3xLrjcG7|Uuzrl!oCqTj&F`f@
+zgyR?<oDG2Cf8@-~y!XynW29k-d9wqME07M<A2o64w$KR~Vtg?6oPYI848bxj@5=C`
+zRc9CdsuLS&W%?kQ**GkHg=2I4f}Q~|j0m2Qr8HLCaf*kXFtO-M20&DOxD3Wru*^o7
+sc!SQCSdz5Y6Be$ePlwho#JpI{-^D41I=EDic>n+a07*qoM6N<$f_?bkR{#J2
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
+index beb8079..fecec2b 100644
+--- a/tests/ref/svg/hashes.txt
++++ b/tests/ref/svg/hashes.txt
+@@ -1504,6 +1504,7 @@ a57d370e15462359d602a9d2d4076492 par-leading-and-spacing
+ 06720a140825273c867ee09348474f25 par-show-styles
+ 7cb2f79030b05a0e329cb8b8bad31e42 par-spacing-and-first-line-indent
+ fcf39cacf4cbc391f5384173d337657f par-trailing-whitespace
++a5d08418657c3a4f81aa64440cf9421b paragraph-tells-its-lines
+ 2b0169479fa2903a37f5b6711f75daf5 parser-backtracking-destructuring-whitespace
+ 57cbc73ac0d7bdd190178b0a573ff820 place-basic
+ 54a6dd2182e64434264974d55e2e19ef place-block-spacing
+diff --git a/tests/src/presswork.rs b/tests/src/presswork.rs
+index bfc5b66..7885c39 100644
+--- a/tests/src/presswork.rs
++++ b/tests/src/presswork.rs
+@@ -1,6 +1,6 @@
+ //! Checks for the data that the patches of Presswork add to a page.
+ 
+-use typst::layout::{Abs, Frame, FrameItem, RegionEndCause, Sides};
++use typst::layout::{Abs, Frame, FrameItem, ParLineEnd, RegionEndCause, Sides};
+ use typst::text::TextItem;
+ use typst_layout::PagedDocument;
+ 
+@@ -37,6 +37,23 @@ pub fn check(test: &Test, doc: Option<&PagedDocument>) -> String {
+                 ],
+             )
+         }
++        "paragraph-tells-its-lines" => {
++            let ends: Vec<_> = pages
++                .iter()
++                .flat_map(|page| page.frame.par_lines())
++                .map(|(_, line)| (line.index, line.count, line.end))
++                .collect();
++            equal(
++                ends,
++                vec![
++                    (0, 5, ParLineEnd::Hyphen),
++                    (1, 5, ParLineEnd::Word),
++                    (2, 5, ParLineEnd::Dash),
++                    (3, 5, ParLineEnd::Break),
++                    (4, 5, ParLineEnd::Par),
++                ],
++            )
++        }
+         _ => String::new(),
+     }
+ }
+diff --git a/tests/suite/presswork/lines.typ b/tests/suite/presswork/lines.typ
+new file mode 100644
+index 0000000..9c6f932
+--- /dev/null
++++ b/tests/suite/presswork/lines.typ
+@@ -0,0 +1,6 @@
++// A paragraph tells its lines and what is at the end of each of them.
++
++--- paragraph-tells-its-lines paged ---
++#set page(width: 70pt)
++#set text(hyphenate: true, lang: "en")
++Some extraordinary very well-known \ text

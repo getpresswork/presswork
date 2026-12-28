@@ -20,7 +20,7 @@ A JPEG with damage that only its pixels show has no error now, and its place
 on the page is empty.
 
 diff --git a/crates/typst-library/src/visualize/image/raster.rs b/crates/typst-library/src/visualize/image/raster.rs
-index 1988521..f8688cd 100644
+index 1988521..95aa637 100644
 --- a/crates/typst-library/src/visualize/image/raster.rs
 +++ b/crates/typst-library/src/visualize/image/raster.rs
 @@ -11,7 +11,8 @@ use image::codecs::jpeg::JpegDecoder;
@@ -286,7 +286,7 @@ index 1988521..f8688cd 100644
  impl Hash for RasterImageInner {
      fn hash<H: Hasher>(&self, state: &mut H) {
          // The image is fully defined by data, format, and ICC profile.
-@@ -470,4 +502,46 @@ mod tests {
+@@ -470,4 +502,49 @@ mod tests {
          test("images/tiger.jpg", ExchangeFormat::Jpg, 72.0);
          test("images/graph.png", ExchangeFormat::Png, 144.0);
      }
@@ -305,7 +305,10 @@ index 1988521..f8688cd 100644
 +            let format = ExchangeFormat::detect(&bytes).unwrap();
 +            let image = RasterImage::plain(bytes, format).unwrap();
 +            let pixels = image.dynamic().unwrap();
-+            assert_eq!((image.width(), image.height()), (pixels.width(), pixels.height()));
++            assert_eq!(
++                (image.width(), image.height()),
++                (pixels.width(), pixels.height())
++            );
 +            assert_eq!(image.color(), pixels.color());
 +        }
 +    }
@@ -334,7 +337,7 @@ index 1988521..f8688cd 100644
 +    }
  }
 diff --git a/crates/typst-pdf/src/image.rs b/crates/typst-pdf/src/image.rs
-index 2646075..c29f186 100644
+index 2646075..3494b1a 100644
 --- a/crates/typst-pdf/src/image.rs
 +++ b/crates/typst-pdf/src/image.rs
 @@ -2,7 +2,7 @@ use std::hash::{Hash, Hasher};
@@ -346,7 +349,7 @@ index 2646075..c29f186 100644
  use krilla::image::{BitsPerComponent, CustomImage, ImageColorspace};
  use krilla::pdf::PdfDocument;
  use krilla::surface::Surface;
-@@ -95,12 +95,37 @@ struct PdfRasterImage(Arc<PdfRasterImageInner>);
+@@ -95,69 +95,61 @@ struct PdfRasterImage(Arc<PdfRasterImageInner>);
  struct PdfRasterImageInner {
      /// The original, underlying raster image.
      raster: RasterImage,
@@ -390,14 +393,14 @@ index 2646075..c29f186 100644
  }
  
  impl PdfRasterImage {
-@@ -108,56 +133,26 @@ impl PdfRasterImage {
+     /// Wraps a raster image.
      pub fn new(raster: RasterImage) -> Self {
-         Self(Arc::new(PdfRasterImageInner {
-             raster,
+-        Self(Arc::new(PdfRasterImageInner {
+-            raster,
 -            alpha_channel: OnceLock::new(),
 -            actual_dynamic: OnceLock::new(),
-+            channels: OnceLock::new(),
-         }))
+-        }))
++        Self(Arc::new(PdfRasterImageInner { raster, channels: OnceLock::new() }))
      }
  }
  
@@ -452,7 +455,7 @@ index 2646075..c29f186 100644
      }
  
      fn bits_per_component(&self) -> BitsPerComponent {
-@@ -170,11 +165,8 @@ impl CustomImage for PdfRasterImage {
+@@ -170,11 +162,8 @@ impl CustomImage for PdfRasterImage {
  
      fn icc_profile(&self) -> Option<&[u8]> {
          if matches!(
@@ -466,7 +469,7 @@ index 2646075..c29f186 100644
          ) {
              self.0.raster.icc().map(|b| b.as_bytes())
          } else {
-@@ -186,7 +178,7 @@ impl CustomImage for PdfRasterImage {
+@@ -186,7 +175,7 @@ impl CustomImage for PdfRasterImage {
  
      fn color_space(&self) -> ImageColorspace {
          // Remember that we convert all images to either RGB or luma.

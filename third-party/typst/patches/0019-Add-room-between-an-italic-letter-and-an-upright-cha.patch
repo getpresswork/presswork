@@ -414,15 +414,263 @@ index fcef6a3..caebed9 100644
          }
      }
  }
+diff --git a/tests/README.md b/tests/README.md
+index f65bae9..d0a87e2 100644
+--- a/tests/README.md
++++ b/tests/README.md
+@@ -146,6 +146,8 @@ attributes are currently defined:
+   sparingly.
+ - `corrected`: The test uses the corrections of Presswork that change pages. All
+   other tests use them only if `TYPST_CORRECTIONS` is set.
++- `refined`: The test uses the corrections and all settings for the look of a
++  page.
+ - `empty`: Indicates that a test shouldn't produce any non-trivial output. If it
+   does anyway, it will fail.
+ 
+diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
+index 9755705..0d62ebc 100644
+--- a/tests/ref/pdf/hashes.txt
++++ b/tests/ref/pdf/hashes.txt
+@@ -1624,6 +1624,8 @@ c0ce5fa148342e2b023544ffe3917be8 region-tells-its-free-space
+ f5882604f8a6c8b70b63f31e17426ea6 repeat-no-justify-align
+ 6754afa6164276db8ef2d72c09bcac9d repeat-unboxed
+ 820f9b547c87804522876463d2e7369a return-in-nested-content-block
++2335705e5bb5c9bf11c5a4eb3048a1f6 room-after-italics
++bdfd7ab84052148bf21bcbd7d2f19de6 room-after-italics-not-necessary
+ d3af064b5e89ac611baf69c986139777 script-metrics-bundled-fonts
+ f1a0897d8eaa1e36eb0492e9066d4ebd set-if
+ b5ffed392cdba693a565f4bfa717b534 set-instantiation-site
+diff --git a/tests/ref/render/room-after-italics-not-necessary.png b/tests/ref/render/room-after-italics-not-necessary.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..576f47497ebdadd7b7481d75784a2e222fb56462
+GIT binary patch
+literal 729
+zcmV;~0w(>5P)<h;3K|Lk000e1NJLTq0046U000{Z00000YLD*?0007@Nkl<Zc-rmM
+z$xD<07{_t{jwlE^M38j|9U-B`B`}&S8Vk3Su#7@5H%w8|!CVp~CQDHQ(=gH8CvzFp
+zG}JU-HB-lQT*h=9opF6##+h$LhdjL5EfD5=doI7v?Q!7$=U_MOrrq2h<~RU`3ILc^
+z1Ns^r08Ci{ESd=b#Cij4G|cj+8OyGbfp&f$^}uW;6Mr*1MgjQl2vCaP4h){@oCnw_
+z1z_7t06O%d(=XFyhF#SFP-g@v@dHpT3#WjY!!(J~rp*TczJ&nj_>cf}J+$5hh#m(3
+zH!Co=$yoq5c9-7?m~I204Fs@)3_!+Gw6rNifgxA9Qus6`kqRa0@94<zt-<>X;0_dK
+zw`_V9UD}*dSf>Lqr)K$^gByZ*pVy;~E4sp0IZ&y>l$q9{y^#?xJnO4P#-b|g5V#s7
+zO;rK-ip^{HB8_sIQn+f?-M1+giO+=vFUYT+?`m_NxVVBFCC>>mls&`a%}P>jXk)uf
+z?`qpQ07SJAIBjgzo?a`@#BT^00Y*+jkXq7=DCQ>yZWc`n%4W`ytTDO3qiX1ugXbzd
+zsm7hLJA?~kA@~S3ryXSF%VfS4J+V0hijN%K25kVESb~O;am<1YLV6|5f;f!lw>9gR
+zQReN)dnN;i{I#(GlPFAJJ^>f>T}uk{*iBtg%92N4t+MXONPi4Cu6FKRGq!~3M?-<+
+zT)c}J>GMGy&h_4{<H#FK2N&_QN}85i@G`+TSH<fx9(PYhtPUjgM2mO>#LUt6pq(6a
+z@mmcqi2Ed_wk8U_0yKvAlFjE7>#H)r6wX3y+EQNByed|R%&7|N)<+elx2^jkY0^H6
+zL|y#=qMCn|2Y^~cqB=d&CPPRx2mqs2_HJr*uMzu?x0`lzf0#c2{^E7El@B9~00000
+LNkvXXu0mjf$!<gV
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/ref/render/room-after-italics.png b/tests/ref/render/room-after-italics.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b714aaaba2fc64498885d2f9c4a1c250be1cf31
+GIT binary patch
+literal 1389
+zcmV-z1(N!SP)<h;3K|Lk000e1NJLTq003?P001ut0{{R3HGvNR0007BP)t-s|NsB)
+z@AKW?=lA#d`}_R(`1thn^xxm#Y;0`l>FMU?=CiZ2va+)N{{Bx-Py74(zP`Te>+71D
+zn&su?_xJZZJ3HIk+hb#6<KyGDwzi#}ou8kdsi~==qN1Upp+iGMXlQ7~#l_s*+;ekt
+zl$4aq%ge~f$Yy3{adC0AwY5b>MX|B5tgNh{prD+boUN^`Yinzyq@?xr_44xa=;-J^
+zK0bbaendn>N=i!e^Y-TF?M6mM(9qDs!^2))Uf0*xR#sMZb#=VFyh%w(k&%&VYHDO;
+zWPN>oy1Kf1dwY<OkbHc6h=_<wOH1eH=hoKN-rnAHbaYTqP;hW?Gcz;b;NWFtWi2f&
+z&d$zwczDs%+tbzE#mCQofr(XDUyF^E*V*CD&(rGb@4UUihl!EN%hQvUorsE(sjIWD
+zu(-a!$dQwq;^N|IX=zkcR9RVB$H&JbBO`Kha#2xHG&D3D8yks<iAYFDn3$M>fq}-x
+z#@X4~Z*Ol{SXh97fIU4udU|?iXJ>+ff?Ql&jEszjhlj$#!i|lMx3{;7ii%QFQq0WE
+z&(F_}j*hvxxzyCuKR-W%gM&dqL6w!2c6N4MU0ru~cWrHL*x1;psHlH`fAH||)6>)4
+z-QCsI)mvLz>gwvr$;ryf%3oh!g@uLD(a~XHVfy;|l9G}_LPDmdrl+T;o}QlM<m5Ow
+zI8{|u_V)IMhK9hvz|GCgd3ky6?(U_frHhM;`T6-;T3RM1ChhI*@$vDrw6x*j;Z9CY
+z^YinBgoM4ly|A#b+S=Oe?CkIF@0OO9{QUg={rw=Qi2MKm0?J85K~#9!?blULn_(D$
+z;k#p$(n4{E;d5ic++gnR?(Xi2ySux)3|iW+E$#QOwq%S1Qj#644GF!Ep0n%ZRczUs
+zq0P3ln~n97%$g;c7TjR~9CZNT>j$)|3{n6_74|SbnHC-5pE7k_xqRL{H`f~g`6+<K
+zY+M7BW#IG&`3a0qA-+L@x_MGyG<UvnUl@~e9sSE4y>|VAS<ZPY0EC?ca9~q3Q1zKb
+z3jj1D0ArKd2j-x40;tn7<Yi)Fz9M7AUcF(S+qexJ-L)&D8uE(JX-Q0AZvUW)p*8@a
+zNGpTpmO2Ej!KXSB1_p-#J^_y^`#$3C5wk5&DYAH}PCp3#0Xwkok2oN?bkQsq5d?!B
+zUDD-8+(r;ONg8#KIkykN3m2fKx??p>g&pl^1!Pq~UoU`tFz_%%(L->3_wf@ME`IKw
+z!oXS@1o=E<rIkHXEtT*>emfBC;@XL}i!3r-d)t8L0LtP584JbcL`F1h@B{<^BIm=<
+zGxo<sE+nF<zL9D@yp5)jh8B&Ir>d#Apgp)X*1N7yqFrhl=~i#v@=f29t7bR}U=1z(
+z!)@;x{mCk0EkGOquY<6EUxxDZnPVR1t(6b%*Hxv<Q?uo-QrdL2A(c-aPsO?TKtQzH
+zDkqwj@grFst||H2ozuZ?Bd{V0KYy~Dn*zoBQmG6e55VC~f8P=hm}5-u6pfT*n!>`<
+zSk}x-h5G_id_sKOR2-oPF;{@dq|$W%Wt(roOa@0LCibM7rtcxPZvFaowu{P^tr?x2
+zM1pmnPFCga-K|hKqt`iDhr4~pv|$(Ga%TXQ-qPHyo9x}{gpq<Jp_G3&v<hlVa%azB
+zlzQon<ntxDrk2f{VlBK>jCgz1RMgQDRa2|q**k1mPWr(SMLQv(IjgoetXwUqEXx&_
+v$iV>KBAy;-x(6)FS^58GJ6dhovShyi5^36f$^OH)00000NkvXXu0mjfFBa&O
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
+index f9f31b1..29c2523 100644
+--- a/tests/ref/svg/hashes.txt
++++ b/tests/ref/svg/hashes.txt
+@@ -1618,6 +1618,8 @@ a75c977caf33c9ebceee7f02d37b3179 repeat-no-justify
+ a658106a0130a69b31866ecdac75b548 repeat-no-justify-align
+ fcd52d1b71ab674946d9981f349787a8 repeat-unboxed
+ 18553402b8d3fce9927dc6b129a33ac9 return-in-nested-content-block
++f5f5d23cd5f2d80fd72341b34c7610b6 room-after-italics
++d6645beda0154b75a85d6dba2635c2dd room-after-italics-not-necessary
+ 474959a5023db63c9301d4171ee1a59c script-metrics-bundled-fonts
+ 52c1063cbe695ce3ebe6f39dc99ec280 set-if
+ 889e4ce3fa158ae633b0a7ef1f157620 set-instantiation-site
+diff --git a/tests/src/collect.rs b/tests/src/collect.rs
+index 903c99e..30ed111 100644
+--- a/tests/src/collect.rs
++++ b/tests/src/collect.rs
+@@ -88,6 +88,7 @@ bitflags! {
+         const LARGE = 1 << 0;
+         const EMPTY = 1 << 1;
+         const CORRECTED = 1 << 2;
++        const REFINED = 1 << 3;
+     }
+ }
+ 
+@@ -98,6 +99,8 @@ pub struct Attrs {
+     pub empty: bool,
+     /// Whether the test always uses the corrections that change pages.
+     pub corrected: bool,
++    /// Whether the test uses all refinements of the look of a page.
++    pub refined: bool,
+     pub pdf_standard: Vec<PdfStandard>,
+     /// Tolerance for image comparisons. Render tests are not 100% reproducible.
+     /// By default, we allow a byte difference of 1, but in rare cases, we need
+@@ -758,6 +761,7 @@ impl<'a> Parser<'a> {
+                 "large" => self.set_attr(attr_name, &mut flags, AttrFlags::LARGE),
+                 "empty" => self.set_attr(attr_name, &mut flags, AttrFlags::EMPTY),
+                 "corrected" => self.set_attr(attr_name, &mut flags, AttrFlags::CORRECTED),
++                "refined" => self.set_attr(attr_name, &mut flags, AttrFlags::REFINED),
+ 
+                 found => {
+                     self.error(format!(
+@@ -793,6 +797,7 @@ impl<'a> Parser<'a> {
+             large: flags.contains(AttrFlags::LARGE),
+             empty: flags.contains(AttrFlags::EMPTY),
+             corrected: flags.contains(AttrFlags::CORRECTED),
++            refined: flags.contains(AttrFlags::REFINED),
+             pdf_standard,
+             stages,
+             tolerance,
+diff --git a/tests/src/run.rs b/tests/src/run.rs
+index 9b4be55..b48dbb6 100644
+--- a/tests/src/run.rs
++++ b/tests/src/run.rs
+@@ -123,7 +123,8 @@ impl<'a> Runner<'a> {
+     /// Create a new test runner.
+     fn new(hashes: &'a [RwLock<HashedRefs>], test: &'a mut Test) -> Self {
+         let world = TestWorld::new(test.body.source.clone())
+-            .with_corrections(test.attrs.corrected);
++            .with_corrections(test.attrs.corrected)
++            .with_refinements(test.attrs.refined);
+         Self {
+             hashes,
+             test,
 diff --git a/tests/src/world.rs b/tests/src/world.rs
-index dae2dbe..4d659f7 100644
+index 2e24072..e3475db 100644
 --- a/tests/src/world.rs
 +++ b/tests/src/world.rs
-@@ -174,6 +174,7 @@ fn library() -> Library {
+@@ -17,7 +17,7 @@ use typst::syntax::{FileId, Source, Span};
+ use typst::text::{Font, FontBook, TextElem, TextSize};
+ use typst::utils::{LazyHash, singleton};
+ use typst::visualize::Color;
+-use typst::{Features, Library, LibraryExt, World};
++use typst::{Features, Library, LibraryExt, Refinements, World};
+ use typst_kit::datetime::Time;
+ use typst_kit::files::{FileLoader, FileStore};
+ use typst_layout::layout_fragment;
+@@ -31,6 +31,7 @@ pub struct TestWorld {
+     main: Source,
+     base: &'static TestBase,
+     corrected: bool,
++    refined: bool,
+ }
+ 
+ impl TestWorld {
+@@ -43,6 +44,7 @@ impl TestWorld {
+             main: source,
+             base: singleton!(TestBase, TestBase::default()),
+             corrected: false,
++            refined: false,
+         }
+     }
+ 
+@@ -52,11 +54,23 @@ impl TestWorld {
+         self.corrected = corrected;
+         self
+     }
++
++    /// Use all refinements of the look of a page.
++    pub fn with_refinements(mut self, refined: bool) -> Self {
++        self.refined = refined;
++        self
++    }
+ }
+ 
+ impl World for TestWorld {
+     fn library(&self) -> &LazyHash<Library> {
+-        if self.corrected { &self.base.corrected } else { &self.base.library }
++        if self.refined {
++            &self.base.refined
++        } else if self.corrected {
++            &self.base.corrected
++        } else {
++            &self.base.library
++        }
+     }
+ 
+     fn book(&self) -> &LazyHash<FontBook> {
+@@ -97,6 +111,7 @@ impl World for TestWorld {
+ struct TestBase {
+     library: LazyHash<Library>,
+     corrected: LazyHash<Library>,
++    refined: LazyHash<Library>,
+     book: LazyHash<FontBook>,
+     fonts: Vec<Font>,
+     files: FileStore<TestFiles>,
+@@ -112,8 +127,13 @@ impl Default for TestBase {
+         Self {
+             library: LazyHash::new(library(
+                 std::env::var_os("TYPST_CORRECTIONS").is_some(),
++                Refinements::from_env(),
++            )),
++            corrected: LazyHash::new(library(true, Refinements::default())),
++            refined: LazyHash::new(library(
++                true,
++                Refinements { room_after_italics: true },
+             )),
+-            corrected: LazyHash::new(library(true)),
+             book: LazyHash::new(FontBook::from_fonts(&fonts)),
+             fonts,
+             files: FileStore::new(TestFiles),
+@@ -180,13 +200,14 @@ impl FileLoader for TestFiles {
+ }
+ 
+ /// The extended standard library for testing.
+-fn library(corrections: bool) -> Library {
++fn library(corrections: bool, refinements: Refinements) -> Library {
+     // Set page width to 120pt with 10pt margins, so that the inner page is
+     // exactly 100pt wide. Page height is unbounded and font size is 10pt so
+     // that it multiplies to nice round numbers.
      let mut lib = Library::builder()
          .with_features(Features::all())
-         .with_corrections(std::env::var_os("TYPST_CORRECTIONS").is_some())
-+        .with_refinements(typst::Refinements::from_env())
+         .with_corrections(corrections)
++        .with_refinements(refinements)
          .build();
  
      // Hook up helpers into the global scope.
+diff --git a/tests/suite/presswork/room-after-italics.typ b/tests/suite/presswork/room-after-italics.typ
+new file mode 100644
+index 0000000..a50dea6
+--- /dev/null
++++ b/tests/suite/presswork/room-after-italics.typ
+@@ -0,0 +1,11 @@
++// An italic letter gets room before the upright character after it.
++
++--- room-after-italics paged refined ---
++#set page(width: auto)
++(_child_) _half_? _Dunciad_#footnote[Note]
++
++--- room-after-italics-not-necessary paged refined ---
++// The author already put a space there, the letter does not lean out, or the
++// letter is upright.
++#set page(width: auto)
++(_child_#h(0.05em)) (_children_) (child)

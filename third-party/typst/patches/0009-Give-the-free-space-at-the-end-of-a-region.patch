@@ -641,3 +641,98 @@ index 29f748f..9a9aa2d 100644
  /// The hardness of a frame.
  ///
  /// This corresponds to whether or not the frame is considered to be the
+diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
+index 2f7ab1d..05f7133 100644
+--- a/tests/ref/pdf/hashes.txt
++++ b/tests/ref/pdf/hashes.txt
+@@ -1601,6 +1601,7 @@ d8e2f467ccd279c02256d42f41056e7e rect-stroke-variations-with-radius-and-adjacent
+ 140368d81f9f14c0e8d0d0ff7185d65e ref-form-page-unambiguous
+ 54713f31f68c55e7f03f7dd796f0858d ref-supplements
+ 85c1f362553ecc6b1e7f3789ae0377bd ref-to-empty-label-not-possible
++c0ce5fa148342e2b023544ffe3917be8 region-tells-its-free-space
+ 43fbce05661ba560895b9538275e51c1 repeat-align-and-dir
+ 6ae57abd9306b07b0ce43b9e89ca9ea5 repeat-basic
+ 046d7e11fde7a521769f65f79e08f2d8 repeat-dots-rtl
+diff --git a/tests/ref/render/region-tells-its-free-space.png b/tests/ref/render/region-tells-its-free-space.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc62199ca2ebb37e8edeba11ae62f96f4ea4fa39
+GIT binary patch
+literal 101
+zcmeAS@N?(olHy`uVBq!ia0vp^DGUsZdW=8@Lx66VJCM@xba4!+xb^mmB2bir+40x%
+zrHm0A4Ug{4of~mQqq(DF-PTRqf)mBnlzuH{^Zq6y^jt;z8c4sVtDnm{r-UW|?#&&@
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
+index 36d0288..0925c60 100644
+--- a/tests/ref/svg/hashes.txt
++++ b/tests/ref/svg/hashes.txt
+@@ -1595,6 +1595,7 @@ b3c4eab088b6ee2d278334ff0b0448de rect-stroke-caps
+ f94ca3c3b7cb585cdd8c4a50a3b8d8b6 ref-form-page-unambiguous
+ 35f3b891f35cdd991cb0420d1922b552 ref-supplements
+ 7cf63b48928bbc6799a248604976f9df ref-to-empty-label-not-possible
++40a4d82f7d8ba6456d11660e820799fa region-tells-its-free-space
+ 4d0d6aa45eae35791056502ca36dc64c repeat-align-and-dir
+ dd54a711425a99f1b8910959b5571e67 repeat-basic
+ c7b16724382c1534235f1b62aa13883d repeat-dots-rtl
+diff --git a/tests/src/presswork.rs b/tests/src/presswork.rs
+index 4869523..bfc5b66 100644
+--- a/tests/src/presswork.rs
++++ b/tests/src/presswork.rs
+@@ -1,6 +1,6 @@
+ //! Checks for the data that the patches of Presswork add to a page.
+ 
+-use typst::layout::{Abs, Frame, FrameItem, Sides};
++use typst::layout::{Abs, Frame, FrameItem, RegionEndCause, Sides};
+ use typst::text::TextItem;
+ use typst_layout::PagedDocument;
+ 
+@@ -22,6 +22,21 @@ pub fn check(test: &Test, doc: Option<&PagedDocument>) -> String {
+             let sides = |left, right| Sides::new(left, 20.0, right, 15.0).map(Abs::pt);
+             equal(margins, vec![sides(10.0, 30.0), sides(30.0, 10.0)])
+         }
++        "region-tells-its-free-space" => {
++            let ends: Vec<_> = pages
++                .iter()
++                .flat_map(|page| page.frame.region_ends())
++                .map(|(pos, end)| (points(pos.y), points(end.size.y), end.cause))
++                .collect();
++            equal(
++                ends,
++                vec![
++                    (40, 50, RegionEndCause::Block),
++                    (70, 20, RegionEndCause::Break),
++                    (30, 60, RegionEndCause::End),
++                ],
++            )
++        }
+         _ => String::new(),
+     }
+ }
+@@ -34,6 +49,10 @@ fn equal<T: PartialEq + std::fmt::Debug>(found: T, expected: T) -> String {
+     }
+ }
+ 
++fn points(length: Abs) -> i64 {
++    length.to_pt().round() as i64
++}
++
+ fn first_text(frame: &Frame) -> Option<&TextItem> {
+     frame.items().find_map(|(_, item)| match item {
+         FrameItem::Text(text) => Some(text),
+diff --git a/tests/suite/presswork/free-space.typ b/tests/suite/presswork/free-space.typ
+new file mode 100644
+index 0000000..c338492
+--- /dev/null
++++ b/tests/suite/presswork/free-space.typ
+@@ -0,0 +1,9 @@
++// A page tells why it has free space at its end.
++
++--- region-tells-its-free-space paged ---
++#set page(width: 100pt, height: 100pt, margin: 10pt)
++#set block(spacing: 0pt, breakable: false)
++#block(height: 30pt)
++#block(height: 60pt)
++#colbreak()
++#block(height: 20pt)

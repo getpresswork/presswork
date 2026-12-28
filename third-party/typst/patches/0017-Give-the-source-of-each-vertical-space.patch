@@ -507,3 +507,109 @@ index 9834fbe..6894d6b 100644
  /// Facts about places in a frame. They are not part of the layout, so two
  /// frames that differ only in them have the same hash.
  #[derive(Clone)]
+diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
+index 2e54062..9755705 100644
+--- a/tests/ref/pdf/hashes.txt
++++ b/tests/ref/pdf/hashes.txt
+@@ -245,6 +245,7 @@ f9d1863928378f0923b4608b2ad9e437 flow-first-region-placed
+ acbd64702bef7a7e2e84db8eaaaeef6a flow-fr
+ ce021acd6263989175451e7e120ced38 flow-heading-no-orphan
+ 2375d0e0148d07153cb082836c213ba1 flow-par-no-orphan-and-widow-lines
++35d1a2f3a92604e6847f169330453460 flow-tells-the-source-of-a-space
+ f8a5a605c5c664d613b105e67aa6bb19 flow-widow-forced
+ b2bdc8e35c5748f9f57446071d3f7d21 fold-vec-order-meta
+ 0d0d1bb00f5a2b581397ac9557bad74c fold-vec-order-text-decos
+diff --git a/tests/ref/render/flow-tells-the-source-of-a-space.png b/tests/ref/render/flow-tells-the-source-of-a-space.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..d3710a5f19fd88f2f937a227bfac1886197a2be6
+GIT binary patch
+literal 858
+zcmV-g1Eu_lP)<h;3K|Lk000e1NJLTq004LZ004jp00000<<9bY0009aNkl<Zc-rmM
+z{Vx=790%}zZ~fAbtu?hCY_0mCq*+Nn^f+soEO|P+F;dOb#e|^{RuX3_hdUg?c`8h#
+z=v*F3l&d%napxfqa}S(5ckh1l7w|o;&*vX_?fw4l``!jC-8O;=CYa!jfIo>vF;XkQ
+zqt3vJ{Rn%Qp9mm6y)H7F(~CaQ6CEo!L;#@FZ)M+nTQnS712b5`W&QvXpPEjiFJRI^
+zHKAt(>(2H=dv!^B0-YS#{<f%C!B~8eCtN~xup<B7RA)%;3JnOs8wKlyR)W7>8doc|
+zO0_|`0QEFOxY@Dez0Lf!Ozn+fe!eJ#9X#m@xGA!Imc=*<9G_(hH%E#uywqT~8BWv8
+zVC}JT;K)?z9UvvN{T9RTG^hdoz`OupW`G8SV1oZ$SU<)b4obSsdEl4s!5l7zFbc&(
+zK31r@Gyxdmh$GahaA^{nO1@x0Txehg+YO1b;gYMA#;W(idocYWE7%*YQSclFFQui$
+zaOhpLf&nbN56ExgEe~!#A&7(?ho_<6e0U<rdjOg4v&o##*OQ_3OQ=DUSB{dFi(rBY
+zCV1<>6Uvb_pg@52doE@Iw{LGxNI*9i>(?C0rfOU0>>=j@77GBFAq!&z+m!e=K+Z*F
+zN@^aY$-F9A*qq&K7KzuSr_^#Tjspjlos6q<GQY$*HdP}wSI#xs0B2@*8vvQxxef;K
+z%#K;5=dY$KW{yDR0{_^7uN7XZBR!iBw^UVh8Bs5pu(VYhVQOr|8;P;Ej+TpHf(a&=
+z;QtXW<7LH2tO1*LVI|EfRoi0Rh>t~+sO&HZlw+bF4UFJD`R6qi8K%oa^}&d!)*UMB
+zV3t^Aa+M>EFAGC*El!$QRlN^DpagM}o&dy4aDvqv7w(b(Gd@|-7Nbk5Z$Q@pAq@z@
+z1QSd!!2}abFu?>9OfbQPJF>#>E<LkC;)6i9RjS@Unxo4N8oT&v(PN;!Aby4!y!Qi7
+zGvW?D-zbD#iO*wZuq}X5cW9hy7t{_gGpl-arv>=#4EV<ZNBa$<tl;vb8ldRWFa{NX
+kB3`sc141yt1aD3FFC7I3el@u3F8}}l07*qoM6N<$f*oCdo&W#<
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
+index fecec2b..f9f31b1 100644
+--- a/tests/ref/svg/hashes.txt
++++ b/tests/ref/svg/hashes.txt
+@@ -243,6 +243,7 @@ a0e3748bc060393912dfce0a270db848 flow-first-region-counter-update-placed-and-lin
+ 6079fbb3c165fb3a6de1690537190f5a flow-fr
+ 8914fc3fd12404579d4dc930c89b6331 flow-heading-no-orphan
+ f06422603ad4fe05d85cdecbd166ac50 flow-par-no-orphan-and-widow-lines
++39bb0859bb01afe4084a0dc2a2d66ec2 flow-tells-the-source-of-a-space
+ b40ce458a7e03f9fbf21e865fcd6e85b flow-widow-forced
+ 041d4c50d19b11dfdc8ba6519d463707 fold-vec-order-meta
+ c52ecd7b30dc141f38f8113f7fd1a6a9 fold-vec-order-text-decos
+diff --git a/tests/src/presswork.rs b/tests/src/presswork.rs
+index 7885c39..f6a3d53 100644
+--- a/tests/src/presswork.rs
++++ b/tests/src/presswork.rs
+@@ -1,6 +1,8 @@
+ //! Checks for the data that the patches of Presswork add to a page.
+ 
+-use typst::layout::{Abs, Frame, FrameItem, ParLineEnd, RegionEndCause, Sides};
++use typst::layout::{
++    Abs, FlowSpaceCause, Frame, FrameItem, ParLineEnd, RegionEndCause, Sides,
++};
+ use typst::text::TextItem;
+ use typst_layout::PagedDocument;
+ 
+@@ -54,6 +56,24 @@ pub fn check(test: &Test, doc: Option<&PagedDocument>) -> String {
+                 ],
+             )
+         }
++        "flow-tells-the-source-of-a-space" => {
++            let spaces: Vec<_> = pages
++                .iter()
++                .flat_map(|page| page.frame.flow_spaces())
++                .map(|(_, space)| (points(space.amount), space.cause))
++                .collect();
++            equal(
++                spaces,
++                vec![
++                    (4, FlowSpaceCause::Leading),
++                    (9, FlowSpaceCause::Par),
++                    (12, FlowSpaceCause::Above),
++                    (15, FlowSpaceCause::Below),
++                    (9, FlowSpaceCause::Par),
++                    (20, FlowSpaceCause::V),
++                ],
++            )
++        }
+         _ => String::new(),
+     }
+ }
+diff --git a/tests/suite/presswork/spaces.typ b/tests/suite/presswork/spaces.typ
+new file mode 100644
+index 0000000..bdfc4f9
+--- /dev/null
++++ b/tests/suite/presswork/spaces.typ
+@@ -0,0 +1,11 @@
++// Each vertical space tells the setting that gives it.
++
++--- flow-tells-the-source-of-a-space paged ---
++#set par(leading: 4pt, spacing: 9pt)
++One \ two
++
++Three
++#block(above: 12pt, below: 15pt)[Block]
++Four
++#v(20pt)
++Five

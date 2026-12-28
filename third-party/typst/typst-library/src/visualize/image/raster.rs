@@ -518,7 +518,10 @@ mod tests {
             let format = ExchangeFormat::detect(&bytes).unwrap();
             let image = RasterImage::plain(bytes, format).unwrap();
             let pixels = image.dynamic().unwrap();
-            assert_eq!((image.width(), image.height()), (pixels.width(), pixels.height()));
+            assert_eq!(
+                (image.width(), image.height()),
+                (pixels.width(), pixels.height())
+            );
             assert_eq!(image.color(), pixels.color());
         }
     }

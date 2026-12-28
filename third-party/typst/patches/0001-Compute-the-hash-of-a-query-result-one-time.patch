@@ -79,7 +79,7 @@ index f0ba1c0..fca58e1 100644
      }
  
 diff --git a/crates/typst-library/src/introspection/introspector.rs b/crates/typst-library/src/introspection/introspector.rs
-index 4a2ac49..58df786 100644
+index 4a2ac49..1009549 100644
 --- a/crates/typst-library/src/introspection/introspector.rs
 +++ b/crates/typst-library/src/introspection/introspector.rs
 @@ -1,14 +1,15 @@
@@ -162,7 +162,61 @@ index 4a2ac49..58df786 100644
          self.queries.insert(hash, output.clone());
          output
      }
-@@ -682,16 +684,65 @@ impl<K, V> Default for MultiMap<K, V> {
+@@ -482,6 +484,7 @@ pub struct ElementIntrospectorBuilder<P> {
+     sink: Vec<BuilderItem<P>>,
+     seen: FxHashSet<Location>,
+     insertions: MultiMap<Location, Vec<BuilderItem<P>>>,
++    moved: Vec<(Location, Location, P)>,
+     keys: MultiMap<u128, Location>,
+     locations: FxHashMap<Location, Range<usize>>,
+     labels: MultiMap<Label, usize>,
+@@ -503,6 +506,7 @@ impl<P> ElementIntrospectorBuilder<P> {
+             sink: Vec::new(),
+             seen: FxHashSet::default(),
+             insertions: MultiMap::default(),
++            moved: Vec::new(),
+             keys: MultiMap::default(),
+             locations: FxHashMap::default(),
+             labels: MultiMap::default(),
+@@ -573,9 +577,18 @@ impl<P> ElementIntrospectorBuilder<P> {
+         self.insertions.insert(parent, elems);
+     }
+ 
++    /// Gives a different position to the elements from `first` to `last`. The
++    /// order of the elements stays the same.
++    pub fn move_elements(&mut self, first: Location, last: Location, position: P) {
++        self.moved.push((first, last, position));
++    }
++
+     /// Builds a complete introspector with all acceleration structures from a
+     /// list of top-level pairs.
+-    pub fn finalize(mut self) -> ElementIntrospector<P> {
++    pub fn finalize(mut self) -> ElementIntrospector<P>
++    where
++        P: Clone,
++    {
+         self.locations.reserve(self.seen.len());
+ 
+         // Save all pairs and their descendants in the correct order.
+@@ -584,6 +597,17 @@ impl<P> ElementIntrospectorBuilder<P> {
+             self.visit(&mut elems, item);
+         }
+ 
++        for (first, last, position) in std::mem::take(&mut self.moved) {
++            if let (Some(first), Some(last)) =
++                (self.locations.get(&first), self.locations.get(&last))
++                && let Some(moved) = elems.get_mut(first.start..=last.start)
++            {
++                for (_, old) in moved {
++                    *old = position.clone();
++                }
++            }
++        }
++
+         ElementIntrospector {
+             elems,
+             keys: self.keys,
+@@ -682,16 +706,65 @@ impl<K, V> Default for MultiMap<K, V> {
      }
  }
  
@@ -231,6 +285,26 @@ index 4a2ac49..58df786 100644
          self.0.write().unwrap().insert(hash, output);
      }
  }
+@@ -701,3 +774,19 @@ impl Clone for QueryCache {
+         Self(RwLock::new(self.0.read().unwrap().clone()))
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn test_elements_share_their_list_and_its_hash() {
++        let list = EcoVec::from([Content::empty()]);
++        let elements = Elements::from(list.clone());
++
++        let copy = elements.clone();
++
++        assert!(Arc::ptr_eq(&elements.0, &copy.0));
++        assert_eq!(copy.to_list(), list);
++    }
++}
 diff --git a/crates/typst-library/src/introspection/query.rs b/crates/typst-library/src/introspection/query.rs
 index aa58fac..b244e0a 100644
 --- a/crates/typst-library/src/introspection/query.rs

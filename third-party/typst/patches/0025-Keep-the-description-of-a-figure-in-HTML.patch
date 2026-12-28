@@ -25,10 +25,10 @@ index e97da4a..ff2ad2d 100644
              .spanned(elem.span()),
      ))
 diff --git a/tests/ref/html/hashes.txt b/tests/ref/html/hashes.txt
-index bb3b920..3c04374 100644
+index d830d70..87e6b49 100644
 --- a/tests/ref/html/hashes.txt
 +++ b/tests/ref/html/hashes.txt
-@@ -93,6 +93,7 @@ b1b17f3b81e381628200be8eee0a7e27 issue-7437-math-accent-text-presentation
+@@ -97,6 +97,7 @@ b1b17f3b81e381628200be8eee0a7e27 issue-7437-math-accent-text-presentation
  8e6507eafdb9c00755087dc76cd14f88 issue-8261-string-as-ellipsis
  0686c3a510ddf969416d0931f1c0c760 issue-8261-string-as-empty
  51719643a3ad5c5a58e9a93141653d28 issue-8261-string-as-non-numeric

@@ -49,7 +49,11 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 - A patch can correct the pages. It does not add functions or settings to the Typst language. So each document also compiles with the official Typst.
 - A change that can move content to a different place runs only if `Library::corrections` is on. Without it, each page is the same as with the official release.
 - A change for the look of a page is a setting in `Library::refinements`, and it is off at first. The variable `TYPST_REFINEMENTS` has the names of the settings to use, with commas between them.
-- Each patch that changes pages has a test in `crates/presswork-typst/tests`.
+- Each patch has its own tests, in the same commit. A test must fail without the patch.
+  - A test of a page or of a file is in `tests/suite/presswork` of the clone. The attribute `corrected` gives it the corrections, and the attribute `refined` also gives it all settings for the look of a page.
+  - A test of data that Presswork reads from a page has its check in `tests/src/presswork.rs`.
+  - A test of one function is in the file of the function.
+- Each patch that changes pages also has a test in `crates/presswork-typst/tests`. This test makes sure that Presswork uses the patch.
 - All tests of Typst must pass with the corrections and without them. The tests, and a Typst program that you build from the clone, use the corrections if the environment has the variable `TYPST_CORRECTIONS`. If a correction changes the expected output of a test in HTML, put the new hash in `tests/corrected/html.txt`, and tell the reason in the message of the patch.
 - A patch also changes the documentation. If it changes what the reference of Typst tells, it changes the text of the reference in the same crate, because the Docs pane of Presswork shows this text. If a person can see its effect, the [guide](../../guide/src/typst-versions.md) tells it. A new patch has a row in the table above.
 - Keep each patch small and about one subject. Then it is easy to move to the next Typst version.
@@ -65,12 +69,12 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 
    Make a new clone each time. If you save from an old clone, the script removes each change that a patch got after that.
 
-2. Change the code in the clone, and commit it. To change a patch, change its commit, for example with `git commit --fixup` and `git rebase --autosquash v0.15.1`.
+2. Change the code and its tests in the clone, and commit them. To change a patch, change its commit, for example with `git commit --fixup` and `git rebase --autosquash v0.15.1`.
 3. Run the tests of Typst in the clone, without the corrections and then with them. The option gives the path of the changed krilla:
 
    ```sh
    krilla="patch.crates-io.krilla.path='/path/to/presswork/third-party/krilla/krilla'"
-   cargo test --workspace --test tests --config "${krilla}"
+   cargo test --workspace --config "${krilla}"
    TYPST_CORRECTIONS=1 cargo test --workspace --test tests --config "${krilla}"
    ```
 

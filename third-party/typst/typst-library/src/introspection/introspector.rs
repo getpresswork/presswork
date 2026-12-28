@@ -775,3 +775,19 @@ impl Clone for QueryCache {
         Self(RwLock::new(self.0.read().unwrap().clone()))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_elements_share_their_list_and_its_hash() {
+        let list = EcoVec::from([Content::empty()]);
+        let elements = Elements::from(list.clone());
+
+        let copy = elements.clone();
+
+        assert!(Arc::ptr_eq(&elements.0, &copy.0));
+        assert_eq!(copy.to_list(), list);
+    }
+}

@@ -525,3 +525,45 @@ impl Clone for Route<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_stop_ends_a_running_compilation() {
+        let stop = Stop::default();
+
+        let output = stop.run(|| {
+            stop.request();
+            check_stop();
+            "complete"
+        });
+
+        assert_eq!(output, None);
+    }
+
+    #[test]
+    fn test_stop_ends_a_compilation_before_its_start() {
+        let stop = Stop::default();
+        stop.request();
+
+        assert_eq!(stop.run(|| "complete"), None);
+    }
+
+    #[test]
+    fn test_stop_is_only_for_its_own_compilation() {
+        let stop = Stop::default();
+        stop.request();
+        stop.run(|| ());
+
+        check_stop();
+        assert_eq!(Stop::default().run(|| "complete"), Some("complete"));
+    }
+
+    #[test]
+    #[should_panic(expected = "a fault")]
+    fn test_stop_does_not_hide_a_panic() {
+        Stop::default().run(|| panic!("a fault"));
+    }
+}

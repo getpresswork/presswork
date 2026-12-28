@@ -39,3 +39,87 @@ index e3fc4ac..f680491 100644
 +        number,
 +    })
  }
+diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
+index 01cf624..2f7ab1d 100644
+--- a/tests/ref/pdf/hashes.txt
++++ b/tests/ref/pdf/hashes.txt
+@@ -1428,6 +1428,7 @@ e947652d3bda403c0a4846fb40ead5dd page-call-followed-by-pagebreak
+ c1b8a3c3d2016fae966ce38b5468fa21 page-call-styled-empty
+ f607b0f92c4631c9db913fbc8f7d4382 page-fill
+ 901685644a6caea0d5e83153268398ce page-fill-none
++22bd2e43c4f9d6e9cafcb95afbb2b2e0 page-has-its-margins
+ 5bbd0e13379acc30319ca492f4f7a9fe page-large
+ 2e56012eee802e8043f5eeb4a69c756b page-margin-binding-from-text-lang
+ 057dc46e989d6217ef7a04455f69198e page-margin-individual
+diff --git a/tests/ref/render/page-has-its-margins.png b/tests/ref/render/page-has-its-margins.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba4e56b4c4ed99d54488d2286991ba5c34f41e5c
+GIT binary patch
+literal 425
+zcmeAS@N?(olHy`uVBq!ia0vp^DL`Dw0VEh+9lU*(fq}8W)5S5Q;?~<M=d}+P${hdr
+zS3E{z(Kmey4?R9@-?dYvil+4D<nFtj`PS=1l+eTK4_|+W>zzs3_-KKQOXe9h<E(`<
+zTk~g6KYYis#y-3K`e*ryFE1~@UhB+xNl?+Lg+oxu<zHh>Tac5$&b&kW`rcFs8n!Vi
+ztTk<_TC%!<iGksgV8aU6VwZkx<7anw#FX?OU7{H-|4b@ui`%O9*+w2SE=;>C)B42y
+zb@rCv1KzikJ!Tnb{6423dr0WAT%h)ZtdRA*5?*_l|2odl%R6h?D|mEU>*UCrg1leK
+zzN_4w-0vs(&D7C4(7NHJ^u^>YY*PgC#eoj$5P-VOt8a?ZKTe29&@m4i4X(hf@W3~j
+z2@l`-@-#{PDSObYti*AV`M|wR`yZH`+fs4vsN&3L8xqTpvmZBXQH)=>uDv=`VbXe+
+zd%qT)ud~VbD0ut4MZw!_|Ml+N>7Q&LdCtA{IK~Fq#*RNX`A;%rg^6!GzzB*1Pgg&e
+IbxsLQ0F@WEkN^Mx
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
+index c9a7dbf..36d0288 100644
+--- a/tests/ref/svg/hashes.txt
++++ b/tests/ref/svg/hashes.txt
+@@ -1424,6 +1424,7 @@ c977efac56fb8124b76f2a08dd4a967d overhang-lone
+ a1880dd82ec477cc9ce53f2c7e556635 page-call-styled-empty
+ b43695cd99b431cae4b43390c8449a3d page-fill
+ d9623c9ba82c73a1d53a03238c6e5018 page-fill-none
++dad652830209cf1884131b5b33bcb388 page-has-its-margins
+ 7f6d002ee8088895999337d77f0a4ae7 page-large
+ 9784cc80e6203acd36ea578b50ffd01d page-margin-binding-from-text-lang
+ dc1c42e282c761c6d46c119f04d7731a page-margin-individual
+diff --git a/tests/src/presswork.rs b/tests/src/presswork.rs
+index 1721428..4869523 100644
+--- a/tests/src/presswork.rs
++++ b/tests/src/presswork.rs
+@@ -1,6 +1,6 @@
+ //! Checks for the data that the patches of Presswork add to a page.
+ 
+-use typst::layout::{Frame, FrameItem};
++use typst::layout::{Abs, Frame, FrameItem, Sides};
+ use typst::text::TextItem;
+ use typst_layout::PagedDocument;
+ 
+@@ -17,6 +17,11 @@ pub fn check(test: &Test, doc: Option<&PagedDocument>) -> String {
+                 });
+             equal(shared, true)
+         }
++        "page-has-its-margins" => {
++            let margins: Vec<_> = pages.iter().map(|page| page.margin).collect();
++            let sides = |left, right| Sides::new(left, 20.0, right, 15.0).map(Abs::pt);
++            equal(margins, vec![sides(10.0, 30.0), sides(30.0, 10.0)])
++        }
+         _ => String::new(),
+     }
+ }
+diff --git a/tests/suite/presswork/margins.typ b/tests/suite/presswork/margins.typ
+new file mode 100644
+index 0000000..210e8da
+--- /dev/null
++++ b/tests/suite/presswork/margins.typ
+@@ -0,0 +1,12 @@
++// A page tells its margins.
++
++--- page-has-its-margins paged ---
++#set page(
++  width: 100pt,
++  height: 60pt,
++  binding: left,
++  margin: (inside: 10pt, outside: 30pt, top: 20pt, bottom: 15pt),
++)
++Right
++#pagebreak()
++Left

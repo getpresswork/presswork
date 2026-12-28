@@ -4122,3 +4122,12 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The corrections are also in the official pages, because they do not change a page. One detail is different from Typst: a repeated hyphen at the start of a line keeps its style from 0.15.1, except where a link starts or ends.
 - **Reason:** The first two faults stopped the export of a correct document. The third closed the window of Presswork, and the fourth used all the memory of the computer. The date of the next Typst release is not known.
 - **Not in this version:** The correction for a heading before a paragraph with a footnote (#8592), because the patch for footnotes already does this. New functions of the language, such as columns with a separator, because a document must also compile with the official Typst.
+
+## D419. Each patch for Typst has its own tests
+
+- **Status:** Accepted, 2026-12-28. This adds to D373. **Origin:** Project owner.
+- **Decision:**
+  - The tests of a patch are in the same commit as its code, and in the test suite of Typst. The tests in `crates/presswork-typst` stay.
+  - The test suite has two new attributes. `corrected` runs a test with the corrections that change pages. `refined` also uses all settings for the look of a page.
+  - CI runs all tests of the changed Typst, also the tests of single functions.
+- **Reason:** A patch and its tests move to a new Typst version together, and they go away together. A test in the clone shows a fault before the patch gets into Presswork.

@@ -481,11 +481,32 @@ index 0000000..25e0f36
 +++ b/tests/corrected/html.txt
 @@ -0,0 +1 @@
 +f3dedb7c9f383d3a7aeaf4afd34ef287 math-mat-semicolon
+diff --git a/tests/ref/html/hashes.txt b/tests/ref/html/hashes.txt
+index bb3b920..d830d70 100644
+--- a/tests/ref/html/hashes.txt
++++ b/tests/ref/html/hashes.txt
+@@ -61,12 +61,16 @@ e34ea44e32ada9e0685b72d6e82ecfd5 html-elem-attrs-fold
+ 41d47680056dc0777c4060cf3ecc8c6a html-frame
+ 1e1005b4ac5db07bd074e5d12aa2162e html-pre-starting-with-newline
+ 9ddbaca4b63c936215a967cb76b0327a html-script
++edf716b3140f3d983a440e9607bce21b html-space-between-two-words
+ de4b0b9e9a41128ffdb982bae7550178 html-space-collapsing
+ 7a7b5493193f51a6636205fdb42217da html-space-collapsing-mixed-flow
+ dbe6c87ce3f9f79373ddff2a67f20c23 html-space-protection-br
+ 9aefaa50d4f4f7a8e2c20feec6b8e7db html-space-protection-replaced
+ c3be983a199a95106caffe0572463a58 html-style
+ 568cbc99dba4312ba440431d779ec70a html-style-str
++a27952a174b6662b7cef0c139a92afc7 html-text-of-aligned-elements
++ed050fa2e660de4a50acc1e925f766e8 html-text-of-grid-and-stack
++f06fe83303408246af83018ef5e689cc html-text-of-transformed-elements
+ f9671e4e56820cd2f5fbd767d04eabc0 html-textarea-starting-with-newline
+ 9a0437e6bfcead63fe7f55125d1df400 html-typed
+ 58895c458693621c61d4d498ab0f8b64 html-untyped-style-content
 diff --git a/tests/src/collect.rs b/tests/src/collect.rs
-index 0f8cbdf..676680d 100644
+index 7bd7e35..903c99e 100644
 --- a/tests/src/collect.rs
 +++ b/tests/src/collect.rs
-@@ -552,7 +552,7 @@ impl Collector {
+@@ -555,7 +555,7 @@ impl Collector {
          }
  
          let string = std::fs::read_to_string(path).unwrap_or_default();
@@ -494,7 +515,7 @@ index 0f8cbdf..676680d 100644
              .inspect_err(|err| {
                  self.errors.push(TestParseError::new(
                      format!("error parsing reference hash file: {err}"),
-@@ -582,6 +582,20 @@ impl Collector {
+@@ -585,6 +585,20 @@ impl Collector {
              }
          }
  
@@ -531,3 +552,31 @@ index 1b90009..7ab41f8 100644
      /// Sort the reference hashes lexicographically.
      pub fn sort(&mut self) {
          self.refs.sort_keys();
+diff --git a/tests/suite/presswork/placed-html.typ b/tests/suite/presswork/placed-html.typ
+new file mode 100644
+index 0000000..3073ccf
+--- /dev/null
++++ b/tests/suite/presswork/placed-html.typ
+@@ -0,0 +1,22 @@
++// The text of an element with a place on the page is in the HTML output.
++
++--- html-text-of-aligned-elements html corrected ---
++#align(right)[Date on the right]
++#align(center)[= Title in the center]
++#place(top + right)[Note]
++#pad(left: 2em)[Quote]
++#block(width: 5cm, align(end)[Block])
++
++--- html-text-of-grid-and-stack html corrected ---
++#grid(columns: 2)[One][Two]
++#stack(dir: ltr)[Three][Four]
++// Warning: 19-29 colbreak was ignored during HTML export
++#columns(2)[Five #colbreak() Six]
++
++--- html-text-of-transformed-elements html corrected ---
++#move(dx: 1pt)[Move] #rotate(5deg)[Rotate] #scale(90%)[Scale] #skew(ax: 5deg)[Skew]
++#rect[In a rectangle]
++
++--- html-space-between-two-words html corrected ---
++// The words do not run together, but a small kern does not divide a word.
++Name#h(1fr)Date. T#h(-0.1em)eX

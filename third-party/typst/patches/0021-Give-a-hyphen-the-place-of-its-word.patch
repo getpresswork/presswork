@@ -170,10 +170,10 @@ index 1aa313b..1aff360 100644
  }
  
 diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
-index 83b663e..dd88ddf 100644
+index 0d62ebc..67f3e83 100644
 --- a/tests/ref/pdf/hashes.txt
 +++ b/tests/ref/pdf/hashes.txt
-@@ -594,7 +594,7 @@ bfac906e0fb86ffa78c8efd57d464c9a highlight-edges-bounds
+@@ -608,7 +608,7 @@ bfac906e0fb86ffa78c8efd57d464c9a highlight-edges-bounds
  b57230d6caff28fc5c6c5a525fa442f5 highlight-stroke
  c2a6755b44ce0b28a33cc41263d674f2 html-frame-in-layout
  d531529ec494f9ede036cedacfec6180 hyphenate
@@ -182,7 +182,7 @@ index 83b663e..dd88ddf 100644
  7573dd55555dbe6dac5bc2b5b5b059c5 hyphenate-es-capitalized-names
  33564090f2f0de63afa2b21a773e14fb hyphenate-es-repeat-hyphen
  981274da03a75e1a5d14cb7429cb9cdb hyphenate-off-temporarily
-@@ -862,7 +862,7 @@ f2f89d9af70adc43d65dc6f5f17706c7 issue-grid-base-auto-row-list
+@@ -876,7 +876,7 @@ f2f89d9af70adc43d65dc6f5f17706c7 issue-grid-base-auto-row-list
  82a168477d3e35944d186ad48379b975 issue-grid-gutter-skip
  6b54adea6d9f616e09556230128aff98 issue-grid-skip
  41442b0eca61961d26c0d0efd5e1ac78 issue-grid-skip-list

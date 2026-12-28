@@ -54,7 +54,7 @@ index 924dfe8..026a506 100644
              Child::Tag(tag) => self.tag(tag),
              Child::Rel(amount, weakness) => self.rel(*amount, *weakness),
 diff --git a/crates/typst-library/src/engine.rs b/crates/typst-library/src/engine.rs
-index 6654100..f166605 100644
+index 6654100..f356feb 100644
 --- a/crates/typst-library/src/engine.rs
 +++ b/crates/typst-library/src/engine.rs
 @@ -1,6 +1,9 @@
@@ -168,6 +168,52 @@ index 6654100..f166605 100644
  /// May hold a span that is currently under inspection.
  #[derive(Default)]
  pub struct Traced(Option<Span>);
+@@ -444,3 +524,45 @@ impl Clone for Route<'_> {
+         }
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn test_stop_ends_a_running_compilation() {
++        let stop = Stop::default();
++
++        let output = stop.run(|| {
++            stop.request();
++            check_stop();
++            "complete"
++        });
++
++        assert_eq!(output, None);
++    }
++
++    #[test]
++    fn test_stop_ends_a_compilation_before_its_start() {
++        let stop = Stop::default();
++        stop.request();
++
++        assert_eq!(stop.run(|| "complete"), None);
++    }
++
++    #[test]
++    fn test_stop_is_only_for_its_own_compilation() {
++        let stop = Stop::default();
++        stop.request();
++        stop.run(|| ());
++
++        check_stop();
++        assert_eq!(Stop::default().run(|| "complete"), Some("complete"));
++    }
++
++    #[test]
++    #[should_panic(expected = "a fault")]
++    fn test_stop_does_not_hide_a_panic() {
++        Stop::default().run(|| panic!("a fault"));
++    }
++}
 diff --git a/crates/typst-library/src/foundations/func.rs b/crates/typst-library/src/foundations/func.rs
 index 08b8805..789b2d4 100644
 --- a/crates/typst-library/src/foundations/func.rs

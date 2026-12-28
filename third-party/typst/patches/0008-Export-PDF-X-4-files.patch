@@ -193,3 +193,16 @@ index 468a143..bb0eeb3 100644
      let target = match dest {
          Destination::Url(u) => {
              Target::Action(Action::Link(LinkAction::new(u.to_string())))
+diff --git a/tests/suite/presswork/print.typ b/tests/suite/presswork/print.typ
+new file mode 100644
+index 0000000..3711876
+--- /dev/null
++++ b/tests/suite/presswork/print.typ
+@@ -0,0 +1,7 @@
++// A PDF/X file for a printer needs the profile of the printer.
++
++--- pdf-x-4-without-profile pdf pdfstandard(x-4) ---
++// Error: PDF/X-4 error: missing ICC profile of the printer
++// Error: PDF/X-4 error: missing document date
++// Hint: set the date of the document
++Text

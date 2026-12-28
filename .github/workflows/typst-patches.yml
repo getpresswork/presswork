@@ -32,7 +32,7 @@ jobs:
         with:
           workspaces: typst
       - name: Test the official pages
-        run: cargo test --workspace --test tests --config "patch.crates-io.krilla.path='${GITHUB_WORKSPACE}/third-party/krilla/krilla'"
+        run: cargo test --workspace --no-fail-fast --config "patch.crates-io.krilla.path='${GITHUB_WORKSPACE}/third-party/krilla/krilla'"
         working-directory: typst
       - name: Test the corrected pages
         run: cargo test --workspace --test tests --config "patch.crates-io.krilla.path='${GITHUB_WORKSPACE}/third-party/krilla/krilla'"

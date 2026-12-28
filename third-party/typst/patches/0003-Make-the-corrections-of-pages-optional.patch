@@ -77,18 +77,138 @@ index 21d733e..fcef6a3 100644
          }
      }
  }
+diff --git a/tests/README.md b/tests/README.md
+index ad2ae7b..f65bae9 100644
+--- a/tests/README.md
++++ b/tests/README.md
+@@ -144,6 +144,8 @@ attributes are currently defined:
+   PDF tag tree.
+ - `large`: Permits a reference image size exceeding 20 KiB. Should be used
+   sparingly.
++- `corrected`: The test uses the corrections of Presswork that change pages. All
++  other tests use them only if `TYPST_CORRECTIONS` is set.
+ - `empty`: Indicates that a test shouldn't produce any non-trivial output. If it
+   does anyway, it will fail.
+ 
+diff --git a/tests/src/collect.rs b/tests/src/collect.rs
+index 0f8cbdf..7bd7e35 100644
+--- a/tests/src/collect.rs
++++ b/tests/src/collect.rs
+@@ -87,6 +87,7 @@ bitflags! {
+     struct AttrFlags: u16 {
+         const LARGE = 1 << 0;
+         const EMPTY = 1 << 1;
++        const CORRECTED = 1 << 2;
+     }
+ }
+ 
+@@ -95,6 +96,8 @@ bitflags! {
+ pub struct Attrs {
+     pub large: bool,
+     pub empty: bool,
++    /// Whether the test always uses the corrections that change pages.
++    pub corrected: bool,
+     pub pdf_standard: Vec<PdfStandard>,
+     /// Tolerance for image comparisons. Render tests are not 100% reproducible.
+     /// By default, we allow a byte difference of 1, but in rare cases, we need
+@@ -740,6 +743,7 @@ impl<'a> Parser<'a> {
+                 "bundle" => self.set_attr(attr_name, &mut stages, TestStages::BUNDLE),
+                 "large" => self.set_attr(attr_name, &mut flags, AttrFlags::LARGE),
+                 "empty" => self.set_attr(attr_name, &mut flags, AttrFlags::EMPTY),
++                "corrected" => self.set_attr(attr_name, &mut flags, AttrFlags::CORRECTED),
+ 
+                 found => {
+                     self.error(format!(
+@@ -774,6 +778,7 @@ impl<'a> Parser<'a> {
+         Attrs {
+             large: flags.contains(AttrFlags::LARGE),
+             empty: flags.contains(AttrFlags::EMPTY),
++            corrected: flags.contains(AttrFlags::CORRECTED),
+             pdf_standard,
+             stages,
+             tolerance,
+diff --git a/tests/src/run.rs b/tests/src/run.rs
+index 9e0b80c..9b4be55 100644
+--- a/tests/src/run.rs
++++ b/tests/src/run.rs
+@@ -122,7 +122,8 @@ impl UnexpectedEmpty {
+ impl<'a> Runner<'a> {
+     /// Create a new test runner.
+     fn new(hashes: &'a [RwLock<HashedRefs>], test: &'a mut Test) -> Self {
+-        let world = TestWorld::new(test.body.source.clone());
++        let world = TestWorld::new(test.body.source.clone())
++            .with_corrections(test.attrs.corrected);
+         Self {
+             hashes,
+             test,
 diff --git a/tests/src/world.rs b/tests/src/world.rs
-index 84bc970..dae2dbe 100644
+index 84bc970..2e24072 100644
 --- a/tests/src/world.rs
 +++ b/tests/src/world.rs
-@@ -171,7 +171,10 @@ fn library() -> Library {
+@@ -30,6 +30,7 @@ use unscanny::Scanner;
+ pub struct TestWorld {
+     main: Source,
+     base: &'static TestBase,
++    corrected: bool,
+ }
+ 
+ impl TestWorld {
+@@ -41,13 +42,21 @@ impl TestWorld {
+         Self {
+             main: source,
+             base: singleton!(TestBase, TestBase::default()),
++            corrected: false,
+         }
+     }
++
++    /// Use the corrections that change pages, also if the environment does not
++    /// ask for them.
++    pub fn with_corrections(mut self, corrected: bool) -> Self {
++        self.corrected = corrected;
++        self
++    }
+ }
+ 
+ impl World for TestWorld {
+     fn library(&self) -> &LazyHash<Library> {
+-        &self.base.library
++        if self.corrected { &self.base.corrected } else { &self.base.library }
+     }
+ 
+     fn book(&self) -> &LazyHash<FontBook> {
+@@ -87,6 +96,7 @@ impl World for TestWorld {
+ /// Shared foundation of all test worlds.
+ struct TestBase {
+     library: LazyHash<Library>,
++    corrected: LazyHash<Library>,
+     book: LazyHash<FontBook>,
+     fonts: Vec<Font>,
+     files: FileStore<TestFiles>,
+@@ -100,7 +110,10 @@ impl Default for TestBase {
+             .collect();
+ 
+         Self {
+-            library: LazyHash::new(library()),
++            library: LazyHash::new(library(
++                std::env::var_os("TYPST_CORRECTIONS").is_some(),
++            )),
++            corrected: LazyHash::new(library(true)),
+             book: LazyHash::new(FontBook::from_fonts(&fonts)),
+             fonts,
+             files: FileStore::new(TestFiles),
+@@ -167,11 +180,14 @@ impl FileLoader for TestFiles {
+ }
+ 
+ /// The extended standard library for testing.
+-fn library() -> Library {
++fn library(corrections: bool) -> Library {
      // Set page width to 120pt with 10pt margins, so that the inner page is
      // exactly 100pt wide. Page height is unbounded and font size is 10pt so
      // that it multiplies to nice round numbers.
 -    let mut lib = Library::builder().with_features(Features::all()).build();
 +    let mut lib = Library::builder()
 +        .with_features(Features::all())
-+        .with_corrections(std::env::var_os("TYPST_CORRECTIONS").is_some())
++        .with_corrections(corrections)
 +        .build();
  
      // Hook up helpers into the global scope.

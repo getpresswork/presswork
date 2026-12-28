@@ -132,10 +132,7 @@ impl PdfRasterImageInner {
 impl PdfRasterImage {
     /// Wraps a raster image.
     pub fn new(raster: RasterImage) -> Self {
-        Self(Arc::new(PdfRasterImageInner {
-            raster,
-            channels: OnceLock::new(),
-        }))
+        Self(Arc::new(PdfRasterImageInner { raster, channels: OnceLock::new() }))
     }
 }
 

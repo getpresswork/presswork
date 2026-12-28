@@ -91,3 +91,75 @@ index 7246b2c..fe7538c 100644
      /// ```example
      /// #set text(hyphenate: true, size: 11.4pt)
      /// #set par(justify: true)
+diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
+index e915242..81acd1b 100644
+--- a/tests/ref/pdf/hashes.txt
++++ b/tests/ref/pdf/hashes.txt
+@@ -263,6 +263,7 @@ d323e5c6fc0c7f7f156c382289ba853b footnote-entry
+ f23f7a0a0411586163a27c7aff1cb297 footnote-in-columns
+ 1274c06ad1150a0a067c7563318e7b00 footnote-in-figure-across-columns
+ 4516067dddceacb75a82a0f0f0acdddc footnote-in-footnote-page-size
++5d5f762abbc7a980b207197874d5b57f footnote-in-last-line-of-paragraph
+ 0f7522349614a9ddd523f13ddd58c0af footnote-in-list
+ cfaa9e455bd7617f4bb5a28d6b9e6823 footnote-in-place
+ bb9f1e98ebd41b9583dff1e84c84c972 footnote-in-table
+diff --git a/tests/ref/render/footnote-in-last-line-of-paragraph.png b/tests/ref/render/footnote-in-last-line-of-paragraph.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..f5ea4f6876acaebf9e9e42ad7aba155c16544b0c
+GIT binary patch
+literal 1343
+zcmV-F1;F}=P)<h;3K|Lk000e1NJLTq0077U005x~0{{R3wS53S0006>P)t-s|Ns90
+z007<J=kD+G_xJgoot?6>vh?)y<KyG8v9XPfja^+`udlE7_xI)H<-WeYR#sNn*w~<;
+zpmA|=d3kyE_V&cY#F&_vmzS4JOiXWYZ`s+|u&}U{l$3CAaNpnG$jHd;?d`U<wy3D6
+zoSdAFj*etxWSN<n(b3WJ^78BJ>+0(2b#-;i&DEQmn`LEX)z#H#XlUEp+n%1D%*@Pl
+zb8}HqQLL=2s;a8f)6>Pp#adcgxw*MtUtiGB&~0sPl9H0Nw6s`QSdo#Dyu7@<y}iM~
+z!IhPjXJ=<?Yim9}K07-*hK7cRhli%7rtt9aUS3}3=jY+!;pXP%ii(O)Pfv1ka>mBS
+zU|?XWsj0-q&Obp(YHW0bhK`SsnK?T{+uh~d-sZTv!mO^gg@=!>u(-9izb7XrH8nMw
+znwoxoen?12Sy@?PVq#NMQzRrLRaI5u;^OJ)>1t|f@9*#2+}u}JSFNqBOG`^09v<`a
+z_R`YQ_4W0PjEu|6%euO{X=!Q4$H#1JY^$rQ!otG(`ue}Wzx(_9`}_PfG&DRsJg%;;
+zz`(%6!^7t1?da&}c6N42Nl8CHKQ1mVH#awUczF5w`G0?ZPEJno@$rw3k5p7t&d$zz
+zdwUrf8Q0g>I5;>WA|n3&{wOFYfPjF>$;mo8I^EsfZf<V)`1o{mba!`me0+R~iHVSq
+zkcEYXTU%SCq@=U6v$(jp+S=OW<m7~egrlRQrKP2zp`n3+fv2aZf`WpRlau`X{Qdp?
+z)YR1T^Ye>~i*^X8EdT%lu}MThRCwC$*5yv4K^TVNXTNQMB1MY3ySwYUySux)yWsBb
+z?$8!$^vL!%$^IZ@v*|R?bq054=6wf5L_}nzK5Mj-o)BM<58%`|0^tQL0~n03nb=v-
+zi9)TtEd&)94q!FXsV`(l7xp-(OhZs%NdT7Hf0m<g*V3@k?i~bWTOW<J*0#0Z2rj_D
+z<9;PX^(;#6)&@u4)U^1+!GVcRoa019|AWKK{RcW1h))4+7i?e+R#)H}=~-55G<zBJ
+zavPyT;G2J>9CD9#M>seO9pabg@6#hkM<=}BLsaq!0CfSLy+K$uLsbbu*^NIn0ShMB
+z14grcj)R<th=_=Yh=_=Yh=_=Yh=_=Yh{*D7u@XE<A|j%{$;pN2GH34H)zxLsLUh}q
+zp2UyELlEEU3b0sec5qd8RD6M(<|UqoN5qO6ve(wp9xh*<6u!>g#=3lWcTqze;Ovgs
+z5vbgh%CVbAmtr8E+v7mA3qn=Me2deku!LJC*g-gUcP2~-kB<v*PtTZ!!L0iRQ=s=j
+zt|a>RWHK47f+R@{u_#i4h#~4;ea3#QbLOlB0rdg?SVuZ1WXJ$KJq*S266m#K<3pxT
+zSrG{ruRuVr(^_MWm7uh$QiVZ(Gz5o8moAHWBF#9SgW|H2C$LX}Mp37hu^T|kG>UR_
+z@=&Bj!*@YLG%qRu!<7C2FgP_mGc-HLg~$+w5D^g(5fKp)5s`&h+Z0$H^QQ0u(1yLK
+zu7*|EDoIuna_vTqeN<Gi_#s!XBPrQv0{~c95IE%g1&n@}M{-MIJerzPQ?j$V6d@`P
+zA>YWTS_jlO*Dk5&k&<q#T8Y~RF+&#Nhev4XQO{#{Ea0PokReZom({bThc&OlKaP$J
+z&jH?E!jE4A&<`kVtz(abhCx8TWHNqlh=^!o{s5Wq{Fg-E&^Q19002ovPDHLkV1nS(
+ByyO4?
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
+index c4dfc1c..7caa476 100644
+--- a/tests/ref/svg/hashes.txt
++++ b/tests/ref/svg/hashes.txt
+@@ -261,6 +261,7 @@ fd413b0f52bf8a8a603b19fc95320152 footnote-float-priority
+ 02593a25dc7619d2221bc31147577152 footnote-in-columns
+ cc04ab26206bfcc0cb54459148619185 footnote-in-figure-across-columns
+ ed46f188227b16a71788155026f826b6 footnote-in-footnote-page-size
++fb9cff7f81458bd62d7901246f1a3e8b footnote-in-last-line-of-paragraph
+ 777ee64fb47d63a1452c59dbdc15eb18 footnote-in-list
+ 125d1b5ecac92e32eb3516a83a1d9f9d footnote-in-place
+ fc699bd68091e5a4c205ecd81e10f3d3 footnote-in-table
+diff --git a/tests/suite/presswork/paragraph-end.typ b/tests/suite/presswork/paragraph-end.typ
+new file mode 100644
+index 0000000..5ab75be
+--- /dev/null
++++ b/tests/suite/presswork/paragraph-end.typ
+@@ -0,0 +1,6 @@
++// A footnote does not move the last line of a paragraph alone.
++
++--- footnote-in-last-line-of-paragraph paged corrected ---
++// The third line moves to the second page together with the fourth.
++#set page(width: 200pt, height: 80pt, margin: 10pt)
++One \ Two \ Three \ Four#footnote[Entry]
