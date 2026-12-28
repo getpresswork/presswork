@@ -2680,6 +2680,9 @@ impl App {
         if let Some(task) = self.tab_key(&key, modifiers) {
             return task;
         }
+        if self.has_dialog() && !self.works_in_a_dialog(key.to_latin(physical_key), modifiers) {
+            return Task::none();
+        }
         if key == keyboard::Key::Named(keyboard::key::Named::F1) {
             return self.open_pane(Pane::Docs);
         }
@@ -5655,6 +5658,7 @@ impl App {
             Message::FolderPicked(Some(root)) => return self.folder_picked(root),
             Message::Save => self.save(),
             Message::Key(event) => return self.key(event),
+            Message::DoubleShift if self.has_dialog() && self.search.is_none() => {}
             Message::DoubleShift => return self.open_search(),
             Message::Focused => return self.focused(),
             Message::NewProjectPicked(Some(root)) => return self.make_project(root),
@@ -5739,9 +5743,7 @@ impl App {
     }
 
     fn escape(&mut self) -> Task<Message> {
-        let message = if self.search.is_some() {
-            Message::Search(search_everywhere::Message::Close)
-        } else if let Some(cancel) = self.cancel_form() {
+        let message = if let Some(cancel) = self.cancel_dialog() {
             cancel
         } else if self.admin.is_some() {
             Message::Admin(admin_panel::Message::Close)
@@ -6319,81 +6321,13 @@ impl App {
                 Controls::CURRENT,
             ));
         }
-        if self.server_dialog.is_open() {
-            layers = layers.push(
-                self.server_dialog
-                    .view(&self.localizer)
-                    .map(Message::Server),
-            );
-        }
-        if self.settings.is_open() {
-            layers = layers.push(self.settings.view(
-                &self.localizer,
-                &self.appearance,
-                self.toolchains.installed_dictionaries(),
-            ));
-        }
-        if let Some(support) = &self.support {
-            layers = layers.push(support.view(&self.localizer).map(Message::Support));
-        }
-        if let Some(table) = &self.dialogs.table {
-            layers = layers.push(table.view(&self.localizer).map(Message::Table));
-        }
-        if let Some(design) = &self.dialogs.design {
-            layers = layers.push(design.view(&self.localizer).map(Message::Design));
-        }
-        if let Some(form) = self.publish.dialog(&self.localizer) {
-            layers = layers.push(form.map(Message::Publish));
-        }
-        if let Some(dialog) = &self.new_project {
-            layers = layers.push(dialog.view(&self.localizer).map(Message::NewProject));
-        }
-        if let Some(math) = &self.dialogs.math {
-            layers = layers.push(math.view(&self.localizer).map(Message::Math));
-        }
-        for layer in self.question_layers() {
-            layers = layers.push(layer);
+        if let Some(dialog) = self.dialog() {
+            layers = layers.push(dialog);
         }
         chrome::window(
             self.frame(self.main_window),
             pass_by(layers, strip::is_jump),
         )
-    }
-
-    fn question_layers(&self) -> Vec<Element<'_, Message>> {
-        let mut layers = Vec::new();
-        if let Some(details) = &self.dialogs.details {
-            layers.push(details.view(&self.localizer).map(Message::Details));
-        }
-        if let Some(image) = &self.dialogs.image {
-            layers.push(image.view(&self.localizer).map(Message::Image));
-        }
-        if let Some(cover) = &self.dialogs.cover {
-            layers.push(cover.view(&self.localizer).map(Message::Cover));
-        }
-        if let Some(rename) = &self.dialogs.rename {
-            layers.push(rename.view(&self.localizer).map(Message::Rename));
-        }
-        layers.extend(self.lock_view());
-        if let Some(search) = &self.search {
-            let entries = self.search_entries();
-            layers.push(search.view(&entries, &self.localizer).map(Message::Search));
-        }
-        if self.project.is_some() && self.pending.is_some() {
-            let files: Vec<String> = self
-                .changed_files()
-                .iter()
-                .map(|path| files::display_path(path))
-                .collect();
-            layers.push(unsaved::view(&self.localizer, &files.join(", ")));
-        }
-        if let Some(path) = self.file_panel.deleting() {
-            layers.push(
-                file_panel::delete_view(&self.localizer, path, self.server_project.is_some())
-                    .map(Message::Files),
-            );
-        }
-        layers
     }
 
     fn menu_item(&mut self, item: menu::Item) -> Task<Message> {
@@ -15218,6 +15152,22 @@ mod tests {
         assert!(simulator(app.view()).find(UNSAVED_QUESTION).is_err());
         assert!(!app.is_saved());
         assert!(app.editor.document().buffer().to_string().starts_with('x'));
+    }
+
+    #[test]
+    fn a_question_hides_the_open_form_until_its_answer() {
+        const FORM: &str = "Light or dark";
+        let mut app = app();
+        let _folder = changed_book(&mut app);
+        send(&mut app, Message::MenuItem(menu::Item::Settings));
+
+        close_main(&mut app);
+        assert!(simulator(app.view()).find(UNSAVED_QUESTION).is_ok());
+        assert!(simulator(app.view()).find(FORM).is_err());
+        send(&mut app, Message::Escape);
+
+        assert!(simulator(app.view()).find(UNSAVED_QUESTION).is_err());
+        assert!(simulator(app.view()).find(FORM).is_ok());
     }
 
     #[test]

@@ -2,15 +2,15 @@ use iced::advanced::widget::operate;
 use iced::advanced::widget::operation::focusable::unfocus;
 use iced::keyboard::{Key, Modifiers, key::Named};
 use iced::widget::operation;
-use iced::{Subscription, Task, event, keyboard, window};
+use iced::{Element, Subscription, Task, event, keyboard, window};
 use presswork_ui::focus::{self, Step};
 
 use super::{App, Message, escape_key};
 use crate::table_builder::TableBuilder;
 use crate::{
-    book_details, cover_dialog, design_dialog, export_form, image_dialog, lock_dialog,
-    math_builder, menu, new_project, publish_view, rename_dialog, server_dialog, support_bundle,
-    table_builder,
+    book_details, cover_dialog, design_dialog, export_form, file_panel, files, image_dialog,
+    lock_dialog, math_builder, menu, new_project, publish_view, rename_dialog, search_everywhere,
+    server_dialog, support_bundle, table_builder, unsaved,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,20 +71,132 @@ impl App {
             (self.support.is_some(), Form::Support),
             (dialogs.table.is_some(), Form::Table),
             (dialogs.design.is_some(), Form::Design),
-            (dialogs.details.is_some(), Form::Details),
-            (dialogs.image.is_some(), Form::Image),
-            (dialogs.cover.is_some(), Form::Cover),
             (self.publish.has_form(), Form::Export),
             (self.new_project.is_some(), Form::NewProject),
             (dialogs.math.is_some(), Form::Math),
+            (dialogs.details.is_some(), Form::Details),
+            (dialogs.image.is_some(), Form::Image),
+            (dialogs.cover.is_some(), Form::Cover),
             (dialogs.rename.is_some(), Form::Rename),
             (dialogs.lock.is_some(), Form::Lock),
         ]
         .into_iter()
-        .find_map(|(open, form)| open.then_some(form))
+        .rfind(|(open, _)| *open)
+        .map(|(_, form)| form)
     }
 
-    pub(super) fn cancel_form(&self) -> Option<Message> {
+    fn form_view(&self) -> Option<Element<'_, Message>> {
+        let localizer = &self.localizer;
+        let dialogs = &self.dialogs;
+        match self.open_form()? {
+            Form::Server(..) => Some(self.server_dialog.view(localizer).map(Message::Server)),
+            Form::Settings => Some(self.settings.view(
+                localizer,
+                &self.appearance,
+                self.toolchains.installed_dictionaries(),
+            )),
+            Form::Support => {
+                let support = self.support.as_ref()?;
+                Some(support.view(localizer).map(Message::Support))
+            }
+            Form::Table => Some(dialogs.table.as_ref()?.view(localizer).map(Message::Table)),
+            Form::Design => Some(
+                dialogs
+                    .design
+                    .as_ref()?
+                    .view(localizer)
+                    .map(Message::Design),
+            ),
+            Form::Export => Some(self.publish.dialog(localizer)?.map(Message::Publish)),
+            Form::NewProject => {
+                let project = self.new_project.as_ref()?;
+                Some(project.view(localizer).map(Message::NewProject))
+            }
+            Form::Math => Some(dialogs.math.as_ref()?.view(localizer).map(Message::Math)),
+            Form::Details => {
+                let details = dialogs.details.as_ref()?;
+                Some(details.view(localizer).map(Message::Details))
+            }
+            Form::Image => Some(dialogs.image.as_ref()?.view(localizer).map(Message::Image)),
+            Form::Cover => Some(dialogs.cover.as_ref()?.view(localizer).map(Message::Cover)),
+            Form::Rename => Some(
+                dialogs
+                    .rename
+                    .as_ref()?
+                    .view(localizer)
+                    .map(Message::Rename),
+            ),
+            Form::Lock => self.lock_view(),
+        }
+    }
+
+    fn search_view(&self) -> Option<Element<'_, Message>> {
+        let search = self.search.as_ref()?;
+        let entries = self.search_entries();
+        Some(search.view(&entries, &self.localizer).map(Message::Search))
+    }
+
+    fn asks_about_changes(&self) -> bool {
+        self.project.is_some() && self.pending.is_some()
+    }
+
+    fn question(&self) -> Option<Element<'_, Message>> {
+        if let Some(path) = self.file_panel.deleting() {
+            let shared = self.server_project.is_some();
+            let question = file_panel::delete_view(&self.localizer, path, shared);
+            return Some(question.map(Message::Files));
+        }
+        self.asks_about_changes().then(|| {
+            let changed = self.changed_files();
+            let files: Vec<String> = changed
+                .iter()
+                .map(|path| files::display_path(path))
+                .collect();
+            unsaved::view(&self.localizer, &files.join(", "))
+        })
+    }
+
+    /// The dialog on the screen. There is never more than one: a question or the
+    /// search hides an open form, and the form comes back after it.
+    pub(super) fn dialog(&self) -> Option<Element<'_, Message>> {
+        self.question()
+            .or_else(|| self.search_view())
+            .or_else(|| self.form_view())
+    }
+
+    pub(super) fn has_dialog(&self) -> bool {
+        self.has_question() || self.search.is_some() || self.open_form().is_some()
+    }
+
+    /// Tells if a shortcut can work while a dialog is open. Each other shortcut
+    /// would change something behind the dialog.
+    pub(super) fn works_in_a_dialog(&self, letter: Option<char>, modifiers: Modifiers) -> bool {
+        let Some(letter) = letter.filter(|_| modifiers.command()) else {
+            return false;
+        };
+        match letter {
+            '=' | '+' | '-' | '0' | 'q' => true,
+            _ if self.has_question() => false,
+            'e' | 'g' | 'k' => self.search.is_some(),
+            ',' => self.search.is_none() && self.open_form() == Some(Form::Settings),
+            _ => false,
+        }
+    }
+
+    fn has_question(&self) -> bool {
+        self.file_panel.deleting().is_some() || self.asks_about_changes()
+    }
+
+    pub(super) fn cancel_dialog(&self) -> Option<Message> {
+        if self.file_panel.deleting().is_some() {
+            return Some(Message::Files(file_panel::Message::Cancel));
+        }
+        if self.asks_about_changes() {
+            return Some(Message::Unsaved(unsaved::Answer::Cancel));
+        }
+        if self.search.is_some() {
+            return Some(Message::Search(search_everywhere::Message::Close));
+        }
         self.open_form().map(Form::cancel)
     }
 
@@ -279,6 +391,42 @@ mod tests {
 
         assert_eq!(hands.app.open_form(), None);
         assert!(hands.app.form_keys().is_none());
+    }
+
+    #[test]
+    fn a_shortcut_opens_no_second_dialog() {
+        let mut hands = hands();
+        hands.tell(Message::MenuItem(menu::Item::NewProject));
+
+        for letter in ["k", "e", "g", ","] {
+            hands.press_letter(letter, Modifiers::COMMAND);
+        }
+        hands.press(Named::F1, Modifiers::empty());
+        hands.tell(Message::DoubleShift);
+
+        assert!(hands.app.search.is_none());
+        assert_eq!(hands.app.open_form(), Some(Form::NewProject));
+    }
+
+    #[test]
+    fn control_comma_closes_the_open_settings() {
+        let mut hands = hands();
+        hands.tell(Message::MenuItem(menu::Item::Settings));
+
+        hands.press_letter(",", Modifiers::COMMAND);
+
+        assert!(!hands.app.has_dialog());
+    }
+
+    #[test]
+    fn the_size_of_the_interface_changes_over_a_dialog() {
+        let mut hands = hands();
+        let before = hands.app.appearance.scale().percent();
+        hands.tell(Message::MenuItem(menu::Item::Settings));
+
+        hands.press_letter("=", Modifiers::COMMAND);
+
+        assert!(hands.app.appearance.scale().percent() > before);
     }
 
     #[test]
