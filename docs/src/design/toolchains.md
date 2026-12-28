@@ -10,8 +10,9 @@ The toolchain manager controls these tools:
 | --- | --- | --- |
 | Typst | Exports with a pinned Typst version | GitHub releases of `typst/typst` |
 | Pandoc | Import of Word, Markdown, and LaTeX manuscripts into Typst | GitHub releases of `jgm/pandoc` |
-| veraPDF | Validation of PDF/A and PDF/UA files | veraPDF releases |
-| Java runtime | The runtime for veraPDF, which is a Java program | Eclipse Temurin releases |
+| veraPDF | Check of PDF/A and PDF/UA files | `software.verapdf.org` |
+| EPUBCheck | Check of electronic publications (EPUB) | GitHub releases of `w3c/epubcheck` |
+| Java runtime | The runtime for veraPDF and EPUBCheck, which are Java programs | GitHub releases of Eclipse Temurin |
 
 Each tool has a provider. A provider knows these things:
 
@@ -83,6 +84,24 @@ To change the commit or to add a language, do these steps:
 4. Make sure that each dictionary loads: set `PRESSWORK_TEST_DICTIONARIES` to a folder with the installed dictionaries, and run the ignored test `the_libreoffice_dictionaries_know_common_words` in `presswork-language`.
 5. Update `dictionaries.txt`, and add the English name of each new language to the Fluent files of the desktop application.
 
+## Checkers of export files
+
+veraPDF tells if a PDF file agrees with PDF/A and PDF/UA. EPUBCheck tells if an EPUB file agrees with EPUB 3. They are the reference programs for these standards, so Presswork runs them and does not have its own rules (D408).
+
+- After an export, the Publish workspace checks the file if the checker is on the computer. If it is not there, the export profile shows the size of the download and a button. Presswork downloads nothing before you click the button.
+- PDF/X, plain PDF, PNG, and SVG files have no check, because there is no free reference program for them.
+- The first checker also brings a Java runtime. Presswork uses only its own copy, and does not use or change the Java of the system.
+- The files are in the `checkers` folder in the local data folder of Presswork, for example `checkers/epubcheck-5.4.0`. The Toolchains panel shows the installed checkers below the installed Typst versions. **Remove** deletes a checker, and the last removal also deletes the Java runtime.
+- Presswork reads the report of the checker. It shows each rule that the file breaks, with its pages or with its place in the EPUB file. The build report gets the full list in its `checks` field.
+- veraPDF checks the standards that the file claims. So Presswork also compares them with the standards of the export profile. A standard that the file does not claim is a problem.
+- A checker gets a copy of the file with a short name, and its working folder is the `checkers` folder. So a letter in a file name that Java cannot read does not stop the check.
+
+The file `crates/presswork-toolchain/checkers.txt` has one line for each download: the version, the platform, the size, the SHA-256 digest, and the address. To change a version, do these steps:
+
+1. Download the file, and compare its digest with the digest that the project publishes.
+2. Update the line in `checkers.txt`. A new version replaces the old version when a person downloads the checker again.
+3. Run the ignored test `the_real_checkers_install_and_check` in `presswork-toolchain`. It installs both checkers and checks a correct file and an incorrect file. The "Checkers" workflow runs it on Linux, macOS, and Windows each week, and after each change of the crate.
+
 ## Network access
 
 Presswork connects to these servers only for the actions in the table:
@@ -91,6 +110,7 @@ Presswork connects to these servers only for the actions in the table:
 | --- | --- |
 | `api.github.com` and `github.com` | You open the Toolchains panel, click **Try again** in it, install a version, or download a dictionary. Presswork reads the release list from `api.github.com` and downloads the release files from `github.com`. |
 | `api.github.com` | Presswork starts. It reads the release list of Presswork for the update check (D244). `PRESSWORK_UPDATE_CHECK=off` stops it. |
+| `software.verapdf.org` and `github.com` | You click **Download and check** below an export, or you run `presswork-cli build --verify` for the first time. |
 | `doi.org` and `openlibrary.org` | You add a work to the library by its digital object identifier (DOI) or International Standard Book Number (ISBN) (D294). `doi.org` sends the request to the registration agency of the DOI, for example Crossref or DataCite. |
 | `packages.typst.org` | A document imports a `@preview` package that is not on this computer (D206). You open the Packages tab for the first time, or click **Try again** in it. You select a package that is not on this computer, and Presswork reads its README from the package archive. |
 
@@ -136,11 +156,3 @@ Authors often send manuscripts as Word files. Presswork imports them with Pandoc
 1. Pandoc changes the manuscript into Typst markup.
 2. A Presswork Lua filter maps the styles of the manuscript to the functions of the project template. For example, the Word style "Block Text" becomes `#quote`.
 3. Presswork shows the result next to the original manuscript for examination.
-
-## PDF validation
-
-veraPDF validates PDF/A and PDF/UA files. It is a Java program, so the manager can also install a Java runtime for it.
-
-Presswork reads the veraPDF report. It shows each failed rule with its page and its object.
-
-Routines and checklists can use the validation result. Refer to [Domain model](domain-model.md).

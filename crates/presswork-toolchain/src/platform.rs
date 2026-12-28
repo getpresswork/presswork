@@ -15,6 +15,11 @@ impl Platform {
         Self::new(std::env::consts::OS, std::env::consts::ARCH)
     }
 
+    /// The name in the list of the checkers.
+    pub(crate) fn id(self) -> String {
+        format!("{} {}", self.os, self.arch)
+    }
+
     #[must_use]
     pub fn release_file(&self) -> Option<String> {
         let (target, extension) = match (self.os, self.arch) {

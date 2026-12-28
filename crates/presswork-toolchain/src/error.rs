@@ -8,6 +8,19 @@ pub enum ToolchainError {
     InvalidDigestList(usize),
     #[error("the list of dictionaries has an error on line {0}")]
     InvalidDictionaryList(usize),
+    #[error("the list of checkers has an error on line {0}")]
+    InvalidCheckerList(usize),
+    #[error("there is no Java runtime for this computer")]
+    NoJava,
+    #[error("{0} is not installed")]
+    NoChecker(&'static str),
+    #[error("{checker} stopped: {message}")]
+    CheckerStopped {
+        checker: &'static str,
+        message: String,
+    },
+    #[error("{checker} did not finish in {minutes} minutes")]
+    CheckerTimedOut { checker: &'static str, minutes: u64 },
     #[error("the file {0} is not a .zip, .tar.gz, or .tar.xz archive")]
     UnsupportedArchive(String),
     #[error("the package name {0} is not valid")]

@@ -20,6 +20,7 @@ Presswork keeps its data in these folders:
 | The changes that wait for the server | `offline-queue.json` |
 | The installed Typst versions | `toolchains` |
 | The downloaded dictionaries | `dictionaries` |
+| veraPDF, EPUBCheck, and their Java runtime | `checkers` |
 | The files for the text recognition | `text-recognition` |
 | The log files | `logs` |
 
@@ -37,6 +38,7 @@ The desktop application connects to the network only for these actions:
 | --- | --- |
 | `api.github.com` | Presswork starts and looks for a new release. Refer to [Updates](install.md#updates). |
 | `api.github.com` and `github.com` | You open the Toolchains panel, install a Typst version, or download a dictionary. |
+| `github.com` and `software.verapdf.org` | You click **Download and check** below an export for the first time. |
 | `packages.typst.org` | A document imports a package that is not on your computer, or you use the Packages tab. |
 | `ocrs-models.s3-accelerate.amazonaws.com` | You click **Read the text** for a scan for the first time. |
 | Your Presswork server | You sign in to a server. |

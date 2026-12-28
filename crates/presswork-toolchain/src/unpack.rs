@@ -6,22 +6,41 @@ use crate::error::ToolchainError;
 
 const XZ_MEMORY_LIMIT_KB: u32 = 256 * 1024;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Links {
+    Refused,
+    Skipped,
+}
+
 pub(crate) fn unpack(archive: &Path, destination: &Path) -> Result<(), ToolchainError> {
+    unpack_with(archive, destination, Links::Refused)
+}
+
+/// Unpacks all but the links. A Java runtime has links between its licenses,
+/// and it works without them.
+pub(crate) fn unpack_without_links(
+    archive: &Path,
+    destination: &Path,
+) -> Result<(), ToolchainError> {
+    unpack_with(archive, destination, Links::Skipped)
+}
+
+fn unpack_with(archive: &Path, destination: &Path, links: Links) -> Result<(), ToolchainError> {
     let name = archive
         .file_name()
         .map_or_default(|name| name.to_string_lossy().into_owned());
     if has_suffix(&name, ".zip") {
-        unpack_zip(archive, destination)
+        unpack_zip(archive, destination, links)
     } else if has_suffix(&name, ".tar.xz") {
         let xz = lzma_rust2::XzReader::new_mem_limit(
             BufReader::new(open(archive)?),
             false,
             XZ_MEMORY_LIMIT_KB,
         );
-        unpack_tar(xz, destination)
+        unpack_tar(xz, destination, links)
     } else if has_suffix(&name, ".tar.gz") || has_suffix(&name, ".tgz") {
         let gz = flate2::read::GzDecoder::new(BufReader::new(open(archive)?));
-        unpack_tar(gz, destination)
+        unpack_tar(gz, destination, links)
     } else {
         Err(ToolchainError::UnsupportedArchive(name))
     }
@@ -34,12 +53,15 @@ fn has_suffix(name: &str, suffix: &str) -> bool {
         .is_some_and(|end| end.eq_ignore_ascii_case(suffix))
 }
 
-fn unpack_zip(archive: &Path, destination: &Path) -> Result<(), ToolchainError> {
+fn unpack_zip(archive: &Path, destination: &Path, links: Links) -> Result<(), ToolchainError> {
     let mut zip = zip::ZipArchive::new(open(archive)?).map_err(|error| broken(&error))?;
     for index in 0..zip.len() {
         let mut entry = zip.by_index(index).map_err(|error| broken(&error))?;
         let name = entry.name().map_err(|error| broken(&error))?.into_owned();
         if entry.is_symlink() {
+            if links == Links::Skipped {
+                continue;
+            }
             return Err(ToolchainError::UnsafeArchiveEntry(name));
         }
         let target = destination.join(inside(&name)?);
@@ -53,7 +75,7 @@ fn unpack_zip(archive: &Path, destination: &Path) -> Result<(), ToolchainError> 
     Ok(())
 }
 
-fn unpack_tar(data: impl Read, destination: &Path) -> Result<(), ToolchainError> {
+fn unpack_tar(data: impl Read, destination: &Path, links: Links) -> Result<(), ToolchainError> {
     let mut tar = tar::Archive::new(data);
     for entry in tar.entries().map_err(|error| broken(&error))? {
         let mut entry = entry.map_err(|error| broken(&error))?;
@@ -66,6 +88,7 @@ fn unpack_tar(data: impl Read, destination: &Path) -> Result<(), ToolchainError>
                 write_file(&target, &mut entry, mode)?;
             }
             tar::EntryType::XGlobalHeader => {}
+            tar::EntryType::Symlink | tar::EntryType::Link if links == Links::Skipped => {}
             _ => return Err(ToolchainError::UnsafeArchiveEntry(name)),
         }
     }
@@ -282,6 +305,25 @@ mod tests {
         assert!(
             matches!(&result, Err(ToolchainError::UnsafeArchiveEntry(entry)) if entry == "typst-x/link")
         );
+    }
+
+    #[test]
+    fn links_can_stay_out_of_the_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let archive = tar_gz_file(
+            folder.path(),
+            "java.tar.gz",
+            &[
+                ("jre/link", tar::EntryType::Symlink, b""),
+                ("jre/java", tar::EntryType::Regular, b"binary"),
+            ],
+        );
+        let output = folder.path().join("output");
+
+        unpack_without_links(&archive, &output).unwrap();
+
+        assert!(output.join("jre/java").is_file());
+        assert!(!output.join("jre/link").exists());
     }
 
     #[test]

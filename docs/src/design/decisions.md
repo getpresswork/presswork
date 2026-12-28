@@ -3973,3 +3973,16 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Typst knows the lines and the spaces during the layout, and removes this knowledge from the result. A calculation from the positions is only a guess. Tests of a page need the exact values, and a person who reads a failed test needs the source of a space.
 - **Not in this version:** The facts for text in a block that a transformation turns or scales.
 - **Other options:** Better rules for the guess. Special elements in the document that tell their position, which each author must add.
+
+## D408. Checks of the export files
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner (checks of the export files in release 1.0). Default (the details).
+- **Decision:**
+  - veraPDF checks PDF/A and PDF/UA files, and EPUBCheck checks EPUB files. Presswork runs these programs and shows their results. It does not have its own rules for these standards.
+  - The check starts after an export if the program is on the computer. If not, the export profile offers the download with its size. Nothing downloads without a click.
+  - The programs are not in the installers. Presswork downloads them, and a Java runtime from Eclipse Temurin, from addresses with a fixed version, size, and digest. It never uses the Java of the system.
+  - A problem does not delete or block the exported file. `presswork-cli build --verify` fails, so a CI job can stop there.
+  - The build report keeps the result with the version of the program.
+- **Reason:** Shops, archives, and libraries use the same two programs. So the result agrees with what they find, also after a change of a standard. The download is between 106 MB and 119 MB for both programs, and many people do not export these files.
+- **Not in this version:** A check of PDF/X files, because no free program checks them. The place of a problem on the page in the preview. A search for newer versions of the programs.
+- **Other options:** The rules in Rust, which we must then keep complete and correct. The programs as native binaries from GraalVM, which their projects do not publish. The Java of the system, which many computers do not have.

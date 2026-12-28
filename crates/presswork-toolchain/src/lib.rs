@@ -1,8 +1,12 @@
+mod checkers;
 mod choice;
 mod client;
 mod dictionaries;
 mod digest;
 mod error;
+#[cfg(all(unix, any(test, feature = "testing")))]
+mod fake_checkers;
+mod file_check;
 mod install;
 mod packages;
 mod platform;
@@ -11,11 +15,15 @@ mod release;
 mod testing;
 mod unpack;
 
+pub use checkers::{Checker, Checkers, block_on};
 pub use choice::{Engine, choose, parse_pin};
 pub use client::{Client, Progress};
 pub use dictionaries::{Catalog, Dictionaries, DictionarySource, SourceFile, catalog};
 pub use digest::Digest;
 pub use error::ToolchainError;
+#[cfg(all(unix, any(test, feature = "testing")))]
+pub use fake_checkers::install_fake_checkers;
+pub use file_check::{FileCheck, Finding, add_check};
 pub use install::Toolchains;
 pub use packages::{
     PACKAGE_SERVER, PackageEntry, PackageIndex, PackageInfo, Packages, parse_index,
