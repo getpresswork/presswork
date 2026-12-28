@@ -126,6 +126,15 @@ impl App {
         self.request_compile()
     }
 
+    /// Deletes the text that came back after a stop of the program.
+    pub(super) fn use_saved_files(&mut self) -> Task<Message> {
+        self.read_changed_files(|_, _, saved, _| saved == u64::MAX);
+        self.settle_offers();
+        self.keep_unsaved();
+        self.help.completions = None;
+        self.request_compile()
+    }
+
     fn read_changed_files(
         &mut self,
         wanted: impl Fn(&Autosave, &Editor, u64, &Path) -> bool,

@@ -4,7 +4,7 @@ use std::time::Duration;
 use iced::{Element, Subscription, Task};
 use presswork_ui::style::Tone;
 
-use super::{App, Message, Pending, notice_bar};
+use super::{App, Message, notice_bar};
 use crate::new_project::NewProject;
 use crate::notifications;
 
@@ -17,7 +17,8 @@ pub(super) enum NoticeAction {
     OpenManifest(PathBuf),
     SupportBundle,
     OpenPage(String),
-    UseSaved(PathBuf),
+    UseSaved,
+    DeleteRecovered,
     UseDisk,
     UndoPages,
     ShowPage(usize),
@@ -31,7 +32,8 @@ impl NoticeAction {
             Self::OpenManifest(_) => "project-open-manifest",
             Self::SupportBundle => "crash-support-bundle",
             Self::OpenPage(_) => "update-open-page",
-            Self::UseSaved(_) => "recovery-use-saved",
+            Self::UseSaved => "recovery-use-saved",
+            Self::DeleteRecovered => "recovery-delete",
             Self::UseDisk => "outside-use-disk",
             Self::UndoPages => "lock-undo",
             Self::ShowPage(_) => "lock-show",
@@ -43,7 +45,8 @@ impl NoticeAction {
             Self::Adopt(_) | Self::MakeProject(_) | Self::OpenPage(_) => Tone::Accent,
             Self::OpenManifest(_)
             | Self::SupportBundle
-            | Self::UseSaved(_)
+            | Self::UseSaved
+            | Self::DeleteRecovered
             | Self::UseDisk
             | Self::UndoPages
             | Self::ShowPage(_) => Tone::Warning,
@@ -55,7 +58,8 @@ impl NoticeAction {
             Self::Adopt(_)
             | Self::MakeProject(_)
             | Self::OpenManifest(_)
-            | Self::UseSaved(_)
+            | Self::UseSaved
+            | Self::DeleteRecovered
             | Self::UseDisk
             | Self::UndoPages
             | Self::ShowPage(_) => true,
@@ -140,9 +144,12 @@ impl App {
     }
 
     pub(super) fn offers_saved_files(&self) -> bool {
-        self.offers
-            .iter()
-            .any(|offer| matches!(offer.action, NoticeAction::UseSaved(_)))
+        self.offers.iter().any(|offer| {
+            matches!(
+                offer.action,
+                NoticeAction::UseSaved | NoticeAction::DeleteRecovered
+            )
+        })
     }
 
     pub(super) fn leave_offers(&mut self) {
@@ -154,7 +161,7 @@ impl App {
         let recovered = self.has_recovered_text();
         let outside = self.outside_notice();
         self.offers.retain_mut(|offer| match offer.action {
-            NoticeAction::UseSaved(_) => recovered,
+            NoticeAction::UseSaved | NoticeAction::DeleteRecovered => recovered,
             NoticeAction::UseDisk => outside.as_ref().is_some_and(|text| {
                 offer.text.clone_from(text);
                 true
@@ -178,9 +185,11 @@ impl App {
             return Task::none();
         };
         match action {
-            NoticeAction::UseSaved(root) => {
-                return self.after_question(Pending::Project(root));
+            NoticeAction::UseSaved => {
+                self.ask_about_recovered_text();
+                return Task::none();
             }
+            NoticeAction::DeleteRecovered => return self.use_saved_files(),
             NoticeAction::UseDisk => return self.use_disk(),
             _ => {}
         }
@@ -199,7 +208,7 @@ impl App {
             NoticeAction::SupportBundle => self.open_support(),
             NoticeAction::UndoPages => return self.undo_to_locked_pages(),
             NoticeAction::ShowPage(page) => return self.show_page(page),
-            NoticeAction::UseSaved(_) | NoticeAction::UseDisk => {}
+            NoticeAction::UseSaved | NoticeAction::DeleteRecovered | NoticeAction::UseDisk => {}
         }
         Task::none()
     }
@@ -311,10 +320,7 @@ mod tests {
     fn two_offers_wait_for_each_other_and_a_new_project_removes_only_its_own() {
         let mut app = app();
         app.offer("Stopped.".to_owned(), NoticeAction::SupportBundle);
-        app.offer(
-            "Text came back.".to_owned(),
-            NoticeAction::UseSaved(PathBuf::new()),
-        );
+        app.offer("Text came back.".to_owned(), NoticeAction::UseSaved);
         assert_eq!(app.shown_notice(), Some("Text came back."));
 
         app.leave_offers();
@@ -326,10 +332,7 @@ mod tests {
     #[test]
     fn the_offer_of_the_saved_files_goes_away_after_the_text_is_saved() {
         let mut app = app();
-        app.offer(
-            "Text came back.".to_owned(),
-            NoticeAction::UseSaved(PathBuf::new()),
-        );
+        app.offer("Text came back.".to_owned(), NoticeAction::UseSaved);
         app.saved = u64::MAX;
         app.settle_offers();
         assert!(app.offers_saved_files());

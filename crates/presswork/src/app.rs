@@ -1531,7 +1531,7 @@ impl App {
         let mut args = FluentArgs::new();
         args.set("files", names.join(", "));
         let text = self.localizer.format("recovery-notice", &args);
-        self.offer(text, NoticeAction::UseSaved(root.to_path_buf()));
+        self.offer(text, NoticeAction::UseSaved);
     }
 
     fn keep_unsaved(&mut self) -> bool {
@@ -1600,6 +1600,23 @@ impl App {
             && self.server_project.is_none()
             && self.pending.is_none()
             && !(self.offers_saved_files() && self.has_recovered_text())
+    }
+
+    fn ask_about_recovered_text(&mut self) {
+        let mut names: Vec<String> = self
+            .others
+            .iter()
+            .map(|(file, open)| (file.as_path(), open.saved))
+            .chain(self.file.as_deref().map(|file| (file, self.saved)))
+            .filter(|(_, saved)| *saved == u64::MAX)
+            .map(|(file, _)| files::display_path(file))
+            .collect();
+        names.sort_unstable();
+        let mut args = FluentArgs::new();
+        args.set("files", names.join(", "));
+        let text = self.localizer.format("recovery-delete-question", &args);
+        self.offers.pop();
+        self.offer(text, NoticeAction::DeleteRecovered);
     }
 
     fn has_recovered_text(&self) -> bool {
@@ -10047,9 +10064,16 @@ mod tests {
 
         send(&mut app, Message::NoticeAction);
         assert_eq!(editor_text(&app), format!("Late. {CHAPTERED_MAIN}"));
-        send(&mut app, Message::Unsaved(unsaved::Answer::Discard));
+        assert!(app.pending.is_none());
+        let mut ui = simulator(app.view());
+        ui.click("Delete the unsaved text").unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        for message in messages {
+            send(&mut app, message);
+        }
 
         assert_eq!(editor_text(&app), CHAPTERED_MAIN);
+        assert_eq!(app.shown_notice(), None);
         assert!(app.is_saved());
         assert!(!folder.path().join(RECOVERY).exists());
     }
@@ -10267,10 +10291,13 @@ mod tests {
 
         send(&mut app, Message::NoticeAction);
         after_a_pause(&mut app);
-        send(&mut app, Message::Unsaved(unsaved::Answer::Cancel));
-        after_a_pause(&mut app);
         assert_eq!(disk_text(&folder, "main.typ"), CHAPTERED_MAIN);
-        assert!(simulator(app.view()).find("Use the saved files").is_ok());
+        assert_eq!(
+            app.shown_notice(),
+            Some(
+                "This deletes the unsaved text of chapters/one.typ, main.typ. You cannot undo it."
+            )
+        );
 
         send(&mut app, Message::DismissNotice);
         after_a_pause(&mut app);

@@ -81,7 +81,7 @@ In these conditions, Presswork does not save a file automatically:
 
 - Presswork cannot write the file, for example because the disk is full. A note tells you.
 - Another program changed the file while you had unsaved text in it. A note tells you, and the file on the disk stays as it is. Select **Use the text on the disk** to read the file again. Or push Ctrl+S to replace the file with your text. Presswork keeps the text of the other program as an earlier version. Refer to [History](history.md).
-- Presswork stopped before it saved, and the note about the unsaved text is open. Close the note to keep that text, or select **Use the saved files**.
+- Presswork stopped before it saved, and the note about the unsaved text is open. Close the note to keep that text. To go back to the files on the disk, select **Use the saved files**, then **Delete the unsaved text**.
 
 When a file is not saved, a dot shows after its name in the files panel. The status bar then shows **Not saved**. Click **Not saved** to save.
 

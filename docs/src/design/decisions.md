@@ -2598,7 +2598,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D289. Unsaved text comes back
 
-- **Status:** Default, 2026-12-21. The time between two copies is replaced by D357.
+- **Status:** Default, 2026-12-21. The time between two copies is replaced by D357. The question is replaced by D434.
 - **Decision:**
   - In a local project, Presswork writes the unsaved text of each changed file to `.presswork/recovery.json`. It does this at most one time each 3 seconds, and only after a change. The suggestions are in the file too.
   - The file goes away when all files are saved, and when the user selects **Do not save**.
@@ -4283,3 +4283,10 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A click on a picture did nothing that a person could see. Research showed the YAML files of a project as sources, and **Read** then opened a file with settings.
 - **Not in this version:** Zoom for the picture.
 - **Other options:** The picture viewer of the system. It opens a different window, and it can fail without a message. A decoder for pictures in the interface. It would add a dependency that the engine already has.
+
+## D434. The question before the unsaved text goes
+
+- **Status:** Accepted, 2026-12-28. This changes the question of D289. **Origin:** Default.
+- **Decision:** After **Use the saved files**, the note names the files that lose their unsaved text and has the button **Delete the unsaved text**. The tabs, the cursor, and the workspace stay.
+- **Reason:** The usual question has the buttons **Save**, **Do not save**, and **Cancel**. After a click on **Use the saved files**, a person could not know which button does that. The project also opened again, so the tabs were lost.
+- **Other options:** No question. The text cannot come back after that, so one wrong click costs all of it.
