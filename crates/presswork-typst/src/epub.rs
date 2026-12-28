@@ -1001,6 +1001,13 @@ mod tests {
     }
 
     #[test]
+    fn the_description_of_a_figure_is_in_the_book() {
+        let body = body("#figure([Kent], alt: \"A map\", caption: [A county])");
+
+        assert!(body.contains("<figure aria-label=\"A map\">"), "{body}");
+    }
+
+    #[test]
     fn the_paragraphs_of_a_figure_have_no_alignment_of_their_own() {
         let body = body("#figure([Kent], caption: [A county])");
 

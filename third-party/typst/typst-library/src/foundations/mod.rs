@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 //! Foundational types and functions.
 
 pub mod calc;
@@ -305,7 +306,6 @@ pub fn eval(
     (engine.library.routines.eval_string)(
         engine.world,
         engine.library,
-        TrackedMut::reborrow_mut(&mut engine.sink),
         // We create a new, detached introspector for string evaluation. Passing
         // the real introspector should not have any consequences with
         // `Context::none`, but also no benefits. We might want to pass through
@@ -313,6 +313,8 @@ pub fn eval(
         // when calling `eval` from within a context expression, but this should
         // be well-considered.
         EmptyIntrospector.track(),
+        TrackedMut::reborrow_mut(&mut engine.sink),
+        engine.route.track(),
         Context::none().track(),
         &text,
         SpanMode::Uniform(span),

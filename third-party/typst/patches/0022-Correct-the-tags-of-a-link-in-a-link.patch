@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Mon, 28 Dec 2026 15:21:51 +0000
+Subject: [PATCH] Correct the tags of a link in a link
+
+If a link goes across two paragraphs, and another link is in it, the export
+to PDF stopped with the error "expected link ancestor in logical tree". When
+the outer group is divided, each place in the sequence that goes into the
+divided entry must go into its new part. The code compared these places with
+the place before the entry, and not with the entry.
+
+This is typst/typst#8778 by Tobias Schmitz, which is newer than 0.15.1.
+Remove this patch when Typst has the change.
+
+diff --git a/crates/typst-pdf/src/tags/tree/build.rs b/crates/typst-pdf/src/tags/tree/build.rs
+index 83e820d..5546c47 100644
+--- a/crates/typst-pdf/src/tags/tree/build.rs
++++ b/crates/typst-pdf/src/tags/tree/build.rs
+@@ -772,7 +772,7 @@ fn split_outer_group(
+         }
+ 
+         // Update progressions to jump into the inner entry instead.
+-        let prev = tree.progressions[entry.prog_idx as usize];
++        let prev = entry.id;
+         for prog in tree.progressions[entry.prog_idx as usize..].iter_mut() {
+             if *prog == prev {
+                 *prog = nested;
+diff --git a/tests/ref/pdftags/hashes.txt b/tests/ref/pdftags/hashes.txt
+index 32af833..b1f9859 100644
+--- a/tests/ref/pdftags/hashes.txt
++++ b/tests/ref/pdftags/hashes.txt
+@@ -59,6 +59,7 @@ cae4c2653cf68f0c43c1619afea2c424 link-basic
+ 5c6b8b980f727c417326686acb7f854c link-tags-contact-prefix
+ 319c50f5b21c31ff13569f4b5903b7d6 link-tags-heading-with-numbering
+ 8a18e918e15ed8260bef7a4aee86e3a4 link-tags-heading-without-numbering
++091cb4a5621d1ce40d1b351458142384 link-tags-nesting-across-pars
+ 1cd0843343eaeee4d8429b29e04e298f link-tags-non-refable-location
+ ceff1a5f851fa3bc1763a37a2931dcce link-tags-position
+ a63593f98e18612ca4f9ac1515f6833c link-tags-with-parbreak
+diff --git a/tests/suite/pdftags/link.typ b/tests/suite/pdftags/link.typ
+index a9cb499..4a9a51a 100644
+--- a/tests/suite/pdftags/link.typ
++++ b/tests/suite/pdftags/link.typ
+@@ -77,3 +77,9 @@ Look #link("https://github.com/typst/typst")[this #parbreak() thing].
+ // of the next line, which can cause issues with links in PDF.
+ #set text(lang: "cs", hyphenate: true)
+ #block(width: 0.9cm)[#link("x")[test-]ing]
++
++--- link-tags-nesting-across-pars pdftags ---
++This #link("https://outer.org")[is a split
++#link("https://inner.org")[ multi paragraph link.
++
++Thanks for the] multi attention.] Okay!

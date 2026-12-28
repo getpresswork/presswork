@@ -1,0 +1,189 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Mon, 28 Dec 2026 15:21:59 +0000
+Subject: [PATCH] Stop a file that evaluates itself
+
+A file can use `eval` to import itself. Typst did not see this, because the
+evaluation of a string started with an empty route. So it evaluated the file
+again and again, until the memory was full.
+
+Now the string gets the route of the file, and the usual error is "cyclic
+import".
+
+This is typst/typst#9137 by Ian, which is newer than 0.15.1. Remove this patch
+when Typst has the change.
+
+diff --git a/crates/typst-cli/src/eval.rs b/crates/typst-cli/src/eval.rs
+index 8057a4c..96338c9 100644
+--- a/crates/typst-cli/src/eval.rs
++++ b/crates/typst-cli/src/eval.rs
+@@ -12,7 +12,11 @@ use typst::syntax::{
+     FileId, RangeMapper, RootedPath, Source, Span, SyntaxMode, VirtualPath, VirtualRoot,
+ };
+ use typst::text::{Font, FontBook};
+-use typst::{World, engine::Sink, introspection::Introspector};
++use typst::{
++    World,
++    engine::{Route, Sink},
++    introspection::Introspector,
++};
+ use typst_bundle::Bundle;
+ use typst_eval::eval_string;
+ use typst_html::HtmlDocument;
+@@ -117,8 +121,9 @@ fn evaluate_expression(
+     eval_string(
+         world.track(),
+         library,
+-        sink.track_mut(),
+         introspector.track(),
++        sink.track_mut(),
++        Route::default().track(),
+         Context::new(None, Some(StyleChain::new(&library.styles))).track(),
+         expression,
+         spans,
+diff --git a/crates/typst-cli/src/query.rs b/crates/typst-cli/src/query.rs
+index 9ab0af3..3109d91 100644
+--- a/crates/typst-cli/src/query.rs
++++ b/crates/typst-cli/src/query.rs
+@@ -4,7 +4,7 @@ use comemo::Track;
+ use ecow::{EcoString, eco_format};
+ use typst::World;
+ use typst::diag::{HintedStrResult, SourceDiagnostic, StrResult, Warned, bail, warning};
+-use typst::engine::Sink;
++use typst::engine::{Route, Sink};
+ use typst::foundations::{
+     Content, Context, IntoValue, LocatableSelector, Output, Repr, Scope,
+ };
+@@ -77,9 +77,10 @@ fn retrieve(
+     let selector = eval_string(
+         world.track(),
+         world.library(),
++        EmptyIntrospector.track(),
+         // TODO: propagate warnings
+         Sink::new().track_mut(),
+-        EmptyIntrospector.track(),
++        Route::default().track(),
+         Context::none().track(),
+         &command.selector,
+         SpanMode::Uniform(Span::detached()),
+diff --git a/crates/typst-eval/src/lib.rs b/crates/typst-eval/src/lib.rs
+index 6744f02..6707b95 100644
+--- a/crates/typst-eval/src/lib.rs
++++ b/crates/typst-eval/src/lib.rs
+@@ -103,8 +103,9 @@ pub fn eval(
+ pub fn eval_string(
+     world: Tracked<dyn World + '_>,
+     library: &LazyHash<Library>,
+-    mut sink: TrackedMut<Sink>,
+     introspector: Tracked<dyn Introspector + '_>,
++    mut sink: TrackedMut<Sink>,
++    route: Tracked<Route>,
+     context: Tracked<Context>,
+     string: &str,
+     spans: SpanMode,
+@@ -144,7 +145,7 @@ pub fn eval_string(
+         introspector: Protected::new(introspector),
+         traced: traced.track(),
+         sink,
+-        route: Route::default(),
++        route: Route::extend(route),
+     };
+ 
+     // Prepare VM.
+diff --git a/crates/typst-library/src/foundations/mod.rs b/crates/typst-library/src/foundations/mod.rs
+index f347c93..905e499 100644
+--- a/crates/typst-library/src/foundations/mod.rs
++++ b/crates/typst-library/src/foundations/mod.rs
+@@ -305,7 +305,6 @@ pub fn eval(
+     (engine.library.routines.eval_string)(
+         engine.world,
+         engine.library,
+-        TrackedMut::reborrow_mut(&mut engine.sink),
+         // We create a new, detached introspector for string evaluation. Passing
+         // the real introspector should not have any consequences with
+         // `Context::none`, but also no benefits. We might want to pass through
+@@ -313,6 +312,8 @@ pub fn eval(
+         // when calling `eval` from within a context expression, but this should
+         // be well-considered.
+         EmptyIntrospector.track(),
++        TrackedMut::reborrow_mut(&mut engine.sink),
++        engine.route.track(),
+         Context::none().track(),
+         &text,
+         SpanMode::Uniform(span),
+diff --git a/crates/typst-library/src/model/bibliography.rs b/crates/typst-library/src/model/bibliography.rs
+index c1eb64c..706d710 100644
+--- a/crates/typst-library/src/model/bibliography.rs
++++ b/crates/typst-library/src/model/bibliography.rs
+@@ -1471,9 +1471,10 @@ fn show_math(ctx: &ShowCtx, math: &str) -> Content {
+     (library.routines.eval_string)(
+         ctx.world,
+         library,
++        EmptyIntrospector.track(),
+         // TODO: propagate warnings
+         Sink::new().track_mut(),
+-        EmptyIntrospector.track(),
++        Route::default().track(),
+         Context::none().track(),
+         math,
+         SpanMode::Uniform(ctx.span),
+diff --git a/crates/typst-library/src/routines.rs b/crates/typst-library/src/routines.rs
+index 63c46f7..d21018f 100644
+--- a/crates/typst-library/src/routines.rs
++++ b/crates/typst-library/src/routines.rs
+@@ -55,8 +55,9 @@ routines! {
+     fn eval_string(
+         world: Tracked<dyn World + '_>,
+         library: &LazyHash<Library>,
+-        sink: TrackedMut<Sink>,
+         introspector: Tracked<dyn Introspector + '_>,
++        sink: TrackedMut<Sink>,
++        route: Tracked<Route>,
+         context: Tracked<Context>,
+         string: &str,
+         spans: SpanMode,
+diff --git a/docs/src/world.rs b/docs/src/world.rs
+index 954cf2b..3a41415 100644
+--- a/docs/src/world.rs
++++ b/docs/src/world.rs
+@@ -312,8 +312,9 @@ fn eval_mapped(
+     typst_eval::eval_string(
+         engine.world,
+         engine.library,
+-        TrackedMut::reborrow_mut(&mut engine.sink),
+         EmptyIntrospector.track(),
++        TrackedMut::reborrow_mut(&mut engine.sink),
++        engine.route.track(),
+         Context::none().track(),
+         &text,
+         spans,
+diff --git a/tests/suite/scripting/import.typ b/tests/suite/scripting/import.typ
+index 9abe548..bd29a1d 100644
+--- a/tests/suite/scripting/import.typ
++++ b/tests/suite/scripting/import.typ
+@@ -347,6 +347,17 @@
+ 
+ This is never reached.
+ 
++--- import-cyclic-eval-direct eval ---
++// Cyclic import via `eval` of this file.
++// Error: 7-32 cyclic import
++#eval("import \"./import.typ\"")
++
++--- import-cyclic-eval-indirect eval ---
++// Cyclic import via `eval` by importing another file which re-imports this
++// file.
++// Error: "tests/suite/scripting/modules/cycle3-eval.typ" 2:7-2:33 cyclic import
++#eval("import \"./modules/cycle3-eval.typ\"")
++
+ --- import-renamed-old-name eval ---
+ // Renaming does not import the old name (without items).
+ #import "./modules/chap1.typ" as something
+diff --git a/tests/suite/scripting/modules/cycle3-eval.typ b/tests/suite/scripting/modules/cycle3-eval.typ
+new file mode 100644
+index 0000000..1cac21d
+--- /dev/null
++++ b/tests/suite/scripting/modules/cycle3-eval.typ
+@@ -0,0 +1,2 @@
++// SKIP
++#eval("import \"../import.typ\"")

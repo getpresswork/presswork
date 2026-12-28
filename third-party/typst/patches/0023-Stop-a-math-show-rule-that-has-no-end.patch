@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Mon, 28 Dec 2026 15:21:51 +0000
+Subject: [PATCH] Stop a math show rule that has no end
+
+A show rule for equations can match its own output through an element such as
+`math.cancel`. The math layout did not count the depth of such a rule, so the
+stack of the program became full, and the program stopped. In an application,
+this closes the window.
+
+Now the rule gives the usual error "maximum show rule depth exceeded".
+
+This is typst/typst#9060 by Ian, which is newer than 0.15.1. Remove this patch
+when Typst has the change.
+
+diff --git a/crates/typst-library/src/math/ir/resolve.rs b/crates/typst-library/src/math/ir/resolve.rs
+index ff3692a..e236d71 100644
+--- a/crates/typst-library/src/math/ir/resolve.rs
++++ b/crates/typst-library/src/math/ir/resolve.rs
+@@ -129,6 +129,8 @@ impl<'a, 'v, 'e> MathResolver<'a, 'v, 'e> {
+         content: &'a Content,
+         styles: StyleChain<'a>,
+     ) -> SourceResult<()> {
++        self.engine.route.increase();
++
+         let pairs = (self.engine.library.routines.realize)(
+             RealizationKind::Math,
+             self.engine,
+@@ -142,6 +144,8 @@ impl<'a, 'v, 'e> MathResolver<'a, 'v, 'e> {
+             resolve_realized(elem, self, styles)?;
+         }
+ 
++        self.engine.route.decrease();
++
+         Ok(())
+     }
+ }
+diff --git a/tests/suite/scripting/recursion.typ b/tests/suite/scripting/recursion.typ
+index f4319fc..b140137 100644
+--- a/tests/suite/scripting/recursion.typ
++++ b/tests/suite/scripting/recursion.typ
+@@ -62,3 +62,16 @@ $ x $
+ // Hint: 22-33 maybe there are too deeply nested elements
+ #show heading: it => heading[it]
+ $ #heading[hi] $
++
++--- recursion-show-math-realize-indirect paged ---
++// This wasn't handled before due to the indirection of the rendered math
++// element (i.e. `math.cancel`) leaving us solely in the math IR.
++#show math.equation: it => {
++  // Found while halfway through writing an actual show rule.
++  show rect: it
++  it
++}
++// Error: 10-20 maximum show rule depth exceeded
++// Hint: 10-20 maybe a show rule matches its own output
++// Hint: 10-20 maybe there are too deeply nested elements
++$ cancel(std.rect()) $

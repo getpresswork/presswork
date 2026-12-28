@@ -4112,3 +4112,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - **Install** and **Download** stay buttons, because a download is not a selection.
   - Publish does not show the sentence about a project without profiles, the sentence that points to the list above, or a format that repeats the name of the profile.
 - **Reason:** A person clicks the name of an item and not a small link at its end. The link of the versions also had two lines in a narrow column and touched the next row.
+
+## D418. Corrections from the next Typst version are patches
+
+- **Status:** Accepted, 2026-12-28. This adds to D373. **Origin:** Project owner.
+- **Decision:**
+  - Five corrections that Typst merged after 0.15.1 are patches now: the place of a hyphen in a link (typst/typst#8714), a link in a link (#8778), a math show rule that has no end (#9060), a file that evaluates itself (#9137), and the description of a figure in HTML (#8953).
+  - The message of each patch has the number of the pull request and the name of its author. The patch goes away when Presswork moves to the Typst release that has the correction.
+  - The corrections are also in the official pages, because they do not change a page. One detail is different from Typst: a repeated hyphen at the start of a line keeps its style from 0.15.1, except where a link starts or ends.
+- **Reason:** The first two faults stopped the export of a correct document. The third closed the window of Presswork, and the fourth used all the memory of the computer. The date of the next Typst release is not known.
+- **Not in this version:** The correction for a heading before a paragraph with a footnote (#8592), because the patch for footnotes already does this. New functions of the language, such as columns with a separator, because a document must also compile with the official Typst.

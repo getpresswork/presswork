@@ -37,6 +37,11 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | Keep the text of placed elements in HTML | An e-book has the text of aligned paragraphs, grids, and shapes, with its alignment. | Only the HTML output |
 | Add room between an italic letter and an upright character | An italic letter does not touch the bracket, the question mark, or the footnote number after it. | If the project selects it |
 | Keep the pixels of an image only while they are needed | A document with many photos needs much less memory, and it opens faster. | No |
+| Give a hyphen the place of its word | A link with only the first part of a divided word does not stop the export to PDF ([typst/typst#8714](https://github.com/typst/typst/pull/8714)). | No |
+| Correct the tags of a link in a link | A link that contains a different link and goes across two paragraphs does not stop the export to PDF ([typst/typst#8778](https://github.com/typst/typst/pull/8778)). | No |
+| Stop a math show rule that has no end | Such a rule gives an error, and it does not close the program ([typst/typst#9060](https://github.com/typst/typst/pull/9060)). | No |
+| Stop a file that evaluates itself | Such a file gives an error, and it does not fill the memory ([typst/typst#9137](https://github.com/typst/typst/pull/9137)). | No |
+| Keep the description of a figure in HTML | An e-book has the alternative description of a figure ([typst/typst#8953](https://github.com/typst/typst/pull/8953)). | Only the HTML output |
 
 ## Rules
 
@@ -48,6 +53,7 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 - All tests of Typst must pass with the corrections and without them. The tests, and a Typst program that you build from the clone, use the corrections if the environment has the variable `TYPST_CORRECTIONS`. If a correction changes the expected output of a test in HTML, put the new hash in `tests/corrected/html.txt`, and tell the reason in the message of the patch.
 - A patch also changes the documentation. If it changes what the reference of Typst tells, it changes the text of the reference in the same crate, because the Docs pane of Presswork shows this text. If a person can see its effect, the [guide](../../guide/src/typst-versions.md) tells it. A new patch has a row in the table above.
 - Keep each patch small and about one subject. Then it is easy to move to the next Typst version.
+- If Typst has a correction that is newer than the release, a patch can use it. Its message has the number of the pull request and the name of the author. You remove this patch when you move to the release that has the correction.
 
 ## Change a patch
 

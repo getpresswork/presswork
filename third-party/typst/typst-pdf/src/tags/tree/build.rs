@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 //! Building the logical tree.
 //!
 //! The tree of [`Frame`]s which is split up into pages doesn't necessarily
@@ -772,7 +773,7 @@ fn split_outer_group(
         }
 
         // Update progressions to jump into the inner entry instead.
-        let prev = tree.progressions[entry.prog_idx as usize];
+        let prev = entry.id;
         for prog in tree.progressions[entry.prog_idx as usize..].iter_mut() {
             if *prog == prev {
                 *prog = nested;

@@ -66,6 +66,14 @@ With the official pages, the result is different in these conditions:
 - A heading or a caption has a footnote, and the document has an outline. The footnote is then also on the page of the outline, and the numbers of all footnotes change.
 - An e-book has text with a position on the page, for example a date on the right. This text is then not in the e-book.
 
+With both selections, Presswork also corrects some faults that do not change a page:
+
+- A link has only the first part of a word, and the line breaks in that part. The export to PDF then stopped with an error.
+- A link contains a different link and goes across two paragraphs. The export to PDF then stopped with an error.
+- A show rule for equations matches its own output. The program then stopped.
+- A file uses `eval` to import itself. The program then used all the memory.
+- A figure has an alternative description. The e-book then did not have it.
+
 An installed version is always the official program, without the corrections. If a new Presswork has a newer built-in Typst, a project with an exact pin needs the installed version. A project with the official pages then keeps its pages. A project with the corrections can get different page breaks.
 
 ## Changes with a different version

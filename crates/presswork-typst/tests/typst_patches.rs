@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use presswork_typst::{
-    Datetime, Fonts, PageLayout, PagedDocument, World, compile, page_sizes, proof_pages,
+    Datetime, ExportSettings, Fonts, Format, PageLayout, PagedDocument, World, compile, export,
+    page_sizes, proof_pages,
 };
 
 const NOTE_IN_NOTE: &str = "#set page(width: 200pt, height: 120pt, margin: 10pt)\n\
@@ -77,11 +78,37 @@ const NOTES_IN_TITLES: &str = "#set page(width: 300pt, height: 200pt, margin: 20
     #figure(rect(), caption: [Picture#footnote[Entry in a caption]])\n\
     Text#footnote[Entry in the text]";
 
-fn document_of(text: &str, layout: PageLayout) -> Option<PagedDocument> {
+fn world(text: &str) -> World {
     let today = Datetime::from_ymd(2026, 12, 27);
-    let mut world = World::new(Arc::new(Fonts::embedded()), today).with_page_layout(layout);
+    let mut world = World::new(Arc::new(Fonts::embedded()), today);
     world.set_main_text(text);
-    compile(&world).document
+    world
+}
+
+fn document_of(text: &str, layout: PageLayout) -> Option<PagedDocument> {
+    compile(&world(text).with_page_layout(layout)).document
+}
+
+fn messages(text: &str) -> Vec<String> {
+    let problems = compile(&world(text)).diagnostics;
+    problems
+        .into_iter()
+        .map(|problem| problem.message)
+        .collect()
+}
+
+fn pdf_size(text: &str) -> Result<usize, String> {
+    let settings = ExportSettings {
+        format: Format::Pdf,
+        standards: Vec::new(),
+        print_profile: None,
+        pixel_per_pt: 1.0,
+        date: None,
+        pages: None,
+    };
+    let document = document(text).ok_or("the text has an error")?;
+    let files = export(&document, &settings).map_err(|error| error.to_string())?;
+    Ok(files.concat().len())
 }
 
 fn document(text: &str) -> Option<PagedDocument> {
@@ -395,4 +422,43 @@ fn a_photo_gets_its_place_from_its_header() {
     let size = page_sizes(&document(&text).unwrap(), false)[0];
 
     assert_eq!((size.width.round(), size.height.round()), (72.0, 36.0));
+}
+
+#[test]
+fn a_link_with_the_first_part_of_a_divided_word_has_a_pdf() {
+    let text = "#set text(hyphenate: true)\n\
+                #block(width: 0.9cm)[#link(\"https://example.org\")[test]ing]";
+
+    assert!(pdf_size(text).unwrap() > 0);
+}
+
+#[test]
+fn a_repeated_hyphen_after_a_link_has_a_pdf() {
+    let text = "#set text(lang: \"cs\", hyphenate: true)\n\
+                #block(width: 0.9cm)[#link(\"https://example.org\")[test-]ing]";
+
+    assert!(pdf_size(text).unwrap() > 0);
+}
+
+#[test]
+fn a_link_in_a_link_across_two_paragraphs_has_a_pdf() {
+    let text = "This #link(\"https://example.org\")[is a link\n\
+                #link(\"https://example.com\")[ with two paragraphs.\n\n\
+                Thanks for the] attention.] Okay.";
+
+    assert!(pdf_size(text).unwrap() > 0);
+}
+
+#[test]
+fn a_math_show_rule_without_an_end_is_an_error() {
+    let text = "#show math.equation: it => { show rect: it; it }\n$ cancel(std.rect()) $";
+
+    assert_eq!(messages(text), ["maximum show rule depth exceeded"]);
+}
+
+#[test]
+fn a_file_that_evaluates_itself_is_an_error() {
+    let text = "#eval(\"import \\\"main.typ\\\"\")";
+
+    assert_eq!(messages(text), ["cyclic import"]);
 }

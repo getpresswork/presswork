@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use std::fmt::{self, Debug, Formatter};
 use std::hash::{Hash, Hasher};
 
@@ -55,8 +56,9 @@ routines! {
     fn eval_string(
         world: Tracked<dyn World + '_>,
         library: &LazyHash<Library>,
-        sink: TrackedMut<Sink>,
         introspector: Tracked<dyn Introspector + '_>,
+        sink: TrackedMut<Sink>,
+        route: Tracked<Route>,
         context: Tracked<Context>,
         string: &str,
         spans: SpanMode,

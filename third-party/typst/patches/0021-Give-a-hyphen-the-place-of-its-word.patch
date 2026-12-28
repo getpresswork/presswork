@@ -1,0 +1,224 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Mon, 28 Dec 2026 15:21:43 +0000
+Subject: [PATCH] Give a hyphen the place of its word
+
+If a link has only the first part of a word, and the line breaks in that
+part, the export to PDF stopped with the error "expected link ancestor in
+logical tree". The hyphen had the last place of the line in the logical
+sequence, so it was after the link and not in it.
+
+Now a hyphen comes directly after the text that it follows, or directly
+before the text that it comes before.
+
+This is typst/typst#8714 by Tobias Schmitz, which is newer than 0.15.1. One
+part is different: some languages repeat a hyphen at the start of the next
+line. This hyphen keeps the style of the first one, as in 0.15.1, because a
+different style can move text. Only if a link starts or ends there, it has the
+style of the text after it. Remove this patch when Typst has the change.
+
+diff --git a/crates/typst-layout/src/inline/line.rs b/crates/typst-layout/src/inline/line.rs
+index 1aa313b..1aff360 100644
+--- a/crates/typst-layout/src/inline/line.rs
++++ b/crates/typst-layout/src/inline/line.rs
+@@ -6,7 +6,7 @@ use typst_library::introspection::{SplitLocator, Tag, TagFlags};
+ use typst_library::layout::{
+     Abs, Dir, Em, Fr, Frame, FrameItem, ParLine, ParLineEnd, Point,
+ };
+-use typst_library::model::ParLineMarker;
++use typst_library::model::{LinkElem, ParLineMarker};
+ use typst_library::text::{Lang, TextElem, families, variant};
+ use typst_utils::Numeric;
+ 
+@@ -160,26 +160,37 @@ pub fn line<'a>(
+     // Collect the items for the line.
+     let mut items = Items::new();
+ 
++    collect_items(&mut items, engine, p, range, &trim);
++
+     // Add a hyphen at the line start, if a previous dash should be repeated.
+     if let Some(pred) = pred
+         && pred.dash == Some(Dash::Hard)
+-        && let Some(base) = pred.items.trailing_text()
+-        && should_repeat_hyphen(base.lang, full)
+-        && let Some(hyphen) =
+-            ShapedText::hyphen(engine, p.config.fallback, base, trim.shaping, false)
++        && let Some(pred_text) = pred.items.trailing_text()
++        && should_repeat_hyphen(pred_text.lang, full)
+     {
+-        items.push(Item::Text(hyphen), LogicalIndex::START_HYPHEN);
++        // The hyphen has the style of the dash. But if a link starts or ends
++        // between the two lines, the hyphen has the style of the text after it,
++        // because the PDF tags must agree with the link.
++        let link = |text: &ShapedText| text.styles.get_cloned(LinkElem::current);
++        let (idx, base) = match items.leading_text_indexed() {
++            Some((idx, text)) if link(text) != link(pred_text) => (idx.before(), text),
++            Some((idx, _)) => (idx.before(), pred_text),
++            None => (LogicalIndex::START, pred_text),
++        };
++        if let Some(hyphen) =
++            ShapedText::hyphen(engine, p.config.fallback, base, trim.shaping, false)
++        {
++            items.prepend(Item::Text(hyphen), idx);
++        }
+     }
+ 
+-    collect_items(&mut items, engine, p, range, &trim);
+-
+     // Add a hyphen at the line end, if we ended on a soft hyphen.
+     if dash == Some(Dash::Soft)
+-        && let Some(base) = items.trailing_text()
++        && let Some((base_idx, base)) = items.trailing_text_indexed()
+         && let Some(hyphen) =
+             ShapedText::hyphen(engine, p.config.fallback, base, trim.shaping, true)
+     {
+-        items.push(Item::Text(hyphen), LogicalIndex::END_HYPHEN);
++        items.push(Item::Text(hyphen), base_idx.after());
+     }
+ 
+     // Ensure that there is no weak spacing at the start and end of the line.
+@@ -747,6 +758,11 @@ impl<'a> Items<'a> {
+         self.0.push((idx, entry.into()));
+     }
+ 
++    /// Insert a new item at the start of the line.
++    pub fn prepend(&mut self, entry: impl Into<ItemEntry<'a>>, idx: LogicalIndex) {
++        self.0.insert(0, (idx, entry.into()));
++    }
++
+     /// Iterate over the items.
+     pub fn iter(&self) -> impl DoubleEndedIterator<Item = &Item<'a>> {
+         self.0.iter().map(|(_, item)| &**item)
+@@ -768,6 +784,14 @@ impl<'a> Items<'a> {
+         self.0.iter().find(|(_, item)| !item.is_tag())?.1.text()
+     }
+ 
++    /// Access the first item (skipping tags), if it is text.
++    pub fn leading_text_indexed(&self) -> Option<(LogicalIndex, &ShapedText<'a>)> {
++        self.0
++            .iter()
++            .find(|(_, item)| !item.is_tag())
++            .and_then(|(idx, item)| Some((*idx, item.text()?)))
++    }
++
+     /// Access the first item (skipping tags) mutably, if it is text.
+     pub fn leading_text_mut(&mut self) -> Option<&mut ShapedText<'a>> {
+         self.0.iter_mut().find(|(_, item)| !item.is_tag())?.1.text_mut()
+@@ -778,6 +802,15 @@ impl<'a> Items<'a> {
+         self.0.iter().rev().find(|(_, item)| !item.is_tag())?.1.text()
+     }
+ 
++    /// Access the last item (skipping tags), if it is text.
++    pub fn trailing_text_indexed(&self) -> Option<(LogicalIndex, &ShapedText<'a>)> {
++        self.0
++            .iter()
++            .rev()
++            .find(|(_, item)| !item.is_tag())
++            .and_then(|(idx, item)| Some((*idx, item.text()?)))
++    }
++
+     /// Access the last item (skipping tags) mutably, if it is text.
+     pub fn trailing_text_mut(&mut self) -> Option<&mut ShapedText<'a>> {
+         self.0.iter_mut().rev().find(|(_, item)| !item.is_tag())?.1.text_mut()
+@@ -825,14 +858,45 @@ impl Debug for Items<'_> {
+ pub struct LogicalIndex(usize);
+ 
+ impl LogicalIndex {
+-    const START_HYPHEN: Self = Self(0);
+-    const END_HYPHEN: Self = Self(usize::MAX);
++    /// The index before all items.
++    const START: Self = Self(0);
+ 
+     /// Create a logical index from the index of an item in the [`p.items`](Preparation::items).
+     const fn from_item_index(i: usize) -> Self {
+         // This won't overflow because the `idx` comes from a vector which is
+         // limited to `isize::MAX` elements.
+-        Self(i + 1)
++        // Create indices in a way that there is always a space before the
++        // first, between two and (most likely) after the last one. This allows
++        // generating logical indices for soft hyphens. One space is enough
++        // because there is at most a single leading and trailing item
++        // before/after the first/last text item in the line.
++        Self(2 * i + 1)
++    }
++
++    /// Create a new logical index directly before this one.
++    ///
++    /// Should only be called on a "real" logical index, not one that was
++    /// created using [`Self::before`] or [`Self::after`], because there is only
++    /// room for a single additional logical index between two items.
++    const fn before(self) -> Self {
++        Self(
++            self.0
++                .checked_sub(1)
++                .expect("can't create logical index before this one"),
++        )
++    }
++
++    /// Create a new logical index directly after this one.
++    ///
++    /// Should only be called on a "real" logical index, not one that was
++    /// created using [`Self::before`] or [`Self::after`], because there is only
++    /// room for a single additional logical index between two items.
++    const fn after(self) -> Self {
++        Self(
++            self.0
++                .checked_add(1)
++                .expect("can't create logical index after this one"),
++        )
+     }
+ }
+ 
+diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
+index 83b663e..dd88ddf 100644
+--- a/tests/ref/pdf/hashes.txt
++++ b/tests/ref/pdf/hashes.txt
+@@ -594,7 +594,7 @@ bfac906e0fb86ffa78c8efd57d464c9a highlight-edges-bounds
+ b57230d6caff28fc5c6c5a525fa442f5 highlight-stroke
+ c2a6755b44ce0b28a33cc41263d674f2 html-frame-in-layout
+ d531529ec494f9ede036cedacfec6180 hyphenate
+-cb09693b5121fa44e74a73d603388b6e hyphenate-between-shape-runs
++709f2a372bd8e45fe89f72c0608c9942 hyphenate-between-shape-runs
+ 7573dd55555dbe6dac5bc2b5b5b059c5 hyphenate-es-capitalized-names
+ 33564090f2f0de63afa2b21a773e14fb hyphenate-es-repeat-hyphen
+ 981274da03a75e1a5d14cb7429cb9cdb hyphenate-off-temporarily
+@@ -862,7 +862,7 @@ f2f89d9af70adc43d65dc6f5f17706c7 issue-grid-base-auto-row-list
+ 82a168477d3e35944d186ad48379b975 issue-grid-gutter-skip
+ 6b54adea6d9f616e09556230128aff98 issue-grid-skip
+ 41442b0eca61961d26c0d0efd5e1ac78 issue-grid-skip-list
+-4e8df9a8dbe5696c2222b622ed9fb482 issue-hyphenate-after-tag
++292e575d4a87cb05cb421c538ca31679 issue-hyphenate-after-tag
+ 604a2ef11b220e6c1525ba1a40685611 issue-hyphenate-in-link
+ 4cd4c3ea70c9ada25ccdda479a4444a3 issue-math-realize-hide
+ 9fb27e62d6e71eda1da71b2bd9c3f69e issue-math-realize-scripting
+diff --git a/tests/ref/pdftags/hashes.txt b/tests/ref/pdftags/hashes.txt
+index 1713287..32af833 100644
+--- a/tests/ref/pdftags/hashes.txt
++++ b/tests/ref/pdftags/hashes.txt
+@@ -49,6 +49,8 @@ b32143e1f765df4cde0fec032eeca669 issue-7301-link-tags-empty-link-body-footnote
+ f5f3604f1588538567ec71405654998a issue-7301-link-tags-empty-link-body-linebreak
+ 375c458d2f076f603c2d001d9ff5bbb8 issue-7301-link-tags-empty-link-body-mutliple
+ 5ab61f7e0ec959263cf94e8a7c2c2740 issue-7763-text-tags-span-order
++c224c9b9de88cc28465647ad99ac5c01 issue-7777-missing-link-parent
++45c9cfe17a8402f6c0869fd5267dce5e issue-7777-missing-link-parent-repeated-hyphen
+ 4c9538b1955e189fda33054d5f5fc50a issue-7789-list-tags-breaking
+ a82a398895d6aa9fbf754e9bccf1fc73 lang-tags-pars-basic
+ 1d4724e9204407592d0ed20eeb376b51 lang-tags-propagation
+diff --git a/tests/suite/pdftags/link.typ b/tests/suite/pdftags/link.typ
+index ad89d1c..a9cb499 100644
+--- a/tests/suite/pdftags/link.typ
++++ b/tests/suite/pdftags/link.typ
+@@ -67,3 +67,13 @@ Look #link("https://github.com/typst/typst")[this #parbreak() thing].
+ 
+ --- issue-7301-link-tags-empty-link-body-mutliple pdftags ---
+ #link("asf")[#none\ #none] #link("asf")[#none\ #none]
++
++--- issue-7777-missing-link-parent pdftags ---
++#set text(hyphenate: true)
++#block(width: 0.9cm)[#link("x")[test]ing]
++
++--- issue-7777-missing-link-parent-repeated-hyphen pdftags ---
++// In Czech and some other slavic languages hyphens are repeated at the start
++// of the next line, which can cause issues with links in PDF.
++#set text(lang: "cs", hyphenate: true)
++#block(width: 0.9cm)[#link("x")[test-]ing]
