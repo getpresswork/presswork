@@ -5,6 +5,8 @@ The [Download](../#download) part of the home page shows the newest version. It 
 - `x86_64` for Intel and Advanced Micro Devices (AMD) processors.
 - `aarch64` for Arm processors, for example Apple silicon or a Windows computer with a Snapdragon processor.
 
+Presswork 1.0 has the name “Diderot”. Its prereleases have versions such as `1.0.0-alpha.1`. They can have faults, so keep a copy of your work. **Settings** shows the version that you use.
+
 > **Note:** The packages have no digital signatures yet. Your operating system warns you before the first start. The steps below tell what to do.
 
 ## Windows

@@ -55,7 +55,7 @@ In an encrypted project, the server cannot do these things:
 
 The desktop does these jobs. A member can select one desktop to run the routines of the project when it is online.
 
-Before release 1.0, an external security audit examines the encryption design and its code.
+Before the first release with encrypted projects, an external security audit examines the encryption design and its code.
 
 ## Downloads
 

@@ -84,7 +84,7 @@ The release train makes a release every two weeks. A commit does not bump the ve
 6. It starts the release workflow for the tag.
 7. The release workflow builds the packages for all platforms. It makes a GitHub release with the packages, a SHA-256 checksum file, and the release notes.
 
-A maintainer can start the release train by hand, for example for an urgent correction. A dry run calculates the next version but changes nothing. When a milestone is complete, a maintainer starts the release train with the next minor version. For example, 0.2.0 comes after milestone 1.
+A maintainer can start the release train by hand, for example for an urgent correction. A dry run calculates the next version but changes nothing. A maintainer also starts the first beta release, the first release candidate, and the release itself by hand. Refer to [Prereleases](#prereleases).
 
 ## Nightly builds
 
@@ -94,10 +94,28 @@ Each night, the nightly workflow looks for new commits on `main`. If there are n
 
 Presswork uses Semantic Versioning. All crates have the same version.
 
-Before 1.0, the minor version shows the milestone that is in progress. Refer to the [Roadmap](roadmap.md).
+### Prereleases
 
-- Each release of the release train bumps only the patch version, for example from 0.1.3 to 0.1.4.
-- When a milestone is complete, a maintainer releases the next minor version by hand.
+Before a major release, the release train makes prereleases (D405). For example, `1.0.0-alpha.2` comes after `1.0.0-alpha.1`. The [Roadmap](roadmap.md) gives the content of the release.
+
+| Prerelease | Condition |
+| --- | --- |
+| alpha | New functions come, and functions can change. |
+| beta | All functions of the release are there. Only corrections come. |
+| rc | A release candidate. It becomes the release if testers find no serious fault. |
+
+- Each release of the release train bumps only the number of the prerelease.
+- A maintainer gives the version for the next kind, for example `1.0.0-beta.1`.
+- The notes of the release contain the changes of all its prereleases.
+- GitHub marks each prerelease. The server image of a prerelease does not get the tag `latest`.
+- The update check of a release does not offer a prerelease. The update check of a prerelease does.
+- DEB and RPM packages have the version `1.0.0~alpha.1`, because these systems put it before `1.0.0`. An MSI file has only the numbers, `1.0.0`.
+
+### Names
+
+Each major release has the name of a great thinker (D404). The file `crates/presswork/release-names.txt` has one line for each major version. The GitHub release and the Settings dialog show the name. The release train stops if a major version has no name.
+
+### After 1.0
 
 After 1.0, git-cliff calculates the version from the commit types:
 

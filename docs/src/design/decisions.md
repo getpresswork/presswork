@@ -278,7 +278,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D39. Two-factor sign-in and encryption
 
-- **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
+- **Status:** Accepted, 2026-11-15. D406 changes the dates. **Origin:** Project owner.
 - **Decision:** Before version 1, add two-factor sign-in and encryption at rest. Also add end-to-end encrypted projects. Sign-in through OpenID Connect stays at version 1.
 - **Reason:** Publishers keep unpublished texts and sensitive data on the server.
 - **Other options:** Sign-in through OpenID Connect earlier.
@@ -572,7 +572,7 @@ Do not change what an accepted decision says. You can correct its language. To c
 
 ## D81. Milestones set the minor version before 1.0
 
-- **Status:** Accepted, 2026-11-15. **Origin:** Project owner.
+- **Status:** Accepted, 2026-11-15. Replaced by D405 for the versions after 0.4.6. **Origin:** Project owner.
 - **Decision:** Before 1.0, each release of the release train bumps only the patch version. When a milestone is complete, a maintainer starts the release train with the next minor version. After 1.0, the commit types set the version change. This decision replaces the version rule of D37 before 1.0.
 - **Reason:** The version tells which milestone a release belongs to, as the roadmap shows. The release train continues every two weeks.
 - **Other options:** A minor version for each release with a `feat` commit, and no version numbers in the roadmap.
@@ -3927,3 +3927,36 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A dialog with a long form gives the height to its buttons and its error text first. The form gets the rest, and it scrolls.
 - **Reason:** The label covered words in the line above the cursor while two persons wrote in one chapter. In the smallest window, six dialogs lost their buttons, because a column gives the height to its first parts.
 - **Other options:** A label that is partly transparent. The words below it are still hard to read. A larger smallest window. It does not help on a small screen.
+
+## D404. Names of major releases
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner.
+- **Decision:**
+  - Each major release has the name of a great thinker. All its prereleases and later releases have the same name.
+  - Release 1.0 has the name “Diderot”.
+  - `crates/presswork/release-names.txt` keeps the names. The title of the GitHub release and the Settings dialog show the name after the version. The release train stops if a major version has no name.
+- **Reason:** A name is easier to remember than a number. Denis Diderot edited the *Encyclopédie* for more than 20 years, with more than 100 authors. Its plates show how to cast type, set it, and print. Presswork is a tool for the same work.
+- **Other options:** Only numbers.
+
+## D405. Prereleases of a major release
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner (the prereleases and the first version). Default (the details). This replaces D81 for the versions after 0.4.6.
+- **Decision:**
+  - The release after 0.4.6 is `1.0.0-alpha.1`. The release train then bumps only the last number, every two weeks.
+  - An alpha release can get new functions. A beta release gets only corrections. A release candidate becomes the release if testers find no serious fault.
+  - A maintainer gives the version of the first beta release, of the first release candidate, and of the release.
+  - DEB and RPM packages have a tilde (`1.0.0~alpha.1`). MSI files have only the numbers, and each prerelease replaces the installed one.
+- **Reason:** The next goal is release 1.0, not a milestone. The version tells testers how complete it is.
+- **Not in this version:** A notice in 0.4.6 about the prereleases. Its update check does not count them, so its users must download the first prerelease themselves.
+- **Other options:** Releases 0.5 to 0.9 for the milestones. One long beta period, during which no new functions are possible.
+
+## D406. The content of release 1.0
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner. This changes the milestones of the roadmap and the dates in D39.
+- **Decision:**
+  - Release 1.0 has the functions of today, and also: checks of the export files, the ISBN pool and ONIX, checklists and templates, submissions and peer review, budgets, contracts, and reports, the termbase, the translation workspace, screen reader support, and the Git bridge.
+  - Before the release, the installers get digital signatures, and the guides become complete.
+  - All other parts of the milestones come after 1.0. The [Roadmap](roadmap.md) lists them.
+  - The external security audit comes before the first release with encrypted projects. Encryption at rest also comes after 1.0.
+- **Reason:** A publisher can make and sell books with these functions. The other parts would delay the release, and the needs of the first users can change them.
+- **Other options:** Release 1.0 with only the functions of today. Release 1.0 after all nine milestones.

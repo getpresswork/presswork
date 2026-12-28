@@ -1,10 +1,37 @@
 # Roadmap
 
-This chapter gives the milestones. The release train makes a release every two weeks. So each milestone has more than one release. The releases of milestone *n* have the versions 0.*n*.x. Refer to [Delivery](delivery.md).
+This chapter tells which parts of Presswork are complete, what release 1.0 adds, and what comes later. The release train makes a release every two weeks. Refer to [Delivery](delivery.md).
 
-## Milestone 1: thin slice (0.1)
+## Release 1.0 “Diderot”
 
-Milestone 1 makes a small version of each part, from end to end. The goal is to find design problems between the parts early.
+Release 1.0 has the functions of today and the functions below. Until then, the release train makes prereleases of 1.0 (D405). Decision D406 gives the content of the release.
+
+New functions:
+
+- Checks of the export files with veraPDF for PDF/A and PDF/UA, and with EPUBCheck for electronic publications (EPUB).
+- The pool of the International Standard Book Numbers (ISBN) of a publisher.
+- ONline Information eXchange (ONIX) export for shops and distributors.
+- Checklists, and templates for the tasks and the due dates of a new publication.
+- Calls for papers, submissions, and peer review.
+- Contacts, contracts, budgets, and costs.
+- Reports, with CSV export and Typst PDF export.
+- The termbase.
+- The translation workspace, translation memory, and XML Localization Interchange File Format (XLIFF).
+- Screen reader support.
+- The Git bridge.
+
+Before the release:
+
+- Digital signatures for the installers and for the updates.
+- Complete guides for users and administrators.
+
+## Complete parts
+
+The first releases had milestones. The releases of milestone *n* have the versions 0.*n*.x. The other chapters use the numbers of the milestones to tell when a part came.
+
+### Milestone 1: thin slice (0.1)
+
+Milestone 1 made a small version of each part, from end to end. The goal was to find design problems between the parts early.
 
 1. Cargo workspace, CI, release builds, the release train, and this book.
 2. Desktop application. A main window with the workspace bar, and the design system with tokens, themes, fonts, and icons.
@@ -22,85 +49,82 @@ Milestone 1 makes a small version of each part, from end to end. The goal is to 
 14. Desktop application: sign in, open a server project, edit with another person, complete tasks, and chat.
 15. Installers for all platforms.
 
-## Milestone 2: editor and preview (0.2)
+### Milestone 2: editor and preview (0.2)
 
-- Editor: more cursors, find and replace, completion, tooltips, go to definition, and folding.
-- Editor: Vim mode, and right-to-left and Chinese, Japanese, and Korean (CJK) text.
+- Editor: more cursors, find and replace, completion, tooltips, go to definition, folding, and Vim keys.
 - Preview: spreads, guides, jumps between source and pages, and thumbnails.
-- The style panel, the table builder, and the math builder.
+- The page design dialog, the table builder, and the math builder.
 - The typesetting QA report and the baseline grid check.
 - Spelling and house style.
 - Suggestion mode.
 - Export profiles, native preflight, and build reports.
 - The home dashboard, the Typst scratchpad, and operating system integration.
 - The command-line tool.
-- The updater, with digital signatures.
 
-## Milestone 3: collaboration (0.3)
+### Milestone 3: collaboration (0.3)
 
 - Presence with remote cursors, and follow mode.
 - Revisions, the history slider, text compare, and page compare.
 - Tickets and comments with text anchors and page anchors.
-- Links, backlinks, hover cards, and the Related panel.
+- Links, backlinks, and the Related panel.
 - Chat with channels, direct messages, replies, and files.
-- The inbox, notifications, summary emails, and web push notifications.
-- The email bridge.
+- The inbox, notifications, and summary emails.
 - The offline queue and conflict messages.
-- Two-factor sign-in, sessions and devices, and encryption at rest.
-- The web portal for queries and proofs, also on phones, with watermarked proofs. Proof links for readers without an account are complete.
-- Proof collation.
+- Two-factor sign-in, sessions, and devices.
+- Proof links for readers without an account.
 - The admin console, backups and restore, and the support bundle.
-- The Git bridge.
 
-## Milestone 4: library and research (0.4)
+### Milestone 4 and later parts (0.4)
 
-- Works, editions, files, and page maps.
-- Standard editions with purposes and scopes.
+- Library: works, editions, files, page numbers, highlights, and notes.
+- Import of BibTeX, BibLaTeX, and Hayagriva files, and lookups by ISBN and digital object identifier (DOI).
 - OCR on the server with Tesseract, and on the desktop with ocrs.
-- Shared annotations and research notes.
-- The quote checker, the similarity check, and the concordance.
-- The citation style editor.
+- The quote checker.
+- The book index.
+- The calendar and the board for tasks, and the board of the books of an organization.
+- EPUB export, covers with spine widths and barcodes, and PDF/X-4.
+- The official and the corrected Typst, page locks, and repairs for lines.
+
+## After 1.0
+
+These parts have no version yet. The needs of the users set their sequence.
+
+**Editor and language**
+
+- Right-to-left text, and Chinese, Japanese, and Korean (CJK) text.
+- Translations of the interface.
+- Controlled language checks, and find and replace in the organization.
+- The read-aloud function.
+
+**Collaboration**
+
+- Hover cards, web push notifications, and the email bridge.
+- The web portal for queries, also on phones, with watermarked proofs. Proof collation.
+- Teams, configurable roles, and co-publishing.
+
+**Library and research**
+
+- Standard editions with purposes and scopes, and import from Zotero.
+- The similarity check, the concordance, and the citation style editor.
 - Lift from vector PDF files: charts, tables, and equations.
-- Import from Zotero, BibTeX, BibLaTeX, and Hayagriva, and lookups by International Standard Book Number (ISBN) and digital object identifier (DOI).
 
-## Milestone 5: production management (0.5)
+**Production management**
 
-- Roles, permissions, teams, and co-publishing.
-- Configurable workflows and the workflow board.
-- Checklists with manual and automatic items.
-- Templates for books, periodicals, technical documentation, and academic publications.
-- List, board, timeline, calendar, and table views, with two-way calendar sync.
-- Dependencies, milestones, and schedule templates.
-- Progress and time.
-- Contacts, contracts, and deliverables.
-- Routines with schedules and event triggers.
-- Reports, with CSV export and Typst PDF export.
+- Configurable workflows and routines.
+- The timeline, dependencies, milestones, progress, and time. Two-way calendar sync.
 
-## Milestone 6: production and output (0.6)
+**Production and output**
 
-- veraPDF validation and the accessibility audit.
-- electronic publication (EPUB) export with EPUBCheck.
-- Covers, spine widths, and barcodes.
-- The ISBN pool, ONline Information eXchange (ONIX) export, Crossref deposits, Journal Article Tag Suite (JATS) export, and Open Researcher and Contributor ID (ORCID) identifiers.
-- Print production: International Color Consortium (ICC) profiles, the soft proof, marks, imposition, and PDF/X.
+- Crossref deposits, Journal Article Tag Suite (JATS) export, and Open Researcher and Contributor ID (ORCID) identifiers.
+- The soft proof, marks, and imposition.
 - Print plans, cost estimates, and the copyfitting assistant.
 - Hyphenation exceptions.
 - The asset library and clearances.
-- Budgets and costs.
 - Brand kits, the template gallery, the chart builder, and the tools for packages and templates.
+- Shared content blocks, variants, the structure board, and data merge.
 - Version migration and the compile profiler.
 
-## Milestone 7: language, reuse, and intake (0.7)
-
-- The termbase.
-- The translation workspace, translation memory, and XML Localization Interchange File Format (XLIFF).
-- Controlled language checks, and find and replace in the organization.
-- Shared content blocks, variants, the structure board, and data merge.
-- Back-of-book index tools.
-- The read-aloud function.
-- Calls for papers, submissions, and peer review.
-
-## Milestone 8: AI assistance (0.8)
+**AI assistance**
 
 - The AI gateway, the AI policy, the AI audit log, quotas, and provenance labels.
 - Inline AI tools and the assistant.
@@ -110,20 +134,12 @@ Milestone 1 makes a small version of each part, from end to end. The goal is to 
 - The desktop Model Context Protocol (MCP) server and the team MCP endpoint.
 - Overnight batch jobs and whole-book context.
 
-## Milestone 9: platform and operations (0.9)
+**Platform and operations**
 
-- Plugins with WebAssembly.
-- Encrypted projects.
-- Webhooks.
+- Plugins with WebAssembly, and webhooks.
+- Encryption at rest and encrypted projects. An external security audit examines them before their release.
 - Team packages and team font libraries.
-- Enterprise deployment, retention rules, audit log export, and IP allow lists.
-- OpenTelemetry export.
-
-## Release 1.0
-
-- Screen reader support and translations of the interface.
-- Digital signatures for the installers.
 - Flatpak, Homebrew, and winget packages.
 - Sign-in through OpenID Connect.
-- An external security audit.
-- Guides for users and administrators.
+- Enterprise deployment, retention rules, audit log export, and IP allow lists.
+- OpenTelemetry export.
