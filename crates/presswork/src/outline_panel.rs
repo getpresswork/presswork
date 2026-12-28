@@ -7,6 +7,7 @@ use presswork_typst::{Analysis, Figure, Heading, LabelKind, PagePoint, SourceRan
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::rows::Rows;
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, size, space as gap, style};
@@ -17,6 +18,7 @@ use crate::tool_header;
 const MAX_INDENT_LEVEL: u16 = 6;
 pub(crate) const LIST: &str = "outline-list";
 const CURRENT_CRUMB: f32 = 0.5;
+const WAITING_ROWS: usize = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Message {
@@ -37,6 +39,7 @@ pub(crate) struct OutlinePanel {
     open: bool,
     headings: Vec<Heading>,
     figures: Vec<Figure>,
+    has_pages: bool,
     top: f32,
     followed: Option<usize>,
 }
@@ -52,6 +55,7 @@ impl Default for OutlinePanel {
             open: true,
             headings: Vec::new(),
             figures: Vec::new(),
+            has_pages: false,
             top: 0.0,
             followed: None,
         }
@@ -79,6 +83,7 @@ impl OutlinePanel {
     pub(crate) fn set_analysis(&mut self, analysis: Option<&Analysis>) {
         self.set_headings(analysis.map_or_else(Vec::new, Analysis::outline));
         self.figures = analysis.map_or_else(Vec::new, Analysis::figures);
+        self.has_pages = analysis.is_some();
     }
 
     pub(crate) fn headings(&self) -> &[Heading] {
@@ -236,12 +241,13 @@ impl OutlinePanel {
         current: Option<usize>,
         note: Option<String>,
     ) -> Element<'a, Message> {
-        let note = note.or_else(|| {
-            (self.headings.is_empty() && self.figures.is_empty())
-                .then(|| localizer.text("outline-empty"))
-        });
+        let is_empty = self.headings.is_empty() && self.figures.is_empty();
+        let note =
+            note.or_else(|| (is_empty && self.has_pages).then(|| localizer.text("outline-empty")));
         let body: Element<'_, Message> = if let Some(note) = note {
             tool_header::inset(text(note).size(font_size::SMALL).style(style::muted))
+        } else if is_empty {
+            skeleton(WAITING_ROWS).gap(gap::XXS).view()
         } else {
             let rows = self.rows();
             responsive(move |size| self.list(&rows, current, size.height, localizer)).into()
@@ -615,7 +621,10 @@ mod tests {
 
     #[test]
     fn view_tells_when_the_document_has_no_headings() {
-        let panel = OutlinePanel::default();
+        let panel = OutlinePanel {
+            has_pages: true,
+            ..OutlinePanel::default()
+        };
         let localizer = Localizer::english();
 
         let mut ui = simulator(panel.view(&localizer, Some(0), None));
@@ -645,6 +654,7 @@ mod tests {
             "outline-title",
             "outline-toggle",
             "outline-empty",
+            "outline-errors",
             "outline-needs-engine",
             "outline-figure",
             "outline-table",
@@ -653,5 +663,21 @@ mod tests {
         ] {
             assert_ne!(localizer.text(id), id);
         }
+    }
+    #[test]
+    fn a_panel_without_pages_does_not_say_that_the_document_has_no_headings() {
+        let panel = OutlinePanel::default();
+        let localizer = Localizer::english();
+
+        let mut ui = simulator(panel.view(&localizer, None, None));
+
+        assert!(
+            ui.find("The document has no headings and no figures.")
+                .is_err()
+        );
+        assert!(
+            ui.find(iced_test::selector::id(presswork_ui::skeleton::ID))
+                .is_ok()
+        );
     }
 }

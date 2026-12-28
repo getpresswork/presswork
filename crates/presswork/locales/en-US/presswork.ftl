@@ -1190,6 +1190,7 @@ index-needs-engine = The book index is available only with the built-in Typst en
 outline-title = Structure
 outline-toggle = Structure
 outline-empty = The document has no headings and no figures.
+outline-errors = The structure shows when the document has no errors.
 outline-needs-engine = The structure is available only with the built-in Typst engine.
 outline-figure = Figure
 outline-table = Table

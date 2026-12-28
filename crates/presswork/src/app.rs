@@ -6910,8 +6910,14 @@ impl App {
             ));
         }
         if self.outline.is_open() {
-            let note = (!self.compiler.backend().is_embedded())
-                .then(|| self.localizer.text("outline-needs-engine"));
+            let note = if !self.compiler.backend().is_embedded() {
+                Some("outline-needs-engine")
+            } else if self.pages_analysis.is_none() && self.compiled.is_some() {
+                Some("outline-errors")
+            } else {
+                None
+            };
+            let note = note.map(|id| self.localizer.text(id));
             let current = self.heading_trail().last().copied();
             let outline = self.outline.view(&self.localizer, current, note);
             side.push(("outline", outline.map(Message::Outline)));
