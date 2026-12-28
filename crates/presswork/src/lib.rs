@@ -21,6 +21,7 @@ mod docs_view;
 mod double_shift;
 mod editor_tabs;
 mod examples;
+mod export_check;
 mod export_form;
 mod file_panel;
 mod files;

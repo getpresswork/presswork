@@ -133,6 +133,7 @@ mod compiling;
 mod covers;
 mod details;
 mod documents;
+mod export_checks;
 mod focus;
 mod forms;
 mod hints;
@@ -3072,7 +3073,11 @@ impl App {
                 if let Some(pages) = self.publish.finish(index, run, result) {
                     self.exported_pages(index, pages);
                 }
-                Task::none()
+                self.check_export(index)
+            }
+            publish_view::Message::Check(index) => self.check_or_download(index),
+            publish_view::Message::CheckStep { index, run, step } => {
+                self.check_step(index, run, step)
             }
             publish_view::Message::ShowProblem(index, problem) => {
                 self.show_export_problem(index, problem)

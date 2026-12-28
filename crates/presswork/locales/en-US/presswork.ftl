@@ -1297,6 +1297,27 @@ publish-stopped = The export stopped before the end. Export again.
 publish-outside = The file { $path } is outside the project folder. Presswork writes export files only in the project folder.
 publish-failed = Presswork cannot export the document. { $error }
 publish-write-failed = Presswork cannot write { $path }. { $error }
+publish-check-offer = { $program } can tell if this file agrees with { $standards }. The download has { $size } MB.
+publish-check-download = Download and check
+publish-check-loading = Download of { $program }: { $percent }%
+publish-check-running = { $program } checks the file…
+publish-check-agrees = { $program } { $version } checked the file. It agrees with { $standards }.
+publish-check-faults = { $program } { $version } checked the file. It does not agree with { $standards }.
+publish-check-missing = The file does not say that it is { $standards }.
+publish-check-fault = { $count ->
+    [0] { $message } ({ $rule })
+    [one] Page { $pages }: { $message } ({ $rule })
+   *[other] Pages { $pages }: { $message } ({ $rule })
+}
+publish-check-fault-place = { $place }: { $message } ({ $rule })
+publish-check-more = { $count ->
+    [one] The build report has 1 more problem.
+   *[other] The build report has { $count } more problems.
+}
+publish-check-failed = { $program } did not check the file. { $error }
+publish-check-again = Check again
+publish-check-both = { $first } and { $second }
+publish-check-epub = EPUB 3
 publish-format-pdf = PDF
 publish-format-png = PNG, { $ppi } ppi
 publish-format-svg = SVG
@@ -1520,6 +1541,8 @@ toolchains-built-in-official = Built in, official pages
 toolchains-in-use = In use
 toolchains-use = Use for this project
 toolchains-remove = Remove
+toolchains-checkers = Checkers of export files
+toolchains-checker-error = Presswork cannot remove { $program }. { $error }
 toolchains-install = Install
 toolchains-installing = Installing { $percent }%
 toolchains-loading = Presswork gets the list of versions.

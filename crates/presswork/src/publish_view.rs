@@ -1,10 +1,12 @@
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{Text, button, column, container, row, rule};
 use iced::{Element, Fill};
-use presswork_project::{ExportFormat, ExportProfile, ProfileChange, ProfileChangeError, Project};
+use presswork_project::{
+    ExportFormat, ExportProfile, ProfileChange, ProfileChangeError, Project, standard_label,
+};
 use presswork_typst::Problem;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
@@ -13,6 +15,7 @@ use presswork_ui::widget::{dialog_button, scrollable, small_button};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::compiler::{Export, ExportFailure};
+use crate::export_check::{self, CheckState};
 use crate::export_form::{self, ExportForm};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::lock_dialog::pages_text;
@@ -38,6 +41,14 @@ pub(crate) enum Message {
         result: Result<Export, ExportFailure>,
     },
     ShowProblem(usize, usize),
+    /// Checks the exported file with its reference program, and downloads the
+    /// program first if it is not there.
+    Check(usize),
+    CheckStep {
+        index: usize,
+        run: u64,
+        step: export_check::Step,
+    },
     Add,
     Edit(usize),
     Remove(usize),
@@ -64,6 +75,8 @@ enum Trouble {
 #[derive(Debug, Default)]
 pub(crate) struct PublishView {
     states: HashMap<usize, State>,
+    /// The check of the file of each profile, with the number of its run.
+    checks: HashMap<usize, (u64, CheckState)>,
     runs: u64,
     form: Option<ExportForm>,
     removing: Option<usize>,
@@ -106,7 +119,49 @@ impl PublishView {
         }
         self.runs += 1;
         self.states.insert(index, State::Running(self.runs));
+        self.checks.remove(&index);
         Some(self.runs)
+    }
+
+    /// The file and the build report of a finished export.
+    pub(crate) fn exported(&self, index: usize) -> Option<(&Path, &Path)> {
+        match self.states.get(&index)? {
+            State::Done(export) => Some((export.files.first()?, &export.report)),
+            State::Running(_) | State::Failed(_) => None,
+        }
+    }
+
+    pub(crate) fn set_check(&mut self, index: usize, state: CheckState) -> u64 {
+        self.runs += 1;
+        self.checks.insert(index, (self.runs, state));
+        self.runs
+    }
+
+    pub(crate) fn check_step(&mut self, index: usize, run: u64, step: export_check::Step) {
+        if let Some((current, state)) = self.checks.get_mut(&index)
+            && *current == run
+        {
+            state.advance(step);
+        }
+    }
+
+    /// The profiles whose file waits for the download of its checker.
+    pub(crate) fn offered(&self) -> Vec<usize> {
+        let mut waiting: Vec<usize> = self
+            .checks
+            .iter()
+            .filter(|(_, (_, state))| matches!(state, CheckState::Offered(..)))
+            .map(|(index, _)| *index)
+            .collect();
+        waiting.sort_unstable();
+        waiting
+    }
+
+    /// Two downloads at one time could both bring Java.
+    pub(crate) fn is_downloading(&self) -> bool {
+        self.checks
+            .values()
+            .any(|(_, state)| matches!(state, CheckState::Downloading(..)))
     }
 
     /// Gives the pages of a complete export.
@@ -156,10 +211,7 @@ impl PublishView {
     }
 
     pub(crate) fn first_file(&self, index: usize) -> Option<&Path> {
-        match self.states.get(&index)? {
-            State::Done(report) => report.files.first().map(PathBuf::as_path),
-            State::Running(_) | State::Failed(_) => None,
-        }
+        self.exported(index).map(|(file, _)| file)
     }
 
     pub(crate) fn problem(&self, index: usize, problem: usize) -> Option<&Problem> {
@@ -171,6 +223,7 @@ impl PublishView {
 
     pub(crate) fn clear(&mut self) {
         self.states.clear();
+        self.checks.clear();
         self.changed.clear();
         self.form = None;
         self.removing = None;
@@ -235,7 +288,9 @@ impl PublishView {
             | Message::Open(_)
             | Message::ShowInFolder(_)
             | Message::Exported { .. }
-            | Message::ShowProblem(..) => {}
+            | Message::ShowProblem(..)
+            | Message::Check(_)
+            | Message::CheckStep { .. } => {}
         }
         false
     }
@@ -255,9 +310,11 @@ impl PublishView {
                     ProfileChange::Add(_) => {}
                     ProfileChange::Edit(index, _) => {
                         self.states.remove(index);
+                        self.checks.remove(index);
                     }
                     ProfileChange::Remove(removed) => {
                         self.states.retain(|index, _| index < removed);
+                        self.checks.retain(|index, _| index < removed);
                     }
                 }
                 true
@@ -480,6 +537,10 @@ impl PublishView {
                         .style(style::tone(Tone::Success)),
                 );
                 lines = lines.push(file_buttons(index, report, localizer));
+                lines = lines.push(self.checks.get(&index).map(|(_, state)| {
+                    let start = (!self.is_downloading()).then_some(Message::Check(index));
+                    export_check::view(state, &profile.standards, start, localizer)
+                }));
                 if !report.problems.is_empty() && self.is_above(&profile.name, &report.problems) {
                     let mut args = FluentArgs::new();
                     args.set("count", report.problems.len());
@@ -549,16 +610,6 @@ fn summary(profile: &ExportProfile, localizer: &Localizer) -> String {
         }
         ExportFormat::Svg => localizer.text("publish-format-svg"),
         ExportFormat::Epub => localizer.text("publish-format-epub"),
-    }
-}
-
-pub(crate) fn standard_label(name: &str) -> String {
-    if name.starts_with(|character: char| character.is_ascii_digit()) {
-        return format!("PDF {name}");
-    }
-    match name.split_once('-') {
-        Some((family, version)) => format!("PDF/{}-{version}", family.to_uppercase()),
-        None => format!("PDF/{}", name.to_uppercase()),
     }
 }
 
@@ -646,7 +697,10 @@ pub(crate) fn no_project<'a>(localizer: &Localizer) -> Element<'a, Message> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use iced_test::{selector, simulator};
+    use presswork_toolchain::Checker;
     use presswork_typst::ProblemKind;
 
     use super::*;
@@ -794,6 +848,72 @@ mod tests {
         view.finish(0, earlier, Ok(report()));
 
         assert_eq!(view.states.get(&0), Some(&State::Running(later)));
+    }
+
+    fn exported_view(profiles: usize) -> PublishView {
+        let mut view = PublishView::default();
+        for index in 0..profiles {
+            let run = view.start(index).unwrap();
+            view.finish(index, run, Ok(report()));
+        }
+        view
+    }
+
+    #[test]
+    fn a_new_export_drops_the_check_of_the_earlier_file() {
+        let mut view = exported_view(1);
+        view.set_check(0, CheckState::Running(Checker::VeraPdf));
+
+        view.start(0).unwrap();
+
+        assert!(view.checks.is_empty());
+    }
+
+    #[test]
+    fn a_step_of_an_earlier_check_is_ignored() {
+        let mut view = exported_view(1);
+        let earlier = view.set_check(0, CheckState::Running(Checker::VeraPdf));
+        let later = view.set_check(0, CheckState::Downloading(Checker::VeraPdf, 5));
+
+        view.check_step(0, earlier, export_check::Step::Downloaded(80));
+        assert_eq!(
+            view.checks[&0].1,
+            CheckState::Downloading(Checker::VeraPdf, 5)
+        );
+        view.check_step(0, later, export_check::Step::Downloaded(80));
+        assert_eq!(
+            view.checks[&0].1,
+            CheckState::Downloading(Checker::VeraPdf, 80)
+        );
+    }
+
+    #[test]
+    fn a_second_download_waits_for_the_first_one() {
+        let mut view = exported_view(2);
+        view.set_check(1, CheckState::Offered(Checker::VeraPdf, 1));
+        let localizer = Localizer::english();
+        let offered = |view: &PublishView| {
+            let profiles = [print(), print()];
+            let mut ui =
+                simulator(view.view(&localizer, &profiles, Path::new("main.typ"), true, None));
+            ui.click("Download and check").unwrap();
+            ui.into_messages().count()
+        };
+
+        assert_eq!(offered(&view), 1);
+        view.set_check(0, CheckState::Downloading(Checker::VeraPdf, 5));
+        assert_eq!(offered(&view), 0);
+    }
+
+    #[test]
+    fn a_change_of_a_profile_drops_its_check() {
+        let (_folder, mut project) = book(TWO);
+        let mut view = exported_view(2);
+        view.set_check(1, CheckState::Running(Checker::VeraPdf));
+
+        view.change_profiles(Message::ConfirmRemove(1), &mut project, false);
+
+        assert!(view.checks.is_empty());
     }
 
     #[test]
@@ -1002,13 +1122,6 @@ mod tests {
 
         assert!(ui.find("Export").is_ok());
         assert!(ui.find("Proof links").is_ok());
-    }
-
-    #[test]
-    fn standards_have_the_names_of_the_standards() {
-        assert_eq!(standard_label("a-2b"), "PDF/A-2b");
-        assert_eq!(standard_label("ua-1"), "PDF/UA-1");
-        assert_eq!(standard_label("1.7"), "PDF 1.7");
     }
 
     #[test]

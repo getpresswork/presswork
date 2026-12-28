@@ -9,7 +9,7 @@ use iced::futures::Stream;
 use iced::widget::{Button, button, column, container, progress_bar, row, rule, space};
 use iced::{Element, Fill, FillPortion, Task};
 use presswork_toolchain::{
-    Client, Engine, Platform, Progress, Release, Toolchains, Version, VersionReq,
+    Checker, Checkers, Client, Engine, Platform, Progress, Release, Toolchains, Version, VersionReq,
 };
 use presswork_typst::PageLayout;
 use presswork_ui::icon::{Icon, icon};
@@ -23,6 +23,7 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::tool_header;
 
 const DICTIONARIES: &str = "dictionaries";
+const CHECKERS: &str = "checkers";
 const VERSION_WIDTH: f32 = 96.0;
 const SIZE_WIDTH: f32 = 64.0;
 const ROW_HEIGHT: f32 = 28.0;
@@ -31,7 +32,7 @@ const PROGRESS_GIRTH: f32 = 4.0;
 const MEGABYTE: u64 = 1_000_000;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 29] = [
+pub(crate) const TEXT_IDS: [&str; 31] = [
     "status-typst",
     "status-typst-official",
     "status-typst-missing",
@@ -61,6 +62,8 @@ pub(crate) const TEXT_IDS: [&str; 29] = [
     "toolchains-remove-error",
     "toolchains-pin-error",
     "toolchains-no-folder",
+    "toolchains-checkers",
+    "toolchains-checker-error",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,6 +84,7 @@ enum Releases {
 enum Problem {
     Install(Version, String),
     Remove(Version, String),
+    RemoveChecker(Checker, String),
     NoFolder,
 }
 
@@ -103,6 +107,7 @@ pub(crate) struct ToolchainPanel {
     wanted: Option<VersionReq>,
     problem: Option<Problem>,
     dictionaries: DictionaryList,
+    checkers: Option<Checkers>,
 }
 
 #[derive(Debug, Clone)]
@@ -118,14 +123,18 @@ pub(crate) enum Message {
     Remove(Version),
     Use(Version, PageLayout),
     Dictionaries(dictionary_list::Message),
+    RemoveChecker(Checker),
 }
 
 impl ToolchainPanel {
     pub(crate) fn new(root: Option<PathBuf>, embedded: Version) -> Self {
-        let dictionaries = root
-            .as_deref()
-            .and_then(std::path::Path::parent)
-            .map(|data| data.join(DICTIONARIES));
+        let data = root.as_deref().and_then(Path::parent);
+        let dictionaries = data.map(|data| data.join(DICTIONARIES));
+        let checkers = data.and_then(|data| {
+            Checkers::new(data.join(CHECKERS))
+                .inspect_err(|error| tracing::error!(%error, "The list of checkers is not valid"))
+                .ok()
+        });
         let mut panel = Self {
             toolchains: root.map(Toolchains::new),
             client: None,
@@ -137,6 +146,7 @@ impl ToolchainPanel {
             wanted: None,
             problem: None,
             dictionaries: DictionaryList::new(dictionaries),
+            checkers,
         };
         panel.refresh();
         panel
@@ -144,6 +154,10 @@ impl ToolchainPanel {
 
     pub(crate) fn data_folder(&self) -> Option<&Path> {
         self.toolchains.as_ref()?.root().parent()
+    }
+
+    pub(crate) fn checkers(&self) -> Option<&Checkers> {
+        self.checkers.as_ref()
     }
 
     pub(crate) fn installed_dictionaries(&self) -> &[String] {
@@ -243,6 +257,7 @@ impl ToolchainPanel {
                 self.refresh();
             }
             Message::Remove(version) => self.remove(&version),
+            Message::RemoveChecker(checker) => self.remove_checker(checker),
             Message::Use(..) => {}
             Message::Dictionaries(message) => {
                 let client = self.client();
@@ -253,6 +268,16 @@ impl ToolchainPanel {
             }
         }
         Task::none()
+    }
+
+    fn remove_checker(&mut self, checker: Checker) {
+        self.problem = None;
+        if let Some(checkers) = &self.checkers
+            && let Err(error) = checkers.remove(checker)
+        {
+            tracing::warn!(%error, checker = checker.name(), "The checker was not removed");
+            self.problem = Some(Problem::RemoveChecker(checker, error.to_string()));
+        }
     }
 
     fn load(&mut self) -> Task<Message> {
@@ -270,7 +295,7 @@ impl ToolchainPanel {
         )
     }
 
-    fn client(&mut self) -> Result<Client, String> {
+    pub(crate) fn client(&mut self) -> Result<Client, String> {
         if let Some(client) = &self.client {
             return Ok(client.clone());
         }
@@ -371,7 +396,10 @@ impl ToolchainPanel {
             _ => None,
         };
         let lists = row![
-            container(self.installed_list(localizer, choice, layout)).width(FillPortion(1)),
+            column![container(self.installed_list(localizer, choice, layout)).height(Fill)]
+                .push(self.checker_list(localizer))
+                .spacing(gap::S)
+                .width(FillPortion(1)),
             rule::vertical(1).style(style::hairline),
             container(self.available_list(localizer, pin)).width(FillPortion(1)),
             rule::vertical(1).style(style::hairline),
@@ -458,6 +486,36 @@ impl ToolchainPanel {
         ]
         .spacing(gap::S)
         .into()
+    }
+
+    /// The Publish workspace downloads the checkers, so this list shows only the
+    /// checkers that are on the computer.
+    fn checker_list(&self, localizer: &Localizer) -> Option<Element<'_, Message>> {
+        let checkers = self.checkers.as_ref()?;
+        let rows: Vec<Element<'_, Message>> = Checker::ALL
+            .into_iter()
+            .filter(|checker| checkers.is_installed(*checker))
+            .map(|checker| {
+                let version = checkers.version(checker).unwrap_or_default();
+                row![
+                    text(format!("{} {version}", checker.name())).size(font_size::SMALL),
+                    space().width(Fill),
+                    action(
+                        Icon::Trash2,
+                        localizer.text("toolchains-remove"),
+                        Message::RemoveChecker(checker),
+                    ),
+                ]
+                .height(ROW_HEIGHT)
+                .align_y(Vertical::Center)
+                .into()
+            })
+            .collect();
+        (!rows.is_empty()).then(|| {
+            column![heading(localizer, "toolchains-checkers"), column(rows)]
+                .spacing(gap::S)
+                .into()
+        })
     }
 
     fn available_list(
@@ -642,6 +700,11 @@ fn problem_text(localizer: &Localizer, problem: &Problem) -> String {
             args.set("version", version.to_string());
             args.set("error", sentence(error));
             "toolchains-remove-error"
+        }
+        Problem::RemoveChecker(checker, error) => {
+            args.set("program", checker.name());
+            args.set("error", sentence(error));
+            "toolchains-checker-error"
         }
         Problem::NoFolder => "toolchains-no-folder",
     };
@@ -1050,6 +1113,30 @@ mod tests {
         for id in TEXT_IDS {
             assert_ne!(localizer.text(id), id);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn remove_deletes_an_installed_checker() {
+        let root = tempfile::tempdir().unwrap();
+        presswork_toolchain::install_fake_checkers(&root.path().join(CHECKERS), "").unwrap();
+        let mut panel = panel(&root.path().join("toolchains"));
+        let localizer = Localizer::english();
+        let title = "Checkers of export files";
+        let list = |panel: &ToolchainPanel| panel.checker_list(&localizer).is_some();
+        assert!(
+            simulator(panel.checker_list(&localizer).unwrap())
+                .find(title)
+                .is_ok()
+        );
+
+        for checker in Checker::ALL {
+            assert!(list(&panel));
+            let _ = panel.update(Message::RemoveChecker(checker));
+        }
+
+        assert!(!list(&panel));
+        assert_eq!(panel.problem, None);
     }
 
     #[test]

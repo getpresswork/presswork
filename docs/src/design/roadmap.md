@@ -8,7 +8,6 @@ Release 1.0 has the functions of today and the functions below. Until then, the 
 
 New functions:
 
-- Checks of the export files with veraPDF for PDF/A and PDF/UA, and with EPUBCheck for electronic publications (EPUB).
 - The pool of the International Standard Book Numbers (ISBN) of a publisher.
 - ONline Information eXchange (ONIX) export for shops and distributors.
 - Checklists, and templates for the tasks and the due dates of a new publication.
@@ -82,8 +81,12 @@ Milestone 1 made a small version of each part, from end to end. The goal was to 
 - The quote checker.
 - The book index.
 - The calendar and the board for tasks, and the board of the books of an organization.
-- EPUB export, covers with spine widths and barcodes, and PDF/X-4.
+- Electronic publications (EPUB), covers with spine widths and barcodes, and PDF/X-4.
 - The official and the corrected Typst, page locks, and repairs for lines.
+
+### Release 1.0, complete functions
+
+- Checks of the export files with veraPDF for PDF/A and PDF/UA, and with EPUBCheck for EPUB files.
 
 ## After 1.0
 

@@ -163,6 +163,25 @@ ISBN #book.isbn
 
 Presswork writes the accessibility data into each e-book. It tells the reader about the table of contents, the reading order, and the math. If all images have an alternative text, it also tells that a screen reader can read the full book. Shops in the European Union ask for this data.
 
+## Check the file against its standard
+
+Presswork can check a finished file with the reference program of its standard. Shops and archives often use the same program.
+
+| File | Program |
+| --- | --- |
+| PDF/A and PDF/UA | veraPDF |
+| E-book (EPUB) | EPUBCheck |
+
+1. Export the file. The profile then shows if a program can check it.
+2. The first time, click **Download and check**. Presswork downloads the program and a Java runtime for it. The text next to the button tells the size.
+3. Read the result below the profile. If the file does not agree with the standard, each problem has its rule and its pages, or its place in the e-book.
+
+After the first download, Presswork checks each new export without a click. The [build report](#build-reports) contains the full result.
+
+To remove a program, open the [Typst versions and dictionaries](typst-versions.md) panel, and click **Remove** next to the program.
+
+Other PDF files, such as PDF/X-4, have no free reference program. [Preflight](#preflight) examines these files.
+
 ## Preflight
 
 Preflight examines each export for the limits of its profile. It finds images with a lower resolution, pages with a different size, and pages with less bleed. It also finds text that is too near to the edge of the page. It finds colors with too much ink and colors that the profile does not permit. It also finds fonts and characters that are missing. In the Write workspace, the preview puts a box in the error color around each preflight problem.
@@ -171,7 +190,7 @@ Preflight also examines the document for readers who use a screen reader. It fin
 
 ## Build reports
 
-Each export writes a build report, `<profile name>.report.json`, next to the export files. It records the versions of Presswork and Typst, the profile, the time, and the number of pages. It also records the fonts, the warnings, the preflight problems, and the size and the SHA-256 digest of each file.
+Each export writes a build report, `<profile name>.report.json`, next to the export files. It records the versions of Presswork and Typst, the profile, the time, and the number of pages. It also records the fonts, the warnings, the preflight problems, and the size and the SHA-256 digest of each file. If a program [checked the file](#check-the-file-against-its-standard), the report has the name and the version of the program and all problems that it found.
 
 ## The command-line tool
 

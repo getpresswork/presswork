@@ -62,5 +62,6 @@ zbus-secret-service-keyring-store.workspace = true
 iced_runtime.workspace = true
 iced_test.workspace = true
 presswork-ocr = { workspace = true, features = ["testing"] }
+presswork-toolchain = { workspace = true, features = ["testing"] }
 resvg.workspace = true
 tempfile.workspace = true

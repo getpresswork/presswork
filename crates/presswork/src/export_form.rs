@@ -4,7 +4,7 @@ use iced::widget::{column, container, row, space};
 use iced::{Element, Fill, padding};
 use presswork_project::{
     Colors, ExportFormat, ExportProfile, Length, Manifest, PDF_ACCESSIBLE, PDF_ARCHIVES,
-    PDF_PRINTER, PDF_VERSIONS, PageSize, ProfileChange, ProfileProblem,
+    PDF_PRINTER, PDF_VERSIONS, PageSize, ProfileChange, ProfileProblem, standard_label,
 };
 use presswork_ui::footer::with_footer;
 use presswork_ui::style::{self, Tone};
@@ -14,7 +14,6 @@ use presswork_ui::{font, font_size, line_height, space as gap};
 
 use crate::admin_panel::Choice;
 use crate::i18n::{FluentArgs, Localizer};
-use crate::publish_view::standard_label;
 
 pub(crate) const NAME_INPUT: &str = "export-form-name";
 const DIALOG_WIDTH: f32 = 600.0;
