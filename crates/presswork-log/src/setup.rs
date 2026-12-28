@@ -9,7 +9,7 @@ use tracing_subscriber::{EnvFilter, Registry, reload};
 use crate::{LogError, LogLayer, LogStore, open_log_files};
 
 pub const DEFAULT_FILTER: &str =
-    "info,wgpu_core=warn,wgpu_hal=warn,naga=warn,iced_wgpu=warn,cosmic_text=warn";
+    "info,wgpu_core=warn,wgpu_hal=warn,naga=warn,iced_wgpu=warn,iced_winit=warn,cosmic_text=warn";
 
 const DEFAULT_CAPACITY: usize = 10_000;
 
@@ -126,5 +126,16 @@ mod tests {
         };
 
         assert!(matches!(build(&config), Err(LogError::Filter { .. })));
+    }
+    #[test]
+    fn the_information_of_the_window_library_stays_out_of_the_log() {
+        let (subscriber, logging) = build(&LogConfig::default()).unwrap();
+
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::info!(target: "iced_winit", "a window with its icon");
+            tracing::warn!(target: "iced_winit", "a warning");
+        });
+
+        assert_eq!(messages(&logging.store), ["a warning"]);
     }
 }
