@@ -13,11 +13,12 @@ use crate::workspace::Workspace;
 
 impl App {
     pub(super) fn pick_image(&mut self) -> Task<Message> {
-        if self.project.is_none() {
+        let Some(project) = &self.project else {
             return self.tell("image-needs-project");
-        }
+        };
         let title = self.localizer.text("image-pick");
-        Task::perform(image_dialog::pick(title), |picked| {
+        let folder = project.root().to_path_buf();
+        Task::perform(image_dialog::pick(title, folder), |picked| {
             Message::Image(image_dialog::Message::Picked(picked))
         })
     }

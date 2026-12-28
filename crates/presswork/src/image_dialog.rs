@@ -55,9 +55,10 @@ pub(crate) fn is_image(path: &Path) -> bool {
         })
 }
 
-pub(crate) async fn pick(title: String) -> Option<PathBuf> {
+pub(crate) async fn pick(title: String, folder: PathBuf) -> Option<PathBuf> {
     rfd::AsyncFileDialog::new()
         .set_title(title)
+        .set_directory(folder)
         .add_filter("PNG, JPEG, SVG, WebP, GIF", &EXTENSIONS)
         .pick_file()
         .await
