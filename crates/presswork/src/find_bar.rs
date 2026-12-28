@@ -31,9 +31,17 @@ pub(crate) enum Message {
     Close,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Shown {
+    #[default]
+    No,
+    Yes,
+    UntilEnter,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct FindBar {
-    open: bool,
+    shown: Shown,
     replacing: bool,
     query: Query,
     replacement: String,
@@ -45,11 +53,11 @@ pub(crate) struct FindBar {
 
 impl FindBar {
     pub(crate) fn is_open(&self) -> bool {
-        self.open
+        self.shown != Shown::No
     }
 
     pub(crate) fn open(&mut self, replacing: bool, selected: Option<String>) {
-        self.open = true;
+        self.shown = Shown::Yes;
         self.replacing = replacing;
         if let Some(text) = selected {
             self.query.text = text;
@@ -57,8 +65,17 @@ impl FindBar {
         }
     }
 
+    /// As in Vim, where Enter goes from the search back to the text.
+    pub(crate) fn close_after_enter(&mut self) {
+        self.shown = Shown::UntilEnter;
+    }
+
+    pub(crate) fn closes_after_enter(&self) -> bool {
+        self.shown == Shown::UntilEnter
+    }
+
     pub(crate) fn close(&mut self) {
-        self.open = false;
+        self.shown = Shown::No;
         self.matches.clear();
         self.searched = None;
     }
@@ -96,7 +113,7 @@ impl FindBar {
     }
 
     pub(crate) fn refresh(&mut self, editor: &Editor) {
-        if !self.open {
+        if !self.is_open() {
             return;
         }
         let key = (editor.id(), editor.revision());

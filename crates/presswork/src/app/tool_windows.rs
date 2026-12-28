@@ -132,16 +132,13 @@ impl App {
         &'a self,
         editor: Element<'a, Message>,
     ) -> Element<'a, Message> {
-        let trail = self.heading_trail();
-        if trail.is_empty() {
-            return editor;
-        }
-        column![
-            editor,
-            hairline(),
-            self.outline.trail_view(trail).map(Message::Outline)
-        ]
-        .into()
+        // The editor has the same place with and without the path. In a new
+        // place it takes the keyboard from the find bar.
+        let path = Some(self.heading_trail()).filter(|trail| !trail.is_empty());
+        column![editor]
+            .push(path.is_some().then(hairline))
+            .push(path.map(|trail| self.outline.trail_view(trail).map(Message::Outline)))
+            .into()
     }
 
     pub(super) fn heading_trail(&self) -> Vec<usize> {

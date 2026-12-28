@@ -117,7 +117,7 @@ To use the Vim keys in the editor, select **Settings…** in the Presswork menu,
 
 - The modes are Normal, Insert, Visual, and Visual line.
 - Operators, motions, counts, text objects, and `.` operate as in Vim. For example, `ci(` changes the text between parentheses, and `di$` deletes the text of an equation.
-- `/` opens the find bar. `n` and `N` go to the next and the previous match.
+- `/` opens the find bar, and Enter goes back to the text at the first match. `n` and `N` go to the next and the previous match.
 - `gj` and `gk` move by one row in a long line.
 - `y` also copies the text to the clipboard. The shortcuts with Ctrl operate as usual, but Ctrl+R does the last undone change again.
 

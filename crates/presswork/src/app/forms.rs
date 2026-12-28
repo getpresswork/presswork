@@ -5,7 +5,7 @@ use iced::widget::operation;
 use iced::{Element, Subscription, Task, event, keyboard, window};
 use presswork_ui::focus::{self, Step};
 
-use super::{App, Message, escape_key};
+use super::{App, EDITOR, Message, escape_key};
 use crate::table_builder::TableBuilder;
 use crate::{
     book_details, cover_dialog, design_dialog, export_form, file_panel, files, image_dialog,
@@ -180,6 +180,19 @@ impl App {
             'e' | 'g' | 'k' => self.search.is_some(),
             ',' => self.search.is_none() && self.open_form() == Some(Form::Settings),
             _ => false,
+        }
+    }
+
+    pub(super) fn covers_text(&self) -> bool {
+        self.menu_open || self.has_dialog()
+    }
+
+    /// A dialog, the search, or the menu took the keyboard from the text.
+    pub(super) fn focus_text_again(&self, covered: bool) -> Task<Message> {
+        if covered && !self.covers_text() && self.shows_write() {
+            operation::focus(EDITOR)
+        } else {
+            Task::none()
         }
     }
 

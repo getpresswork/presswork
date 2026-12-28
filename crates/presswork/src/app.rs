@@ -140,6 +140,8 @@ mod focus;
 mod forms;
 mod hints;
 mod images;
+#[cfg(test)]
+mod keyboard_tests;
 mod notices;
 mod organizations;
 mod outside;
@@ -2553,7 +2555,11 @@ impl App {
             tasks.push(match effect {
                 VimEffect::Act(action) => self.edit(action),
                 VimEffect::Copy(text) => iced::clipboard::write(text),
-                VimEffect::Find => self.open_find(false),
+                VimEffect::Find => {
+                    let opened = self.open_find(false);
+                    self.find.close_after_enter();
+                    opened
+                }
                 VimEffect::FindNext => self.find_again(true),
                 VimEffect::FindPrevious => self.find_again(false),
             });
@@ -2905,7 +2911,9 @@ impl App {
         if self.workspace != Workspace::Write {
             return Task::none();
         }
-        let selected = self.selected_words();
+        let (start, end) = self.selection_bounds();
+        let is_match = self.find.is_open() && self.find.index_of(&(start..end)).is_some();
+        let selected = self.selected_words().filter(|_| !is_match);
         self.find.open(replacing, selected);
         self.find.refresh(&self.editor);
         operation::focus(find_bar::FIND_INPUT).chain(operation::select_all(find_bar::FIND_INPUT))
@@ -2915,6 +2923,7 @@ impl App {
         self.find.refresh(&self.editor);
         let message = match message {
             find_bar::Message::Submit if self.modifiers.shift() => find_bar::Message::Previous,
+            find_bar::Message::Submit if self.find.closes_after_enter() => find_bar::Message::Close,
             find_bar::Message::Submit => find_bar::Message::Next,
             message => message,
         };
@@ -5501,9 +5510,10 @@ impl App {
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         let side = self.open_side_tools();
         let form = self.open_form();
+        let covered = self.covers_text();
         let task = self.handle(message);
         let task = Task::batch([
-            task,
+            self.focus_text_again(covered).chain(task),
             self.focus_new_form(form),
             self.show_active_tab(),
             self.show_open_file(),

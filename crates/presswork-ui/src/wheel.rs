@@ -8,6 +8,7 @@ use iced::mouse::ScrollDelta;
 use iced::{Element, Event, Length, Rectangle, Renderer, Size, Theme, Vector, keyboard, window};
 
 use crate::entrance::motion;
+use crate::keys::without_shortcut_text;
 
 /// GTK moves its content 2.5 times as far as the fingers on the touchpad.
 /// Other systems give the distance with their own factor.
@@ -270,7 +271,9 @@ impl<Message> Widget<Message, Theme, Renderer> for Wheel<'_, Message> {
         let state = tree.state.downcast_mut::<State>();
         let is_behind_a_menu = cursor.position().is_none()
             && matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. }));
-        let events = if is_behind_a_menu {
+        let events = if let Some(key) = without_shortcut_text(event) {
+            [Some(key), None]
+        } else if is_behind_a_menu {
             [Some(event.clone()), None]
         } else {
             state.events(event, (self.motion, self.lifts), layout.bounds().height)

@@ -44,6 +44,7 @@ The `presswork-editor` crate contains the iced widget. The widget does these thi
 - It shows line numbers, the current line, selections, a blinking cursor, and diagnostic underlines.
 - It shows the cursors and the selections of other persons in a server document, in the color of each person. A label with the name of the person is next to the cursor, above it, or below it, and it covers no words. If all these places have words, the initials of the person show in the right margin (D402).
 - A remote change does not scroll the view to your cursor. Only your own actions do that.
+- Each file keeps its position when you go to a different tab, file, or workspace. When the width of the editor changes, the first line in view stays the same (D427).
 - It changes keyboard, mouse, and input method events into editor commands.
 - It gets syntax colors from a highlighter. The Typst highlighter uses `typst-syntax`, and it parses again only the changed part of the text.
 - Files in Tom's Obvious Minimal Language (TOML), YAML, and JSON get their colors and folds from `presswork-data` (D422). Other highlighters can come later, for example for BibTeX.
@@ -145,7 +146,7 @@ Push F12 or Ctrl+click a name to go to the definition of the item (D173).
 
 ### Find and replace
 
-Push Ctrl+F to find text in the document (D176, D177). The find bar opens above the editor. If you selected text on one line, the bar finds that text.
+Push Ctrl+F to find text in the document (D176, D177). The find bar opens above the editor. If you selected text on one line, the bar finds that text. If the selection is a result of the open bar, the bar keeps its search.
 
 - Each result has a background color. The bar shows the number of results, for example "2 of 8". While you type, the editor selects the first result after the start of the selection.
 - Enter or F3 goes to the next result. Shift+Enter or Shift+F3 goes to the previous result. After the last result, the search starts again at the top.
@@ -216,7 +217,7 @@ The Vim mode does these things (D279):
 - It has the modes Normal, Insert, Visual, and Visual line. The status bar shows the mode.
 - It has the usual operators, motions, counts, and text objects, one register, and `.` to repeat the last change of the Normal mode. The text objects include the Typst delimiters `$`, `*`, and `_`.
 - `j` and `k` move by lines of the source. `gj`, `gk`, and the arrow keys move by rows on the screen.
-- `/`, `n`, and `N` use the find bar.
+- `/`, `n`, and `N` use the find bar. Enter closes the bar and goes back to the text.
 - The shortcuts with Ctrl do not change, except Ctrl+R for redo and Ctrl+[ for Escape.
 - Outside the Insert mode, input methods are off, and a letter of a different script operates as the Latin letter on the same key.
 - Macros, marks, named registers, block selection, and the `:` commands come later, if users ask for them.

@@ -4207,3 +4207,12 @@ Do not change what an accepted decision says. You can correct its language. To c
   - If Presswork cannot save a file, the message tells the reason.
 - **Reason:** The write call first made the file empty. On a full disk, the chapter lost its end, and the recovery copy became empty at the same time.
 - **Other options:** Keep a second copy of each file. The versions of a project already keep the earlier text, but they are on the same disk.
+
+## D427. The keyboard and the position in the text stay where the user left them
+
+- **Status:** Accepted, 2026-12-28. This adds to D311 and D381. **Origin:** Default.
+- **Decision:** When the menu, a dialog, or the search closes in the Write workspace, the keyboard goes back to the text. A text field that has the keyboard keeps it when other parts of the window come or go.
+  - Each open file keeps its position in the editor. After a change of the width, the first line in view is the same line.
+  - A key together with Ctrl or Cmd does not type a character into a text field. AltGr does.
+- **Reason:** Users typed into nothing after they closed the settings. In one case, the editor took the keyboard from the find bar, and the next letters replaced text in the book.
+- **Other options:** Remember which field had the keyboard before a dialog opened. In the Write workspace, this is almost always the text.

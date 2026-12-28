@@ -283,17 +283,12 @@ impl FilePanel {
             .size(font_size::SMALL)
             .padding([gap::XS, gap::S])
             .style(style::field);
-        match &self.error {
-            Some(error) => column![
-                field,
-                text(error.clone())
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Danger))
-            ]
-            .spacing(gap::XS)
-            .into(),
-            None => field.into(),
-        }
+        let error = self.error.clone().map(|error| {
+            text(error)
+                .size(font_size::SMALL)
+                .style(style::tone(Tone::Danger))
+        });
+        column![field].push(error).spacing(gap::XS).into()
     }
 }
 
