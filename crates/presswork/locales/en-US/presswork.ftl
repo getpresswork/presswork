@@ -910,7 +910,7 @@ find-total = { $total ->
    *[other] { $total } results
 }
 find-none = No results
-find-invalid = The pattern is not valid
+find-invalid = Invalid pattern
 find-match-case = Match case
 find-whole-word = Whole word
 find-pattern = Regular expression

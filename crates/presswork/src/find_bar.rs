@@ -1,6 +1,7 @@
 use std::ops::Range;
 
-use iced::alignment::Vertical;
+use iced::alignment::{Horizontal, Vertical};
+use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, row, tooltip};
 use iced::{Element, Fill};
 use presswork_editor::Editor;
@@ -8,12 +9,15 @@ use presswork_text::{Query, Search};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::{font_size, size, space as gap};
 
 use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
 
 pub(crate) const FIND_INPUT: &str = "find-input";
+/// The longest text next to the field fits in this width, so the field does not
+/// move while you type.
+const COUNT_WIDTH: f32 = 88.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Message {
@@ -271,14 +275,10 @@ impl FindBar {
     }
 
     fn count(&self, localizer: &Localizer, selected: &Range<usize>) -> Element<'_, Message> {
-        if self.invalid {
-            return text(localizer.text("find-invalid"))
-                .size(font_size::SMALL)
-                .style(style::tone(Tone::Danger))
-                .into();
-        }
         let words = if self.query.text.is_empty() {
             String::new()
+        } else if self.invalid {
+            localizer.text("find-invalid")
         } else {
             let mut args = FluentArgs::new();
             args.set("total", self.matches.len());
@@ -291,10 +291,17 @@ impl FindBar {
                 (None, _) => localizer.format("find-total", &args),
             }
         };
+        let tone = if self.invalid {
+            style::tone(Tone::Danger)
+        } else {
+            style::tone(Tone::Neutral)
+        };
         text(words)
-            .font(font::MONO)
             .size(font_size::SMALL)
-            .style(style::muted)
+            .style(tone)
+            .width(COUNT_WIDTH)
+            .align_x(Horizontal::Right)
+            .wrapping(Wrapping::None)
             .into()
     }
 }
@@ -494,6 +501,24 @@ mod tests {
             "replace-all",
         ] {
             assert_ne!(localizer.text(id), id);
+        }
+    }
+    #[test]
+    fn the_field_keeps_its_width_while_you_type() {
+        let localizer = Localizer::english();
+        let field = |bar: &FindBar| {
+            let mut ui = simulator(bar.view(&localizer, &(0..0)));
+            ui.find(iced_test::selector::id(FIND_INPUT))
+                .unwrap()
+                .bounds()
+        };
+        let mut invalid = bar("cat");
+        invalid.update(Message::Pattern);
+        invalid.update(Message::Query("(".to_owned()));
+        invalid.refresh(&Editor::new(TEXT));
+
+        for bar in [bar("cat"), bar("dog"), invalid] {
+            assert_eq!(field(&bar), field(&FindBar::default()));
         }
     }
 }

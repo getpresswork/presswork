@@ -587,7 +587,7 @@ mod tests {
 
         let mut ui = simulator(search.view(&localizer, &LIGHT));
 
-        assert!(ui.find("The pattern is not valid").is_ok());
+        assert!(ui.find("Invalid pattern").is_ok());
     }
 
     #[test]
