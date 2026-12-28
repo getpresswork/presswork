@@ -282,6 +282,11 @@ impl<Message> Widget<Message, Theme, Renderer> for Wheel<'_, Message> {
             shell.request_redraw();
         }
         for event in events.iter().flatten() {
+            // A widget ignores an event that comes after a captured event in
+            // the same shell. Then the buttons do not get the event for the
+            // frame, and they look disabled.
+            let mut messages = Vec::new();
+            let mut own = Shell::new(&mut messages);
             self.content.as_widget_mut().update(
                 &mut tree.children[0],
                 event,
@@ -289,9 +294,10 @@ impl<Message> Widget<Message, Theme, Renderer> for Wheel<'_, Message> {
                 cursor,
                 renderer,
                 clipboard,
-                shell,
+                &mut own,
                 viewport,
             );
+            shell.merge(own, |message| message);
         }
     }
 
@@ -353,8 +359,10 @@ impl<Message> Widget<Message, Theme, Renderer> for Wheel<'_, Message> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use iced::keyboard::Modifiers;
-    use iced::widget::{scrollable, space};
+    use iced::widget::{button, column, scrollable, space};
     use iced::{Point, Settings};
     use iced_test::Simulator;
 
@@ -513,5 +521,28 @@ mod tests {
         let _ = ui.simulate([wheel_event(ScrollDelta::Lines { x: 0.0, y: -2.0 })]);
 
         assert_eq!(ui.into_messages().collect::<Vec<_>>(), [200.0]);
+    }
+
+    #[test]
+    fn a_button_does_not_look_disabled_while_the_content_glides() {
+        let seen = Cell::new(None);
+        let list = scrollable(space().width(100.0).height(5000.0)).height(500.0);
+        let button = button("Save").on_press(()).style(|theme, status| {
+            seen.set(Some(status));
+            button::primary(theme, status)
+        });
+        let content = Element::new(Wheel {
+            content: column![list, button].into(),
+            motion: true,
+            lifts: false,
+        });
+        let size = Size::new(200.0, HEIGHT);
+        let mut ui = Simulator::with_size(Settings::default(), size, content);
+        ui.point_at(Point::new(50.0, 50.0));
+
+        let _ = ui.simulate([wheel_event(ScrollDelta::Lines { x: 0.0, y: -2.0 })]);
+        let _ = ui.snapshot(&Theme::Light).unwrap();
+
+        assert_eq!(seen.get(), Some(button::Status::Active));
     }
 }
