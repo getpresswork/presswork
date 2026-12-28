@@ -2461,7 +2461,7 @@ fn render_your_tasks(app: &mut App) {
     send(app, Message::ShowPlan(PlanList::Project));
 }
 
-fn sample_releases() -> Vec<Release> {
+pub(crate) fn sample_releases() -> Vec<Release> {
     let name = Platform::current().release_file().unwrap();
     [
         ("0.15.1", 22_463_684),

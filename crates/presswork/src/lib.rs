@@ -28,9 +28,19 @@ mod files;
 #[cfg(test)]
 mod film;
 #[cfg(test)]
+mod film_clips;
+#[cfg(test)]
 mod film_colleague;
 #[cfg(test)]
+mod film_proofs;
+#[cfg(test)]
 mod film_scenes;
+#[cfg(test)]
+mod film_sources;
+#[cfg(test)]
+mod film_stages;
+#[cfg(test)]
+mod film_team;
 mod find_bar;
 mod history_view;
 mod home_view;

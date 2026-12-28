@@ -1,26 +1,40 @@
 use futures::channel::mpsc::UnboundedReceiver;
 use presswork_api::live::{ClientMessage, Peer, Presence, Selection, ServerMessage};
+use presswork_api::{Anchor, Comment, Ticket, TicketState};
 use presswork_sync::TextDocument;
 use presswork_text::{ChangeSet, Edit, Position, Suggestion};
 use uuid::Uuid;
 
 use crate::app::Message;
+use crate::film_stages::{USER, USER_NAME};
 use crate::live_session::Event;
+use crate::ticket_panel::Message as TicketMessage;
 
 const CONNECTION: u64 = 9;
 pub(crate) const COLLEAGUE: Uuid = Uuid::from_u128(12);
-pub(crate) const COLLEAGUE_NAME: &str = "Bob";
+pub(crate) const COLLEAGUE_NAME: &str = "Clara";
+const COMMENT: Uuid = Uuid::from_u128(50);
+const WRITTEN_AT: i64 = 1_757_300_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Errand {
     StandAfter(&'static str),
+    /// The colleague reads another part of the text.
+    LookAt(&'static str),
     Type(char),
+    /// The server has a comment of the user on some words, and the answers to it.
+    Comment {
+        after: &'static str,
+        words: &'static str,
+        texts: &'static [&'static str],
+    },
 }
 
 pub(crate) struct Colleague {
     document: Uuid,
     server: TextDocument,
     at: usize,
+    reads: bool,
     outbox: UnboundedReceiver<ClientMessage>,
 }
 
@@ -38,6 +52,7 @@ impl Colleague {
             document,
             server,
             at: 0,
+            reads: false,
             outbox,
         }
     }
@@ -60,8 +75,58 @@ impl Colleague {
                 self.at = self.server.text().find(words).unwrap() + words.len();
                 vec![self.presence()]
             }
+            Errand::LookAt(words) => {
+                self.reads = true;
+                self.at = self.server.text().find(words).unwrap() + words.len();
+                vec![self.presence()]
+            }
             Errand::Type(character) => vec![self.insert(*character), self.presence()],
+            Errand::Comment {
+                after,
+                words,
+                texts,
+            } => vec![self.ticket(after, words, texts)],
         }
+    }
+
+    /// The user writes the first comment, and the two persons take turns.
+    fn ticket(&self, after: &str, words: &str, texts: &[&str]) -> Message {
+        let start = self.server.text().find(&format!("{after}{words}")).unwrap() + after.len();
+        let end = Position::new(start + words.len());
+        let time = jiff::Timestamp::from_second(WRITTEN_AT).unwrap();
+        let persons = [(USER, USER_NAME), (COLLEAGUE, COLLEAGUE_NAME)];
+        let comments = texts.iter().zip(persons.iter().cycle());
+        let comments: Vec<_> = (COMMENT.as_u128()..)
+            .zip(comments)
+            .map(|(id, (text, (author, name)))| Comment {
+                id: Uuid::from_u128(id),
+                author_id: Some(*author),
+                author_name: (*name).to_owned(),
+                text: (*text).to_owned(),
+                created_at: time,
+            })
+            .collect();
+        let ticket = Ticket {
+            id: COMMENT,
+            document_id: self.document,
+            anchor: Anchor {
+                start: self.server.cursor(Position::new(start)).unwrap(),
+                end: self.server.end_cursor(end).unwrap(),
+                quote: words.to_owned(),
+            },
+            state: TicketState::Open,
+            created_by: Some(USER),
+            created_at: time,
+            updated_at: time,
+            comments,
+            assignee: None,
+            number: 15,
+        };
+        Message::Tickets(if texts.len() == 1 {
+            TicketMessage::Created(Ok(ticket))
+        } else {
+            TicketMessage::Replied(Ok(ticket))
+        })
     }
 
     fn hear(&mut self) {
@@ -88,6 +153,8 @@ impl Colleague {
 
     fn presence(&self) -> Message {
         let cursor = self.server.cursor(Position::new(self.at)).unwrap();
+        let before = &self.server.text()[..self.at];
+        let top = Position::new(before.rfind("\n\n").map_or(0, |line| line + 2));
         received(ServerMessage::Presence {
             document: self.document,
             peer: Peer {
@@ -100,7 +167,7 @@ impl Colleague {
                     anchor: cursor.clone(),
                     head: cursor,
                 }],
-                view: None,
+                view: self.reads.then(|| self.server.cursor(top).unwrap()),
                 following: None,
             }),
         })

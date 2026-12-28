@@ -3928,6 +3928,25 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The label covered words in the line above the cursor while two persons wrote in one chapter. In the smallest window, six dialogs lost their buttons, because a column gives the height to its first parts.
 - **Other options:** A label that is partly transparent. The words below it are still hard to read. A larger smallest window. It does not help on a small screen.
 
+## D403. One command makes the film
+
+- **Status:** Default, 2026-12-28. This replaces the phone and desktop versions, the preview videos, and the list of scenes in D303, and adds five files to D332. The owner asked for a desktop picture, a smooth movement, classical music, 60 functions in approximately three minutes, and video effects.
+- **Decision:**
+  - `film/make` records the scenes, draws the pictures, adds the music, and examines the finished film. The film is 1920 by 1080 pixels, with 60 pictures for each second.
+  - `film/film.json` contains the length, all times, the look, the moves of the camera, and the words. The recorder reads the size of the window and the length of each scene from it.
+  - In the main part, 20 shots with captions tell the story of one book: write, cite, design, examine, compare, and export. A fast part shows 40 other functions, each with its label. A wall of windows leads to the end card.
+  - The fast part shows one window, two parts of windows, four parts of windows, or a strip that goes through the picture. A function counts only if the film shows its result.
+  - The camera goes near the action. The recorder draws the window with four pixels for each unit, so the near picture is sharp. No edge of the picture cuts a word while the camera stands still.
+  - The camera stands still before each click, and the result shows while the camera looks at its place. Two shots change with a cut and not with a fade.
+  - An effect must show something: the result, the click, or the page. The film has no glow, no particles, and no sound effects.
+  - Each shot starts with a strong note of the music. The picture does not stand still for more than 1.5 seconds.
+  - The book in the film is "The Chemical History of a Candle" by Michael Faraday, in `film/book`. The files `film_stages.rs`, `film_sources.rs`, `film_proofs.rs`, `film_team.rs`, and `film_clips.rs` belong only to the recorder, and they do not count for the coverage (D332).
+  - Python with Pillow and numpy draws the pictures, and ffmpeg 6.1.1 writes the film. The digests of the packages are in `film/requirements.txt`.
+  - The music is the overture to "The Marriage of Figaro" by Mozart, in a recording in the public domain. It is not in the repository. Its address and its digest are in `film.json`, and the command refuses a different file.
+  - The workflow `Film` makes the film two times and compares the results. A person starts it.
+- **Reason:** The film must stay correct when the application changes. One command and one data file make a new film possible without work by hand. A real book shows real problems. The checks find a jump of the camera, the pointer, or the pages, a click while the camera moves, a cut word, a picture that stands still too long, a shot that does not start with its note, and a difference between two runs.
+- **Other options:** A film editor. It keeps places and times in a project file that nobody can compare. A web page that a browser records, or Remotion. Each of them adds a browser, and Remotion has its own license. A window that does not move. It was calm, but small words were hard to read, and the owner found it too plain. Eight long shots with quiet piano music. The owner found them too slow.
+
 ## D404. Names of major releases
 
 - **Status:** Accepted, 2026-12-28. **Origin:** Project owner.

@@ -123,15 +123,28 @@ pub(crate) fn collect<T>(stream: impl Stream<Item = T>) -> Vec<T> {
 }
 
 pub(crate) fn run_task<T: Send + 'static>(task: Task<T>) -> Vec<T> {
-    let Some(stream) = iced_runtime::task::into_stream(task) else {
-        return Vec::new();
-    };
-    collect(stream.filter_map(|action| async move {
-        match action {
-            iced_runtime::Action::Output(output) => Some(output),
-            _ => None,
+    let mut outputs = Vec::new();
+    run_actions(task, |action| {
+        if let iced_runtime::Action::Output(output) = action {
+            outputs.push(output);
         }
-    }))
+    });
+    outputs
+}
+
+/// A task can wait until its last action is gone, so `act` gets each action
+/// immediately.
+pub(crate) fn run_actions<T: Send + 'static>(
+    task: Task<T>,
+    mut act: impl FnMut(iced_runtime::Action<T>),
+) {
+    let Some(stream) = iced_runtime::task::into_stream(task) else {
+        return;
+    };
+    runtime().block_on(stream.for_each(|action| {
+        act(action);
+        std::future::ready(())
+    }));
 }
 
 type Ui<'a> = UserInterface<'a, app::Message, iced::Theme, iced::Renderer>;

@@ -1,0 +1,13 @@
+faraday-researches:
+  type: article
+  title: Experimental Researches in Electricity
+  author: Faraday, Michael
+  date: 1834
+
+micrographia:
+  type: book
+  title: Micrographia
+  author: Hooke, Robert
+  publisher: Jo. Martyn and Ja. Allestry
+  location: London
+  date: 1665

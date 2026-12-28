@@ -3220,6 +3220,30 @@ impl App {
         }
     }
 
+    /// Ends an export that a click started, because `send` drops its task.
+    #[cfg(test)]
+    pub(crate) fn finish_export(&mut self, index: usize, run: u64, only_changed: bool) {
+        let profile = export_profiles(self.project.as_ref().unwrap())
+            .0
+            .remove(index);
+        let (mut sources, ..) = self.sources(presswork_text::SuggestionKind::Insertion);
+        sources.pages = self.page_count();
+        let pages = self.approved.exported.of(&profile.name);
+        let before = pages.filter(|_| only_changed).map(<[u128]>::to_vec);
+        for message in crate::testing::run_task(self.exported(index, run, sources, profile, before))
+        {
+            assert!(
+                matches!(
+                    &message,
+                    Message::Publish(publish_view::Message::Exported { result: Ok(report), .. })
+                        if report.problems.is_empty()
+                ),
+                "{message:?}"
+            );
+            send(self, message);
+        }
+    }
+
     fn start_export(&mut self, index: usize) -> Option<(u64, Sources, ExportProfile)> {
         let profile = self
             .project
@@ -5126,6 +5150,59 @@ impl App {
             self.apply_checks(self.checks_run, Some(checks));
         }
         self.preview.render_now();
+    }
+
+    /// Runs the tasks for the help at the text, because `send` drops them.
+    #[cfg(test)]
+    pub(crate) fn help_now(&mut self, typed: bool, accepted: bool) {
+        let mut help = Vec::new();
+        if typed {
+            help.push(self.request_completions(false));
+        }
+        if typed || accepted || self.help.hint.is_some() {
+            help.push(self.request_hint());
+        }
+        for found in crate::testing::run_task(Task::batch(help)) {
+            send(self, found);
+        }
+    }
+
+    /// The preview keeps its place for a short real time. On a slow computer, this time
+    /// can end before the preview knows its new size.
+    #[cfg(test)]
+    pub(crate) fn keep_the_place(&mut self) {
+        self.preview.keep_position(Instant::now());
+    }
+
+    /// The film must be the same each time, and this time is not.
+    #[cfg(test)]
+    pub(crate) fn forget_compile_time(&mut self) {
+        self.compiler.compiled_in = None;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn keep_server_projects_in(&mut self, folder: PathBuf) {
+        self.server_folder = Some(folder);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn stand_on_day(&mut self, today: jiff::civil::Date) {
+        if let Some(tasks) = &mut self.tasks {
+            tasks.stand_on_day(today);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn page_picture(&self, page: usize, scale: f32) -> presswork_typst::PageImage {
+        let document = self.pages_analysis.as_ref().unwrap().shared_document();
+        presswork_typst::render_page(document.unwrap(), page, scale, false).unwrap()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn text_is_correct(&self) -> bool {
+        self.compiled
+            .as_ref()
+            .is_some_and(|output| compiling::first_error(output).is_none())
     }
 
     #[cfg(test)]

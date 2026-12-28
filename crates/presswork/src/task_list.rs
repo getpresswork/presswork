@@ -185,6 +185,11 @@ impl TaskList {
         self.account = account;
     }
 
+    #[cfg(test)]
+    pub(crate) fn stand_on_day(&mut self, today: Date) {
+        self.today = today;
+    }
+
     fn may_delete(&self, task: &ProjectTask) -> bool {
         self.account.administers || self.account.id.is_none() || self.account.id == task.created_by
     }

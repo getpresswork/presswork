@@ -1,0 +1,452 @@
+{
+  "rate": 60,
+  "length": 176700,
+  "frame": [1920, 1080],
+  "ground": {
+    "color": "#d3d8e0",
+    "engraving": "book/figures/fig-02.png",
+    "size": 1.16,
+    "scale": 3.6,
+    "place": [1290, -60],
+    "blur": 8,
+    "light": 0.055,
+    "ink": 0.085,
+    "depth": 0.12
+  },
+  "pointer": 42,
+  "window": {"units": [1200, 592], "scale": 4, "corner": 9.3, "shown": 1.5, "focus": [960, 504], "blur": 26, "strength": 0.3, "down": 18},
+  "caption": {
+    "font": "crates/presswork-ui/fonts/Inter-Medium.ttf",
+    "size": 42,
+    "middle": 1019,
+    "ink": "#1c2430",
+    "floor": 960,
+    "label": "crates/presswork-ui/fonts/Inter-SemiBold.ttf",
+    "label-size": 52
+  },
+  "music": {
+    "title": "The Marriage of Figaro, K. 492: Overture",
+    "composer": "Wolfgang Amadeus Mozart, 1786",
+    "performer": "Musopen recording, 2012",
+    "license": "Public Domain Mark 1.0",
+    "page": "https://archive.org/details/musopen-dvd-in-lossless-flac-format",
+    "source": "https://archive.org/download/musopen-dvd-in-lossless-flac-format/Mozart%20-%20Marriage%20Of%20Figaro/Marriage%20of%20Figaro.flac",
+    "sha256": "7739844a0f70a1e14e8f452b0dcfc13a883109adacee142e59806997e15f88c2",
+    "parts": [[0.0, 10.664], [24.039, 49.289], [55.714, 89.639], [96.034, 131.849], [156.359, 207.304], [218.824, 238.9]],
+    "joint": 0.03,
+    "fade": 0.5,
+    "loudness": -14.0,
+    "peak": -1.0
+  },
+  "accent": "#2f5fd0",
+  "slide": 300,
+  "spot": {"soft": 10, "strength": 0.27, "color": "#10151f"},
+  "shots": [
+    {"scene": "write", "start": 0, "caption": "Presswork shows the pages of the book while you write.", "camera": [[900, 1300, 733, 296.0, 1.488]]},
+    {
+      "scene": "together",
+      "start": 7041,
+      "caption": "Two people can write in the same chapter at the same time.",
+      "camera": [[1700, 900, 518.5, 189.5, 2.97]]
+    },
+    {
+      "scene": "suggest",
+      "start": 12254,
+      "caption": "A colleague suggests a change, and you accept or reject it.",
+      "camera": [[-350, 900, 518.5, 296.0, 2.97], [2350, 850, 947.5, 206.0, 3.0]],
+      "spots": [[3250, 1550, 820, 188, 246, 28]]
+    },
+    {
+      "scene": "correct",
+      "start": 17409,
+      "caption": "Click a word on the page, and correct it in the text.",
+      "camera": [[-350, 900, 947.5, 277.0, 3.0], [1300, 800, 518.5, 270.5, 2.97], [3200, 850, 947.5, 277.0, 3.0]],
+      "spots": [[4000, 900, 818, 283, 248, 16]]
+    },
+    {
+      "scene": "cite",
+      "start": 22622,
+      "caption": "Cite a source, and the bibliography gets its entry.",
+      "camera": [[-350, 900, 518.5, 296.0, 2.97], [2450, 850, 947.5, 230.0, 3.0]],
+      "spots": [[3500, 1300, 828, 241, 248, 28]]
+    },
+    {
+      "scene": "find",
+      "start": 27829,
+      "caption": "Search the pages of all your sources, and cite the page that you find.",
+      "camera": [[-350, 900, 253.0, 190.0, 2.977], [3296, 0, 733, 355.0, 1.488], [3750, 800, 947.5, 289.0, 3.0]],
+      "spots": [[4600, 800, 818, 309.5, 248, 16]]
+    },
+    {
+      "scene": "quote",
+      "start": 33512,
+      "caption": "Select a sentence in a PDF to quote it in your text with its page number.",
+      "camera": [[-350, 900, 947.5, 325.0, 3.0], [2150, 950, 947.5, 216.0, 3.0], [3620, 900, 518.5, 346.5, 2.97]]
+    },
+    {
+      "scene": "check",
+      "start": 39544,
+      "caption": "Presswork compares each quotation with the page of its source.",
+      "camera": [[-350, 900, 253.0, 185.0, 2.977], [3000, 900, 788.0, 215.0, 1.988]],
+      "spots": [[3950, 950, 474, 180, 618, 17]]
+    },
+    {
+      "scene": "index",
+      "start": 44797,
+      "caption": "Mark a word in the text, and the index gets its page number.",
+      "camera": [[-350, 900, 387.5, 385.5, 1.847], [2000, 900, 947.5, 290.0, 3.0]],
+      "spots": [[2950, 1850, 943, 293, 75, 15]]
+    },
+    {
+      "scene": "design",
+      "start": 50016,
+      "caption": "One form changes the margins and the type of the whole book.",
+      "camera": [[-350, 900, 304, 351.5, 2.294], [1600, 550, 304, 421.0, 2.294], [3950, 1000, 600, 296, 1.0]],
+      "lift": {
+        "at": 4300,
+        "for": 1200,
+        "from": [768, 114.7, 346.7, 532.1],
+        "edge": 557,
+        "sheets": [
+          {"pages": [24], "place": [420, 490], "height": 760, "yaw": [-16, -9]},
+          {"pages": [25], "delay": 150, "place": [960, 490], "height": 760, "yaw": [-6, 5]},
+          {"pages": [26], "delay": 300, "place": [1500, 490], "height": 760, "yaw": [9, 16]}
+        ]
+      }
+    },
+    {
+      "scene": "repair",
+      "start": 57655,
+      "caption": "Presswork finds a line with wide spaces and offers a correction.",
+      "camera": [[-350, 900, 546.0, 245.5, 1.24], [4150, 900, 775.0, 296.5, 2.302]]
+    },
+    {
+      "scene": "space",
+      "start": 63344,
+      "caption": "Click the empty part of a page to see why it is empty.",
+      "camera": [[-350, 900, 947.5, 342.5, 3.0], [3000, 1400, 947.5, 248.5, 3.0]],
+      "spots": [[1350, 1650, 796, 270, 306, 175]]
+    },
+    {
+      "scene": "comment",
+      "start": 68592,
+      "caption": "A comment on a page also marks the word in the text.",
+      "camera": [[-350, 900, 947.5, 277.0, 3.0], [1050, 900, 381, 243.5, 1.847], [4750, 850, 733, 293.0, 1.488]]
+    },
+    {
+      "scene": "plan",
+      "start": 74571,
+      "caption": "Drag a task to a different day to change its due date.",
+      "camera": [[-350, 900, 439.0, 340.0, 1.624], [3000, 1200, 600, 296, 1.0]],
+      "scale": 3.2
+    },
+    {
+      "scene": "lock",
+      "start": 79331,
+      "caption": "Presswork tells you when an edit changes a locked page.",
+      "camera": [[-350, 900, 947.5, 186.5, 3.0], [750, 850, 733, 354.0, 1.488]],
+      "spots": [[3650, 1050, 762, 511, 380, 40]]
+    },
+    {
+      "scene": "compare",
+      "start": 85275,
+      "caption": "Compare the pages of the book with an earlier revision.",
+      "camera": [[-350, 900, 947.5, 176.0, 3.0], [2950, 800, 947.5, 248.0, 3.0]]
+    },
+    {
+      "scene": "cover",
+      "start": 90459,
+      "caption": "The paper and the number of pages set the width of the spine.",
+      "camera": [[-350, 900, 660.0, 324.0, 1.55], [3300, 900, 602.0, 262.0, 1.385]],
+      "spots": [[2450, 950, 596, 433, 178, 19]]
+    },
+    {
+      "scene": "export",
+      "start": 95300,
+      "caption": "One click exports the print PDF, the page images and the e-book.",
+      "camera": [[-350, 900, 600.0, 319.0, 1.829]]
+    },
+    {
+      "scene": "changed",
+      "start": 100032,
+      "caption": "After a correction, export only the pages that changed.",
+      "camera": [[-350, 900, 518.5, 296.0, 2.97], [1250, 800, 590.0, 168.0, 1.773]],
+      "spots": [[4400, 900, 267, 269, 572, 18]]
+    },
+    {
+      "scene": "book",
+      "start": 105668,
+      "caption": "Facing pages show side by side, as in the printed book.",
+      "camera": [[-350, 740, 947.5, 186.5, 3.0], [1000, 1100, 600, 296, 1.0]],
+      "lift": {
+        "at": 1300,
+        "for": 1100,
+        "from": [768, 102.7, 346.7, 266],
+        "edge": 557,
+        "sheets": [
+          {"pages": [22, 23, 24, 25, 26, 27], "place": [960, 490], "height": 800, "yaw": [-9, -3]}
+        ],
+        "turns": [[2600, 1000], [4000, 1000]]
+      }
+    }
+  ],
+  "rush": [
+    {
+      "start": 111305,
+      "form": "window",
+      "enter": [1, 0],
+      "clips": [
+        {"scene": "tables", "label": "Tables", "from": [600, 296.0, 1.7], "to": [947.5, 330.5, 3.0], "move": [700, 450]}
+      ]
+    },
+    {
+      "start": 112914,
+      "form": "window",
+      "clips": [
+        {
+          "scene": "equations",
+          "label": "Equations",
+          "from": [600, 191.5, 2.07],
+          "to": [947.5, 250.0, 3.0],
+          "move": [520, 350],
+          "spots": [[800, 1000, 850, 240, 202, 17]]
+        }
+      ]
+    },
+    {
+      "start": 114114,
+      "form": "window",
+      "clips": [
+        {"scene": "images", "label": "Images", "from": [600, 298.0, 2.0], "to": [947.5, 430.0, 3.0], "move": [500, 400]}
+      ]
+    },
+    {
+      "start": 115334,
+      "form": "window",
+      "enter": [0, 1],
+      "clips": [
+        {
+          "scene": "search",
+          "label": "Search everywhere",
+          "from": [600, 296, 1],
+          "to": [600, 213.0, 2.05],
+          "move": [450, 650],
+          "spots": [[700, 1400, 300, 98, 597, 170]]
+        }
+      ]
+    },
+    {
+      "start": 116849,
+      "form": "window",
+      "clips": [
+        {"scene": "replace", "label": "Find and replace", "from": [387.5, 231.0, 1.847], "to": [733, 379.0, 1.488], "move": [620, 450]}
+      ]
+    },
+    {
+      "start": 118462,
+      "form": "window",
+      "clips": [
+        {"scene": "spelling", "label": "Spelling", "from": [518.5, 429.5, 2.97], "to": [518.5, 429.5, 2.97], "move": [500, 600]}
+      ]
+    },
+    {
+      "start": 119693,
+      "form": "window",
+      "enter": [-1, 0],
+      "clips": [
+        {"scene": "style", "label": "House style", "from": [518.5, 429.5, 2.97], "to": [518.5, 429.5, 2.97], "move": [500, 600]}
+      ]
+    },
+    {
+      "start": 121632,
+      "form": "window",
+      "clips": [
+        {"scene": "formatter", "label": "Code format", "from": [518.5, 326.5, 2.97], "to": [518.5, 326.5, 2.97], "move": [500, 500]}
+      ]
+    },
+    {
+      "start": 122851,
+      "form": "window",
+      "clips": [
+        {"scene": "linter", "label": "Source checks", "from": [518.5, 428.5, 2.97], "to": [518.5, 428.5, 2.97], "move": [500, 500]}
+      ]
+    },
+    {
+      "start": 124140,
+      "form": "window",
+      "clips": [
+        {"scene": "hints", "label": "Function hints", "from": [518.5, 430.0, 2.97], "to": [518.5, 430.0, 2.97], "move": [500, 500]}
+      ]
+    },
+    {
+      "start": 125340,
+      "form": "window",
+      "enter": [0, 1],
+      "clips": [
+        {"scene": "cursors", "label": "Many cursors", "from": [518.5, 405.0, 2.97], "to": [518.5, 405.0, 2.97], "move": [500, 500]}
+      ]
+    },
+    {
+      "start": 126932,
+      "form": "window",
+      "clips": [
+        {"scene": "rename", "label": "Rename a label", "from": [600, 296.0, 2.1], "to": [518.5, 427.5, 2.97], "move": [380, 320]}
+      ]
+    },
+    {
+      "start": 128180,
+      "form": "window",
+      "clips": [
+        {"scene": "reference", "label": "Typst reference", "from": [947.5, 177.0, 3.0], "to": [947.5, 177.0, 3.0], "move": [500, 500]}
+      ]
+    },
+    {
+      "start": 129380,
+      "form": "window",
+      "clips": [
+        {"scene": "focus", "label": "Focus mode", "from": [600, 296, 1.0], "to": [600, 290.0, 1.25], "move": [700, 550]}
+      ]
+    },
+    {
+      "start": 130990,
+      "form": "pair",
+      "clips": [
+        {"scene": "doi", "label": "Add by DOI or ISBN", "view": [725, 253.0, 502], "pan": [1600, 550, 253, 250.0, 424]},
+        {"scene": "import", "label": "Import a bibliography", "view": [253, 262.0, 424], "delay": 1900}
+      ]
+    },
+    {
+      "start": 134333,
+      "form": "pair",
+      "clips": [
+        {"scene": "highlight", "label": "Highlights and notes", "view": [438, 324.0, 620], "pan": [1100, 600, 1008, 243.0, 303], "letters": 18},
+        {"scene": "numbers", "label": "Page numbers of a PDF", "view": [725, 250.0, 502], "delay": 1700}
+      ]
+    },
+    {
+      "start": 137526,
+      "form": "pair",
+      "clips": [
+        {"scene": "infile", "label": "Find in a PDF", "view": [948.5, 253.5, 424]},
+        {"scene": "transcribe", "label": "Text of a source page", "view": [948.5, 269.5, 424], "pan": [720, 600, 518.5, 402.0, 430], "delay": 1400}
+      ]
+    },
+    {
+      "start": 140812,
+      "form": "window",
+      "clips": [
+        {"scene": "heads", "label": "Running heads", "from": [304, 421.0, 2.294], "to": [947.5, 205.0, 3.0], "move": [450, 500]}
+      ]
+    },
+    {
+      "start": 142025,
+      "form": "strip",
+      "clips": [
+        {"scene": "thumbnails", "label": "Page overview", "view": [732.5, 313.0, 859]}
+      ]
+    },
+    {
+      "start": 143693,
+      "form": "strip",
+      "clips": [
+        {"scene": "guides", "label": "Page guides", "view": [732.5, 313.0, 859]}
+      ]
+    },
+    {
+      "start": 144933,
+      "form": "strip",
+      "clips": [
+        {"scene": "preflight", "label": "Print checks", "view": [949, 296.5, 428]}
+      ]
+    },
+    {
+      "start": 146564,
+      "form": "strip",
+      "clips": [
+        {"scene": "versions", "label": "Typst versions", "view": [405, 354.5, 716]}
+      ]
+    },
+    {
+      "start": 147778,
+      "form": "strip",
+      "clips": [
+        {"scene": "dark", "label": "Dark theme", "view": [732.5, 313.0, 859], "wipe": [350, 600]}
+      ]
+    },
+    {
+      "start": 149100,
+      "form": "strip",
+      "clips": [
+        {"scene": "profiles", "label": "Export profiles", "view": [592, 331.0, 700]}
+      ]
+    },
+    {
+      "start": 150692,
+      "form": "strip",
+      "clips": [
+        {"scene": "link", "label": "Proof links", "view": [597, 369.0, 672]}
+      ]
+    },
+    {
+      "start": 152358,
+      "form": "quad",
+      "clips": [
+        {"scene": "board", "label": "Task board", "view": [220, 293.0, 400], "delay": 0, "pan": [100, 700, 600, 281.0, 366]},
+        {"scene": "stages", "label": "Stages of all books", "view": [778, 196.0, 500], "delay": 950},
+        {"scene": "remarks", "label": "Comments on a task", "view": [506.5, 230.5, 465], "delay": 1900},
+        {"scene": "inbox", "label": "Inbox", "view": [295, 416.0, 500], "delay": 3100}
+      ]
+    },
+    {
+      "start": 156909,
+      "form": "quad",
+      "clips": [
+        {"scene": "chat", "label": "Chat", "view": [505, 405.0, 500], "delay": 0},
+        {"scene": "follow", "label": "Follow a person", "view": [518, 157.0, 430], "delay": 1000},
+        {"scene": "replies", "label": "Replies to a comment", "view": [171.5, 129.5, 261], "delay": 1700, "pan": [550, 450, 171.5, 186.0, 261]},
+        {"scene": "revision", "label": "Saved revisions", "view": [967, 180.0, 463], "delay": 3250}
+      ]
+    },
+    {
+      "start": 161785,
+      "form": "quad",
+      "clips": [
+        {"scene": "edits", "label": "Edit history", "view": [948.5, 164.0, 424], "delay": 0, "pan": [500, 550, 948.5, 348.5, 424]},
+        {"scene": "restore", "label": "Restore as suggestions", "view": [518.5, 387.0, 430], "delay": 1300},
+        {"scene": "details", "label": "Book details", "view": [585, 224.0, 514], "delay": 2000},
+        {"scene": "barcode", "label": "Barcode", "view": [380, 333.5, 500], "delay": 2900, "pan": [400, 600, 846, 364.0, 500]}
+      ]
+    }
+  ],
+  "forms": {
+    "letters": 12,
+    "pair": {"panel": [880, 760], "places": [[60, 90], [980, 90]], "label": [46, 72], "sleep": 0.3},
+    "strip": {"panel": [1504, 856], "places": [[208, 54]], "pitch": 1580, "time": 420, "label": [50, 64], "sleep": 0.25},
+    "quad": {"panel": [900, 400], "places": [[50, 40], [970, 40], [50, 560], [970, 560]], "label": [38, 44], "sleep": 0.35}
+  },
+  "wall": {
+    "columns": 4,
+    "share": 0.5,
+    "gap": 80,
+    "first": "compare",
+    "near": 0.9,
+    "far": 0.238,
+    "back": 1700,
+    "away": 1000,
+    "less": 0.3,
+    "scenes": ["cover", "formatter", "plan", "equations", "search", "tables", "spelling", "compare", "images", "guides", "replace", "board", "linter", "export", "suggest", "dark"],
+    "start": 166319,
+    "leaves": 168904
+  },
+  "end": {
+    "icon": "crates/presswork/icons/presswork-512.png",
+    "top": 150,
+    "lines": [
+      ["Presswork 1.0 “Diderot”", 96, 470],
+      ["Coming soon", 56, 600],
+      ["getpresswork.github.io/presswork", 44, 700],
+      ["Free and open source", 34, 790]
+    ],
+    "start": 169604
+  }
+}

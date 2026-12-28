@@ -41,7 +41,7 @@ const SMALLEST_LIST: f32 = 300.0;
 const LARGEST_LIST: f32 = 440.0;
 const FORM_WIDTH: f32 = 520.0;
 const FILTER_INPUT: &str = "library-filter-input";
-const SEARCH_INPUT: &str = "library-search-input";
+pub(crate) const SEARCH_INPUT: &str = "library-search-input";
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 85] = [

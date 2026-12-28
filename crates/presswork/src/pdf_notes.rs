@@ -18,7 +18,7 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 pub(crate) const PANEL_WIDTH: f32 = 300.0;
 const FIELD_HEIGHT: f32 = 96.0;
 const SHOWN_QUOTE: usize = 160;
-const NOTE_FIELD: &str = "reader-note-field";
+pub(crate) const NOTE_FIELD: &str = "reader-note-field";
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 13] = [

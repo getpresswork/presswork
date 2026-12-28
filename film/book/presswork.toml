@@ -1,0 +1,23 @@
+[project]
+name = "The Chemical History of a Candle"
+
+[typeset]
+loose-spacing = 200
+
+[[export]]
+name = "Print"
+standards = ["a-2b"]
+page-size = "129mm x 198mm"
+output = "out/candle-print.pdf"
+
+[[export]]
+name = "Pages"
+format = "png"
+ppi = 96
+output = "out/pages/page-{0p}.png"
+
+[[export]]
+name = "E-book"
+format = "epub"
+main = "ebook.typ"
+output = "out/candle.epub"
