@@ -481,13 +481,13 @@ impl Console<'_> {
             }
             ProblemKind::Bleed { bleed, needed } => {
                 args.set("bleed", needed.unit.format(*bleed));
-                args.set("needed", needed.to_string());
+                args.set("needed", needed.words());
                 args.set("unit", needed.unit.name());
                 "problem-bleed"
             }
             ProblemKind::NearEdge { distance, needed } => {
                 args.set("distance", needed.unit.format(*distance));
-                args.set("needed", needed.to_string());
+                args.set("needed", needed.words());
                 args.set("unit", needed.unit.name());
                 "problem-near-edge"
             }

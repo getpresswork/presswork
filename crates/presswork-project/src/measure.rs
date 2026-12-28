@@ -104,6 +104,21 @@ impl Length {
         f64::from(self.thousandths) / THOUSANDTHS
             * (self.unit.micrometers() / LengthUnit::Pt.micrometers())
     }
+
+    /// The length in a sentence, for example "3 mm". `Display` gives the form
+    /// of the manifest, "3mm".
+    #[must_use]
+    pub fn words(self) -> String {
+        format!("{} {}", self.number(), self.unit.name())
+    }
+
+    fn number(self) -> String {
+        let number = format!("{:.3}", f64::from(self.thousandths) / THOUSANDTHS);
+        number
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .to_owned()
+    }
 }
 
 impl TryFrom<String> for Length {
@@ -122,13 +137,7 @@ impl From<Length> for String {
 
 impl fmt::Display for Length {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let number = format!("{:.3}", f64::from(self.thousandths) / THOUSANDTHS);
-        write!(
-            formatter,
-            "{}{}",
-            number.trim_end_matches('0').trim_end_matches('.'),
-            self.unit.name()
-        )
+        write!(formatter, "{}{}", self.number(), self.unit.name())
     }
 }
 

@@ -85,13 +85,13 @@ pub(crate) fn problem_sentence(problem: &Problem, localizer: &Localizer) -> Stri
         }
         ProblemKind::Bleed { bleed, needed } => {
             args.set("bleed", needed.unit.format(*bleed));
-            args.set("needed", needed.to_string());
+            args.set("needed", needed.words());
             args.set("unit", needed.unit.name());
             "problem-bleed"
         }
         ProblemKind::NearEdge { distance, needed } => {
             args.set("distance", needed.unit.format(*distance));
-            args.set("needed", needed.to_string());
+            args.set("needed", needed.words());
             args.set("unit", needed.unit.name());
             "problem-near-edge"
         }
@@ -238,7 +238,7 @@ mod tests {
                     needed: presswork_project::Length::parse("3mm").unwrap()
                 }
             ),
-            "Page 1: The page has a bleed of 1 mm. The profile needs 3mm."
+            "Page 1: The page has a bleed of 1 mm. The profile needs 3 mm."
         );
     }
 
@@ -252,7 +252,7 @@ mod tests {
                     needed: presswork_project::Length::parse("0.5in").unwrap()
                 }
             ),
-            "Page 1: The text is 0.25 in from the edge of the page. The profile needs 0.5in."
+            "Page 1: The text is 0.25 in from the edge of the page. The profile needs 0.5 in."
         );
         assert_eq!(
             problem(
