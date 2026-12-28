@@ -9,6 +9,7 @@ use presswork_typst::{Analysis, Jump, Output, PagePoint, SourceRange};
 use super::compiling::{first_error, lasting_problem, preview_words, problem_text};
 use super::{App, Message, Pane, Positions};
 use crate::compiler;
+use crate::data_file::Checks;
 use crate::files;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::pdf_view::PdfView;
@@ -31,6 +32,7 @@ pub(super) struct Beside {
     pub(super) recognition: TextRecognition,
     pub(super) versions: Versions,
     pub(super) words: WordCount,
+    pub(super) data: Checks,
 }
 
 #[derive(Debug, Default)]

@@ -87,6 +87,7 @@ All crates are in the `crates` folder. Each crate has one purpose. This table sh
 | `presswork-crypto` | Service | The keys and the encryption of encrypted projects. |
 | `presswork-update` | Service | The updater of the desktop application. It checks digital signatures. |
 | `presswork-text` | Domain | Text buffer, positions, edits, selections, marks, and history. |
+| `presswork-data` | Domain | Reads TOML and YAML with errors in them, for the colors, the checks, and the completion in the editor. |
 | `presswork-project` | Domain | The project manifest and the project file tree. |
 | `presswork-api` | Domain | The request, response, and event types of the server API. |
 

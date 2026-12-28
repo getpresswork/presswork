@@ -4154,3 +4154,16 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A book of 875 pages with long paragraphs opens in 2.1 seconds and not in 3.7 seconds. A book of 1,070 pages with many figures opens in 7.1 seconds and not in 7.8 seconds. The PDF files of the test books stay the same, byte for byte.
 - **Not in this version:** An edit needs the same time as before, because Typst already keeps the lines of all paragraphs that did not change.
 - **Other options:** Use the simple line breaks while the author writes. They are faster, but the preview then shows different lines from the export.
+
+## D422. The editor knows the keys of the data files that Presswork reads
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner (highlighting and helpers for YAML and TOML). Default (the details).
+- **Decision:** The editor colors and folds TOML, YAML, and JSON files.
+  - For `presswork.toml`, `presswork-style.toml`, and bibliographies in the format of Hayagriva, it also completes the keys and their values, tells what a key does, and marks wrong values and unknown keys.
+  - A YAML file is a bibliography if its name is `library.yml`, or if one of its entries has a `type` that Hayagriva knows.
+  - For other TOML and YAML files, it marks only the errors in the syntax. For JSON files, it marks nothing.
+  - An error is a problem that stops Presswork, for example a wrong ink limit. All other problems are warnings. An unknown key is a warning, because Presswork ignores it.
+  - The new crate `presswork-data` reads the text. Each crate that reads a file also has the list of its keys: `presswork-project`, `presswork-language`, and `presswork-library`.
+- **Reason:** A wrong key had no effect and gave no message, so an author did not see the error. The parsers of `toml` and `serde_yaml` stop at the first error, and the text has an error during most of the time that a person types. So the colors and the completion need a reader that continues after an error. The marks come from the real parsers, because they decide what Presswork accepts.
+- **Not in this version:** The editor does not check the types of keys in files that Presswork does not read. It does not complete `typst.toml`.
+- **Other options:** Use language servers for TOML and YAML. They are large programs, and they do not know the keys of Presswork without a schema. Use `tree-sitter`. It needs a C compiler for each platform, and it gives no list of keys.

@@ -40,7 +40,7 @@ pub(crate) fn signature(
     run(move || analysis.signature(file.as_deref(), &text, offset))
 }
 
-fn run<T: Send + 'static>(
+pub(crate) fn run<T: Send + 'static>(
     job: impl FnOnce() -> Option<T> + Send + 'static,
 ) -> impl Future<Output = Option<T>> + Send + 'static {
     let (sender, receiver) = oneshot::channel();

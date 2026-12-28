@@ -131,6 +131,7 @@ mod book_board;
 mod book_index;
 mod compiling;
 mod covers;
+mod data_files;
 mod details;
 mod documents;
 mod export_checks;
@@ -439,6 +440,10 @@ pub(crate) enum Message {
         definition: Option<presswork_typst::Definition>,
     },
     Complete(presswork_editor::CompletionEvent),
+    DataChecked {
+        version: (u64, u64),
+        problems: Vec<presswork_project::ManifestProblem>,
+    },
     HintFound {
         revision: u64,
         offset: usize,
@@ -911,6 +916,7 @@ impl App {
         );
         marks.extend(self.quote_marks());
         marks.extend(self.numbers.marks());
+        marks.extend(self.beside.data.marks());
         if self.find.is_open() {
             marks.extend(self.find.matches().iter().map(|found| Mark {
                 range: Position::new(found.start)..Position::new(found.end),
@@ -2571,7 +2577,7 @@ impl App {
         if self.refuses(&action) {
             return Task::none();
         }
-        let action = self.with_comment_sign(action);
+        let action = self.with_table_indent(self.with_comment_sign(action));
         if let Some(vim) = &mut self.vim {
             vim.typed(&action);
         }
@@ -3720,13 +3726,22 @@ impl App {
                 ListCommand::Reject(range) => self.edit(presswork_editor::Action::Reject(range)),
             };
         }
-        match list.apply(index, self.cursor()) {
+        let edited = match list.apply(index, self.cursor()) {
             Some(action) => self.edit(action),
             None => Task::none(),
+        };
+        // After a key, its values are the next step.
+        if self.data_format().is_some() {
+            self.suggest_data(false);
         }
+        edited
     }
 
-    fn request_completions(&self, explicit: bool) -> Task<Message> {
+    fn request_completions(&mut self, explicit: bool) -> Task<Message> {
+        if !self.edits_typst() {
+            self.suggest_data(explicit);
+            return Task::none();
+        }
         let Some(analysis) = self.assist_analysis() else {
             return Task::none();
         };
@@ -3817,12 +3832,18 @@ impl App {
             self.editor.revision(),
             self.pages_map_of_active().to_compiled(position.offset()),
         );
-        if let Some(text) = found.or_else(|| self.quote_tip(position.offset())) {
+        let found = found
+            .or_else(|| self.quote_tip(position.offset()))
+            .or_else(|| self.data_tip(position.offset()));
+        if let Some(text) = found {
             self.help.tooltip = Some(presswork_editor::Tooltip {
                 position,
                 text,
                 code: false,
             });
+            return Task::none();
+        }
+        if !self.edits_typst() {
             return Task::none();
         }
         let Some(analysis) = self.assist_analysis() else {
@@ -5514,7 +5535,7 @@ impl App {
             self.scratchpad.keep(&self.editor);
         }
         self.keep_edit();
-        Task::batch([task, self.fetch_related_numbers()])
+        Task::batch([task, self.fetch_related_numbers(), self.check_data_file()])
     }
 
     fn related_section(&self) -> std::ops::Range<usize> {
@@ -5711,6 +5732,9 @@ impl App {
             | Message::HintFound { .. }
             | Message::CompletionsFound { .. }) => return self.assist_message(message),
             Message::NumberFound(number, result) => return self.number_found(number, result),
+            Message::DataChecked { version, problems } => {
+                self.beside.data.finish(version, problems);
+            }
             Message::Server(message) => return self.server(message),
             Message::Escape => return self.escape(),
             Message::FormKey(key) => return self.form_key(key),
@@ -6806,6 +6830,7 @@ impl App {
         let colors = ui_theme::colors(&self.theme());
         presswork_editor::view(&self.editor, colors, Message::Editor)
             .id(EDITOR)
+            .format(self.data_format())
             .autofocus(true)
             .marks(self.marks())
             .on_hover(Message::Hover)

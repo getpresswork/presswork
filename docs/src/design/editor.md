@@ -45,7 +45,8 @@ The `presswork-editor` crate contains the iced widget. The widget does these thi
 - It shows the cursors and the selections of other persons in a server document, in the color of each person. A label with the name of the person is next to the cursor, above it, or below it, and it covers no words. If all these places have words, the initials of the person show in the right margin (D402).
 - A remote change does not scroll the view to your cursor. Only your own actions do that.
 - It changes keyboard, mouse, and input method events into editor commands.
-- It gets syntax colors from a highlighter. The Typst highlighter uses `typst-syntax`, and it parses again only the changed part of the text. Other highlighters can come later, for example for Tom's Obvious Minimal Language (TOML) or BibTeX.
+- It gets syntax colors from a highlighter. The Typst highlighter uses `typst-syntax`, and it parses again only the changed part of the text.
+- Files in Tom's Obvious Minimal Language (TOML), YAML, and JSON get their colors and folds from `presswork-data` (D422). Other highlighters can come later, for example for BibTeX.
 
 Each editor command is a pure function from the editor state to a transaction. So tests can run all commands without a window.
 

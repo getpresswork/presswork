@@ -134,19 +134,10 @@ impl BookDetails {
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
         let problems = self.publication().problems();
         let problem = |field: Field| {
-            let found = problems.iter().find_map(|problem| match (problem, field) {
-                (PublicationProblem::Isbn, Field::Isbn)
-                | (PublicationProblem::EbookIsbn, Field::EbookIsbn) => {
-                    Some("book-details-problem-isbn")
-                }
-                (PublicationProblem::SameIsbn, Field::EbookIsbn) => {
-                    Some("book-details-problem-same")
-                }
-                (PublicationProblem::Published, Field::Published) => {
-                    Some("book-details-problem-date")
-                }
-                _ => None,
-            });
+            let found = problems
+                .iter()
+                .find(|problem| field_of(**problem) == field)
+                .map(|problem| problem_id(*problem));
             found.map(|id| localizer.text(id))
         };
         let line = |field, value| line(field, value, problem(field), localizer);
@@ -275,6 +266,23 @@ fn danger<'a>(words: String) -> Element<'a, Message> {
         .size(font_size::SMALL)
         .style(style::tone(Tone::Danger))
         .into()
+}
+
+fn field_of(problem: PublicationProblem) -> Field {
+    match problem {
+        PublicationProblem::Isbn => Field::Isbn,
+        PublicationProblem::EbookIsbn | PublicationProblem::SameIsbn => Field::EbookIsbn,
+        PublicationProblem::Published => Field::Published,
+    }
+}
+
+/// The identifier of the text about a problem.
+pub(crate) fn problem_id(problem: PublicationProblem) -> &'static str {
+    match problem {
+        PublicationProblem::Isbn | PublicationProblem::EbookIsbn => "book-details-problem-isbn",
+        PublicationProblem::SameIsbn => "book-details-problem-same",
+        PublicationProblem::Published => "book-details-problem-date",
+    }
 }
 
 #[cfg(test)]

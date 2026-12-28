@@ -4,6 +4,7 @@ use std::time::Duration;
 use iced::futures::{SinkExt as _, Stream};
 use iced::widget::{button, container, tooltip};
 use iced::{Element, Task};
+use presswork_data::without_long_list;
 use presswork_preview::{Action, PROBLEM_WAIT, Words};
 use presswork_text::Position;
 use presswork_typst::{Diagnostic, Output, Severity, SourceRange};
@@ -130,7 +131,7 @@ pub(super) fn problem_text(
     line: Option<usize>,
 ) -> String {
     let mut args = FluentArgs::new();
-    args.set("message", error.message.clone());
+    args.set("message", without_long_list(&error.message));
     let Some(line) = line else {
         return localizer.format("preview-error-without-line", &args);
     };

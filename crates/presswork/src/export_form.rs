@@ -778,6 +778,11 @@ fn trouble(problem: ProfileProblem) -> Trouble {
     }
 }
 
+/// The identifier of the text about a problem.
+pub(crate) fn problem_id(problem: ProfileProblem) -> &'static str {
+    trouble(problem).1
+}
+
 fn label_id(field: Field) -> &'static str {
     match field {
         Field::Name => "export-form-name",

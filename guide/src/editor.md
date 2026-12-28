@@ -131,6 +131,21 @@ Push F11 to see only the text. The window fills the screen, and the panels, the 
 
 Move the pointer over the line numbers to see an arrow next to each heading and each block that can fold. Click the arrow to fold or unfold. Ctrl+Shift+[ folds the part at the cursor, and Ctrl+Shift+] unfolds it.
 
+## Data files
+
+The editor colors `.toml`, `.yml`, `.yaml`, and `.json` files, and it folds their tables and lists.
+
+It also knows the keys of these files:
+
+- `presswork.toml` and `presswork-style.toml`. Refer to [Project files](project-files.md).
+- A bibliography in the YAML format of Typst, for example `library.yml`.
+
+In these files, the list of possible keys opens when you type. Push Ctrl+Space to open it at an empty place. After you accept a key, Presswork shows its possible values. Move the pointer over a key to see what it does.
+
+A red line below the text is an error, for example a comma that is missing or an ink limit that is not possible. A yellow line is a warning, for example a key that Presswork does not know. Move the pointer over the line to read the message.
+
+In all other `.toml` and `.yml` files, Presswork marks only errors in the syntax.
+
 ## Scripts and input methods
 
 The editor supports right-to-left text, for example Arabic and Hebrew, and the input methods for Chinese, Japanese, and Korean.

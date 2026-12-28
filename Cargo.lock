@@ -5592,6 +5592,7 @@ dependencies = [
  "png",
  "presswork-api",
  "presswork-client",
+ "presswork-data",
  "presswork-editor",
  "presswork-language",
  "presswork-library",

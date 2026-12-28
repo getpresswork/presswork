@@ -13,6 +13,9 @@ const MOST_PARAMETERS: usize = 8;
 
 impl App {
     pub(super) fn request_hint(&self) -> Task<Message> {
+        if !self.edits_typst() {
+            return Task::none();
+        }
         let Some(analysis) = self.assist_analysis() else {
             return Task::none();
         };

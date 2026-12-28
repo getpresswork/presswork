@@ -43,6 +43,8 @@ output = "out/field-notes.pdf"
 
 Presswork ignores the keys that it does not know. So an older release can open a project from a newer release.
 
+When you change the file in the editor, Presswork shows the possible keys and values, and it marks errors. Refer to [Data files](editor.md#data-files).
+
 ## Citations
 
 When you cite a work of the library in a project on your computer, Presswork adds the work to `library.yml` in the project folder. The other entries of the file stay. If the file already has the work, Presswork changes that entry. So the project also typesets without Presswork and without the server.

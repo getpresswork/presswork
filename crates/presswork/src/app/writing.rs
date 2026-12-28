@@ -10,6 +10,9 @@ const TYPST_COMMENT: &str = "//";
 
 impl App {
     pub(super) fn emphasize(&mut self, emphasis: Emphasis) -> Task<Message> {
+        if !self.edits_typst() {
+            return Task::none();
+        }
         self.write_in_editor(Action::Surround(emphasis))
     }
 
