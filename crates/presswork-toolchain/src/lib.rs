@@ -34,3 +34,6 @@ pub use platform::Platform;
 pub use release::{Release, ReleaseFile, parse_releases};
 pub use semver::{Version, VersionReq};
 pub use uv::Uv;
+#[cfg(unix)]
+#[cfg(any(test, feature = "testing"))]
+pub use uv::install_fake_uv;

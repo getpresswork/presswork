@@ -47,6 +47,16 @@ impl Uv {
         })
     }
 
+    /// The version of the program.
+    #[must_use]
+    pub fn version(&self) -> Option<&str> {
+        Some(self.store.download(UV)?.version.as_str())
+    }
+
+    pub fn remove(&self) -> Result<(), ToolchainError> {
+        self.store.remove_all(UV)
+    }
+
     /// Downloads uv, if it is not there, and gives its path.
     pub async fn install(
         &self,
@@ -66,6 +76,22 @@ impl Uv {
         self.store.keep(&files.join(scripts), download)?;
         self.program().ok_or(ToolchainError::NoUv)
     }
+}
+
+/// Puts this script in the place of uv.
+#[cfg(unix)]
+#[cfg(any(test, feature = "testing"))]
+pub fn install_fake_uv(root: &std::path::Path, script: &str) -> std::io::Result<Uv> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let uv = Uv::new(root).map_err(std::io::Error::other)?;
+    let missing = || std::io::Error::other("there is no uv for this computer");
+    let folder = uv.store.place(uv.store.download(UV).ok_or_else(missing)?);
+    fs::create_dir_all(&folder)?;
+    let program = folder.join(UV);
+    fs::write(&program, script)?;
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755))?;
+    Ok(uv)
 }
 
 #[cfg(test)]
@@ -119,5 +145,8 @@ mod tests {
         assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
         let again = run(uv.install(&client, |_| panic!("the program is there")));
         assert_eq!(again.unwrap(), program);
+        assert_eq!(uv.version(), Some("9"));
+        uv.remove().unwrap();
+        assert_eq!(uv.program(), None);
     }
 }
