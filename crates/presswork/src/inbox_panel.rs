@@ -4,6 +4,7 @@ use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{Notification, NotificationKind};
 use presswork_ui::icon::Icon;
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::text;
@@ -19,14 +20,13 @@ const QUOTE_CHARACTERS: usize = 80;
 const READ_ALL: &str = "inbox-read-all-button";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 15] = [
+pub(crate) const TEXT_IDS: [&str; 14] = [
     "inbox-proof-commented",
     "inbox-proof-place",
     "inbox-task-mentioned",
     "inbox-task-commented",
     "inbox-toggle",
     "inbox-title",
-    "inbox-loading",
     "inbox-empty",
     "inbox-read-all",
     "inbox-assigned",
@@ -198,7 +198,12 @@ impl InboxPanel {
             );
         }
         let body: Element<'_, Message> = match &self.notifications {
-            None => muted(localizer.text("inbox-loading")),
+            None if self.problem.is_some() => column![].into(),
+            None => skeleton(5)
+                .lines(2)
+                .padding([gap::XS, gap::S])
+                .gap(gap::XS)
+                .view(),
             Some(notifications) if notifications.is_empty() => muted(localizer.text("inbox-empty")),
             Some(notifications) => scrollable(
                 column(
@@ -516,7 +521,7 @@ mod tests {
     #[test]
     fn an_empty_inbox_says_so_and_a_new_inbox_waits() {
         let mut panel = InboxPanel::new(TimeZone::UTC);
-        assert!(shows(&panel, "Presswork gets the notifications."));
+        assert!(crate::testing::waits(panel.view(&Localizer::english())));
 
         let _ = panel.update(Message::Loaded(Ok(Vec::new())), &connection());
 

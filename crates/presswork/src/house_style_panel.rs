@@ -5,6 +5,7 @@ use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::HouseStyleText;
 use presswork_language::{HouseStyle, StyleError};
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
 use presswork_ui::widget::text;
@@ -20,10 +21,9 @@ const FIELD_HEIGHT: f32 = 360.0;
 const EXAMPLE: &str = "[[rule]]\ntext = \"organise\"\nreplacement = \"organize\"";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 10] = [
+pub(crate) const TEXT_IDS: [&str; 9] = [
     "admin-section-house-style",
     "house-style-note",
-    "house-style-loading",
     "house-style-changed",
     "house-style-save",
     "house-style-error-file",
@@ -175,7 +175,7 @@ impl HouseStylePanel {
                         .align_y(Vertical::Center),
                     );
         } else if self.problem.is_none() {
-            content = content.push(text(localizer.text("house-style-loading")).style(style::muted));
+            content = content.push(skeleton(6).view());
         }
         content
             .push(
@@ -231,7 +231,7 @@ mod tests {
     use presswork_client::Api;
 
     use super::*;
-    use crate::testing::{Route, run_task, serve};
+    use crate::testing::{Route, run_task, serve, waits};
 
     const PRESS: Uuid = Uuid::from_u128(1);
     const GUILD: Uuid = Uuid::from_u128(2);
@@ -298,7 +298,7 @@ mod tests {
             ),
         ]);
         let (mut panel, task) = opened(&base);
-        assert!(shows(&panel, "Presswork gets the house style."));
+        assert!(waits(panel.view(&Localizer::english())));
         for message in run_task(task) {
             let _ = panel.update(message);
         }
@@ -368,7 +368,7 @@ mod tests {
 
         let _ = panel.update(Message::Loaded(PRESS, Err(Problem::Unreachable)));
 
-        assert!(!shows(&panel, "Presswork gets the house style."));
+        assert!(!waits(panel.view(&Localizer::english())));
         assert!(!panel.can_save());
     }
 }

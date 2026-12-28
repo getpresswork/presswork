@@ -8,6 +8,7 @@ use presswork_api::{
     Anchor, Backlink, Member, NewTicket, Patch, Ticket, TicketChange, TicketState,
 };
 use presswork_ui::icon::Icon;
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, scrollable};
 use presswork_ui::widget::{pick_list, text, text_input};
@@ -27,7 +28,7 @@ const ADD: &str = "tickets-add-button";
 const QUOTE_CHARACTERS: usize = 80;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 19] = [
+pub(crate) const TEXT_IDS: [&str; 18] = [
     "tickets-elsewhere",
     "tickets-mentioned-in",
     "tickets-assignee",
@@ -36,7 +37,6 @@ pub(crate) const TEXT_IDS: [&str; 19] = [
     "tickets-toggle",
     "tickets-title",
     "tickets-add",
-    "tickets-loading",
     "tickets-empty",
     "tickets-placeholder",
     "tickets-send",
@@ -478,7 +478,8 @@ impl TicketPanel {
             .collect();
         let note = |words: String| text(words).size(font_size::SMALL).style(style::muted);
         let list = match &self.tickets {
-            None => column![note(localizer.text("tickets-loading"))],
+            None if self.problem.is_some() => column![],
+            None => column![skeleton(3).lines(2).view()],
             Some(_) if shown.is_empty() => column![note(localizer.text("tickets-empty"))],
             Some(_) => column(
                 shown

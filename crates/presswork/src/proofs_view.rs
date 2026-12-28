@@ -8,6 +8,7 @@ use jiff::tz::TimeZone;
 use presswork_api::{NewProof, PROOF_DAYS, Proof, ProofComment};
 use presswork_client::Api;
 use presswork_typst::{PagedDocument, ProofPage, proof_pages};
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
 use presswork_ui::widget::{text, text_input};
@@ -23,7 +24,7 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 const DAYS: [i32; 4] = [7, 14, PROOF_DAYS, 90];
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 22] = [
+pub(crate) const TEXT_IDS: [&str; 21] = [
     "proofs-title",
     "proofs-of-project",
     "proofs-note",
@@ -38,7 +39,6 @@ pub(crate) const TEXT_IDS: [&str; 22] = [
     "proofs-link-ready",
     "proofs-copy",
     "proofs-copied",
-    "proofs-loading",
     "proofs-empty",
     "proofs-open",
     "proofs-closed",
@@ -276,7 +276,7 @@ impl ProofsView {
             content = content.push(self.link_box(link, localizer));
         }
         content = match self.proofs.as_deref() {
-            None if self.trouble.is_none() => content.push(muted(localizer.text("proofs-loading"))),
+            None if self.trouble.is_none() => content.push(skeleton(3).lines(2).view()),
             None => content,
             Some([]) => content.push(muted(localizer.text("proofs-empty"))),
             Some(proofs) => {
@@ -527,7 +527,7 @@ mod tests {
     use presswork_api::CreatedProof;
 
     use super::*;
-    use crate::testing::{Route, run_task, serve};
+    use crate::testing::{Route, run_task, serve, waits};
 
     const PROJECT: Uuid = Uuid::from_u128(2);
     const PROOF: Uuid = Uuid::from_u128(70);
@@ -656,7 +656,7 @@ mod tests {
     #[test]
     fn the_list_shows_the_state_and_the_comments_of_each_proof() {
         let mut view = view();
-        assert!(shows(&view, "Presswork gets the proof links."));
+        assert!(waits(view.view(&Localizer::english(), true)));
         let _ = view.update(Message::Loaded(Ok(vec![proof(true)])), &connection(), None);
         assert!(shows(&view, "Ann · 2 pages · Open until 20 January 2027"));
 

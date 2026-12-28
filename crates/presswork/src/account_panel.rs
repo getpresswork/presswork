@@ -6,6 +6,7 @@ use jiff::{SignedDuration, Timestamp};
 use presswork_api::{AccessToken, CreatedAccessToken, MeChange, Session, SummaryEmail};
 use presswork_api::{RecoveryCodes, TwoFactorSetup};
 use presswork_client::ClientError;
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
 use presswork_ui::widget::{pick_list, text, text_input};
@@ -23,13 +24,12 @@ const QR_SCALE: usize = 4;
 const QR_QUIET: usize = 4;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 55] = [
+pub(crate) const TEXT_IDS: [&str; 54] = [
     "menu-account",
     "account-title",
     "admin-group-account",
     "admin-section-sessions",
     "admin-section-tokens",
-    "account-loading",
     "account-sessions-note",
     "account-this-device",
     "account-session-line",
@@ -504,10 +504,10 @@ impl AccountPanel {
 
     pub(crate) fn view<'a>(&'a self, page: Page, localizer: &Localizer) -> Element<'a, Message> {
         let Some(data) = &self.data else {
-            let mut waiting = column![text(localizer.text("account-loading")).style(style::muted)];
-            if let Some(problem) = &self.problem {
-                waiting = waiting.push(problem_text(problem, localizer));
-            }
+            let mut waiting = column![match &self.problem {
+                Some(problem) => problem_text(problem, localizer),
+                None => skeleton(3).lines(2).view(),
+            }];
             if page == Page::Sessions {
                 waiting = waiting.push(sign_out_button(localizer));
             }
@@ -927,7 +927,7 @@ mod tests {
     use presswork_client::Api;
 
     use super::*;
-    use crate::testing::{Route, run_task, serve};
+    use crate::testing::{Route, run_task, serve, waits};
 
     const PHONE: Uuid = Uuid::from_u128(1);
     const LAPTOP: Uuid = Uuid::from_u128(2);
@@ -1159,11 +1159,7 @@ mod tests {
             Route::json("GET /api/v1/me", &json(me(Some(SummaryEmail::Daily)))),
         ]);
         let (panel, task) = AccountPanel::open(connection(&base));
-        assert!(shows(
-            &panel,
-            Page::Sessions,
-            "Presswork gets your account."
-        ));
+        assert!(waits(panel.view(Page::Sessions, &Localizer::english())));
 
         let messages = run_task(task);
 

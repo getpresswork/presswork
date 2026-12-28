@@ -9,6 +9,7 @@ use presswork_api::{
     PendingInvite, Role,
 };
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{pick_list, text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
@@ -31,7 +32,7 @@ const CONTENT_WIDTH: f32 = 860.0;
 const FIGURE_LABEL: f32 = 200.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 44] = [
+pub(crate) const TEXT_IDS: [&str; 43] = [
     "menu-admin",
     "admin-title",
     "admin-close",
@@ -50,7 +51,6 @@ pub(crate) const TEXT_IDS: [&str; 44] = [
     "admin-stat-storage",
     "admin-files-in-progress",
     "admin-files-failed",
-    "members-loading",
     "members-role-administrator",
     "members-role-member",
     "members-remove",
@@ -536,9 +536,8 @@ impl AdminPanel {
         } else {
             match (self.section.page(), &self.server, &self.team) {
                 (Some(page), Some(server), _) => server.view(page, localizer).map(Message::Server),
-                (Some(_), None, _) | (None, _, None) => text(localizer.text("members-loading"))
-                    .style(style::muted)
-                    .into(),
+                (Some(_), None, _) | (None, _, None) if self.problem.is_some() => column![].into(),
+                (Some(_), None, _) | (None, _, None) => skeleton(4).lines(2).view(),
                 (None, _, Some(team)) => match self.section {
                     Section::Members => self.members_view(team, localizer),
                     Section::Invites => self.invites_view(team, localizer),
@@ -961,7 +960,7 @@ mod tests {
     use presswork_client::Api;
 
     use super::*;
-    use crate::testing::{Route, run_task, serve};
+    use crate::testing::{Route, run_task, serve, waits};
 
     const PRESS: Uuid = Uuid::from_u128(1);
     const OTHER: Uuid = Uuid::from_u128(2);
@@ -1116,7 +1115,7 @@ mod tests {
         ]);
         let (dialog, task) =
             AdminPanel::open(connection(&base), organizations(), Some(PRESS), false);
-        assert!(shows(&dialog, "Presswork gets the members."));
+        assert!(waits(dialog.view(&Localizer::english())));
 
         let messages = run_task(task);
 
@@ -1140,7 +1139,7 @@ mod tests {
             AdminPanel::open(connection("http://127.0.0.1:1"), Vec::new(), None, false);
 
         assert!(shows(&dialog, "Account"));
-        assert!(shows(&dialog, "Presswork gets your account."));
+        assert!(waits(dialog.view(&Localizer::english())));
         assert!(!shows(&dialog, "Administration"));
 
         let _ = dialog.update(Message::Show(Section::Tokens));
@@ -1156,7 +1155,7 @@ mod tests {
         ));
 
         let _ = dialog.update(Message::Show(Section::HouseStyle));
-        assert!(shows(&dialog, "Presswork gets the house style."));
+        assert!(waits(dialog.view(&Localizer::english())));
 
         let _ = dialog.update(Message::HouseStyle(house_style_panel::Message::Loaded(
             PRESS,
@@ -1236,15 +1235,10 @@ mod tests {
         let (dialog, _) =
             AdminPanel::open(connection("http://127.0.0.1:1"), Vec::new(), None, true);
 
-        for words in [
-            "Server",
-            "Organizations",
-            "Users",
-            "Jobs",
-            "Presswork gets the server.",
-        ] {
+        for words in ["Server", "Organizations", "Users", "Jobs"] {
             assert!(shows(&dialog, words), "{words} is not in the panel");
         }
+        assert!(waits(dialog.view(&Localizer::english())));
         assert!(!shows(&dialog, "Members"));
     }
 
@@ -1476,6 +1470,6 @@ mod tests {
         let _ = dialog.update(Message::Loaded(PRESS, Ok(team())));
 
         assert_eq!(dialog.organization, Some(OTHER));
-        assert!(shows(&dialog, "Presswork gets the members."));
+        assert!(waits(dialog.view(&Localizer::english())));
     }
 }

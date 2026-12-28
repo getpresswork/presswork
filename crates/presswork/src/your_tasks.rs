@@ -3,6 +3,7 @@ use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill, Task};
 use jiff::civil::Date;
 use presswork_api::{AssignedTask, Task as ProjectTask, TaskChange, TaskState};
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
 use presswork_ui::widget::{checkbox, scrollable};
@@ -16,10 +17,9 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 use crate::task_list::LIST_WIDTH;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 8] = [
+pub(crate) const TEXT_IDS: [&str; 7] = [
     "your-tasks-title",
     "your-tasks-project",
-    "your-tasks-loading",
     "your-tasks-empty",
     "your-tasks-late",
     "your-tasks-today",
@@ -166,8 +166,11 @@ impl YourTasks {
         match &self.tasks {
             None if self.problem.is_some() => {}
             None => {
-                content =
-                    content.push(text(localizer.text("your-tasks-loading")).style(style::muted));
+                let rows = skeleton(6)
+                    .lines(2)
+                    .padding([gap::XS, gap::S])
+                    .gap(gap::XXS);
+                content = content.push(rows.view());
             }
             Some(tasks) if tasks.is_empty() => {
                 content =
@@ -265,7 +268,7 @@ mod tests {
     use presswork_client::Api;
 
     use super::*;
-    use crate::testing::{Route, run_task, serve};
+    use crate::testing::{Route, run_task, serve, waits};
 
     const COVER: Uuid = Uuid::from_u128(5);
     const SHEETS: Uuid = Uuid::from_u128(6);
@@ -430,7 +433,7 @@ mod tests {
     #[test]
     fn a_person_without_tasks_sees_it() {
         let mut list = YourTasks::default();
-        assert!(shows(&list, "Presswork gets your tasks."));
+        assert!(waits(list.view(&Localizer::english())));
 
         let _ = list.update(
             Message::Loaded(date(2026, 12, 1), Ok(Vec::new())),
@@ -476,7 +479,7 @@ mod tests {
             &list,
             "This server cannot list your tasks. Update the server to the newest version."
         ));
-        assert!(!shows(&list, "Presswork gets your tasks."));
+        assert!(!waits(list.view(&Localizer::english())));
     }
 
     #[test]

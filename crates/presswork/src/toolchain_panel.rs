@@ -13,6 +13,7 @@ use presswork_toolchain::{
 };
 use presswork_typst::PageLayout;
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::text;
@@ -32,7 +33,7 @@ const PROGRESS_GIRTH: f32 = 4.0;
 const MEGABYTE: u64 = 1_000_000;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 31] = [
+pub(crate) const TEXT_IDS: [&str; 30] = [
     "status-typst",
     "status-typst-official",
     "status-typst-missing",
@@ -47,7 +48,6 @@ pub(crate) const TEXT_IDS: [&str; 31] = [
     "toolchains-remove",
     "toolchains-install",
     "toolchains-installing",
-    "toolchains-loading",
     "toolchains-load-error",
     "toolchains-retry",
     "toolchains-all-installed",
@@ -524,7 +524,7 @@ impl ToolchainPanel {
         pin: Option<&VersionReq>,
     ) -> Element<'_, Message> {
         let body: Element<'_, Message> = match &self.releases {
-            Releases::NotLoaded | Releases::Loading => muted(localizer.text("toolchains-loading")),
+            Releases::NotLoaded | Releases::Loading => skeleton(4).view(),
             Releases::Failed(error) => {
                 let mut args = FluentArgs::new();
                 args.set("error", sentence(error));
@@ -784,7 +784,7 @@ mod tests {
     use presswork_toolchain::{Digest, Platform, ReleaseFile};
 
     use super::*;
-    use crate::testing::{Route, collect, serve};
+    use crate::testing::{Route, collect, serve, waits};
 
     fn version(text: &str) -> Version {
         Version::parse(text).unwrap()
@@ -844,8 +844,11 @@ mod tests {
         let _ = panel.update(Message::Toggle);
 
         assert!(panel.is_open());
-        let mut ui = simulator(panel.view(&Localizer::english(), None, PageLayout::Corrected));
-        assert!(ui.find("Presswork gets the list of versions.").is_ok());
+        assert!(waits(panel.view(
+            &Localizer::english(),
+            None,
+            PageLayout::Corrected
+        )));
     }
 
     #[test]

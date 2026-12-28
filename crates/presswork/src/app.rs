@@ -5463,9 +5463,9 @@ impl App {
             })
             .map(|ticket| related_panel::Item {
                 label: format!("#{} “{}”", ticket.number, ticket.anchor.quote),
-                detail: ticket.comments.first().map_or_else(String::new, |comment| {
+                detail: Some(ticket.comments.first().map_or_else(String::new, |comment| {
                     format!("{}: {}", comment.author_name, comment.text)
-                }),
+                })),
                 action: related_panel::Message::Ticket(ticket.id),
             })
             .collect()
@@ -5482,10 +5482,10 @@ impl App {
                         let mut lines = text.lines();
                         (
                             lines.next().unwrap_or_default().to_owned(),
-                            lines.next().unwrap_or_default().to_owned(),
+                            Some(lines.next().unwrap_or_default().to_owned()),
                         )
                     }
-                    None => (format!("#{number}"), self.localizer.text("related-loading")),
+                    None => (format!("#{number}"), None),
                 };
                 related_panel::Item {
                     label,
@@ -5521,7 +5521,7 @@ impl App {
                 );
                 related_panel::Item {
                     label: format!("@{key}"),
-                    detail,
+                    detail: Some(detail),
                     action: related_panel::Message::Citation(key.to_owned()),
                 }
             })
@@ -13352,12 +13352,12 @@ mod tests {
                 "#40 “Four”",
                 "Bob: Which number?",
                 "Tasks and tickets in comments",
-                "Presswork gets the data.",
                 "@field-notes",
             ] {
                 assert!(ui.find(words).is_ok(), "{words} is not in the panel");
             }
         }
+        assert!(crate::testing::waits(app.view()));
         select(
             &mut app,
             text.find("Dry").unwrap(),
@@ -13710,8 +13710,8 @@ mod tests {
         assert!(simulator(app.view()).find("Account…").is_ok());
         send(&mut app, Message::MenuItem(menu::Item::Account));
 
+        assert!(crate::testing::waits(app.view()));
         let mut ui = simulator(app.view());
-        assert!(ui.find("Presswork gets your account.").is_ok());
         assert!(ui.find("Access tokens").is_ok());
     }
 
@@ -14645,11 +14645,7 @@ mod tests {
             &mut app,
             Message::Library(library_view::Message::Read(edition, None)),
         );
-        assert!(
-            simulator(app.view())
-                .find("Presswork gets the file.")
-                .is_ok()
-        );
+        assert!(crate::testing::waits(app.view()));
 
         let _ = app.escape();
 
@@ -14996,11 +14992,7 @@ mod tests {
 
         send(&mut app, Message::SelectWorkspace(Workspace::Plan));
         assert!(simulator(app.view()).find("Tasks · Field Notes").is_ok());
-        assert!(
-            simulator(app.view())
-                .find("Presswork gets the tasks.")
-                .is_ok()
-        );
+        assert!(crate::testing::waits(app.view()));
         let task = presswork_api::Task {
             id: uuid::Uuid::from_u128(5),
             project_id: uuid::Uuid::from_u128(2),

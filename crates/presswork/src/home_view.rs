@@ -5,6 +5,7 @@ use iced::widget::{Button, Column, button, column, container, row, tooltip};
 use iced::{Element, Fill};
 use jiff::tz::TimeZone;
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::{text, text_input};
@@ -30,7 +31,7 @@ const TILE_TONES: [Tone; 5] = [
 ];
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 13] = [
+pub(crate) const TEXT_IDS: [&str; 12] = [
     "home-open-folder",
     "home-new-project",
     "home-connect",
@@ -41,7 +42,6 @@ pub(crate) const TEXT_IDS: [&str; 13] = [
     "home-no-recent",
     "home-missing",
     "home-remove",
-    "server-loading",
     "server-no-projects",
     "server-no-projects-admin",
 ];
@@ -211,8 +211,11 @@ fn server_groups<'a>(
 ) -> (Vec<Element<'a, Message>>, usize) {
     let shelves = match &server.shelves {
         Shelves::Loading => {
-            let waiting =
-                group(server.host.to_owned()).push(note(localizer.text("server-loading")));
+            let rows = skeleton(2)
+                .lines(2)
+                .padding([gap::XS, gap::S])
+                .gap(gap::XXS);
+            let waiting = group(server.host.to_owned()).push(rows.view());
             return (vec![waiting.into()], 0);
         }
         Shelves::Failed(problem) => {
@@ -562,11 +565,12 @@ mod tests {
                 .is_ok()
         };
 
-        assert!(shows(
+        assert!(crate::testing::waits(with_server(
             Shelves::Loading,
             false,
-            "Presswork gets the projects."
-        ));
+            None,
+            ""
+        )));
         assert!(shows(
             Shelves::Failed(&Problem::Status(502)),
             false,

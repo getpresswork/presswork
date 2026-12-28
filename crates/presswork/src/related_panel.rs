@@ -6,7 +6,7 @@ use presswork_editor::Editor;
 use presswork_typst::citation_keys;
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::text;
-use presswork_ui::{font, font_size, size, space as gap, style};
+use presswork_ui::{font, font_size, size, skeleton, space as gap, style};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -42,7 +42,8 @@ pub(crate) struct Heading {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Item {
     pub(crate) label: String,
-    pub(crate) detail: String,
+    /// The second line. It is empty until the server gives it.
+    pub(crate) detail: Option<String>,
     pub(crate) action: Message,
 }
 
@@ -184,7 +185,12 @@ impl RelatedPanel {
                             text(item.label)
                                 .size(font_size::SMALL)
                                 .font(font::UI_MEDIUM),
-                            text(item.detail).size(font_size::SMALL).style(style::muted),
+                            item.detail.map_or_else(skeleton::line, |detail| {
+                                text(detail)
+                                    .size(font_size::SMALL)
+                                    .style(style::muted)
+                                    .into()
+                            }),
                         ]
                         .spacing(gap::XXS),
                     )
@@ -293,13 +299,13 @@ mod tests {
             section: Some("Paper and ink".to_owned()),
             tickets: vec![Item {
                 label: "#12 “four”".to_owned(),
-                detail: "Which number?".to_owned(),
+                detail: Some("Which number?".to_owned()),
                 action: Message::Ticket(Uuid::from_u128(1)),
             }],
             references: Vec::new(),
             citations: vec![Item {
                 label: "@gutenberg".to_owned(),
-                detail: "Not in the library".to_owned(),
+                detail: Some("Not in the library".to_owned()),
                 action: Message::Citation("gutenberg".to_owned()),
             }],
         };

@@ -14,6 +14,7 @@ use presswork_typst::QuotedText;
 use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, small_button};
 use presswork_ui::widget::{text, text_input};
@@ -43,7 +44,7 @@ const FILTER_INPUT: &str = "library-filter-input";
 const SEARCH_INPUT: &str = "library-search-input";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 86] = [
+pub(crate) const TEXT_IDS: [&str; 85] = [
     "library-all-quotations",
     "library-title",
     "library-add-source",
@@ -68,7 +69,6 @@ pub(crate) const TEXT_IDS: [&str; 86] = [
     "library-hit",
     "library-cite",
     "library-other-edition",
-    "library-loading",
     "library-try-again",
     "library-empty",
     "library-dismiss",
@@ -1289,8 +1289,11 @@ impl LibraryView {
 
     fn missing_works<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
         let Some(trouble) = &self.trouble else {
-            let words = localizer.text("library-loading");
-            return hint(Icon::LibraryBig, words, Tone::Neutral, None);
+            return skeleton(8)
+                .lines(2)
+                .padding([gap::XS + 1.0, gap::S])
+                .gap(0.0)
+                .view();
         };
         let again = small_button(localizer.text("library-try-again"), style::secondary)
             .on_press(Message::Reload);
@@ -1588,7 +1591,7 @@ mod tests {
     use presswork_client::Api;
 
     use super::*;
-    use crate::testing::{Route, key_press, run_task, serve};
+    use crate::testing::{Route, key_press, run_task, serve, waits};
 
     const PRESS: Uuid = Uuid::from_u128(1);
     const NOTES: Uuid = Uuid::from_u128(10);
@@ -1712,7 +1715,7 @@ mod tests {
     #[test]
     fn the_view_shows_the_works_and_their_editions() {
         let mut view = LibraryView::new(PRESS, "Field Press".to_owned());
-        assert!(shows(&view, "Presswork gets the works of the library."));
+        assert!(waits(view.view(&Localizer::english())));
         let _ = view.update(Message::Loaded(Ok(Vec::new())), &connection());
         assert!(shows(
             &view,
@@ -2488,7 +2491,7 @@ mod tests {
         assert!(matches!(messages.as_slice(), [Message::Reload]));
         let task = view.update(Message::Reload, &connection());
         assert!(task.units() > 0);
-        assert!(shows(&view, "Presswork gets the works of the library."));
+        assert!(waits(view.view(&Localizer::english())));
     }
 
     #[test]
@@ -2706,7 +2709,7 @@ mod tests {
         ));
 
         let task = view.update(Message::Read(NOTES_1455, None), &connection);
-        assert!(shows(&view, "Presswork gets the file."));
+        assert!(waits(view.view(&Localizer::english())));
         let mut opened = run_task(task);
         opened.retain(|message| !is_about_notes(message));
         assert!(

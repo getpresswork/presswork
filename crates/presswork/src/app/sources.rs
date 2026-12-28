@@ -318,7 +318,7 @@ mod tests {
         let pages = presswork_ocr::testing::pdf(&[presswork_ocr::testing::lines(&["Paper."])]);
         fs::write(folder.path().join(file), &pages).unwrap();
         let _ = app.open_pdf(file);
-        assert!(shows(&app, "Presswork gets the file."));
+        assert!(crate::testing::waits(app.source_area().unwrap()));
         let reading = presswork_ocr::PdfReader::open(pages).unwrap();
         run(
             &mut app,
@@ -327,7 +327,7 @@ mod tests {
 
         let _ = app.open_pdf(file);
 
-        assert!(!shows(&app, "Presswork gets the file."));
+        assert!(!crate::testing::waits(app.source_area().unwrap()));
         assert!(shows(&app, "of 1"));
     }
 

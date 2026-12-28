@@ -4,6 +4,7 @@ use iced::alignment::Vertical;
 use iced::widget::{button, column, container, markdown, row, rule};
 use iced::{Element, Fill, Task, Theme};
 use presswork_toolchain::{PackageEntry, PackageIndex, Packages};
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, line_height, space as gap, style};
@@ -235,7 +236,15 @@ impl PackagesView {
             .padding([gap::XS, gap::S])
             .style(style::field);
         let body = match &self.index {
-            Index::Empty | Index::Loading => note(localizer.text("packages-loading")),
+            Index::Empty | Index::Loading => container(
+                skeleton(8)
+                    .lines(2)
+                    .padding([gap::XS, gap::S])
+                    .gap(gap::XXS)
+                    .view(),
+            )
+            .padding(tool_header::AROUND_LISTS)
+            .into(),
             Index::Unavailable => note(localizer.text("packages-unavailable")),
             Index::Failed(error) => {
                 let mut args = FluentArgs::new();
@@ -374,7 +383,9 @@ impl PackagesView {
             Readme::Loaded { content, .. } => {
                 crate::markdown::view(content.items(), theme).map(Message::Link)
             }
-            Readme::Loading(_) => note(localizer.text("packages-readme-loading")),
+            Readme::Loading(_) => container(skeleton(8).view())
+                .padding([gap::S, gap::M])
+                .into(),
             Readme::Missing(_) => note(localizer.text("packages-readme-missing")),
             Readme::Failed { error, .. } => {
                 let mut args = FluentArgs::new();
@@ -429,7 +440,7 @@ mod tests {
     use presswork_ui::theme as ui_theme;
 
     use super::*;
-    use crate::testing::{Route, run_task, serve};
+    use crate::testing::{Route, run_task, serve, waits};
 
     fn info(name: &str, version: &str, description: &str, authors: &[&str]) -> PackageInfo {
         PackageInfo {
@@ -662,11 +673,7 @@ mod tests {
         let _ = view.update(loaded, Some(&packages));
 
         let (task, _) = view.update(Message::Select("plain".to_owned()), Some(&packages));
-        assert!(
-            simulate(&view)
-                .find("Presswork gets the README of the package.")
-                .is_ok()
-        );
+        assert!(waits(view.view(&Localizer::english(), &ui_theme::light())));
         let found = run_task(task);
 
         assert!(
@@ -719,11 +726,7 @@ mod tests {
         let (task, _) = view.update(Message::Retry, Some(&packages));
 
         assert!(task.units() > 0);
-        assert!(
-            simulate(&view)
-                .find("Presswork gets the list of packages from Typst Universe.")
-                .is_ok()
-        );
+        assert!(waits(view.view(&Localizer::english(), &ui_theme::light())));
     }
 
     #[test]

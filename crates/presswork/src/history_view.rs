@@ -9,6 +9,7 @@ use presswork_api::{EditStep, EditText, Revision, RevisionText};
 use presswork_editor::Editor;
 use presswork_text::{ComparedLine, LineChange, SuggestionKind, compare_lines};
 use presswork_ui::color::{Colors, mix};
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::{text, text_input};
@@ -27,17 +28,15 @@ const CHANGE_TINT: f32 = 0.16;
 const WORD_TINT: f32 = 0.42;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 16] = [
+pub(crate) const TEXT_IDS: [&str; 14] = [
     "history-placeholder",
     "history-save",
-    "history-loading",
     "history-empty",
     "history-changes",
     "history-no-changes",
     "history-counts",
     "history-back",
     "history-edits",
-    "history-edits-loading",
     "history-edits-empty",
     "history-step",
     "history-earlier",
@@ -422,7 +421,12 @@ impl HistoryView {
 
     fn list<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
         match &self.revisions {
-            None => tool_header::inset(text(localizer.text("history-loading")).style(style::muted)),
+            None if self.problem.is_some() => column![].into(),
+            None => skeleton(6)
+                .lines(2)
+                .padding([gap::XS, gap::S])
+                .gap(gap::XXS)
+                .view(),
             Some(revisions) if revisions.is_empty() => {
                 tool_header::inset(text(localizer.text("history-empty")).style(style::muted))
             }
@@ -476,12 +480,7 @@ impl HistoryView {
         ]
         .align_y(Vertical::Center);
         if compared.old.is_none() {
-            return column![
-                header,
-                text(localizer.text("history-loading")).style(style::muted)
-            ]
-            .spacing(gap::S)
-            .into();
+            return column![header, skeleton(8).view()].spacing(gap::S).into();
         }
         let pages_shown = compared.pages.is_some();
         let switch = row![
@@ -533,14 +532,14 @@ impl HistoryView {
             .align_y(Vertical::Center)
         };
         let (Some(steps), Some(step)) = (&edits.steps, edits.step()) else {
-            let id = if edits.steps.is_some() {
-                "history-edits-empty"
+            let body: Element<'_, Message> = if edits.steps.is_some() {
+                text(localizer.text("history-edits-empty"))
+                    .style(style::muted)
+                    .into()
             } else {
-                "history-edits-loading"
+                skeleton(8).view()
             };
-            return column![header(), text(localizer.text(id)).style(style::muted)]
-                .spacing(gap::S)
-                .into();
+            return column![header(), body].spacing(gap::S).into();
         };
         let mut args = FluentArgs::new();
         args.set("step", edits.at + 1);
@@ -577,9 +576,7 @@ impl HistoryView {
         ]
         .spacing(gap::S);
         if edits.lines_for != Some(edits.at) {
-            return content
-                .push(text(localizer.text("history-edits-loading")).style(style::muted))
-                .into();
+            return content.push(skeleton(8).view()).into();
         }
         content = content.push(
             button(text(localizer.text("history-restore")).size(font_size::SMALL))

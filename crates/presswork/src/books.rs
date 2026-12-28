@@ -5,6 +5,7 @@ use iced::widget::{button, column, container, row};
 use iced::{Element, Fill, Task};
 use jiff::civil::Date;
 use presswork_api::{Project, ProjectStage, Stage, StageChange};
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::{pick_list, text, text_input};
@@ -17,10 +18,9 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 const COLUMN_WIDTH: f32 = 230.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 16] = [
+pub(crate) const TEXT_IDS: [&str; 15] = [
     "books-title",
     "books-tab",
-    "books-loading",
     "books-empty",
     "books-old-server",
     "books-due",
@@ -219,7 +219,7 @@ impl Books {
         match &self.list {
             None if self.problem.is_some() => {}
             None => {
-                content = content.push(text(localizer.text("books-loading")).style(style::muted));
+                content = content.push(skeleton(4).lines(2).view());
             }
             Some(books) if books.is_empty() => {
                 content = content.push(text(localizer.text("books-empty")).style(style::muted));

@@ -20,6 +20,7 @@ use presswork_typst::markup_text;
 use presswork_ui::color::LIGHT;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::scale::scale;
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog_button, scrollable, scrollbar, small_button};
 use presswork_ui::widget::{text, text_input};
@@ -64,7 +65,7 @@ const HIGHLIGHT_ALPHA: f32 = 0.22;
 const SELECTED_HIGHLIGHT_ALPHA: f32 = 0.42;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 23] = [
+pub(crate) const TEXT_IDS: [&str; 22] = [
     "reader-scan",
     "reader-recognize",
     "reader-recognize-files",
@@ -77,7 +78,6 @@ pub(crate) const TEXT_IDS: [&str; 23] = [
     "library-read",
     "library-open-page",
     "reader-back",
-    "reader-loading",
     "reader-not-pdf",
     "reader-page-count",
     "reader-page-place",
@@ -1038,7 +1038,7 @@ impl PdfView {
         localizer: &Localizer,
     ) -> Element<'a, Message> {
         let body: Element<'a, Message> = match &self.state {
-            State::Loading => note(localizer.text("reader-loading"), None),
+            State::Loading => container(skeleton(12).view()).padding(gap::XL).into(),
             State::Failed(Trouble::File) => {
                 note(localizer.text("reader-not-pdf"), Some(Tone::Danger))
             }
@@ -1507,7 +1507,7 @@ mod tests {
     use presswork_ui::color::{contrast, mix};
 
     use super::*;
-    use crate::testing::{Route, run_task, serve};
+    use crate::testing::{Route, run_task, serve, waits};
 
     fn edition(corrections: Vec<PageRange>) -> Edition {
         Edition {
@@ -1602,7 +1602,7 @@ mod tests {
     #[test]
     fn a_file_that_does_not_open_shows_the_reason() {
         let mut view = PdfView::new(&edition(Vec::new()), "Atlas".to_owned(), None, None);
-        assert!(shows(&view, "Presswork gets the file."));
+        assert!(waits(view.view(&Localizer::english())));
 
         settle(&mut view, Message::Opened(Err(Trouble::File)));
 

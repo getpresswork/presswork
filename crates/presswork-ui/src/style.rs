@@ -10,6 +10,7 @@ use crate::theme::colors;
 use crate::{radius, size};
 
 const BADGE_TINT: f32 = 0.14;
+const SKELETON_TINT: f32 = 0.1;
 const NOTICE_HOVER_TINT: f32 = 0.2;
 const PRESSED_CLOSE: f32 = 0.9;
 const POPUP_SHADOW: f32 = 0.16;
@@ -68,6 +69,20 @@ pub fn paper(theme: &Theme) -> container::Style {
 pub fn mark(theme: &Theme) -> container::Style {
     container::Style {
         background: Some(colors(theme).accent_fill.into()),
+        border: Border {
+            radius: radius::SMALL.into(),
+            ..Border::default()
+        },
+        ..container::Style::default()
+    }
+}
+
+/// A bar in the place of a line of text that is not there yet.
+#[must_use]
+pub fn skeleton(theme: &Theme) -> container::Style {
+    let colors = colors(theme);
+    container::Style {
+        background: Some(mix(colors.page, colors.ink, SKELETON_TINT).into()),
         border: Border {
             radius: radius::SMALL.into(),
             ..Border::default()

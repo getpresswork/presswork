@@ -12,8 +12,9 @@ use iced_test::core::widget::operation::{Outcome, black_box};
 use iced_test::core::widget::{Id, Operation};
 use iced_test::core::{Pixels, clipboard, mouse};
 use iced_test::runtime::user_interface::{Cache, UserInterface};
-use iced_test::selector::{Candidate, Selector};
+use iced_test::selector::{Candidate, Selector, id};
 use iced_test::simulator;
+use presswork_ui::skeleton;
 
 use crate::app::{self, App};
 
@@ -28,6 +29,11 @@ pub(crate) fn key_press(named: key::Named) -> iced::Event {
         text: None,
         repeat: false,
     })
+}
+
+/// Tells if a skeleton is in the place of data that loads.
+pub(crate) fn waits<'a, Message: 'a>(element: impl Into<iced::Element<'a, Message>>) -> bool {
+    simulator(element).find(id(skeleton::ID)).is_ok()
 }
 
 #[derive(Debug, Clone)]

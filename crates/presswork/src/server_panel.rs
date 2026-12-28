@@ -6,6 +6,7 @@ use presswork_api::{
     CreatedOrganization, FailedJob, NewOrganization, OffsiteState, ResetLink, ServerOrganization,
     ServerOverview, ServerUser,
 };
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
 use presswork_ui::widget::{text, text_input};
@@ -19,14 +20,13 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 47] = [
+pub(crate) const TEXT_IDS: [&str; 46] = [
     "admin-group-organization",
     "admin-group-server",
     "admin-section-server",
     "admin-section-organizations",
     "admin-section-users",
     "admin-section-jobs",
-    "server-panel-loading",
     "server-stat-version",
     "server-stat-database",
     "server-stat-started",
@@ -238,12 +238,10 @@ impl ServerPanel {
 
     pub(crate) fn view<'a>(&'a self, page: Page, localizer: &Localizer) -> Element<'a, Message> {
         let Some(data) = &self.data else {
-            let mut waiting =
-                column![text(localizer.text("server-panel-loading")).style(style::muted)];
-            if let Some(problem) = &self.problem {
-                waiting = waiting.push(problem_text(problem, localizer));
-            }
-            return waiting.spacing(gap::S).into();
+            return match &self.problem {
+                Some(problem) => problem_text(problem, localizer),
+                None => skeleton(6).view(),
+            };
         };
         let mut content = match page {
             Page::Server => self.server_view(&data.overview, localizer),
@@ -568,7 +566,7 @@ mod tests {
     use presswork_client::Api;
 
     use super::*;
-    use crate::testing::{Route, run_task, serve};
+    use crate::testing::{Route, run_task, serve, waits};
 
     const BOB: Uuid = Uuid::from_u128(2);
 
@@ -674,7 +672,7 @@ mod tests {
             Route::json("GET /api/v1/server/jobs", &json(&data.jobs)),
         ]);
         let (panel, task) = ServerPanel::open(connection(&base));
-        assert!(shows(&panel, Page::Server, "Presswork gets the server."));
+        assert!(waits(panel.view(Page::Server, &Localizer::english())));
 
         let messages = run_task(task);
 

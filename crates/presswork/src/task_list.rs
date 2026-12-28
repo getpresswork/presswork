@@ -5,6 +5,7 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use presswork_api::{Comment, Member, NewTask, Patch, Task as ProjectTask, TaskChange, TaskState};
+use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
 use presswork_ui::widget::{checkbox, scrollable};
@@ -31,7 +32,7 @@ pub(crate) const LIST_WIDTH: f32 = 640.0;
 const DATE_WIDTH: f32 = 120.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 43] = [
+pub(crate) const TEXT_IDS: [&str; 41] = [
     "tasks-change-text",
     "tasks-text-title",
     "tasks-text-description",
@@ -53,13 +54,11 @@ pub(crate) const TEXT_IDS: [&str; 43] = [
     "tasks-due-week",
     "tasks-due-remove",
     "tasks-comments",
-    "tasks-comments-loading",
     "tasks-comments-old-server",
     "tasks-comment-count",
     "tasks-comment-placeholder",
     "tasks-comment",
     "tasks-title",
-    "tasks-loading",
     "tasks-empty",
     "tasks-placeholder",
     "tasks-add",
@@ -608,9 +607,8 @@ impl TaskList {
             );
         }
         let list: Element<'a, Message> = match &self.tasks {
-            None => text(localizer.text("tasks-loading"))
-                .style(style::muted)
-                .into(),
+            None if self.problem.is_some() => column![].into(),
+            None => skeleton(6).padding([gap::XS, gap::S]).gap(gap::XXS).view(),
             Some(tasks) if tasks.is_empty() => text(localizer.text("tasks-empty"))
                 .style(style::muted)
                 .into(),
@@ -879,7 +877,7 @@ impl TaskList {
                     .into();
             }
             Comments::Loading => {
-                section = section.push(muted(localizer.text("tasks-comments-loading")));
+                section = section.push(skeleton(2).lines(2).view());
             }
             Comments::Loaded(comments) => {
                 for comment in comments {
@@ -964,7 +962,7 @@ mod tests {
     use super::*;
     use crate::i18n::Localizer;
     use crate::server_dialog::{Connection, Problem};
-    use crate::testing::{Route, run_task, serve};
+    use crate::testing::{Route, run_task, serve, waits};
 
     const NOTES: Uuid = Uuid::from_u128(2);
     const COVER: Uuid = Uuid::from_u128(5);
@@ -1199,7 +1197,7 @@ mod tests {
     #[test]
     fn an_empty_project_asks_for_the_first_task() {
         let mut list = TaskList::new(NOTES, "Field Notes".to_owned(), None);
-        assert!(shows(&list, "Presswork gets the tasks."));
+        assert!(waits(list.view(&Localizer::english())));
 
         let _ = list.update(Message::Loaded(Ok(Vec::new())), &connection());
 
@@ -1346,7 +1344,7 @@ mod tests {
         ]);
         let mut list = loaded();
         let _ = list.update(Message::Edit(COVER), &connection());
-        assert!(shows(&list, "Presswork gets the comments."));
+        assert!(waits(list.view(&Localizer::english())));
         let _ = list.update(
             Message::CommentsLoaded(COVER, Ok(Vec::new())),
             &connection(),

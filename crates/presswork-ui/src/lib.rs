@@ -14,6 +14,7 @@ pub mod reveal;
 pub mod rows;
 pub mod scale;
 pub mod size;
+pub mod skeleton;
 pub mod space;
 pub mod style;
 pub mod theme;
