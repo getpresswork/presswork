@@ -46,6 +46,7 @@ use crate::library_view::{
     Target,
 };
 use crate::live_session::Event as LiveEvent;
+use crate::lock_dialog::Message as LockMessage;
 use crate::math_builder::Message as MathMessage;
 use crate::notifications::Message as NotificationsMessage;
 use crate::packages_view::Message as PackagesMessage;
@@ -316,6 +317,8 @@ fn render_screens() {
     render_publish(&mut app);
     render_typeset(&mut app);
     render_problem_marks(&mut app);
+    render_page_locks(&mut app);
+    render_source_checks(&mut app);
     render_house_style(&mut app);
     render_suggestions(&mut app);
     render_server_suggestions(&mut app);
@@ -780,7 +783,7 @@ fn tickets_of_the_project(
 
 fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
     let text = server.text();
-    let stamp = jiff::Timestamp::UNIX_EPOCH;
+    let stamp: Timestamp = "2026-12-21T08:30:00Z".parse().unwrap();
     let comment = |name: &str, words: &str| presswork_api::Comment {
         id: Uuid::nil(),
         author_id: None,
@@ -1205,6 +1208,76 @@ fn render_problem_marks(app: &mut App) {
         (WIDTH, HEIGHT),
         Some("problem-1-0"),
     );
+}
+
+const CHAPTERS: [&str; 3] = [
+    "= On paper\n\nGood books start with good paper. The fine grain of the paper gives the \
+     page its color, and the ink follows the grain. Hold each sheet to the light before the \
+     first proof, and put the sheets with marks aside.\n",
+    "= On ink\n\nBlack ink is not one color. Mix a small quantity, print it, and let it dry \
+     for a night before you decide. The fine grain of a hard paper shows each fault of the \
+     ink.\n",
+    "= On the press\n\nA damp sheet takes less ink. Keep the paper in the press room for one \
+     day, so it has the same moisture as the room. Then print ten sheets and compare them.\n",
+];
+
+fn render_page_locks(app: &mut App) {
+    let main = format!(
+        "#set page(paper: \"a6\", numbering: \"1\")\n#set text(font: \"Libertinus Serif\")\n\
+         #set par(justify: true)\n{}",
+        CHAPTERS.join("#pagebreak()\n")
+    );
+    let book = folder(&[
+        ("presswork.toml", "[project]\nname = \"Field Notes\"\n"),
+        ("main.typ", &main),
+    ]);
+    open_folder(app, book.path());
+    app.compile_now();
+    send(app, Message::Preview(PreviewAction::Thumbnails));
+    send(app, Message::MenuItem(menu::Item::LockPages));
+    send(app, Message::Lock(LockMessage::Pages("1-2".to_owned())));
+    send(app, Message::Lock(LockMessage::Lock));
+    send(app, Message::Lock(LockMessage::Close));
+    let edit = main.find("and let it dry").unwrap();
+    send(
+        app,
+        Message::Editor(EditorAction::MoveTo {
+            position: Position::new(edit),
+            extend: false,
+            goal: None,
+        }),
+    );
+    let words = "look at it in the light of the day, ".to_owned();
+    send(app, Message::Editor(EditorAction::Insert(words)));
+    app.compile_now();
+    render(app, "page-locks");
+    send(app, Message::Preview(PreviewAction::Thumbnails));
+}
+
+const UNCHECKED: &str = "#set page(paper: \"a6\")\n#set text(font: \"Libertinus Serif\")\n#let draft = true\n\
+                         = Prices of paper\n\nIn 1840, a ream was $5 or $10. The mill made \
+                         ~50 reams each week #footnote[The books of the mill, 1841.].\n\n\
+                         == The mill\n\nWrite to <author> for the list.\n";
+
+fn render_source_checks(app: &mut App) {
+    let book = folder(&[
+        ("presswork.toml", "[project]\nname = \"Field Notes\"\n"),
+        ("main.typ", UNCHECKED),
+    ]);
+    open_folder(app, book.path());
+    app.compile_now();
+    app.proofread_now();
+    let price = UNCHECKED.find("$5").unwrap();
+    send(
+        app,
+        Message::Editor(EditorAction::MoveTo {
+            position: Position::new(price + 1),
+            extend: false,
+            goal: None,
+        }),
+    );
+    app.correct_now();
+    render(app, "source-checks");
 }
 
 const EXPORTS: &str = "[project]\nname = \"Field Notes\"\n\n\
