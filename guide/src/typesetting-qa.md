@@ -39,6 +39,21 @@ If no version corrects the paragraph, change some words. The wand button is not 
 
 The search needs some seconds in a book with 300 pages, and longer in a larger book. **Cancel** or Escape stops it.
 
+## Room after italic letters
+
+An italic letter leans to the right. So it can touch the bracket, the question mark, or the footnote number after it. **Add room after italic letters**, at the bottom of the report, corrects this in the full document.
+
+Presswork compares the shapes of the two characters, and adds only the room that is missing. An italic *n* has sufficient room and stays at its place. A space that you put there with `#h` also stays as it is.
+
+The setting is off at first, because a line can become a little longer and then break at a different word. Presswork keeps it in `presswork.toml`:
+
+```toml
+[pages]
+room-after-italics = true
+```
+
+Only the corrected pages of the built-in Typst have this setting. The official Typst ignores it, so the pages can be different there. Refer to [Typst versions](typst-versions.md#official-pages-or-corrected-pages).
+
 ## Change the limits
 
 Add a `[typeset]` table to `presswork.toml`:

@@ -22,13 +22,13 @@ use presswork_editor::{
 use presswork_log::{Level, LogStore};
 use presswork_preview::{CommentMark, Preview, ProblemMark};
 use presswork_project::{
-    ExportFormat, ExportProfile, Project, ProjectError, Template, TypesetSettings,
+    ExportFormat, ExportProfile, PageSettings, Project, ProjectError, Template, TypesetSettings,
 };
 use presswork_text::{ChangeSet, Position, Unit, line_replacements};
 use presswork_toolchain::{Engine, Packages, Version, VersionReq, choose, parse_pin};
 use presswork_typst::{
     Analysis, Diagnostic, Downloader, Jump, LabelKind, LabelTarget, Output, PageLayout, PagePoint,
-    Problem, Program, Severity, SourceCheck, SourceRange,
+    Problem, Program, Refinements, Severity, SourceCheck, SourceRange,
 };
 use presswork_ui::entrance::{Ground, entrance, set_motion};
 use presswork_ui::icon::{Icon, icon};
@@ -1055,6 +1055,7 @@ impl App {
             typeset_view::Message::Source(index) => self.show_layout_source(index),
             typeset_view::Message::FindRepair(index) => self.start_repair(index),
             typeset_view::Message::Repair(message) => self.repair_message(message),
+            typeset_view::Message::RoomAfterItalics(on) => self.use_room_after_italics(on),
         }
     }
 
@@ -4963,9 +4964,25 @@ impl App {
         }
     }
 
+    fn refinements(&self) -> Refinements {
+        let project = self.project.as_ref();
+        project.map_or_else(Refinements::default, |project| {
+            presswork_typst::refinements(project.manifest())
+        })
+    }
+
+    /// The official pages, and the pages of an installed Typst, have no settings.
+    fn page_settings(&self) -> Option<PageSettings> {
+        let manifest = self.project.as_ref()?.manifest();
+        let corrected = manifest.typst_corrections && self.compiler.backend().is_embedded();
+        corrected.then_some(manifest.pages)
+    }
+
     fn backend(&self) -> Backend {
         match self.choice() {
-            None | Some(Choice::Engine(Engine::Embedded)) => Backend::Embedded(self.layout()),
+            None | Some(Choice::Engine(Engine::Embedded)) => {
+                Backend::Embedded(self.layout(), self.refinements())
+            }
             Some(Choice::Engine(Engine::Managed(version))) => self
                 .toolchains
                 .executable(&version)
@@ -5058,6 +5075,21 @@ impl App {
                 self.notice = Some(self.localizer.format("proofreading-personal-error", &args));
             }
         }
+    }
+
+    fn use_room_after_italics(&mut self, on: bool) -> Task<Message> {
+        let Some(project) = &mut self.project else {
+            return Task::none();
+        };
+        if let Err(error) = project.set_room_after_italics(on) {
+            tracing::warn!(%error, "The page setting was not written");
+            let mut args = FluentArgs::new();
+            args.set("error", sentence(&error.to_string()));
+            self.notice = Some(self.localizer.format("typeset-setting-error", &args));
+            return Task::none();
+        }
+        let shared = self.send_manifest();
+        Task::batch([shared, self.sync_backend()])
     }
 
     fn use_typst(&mut self, version: &Version, layout: PageLayout) {
@@ -6918,6 +6950,7 @@ impl App {
                 available,
                 self.shown_problem,
                 self.repairs.search.as_ref(),
+                self.page_settings(),
                 width,
             )
             .map(Message::Typeset)
@@ -6948,7 +6981,7 @@ impl App {
         let (profiles, from_manifest) = export_profiles(project);
         let pinned = match self.compiler.backend() {
             Backend::Program(program) => Some(program.version().to_string()),
-            Backend::Embedded(_) | Backend::Unavailable => None,
+            Backend::Embedded(..) | Backend::Unavailable => None,
         };
         let export = self
             .publish
@@ -11762,6 +11795,47 @@ mod tests {
         use_layout(&mut app, PageLayout::Corrected);
         assert!(shows(&app, format!("Typst {embedded}-pw")));
         assert!(is_together(&mut app));
+    }
+
+    #[test]
+    fn the_room_after_italics_goes_into_the_project_and_onto_the_page() {
+        let mut app = app();
+        let folder = project_folder(&[
+            ("presswork.toml", "[project]\nname = \"The Book\"\n"),
+            (
+                "main.typ",
+                "#let width(it) = measure(it).width\n#context [Room #(width[_child_)] > width[_child_] + width[)] + 0.5pt)]",
+            ),
+        ]);
+        open(&mut app, &folder);
+        app.compile_now();
+        let has_room = |app: &App| {
+            let pages = presswork_typst::proof_pages(&app.typeset_document().unwrap()).unwrap();
+            pages[0].text.contains("Room true")
+        };
+        assert!(!has_room(&app));
+
+        let on = typeset_view::Message::RoomAfterItalics(true);
+        send(&mut app, Message::Typeset(on));
+        app.compile_now();
+
+        assert!(has_room(&app));
+        let manifest = fs::read_to_string(folder.path().join("presswork.toml")).unwrap();
+        assert!(manifest.contains("[pages]\nroom-after-italics = true"));
+    }
+
+    #[test]
+    fn the_official_pages_have_no_page_settings() {
+        let mut app = app();
+        let folder = pinned_book(&format!("={}", app.toolchains.embedded()));
+        open(&mut app, &folder);
+        assert!(app.page_settings().is_some());
+
+        let official =
+            toolchain_panel::Message::Use(app.toolchains.embedded().clone(), PageLayout::Official);
+        send(&mut app, Message::Toolchains(official));
+
+        assert!(app.page_settings().is_none());
     }
 
     #[test]

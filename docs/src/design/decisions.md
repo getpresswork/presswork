@@ -4037,3 +4037,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - After 1.0, proofs with Verus examine the code for undo, for shared edits, and for changes from outside. The patches for Typst get no proofs.
 - **Reason:** Publishers have their own packages and must know that a change does not move the pages of a book. An error in the code for edits can lose the words of an author, so a proof is worth its time there. Verus supports floating-point numbers only in part, and Typst measures pages with them.
 - **Other options:** Pixi in place of uv. It also pins system libraries, but it is a larger download, and fewer persons know it. Proofs for a simplified copy of the page code of Typst. They do not show that the real code is correct.
+
+## D413. Room after italic letters
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner (the patch, also for footnotes). Default (the details). This adds to D386 and D412.
+- **Decision:**
+  - A patch for Typst compares the outlines of an italic letter and the upright character after it, at each height. If the distance is less than 0.075 em, the layout adds the difference. It adds 0.17 em at most.
+  - The patch also looks at the number of a footnote, which stands higher than a bracket.
+  - It adds nothing if the author put a space between the two characters, and nothing at the end of a line.
+  - The setting is `room-after-italics` in the table `[pages]` of the project file, and it is off at first. The Typesetting QA panel shows it below the report. The official pages do not have it.
+  - Typst keeps such settings in `Library::refinements`, apart from the corrections of faults. The next settings for the look of a page go to the same places.
+- **Reason:** In Libertinus Serif, an italic "d" goes 0.04 em into the bracket after it, and an italic "f" goes 0.15 em into it. Authors put small spaces there by hand. One space for all letters is not correct, because the letters lean by different distances.
+- **Other options:** The italic correction of the font. Many text fonts do not have it. A constant space after each italic word, which is too wide after most letters. A function of the Typst language, which the official Typst does not know.

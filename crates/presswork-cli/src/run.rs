@@ -11,7 +11,7 @@ use presswork_toolchain::{Engine, Packages, Version, choose, parse_pin};
 use presswork_typst::{
     Analysis, Diagnostic, Fonts, Misspelling, Output, PageLayout, Problem, ProblemKind,
     ProfileError, Severity, SourceProblem, SourceRange, StyleProblem, World, analyze, formatted,
-    today,
+    refinements, today,
 };
 
 use crate::cli::{Build, Cli, Command, Files, Target};
@@ -113,6 +113,7 @@ fn work(target: &Target, build: Option<&Build>, console: &mut Console<'_>) -> Re
         &manifest.main,
     )
     .with_page_layout(layout(manifest))
+    .with_refinements(refinements(manifest))
     .with_downloader(Packages::downloader(USER_AGENT));
     let output = analyze(&Mutex::new(world), &text);
     let places = Places {

@@ -304,7 +304,15 @@ format = "png"
 output = "out/pages/page-{0p}.png"
 ```
 
-The manifest can also have a `[typeset]` table for the typesetting QA report (D194):
+The manifest can also have a `[pages]` table with the settings for the look of a page. Each one is off at first, and only the corrected pages of the built-in Typst use them (D413):
+
+| Key | Value | Default |
+| --- | --- | --- |
+| `room-after-italics` | `true` adds room between an italic letter and an upright character that is too close. | `false` |
+
+The Typesetting QA panel shows these settings below the report.
+
+A `[typeset]` table is for the typesetting QA report (D194):
 
 | Key | Value | Default |
 | --- | --- | --- |

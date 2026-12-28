@@ -2,13 +2,12 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row, tooltip};
+use iced::widget::{button, column, container, row, rule, tooltip};
 use iced::{Element, Fill, Length, padding};
-use presswork_project::LengthUnit;
+use presswork_project::{LengthUnit, PageSettings};
 use presswork_typst::{Problem, ProblemKind};
 use presswork_ui::icon::{Icon, icon};
-use presswork_ui::widget::scrollable;
-use presswork_ui::widget::text;
+use presswork_ui::widget::{checkbox, scrollable, text};
 use presswork_ui::{font, font_size, size, space as gap, style};
 
 use crate::chrome;
@@ -25,6 +24,7 @@ pub(crate) enum Message {
     Source(usize),
     FindRepair(usize),
     Repair(repair_search::Message),
+    RoomAfterItalics(bool),
 }
 
 pub(crate) fn view<'a>(
@@ -33,13 +33,16 @@ pub(crate) fn view<'a>(
     available: bool,
     shown: Option<usize>,
     repair: Option<&RepairSearch>,
+    settings: Option<PageSettings>,
     width: Length,
 ) -> Element<'a, Message> {
     let muted =
         |words: String| tool_header::inset(text(words).size(font_size::SMALL).style(style::muted));
     let note = |id: &str| muted(localizer.text(id));
     let title = text(localizer.text("typeset-title")).font(font::UI_SEMIBOLD);
-    let mut content = column![tool_header::inset(title)].spacing(gap::S);
+    let mut content = column![tool_header::inset(title)]
+        .spacing(gap::S)
+        .height(Fill);
     if !available {
         content = content.push(note("typeset-needs-engine"));
     } else if problems.is_empty() {
@@ -61,12 +64,27 @@ pub(crate) fn view<'a>(
             .push(muted(localizer.format("typeset-count", &args)))
             .push(scrollable(column(rows).spacing(gap::XXS)).height(Fill));
     }
-    container(content)
+    let settings = settings.map(|settings| page_settings(settings, localizer));
+    container(column![content].push(settings))
         .padding(tool_header::AROUND_LISTS)
         .width(width)
         .height(Fill)
         .style(style::page)
         .into()
+}
+
+fn page_settings<'a>(settings: PageSettings, localizer: &Localizer) -> Element<'a, Message> {
+    let room = checkbox(settings.room_after_italics)
+        .label(localizer.text("typeset-room-after-italics"))
+        .text_size(font_size::SMALL)
+        .width(Fill)
+        .on_toggle(Message::RoomAfterItalics);
+    column![
+        rule::horizontal(1).style(style::hairline),
+        tool_header::inset(room)
+    ]
+    .spacing(gap::S)
+    .into()
 }
 
 /// The faults that are worst for a reader come first.
@@ -259,7 +277,7 @@ mod tests {
     }
 
     fn panel<'a>(localizer: &Localizer, problems: &[Problem]) -> Element<'a, Message> {
-        view(localizer, problems, true, None, None, Length::Fill)
+        view(localizer, problems, true, None, None, None, Length::Fill)
     }
 
     #[test]
@@ -272,6 +290,19 @@ mod tests {
             ui.find("Presswork found no problems in the layout.")
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn a_click_on_the_words_of_the_setting_changes_it() {
+        let localizer = Localizer::english();
+        let settings = Some(PageSettings::default());
+        let panel = view(&localizer, &[], true, None, None, settings, Length::Fill);
+        let mut ui = simulator(panel);
+
+        ui.click("Add room after italic letters").unwrap();
+
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert!(matches!(messages[..], [Message::RoomAfterItalics(true)]));
     }
 
     #[test]
@@ -357,7 +388,15 @@ mod tests {
         let localizer = Localizer::english();
         let problems = [short_line(Some(SourceRange::Main(17..20)))];
 
-        let mut ui = simulator(view(&localizer, &problems, false, None, None, Length::Fill));
+        let mut ui = simulator(view(
+            &localizer,
+            &problems,
+            false,
+            None,
+            None,
+            None,
+            Length::Fill,
+        ));
 
         assert!(
             ui.find("The QA report is available only with the built-in Typst engine.")

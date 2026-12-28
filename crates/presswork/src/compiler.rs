@@ -6,8 +6,8 @@ use futures::channel::oneshot;
 use presswork_project::ExportProfile;
 pub(crate) use presswork_typst::Export;
 use presswork_typst::{
-    Downloader, ExportError, Fonts, Output, PageLayout, ProfileError, Program, Scheduler, Stop,
-    World, analyze_then, source_analysis, today,
+    Downloader, ExportError, Fonts, Output, PageLayout, ProfileError, Program, Refinements,
+    Scheduler, Stop, World, analyze_then, source_analysis, today,
 };
 
 pub(crate) const SCALE: f32 = 2.0;
@@ -66,19 +66,19 @@ impl From<String> for Sources {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Backend {
-    Embedded(PageLayout),
+    Embedded(PageLayout, Refinements),
     Program(Program),
     Unavailable,
 }
 
 impl Backend {
     pub(crate) fn is_embedded(&self) -> bool {
-        self.layout().is_some()
+        matches!(self, Self::Embedded(..))
     }
 
-    fn layout(&self) -> Option<PageLayout> {
+    fn layout(&self) -> Option<(PageLayout, Refinements)> {
         match self {
-            Self::Embedded(layout) => Some(*layout),
+            Self::Embedded(layout, refinements) => Some((*layout, *refinements)),
             Self::Program(_) | Self::Unavailable => None,
         }
     }
@@ -116,7 +116,7 @@ impl Compiler {
             downloader: None,
             root: None,
             main: PathBuf::from("main.typ"),
-            backend: Backend::Embedded(PageLayout::default()),
+            backend: Backend::Embedded(PageLayout::default(), Refinements::default()),
             scheduler: Scheduler::default(),
             generation: 0,
             stop: Stop::new(PROGRAM_TIME_LIMIT),
@@ -143,7 +143,7 @@ impl Compiler {
         self.root = None;
         self.longest = None;
         self.given.clear();
-        self.backend = Backend::Embedded(PageLayout::default());
+        self.backend = Backend::Embedded(PageLayout::default(), Refinements::default());
         self.engine = self.new_engine();
         self.restart();
     }
@@ -154,9 +154,10 @@ impl Compiler {
             Some(root) => World::open(fonts, today(), root.clone(), &self.main),
             None => World::new(fonts, today()),
         };
-        let layout = self.backend.layout().unwrap_or_default();
+        let (layout, refinements) = self.backend.layout().unwrap_or_default();
         let world = world
             .with_page_layout(layout)
+            .with_refinements(refinements)
             .with_downloader(self.downloader.clone());
         Arc::new(Mutex::new(world))
     }
@@ -348,7 +349,7 @@ impl Compiler {
                 return Err(ExportFailure::Outside(path));
             }
             match backend {
-                Backend::Embedded(_) => {
+                Backend::Embedded(..) => {
                     set_files(&engine, &given, sources);
                     let output = presswork_typst::analyze(&engine, &sources.main);
                     let Some(before) = before else {
@@ -383,7 +384,7 @@ impl Compiler {
         let backend = self.backend.clone();
         let stop = self.stop.clone();
         move |sources, deliver| match backend {
-            Backend::Embedded(_) => {
+            Backend::Embedded(..) => {
                 set_files(&engine, &given, sources);
                 analyze_then(&engine, &sources.main, &stop, |output| deliver(Ok(output)));
             }
@@ -448,7 +449,12 @@ mod tests {
 
     use super::*;
 
-    const EMBEDDED: Backend = Backend::Embedded(PageLayout::Corrected);
+    const EMBEDDED: Backend = Backend::Embedded(
+        PageLayout::Corrected,
+        Refinements {
+            room_after_italics: false,
+        },
+    );
 
     #[test]
     fn a_job_compiles_the_text_on_another_thread() {

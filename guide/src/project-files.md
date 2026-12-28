@@ -36,6 +36,7 @@ output = "out/field-notes.pdf"
 | `[project]` | `typst` | The Typst version that the project needs. Refer to [Typst versions](typst-versions.md). |
 | `[project]` | `typst-corrections` | `false` selects the pages of the official Typst. Refer to [Typst versions](typst-versions.md#official-pages-or-corrected-pages). |
 | `[source]` | `ignore` | The checks of the Typst source that the project does not use. Refer to [Format and check the source](source-checks.md#correct-a-problem-or-stop-a-check). |
+| `[pages]` | `room-after-italics` | `true` adds room between an italic letter and an upright character that is too close. Refer to [Typesetting QA](typesetting-qa.md#room-after-italic-letters). |
 | `[typeset]` | | The limits of the typesetting QA report. Refer to [Typesetting QA](typesetting-qa.md#change-the-limits). |
 | `[publication]` | | The details of the book, for example `publisher` and `isbn`. Refer to [Details of the book](export.md#details-of-the-book). |
 | `[[export]]` | | One export profile. Refer to [Export and preflight](export.md#export-profiles). |

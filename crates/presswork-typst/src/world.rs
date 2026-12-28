@@ -8,8 +8,10 @@ use typst::syntax::package::PackageSpec;
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
-use typst::{Feature, Library, LibraryBuilder, LibraryExt};
+use typst::{Feature, Library, LibraryBuilder, LibraryExt, Refinements};
 use typst_layout::PagedDocument;
+
+use presswork_project::Manifest;
 
 use crate::files::Files;
 use crate::fonts::Fonts;
@@ -42,10 +44,23 @@ impl PageLayout {
     }
 }
 
+/// The settings for the look of a page that the project selects. The official
+/// pages have none.
+#[must_use]
+pub fn refinements(manifest: &Manifest) -> Refinements {
+    if !manifest.typst_corrections {
+        return Refinements::default();
+    }
+    Refinements {
+        room_after_italics: manifest.pages.room_after_italics,
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct World {
     library: LazyHash<Library>,
     layout: PageLayout,
+    refinements: Refinements,
     fonts: Arc<Fonts>,
     root: Option<PathBuf>,
     main: FileId,
@@ -72,6 +87,7 @@ impl World {
         Self {
             library,
             layout: PageLayout::default(),
+            refinements: Refinements::default(),
             fonts,
             root: None,
             main: main_id(),
@@ -86,8 +102,7 @@ impl World {
 
     pub(crate) fn for_html(&self) -> Self {
         let library = self
-            .layout
-            .library()
+            .library_builder()
             .with_features([Feature::Html].into_iter().collect())
             .build();
         Self {
@@ -103,7 +118,7 @@ impl World {
             .map(|(name, value)| ((*name).into(), value.as_str().into_value()))
             .collect();
         Self {
-            library: LazyHash::new(self.layout.library().with_inputs(inputs).build()),
+            library: LazyHash::new(self.library_builder().with_inputs(inputs).build()),
             ..self
         }
     }
@@ -117,10 +132,21 @@ impl World {
         Some(world.with_inputs(inputs))
     }
 
+    fn library_builder(&self) -> LibraryBuilder {
+        self.layout.library().with_refinements(self.refinements)
+    }
+
     #[must_use]
     pub fn with_page_layout(mut self, layout: PageLayout) -> Self {
-        self.library = LazyHash::new(layout.library().build());
         self.layout = layout;
+        self.library = LazyHash::new(self.library_builder().build());
+        self
+    }
+
+    #[must_use]
+    pub fn with_refinements(mut self, refinements: Refinements) -> Self {
+        self.refinements = refinements;
+        self.library = LazyHash::new(self.library_builder().build());
         self
     }
 

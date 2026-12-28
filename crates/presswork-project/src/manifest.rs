@@ -18,6 +18,8 @@ pub const PDF_ARCHIVES: [&str; 11] = [
 pub const PDF_ACCESSIBLE: &str = "ua-1";
 pub const PDF_PRINTER: &str = "x-4";
 const CORRECTIONS: &str = "typst-corrections";
+const PAGES: &str = "pages";
+const ROOM_AFTER_ITALICS: &str = "room-after-italics";
 const PRINTER_VERSION: &str = "1.6";
 const DEFAULT_PPI: u32 = 144;
 const RESOLUTIONS: RangeInclusive<u32> = 1..=65_535;
@@ -31,11 +33,21 @@ pub struct Manifest {
     pub typst: Option<String>,
     /// Whether the built-in Typst uses the corrections that change pages.
     pub typst_corrections: bool,
+    pub pages: PageSettings,
     pub exports: Vec<ExportProfile>,
     pub typeset: TypesetSettings,
     /// The names of the source checks that the project does not use.
     pub ignored_checks: Vec<String>,
     pub publication: Publication,
+}
+
+/// The settings for the look of a page. Each one changes pages, so it is off at first.
+/// Only the corrected pages of the built-in Typst use them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct PageSettings {
+    /// Whether an italic letter gets room before an upright character that is too close.
+    pub room_after_italics: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -370,6 +382,8 @@ struct File {
     #[serde(default)]
     publication: Publication,
     #[serde(default)]
+    pages: PageSettings,
+    #[serde(default)]
     typeset: TypesetSettings,
     #[serde(default)]
     source: SourceSection,
@@ -622,6 +636,24 @@ pub(crate) fn with_pin(text: &str, pin: &str, corrections: bool) -> Result<Strin
     Ok(document.to_string())
 }
 
+pub(crate) fn with_room_after_italics(text: &str, on: bool) -> Result<String, ProjectError> {
+    let mut document = editable(text)?;
+    let pages = document
+        .entry(PAGES)
+        .or_insert_with(toml_edit::table)
+        .as_table_like_mut()
+        .ok_or_else(|| ProjectError::InvalidManifest("the table [pages]".to_owned()))?;
+    if on {
+        set_value(pages, ROOM_AFTER_ITALICS, true.into());
+    } else {
+        pages.remove(ROOM_AFTER_ITALICS);
+    }
+    if pages.is_empty() {
+        document.remove(PAGES);
+    }
+    Ok(document.to_string())
+}
+
 pub(crate) fn with_ignored_check(text: &str, name: &str) -> Result<String, ProjectError> {
     let invalid = || ProjectError::InvalidManifest("the ignore list in [source]".to_owned());
     let mut document = editable(text)?;
@@ -671,6 +703,7 @@ impl Manifest {
             main: file.project.main,
             typst: file.project.typst,
             typst_corrections: file.project.typst_corrections,
+            pages: file.pages,
             exports: file.exports,
             typeset: file.typeset,
             ignored_checks: file.source.ignore,
@@ -698,6 +731,7 @@ mod tests {
                 main: PathBuf::from("book.typ"),
                 typst: Some("0.15".to_owned()),
                 typst_corrections: true,
+                pages: PageSettings::default(),
                 exports: Vec::new(),
                 typeset: TypesetSettings::default(),
                 ignored_checks: Vec::new(),
@@ -867,6 +901,25 @@ mod tests {
             with_pin(text, "0.14", true).unwrap(),
             "# The field notes\n[project]\nname = \"Notes\"  # short name\ntypst = \"0.14\"  # for the printer\n\n[[export]]\nname = \"print\"\n"
         );
+    }
+
+    #[test]
+    fn the_room_after_italics_is_off_until_the_project_selects_it() {
+        let text = "[project]\nname = \"Notes\"\n";
+        assert!(!Manifest::parse(text).unwrap().pages.room_after_italics);
+
+        let on = with_room_after_italics(text, true).unwrap();
+
+        assert!(on.contains("[pages]\nroom-after-italics = true\n"));
+        assert!(Manifest::parse(&on).unwrap().pages.room_after_italics);
+    }
+
+    #[test]
+    fn no_room_after_italics_leaves_no_empty_table() {
+        let text = "[project]\nname = \"Notes\"\n";
+        let on = with_room_after_italics(text, true).unwrap();
+
+        assert_eq!(with_room_after_italics(&on, false).unwrap(), text);
     }
 
     #[test]
