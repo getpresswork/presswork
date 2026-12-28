@@ -220,10 +220,23 @@ fn labels(document: &PagedDocument) -> Vec<LayoutLabel> {
                 page: point.page + 1,
                 x: point.x,
                 y: point.y,
-                text: element.plain_text().to_string(),
+                text: label_text(element),
             })
         })
         .collect()
+}
+
+/// The words of a figure are its caption.
+fn label_text(element: &Content) -> String {
+    let text = match element.to_packed::<FigureElem>() {
+        Some(figure) => figure
+            .caption
+            .get_ref(StyleChain::default())
+            .as_ref()
+            .map_or_default(|caption| caption.body.plain_text()),
+        None => element.plain_text(),
+    };
+    text.trim().to_owned()
 }
 
 pub(crate) fn place(world: &World, span: Span) -> Option<Place> {
@@ -438,10 +451,7 @@ impl Walk<'_> {
                 text: String::new(),
                 runs: Vec::new(),
                 setting: facts.map(|(start, line)| setting(*start, line)),
-                source: text
-                    .glyphs
-                    .first()
-                    .and_then(|glyph| place(self.world, glyph.span.0)),
+                source: None,
             });
             let line = found.lines.len() - 1;
             if let Some(set) = set {
@@ -452,6 +462,11 @@ impl Walk<'_> {
         found.current = Some(line);
         let line = &mut found.lines[line];
         line.paragraph = line.paragraph.or(paragraph);
+        // Words that Typst adds, such as "Figure 1", have no source.
+        line.source = line.source.take().or_else(|| {
+            let mut spans = text.glyphs.iter().map(|glyph| glyph.span.0);
+            place(self.world, spans.find(|span| !span.is_detached())?)
+        });
         line.text.push_str(&text.text);
         line.runs.push(run(text, origin));
     }
@@ -663,6 +678,18 @@ mod tests {
             .iter()
             .find(|space| space.cause == SpaceCause::V);
         assert_eq!(space.unwrap().source.as_ref().unwrap().line, 4);
+    }
+
+    #[test]
+    fn a_caption_names_its_own_words_and_not_the_words_of_typst() {
+        let layout = layout("#figure(rect(), caption: [Ink]) <ink>");
+
+        let caption = line(&layout, "Ink");
+        assert_eq!(
+            caption.source.as_ref().map(|source| source.column),
+            Some(28)
+        );
+        assert_eq!(layout.labels[0].text, "Ink");
     }
 
     #[test]
