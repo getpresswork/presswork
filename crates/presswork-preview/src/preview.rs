@@ -24,6 +24,7 @@ use presswork_ui::{font, font_size, line_height, size, space as gap};
 use crate::page::page_area;
 
 const PAGES: &str = "preview-pages";
+const THUMBNAILS: &str = "preview-thumbnails";
 const SHOWN_MARGIN: f32 = 1.0 / 6.0;
 const SHOWN_AT: f32 = 1.0 / 3.0;
 const PX_PER_PT: f32 = 96.0 / 72.0;
@@ -352,7 +353,7 @@ impl Preview {
 
     pub fn scrolled<T>(&mut self, viewport: Viewport, now: Instant) -> Task<T> {
         self.restore_target(viewport, now)
-            .map_or_else(Task::none, scroll_task)
+            .map_or_else(Task::none, |top| scroll_task(PAGES, top))
     }
 
     fn restore_target(&mut self, viewport: Viewport, now: Instant) -> Option<f32> {
@@ -412,7 +413,7 @@ impl Preview {
             return Task::none();
         };
         self.anchor = self.anchor_at(Viewport { top, ..viewport });
-        scroll_task(top)
+        scroll_task(PAGES, top)
     }
 
     pub fn set_problem_marks(&mut self, marks: Vec<ProblemMark>) {
@@ -1043,9 +1044,7 @@ impl Preview {
                 return;
             }
             Action::Thumbnails => {
-                self.thumbnails = !self.thumbnails;
-                self.thumbnails_top = 0.0;
-                self.images.retain(|key, _| key.size == ImageSize::Page);
+                let _ = self.toggle_thumbnails();
                 return;
             }
             Action::ThumbnailsScrolled(top) => {
@@ -1089,6 +1088,31 @@ impl Preview {
             self.zoom = zoom;
             self.keep_position(Instant::now());
         }
+    }
+
+    /// Shows or hides the thumbnails. The list opens with the current page in the
+    /// middle.
+    pub fn show_or_hide_thumbnails<T>(&mut self) -> Task<T> {
+        self.toggle_thumbnails()
+            .map_or_else(Task::none, |top| scroll_task(THUMBNAILS, top))
+    }
+
+    fn toggle_thumbnails(&mut self) -> Option<f32> {
+        self.thumbnails = !self.thumbnails;
+        self.thumbnails_top = self.current_thumbnail_top();
+        self.images.retain(|key, _| key.size == ImageSize::Page);
+        self.thumbnails.then_some(self.thumbnails_top)
+    }
+
+    fn current_thumbnail_top(&self) -> f32 {
+        let (Some(viewport), Some(page)) = (self.viewport, self.current_page()) else {
+            return 0.0;
+        };
+        let heights = self.thumbnail_heights();
+        let above: f32 = heights[..page].iter().map(|height| height + gap::S).sum();
+        let middle = gap::S + above + heights[page] / 2.0;
+        let end = height_of(&heights, gap::S) + 2.0 * gap::S - viewport.height;
+        (middle - viewport.height / 2.0).min(end).max(0.0)
     }
 
     pub fn go_to_page<T>(&mut self, page: usize) -> Task<T> {
@@ -1369,15 +1393,17 @@ impl Preview {
             )
         });
         let pages = stack![pages].push(problem);
-        if self.thumbnails {
-            let strip = self.thumbnails_view(size.height, on_action);
-            return column![
-                toolbar,
-                row![strip, rule::vertical(1).style(style::hairline), pages]
-            ]
-            .into();
-        }
-        column![toolbar, pages].into()
+        let (strip, line): (Element<'a, Message>, Element<'a, Message>) = if self.thumbnails {
+            (
+                self.thumbnails_view(size.height, on_action),
+                rule::vertical(1).style(style::hairline).into(),
+            )
+        } else {
+            (space().into(), space().into())
+        };
+        // The pages keep their place in the row, because iced gives the scroll
+        // position of a widget to the next widget at the same place.
+        column![toolbar, row![strip, line, pages]].into()
     }
 
     fn thumbnails_view<'a, Message: Clone + 'a>(
@@ -1417,6 +1443,7 @@ impl Preview {
                     .align_x(Horizontal::Center)
                     .width(Fill),
             )
+            .id(THUMBNAILS)
             .on_scroll(move |viewport| {
                 on_action(Action::ThumbnailsScrolled(viewport.absolute_offset().y))
             })
@@ -1613,9 +1640,9 @@ fn part_of_column<'a, Message: 'a>(
         .spacing(spacing)
 }
 
-fn scroll_task<T>(top: f32) -> Task<T> {
+fn scroll_task<T>(area: &'static str, top: f32) -> Task<T> {
     operation::scroll_to(
-        PAGES,
+        area,
         AbsoluteOffset {
             x: None,
             y: Some(top),
@@ -2442,6 +2469,27 @@ mod tests {
     fn scroll_thumbnails_to(preview: &mut Preview, page: usize) {
         let top = height_of(&preview.thumbnail_heights()[..page], gap::S) + gap::S;
         preview.perform(Action::ThumbnailsScrolled(top));
+    }
+
+    #[test]
+    fn the_thumbnails_open_with_the_current_page_in_the_middle() {
+        for (page, middle) in [(0, false), (100, true), (199, false)] {
+            let mut preview = with_thumbnails(200);
+            preview.perform(Action::Thumbnails);
+            let Frame { scale, .. } = preview.frame(600.0);
+            let top = preview.row_top(page, scale).unwrap();
+            preview.perform(scrolled(top, 100.0, 600.0));
+
+            let shown = preview.toggle_thumbnails().unwrap();
+
+            let heights = preview.thumbnail_heights();
+            let above = height_of(&heights[..=page], gap::S) + gap::S - heights[page];
+            let end = height_of(&heights, gap::S) + 2.0 * gap::S - 100.0;
+            assert!((shown..=shown + 100.0).contains(&(above + heights[page] / 2.0)));
+            assert!((0.0..=end).contains(&shown), "{page}: {shown}");
+            let is_middle = (above + heights[page] / 2.0 - shown - 50.0).abs() < 1.0;
+            assert_eq!(is_middle, middle, "{page}: {shown}");
+        }
     }
 
     fn count(preview: &Preview, size: ImageSize) -> usize {

@@ -2641,6 +2641,7 @@ impl App {
                 self.ticket_message(select)
             }
             presswork_preview::Action::GoToPage(page) => self.preview.go_to_page(page),
+            presswork_preview::Action::Thumbnails => self.preview.show_or_hide_thumbnails(),
             presswork_preview::Action::Locks => return self.open_page_locks(),
             presswork_preview::Action::ShowGapSource => return self.show_gap_source(),
             presswork_preview::Action::CloseGapNote => {
@@ -7867,6 +7868,32 @@ mod tests {
         let task = app.update(Message::Preview(presswork_preview::Action::GoToPage(1)));
 
         assert!(task.units() > 0);
+    }
+
+    #[test]
+    fn the_thumbnails_open_at_the_page_in_the_view() {
+        use presswork_preview::Action;
+
+        let pages = vec!["Text."; 60].join("\n#pagebreak()\n");
+        let text = format!("#set page(width: 100pt, height: 100pt)\n{pages}");
+        let mut hands = crate::testing::Hands::on(compiled_app(&text));
+        hands.redraw();
+        hands.tell(Message::Preview(Action::GoToPage(40)));
+        hands.redraw();
+        assert_eq!(hands.app.preview.current_page(), Some(40));
+
+        hands.tell(Message::Preview(Action::Thumbnails));
+        hands.redraw();
+        hands.redraw();
+
+        assert!(hands.visible_part("thumbnail-40") > 0.99);
+        assert!(hands.visible_part("page-40") > 0.99);
+
+        hands.tell(Message::Preview(Action::Thumbnails));
+        hands.redraw();
+        hands.redraw();
+
+        assert!(hands.visible_part("page-40") > 0.99);
     }
 
     #[test]

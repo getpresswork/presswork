@@ -8,7 +8,7 @@ If the text has an error, the preview keeps the last good pages. A bar above the
 
 | Button | Function |
 | --- | --- |
-| Thumbnails (a panel) | Shows small images of all pages at the left. Click a thumbnail to go to its page. |
+| Thumbnails (a panel) | Shows small images of all pages at the left. The list opens at the current page. Click a thumbnail to go to its page. |
 | Spreads (a book) | Shows facing pages side by side, as in a printed book. The first page is a right-hand page. |
 | Guides (a frame) | Shows the bleed, the trim line, and the text area of each page, and the baseline grid of the project. |
 | Problems (a warning triangle) | Shows or hides the boxes around typesetting problems and preflight problems. |

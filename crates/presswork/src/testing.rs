@@ -197,6 +197,14 @@ impl Hands {
         self.events(vec![event]);
     }
 
+    /// The scroll areas tell the app their position when the window draws.
+    pub(crate) fn redraw(&mut self) {
+        let now = std::time::Instant::now();
+        self.events(vec![iced::Event::Window(
+            iced::window::Event::RedrawRequested(now),
+        )]);
+    }
+
     pub(crate) fn press_letter(&mut self, letter: &str, modifiers: keyboard::Modifiers) {
         let key = keyboard::Key::Character(letter.into());
         self.events(vec![iced::Event::Keyboard(keyboard::Event::KeyPressed {

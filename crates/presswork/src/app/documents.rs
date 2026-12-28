@@ -170,6 +170,7 @@ impl App {
                 self.show_source(problem, Positions::Preview)
             }
             Action::GoToPage(page) => self.beside.document.preview.go_to_page(page),
+            Action::Thumbnails => self.beside.document.preview.show_or_hide_thumbnails(),
             Action::Scrolled(viewport) => self
                 .beside
                 .document
