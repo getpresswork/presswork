@@ -217,20 +217,11 @@ fn problem_row<'a>(
     localizer: &Localizer,
 ) -> Element<'a, Message> {
     let words = row_words(problem, localizer);
-    let show = button(text(words).size(font_size::SMALL))
-        .padding([gap::XXS, gap::S])
-        .width(Fill)
-        .style(style::list_item(shown))
-        .on_press(Message::Show(index));
-    let show = chrome::tip(
-        show,
+    let label = chrome::tip(
+        text(words).size(font_size::SMALL).width(Fill),
         problem_sentence(problem, localizer),
         tooltip::Position::Bottom,
     );
-    let show = container(show).id(format!("qa-problem-{index}"));
-    if problem.source.is_none() {
-        return show.into();
-    }
     let action = |symbol, words, message, id: &str| {
         let button = button(icon(symbol).size(size::ICON_SMALL))
             .padding(gap::XS)
@@ -239,22 +230,30 @@ fn problem_row<'a>(
         let button = chrome::tip(button, localizer.text(words), tooltip::Position::Left);
         container(button).id(format!("{id}-{index}"))
     };
-    let repair = problem.kind.is_repairable().then(|| {
+    let has_source = problem.source.is_some();
+    let repair = (has_source && problem.kind.is_repairable()).then(|| {
         let message = Message::FindRepair(index);
         action(Icon::WandSparkles, "typeset-repair", message, "qa-repair")
     });
-    let source = action(
-        Icon::SquarePen,
-        "typeset-source",
-        Message::Source(index),
-        "qa-source",
-    );
-    row![show]
+    let source = has_source.then(|| {
+        action(
+            Icon::SquarePen,
+            "typeset-source",
+            Message::Source(index),
+            "qa-source",
+        )
+    });
+    let content = row![label]
         .push(repair)
         .push(source)
         .spacing(gap::XXS)
-        .align_y(Vertical::Center)
-        .into()
+        .align_y(Vertical::Center);
+    let row = button(content)
+        .padding(padding::left(gap::S).right(gap::XXS))
+        .width(Fill)
+        .style(style::list_item(shown))
+        .on_press(Message::Show(index));
+    container(row).id(format!("qa-problem-{index}")).into()
 }
 
 #[cfg(test)]
@@ -343,6 +342,18 @@ mod tests {
             ui.into_messages().collect::<Vec<_>>()[..],
             [Message::Source(0)]
         ));
+    }
+
+    #[test]
+    fn the_row_of_a_problem_contains_its_buttons() {
+        let localizer = Localizer::english();
+        let problems = [short_line(Some(SourceRange::Main(17..20)))];
+        let mut ui = simulator(panel(&localizer, &problems));
+
+        let row = ui.find(Id::from("qa-problem-0".to_owned())).unwrap();
+        let source = ui.find(Id::from("qa-source-0".to_owned())).unwrap();
+
+        assert!(source.bounds().is_within(&row.bounds()));
     }
 
     #[test]

@@ -25,7 +25,7 @@ The value is a version requirement. `0.14` accepts each 0.14 release. `=0.14.2` 
 1. Select **Typst versions and dictionaries** in the Presswork menu, or click the Typst version in the status bar.
 2. The panel lists the installed versions and the versions that are available on GitHub.
 3. Click **Install** next to a version. Presswork downloads it, checks its digest, and installs it.
-4. Click **Use for this project** to write an exact pin into `presswork.toml`. Presswork keeps the comments and the layout of the file.
+4. Click the row of the version. Presswork writes an exact pin into `presswork.toml`, and the row shows a check mark. Presswork keeps the comments and the layout of the file.
 
 **Remove** deletes an installed version. Presswork lists Typst 0.11.0 and later.
 
@@ -39,7 +39,7 @@ The built-in engine is Typst 0.15.1 with corrections from Presswork. The languag
 | **0.15.1**, built in, official pages | Each page is the same as with the official Typst 0.15.1, also if it has one of the faults below. |
 
 1. Click the Typst version in the status bar.
-2. Click **Use for this project** next to the pages that you want.
+2. Click the row of the pages that you want.
 
 The preview, the exports, the Structure panel, and the typesetting QA report work with both. The status bar shows **Typst 0.15.1-pw** for the corrected pages, and **Typst 0.15.1, official pages** for the official ones. The suffix is only a name for people. The pin has no suffix, and `sys.version` in a document is the same with both. Presswork keeps the choice in `presswork.toml`:
 

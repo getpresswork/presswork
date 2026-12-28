@@ -396,13 +396,6 @@ impl PublishView {
                     .style(style::tone(Tone::Danger)),
             );
         }
-        if !from_manifest {
-            content = content.push(
-                text(localizer.text("publish-default-note"))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            );
-        }
         if let Some(version) = pinned {
             let mut args = FluentArgs::new();
             args.set("version", version.to_owned());
@@ -490,16 +483,15 @@ impl PublishView {
         localizer: &Localizer,
     ) -> Element<'a, Message> {
         let output = profile.template(main).display().to_string();
+        let format = summary(profile, localizer);
+        let format = (format != profile.name)
+            .then(|| text(format).size(font_size::SMALL).style(style::muted));
         let heading = row![
             column![
-                row![
-                    text(profile.name.clone()).font(font::UI_SEMIBOLD),
-                    text(summary(profile, localizer))
-                        .size(font_size::SMALL)
-                        .style(style::muted),
-                ]
-                .spacing(gap::S)
-                .align_y(Vertical::Center),
+                row![text(profile.name.clone()).font(font::UI_SEMIBOLD)]
+                    .push(format)
+                    .spacing(gap::S)
+                    .align_y(Vertical::Center),
                 text(output)
                     .font(font::MONO)
                     .size(font_size::SMALL)
@@ -742,7 +734,6 @@ mod tests {
         let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), false, None));
 
         assert!(ui.find("main.pdf").is_ok());
-        assert!(ui.find(localizer.text("publish-default-note")).is_ok());
     }
 
     #[test]
@@ -1130,7 +1121,6 @@ mod tests {
 
         for id in [
             "publish-title",
-            "publish-default-note",
             "publish-program-note",
             "publish-no-project",
             "publish-export",

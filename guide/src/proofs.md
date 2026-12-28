@@ -31,7 +31,7 @@ Each person with the link can read the pages and all comments. Do not send a lin
 
 When a reader comments on your proof, you get a notification in the **Inbox**. Click it to open the comments. If the proof is from a different project, the name of that project shows above the links.
 
-The **Publish** workspace lists the proof links of the project. Click the number of comments to open them. Click a comment to go to its page in the **Typeset** workspace.
+The **Publish** workspace lists the proof links of the project. Click a proof to open its comments. Click a comment to go to its page in the **Typeset** workspace.
 
 ## Close a link
 

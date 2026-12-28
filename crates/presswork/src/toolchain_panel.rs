@@ -6,7 +6,7 @@ use futures::SinkExt;
 use futures::channel::mpsc;
 use iced::alignment::Vertical;
 use iced::futures::Stream;
-use iced::widget::{Button, button, column, container, progress_bar, row, rule, space};
+use iced::widget::{Button, button, column, container, progress_bar, row, rule, space, tooltip};
 use iced::{Element, Fill, FillPortion, Task};
 use presswork_toolchain::{
     Checker, Checkers, Client, Engine, Platform, Progress, Release, Toolchains, Version, VersionReq,
@@ -19,6 +19,7 @@ use presswork_ui::widget::scrollable;
 use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, line_height, size, space as gap};
 
+use crate::chrome;
 use crate::dictionary_list::{self, DictionaryList};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::tool_header;
@@ -33,7 +34,7 @@ const PROGRESS_GIRTH: f32 = 4.0;
 const MEGABYTE: u64 = 1_000_000;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 30] = [
+pub(crate) const TEXT_IDS: [&str; 29] = [
     "status-typst",
     "status-typst-official",
     "status-typst-missing",
@@ -43,7 +44,6 @@ pub(crate) const TEXT_IDS: [&str; 30] = [
     "toolchains-available",
     "toolchains-built-in",
     "toolchains-built-in-official",
-    "toolchains-in-use",
     "toolchains-use",
     "toolchains-remove",
     "toolchains-install",
@@ -65,6 +65,8 @@ pub(crate) const TEXT_IDS: [&str; 30] = [
     "toolchains-checkers",
     "toolchains-checker-error",
 ];
+
+const IN_USE: &str = "toolchains-in-use";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Choice {
@@ -615,47 +617,55 @@ fn version_row<'a>(
     state: Use,
 ) -> Element<'a, Message> {
     let name = layout.map_or_else(|| version.to_string(), |layout| layout.label(version));
-    let mut content = row![
+    let words = layout.map(|layout| {
+        muted(localizer.text(match layout {
+            PageLayout::Corrected => "toolchains-built-in",
+            PageLayout::Official => "toolchains-built-in-official",
+        }))
+    });
+    let mut label: Element<'a, Message> = row![
         text(name)
             .font(font::MONO)
             .size(font_size::SMALL)
             .width(VERSION_WIDTH)
     ]
+    .push(words)
     .spacing(gap::S)
-    .height(ROW_HEIGHT)
-    .align_y(Vertical::Center);
-    if let Some(layout) = layout {
-        let words = match layout {
-            PageLayout::Corrected => "toolchains-built-in",
-            PageLayout::Official => "toolchains-built-in-official",
-        };
-        content = content.push(muted(localizer.text(words)));
-    }
-    content = content.push(space().width(Fill));
-    if state == Use::Now {
-        content = content.push(
-            container(
-                text(localizer.text("toolchains-in-use"))
-                    .size(font_size::SMALL)
-                    .style(style::tone(Tone::Success)),
-            )
-            .padding([0.0, gap::S]),
-        );
-    } else if state == Use::Possible {
-        content = content.push(action(
-            Icon::Pin,
+    .width(Fill)
+    .into();
+    if state == Use::Possible {
+        label = chrome::tip(
+            label,
             localizer.text("toolchains-use"),
-            Message::Use(version.clone(), layout.unwrap_or_default()),
-        ));
+            tooltip::Position::Bottom,
+        );
     }
-    if layout.is_none() {
-        content = content.push(action(
+    let mark =
+        (state == Use::Now).then(|| container(icon(Icon::Check).size(size::ICON_SMALL)).id(IN_USE));
+    let remove = layout.is_none().then(|| {
+        action(
             Icon::Trash2,
             localizer.text("toolchains-remove"),
             Message::Remove(version.clone()),
-        ));
+        )
+    });
+    let content = row![label]
+        .push(mark)
+        .push(remove)
+        .spacing(gap::S)
+        .height(Fill)
+        .align_y(Vertical::Center);
+    let row = button(content)
+        .padding([0.0, gap::S])
+        .width(Fill)
+        .height(ROW_HEIGHT);
+    if state == Use::Possible {
+        row.style(style::list_item(false))
+            .on_press(Message::Use(version.clone(), layout.unwrap_or_default()))
+            .into()
+    } else {
+        row.style(style::still_item(state == Use::Now)).into()
     }
-    content.into()
 }
 
 fn heading<'a>(localizer: &Localizer, id: &str) -> Element<'a, Message> {
@@ -778,6 +788,7 @@ pub(crate) fn toolchain_directory() -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    use iced::widget::Id;
     use std::path::Path;
 
     use iced_test::simulator;
@@ -1045,8 +1056,9 @@ mod tests {
         let mut ui =
             simulator(panel.view(&Localizer::english(), Some(&choice), PageLayout::Corrected));
 
-        assert!(ui.find("In use").is_ok());
-        assert!(ui.find("Use for this project").is_ok());
+        let mark = ui.find(Id::new(IN_USE)).unwrap().bounds();
+        let used = ui.find("0.14.2").unwrap().bounds();
+        assert!(used.y < mark.center_y() && mark.center_y() < used.y + used.height);
         assert!(
             ui.find("This project uses Typst 0.14.2 for the preview. The exports, completion, and other editor help need the built-in Typst 0.15.1.")
                 .is_ok()
@@ -1054,14 +1066,14 @@ mod tests {
     }
 
     #[test]
-    fn a_click_on_use_asks_to_pin_the_version() {
+    fn a_click_on_the_row_of_a_version_asks_to_pin_it() {
         let root = tempfile::tempdir().unwrap();
         let panel = panel(root.path());
         let choice = Choice::Engine(Engine::Missing(VersionReq::parse("=0.13.1").unwrap()));
 
         let mut ui =
             simulator(panel.view(&Localizer::english(), Some(&choice), PageLayout::Corrected));
-        ui.click("Use for this project").unwrap();
+        ui.click("Built in, with corrections").unwrap();
 
         assert!(matches!(
             ui.into_messages().collect::<Vec<_>>().as_slice(),
@@ -1081,14 +1093,15 @@ mod tests {
         assert!(ui.find("Built in, official pages").is_ok());
         assert!(ui.find("0.15.1-pw").is_ok());
         assert!(ui.find("0.15.1").is_ok());
-        ui.click("Use for this project").unwrap();
+        ui.click("Built in, with corrections").unwrap();
+        ui.click("Built in, official pages").unwrap();
         assert!(matches!(
             ui.into_messages().collect::<Vec<_>>().as_slice(),
             [Message::Use(_, PageLayout::Official)]
         ));
 
         let mut ui = simulator(panel.view(&localizer, Some(&choice), PageLayout::Official));
-        ui.click("Use for this project").unwrap();
+        ui.click("Built in, with corrections").unwrap();
         assert!(matches!(
             ui.into_messages().collect::<Vec<_>>().as_slice(),
             [Message::Use(_, PageLayout::Corrected)]
@@ -1102,11 +1115,29 @@ mod tests {
 
         let mut ui = simulator(panel.view(&Localizer::english(), None, PageLayout::Corrected));
 
-        assert!(ui.find("Use for this project").is_err());
+        ui.click("Built in, with corrections").unwrap();
         assert!(
             ui.find("Open a project to select its Typst version.")
                 .is_ok()
         );
+        assert_eq!(ui.into_messages().count(), 0);
+    }
+
+    #[test]
+    fn remove_in_the_row_of_a_version_does_not_select_the_version() {
+        let root = tempfile::tempdir().unwrap();
+        install_folder(root.path(), "0.14.2");
+        let panel = panel(root.path());
+        let choice = Choice::Engine(Engine::Embedded);
+
+        let mut ui =
+            simulator(panel.view(&Localizer::english(), Some(&choice), PageLayout::Corrected));
+        ui.click("Remove").unwrap();
+
+        assert!(matches!(
+            ui.into_messages().collect::<Vec<_>>().as_slice(),
+            [Message::Remove(removed)] if *removed == version("0.14.2")
+        ));
     }
 
     #[test]
@@ -1280,7 +1311,7 @@ mod tests {
             Some(&Choice::Engine(Engine::Embedded)),
             PageLayout::Corrected,
         ));
-        assert!(ui.find("In use").is_ok());
+        assert!(ui.find(Id::new(IN_USE)).is_ok());
     }
 
     #[test]

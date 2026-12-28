@@ -375,8 +375,12 @@ impl ProofsView {
         };
         let mut count = FluentArgs::new();
         count.set("count", proof.comment_count);
-        let comments = small_button(localizer.format("proofs-comments", &count), style::link)
-            .on_press_maybe((proof.comment_count > 0).then_some(Message::Open(proof.id)));
+        let comments = (proof.comment_count > 0).then(|| {
+            text(localizer.format("proofs-comments", &count))
+                .size(font_size::SMALL)
+                .style(style::tone(Tone::Accent))
+        });
+        let opens = proof.comment_count > 0 && !self.asked.is(proof.id);
         let close: Option<Element<'_, Message>> = proof.open.then(|| {
             if self.asked.is(proof.id) {
                 return confirm::question(
@@ -399,11 +403,19 @@ impl ProofsView {
             ]
             .spacing(gap::XXS)
             .width(Fill),
-            comments,
         ]
+        .push(comments)
         .push(close)
         .spacing(gap::S)
         .align_y(Vertical::Center);
+        let heading = button(heading).padding([gap::XS, gap::S]).width(Fill);
+        let heading = if opens {
+            heading
+                .style(style::list_item(false))
+                .on_press(Message::Open(proof.id))
+        } else {
+            heading.style(style::still_item(false))
+        };
         if self.open != Some(proof.id) {
             return heading.into();
         }
@@ -681,6 +693,38 @@ mod tests {
         let messages: Vec<Message> = ui.into_messages().collect();
         assert!(
             matches!(messages.as_slice(), [Message::ShowPage(1)]),
+            "{messages:?}"
+        );
+    }
+
+    #[test]
+    fn a_click_on_the_title_of_a_proof_opens_its_comments() {
+        let mut view = view();
+        let _ = view.update(Message::Loaded(Ok(vec![proof(true)])), &connection(), None);
+        let localizer = Localizer::english();
+
+        let mut ui = simulator(view.view(&localizer, true));
+        ui.click("First proof").unwrap();
+
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert!(
+            matches!(messages.as_slice(), [Message::Open(PROOF)]),
+            "{messages:?}"
+        );
+    }
+
+    #[test]
+    fn close_in_the_row_of_a_proof_does_not_open_its_comments() {
+        let mut view = view();
+        let _ = view.update(Message::Loaded(Ok(vec![proof(true)])), &connection(), None);
+        let localizer = Localizer::english();
+
+        let mut ui = simulator(view.view(&localizer, true));
+        ui.click("Close the link").unwrap();
+
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert!(
+            matches!(messages.as_slice(), [Message::Close(PROOF)]),
             "{messages:?}"
         );
     }

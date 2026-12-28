@@ -1253,10 +1253,9 @@ readiness-cover = The book has an ISBN and no cover
 
 publish-title = Export
 publish-problems-above = { $count ->
-    [one] 1 problem. Refer to the list above.
-   *[other] { $count } problems. Refer to the list above.
+    [one] 1 problem
+   *[other] { $count } problems
 }
-publish-default-note = The project has no export profiles. Presswork uses one PDF profile. Click Add profile or Edit to make your own profiles.
 publish-program-note = Typst { $version } does the export for this project. Presswork does not do the preflight checks with this version.
 publish-no-project = Open a project to export it.
 publish-export = Export
@@ -1521,7 +1520,6 @@ toolchains-installed = Installed
 toolchains-available = Available on GitHub
 toolchains-built-in = Built in, with corrections
 toolchains-built-in-official = Built in, official pages
-toolchains-in-use = In use
 toolchains-use = Use for this project
 toolchains-remove = Remove
 toolchains-checkers = Checkers of export files

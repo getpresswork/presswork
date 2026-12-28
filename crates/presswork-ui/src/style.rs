@@ -246,6 +246,11 @@ pub fn list_item(selected: bool) -> impl Fn(&Theme, button::Status) -> button::S
     }
 }
 
+/// A row that a click does not open or select. Its text and its buttons stay clear.
+pub fn still_item(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |theme, _| list_item(selected)(theme, button::Status::Active)
+}
+
 #[must_use]
 pub fn window_button(theme: &Theme, status: button::Status) -> button::Style {
     let colors = colors(theme);

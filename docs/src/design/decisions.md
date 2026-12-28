@@ -4100,3 +4100,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - After a change of the layout, the preview keeps the place of the reader until its window shows the new layout.
 - **Reason:** Both waits were half a second. While Typst used all processors, the graphics library needed 2.4 seconds more for a new picture, and the page was white for that time. In the same way, a change to facing pages lost the page of the reader.
 - **Other options:** A longer fixed time. A slower computer has the same faults again, and a fast computer keeps the memory of old pictures for longer.
+
+## D417. The complete row operates in more lists
+
+- **Status:** Accepted, 2026-12-28. This adds to D411. **Origin:** Project owner (the rules). Default (the details).
+- **Decision:**
+  - In **Typst versions and dictionaries**, a click on the row of an installed version selects it for the project. A check mark shows the version in use. The link **Use for this project** and the words "In use" are gone.
+  - In **Proof links**, a click on a proof opens its comments, and a second click closes them.
+  - In the typesetting QA report, the row of a problem contains its two buttons, so the color of the open problem goes to the end of the row.
+  - A button in a row does only its own action.
+  - **Install** and **Download** stay buttons, because a download is not a selection.
+  - Publish does not show the sentence about a project without profiles, the sentence that points to the list above, or a format that repeats the name of the profile.
+- **Reason:** A person clicks the name of an item and not a small link at its end. The link of the versions also had two lines in a narrow column and touched the next row.
