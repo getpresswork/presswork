@@ -81,6 +81,7 @@ mod quote_marks;
 mod recent;
 mod recovery;
 mod related_panel;
+mod release_name;
 mod rename_dialog;
 mod repair_search;
 mod room;

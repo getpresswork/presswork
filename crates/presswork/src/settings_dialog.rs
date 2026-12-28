@@ -1,6 +1,6 @@
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space, tooltip};
-use iced::{Element, Fill};
+use iced::{Center, Element, Fill};
 use presswork_ui::icon::icon;
 use presswork_ui::theme::Scheme;
 use presswork_ui::widget::{checkbox, dialog_button, small_button};
@@ -12,6 +12,7 @@ use crate::appearance::{Appearance, Brightness, Scale};
 use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::menu::Item;
+use crate::release_name;
 
 const LABEL_WIDTH: f32 = 120.0;
 const TREE_WIDTH: f32 = 150.0;
@@ -178,10 +179,14 @@ impl SettingsDialog {
             search,
             row![tree, container(page).width(Fill).height(PAGE_HEIGHT)].spacing(gap::L),
             row![
+                text(release_name::title(localizer, env!("CARGO_PKG_VERSION")))
+                    .size(font_size::SMALL)
+                    .style(style::muted),
                 space::horizontal(),
                 dialog_button(localizer.text("settings-close"), style::secondary)
                     .on_press(AppMessage::MenuItem(Item::Settings)),
-            ],
+            ]
+            .align_y(Center),
         ]
         .spacing(gap::M);
         let card = container(content)
@@ -349,6 +354,17 @@ mod tests {
             let mut ui = simulator(dialog.view(&localizer, &appearance, &[]));
             assert!(ui.find(percent).is_ok(), "{percent}");
         }
+    }
+
+    #[test]
+    fn the_dialog_shows_the_version_and_its_name() {
+        let localizer = Localizer::english();
+        let dialog = dialog(Section::Editor, "");
+        let release = release_name::title(&localizer, env!("CARGO_PKG_VERSION"));
+
+        let mut ui = simulator(dialog.view(&localizer, &Appearance::default(), &[]));
+
+        assert!(ui.find(release.as_str()).is_ok());
     }
 
     #[test]
