@@ -5723,6 +5723,7 @@ version = "1.0.0-alpha.1"
 dependencies = [
  "hayagriva",
  "presswork-api",
+ "presswork-data",
  "proptest",
  "serde_json",
  "thiserror 2.0.21",
