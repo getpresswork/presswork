@@ -265,7 +265,7 @@ impl SearchEverywhere {
                 container(opaque(entrance(card, Ground::Dialog)))
                     .center_x(Fill)
                     .height(Fill)
-                    .padding(padding::top(size::TOP_BAR * 3.0)),
+                    .padding(padding::top(size::TOP_BAR * 2.5)),
             )
             .on_press(Message::Close),
         )

@@ -175,6 +175,7 @@ const EDITOR_LABELS: f32 = 560.0;
 const MAIN_WINDOW: Size = Size::new(1280.0, 800.0);
 const PREVIEW_WINDOW: Size = Size::new(720.0, 900.0);
 const COMPACT_STATUS_BAR: f32 = 900.0;
+const ISLANDS: &str = "islands";
 const DURATION_FROM: Widths = Widths {
     alone: 1000.0,
     together: 1200.0,
@@ -6434,10 +6435,7 @@ impl App {
         }
         let middle = row![
             self.left_strip(),
-            container(islands)
-                .padding([size::ISLAND_GAP, 0.0])
-                .width(Fill)
-                .height(Fill),
+            container(islands).id(ISLANDS).width(Fill).height(Fill),
             self.right_strip()
         ];
         column![
@@ -7358,6 +7356,7 @@ impl App {
                 .spacing(gap::XS)
                 .align_y(Vertical::Center),
         )
+        .id(chrome::STATUS_BAR)
         .padding(padding::left(gap::S).right(gap::S))
         .width(Fill)
         .height(size::STATUS_BAR)
@@ -7732,7 +7731,7 @@ fn lower<'a>(name: &str, panel: Element<'a, Message>) -> Element<'a, Message> {
 
 fn surface<'a>(islands: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     container(islands)
-        .padding(size::ISLAND_GAP)
+        .padding(padding::all(size::ISLAND_GAP).top(0))
         .width(Fill)
         .height(Fill)
         .style(style::chrome)
@@ -12832,19 +12831,29 @@ mod tests {
     }
 
     #[test]
-    fn the_top_bar_centers_its_content_vertically() {
+    fn the_bars_center_their_content_between_the_window_and_the_islands() {
         let app = app();
         let mut ui = sized(app.view(), 1280.0);
 
-        let bar = ui
-            .find(iced_test::selector::id(chrome::TOP_BAR))
+        let islands = ui.find(iced_test::selector::id(ISLANDS)).unwrap().bounds();
+        let window = ui
+            .find(iced_test::selector::id(chrome::STATUS_BAR))
             .unwrap()
             .bounds();
-        for label in ["Write", "Open folder…"] {
+        let top = match Controls::CURRENT {
+            Controls::Custom => islands.y / 2.0,
+            Controls::Native => (islands.y - size::ISLAND_GAP) / 2.0,
+        };
+        let bottom = f32::midpoint(islands.y + islands.height, window.y + window.height);
+        for (label, middle) in [
+            ("Write", top),
+            ("Open folder…", top),
+            ("Not connected", bottom),
+        ] {
             let bounds = ui.find(label).unwrap().bounds();
             assert!(
-                (bounds.center_y() - bar.center_y()).abs() < 0.5,
-                "{label}: {bounds:?} in {bar:?}"
+                (bounds.center_y() - middle).abs() < 0.6,
+                "{label}: {bounds:?}, not at {middle}"
             );
         }
     }

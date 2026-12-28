@@ -235,7 +235,7 @@ pub(crate) fn view<'a>(
             .on_right_press(Message::CloseMenu),
         pin(opaque(entrance(card, Ground::Dialog)))
             .x(controls.inset())
-            .y(size::TOP_BAR + gap::XXS),
+            .y(size::TOP_BAR),
     ]
     .into()
 }
@@ -421,7 +421,7 @@ mod tests {
                 (card.x - controls.inset()).abs() < 0.5,
                 "{controls:?}: {card:?}"
             );
-            assert!(card.y > size::TOP_BAR, "{card:?}");
+            assert!(card.y >= size::TOP_BAR, "{card:?}");
         }
     }
 

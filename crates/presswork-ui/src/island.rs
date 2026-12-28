@@ -106,7 +106,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Island<'_, Message> {
             .as_widget()
             .draw(tree, renderer, theme, style, layout, cursor, viewport);
         let ring = layout.bounds().expand(size::ISLAND_GAP);
-        renderer.with_layer(ring, |renderer| {
+        renderer.with_layer(layout.bounds(), |renderer| {
             renderer.fill_quad(
                 Quad {
                     bounds: ring,

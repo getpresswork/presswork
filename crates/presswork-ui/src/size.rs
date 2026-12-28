@@ -1,5 +1,6 @@
-pub const TOP_BAR: f32 = 32.0;
-pub const STATUS_BAR: f32 = 28.0;
+/// The top bar and the status bar go to the edge of the islands, without a gap.
+pub const TOP_BAR: f32 = 38.0;
+pub const STATUS_BAR: f32 = 34.0;
 pub const PANEL: f32 = 260.0;
 pub const ROW: f32 = 24.0;
 /// The first line of an island: its title or its tabs.

@@ -109,7 +109,8 @@ pub(crate) fn view<'a>(side: Side, top: Vec<Tool>, bottom: Vec<Tool>) -> Element
     column![group(top), space().height(Fill), group(bottom)]
         .width(size::STRIP)
         .height(Fill)
-        .padding([size::ISLAND_GAP, 0.0])
+        // The first button is in line with the first line of the islands.
+        .padding([(size::HEADER - size::STRIP_BUTTON) / 2.0, 0.0])
         .align_x(Horizontal::Center)
         .into()
 }
@@ -223,6 +224,18 @@ mod tests {
         assert_eq!(shortcut(PREVIEW), None);
         let numbers: std::collections::HashSet<char> = KEYS.iter().map(|(_, key)| *key).collect();
         assert_eq!(numbers.len(), KEYS.len());
+    }
+
+    #[test]
+    fn the_first_tool_is_in_line_with_the_title_of_an_island() {
+        let mut ui = simulator(view(Side::Left, vec![tool(0, false)], Vec::new()));
+
+        let button = ui.find(id(INBOX)).unwrap().bounds();
+
+        assert!(
+            (button.center_y() - size::HEADER / 2.0).abs() < 0.1,
+            "{button:?}"
+        );
     }
 
     #[test]

@@ -4177,3 +4177,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A step of the wheel takes about 0.1 seconds. If **Animate panels and dialogs** is off, the content moves at once, and it does not move on after a swipe.
 - **Reason:** These are the distances, the friction, and the times of GTK, so Presswork feels like the other applications on the desktop. The measurements showed that the program itself is not slow: it needs about 5 milliseconds for each step of the wheel. macOS and Windows already change the distance and move the content on after a swipe.
 - **Other options:** Change `iced`, which has a fixed distance of 60 pixels. The text of the editor does not use its `scrollable`, so this does not help there. Add a setting for the speed. The desktop already has one for the touchpad.
+
+## D424. The content of the bars is in the middle of the part that you see
+
+- **Status:** Accepted, 2026-12-28. This adds to D275 and D388. **Origin:** Project owner (the parts of the top bar are not in the middle). Default (the details).
+- **Decision:** The top bar and the status bar go to the edge of the islands. The top bar is 38 pixels high, and the status bar is 34 pixels high. Before, they were 32 and 28 pixels high, with a gap of 6 pixels to the islands.
+  - The first button of each icon strip is in line with the first line of the islands.
+  - The space around an island comes from its neighbors. The island draws only its own corners.
+  - On macOS, the content of the top bar stays in line with the window buttons, which the system draws.
+- **Reason:** The gap has the same color as the bar, so it looks like a part of the bar. As a result, the content was 3 pixels too high in the top bar, and 3 pixels too low in the status bar. The test measured only the bar without the gap, so it did not find this. Now it measures from the edge of the window to the islands.
+- **Other options:** Move the content by 3 pixels in bars of the old height. Then the window buttons do not fill the bar, and the content goes near its edge.

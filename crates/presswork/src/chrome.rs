@@ -13,6 +13,7 @@ use crate::i18n::{FluentArgs, Localizer};
 
 pub(crate) const MINIMUM_SIZE: Size = Size::new(720.0, 480.0);
 pub(crate) const TOP_BAR: &str = "top-bar";
+pub(crate) const STATUS_BAR: &str = "status-bar";
 const TRAFFIC_LIGHTS: f32 = 76.0;
 const OUTLINE: bool = cfg!(target_os = "linux");
 const TIP_DELAY: Duration = Duration::from_millis(500);
@@ -152,7 +153,8 @@ pub(crate) fn bar<'a>(
     let inset = padding::left(frame.controls.inset());
     let bar = match frame.controls {
         Controls::Custom => row![content, window_buttons(frame, localizer)].padding(inset),
-        Controls::Native => row![content].padding(inset.right(gap::S)),
+        // The window buttons of macOS do not move to the middle of the bar.
+        Controls::Native => row![content].padding(inset.right(gap::S).bottom(size::ISLAND_GAP)),
     };
     let id = frame.id;
     let area = mouse_area(
@@ -392,12 +394,12 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_is_thirty_two_pixels_high() {
+    fn the_window_buttons_fill_the_height_of_the_bar() {
         let mut ui = simulator(bar_with_content(frame(Controls::Custom, false)));
 
         let close = ui.find(selector::id("window-close")).unwrap().bounds();
 
-        assert!((close.height - 32.0).abs() < 0.5, "{close:?}");
+        assert!((close.height - size::TOP_BAR).abs() < 0.5, "{close:?}");
     }
 
     #[test]
