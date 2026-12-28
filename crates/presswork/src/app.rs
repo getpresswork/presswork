@@ -2366,7 +2366,7 @@ impl App {
             self.notice = Some(problem);
             return Task::none();
         }
-        self.workspace = Workspace::Write;
+        self.show_workspace(Workspace::Write);
         let cited = self.edit(presswork_editor::Action::Insert(citation.to_owned()));
         let called = self.add_bibliography_call(&root);
         Task::batch([cited, called, self.request_compile()])
@@ -4581,7 +4581,7 @@ impl App {
         });
         self.proofs = Some(proofs);
         self.admin = None;
-        self.workspace = Workspace::Publish;
+        self.show_workspace(Workspace::Publish);
         load
     }
 
@@ -4630,7 +4630,7 @@ impl App {
         path: String,
         ticket_id: uuid::Uuid,
     ) -> Task<Message> {
-        self.workspace = Workspace::Write;
+        self.show_workspace(Workspace::Write);
         self.side_toggles(true);
         self.tickets.reveal(document_id, ticket_id);
         let open = self
@@ -4652,11 +4652,7 @@ impl App {
     fn select_workspace(&mut self, workspace: Workspace) -> Task<Message> {
         tracing::debug!(?workspace, "Workspace selected");
         self.admin = None;
-        if workspace != self.workspace {
-            self.preview.keep_position(Instant::now());
-            self.end_repair();
-        }
-        self.workspace = workspace;
+        self.show_workspace(workspace);
         match workspace {
             Workspace::Home => self.server_dialog.refresh().map(Message::Server),
             Workspace::Plan => self.load_plan(),
@@ -4667,6 +4663,14 @@ impl App {
             }
             _ => Task::none(),
         }
+    }
+
+    fn show_workspace(&mut self, workspace: Workspace) {
+        if workspace != self.workspace {
+            self.preview.keep_position(Instant::now());
+            self.end_repair();
+        }
+        self.workspace = workspace;
     }
 
     fn show_plan(&mut self, list: PlanList) -> Task<Message> {
@@ -12037,6 +12041,24 @@ mod tests {
 
         let task = app.update(scrolled_to(0.0));
 
+        assert!(task.units() > 0);
+    }
+
+    #[test]
+    fn the_preview_keeps_its_place_after_a_citation_from_the_library() {
+        let folder = titled(THREE_PAGES);
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        open(&mut app, &folder);
+        app.compile_now();
+        send(&mut app, Message::SelectWorkspace(Workspace::Research));
+        // This scroll ends the time in which the preview keeps its place after the click on the tab.
+        send(&mut app, scrolled_to(1500.0));
+
+        cite_field_notes(&mut app);
+        let task = app.update(scrolled_to(0.0));
+
+        assert_eq!(app.workspace, Workspace::Write);
         assert!(task.units() > 0);
     }
 

@@ -46,7 +46,7 @@ impl App {
             };
             opened
         };
-        self.workspace = Workspace::Write;
+        self.show_workspace(Workspace::Write);
         if let Some(path) = path {
             self.open_file(&path);
         }

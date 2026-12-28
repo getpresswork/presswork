@@ -24,7 +24,7 @@ impl App {
                 let Some(source) = quotations.and_then(|found| found.source(place)) else {
                     return Task::none();
                 };
-                self.workspace = Workspace::Write;
+                self.show_workspace(Workspace::Write);
                 self.go_to(None, Some(source))
             }
             quotation_view::Message::Read(place) => {

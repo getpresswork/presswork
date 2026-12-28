@@ -135,7 +135,7 @@ impl App {
             }
         }
         words.push_str(&found.text);
-        self.workspace = Workspace::Write;
+        self.show_workspace(Workspace::Write);
         let inserted = self.edit(Action::Insert(words));
         let next = match (&mut self.beside.source, &mut self.library) {
             _ if !found.is_page => Task::none(),
