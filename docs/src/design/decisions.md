@@ -3986,3 +3986,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Shops, archives, and libraries use the same two programs. So the result agrees with what they find, also after a change of a standard. The download is between 106 MB and 119 MB for both programs, and many people do not export these files.
 - **Not in this version:** A check of PDF/X files, because no free program checks them. The place of a problem on the page in the preview. A search for newer versions of the programs.
 - **Other options:** The rules in Rust, which we must then keep complete and correct. The programs as native binaries from GraalVM, which their projects do not publish. The Java of the system, which many computers do not have.
+
+## D409. Hanging punctuation stays as in Typst 0.15.1
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner (the behavior). Default (the tests).
+- **Decision:**
+  - Presswork keeps the hanging punctuation of Typst 0.15.1. At the end of a line, a period and a comma hang by 80% of their width, a hyphen by 55%, a colon and a semicolon by 30%, and a dash by 20%.
+  - Quotation marks, question marks, exclamation marks, and brackets stay inside the margin. In text from left to right, no mark hangs at the start of a line.
+  - A mark that hangs does not change the line breaks.
+  - The tests in `crates/presswork-typst/tests/hanging_punctuation.rs` compare each of these marks with 0.15.1. If a new Typst version changes the behavior, a patch gives back the behavior of 0.15.1.
+  - The patch uses the switch of [D386](#d386-official-pages-or-corrected-pages). A project that selects the official pages gets the behavior of the new version.
+- **Reason:** We compared the two settings in a novel and in a list of illustrations, and the project owner prefers 0.15.1. Typst has a request for quotation marks in the left margin ([typst/typst#7231](https://github.com/typst/typst/issues/7231)) and an open change for a setting ([typst/typst#7782](https://github.com/typst/typst/pull/7782)). That change also uses the marks that hang to select the line breaks. So it can move the text of a finished book.
+- **Other options:** A project setting that lets quotation marks hang. No test, and a check by eye at each new version.

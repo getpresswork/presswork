@@ -86,3 +86,4 @@ A patch cannot change a `Cargo.toml` file of Typst, because crates.io writes a d
 4. If the new version uses a different krilla, move the [patches for krilla](../krilla/README.md) too.
 5. Run the tests of Typst, then save the patches, as above. The script writes the new version and its digests into `crates.txt`.
 6. Change the version of all Typst crates in the root `Cargo.toml`, and run the tests of Presswork.
+7. If a test in `crates/presswork-typst/tests/hanging_punctuation.rs` fails, do not change its expected values. Add a patch that gives back the hanging punctuation of 0.15.1 ([D409](../../docs/src/design/decisions.md)).
