@@ -525,6 +525,7 @@ library-read = Read
 library-open-page = Open the page
 reader-back = Library
 reader-not-pdf = Presswork cannot read this PDF file.
+picture-not-read = Typst cannot read this picture.
 reader-page-count = of { $pages }
 reader-page-place = ({ $page } of { $pages })
 reader-find = Find in the file

@@ -37,6 +37,14 @@ pub(crate) const TEXT_IDS: [&str; 13] = [
     "menu-image",
 ];
 
+/// A picture that is not text, as an SVG file is.
+pub(crate) fn is_photo(path: &Path) -> bool {
+    is_image(path)
+        && path
+            .extension()
+            .is_some_and(|extension| !extension.eq_ignore_ascii_case("svg"))
+}
+
 pub(crate) fn is_image(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())

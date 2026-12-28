@@ -90,6 +90,7 @@ use crate::page_lock::OpenText;
 use crate::pdf_notes;
 use crate::pdf_view;
 use crate::people::{self, People};
+use crate::picture_view;
 use crate::problems::{problem_sentence, profile_sentence};
 use crate::project_search::{self, ProjectSearch};
 use crate::proofreading::{self, Correction, Proofreader};
@@ -545,6 +546,7 @@ pub(crate) enum Message {
     ShowChapter(usize),
     ShowSource(PathBuf),
     Source(pdf_view::Message),
+    PictureDrawn(picture_view::Drawn),
     Recognition(text_recognition::Message),
     Versions(crate::versions::Message),
     Image(image_dialog::Message),
@@ -1417,6 +1419,7 @@ impl App {
         self.server_project = None;
         self.reopening = reopening::Reopening::default();
         self.beside.source = None;
+        self.beside.picture = None;
         self.editor = editor;
         self.file = Some(main.clone());
         self.others.clear();
@@ -1790,6 +1793,10 @@ impl App {
                 if is_pdf {
                     self.file_panel.select(path.clone());
                     return self.open_pdf(&path);
+                }
+                if image_dialog::is_photo(&path) {
+                    self.file_panel.select(path.clone());
+                    return self.open_picture(&path);
                 }
                 let is_active = self.file.as_deref() == Some(path.as_path());
                 if self.open_file(&path) {
@@ -4560,6 +4567,11 @@ impl App {
             Message::ShowChapter(index) => return self.show_chapter(index),
             Message::ShowSource(file) => return self.show_project_source(file),
             Message::Source(message) => return self.source_message(message),
+            Message::PictureDrawn(drawn) => {
+                if let Some(picture) = &mut self.beside.picture {
+                    picture.drawn(drawn);
+                }
+            }
             Message::Recognition(message) => return self.recognition_message(message),
             Message::Versions(message) => return self.versions_message(&message),
             Message::Image(message) => return self.image_message(message),

@@ -20,6 +20,10 @@ const MOST_LEFT_BEHIND: usize = 3;
 
 static FONTS: LazyLock<Arc<Fonts>> = LazyLock::new(|| Arc::new(Fonts::embedded()));
 
+pub(crate) fn fonts() -> Arc<Fonts> {
+    Arc::clone(&FONTS)
+}
+
 pub(crate) fn font_families() -> Vec<String> {
     FONTS.families()
 }
@@ -149,7 +153,7 @@ impl Compiler {
     }
 
     fn new_engine(&self) -> Arc<Mutex<World>> {
-        let fonts = Arc::clone(&FONTS);
+        let fonts = fonts();
         let world = match &self.root {
             Some(root) => World::open(fonts, today(), root.clone(), &self.main),
             None => World::new(fonts, today()),

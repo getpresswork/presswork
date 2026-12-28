@@ -16,6 +16,8 @@ The tool windows at the left have two groups, with a line between their buttons.
 
 All text files open in the editor, for example `.yml`, `.toml`, `.csv`, and `.bib` files. In a project on a server, some files are only for reading. For example, Presswork makes `library.yml` from the library of the organization.
 
+A click on a picture shows it in the right pane. An SVG file opens as text.
+
 A click on a PDF file shows its pages in the right pane. Refer to [Write next to a source](tasks-chat-library.md#write-next-to-a-source).
 
 ## Bold, italic, lists, and comments

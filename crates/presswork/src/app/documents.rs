@@ -13,6 +13,7 @@ use crate::data_file::Checks;
 use crate::files;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::pdf_view::PdfView;
+use crate::picture_view::PictureView;
 use crate::text_recognition::TextRecognition;
 use crate::versions::Versions;
 use crate::word_count::WordCount;
@@ -29,6 +30,7 @@ pub(crate) enum DocumentMessage {
 pub(super) struct Beside {
     pub(super) document: DocumentPreview,
     pub(super) source: Option<PdfView>,
+    pub(super) picture: Option<PictureView>,
     pub(super) recognition: TextRecognition,
     pub(super) versions: Versions,
     pub(super) words: WordCount,

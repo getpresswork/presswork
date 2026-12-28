@@ -29,6 +29,7 @@ mod page_design;
 mod page_names;
 mod page_print;
 mod paths;
+mod picture;
 mod placed_image;
 mod plain;
 mod preflight;
@@ -82,6 +83,7 @@ pub use page_design::{DesignField, DesignValue, RUNNING_HEADS, page_design, with
 pub use page_names::PageNames;
 pub use page_print::{changed_pages, page_prints};
 pub use paths::renamed_paths;
+pub use picture::draw_picture;
 pub use placed_image::PlacedImage;
 pub use plain::markup_text;
 pub use preflight::{Problem, ProblemKind, Rules};

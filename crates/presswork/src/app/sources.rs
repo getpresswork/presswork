@@ -7,16 +7,22 @@ use super::{App, Message, Pane};
 use crate::files::display_path;
 use crate::library_view::LibraryView;
 use crate::pdf_view::{self, PdfView, Recognition};
+use crate::picture_view::PictureView;
 use crate::text_recognition;
 use crate::toolchain_panel::sentence;
 use crate::workspace::Workspace;
 
 impl App {
     pub(super) fn has_source(&self) -> bool {
-        self.beside.source.is_some() || self.library.as_ref().is_some_and(LibraryView::has_reader)
+        self.beside.picture.is_some()
+            || self.beside.source.is_some()
+            || self.library.as_ref().is_some_and(LibraryView::has_reader)
     }
 
     pub(super) fn source_title(&self) -> Option<&str> {
+        if let Some(picture) = &self.beside.picture {
+            return Some(picture.title());
+        }
         match &self.beside.source {
             Some(source) => Some(source.title()),
             None => self.library.as_ref()?.reader_title(),
@@ -24,6 +30,9 @@ impl App {
     }
 
     pub(super) fn source_area(&self) -> Option<Element<'_, Message>> {
+        if let Some(picture) = &self.beside.picture {
+            return Some(picture.view(&self.localizer));
+        }
         if let Some(source) = &self.beside.source {
             return Some(source.view_beside(&self.localizer).map(Message::Source));
         }
@@ -33,7 +42,20 @@ impl App {
 
     pub(super) fn show_library_source(&mut self) -> Task<Message> {
         self.beside.source = None;
+        self.beside.picture = None;
         self.show_pane(Pane::Source)
+    }
+
+    pub(super) fn open_picture(&mut self, file: &Path) -> Task<Message> {
+        let Some(project) = &self.project else {
+            return Task::none();
+        };
+        let (picture, draw) = PictureView::open(display_path(file), project.root().join(file));
+        self.beside.picture = Some(picture);
+        Task::batch([
+            draw.map(Message::PictureDrawn),
+            self.show_pane(Pane::Source),
+        ])
     }
 
     pub(super) fn open_pdf(&mut self, file: &Path) -> Task<Message> {
@@ -42,6 +64,7 @@ impl App {
         };
         let read = PdfView::read_file(project.root().join(file)).map(Message::Source);
         let title = display_path(file);
+        self.beside.picture = None;
         let shown = self.beside.source.as_ref().map(PdfView::title);
         if shown == Some(title.as_str()) {
             return Task::batch([read, self.show_pane(Pane::Source)]);

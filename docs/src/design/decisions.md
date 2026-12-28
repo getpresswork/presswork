@@ -4273,3 +4273,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The buttons that showed all rows and all pages go away.
 - **Reason:** A book of 281 pages had one problem on each page. The numbers of the pages filled the window, and the other problems were below them. The line for the source checks showed only a number, so a person had to find each problem again in the editor.
 - **Other options:** Ranges such as "1-281". They are short, but a click can go only to the first page. A separate window for the list. It hides the line that the list belongs to.
+
+## D433. Pictures at the right, and only bibliographies in Research
+
+- **Status:** Accepted, 2026-12-28. This adds to D364. **Origin:** Default.
+- **Decision:**
+  - A click on a PNG, JPEG, GIF, or WebP file in **Files** shows the picture in the right pane. The Typst engine draws it. An SVG file stays text in the editor.
+  - Research shows a YAML file only if it has works of a bibliography.
+- **Reason:** A click on a picture did nothing that a person could see. Research showed the YAML files of a project as sources, and **Read** then opened a file with settings.
+- **Not in this version:** Zoom for the picture.
+- **Other options:** The picture viewer of the system. It opens a different window, and it can fail without a message. A decoder for pictures in the interface. It would add a dependency that the engine already has.
