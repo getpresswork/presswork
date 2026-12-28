@@ -256,7 +256,9 @@ impl App {
     }
 
     pub(super) fn tab_key(&self, key: &Key, modifiers: Modifiers) -> Option<Task<Message>> {
-        if *key != Key::Named(Named::Tab) || modifiers.command() || modifiers.alt() {
+        // On macOS, Control is not the command key, but it also changes the tab.
+        let changes_tab = modifiers.command() || modifiers.control();
+        if *key != Key::Named(Named::Tab) || changes_tab || modifiers.alt() {
             return None;
         }
         let back = modifiers.shift();
