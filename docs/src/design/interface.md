@@ -121,7 +121,7 @@ For a Typst file, the bar also has these buttons:
 - **Equation…** opens the equation at the cursor in the math builder, or a new equation (D278).
 - **Page design…** shows the page size, the margins, the text, the headings, and the lists of the open file in one form (D277).
 
-If the editor is narrow, the buttons show only their icons.
+The buttons show only their icons, also in the Scratchpad. A tooltip gives the name and the keys.
 
 ### Changes that are not saved
 

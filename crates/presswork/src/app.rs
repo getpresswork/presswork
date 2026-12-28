@@ -175,7 +175,6 @@ const PANE: &str = "pane";
 const LABEL_ADVANCE: f32 = 0.58;
 const DRAG_SPACE: f32 = 48.0;
 const DESCRIPTION_WIDTH: f32 = 380.0;
-const EDITOR_LABELS: f32 = 560.0;
 const MAIN_WINDOW: Size = Size::new(1280.0, 800.0);
 const PREVIEW_WINDOW: Size = Size::new(720.0, 900.0);
 const COMPACT_STATUS_BAR: f32 = 900.0;
@@ -7074,21 +7073,18 @@ impl App {
     }
 
     fn editor_bar(&self) -> Element<'_, Message> {
-        let content =
-            responsive(move |available| self.editor_tools(!self.tool_words(available.width)));
-        container(content).height(size::HEADER).into()
-    }
-
-    fn tool_words(&self, width: f32) -> bool {
-        self.project.is_none() && width >= EDITOR_LABELS
-    }
-
-    fn editor_tools(&self, compact: bool) -> Element<'_, Message> {
         let mut tools = row![self.tab_strip()]
             .spacing(gap::XXS)
             .align_y(Vertical::Center);
         if self.edits_typst() {
-            for item in [menu::Item::Bold, menu::Item::Italic] {
+            for item in [
+                menu::Item::Bold,
+                menu::Item::Italic,
+                menu::Item::Image,
+                menu::Item::Table,
+                menu::Item::Math,
+                menu::Item::Design,
+            ] {
                 let mut words = self.localizer.text(item.text_id());
                 if let Some(keys) = item.keys(&self.localizer) {
                     words = format!("{words} ({keys})");
@@ -7097,35 +7093,13 @@ impl App {
                     .padding(gap::XS)
                     .style(style::ghost)
                     .on_press(Message::MenuItem(item));
-                tools = tools.push(chrome::tip(tool, words, tooltip::Position::Bottom));
-            }
-            for item in [
-                menu::Item::Image,
-                menu::Item::Table,
-                menu::Item::Math,
-                menu::Item::Design,
-            ] {
-                let words = self.localizer.text(item.text_id());
-                let mut label = row![icon(item.icon())]
-                    .spacing(gap::XS)
-                    .align_y(Vertical::Center);
-                if !compact {
-                    label = label.push(text(words.clone()).size(font_size::SMALL));
-                }
-                let tool = button(label)
-                    .padding(gap::XS)
-                    .style(style::ghost)
-                    .on_press(Message::MenuItem(item));
-                tools = tools.push(if compact {
-                    chrome::tip(tool, words, tooltip::Position::Bottom)
-                } else {
-                    tool.into()
-                });
+                let tool = chrome::tip(tool, words, tooltip::Position::Bottom);
+                tools = tools.push(container(tool).id(item.text_id()));
             }
         }
         container(tools)
             .padding(padding::left(gap::M).right(gap::S))
-            .center_y(Fill)
+            .center_y(size::HEADER)
             .width(Fill)
             .into()
     }
@@ -8524,7 +8498,7 @@ mod tests {
         let app = compiled_app(CHAPTERS);
         let mut ui = simulator(app.view());
 
-        let tops = ["Structure", "Editor", "Preview"]
+        let tops = ["Structure", "Scratchpad", "Preview"]
             .map(|title| ui.find(title).unwrap().bounds().y.to_bits());
 
         assert_eq!(tops, [tops[0]; 3]);
@@ -12677,44 +12651,19 @@ mod tests {
     }
 
     #[test]
-    fn the_builders_show_only_icons_next_to_the_tabs_of_a_project() {
-        let mut app = app();
-        assert!(app.tool_words(1600.0));
-        assert!(!app.tool_words(EDITOR_LABELS - 1.0));
-        let book = tempfile::tempdir().unwrap();
-        std::fs::write(book.path().join("main.typ"), "= Book\n").unwrap();
-        std::fs::write(
-            book.path().join("presswork.toml"),
-            "[project]\nname = \"Book\"\n",
-        )
-        .unwrap();
-
-        send(
-            &mut app,
-            Message::FolderPicked(Some(book.path().to_path_buf())),
-        );
-
-        assert!(!app.tool_words(1600.0));
-    }
-
-    #[test]
     fn the_bar_above_the_editor_opens_the_builders() {
-        for (label, item) in [
-            ("Table…", menu::Item::Table),
-            ("Equation…", menu::Item::Math),
-            ("Page design…", menu::Item::Design),
-        ] {
+        for item in [menu::Item::Table, menu::Item::Math, menu::Item::Design] {
             let app = app();
             let mut ui = sized(app.view(), 1600.0);
 
-            ui.click(label).unwrap();
+            ui.click(iced_test::selector::id(item.text_id())).unwrap();
 
             let messages: Vec<Message> = ui.into_messages().collect();
             assert!(
                 messages
                     .iter()
                     .any(|message| matches!(message, Message::MenuItem(sent) if *sent == item)),
-                "{label}: {messages:?}"
+                "{item:?}: {messages:?}"
             );
         }
     }

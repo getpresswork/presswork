@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use iced::advanced::widget::{Id, operate};
-use iced::{Element, Task};
+use iced::{Element, Fill, Task};
 use presswork_ui::font;
 use presswork_ui::reveal::reveal;
 use presswork_ui::widget::text;
@@ -98,7 +98,10 @@ impl App {
 
     pub(super) fn tab_strip(&self) -> Element<'_, Message> {
         let Some(project) = &self.project else {
-            return text(self.editor_title()).font(font::UI_SEMIBOLD).into();
+            return text(self.editor_title())
+                .font(font::UI_SEMIBOLD)
+                .width(Fill)
+                .into();
         };
         let shown = self.tabs.shown(self.file.as_deref(), project.files());
         editor_tabs::view(
