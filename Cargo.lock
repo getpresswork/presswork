@@ -5708,6 +5708,7 @@ name = "presswork-language"
 version = "1.0.0-alpha.1"
 dependencies = [
  "encoding_rs",
+ "presswork-data",
  "regex",
  "serde",
  "spellbook",

@@ -1,5 +1,8 @@
 use std::ops::Range;
 
+use presswork_data::{
+    Format, Key, Outline, Problem, Shape, problems, unknown_keys, with_unknown_keys,
+};
 use regex::{Captures, Regex, RegexBuilder};
 use serde::Deserialize;
 
@@ -21,6 +24,49 @@ pub enum RuleProblem {
     Empty,
     #[error("its pattern is not valid: {0}")]
     Pattern(String),
+}
+
+/// The keys of `presswork-style.toml`.
+pub static STYLE_KEYS: [Key; 1] = [Key::new("rule", "key-rule", Shape::Tables).with_keys(&[
+    Key::new("text", "key-rule-text", Shape::Text),
+    Key::new("pattern", "key-rule-pattern", Shape::Text),
+    Key::new("replacement", "key-rule-replacement", Shape::Text),
+    Key::new("message", "key-rule-message", Shape::Text),
+])];
+
+/// The problems in the text of a house style, with their places.
+#[must_use]
+pub fn style_problems(text: &str, outline: &Outline) -> Vec<Problem> {
+    let syntax = problems(Format::Toml, text);
+    if !syntax.is_empty() {
+        return with_unknown_keys(Format::Toml, syntax, &STYLE_KEYS, outline);
+    }
+    let mut found = unknown_keys(&STYLE_KEYS, outline);
+    match toml::from_str::<File>(text) {
+        Err(error) => found.push(Problem::invalid(
+            text,
+            error.span().unwrap_or_default(),
+            error.message(),
+        )),
+        Ok(file) => {
+            for (index, entry) in file.rule.into_iter().enumerate() {
+                let Err(problem) = Rule::new(entry) else {
+                    continue;
+                };
+                let entries = outline.table("rule", index);
+                let entry = entries
+                    .iter()
+                    .find(|entry| matches!(entry.name(), "text" | "pattern"))
+                    .or(entries.first());
+                if let Some(entry) = entry {
+                    let range = entry.key.start..entry.value.end;
+                    found.push(Problem::invalid(text, range, &problem.to_string()));
+                }
+            }
+        }
+    }
+    found.sort_by_key(|problem| problem.range.start);
+    found
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -229,6 +275,46 @@ mod tests {
             Err(StyleError::Rule { rule, problem }) => Some((rule, problem)),
             _ => None,
         }
+    }
+
+    #[test]
+    fn a_problem_in_a_rule_has_its_place() {
+        let found = |text: &str| -> Vec<(String, presswork_data::ProblemKind)> {
+            style_problems(text, &Format::Toml.outline(text))
+                .into_iter()
+                .map(|problem| (text[problem.range].to_owned(), problem.kind))
+                .collect()
+        };
+        let invalid = |message: &str| presswork_data::ProblemKind::Invalid(message.to_owned());
+
+        assert_eq!(
+            found("[[rule]]\ntext = \"a\"\nreplacement = \"b\"\nmessage = \"c\"\n"),
+            []
+        );
+        assert_eq!(
+            found("[[rule]]\ntext = \"a\"\n\n[[rule]]\nmessage = \"c\"\npattern = \"\"\n"),
+            [(
+                "pattern = \"\"".to_owned(),
+                invalid("its text or pattern is empty")
+            )]
+        );
+        assert_eq!(
+            found("[[rule]]\ntext = 1\n"),
+            [(
+                "1".to_owned(),
+                invalid("invalid type: integer `1`, expected a string")
+            )]
+        );
+        assert_eq!(
+            found("[[rule]]\ntext = \"a\"\nreplace = \"b\"\n"),
+            [(
+                "replace".to_owned(),
+                presswork_data::ProblemKind::UnknownKey {
+                    name: "replace".to_owned(),
+                    similar: None,
+                }
+            )]
+        );
     }
 
     #[test]
