@@ -1,5 +1,6 @@
 //! Files in TOML and YAML, such as `presswork.toml` and a bibliography.
 
+use std::ops::Range;
 use std::path::Path;
 
 use presswork_data::{Format, Key, Outline, ProblemKind, Suggestions, describe, problems, suggest};
@@ -76,16 +77,20 @@ impl DataFile {
         }
     }
 
-    pub(crate) fn problems(&self, text: &str) -> Vec<ManifestProblem> {
+    pub(crate) fn problems(&self, text: &str) -> Vec<Problem> {
         let found = match self.kind {
-            Kind::Manifest => return manifest_problems(text, &self.outline),
+            Kind::Manifest => {
+                let found = manifest_problems(text, &self.outline).into_iter();
+                return found.map(Problem::from).collect();
+            }
             Kind::HouseStyle => style_problems(text, &self.outline),
             Kind::Bibliography => bibliography_problems(text, &self.outline),
             Kind::Other => problems(self.format, text),
             // The YAML parser accepts more than JSON, so it finds wrong places.
             Kind::Json => Vec::new(),
         };
-        found.into_iter().map(ManifestProblem::from).collect()
+        let found = found.into_iter().map(ManifestProblem::from);
+        found.map(Problem::from).collect()
     }
 
     /// The identifier of the text that tells what the key at the offset does.
@@ -132,13 +137,58 @@ impl DataFile {
 pub(crate) struct Checks {
     /// The editor and the revision that Presswork checks or checked.
     version: Option<(u64, u64)>,
+    /// Another file changed, so the same text can have other problems.
+    is_old: bool,
     text: String,
-    problems: Vec<ManifestProblem>,
+    problems: Vec<Problem>,
+}
+
+/// A problem in a file that is not Typst text.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Problem {
+    pub(crate) range: Range<usize>,
+    pub(crate) kind: FileProblemKind,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum FileProblemKind {
+    Data(ManifestProblemKind),
+    /// The words of the type checker.
+    Python {
+        text: String,
+        is_error: bool,
+    },
+}
+
+impl From<ManifestProblem> for Problem {
+    fn from(problem: ManifestProblem) -> Self {
+        Self {
+            range: problem.range,
+            kind: FileProblemKind::Data(problem.kind),
+        }
+    }
+}
+
+impl From<presswork_python_ide::Problem> for Problem {
+    fn from(problem: presswork_python_ide::Problem) -> Self {
+        Self {
+            range: problem.range,
+            kind: FileProblemKind::Python {
+                text: problem.text,
+                is_error: problem.is_error,
+            },
+        }
+    }
 }
 
 impl Checks {
+    /// The marks stay until the answer of the next check.
+    pub(crate) fn expire(&mut self) {
+        self.is_old = true;
+    }
+
     pub(crate) fn is_of(&self, version: (u64, u64)) -> bool {
-        self.version == Some(version)
+        !self.is_old && self.version == Some(version)
     }
 
     pub(crate) fn clear(&mut self) {
@@ -149,15 +199,18 @@ impl Checks {
     /// Without them, all marks go out and come back at each key.
     pub(crate) fn start(&mut self, version: (u64, u64), text: &str) {
         if self.version.is_some_and(|(editor, _)| editor == version.0) {
-            move_with_text(&mut self.problems, &self.text, text);
+            if self.text != text {
+                move_with_text(&mut self.problems, &self.text, text);
+            }
         } else {
             self.problems.clear();
         }
         self.version = Some(version);
+        self.is_old = false;
         text.clone_into(&mut self.text);
     }
 
-    pub(crate) fn finish(&mut self, version: (u64, u64), problems: Vec<ManifestProblem>) {
+    pub(crate) fn finish(&mut self, version: (u64, u64), problems: Vec<Problem>) {
         if self.version == Some(version) {
             self.problems = problems;
         }
@@ -166,7 +219,7 @@ impl Checks {
     pub(crate) fn marks(&self) -> impl Iterator<Item = Mark> + '_ {
         self.problems.iter().map(|problem| Mark {
             range: Position::new(problem.range.start)..Position::new(problem.range.end),
-            kind: if is_error(&problem.kind) {
+            kind: if problem.kind.is_error() {
                 MarkKind::Error
             } else {
                 MarkKind::Warning
@@ -178,12 +231,12 @@ impl Checks {
         self.problems
             .iter()
             .find(|problem| problem.range.contains(&offset))
-            .map(|problem| problem_text(&problem.kind, localizer))
+            .map(|problem| problem.kind.text(localizer))
     }
 }
 
 /// Moves the problems that the change does not touch, and drops the others.
-fn move_with_text(problems: &mut Vec<ManifestProblem>, old: &str, new: &str) {
+fn move_with_text(problems: &mut Vec<Problem>, old: &str, new: &str) {
     let same = |(old, new): &(u8, u8)| old == new;
     let start = old.bytes().zip(new.bytes()).take_while(same).count();
     let (old_rest, new_rest) = (&old.as_bytes()[start..], &new.as_bytes()[start..]);
@@ -197,6 +250,22 @@ fn move_with_text(problems: &mut Vec<ManifestProblem>, old: &str, new: &str) {
         }
         is_after || problem.range.end < start
     });
+}
+
+impl FileProblemKind {
+    fn is_error(&self) -> bool {
+        match self {
+            Self::Data(kind) => is_error(kind),
+            Self::Python { is_error, .. } => *is_error,
+        }
+    }
+
+    fn text(&self, localizer: &Localizer) -> String {
+        match self {
+            Self::Data(kind) => problem_text(kind, localizer),
+            Self::Python { text, .. } => sentence(text),
+        }
+    }
 }
 
 /// Presswork can use a file with an unknown key.

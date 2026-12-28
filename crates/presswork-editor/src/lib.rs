@@ -16,7 +16,7 @@ mod writing;
 pub use action::{Action, Deletion, Emphasis, Motion};
 pub use complete::{CompletionEvent, CompletionItem, CompletionList};
 pub use editor::Editor;
-pub use highlight::{Highlighter, Role, Style};
+pub use highlight::{Highlighter, Language, Role, Style};
 pub use hint::{Hint, HintPart};
 pub use view::{EditorView, Mark, MarkKind, RemoteCursor, Tooltip, view};
 pub use vim::{Vim, VimEffect, VimKey, VimMode};

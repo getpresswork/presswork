@@ -43,12 +43,17 @@ pub(crate) fn signature(
 pub(crate) fn run<T: Send + 'static>(
     job: impl FnOnce() -> Option<T> + Send + 'static,
 ) -> impl Future<Output = Option<T>> + Send + 'static {
+    run_on(std::thread::Builder::new(), job)
+}
+
+pub(crate) fn run_on<T: Send + 'static>(
+    thread: std::thread::Builder,
+    job: impl FnOnce() -> Option<T> + Send + 'static,
+) -> impl Future<Output = Option<T>> + Send + 'static {
     let (sender, receiver) = oneshot::channel();
-    let spawned = std::thread::Builder::new()
-        .name("typst-ide".to_owned())
-        .spawn(move || {
-            let _ = sender.send(job());
-        });
+    let spawned = thread.name("editor-help".to_owned()).spawn(move || {
+        let _ = sender.send(job());
+    });
     if let Err(error) = spawned {
         tracing::error!(%error, "The editor help thread did not start");
     }

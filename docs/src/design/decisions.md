@@ -4541,3 +4541,19 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The patches of Presswork change where pages break. A person must be able to see that a package works before they use it. On 2026-12-29, 1,802 of 1,859 packages worked. The other 57 did not work with the official Typst 0.15.1 either.
 - **Not in this version:** New results between two releases of Presswork. Results for older versions of a package.
 - **Other options:** Read the results from the website. This makes one more connection for a file that changes little. Test a package on the computer of the person at the time of the import. The person then waits, and Typst shows an error in the same moment.
+
+## D459. Python files in the editor, with ty and Ruff
+
+- **Status:** Accepted, 2026-12-28. This adds to D422 and D437. **Origin:** Project owner (Python files get the same help as Typst files, and all of it is part of Presswork). Default (the details).
+- **Decision:**
+  - The editor gives Python files colors, folds, completion, hints, definitions, problems, and a format. A project needs no other tool for this.
+  - The parser and the formatter come from Ruff. The types come from ty. Both are Rust crates, and Presswork uses exactly version 0.0.25 of each.
+  - `presswork-python-text` has only the parser. The editor uses it at each key. `presswork-python-ide` has the types, and a separate thread asks it.
+  - The engine starts at the first question and stops when no Python file is open. It keeps 32 to 38 MB of memory.
+  - The engine reads the text in the editor and not the older file on the disk. It finds the installed packages in the `.venv` folder of the project, and the package `presswork` in the local data folder.
+  - The problems show after a pause of 0.4 seconds. So a name that the author still types has no mark.
+  - Without an environment, an import that the engine cannot find is not a problem.
+  - Tab adds the step of the file. A file without a step gets four spaces.
+- **Reason:** The tests of a book are Python programs, and most authors have no editor for Python. ty answers in less than 2 ms after the first question, and the program becomes about 11 MB larger to download. Both tools have the MIT license.
+- **Not in this version:** The checks of the Ruff linter. Automatic imports. The new name of a function in all files.
+- **Other options:** ty and Ruff as programs that Presswork downloads, with the Language Server Protocol. The help then starts only after a download, and Presswork must control two more processes. Pyright or basedpyright. They need Node.js. Only colors, without the types. An author then finds a wrong name only in the test run.

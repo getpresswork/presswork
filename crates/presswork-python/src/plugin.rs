@@ -16,7 +16,7 @@ const FILES: [(&str, &str); 6] = [
 
 /// Writes the Python package of this version of Presswork, and gives the folder
 /// for the search path of Python.
-pub(crate) fn write(root: &Path) -> io::Result<PathBuf> {
+pub fn write(root: &Path) -> io::Result<PathBuf> {
     let search = root.join(concat!("presswork-", env!("CARGO_PKG_VERSION")));
     let package = search.join("presswork");
     fs::create_dir_all(&package)?;

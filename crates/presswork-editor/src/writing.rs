@@ -6,7 +6,8 @@ use presswork_text::{Assoc, Buffer, ChangeSet, Edit, Position, SelectionRange, T
 use crate::action::Emphasis;
 use crate::boundary;
 
-pub(crate) const INDENT: &str = "  ";
+/// The spaces of one step in Typst text.
+pub(crate) const INDENT: usize = 2;
 
 #[derive(Debug)]
 pub(crate) struct Rewrite {
@@ -338,6 +339,7 @@ pub(crate) fn indent(
     buffer: &Buffer,
     ranges: &[SelectionRange],
     out: bool,
+    step: usize,
 ) -> Result<Rewrite, TextError> {
     let edits = lines_of(buffer, ranges)
         .into_iter()
@@ -345,11 +347,11 @@ pub(crate) fn indent(
             let (start, text) = (buffer.line_start(line).offset(), line_text(buffer, line));
             if !out {
                 return (!text.trim().is_empty())
-                    .then(|| Edit::insert(Position::new(start), INDENT));
+                    .then(|| Edit::insert(Position::new(start), " ".repeat(step)));
             }
             let spaces = text
                 .bytes()
-                .take(INDENT.len())
+                .take(step)
                 .take_while(|byte| *byte == b' ')
                 .count();
             let length = if text.starts_with('\t') { 1 } else { spaces };
@@ -651,8 +653,10 @@ mod tests {
 
     #[test]
     fn lines_go_in_and_out() {
-        let deeper = |buffer: &Buffer, ranges: &[SelectionRange]| indent(buffer, ranges, false);
-        let back = |buffer: &Buffer, ranges: &[SelectionRange]| indent(buffer, ranges, true);
+        let deeper =
+            |buffer: &Buffer, ranges: &[SelectionRange]| indent(buffer, ranges, false, INDENT);
+        let back =
+            |buffer: &Buffer, ranges: &[SelectionRange]| indent(buffer, ranges, true, INDENT);
 
         assert_eq!(lines("⟨- a\n\n- b⟩", deeper), "⟨  - a\n\n  - b⟩");
         assert_eq!(lines("⟨  - a\n\n - b⟩", back), "⟨- a\n\n- b⟩");

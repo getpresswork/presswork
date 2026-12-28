@@ -2,7 +2,7 @@
 
 ## Format a file
 
-Push Alt+Shift+F to write the open Typst file in the standard format. On macOS, the keys are Option+Shift+F. The command **Format the Typst source** in [Search everywhere](shortcuts.md) does the same.
+Push Alt+Shift+F to write the open file in the standard format. On macOS, the keys are Option+Shift+F. The command **Format the file** in [Search everywhere](shortcuts.md) does the same. Presswork can format Typst files and [Python files](editor.md#python-files).
 
 The format gives the code even spaces, line breaks, and indentation. The text of a paragraph keeps its lines, and the pages stay the same. One undo brings the full file back.
 

@@ -15,6 +15,7 @@ workspace = true
 [dependencies]
 iced = { workspace = true, features = ["advanced"] }
 presswork-data.workspace = true
+presswork-python-text.workspace = true
 presswork-text.workspace = true
 presswork-ui.workspace = true
 typst-syntax.workspace = true

@@ -47,7 +47,7 @@ The `presswork-editor` crate contains the iced widget. The widget does these thi
 - Each file keeps its position when you go to a different tab, file, or workspace. When the width of the editor changes, the first line in view stays the same (D427).
 - It changes keyboard, mouse, and input method events into editor commands.
 - It gets syntax colors from a highlighter. The Typst highlighter uses `typst-syntax`, and it parses again only the changed part of the text.
-- Files in Tom's Obvious Minimal Language (TOML), YAML, and JSON get their colors and folds from `presswork-data` (D422). Other highlighters can come later, for example for BibTeX.
+- Files in Tom's Obvious Minimal Language (TOML), YAML, and JSON get their colors and folds from `presswork-data` (D422). Python files get them from `presswork-python-text` (D459). Other highlighters can come later, for example for BibTeX.
 
 Each editor command is a pure function from the editor state to a transaction. So tests can run all commands without a window.
 
@@ -145,6 +145,15 @@ Push F12 or Ctrl+click a name to go to the definition of the item (D173).
 - For a file name in a call, for example `image("cat.png")` or `yaml("rows.yml")`, the editor opens the file. For a citation, it opens the bibliography file at the entry of the work (D393).
 - If the item is part of the Typst library, for example `text` or `calc.pow`, **Docs** opens at its page (D208). If the documentation has no page for it, a note tells that it is part of the Typst library.
 - If the item comes from a package of Typst Universe, for example the path in `#import "@preview/cetz:0.3.4"`, **Packages** opens at the package. A package on this computer, for example `@local/name:1.0.0`, gives a note.
+- In a Python file, the editor goes to the definition in the project. If Python or an installed package has the definition, a note tells this (D459).
+
+### Python files
+
+Completion, hints, tooltips, and problems of a Python file come from `presswork-python-ide` (D459). The editor shows them in the same way as for Typst text.
+
+- One thread for each question asks the engine. The text of all open Python files goes with the question.
+- A new edit stops the check that waits. An answer for an older revision of the text does not show.
+- A fault in the engine removes it, and the next question starts a new one.
 
 ### Find and replace
 

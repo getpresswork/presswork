@@ -13,8 +13,8 @@ use crate::toolchain_panel::sentence;
 
 impl App {
     pub(super) fn format_file(&mut self) -> Task<Message> {
-        if !self.edits_typst() {
-            self.notice = Some(self.localizer.text("design-needs-typst"));
+        if !self.edits_typst() && !self.edits_python() {
+            self.notice = Some(self.localizer.text("format-other-file"));
             return Task::none();
         }
         let document = self.editor.document();
@@ -24,7 +24,12 @@ impl App {
             return Task::none();
         }
         let text = document.buffer().to_string();
-        let Some(formatted) = formatted(&text) else {
+        let formatted = if self.edits_python() {
+            self.formatted_python(&text)
+        } else {
+            formatted(&text)
+        };
+        let Some(formatted) = formatted else {
             self.notice = Some(self.localizer.text("format-error"));
             return Task::none();
         };
@@ -229,7 +234,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_typst_file_gets_a_format() {
+    fn a_table_of_data_gets_no_format() {
         let (mut app, folder) = opened("Text.\n");
         fs::write(folder.path().join("data.csv"), "a,  b\n").unwrap();
         send(
@@ -239,7 +244,7 @@ mod tests {
 
         send(&mut app, Message::MenuItem(Item::Format));
 
-        assert_eq!(app.notice, Some(app.localizer.text("design-needs-typst")));
+        assert_eq!(app.notice, Some(app.localizer.text("format-other-file")));
     }
 
     #[test]

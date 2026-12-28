@@ -156,6 +156,21 @@ A red line below the text is an error, for example a comma that is missing or an
 
 In all other `.toml` and `.yml` files, Presswork marks only errors in the syntax.
 
+## Python files
+
+The editor knows Python, so you can write [the tests of your book](tests.md) in Presswork. You do not install anything for this.
+
+- The text has colors, and functions, classes, and long brackets fold.
+- The list of names opens when you type. After a period, it has the names of the value, for example `page` and `top` for a line of your book. Push Ctrl+Space to open it at an empty place.
+- In a call, a hint shows the parameters. Move the pointer over a name to see its type and its description.
+- Ctrl+click on a name goes to its definition in your project.
+- A red line is an error, for example a name that does not exist. A yellow line is a warning. Move the pointer over the line to read the message. The lines come after a short pause in your typing.
+- Alt+Shift+F writes the file in the standard format of [Ruff](https://docs.astral.sh/ruff/formatter/). Presswork uses the line length, the indentation, and the quotation marks from the settings of Ruff in your project.
+
+Tab adds four spaces, or the step that the file already uses. After a line that ends with a colon, the next line starts one step to the right.
+
+Presswork does not know the installed packages until you set up the tests. Before that, it does not mark an import that it cannot find.
+
 ## Scripts and input methods
 
 The editor supports right-to-left text, for example Arabic and Hebrew, and the input methods for Chinese, Japanese, and Korean.

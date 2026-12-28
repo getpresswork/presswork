@@ -9,7 +9,6 @@ use crate::editor::Editor;
 use crate::vim_text as find;
 
 const MOTIONS: &str = "hjkl wbeWBE0^$G{}%;,+-";
-const INDENT: &str = "  ";
 const MAX_COUNT: usize = 9999;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -699,7 +698,8 @@ impl Vim {
         let end = find::line_end(text, last);
         let after = find::next_line(text, last);
         if matches!(operator, Operator::Indent | Operator::Outdent) {
-            return shift_lines(text, start, last, operator == Operator::Indent);
+            let step = scene.editor.indent();
+            return shift_lines(text, start, last, operator == Operator::Indent, step);
         }
         self.register = Register {
             text: format!("{}{}", &text[start..end], scene.line_break()),
@@ -1029,14 +1029,14 @@ fn search_character(
     Some((to, Span::Exclusive))
 }
 
-fn shift_lines(text: &str, start: usize, last: usize, indent: bool) -> Vec<VimEffect> {
+fn shift_lines(text: &str, start: usize, last: usize, indent: bool, step: usize) -> Vec<VimEffect> {
     let mut edits = Vec::new();
     let mut line = Some(start);
     while let Some(at) = line.filter(|at| *at <= last) {
         if indent && !find::is_blank(text, at) {
-            edits.push((at, 0, INDENT.to_owned()));
+            edits.push((at, 0, " ".repeat(step)));
         } else if !indent {
-            let spaces = text[at..].chars().take(INDENT.len());
+            let spaces = text[at..].chars().take(step);
             let width = spaces.take_while(|character| *character == ' ').count();
             let width = if text[at..].starts_with('\t') {
                 1

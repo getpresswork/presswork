@@ -1,6 +1,7 @@
 use std::ops::Range;
 
-use presswork_data::{Format, Outline, TokenKind};
+use presswork_data::{Format, TokenKind};
+use presswork_python_text::{Python, TokenKind as PythonKind};
 use typst_syntax::{LinkedNode, Source, Tag};
 
 use crate::editor::Editor;
@@ -57,6 +58,24 @@ impl Style {
         }
     }
 
+    fn of_python(kind: PythonKind) -> Self {
+        let role = match kind {
+            PythonKind::Comment => Role::Comment,
+            PythonKind::Keyword => Role::Keyword,
+            PythonKind::Function => Role::Function,
+            PythonKind::Decorator => Role::Reference,
+            PythonKind::Text => Role::String,
+            PythonKind::Number => Role::Number,
+            PythonKind::Mark => Role::Operator,
+            PythonKind::Error => Role::Error,
+        };
+        Self {
+            role: Some(role),
+            bold: false,
+            italic: kind == PythonKind::Comment,
+        }
+    }
+
     fn of(kind: TokenKind) -> Self {
         let role = match kind {
             TokenKind::Comment => Role::Comment,
@@ -75,45 +94,50 @@ impl Style {
     }
 }
 
-/// The parts of the text of an editor, in Typst or in the format of a data file.
+/// The language of a file that has no Typst text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Language {
+    Data(Format),
+    Python,
+}
+
+/// The parts of the text of an editor, in Typst or in another language.
 #[derive(Debug)]
 pub struct Highlighter {
     source: Source,
-    data: Option<Data>,
+    other: Option<Other>,
     version: Option<(u64, u64)>,
 }
 
 #[derive(Debug)]
-struct Data {
-    format: Format,
-    text: String,
-    outline: Outline,
+struct Other {
+    language: Language,
+    /// The colored parts in the order of the text.
+    parts: Vec<(Range<usize>, Style)>,
+    regions: Vec<Region>,
 }
 
 impl Default for Highlighter {
     fn default() -> Self {
         Self {
             source: Source::detached(""),
-            data: None,
+            other: None,
             version: None,
         }
     }
 }
 
 impl Highlighter {
-    pub(crate) fn set_format(&mut self, format: Option<Format>) {
-        if self.format() != format {
+    pub(crate) fn set_language(&mut self, language: Option<Language>) {
+        if self.language() != language {
             self.version = None;
-            self.data = format.map(|format| Data {
-                format,
-                text: String::new(),
-                outline: Outline::default(),
-            });
+            self.other = language.map(|language| Other::new(language, ""));
         }
     }
 
-    pub(crate) fn format(&self) -> Option<Format> {
-        self.data.as_ref().map(|data| data.format)
+    /// The language of the text, if it is not Typst.
+    pub(crate) fn language(&self) -> Option<Language> {
+        self.other.as_ref().map(|other| other.language)
     }
 
     pub fn sync(&mut self, editor: &Editor) {
@@ -122,11 +146,8 @@ impl Highlighter {
             return;
         }
         let text = editor.document().buffer().to_string();
-        match &mut self.data {
-            Some(data) => {
-                data.outline = data.format.outline(&text);
-                data.text = text;
-            }
+        match &mut self.other {
+            Some(other) => *other = Other::new(other.language, &text),
             None => {
                 self.source.replace(&text);
             }
@@ -135,18 +156,16 @@ impl Highlighter {
     }
 
     pub(crate) fn regions(&self) -> Vec<Region> {
-        match &self.data {
-            Some(data) => {
-                fold::regions_of_lines(&data.text, &data.format.folds(&data.text, &data.outline))
-            }
+        match &self.other {
+            Some(other) => other.regions.clone(),
             None => fold::regions(&self.source),
         }
     }
 
     #[must_use]
     pub fn spans(&self, range: Range<usize>) -> Vec<(Range<usize>, Style)> {
-        if let Some(data) = &self.data {
-            return data.spans(&range);
+        if let Some(other) = &self.other {
+            return other.spans(&range);
         }
         let mut spans = Vec::new();
         collect(
@@ -159,20 +178,43 @@ impl Highlighter {
     }
 }
 
-impl Data {
+impl Other {
+    fn new(language: Language, text: &str) -> Self {
+        let (parts, folds): (Vec<_>, _) = match language {
+            Language::Data(format) => {
+                let outline = format.outline(text);
+                let folds = format.folds(text, &outline);
+                let tokens = outline.tokens.into_iter();
+                let parts = tokens.map(|token| (token.range, Style::of(token.kind)));
+                (parts.collect(), folds)
+            }
+            Language::Python => {
+                let Python { tokens, folds } = Python::new(text);
+                let tokens = tokens.into_iter();
+                let parts = tokens.map(|token| (token.range, Style::of_python(token.kind)));
+                (parts.collect(), folds)
+            }
+        };
+        Self {
+            language,
+            parts,
+            regions: fold::regions_of_lines(text, &folds),
+        }
+    }
+
     fn spans(&self, range: &Range<usize>) -> Vec<(Range<usize>, Style)> {
         let mut spans = Vec::new();
         let mut end = range.start;
-        for token in &self.outline.tokens {
-            let start = token.range.start.max(end);
-            let stop = token.range.end.min(range.end);
+        for (part, style) in &self.parts {
+            let start = part.start.max(end);
+            let stop = part.end.min(range.end);
             if start >= stop {
                 continue;
             }
             if end < start {
                 spans.push((end..start, Style::default()));
             }
-            spans.push((start..stop, Style::of(token.kind)));
+            spans.push((start..stop, *style));
             end = stop;
         }
         if end < range.end {
@@ -294,7 +336,7 @@ mod tests {
     fn a_data_file_has_the_colors_of_its_format() {
         let text = "# A\n[a]\nb = 1\n";
         let mut highlighter = Highlighter::default();
-        highlighter.set_format(Some(Format::Toml));
+        highlighter.set_language(Some(Language::Data(Format::Toml)));
         highlighter.sync(&Editor::new(text));
         let roles: Vec<(&str, Option<Role>)> = highlighter
             .spans(2..text.len())
@@ -326,10 +368,36 @@ mod tests {
         highlighter.sync(&editor);
         assert!(highlighter.spans(3..6).iter().any(|(_, style)| style.bold));
 
-        highlighter.set_format(Some(Format::Yaml));
+        highlighter.set_language(Some(Language::Data(Format::Yaml)));
         highlighter.sync(&editor);
 
         assert!(!highlighter.spans(3..6).iter().any(|(_, style)| style.bold));
+    }
+
+    #[test]
+    fn a_python_file_has_its_colors_and_folds() {
+        let text = "def test():\n    # A\n    return 1\n";
+        let mut highlighter = Highlighter::default();
+        highlighter.set_language(Some(Language::Python));
+        highlighter.sync(&Editor::new(text));
+        let roles: Vec<(&str, Option<Role>)> = highlighter
+            .spans(0..text.len())
+            .into_iter()
+            .map(|(range, style)| (&text[range], style.role))
+            .filter(|(_, role)| role.is_some_and(|role| role != Role::Operator))
+            .collect();
+
+        assert_eq!(
+            roles,
+            [
+                ("def", Some(Role::Keyword)),
+                ("test", Some(Role::Function)),
+                ("# A", Some(Role::Comment)),
+                ("return", Some(Role::Keyword)),
+                ("1", Some(Role::Number)),
+            ]
+        );
+        assert_eq!(highlighter.regions().len(), 1);
     }
 
     #[test]

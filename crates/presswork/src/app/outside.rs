@@ -50,6 +50,7 @@ impl App {
             self.help.completions = None;
         }
         self.follow_file_list();
+        self.beside.data.expire();
         let manifest = self.follow_manifest();
         if !has_new_text && !self.has_old_pages() {
             return manifest;

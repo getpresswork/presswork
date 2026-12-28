@@ -34,6 +34,7 @@ pub struct Editor {
     folds: Vec<Range<Position>>,
     fold_revision: u64,
     suggesting: Option<String>,
+    indent: usize,
     place: Cell<Option<Place>>,
 }
 
@@ -51,6 +52,7 @@ impl Editor {
             folds: Vec::new(),
             fold_revision: 0,
             suggesting: None,
+            indent: writing::INDENT,
             place: Cell::new(None),
         }
     }
@@ -69,6 +71,15 @@ impl Editor {
             document: Document::with_suggestions(text, suggestions),
             ..Self::new(text)
         }
+    }
+
+    /// Sets the spaces that Tab adds. A new editor has the step of Typst text.
+    pub fn set_indent(&mut self, spaces: usize) {
+        self.indent = spaces;
+    }
+
+    pub(crate) fn indent(&self) -> usize {
+        self.indent
     }
 
     pub fn set_suggesting(&mut self, author: Option<String>) {
@@ -258,9 +269,11 @@ impl Editor {
             Action::MoveLines { down } => writing::move_lines(buffer, ranges, *down),
             Action::Duplicate => writing::duplicate(buffer, ranges),
             Action::Indent { out } if *out || writing::spans_lines(buffer, ranges) => {
-                writing::indent(buffer, ranges, *out)
+                writing::indent(buffer, ranges, *out, self.indent)
             }
-            Action::Indent { .. } => return self.replace_selection(writing::INDENT, now),
+            Action::Indent { .. } => {
+                return self.replace_selection(&" ".repeat(self.indent), now);
+            }
             _ => writing::newline(buffer, ranges),
         }?;
         if rewrite.changes.is_empty() {

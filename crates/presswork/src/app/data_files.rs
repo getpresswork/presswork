@@ -12,8 +12,12 @@ impl App {
         Format::of(self.active_file()?)
     }
 
-    /// Checks the text of a data file in the background after each change.
-    pub(super) fn check_data_file(&mut self) -> Task<Message> {
+    /// Checks the text of a file that is not Typst in the background after each change.
+    pub(super) fn check_file(&mut self) -> Task<Message> {
+        self.stop_python();
+        if self.edits_python() {
+            return self.check_python_file();
+        }
         let version = (self.editor.id(), self.editor.revision());
         let Some(path) = self.data_format().and(self.active_file()) else {
             self.beside.data.clear();
@@ -57,11 +61,18 @@ impl App {
         self.help.is_explicit = is_explicit && self.help.completions.is_some();
     }
 
-    /// A new line after a key of YAML gets the spaces of the table of the key.
-    pub(super) fn with_table_indent(&self, action: Action) -> Action {
+    /// A new line after a key of YAML gets the spaces of the table of the key, and a line
+    /// after the head of a block of Python gets the spaces of the block.
+    pub(super) fn with_block_indent(&self, action: Action) -> Action {
         let selection = self.editor.document().selection();
         let is_cursor = selection.ranges().len() == 1 && selection.primary().is_empty();
-        let (Action::Newline, Some(format), true) = (&action, self.data_format(), is_cursor) else {
+        if !matches!(action, Action::Newline) || !is_cursor {
+            return action;
+        }
+        if let Some(newline) = self.python_newline() {
+            return newline;
+        }
+        let Some(format) = self.data_format() else {
             return action;
         };
         let text = self.editor.document().buffer().to_string();
@@ -73,7 +84,7 @@ impl App {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::fs;
     use std::path::Path;
 
@@ -86,7 +97,7 @@ mod tests {
     use crate::testing::run_task;
 
     /// A project with the text in the open file. The cursor is at `|`.
-    fn app(file: &str, text: &str) -> (App, tempfile::TempDir) {
+    pub(in crate::app) fn app(file: &str, text: &str) -> (App, tempfile::TempDir) {
         let folder = tempfile::tempdir().unwrap();
         let manifest = "[project]\nname = \"The Book\"\n";
         fs::write(folder.path().join(file), "").unwrap();
@@ -101,20 +112,20 @@ mod tests {
         (app, folder)
     }
 
-    fn text(app: &App) -> String {
+    pub(in crate::app) fn text(app: &App) -> String {
         let mut text = app.editor.document().buffer().to_string();
         text.insert(app.cursor().offset(), '|');
         text
     }
 
-    fn labels(app: &App) -> Vec<&str> {
+    pub(in crate::app) fn labels(app: &App) -> Vec<&str> {
         let list = app.help.completions.as_ref();
         list.map_or_else(Vec::new, |list| {
             list.items.iter().map(|item| item.label.as_str()).collect()
         })
     }
 
-    fn type_text(app: &mut App, text: &str) {
+    pub(in crate::app) fn type_text(app: &mut App, text: &str) {
         send(app, Message::Editor(Action::Insert(text.to_owned())));
     }
 
@@ -151,7 +162,7 @@ mod tests {
         let (mut app, _folder) = app("presswork.toml", "[project]\nnmae = \"A\"\n|");
         type_text(&mut app, "\n");
         app.beside.data = crate::data_file::Checks::default();
-        let task = app.check_data_file();
+        let task = app.check_file();
         for message in run_task(task) {
             send(&mut app, message);
         }

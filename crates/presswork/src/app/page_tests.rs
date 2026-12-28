@@ -126,11 +126,16 @@ impl App {
         work
     }
 
+    /// The folder for the Python package of Presswork.
+    pub(super) fn python_package_folder(&self) -> Option<PathBuf> {
+        Some(self.toolchains.data_folder()?.join(PACKAGE_FOLDER))
+    }
+
     fn test_job(&self, wish: Wish) -> Option<Job> {
         let program = std::env::current_exe().ok()?;
         Some(Job {
             uv: self.toolchains.uv()?.clone(),
-            package: self.toolchains.data_folder()?.join(PACKAGE_FOLDER),
+            package: self.python_package_folder()?,
             engine: vec![
                 program.to_string_lossy().into_owned(),
                 ENGINE_ARGUMENT.to_owned(),

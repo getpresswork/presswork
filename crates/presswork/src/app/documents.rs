@@ -2,8 +2,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
+use iced::task::Handle;
 use iced::{Element, Task};
 use presswork_preview::{Action, Preview, Rendered};
+use presswork_python_ide::Service;
 use presswork_typst::{Analysis, Jump, Output, PagePoint, SourceRange};
 
 use super::compiling::{first_error, lasting_problem, preview_words, problem_text};
@@ -42,6 +44,9 @@ pub(super) struct Beside {
     pub(super) versions: Versions,
     pub(super) words: WordCount,
     pub(super) data: Checks,
+    pub(super) python: Service,
+    /// The check that waits for a pause in the typing.
+    pub(super) python_check: Option<Handle>,
     pub(super) tests: TestPanel,
     pub(super) trusted: TrustedProjects,
     pub(super) waiting: WaitingExports,

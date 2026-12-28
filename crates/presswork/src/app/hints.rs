@@ -13,6 +13,9 @@ const MOST_PARAMETERS: usize = 8;
 
 impl App {
     pub(super) fn request_hint(&self) -> Task<Message> {
+        if self.edits_python() {
+            return self.request_python_hint();
+        }
         if !self.edits_typst() {
             return Task::none();
         }
@@ -44,6 +47,22 @@ impl App {
         offset: usize,
         signature: Option<Signature>,
     ) {
+        let hint = signature.map(|signature| {
+            let map = self.preview_map();
+            let open = map.to_editor(signature.open, true);
+            let start = map.to_editor(signature.argument, true);
+            (open, hint(&signature, self.cursor(), Position::new(start)))
+        });
+        self.show_found_hint(revision, offset, hint);
+    }
+
+    /// Shows a hint with the position of the parenthesis of its call.
+    pub(super) fn show_found_hint(
+        &mut self,
+        revision: u64,
+        offset: usize,
+        hint: Option<(usize, Hint)>,
+    ) {
         if revision != self.editor.revision() || offset != self.cursor().offset() {
             return;
         }
@@ -51,18 +70,16 @@ impl App {
             .vim
             .as_ref()
             .is_none_or(|vim| vim.mode() == VimMode::Insert);
-        let Some(signature) = signature.filter(|_| writes) else {
+        let Some((open, hint)) = hint.filter(|_| writes) else {
             self.help.hint = None;
             self.help.closed_hint = None;
             return;
         };
-        let open = self.preview_map().to_editor(signature.open, true);
         if self.help.closed_hint == Some(open) {
             return;
         }
-        let start = self.preview_map().to_editor(signature.argument, true);
         self.help.closed_hint = None;
-        self.help.hint = Some((open, hint(&signature, self.cursor(), Position::new(start))));
+        self.help.hint = Some((open, hint));
     }
 
     /// The hint stays closed until the cursor leaves the call.
@@ -74,22 +91,41 @@ impl App {
 }
 
 fn hint(signature: &Signature, line: Position, start: Position) -> Hint {
-    let shown = shown_params(&signature.params, signature.current);
+    let shown = shown_params(signature.params.len(), signature.current, |index| {
+        signature.params[index].positional
+    });
+    let words = shown.iter().map(|index| {
+        let words = param_text(&signature.params[*index]);
+        (words, signature.current == Some(*index))
+    });
     let is_short = shown.len() < signature.params.len();
-    let mut words: Vec<(String, bool)> = shown
-        .iter()
-        .map(|index| {
-            (
-                param_text(&signature.params[*index]),
-                signature.current == Some(*index),
-            )
-        })
-        .collect();
+    let current = signature
+        .current
+        .and_then(|index| signature.params.get(index));
+    Hint {
+        line,
+        start,
+        parts: call_parts(&signature.name, words.collect(), is_short),
+        values: current.and_then(|param| {
+            let types = param.types.as_ref()?;
+            Some(format!("{}: {types}", param.name))
+        }),
+        docs: current.and_then(|param| param.docs.clone()),
+    }
+}
+
+/// The parts of a call from the words of its parameters. The current parameter has
+/// `true`.
+pub(super) fn call_parts(
+    name: &str,
+    mut words: Vec<(String, bool)>,
+    is_short: bool,
+) -> Vec<HintPart> {
     if is_short {
         words.push(("…".to_owned(), false));
     }
     let last = words.len().saturating_sub(1);
-    let mut parts = vec![part(format!("{}(", signature.name), false)];
+    let mut parts = vec![part(format!("{name}("), false)];
     parts.extend(
         words
             .into_iter()
@@ -100,19 +136,7 @@ fn hint(signature: &Signature, line: Position, start: Position) -> Hint {
             }),
     );
     parts.push(part(")".to_owned(), false));
-    let current = signature
-        .current
-        .and_then(|index| signature.params.get(index));
-    Hint {
-        line,
-        start,
-        parts,
-        values: current.and_then(|param| {
-            let types = param.types.as_ref()?;
-            Some(format!("{}: {types}", param.name))
-        }),
-        docs: current.and_then(|param| param.docs.clone()),
-    }
+    parts
 }
 
 fn part(text: String, current: bool) -> HintPart {
@@ -128,13 +152,17 @@ fn param_text(param: &SignatureParam) -> String {
     }
 }
 
-/// All positional parameters, the current one, and as many others as there is
-/// place for.
-fn shown_params(params: &[SignatureParam], current: Option<usize>) -> Vec<usize> {
-    let is_needed = |index: usize| params[index].positional || current == Some(index);
-    let needed = (0..params.len()).filter(|index| is_needed(*index)).count();
+/// All parameters that a call needs, the current one, and as many others as there
+/// is place for.
+pub(super) fn shown_params(
+    count: usize,
+    current: Option<usize>,
+    is_needed: impl Fn(usize) -> bool,
+) -> Vec<usize> {
+    let is_needed = |index: usize| is_needed(index) || current == Some(index);
+    let needed = (0..count).filter(|index| is_needed(*index)).count();
     let mut places = MOST_PARAMETERS.saturating_sub(needed);
-    (0..params.len())
+    (0..count)
         .filter(|index| {
             is_needed(*index) || {
                 let fits = places > 0;

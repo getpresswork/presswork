@@ -20,7 +20,8 @@ def test_no_line_of_a_paragraph_is_alone_on_a_page(book: Layout) -> None:
     alone = []
     for paragraph in book.paragraphs:
         pages = [line.page for line in paragraph.lines]
-        if len(paragraph.lines) > 3 and 1 in (pages.count(pages[0]), pages.count(pages[-1])):
+        on_first, on_last = pages.count(pages[0]), pages.count(pages[-1])
+        if len(pages) > 3 and 1 in (on_first, on_last):
             alone.append(paragraph)
     assert alone == []
 

@@ -19,7 +19,6 @@ New functions:
 - Screen reader support.
 - The Git bridge.
 - Packages that are not on Typst Universe: from a folder, from the server of a team, and from a Git repository.
-- Python files in the editor with colors, completion, hints, problems, and a format, as for Typst files.
 - The size of a picture, when you pull its corner on the page.
 
 New patches for Typst:
@@ -97,6 +96,7 @@ Milestone 1 made a small version of each part, from end to end. The goal was to 
 ### Release 1.0, complete functions
 
 - Checks of the export files with veraPDF for PDF/A and PDF/UA, and with EPUBCheck for EPUB files.
+- Python files in the editor with colors, completion, hints, problems, and a format, as for Typst files.
 - Python tests of a book or a package, with help for their setup.
 - The splash screen.
 

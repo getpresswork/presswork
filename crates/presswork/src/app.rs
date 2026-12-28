@@ -156,6 +156,7 @@ mod pane_tests;
 mod places;
 mod project_tickets;
 mod proofs;
+mod python_files;
 mod quotations;
 mod readiness;
 mod rename;
@@ -454,8 +455,9 @@ pub(crate) enum Message {
     Complete(presswork_editor::CompletionEvent),
     DataChecked {
         version: (u64, u64),
-        problems: Vec<presswork_project::ManifestProblem>,
+        problems: Vec<crate::data_file::Problem>,
     },
+    Python(python_files::PythonMessage),
     HintFound {
         revision: u64,
         offset: usize,
@@ -2129,6 +2131,7 @@ impl App {
         }
         self.find_sources();
         self.find_tests();
+        self.beside.data.expire();
     }
 
     fn open_file(&mut self, path: &Path) -> bool {
@@ -2550,6 +2553,7 @@ impl App {
         if self.pending.is_some() {
             return Task::none();
         }
+        self.set_python_indent();
         let effects = self
             .vim
             .as_mut()
@@ -2589,9 +2593,12 @@ impl App {
         if self.refuses(&action) {
             return Task::none();
         }
-        let action = self.with_table_indent(self.with_comment_sign(action));
+        let action = self.with_block_indent(self.with_comment_sign(action));
         if let Some(vim) = &mut self.vim {
             vim.typed(&action);
+        }
+        if matches!(action, presswork_editor::Action::Indent { .. }) {
+            self.set_python_indent();
         }
         self.people.stop_following();
         let typed = matches!(action, presswork_editor::Action::Insert(_));
@@ -3403,6 +3410,9 @@ impl App {
     }
 
     fn find_definition(&self, position: Position) -> Task<Message> {
+        if self.edits_python() {
+            return self.find_python_definition(position);
+        }
         let Some(analysis) = self.assist_analysis() else {
             return Task::none();
         };
@@ -3449,12 +3459,7 @@ impl App {
                 let Some(range) = range else {
                     return self.file_message(file_panel::Message::Open(path));
                 };
-                if !self.open_file(&path) {
-                    return Task::none();
-                }
-                let range = self.preview_map().range_to_editor(range);
-                let select = self.select_range(range.start, range.end);
-                Task::batch([select, operation::focus(EDITOR)])
+                self.open_definition(&path, range)
             }
             Some(presswork_typst::Definition::Package(package)) => {
                 if package.namespace != "preview" {
@@ -3482,6 +3487,15 @@ impl App {
             }
             None => Task::none(),
         }
+    }
+
+    fn open_definition(&mut self, path: &Path, range: std::ops::Range<usize>) -> Task<Message> {
+        if !self.open_file(path) {
+            return Task::none();
+        }
+        let range = self.preview_map().range_to_editor(range);
+        let select = self.select_range(range.start, range.end);
+        Task::batch([select, operation::focus(EDITOR)])
     }
 
     fn complete(&mut self, event: CompletionEvent) -> Task<Message> {
@@ -3717,6 +3731,7 @@ impl App {
             position: self.cursor(),
             text: self.localizer.text("proofreading-no-corrections"),
             code: false,
+            docs: None,
         });
     }
 
@@ -3751,6 +3766,9 @@ impl App {
     }
 
     fn request_completions(&mut self, explicit: bool) -> Task<Message> {
+        if self.edits_python() {
+            return self.request_python_completions(explicit);
+        }
         if !self.edits_typst() {
             self.suggest_data(explicit);
             return Task::none();
@@ -3836,6 +3854,7 @@ impl App {
                 position,
                 text,
                 code: false,
+                docs: None,
             });
             return Task::none();
         }
@@ -3853,8 +3872,12 @@ impl App {
                 position,
                 text,
                 code: false,
+                docs: None,
             });
             return Task::none();
+        }
+        if self.edits_python() {
+            return self.request_python_tooltip(position);
         }
         if !self.edits_typst() {
             return Task::none();
@@ -3881,6 +3904,7 @@ impl App {
                 position,
                 text: number_links::card_text(number, card, &self.localizer),
                 code: false,
+                docs: None,
             });
             return Task::none();
         }
@@ -4011,6 +4035,7 @@ impl App {
                 position,
                 text,
                 code,
+                docs: None,
             }
         });
     }
@@ -5574,7 +5599,7 @@ impl App {
             self.scratchpad.keep(&self.editor);
         }
         self.keep_edit();
-        Task::batch([task, self.fetch_related_numbers(), self.check_data_file()])
+        Task::batch([task, self.fetch_related_numbers(), self.check_file()])
     }
 
     fn related_section(&self) -> std::ops::Range<usize> {
@@ -5775,6 +5800,7 @@ impl App {
             Message::DataChecked { version, problems } => {
                 self.beside.data.finish(version, problems);
             }
+            Message::Python(message) => return self.python_message(message),
             Message::Server(message) => return self.server(message),
             Message::Escape => return self.escape(),
             Message::FormKey(key) => return self.form_key(key),
@@ -6938,7 +6964,7 @@ impl App {
         let colors = ui_theme::colors(&self.theme());
         presswork_editor::view(&self.editor, colors, Message::Editor)
             .id(EDITOR)
-            .format(self.data_format())
+            .language(self.language())
             .autofocus(true)
             .marks(self.marks())
             .on_hover(Message::Hover)
@@ -8212,6 +8238,7 @@ mod tests {
                 position: Position::new(12),
                 text: "10pt = 3.53mm".to_owned(),
                 code: true,
+                docs: None,
             })
         );
     }
@@ -8767,6 +8794,7 @@ mod tests {
                     crate::chrome::shortcut(&app.localizer, '.')
                 ),
                 code: false,
+                docs: None,
             })
         );
     }

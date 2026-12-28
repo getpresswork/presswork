@@ -8,13 +8,12 @@ use iced::advanced::text::{self, Paragraph as _, Span, Text};
 use iced::alignment::Vertical;
 use iced::font::{Style as FontStyle, Weight};
 use iced::{Color, Font, Pixels, Point, Rectangle, Size};
-use presswork_data::Format;
 use presswork_text::Position;
 use presswork_ui::color::Colors;
 use presswork_ui::font;
 
 use crate::editor::Editor;
-use crate::highlight::{Highlighter, Role, Style};
+use crate::highlight::{Highlighter, Language, Role, Style};
 
 pub(crate) const TEXT_SIZE: f32 = 14.0;
 pub(crate) const LINE_HEIGHT: f32 = 1.6;
@@ -41,7 +40,7 @@ struct Key {
     folds: u64,
     width: u32,
     colors: Colors,
-    format: Option<Format>,
+    language: Option<Language>,
 }
 
 #[derive(Debug, Default)]
@@ -65,7 +64,7 @@ impl Layout {
             folds: editor.fold_revision(),
             width: width.to_bits(),
             colors: *colors,
-            format: highlighter.format(),
+            language: highlighter.language(),
         };
         if self.key == Some(key) {
             return;

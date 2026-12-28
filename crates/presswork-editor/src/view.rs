@@ -13,7 +13,6 @@ use iced::{
     Border, Color, Element, Event, Length, Pixels, Point, Rectangle, Renderer, Size, Theme, Vector,
     border, window,
 };
-use presswork_data::Format;
 use presswork_text::{Position, SuggestionKind, Unit};
 use presswork_ui::color::Colors;
 use presswork_ui::icon::Icon;
@@ -24,7 +23,7 @@ use crate::boundary;
 use crate::complete::{self, CompletionEvent, CompletionList};
 use crate::editor::{Editor, Place};
 use crate::fold;
-use crate::highlight::Highlighter;
+use crate::highlight::{Highlighter, Language};
 use crate::hint::{self, Hint};
 use crate::layout::{LINE_HEIGHT, Layout, TEXT_SIZE, row_height};
 use crate::scroll_bar::{Grip, ScrollBar};
@@ -81,7 +80,7 @@ pub struct RemoteCursor {
 pub struct EditorView<'a, Message> {
     editor: &'a Editor,
     colors: &'a Colors,
-    format: Option<Format>,
+    language: Option<Language>,
     on_action: Box<dyn Fn(Action) -> Message + 'a>,
     autofocus: bool,
     marks: Vec<Mark>,
@@ -105,6 +104,8 @@ pub struct Tooltip {
     pub position: Position,
     pub text: String,
     pub code: bool,
+    /// The words below the text.
+    pub docs: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,7 +133,7 @@ pub fn view<'a, Message>(
     EditorView {
         editor,
         colors,
-        format: None,
+        language: None,
         on_action: Box::new(on_action),
         autofocus: false,
         marks: Vec::new(),
@@ -153,10 +154,10 @@ pub fn view<'a, Message>(
 }
 
 impl<'a, Message> EditorView<'a, Message> {
-    /// The format of a data file. Without it, the text is Typst.
+    /// The language of the text. Without it, the text is Typst.
     #[must_use]
-    pub fn format(mut self, format: Option<Format>) -> Self {
-        self.format = format;
+    pub fn language(mut self, language: Option<Language>) -> Self {
+        self.language = language;
         self
     }
 
@@ -1222,16 +1223,23 @@ impl<'a, Message> EditorView<'a, Message> {
         }
         let font = if tooltip.code { font::MONO } else { font::UI };
         let width = TOOLTIP_WIDTH - 2.0 * TOOLTIP_PADDING;
-        let text_size = Paragraph::with_text(small_text(
-            tooltip.text.as_str(),
-            font,
-            Size::new(width, f32::INFINITY),
-            text::Wrapping::WordOrGlyph,
-        ))
-        .min_bounds();
+        let measured = |words: &str, font: iced::Font| {
+            Paragraph::with_text(small_text(
+                words,
+                font,
+                Size::new(width, f32::INFINITY),
+                text::Wrapping::WordOrGlyph,
+            ))
+            .min_bounds()
+        };
+        let text_size = measured(&tooltip.text, font);
+        let docs_size = tooltip.docs.as_deref().map(|docs| measured(docs, font::UI));
+        let docs_top = text_size.height + TOOLTIP_PADDING;
         let size = Size::new(
-            text_size.width + 2.0 * TOOLTIP_PADDING,
-            text_size.height + 2.0 * TOOLTIP_PADDING,
+            docs_size.map_or(text_size.width, |docs| docs.width.max(text_size.width))
+                + 2.0 * TOOLTIP_PADDING,
+            docs_size.map_or(text_size.height, |docs| docs_top + docs.height)
+                + 2.0 * TOOLTIP_PADDING,
         );
         let placed = tooltip_bounds(anchor, size, bounds);
         renderer.with_layer(bounds, |renderer| {
@@ -1247,6 +1255,22 @@ impl<'a, Message> EditorView<'a, Message> {
                 self.colors.ink,
                 bounds,
             );
+            if let Some(docs) = &tooltip.docs {
+                renderer.fill_text(
+                    small_text(
+                        docs.clone(),
+                        font::UI,
+                        Size::new(width, bounds.height),
+                        text::Wrapping::WordOrGlyph,
+                    ),
+                    Point::new(
+                        placed.x + TOOLTIP_PADDING,
+                        placed.y + TOOLTIP_PADDING + docs_top,
+                    ),
+                    self.colors.ink,
+                    bounds,
+                );
+            }
         });
     }
 
@@ -2037,8 +2061,8 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
         state.viewport = size;
         state.update_gutter(self.editor.document().buffer().line_count());
         let width = (size.width - state.gutter - PADDING_RIGHT).max(MIN_TEXT_WIDTH);
-        if state.highlighter.format() != self.format {
-            state.highlighter.set_format(self.format);
+        if state.highlighter.language() != self.language {
+            state.highlighter.set_language(self.language);
             state.regions_of = None;
         }
         state.lay_out(self.editor, self.colors, width);
@@ -2893,6 +2917,7 @@ mod tests {
             position: Position::new(LINE_TEN),
             text: "The house style does not permit this text.".to_owned(),
             code: false,
+            docs: None,
         };
 
         let plain = dark_rows(view(&editor, &LIGHT, |action| action), 0x50);
@@ -3459,6 +3484,7 @@ mod tests {
             position: Position::new(1),
             text: "Customizes the look and layout of text.".to_owned(),
             code: false,
+            docs: None,
         };
         let mut ui = simulator(view(&editor, &LIGHT, |action| action).tooltip(Some(&tooltip)));
 
