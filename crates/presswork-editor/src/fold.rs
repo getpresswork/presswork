@@ -59,6 +59,22 @@ pub(crate) fn regions(source: &Source) -> Vec<Region> {
         .collect()
 }
 
+/// The regions of the first and the last lines of the folds in a text.
+pub(crate) fn regions_of_lines(text: &str, folds: &[(usize, usize)]) -> Vec<Region> {
+    let starts: Vec<usize> = std::iter::once(0)
+        .chain(text.match_indices('\n').map(|(at, _)| at + 1))
+        .collect();
+    let start_of = |line: usize| starts.get(line).copied().unwrap_or(text.len());
+    folds
+        .iter()
+        .map(|(first, last)| Region {
+            line: *first,
+            hidden: start_of(first + 1)..start_of(last + 1),
+        })
+        .filter(|region| !region.hidden.is_empty())
+        .collect()
+}
+
 fn keep(last_lines: &mut BTreeMap<usize, usize>, line: usize, last: usize) {
     if last > line {
         let kept = last_lines.entry(line).or_insert(last);
@@ -159,6 +175,17 @@ mod tests {
     fn raw_blocks_and_comments_fold() {
         assert_eq!(folds("```\na\nb\n```"), [(0, "a\nb\n")]);
         assert_eq!(folds("/*\nx\n*/"), [(0, "x\n")]);
+    }
+
+    #[test]
+    fn a_fold_of_lines_hides_all_lines_after_the_first() {
+        let regions = regions_of_lines("a\nb\nc\nd", &[(0, 1), (2, 3)]);
+        let hidden: Vec<(usize, Range<usize>)> = regions
+            .into_iter()
+            .map(|region| (region.line, region.hidden))
+            .collect();
+
+        assert_eq!(hidden, [(0, 2..4), (2, 6..7)]);
     }
 
     #[test]

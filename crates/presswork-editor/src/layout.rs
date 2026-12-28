@@ -8,6 +8,7 @@ use iced::advanced::text::{self, Paragraph as _, Span, Text};
 use iced::alignment::Vertical;
 use iced::font::{Style as FontStyle, Weight};
 use iced::{Color, Font, Pixels, Point, Rectangle, Size};
+use presswork_data::Format;
 use presswork_text::Position;
 use presswork_ui::color::Colors;
 use presswork_ui::font;
@@ -40,6 +41,7 @@ struct Key {
     folds: u64,
     width: u32,
     colors: Colors,
+    format: Option<Format>,
 }
 
 #[derive(Debug, Default)]
@@ -63,6 +65,7 @@ impl Layout {
             folds: editor.fold_revision(),
             width: width.to_bits(),
             colors: *colors,
+            format: highlighter.format(),
         };
         if self.key == Some(key) {
             return;

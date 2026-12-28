@@ -13,6 +13,7 @@ use iced::{
     Border, Color, Element, Event, Length, Pixels, Point, Rectangle, Renderer, Size, Theme, Vector,
     window,
 };
+use presswork_data::Format;
 use presswork_text::{Position, SuggestionKind, Unit};
 use presswork_ui::color::Colors;
 use presswork_ui::font;
@@ -79,6 +80,7 @@ pub struct RemoteCursor {
 pub struct EditorView<'a, Message> {
     editor: &'a Editor,
     colors: &'a Colors,
+    format: Option<Format>,
     on_action: Box<dyn Fn(Action) -> Message + 'a>,
     autofocus: bool,
     marks: Vec<Mark>,
@@ -129,6 +131,7 @@ pub fn view<'a, Message>(
     EditorView {
         editor,
         colors,
+        format: None,
         on_action: Box::new(on_action),
         autofocus: false,
         marks: Vec::new(),
@@ -149,6 +152,13 @@ pub fn view<'a, Message>(
 }
 
 impl<'a, Message> EditorView<'a, Message> {
+    /// The format of a data file. Without it, the text is Typst.
+    #[must_use]
+    pub fn format(mut self, format: Option<Format>) -> Self {
+        self.format = format;
+        self
+    }
+
     #[must_use]
     pub fn autofocus(mut self, autofocus: bool) -> Self {
         self.autofocus = autofocus;
@@ -539,7 +549,8 @@ impl<'a, Message> EditorView<'a, Message> {
                 if row.y + row.height < visible.start || row.y > visible.end {
                     continue;
                 }
-                let y = origin.y + row.y + row.height - MARK_OFFSET;
+                // Between two pixels, some lines are thinner than others.
+                let y = (origin.y + row.y + row.height - MARK_OFFSET).round();
                 let (dash, step) = if matches!(mark.kind, MarkKind::Spelling | MarkKind::Style) {
                     (DOT, DOT * 2.0)
                 } else {
@@ -1883,12 +1894,16 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
         state.viewport = size;
         state.update_gutter(self.editor.document().buffer().line_count());
         let width = (size.width - state.gutter - PADDING_RIGHT).max(MIN_TEXT_WIDTH);
+        if state.highlighter.format() != self.format {
+            state.highlighter.set_format(self.format);
+            state.regions_of = None;
+        }
         state
             .layout
             .update(self.editor, &mut state.highlighter, self.colors, width);
         let version = Some((self.editor.id(), self.editor.revision()));
         if state.regions_of != version {
-            state.regions = fold::regions(state.highlighter.source());
+            state.regions = state.highlighter.regions();
             state.regions_of = version;
         }
         state.reveal(self.editor);

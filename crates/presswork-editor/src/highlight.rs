@@ -1,8 +1,10 @@
 use std::ops::Range;
 
+use presswork_data::{Format, Outline, TokenKind};
 use typst_syntax::{LinkedNode, Source, Tag};
 
 use crate::editor::Editor;
+use crate::fold::{self, Region};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Role {
@@ -54,38 +56,98 @@ impl Style {
             self.role = role;
         }
     }
+
+    fn of(kind: TokenKind) -> Self {
+        let role = match kind {
+            TokenKind::Comment => Role::Comment,
+            TokenKind::Key => Role::Function,
+            TokenKind::Header | TokenKind::Constant => Role::Keyword,
+            TokenKind::Text => Role::String,
+            TokenKind::Number => Role::Number,
+            TokenKind::Mark => Role::Operator,
+            TokenKind::Link => Role::Reference,
+        };
+        Self {
+            role: Some(role),
+            bold: kind == TokenKind::Header,
+            italic: kind == TokenKind::Comment,
+        }
+    }
 }
 
+/// The parts of the text of an editor, in Typst or in the format of a data file.
 #[derive(Debug)]
 pub struct Highlighter {
     source: Source,
+    data: Option<Data>,
     version: Option<(u64, u64)>,
+}
+
+#[derive(Debug)]
+struct Data {
+    format: Format,
+    text: String,
+    outline: Outline,
 }
 
 impl Default for Highlighter {
     fn default() -> Self {
         Self {
             source: Source::detached(""),
+            data: None,
             version: None,
         }
     }
 }
 
 impl Highlighter {
-    pub fn sync(&mut self, editor: &Editor) {
-        let version = Some((editor.id(), editor.revision()));
-        if self.version != version {
-            self.source.replace(&editor.document().buffer().to_string());
-            self.version = version;
+    pub(crate) fn set_format(&mut self, format: Option<Format>) {
+        if self.format() != format {
+            self.version = None;
+            self.data = format.map(|format| Data {
+                format,
+                text: String::new(),
+                outline: Outline::default(),
+            });
         }
     }
 
-    pub(crate) fn source(&self) -> &Source {
-        &self.source
+    pub(crate) fn format(&self) -> Option<Format> {
+        self.data.as_ref().map(|data| data.format)
+    }
+
+    pub fn sync(&mut self, editor: &Editor) {
+        let version = Some((editor.id(), editor.revision()));
+        if self.version == version {
+            return;
+        }
+        let text = editor.document().buffer().to_string();
+        match &mut self.data {
+            Some(data) => {
+                data.outline = data.format.outline(&text);
+                data.text = text;
+            }
+            None => {
+                self.source.replace(&text);
+            }
+        }
+        self.version = version;
+    }
+
+    pub(crate) fn regions(&self) -> Vec<Region> {
+        match &self.data {
+            Some(data) => {
+                fold::regions_of_lines(&data.text, &data.format.folds(&data.text, &data.outline))
+            }
+            None => fold::regions(&self.source),
+        }
     }
 
     #[must_use]
     pub fn spans(&self, range: Range<usize>) -> Vec<(Range<usize>, Style)> {
+        if let Some(data) = &self.data {
+            return data.spans(&range);
+        }
         let mut spans = Vec::new();
         collect(
             &LinkedNode::new(self.source.root()),
@@ -93,6 +155,29 @@ impl Highlighter {
             Style::default(),
             &mut spans,
         );
+        spans
+    }
+}
+
+impl Data {
+    fn spans(&self, range: &Range<usize>) -> Vec<(Range<usize>, Style)> {
+        let mut spans = Vec::new();
+        let mut end = range.start;
+        for token in &self.outline.tokens {
+            let start = token.range.start.max(end);
+            let stop = token.range.end.min(range.end);
+            if start >= stop {
+                continue;
+            }
+            if end < start {
+                spans.push((end..start, Style::default()));
+            }
+            spans.push((start..stop, Style::of(token.kind)));
+            end = stop;
+        }
+        if end < range.end {
+            spans.push((end..range.end, Style::default()));
+        }
         spans
     }
 }
@@ -203,6 +288,48 @@ mod tests {
         for pair in spans.windows(2) {
             assert_eq!(pair[0].0.end, pair[1].0.start);
         }
+    }
+
+    #[test]
+    fn a_data_file_has_the_colors_of_its_format() {
+        let text = "# A\n[a]\nb = 1\n";
+        let mut highlighter = Highlighter::default();
+        highlighter.set_format(Some(Format::Toml));
+        highlighter.sync(&Editor::new(text));
+        let roles: Vec<(&str, Option<Role>)> = highlighter
+            .spans(2..text.len())
+            .into_iter()
+            .map(|(range, style)| (&text[range], style.role))
+            .collect();
+
+        assert_eq!(
+            roles,
+            [
+                ("A", Some(Role::Comment)),
+                ("\n", None),
+                ("[a]", Some(Role::Keyword)),
+                ("\n", None),
+                ("b", Some(Role::Function)),
+                (" ", None),
+                ("=", Some(Role::Operator)),
+                (" ", None),
+                ("1", Some(Role::Number)),
+                ("\n", None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_new_format_reads_the_text_again() {
+        let editor = Editor::new("a: *b*");
+        let mut highlighter = Highlighter::default();
+        highlighter.sync(&editor);
+        assert!(highlighter.spans(3..6).iter().any(|(_, style)| style.bold));
+
+        highlighter.set_format(Some(Format::Yaml));
+        highlighter.sync(&editor);
+
+        assert!(!highlighter.spans(3..6).iter().any(|(_, style)| style.bold));
     }
 
     #[test]
