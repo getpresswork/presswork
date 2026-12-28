@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
 use std::io;
@@ -11,7 +12,8 @@ use image::codecs::jpeg::JpegDecoder;
 use image::codecs::png::PngDecoder;
 use image::codecs::webp::WebPDecoder;
 use image::{
-    DynamicImage, ImageBuffer, ImageDecoder, ImageResult, Limits, Pixel, guess_format,
+    ColorType, DynamicImage, ImageBuffer, ImageDecoder, ImageResult, Limits, Pixel,
+    guess_format,
 };
 
 /// A decoded raster image.
@@ -22,7 +24,8 @@ pub struct RasterImage(Arc<RasterImageInner>);
 struct RasterImageInner {
     data: Bytes,
     format: RasterFormat,
-    dynamic: Arc<DynamicImage>,
+    size: (u32, u32),
+    color: ColorType,
     exif_rotation: Option<u32>,
     icc: Option<Bytes>,
     dpi: Option<f64>,
@@ -44,6 +47,12 @@ impl RasterImage {
     }
 
     /// The internal, non-generic implementation.
+    ///
+    /// This does not keep the pixels, because the pixels of one large photo need
+    /// more memory than the pages of a book. The pixels of a JPEG are not even
+    /// decoded, since its header has all facts for the layout. The decoder finds
+    /// almost no damage in the pixels of a JPEG, but it finds it in the other
+    /// formats. So these are decoded one time to report it here.
     #[comemo::memoize]
     #[typst_macros::time(name = "load raster image")]
     fn new_impl(
@@ -51,69 +60,56 @@ impl RasterImage {
         format: RasterFormat,
         icc: Smart<Bytes>,
     ) -> StrResult<RasterImage> {
-        let mut exif_rot = None;
-
-        let (dynamic, icc, dpi) = match format {
-            RasterFormat::Exchange(format) => {
-                fn decode<T: ImageDecoder>(
-                    decoder: ImageResult<T>,
-                    icc: Smart<Bytes>,
-                ) -> ImageResult<(image::DynamicImage, Option<Bytes>)> {
-                    let mut decoder = decoder?;
-                    let icc = icc.custom().or_else(|| {
-                        decoder
-                            .icc_profile()
-                            .ok()
-                            .flatten()
-                            .filter(|icc| !icc.is_empty())
-                            .map(Bytes::new)
-                    });
-                    decoder.set_limits(Limits::default())?;
-                    let dynamic = image::DynamicImage::from_decoder(decoder)?;
-                    Ok((dynamic, icc))
+        let inner = match format {
+            RasterFormat::Exchange(exchange) => {
+                let mut decoder = decoder(&data, exchange).map_err(format_image_error)?;
+                let icc = icc.custom().or_else(|| {
+                    decoder
+                        .icc_profile()
+                        .ok()
+                        .flatten()
+                        .filter(|icc| !icc.is_empty())
+                        .map(Bytes::new)
+                });
+                let color = decoder.color_type();
+                let mut size = decoder.dimensions();
+                if exchange == ExchangeFormat::Jpg {
+                    drop(decoder);
+                } else {
+                    DynamicImage::from_decoder(decoder).map_err(format_image_error)?;
                 }
-
-                let cursor = io::Cursor::new(&data);
-                let (mut dynamic, icc) = match format {
-                    ExchangeFormat::Jpg => decode(JpegDecoder::new(cursor), icc),
-                    ExchangeFormat::Png => decode(PngDecoder::new(cursor), icc),
-                    ExchangeFormat::Gif => decode(GifDecoder::new(cursor), icc),
-                    ExchangeFormat::Webp => decode(WebPDecoder::new(cursor), icc),
-                }
-                .map_err(format_image_error)?;
 
                 let exif = exif::Reader::new()
                     .read_from_container(&mut std::io::Cursor::new(&data))
                     .ok();
 
-                // Apply rotation from EXIF metadata.
-                if let Some(rotation) = exif.as_ref().and_then(exif_rotation) {
-                    apply_rotation(&mut dynamic, rotation);
-                    exif_rot = Some(rotation);
+                let exif_rotation = exif.as_ref().and_then(exif_rotation);
+                if matches!(exif_rotation, Some(5..=8)) {
+                    size = (size.1, size.0);
                 }
 
                 // Extract pixel density.
                 let dpi = determine_dpi(&data, exif.as_ref());
 
-                (dynamic, icc, dpi)
+                RasterImageInner { data, format, size, color, exif_rotation, icc, dpi }
             }
 
-            RasterFormat::Pixel(format) => {
-                if format.width == 0 || format.height == 0 {
+            RasterFormat::Pixel(pixel) => {
+                if pixel.width == 0 || pixel.height == 0 {
                     bail!("zero-sized images are not allowed");
                 }
 
-                let channels = match format.encoding {
-                    PixelEncoding::Rgb8 => 3,
-                    PixelEncoding::Rgba8 => 4,
-                    PixelEncoding::Luma8 => 1,
-                    PixelEncoding::Lumaa8 => 2,
+                let color = match pixel.encoding {
+                    PixelEncoding::Rgb8 => ColorType::Rgb8,
+                    PixelEncoding::Rgba8 => ColorType::Rgba8,
+                    PixelEncoding::Luma8 => ColorType::L8,
+                    PixelEncoding::Lumaa8 => ColorType::La8,
                 };
 
-                let Some(expected_size) = format
+                let Some(expected_size) = pixel
                     .width
-                    .checked_mul(format.height)
-                    .and_then(|size| size.checked_mul(channels))
+                    .checked_mul(pixel.height)
+                    .and_then(|size| size.checked_mul(color.channel_count().into()))
                 else {
                     bail!("pixel dimensions are too large");
                 };
@@ -122,33 +118,19 @@ impl RasterImage {
                     bail!("pixel dimensions and pixel data do not match");
                 }
 
-                fn to<P: Pixel<Subpixel = u8>>(
-                    data: &Bytes,
-                    format: PixelFormat,
-                ) -> ImageBuffer<P, Vec<u8>> {
-                    ImageBuffer::from_raw(format.width, format.height, data.to_vec())
-                        .unwrap()
+                RasterImageInner {
+                    data,
+                    format,
+                    size: (pixel.width, pixel.height),
+                    color,
+                    exif_rotation: None,
+                    icc: icc.custom(),
+                    dpi: None,
                 }
-
-                let dynamic = match format.encoding {
-                    PixelEncoding::Rgb8 => to::<image::Rgb<u8>>(&data, format).into(),
-                    PixelEncoding::Rgba8 => to::<image::Rgba<u8>>(&data, format).into(),
-                    PixelEncoding::Luma8 => to::<image::Luma<u8>>(&data, format).into(),
-                    PixelEncoding::Lumaa8 => to::<image::LumaA<u8>>(&data, format).into(),
-                };
-
-                (dynamic, icc.custom(), None)
             }
         };
 
-        Ok(Self(Arc::new(RasterImageInner {
-            data,
-            format,
-            exif_rotation: exif_rot,
-            dynamic: Arc::new(dynamic),
-            icc,
-            dpi,
-        })))
+        Ok(Self(Arc::new(inner)))
     }
 
     /// The raw image data.
@@ -163,12 +145,12 @@ impl RasterImage {
 
     /// The image's pixel width.
     pub fn width(&self) -> u32 {
-        self.dynamic().width()
+        self.0.size.0
     }
 
     /// The image's pixel height.
     pub fn height(&self) -> u32 {
-        self.dynamic().height()
+        self.0.size.1
     }
 
     /// The EXIF orientation value of the original image.
@@ -186,15 +168,66 @@ impl RasterImage {
         self.0.dpi
     }
 
-    /// Access the underlying dynamic image.
-    pub fn dynamic(&self) -> &Arc<DynamicImage> {
-        &self.0.dynamic
+    /// The type of the pixels in the [`dynamic`](Self::dynamic) image.
+    pub fn color(&self) -> ColorType {
+        self.0.color
+    }
+
+    /// Decodes the pixels, with the rotation from the EXIF metadata.
+    ///
+    /// This needs much time and memory for a large image, so callers should keep
+    /// the result while they need it, but no longer. It is `None` for a JPEG with
+    /// damage that its header does not show.
+    #[typst_macros::time(name = "decode raster image")]
+    pub fn dynamic(&self) -> Option<DynamicImage> {
+        match self.0.format {
+            RasterFormat::Exchange(format) => {
+                let decoder = decoder(&self.0.data, format).ok()?;
+                let mut dynamic = DynamicImage::from_decoder(decoder).ok()?;
+                if let Some(rotation) = self.0.exif_rotation {
+                    apply_rotation(&mut dynamic, rotation);
+                }
+                Some(dynamic)
+            }
+            RasterFormat::Pixel(format) => {
+                fn to<P: Pixel<Subpixel = u8>>(
+                    data: &Bytes,
+                    format: PixelFormat,
+                ) -> Option<ImageBuffer<P, Vec<u8>>> {
+                    ImageBuffer::from_raw(format.width, format.height, data.to_vec())
+                }
+
+                let data = &self.0.data;
+                Some(match format.encoding {
+                    PixelEncoding::Rgb8 => to::<image::Rgb<u8>>(data, format)?.into(),
+                    PixelEncoding::Rgba8 => to::<image::Rgba<u8>>(data, format)?.into(),
+                    PixelEncoding::Luma8 => to::<image::Luma<u8>>(data, format)?.into(),
+                    PixelEncoding::Lumaa8 => to::<image::LumaA<u8>>(data, format)?.into(),
+                })
+            }
+        }
     }
 
     /// Access the ICC profile, if any.
     pub fn icc(&self) -> Option<&Bytes> {
         self.0.icc.as_ref()
     }
+}
+
+/// Reads the header of an image.
+fn decoder(
+    data: &Bytes,
+    format: ExchangeFormat,
+) -> ImageResult<Box<dyn ImageDecoder + '_>> {
+    let cursor = io::Cursor::new(data);
+    let mut decoder: Box<dyn ImageDecoder> = match format {
+        ExchangeFormat::Jpg => Box::new(JpegDecoder::new(cursor)?),
+        ExchangeFormat::Png => Box::new(PngDecoder::new(cursor)?),
+        ExchangeFormat::Gif => Box::new(GifDecoder::new(cursor)?),
+        ExchangeFormat::Webp => Box::new(WebPDecoder::new(cursor)?),
+    };
+    decoder.set_limits(Limits::default())?;
+    Ok(decoder)
 }
 
 impl Hash for RasterImageInner {
@@ -469,5 +502,47 @@ mod tests {
         test("images/f2t.jpg", ExchangeFormat::Jpg, 220.0);
         test("images/tiger.jpg", ExchangeFormat::Jpg, 72.0);
         test("images/graph.png", ExchangeFormat::Png, 144.0);
+    }
+
+    #[test]
+    fn test_image_facts_agree_with_pixels() {
+        for path in [
+            "images/chart-good.png",
+            "images/f2t.jpg",
+            "images/graph.png",
+            "images/small.gif",
+            "images/small.webp",
+            "images/tiger.jpg",
+        ] {
+            let bytes = Bytes::new(typst_dev_assets::get(path).unwrap());
+            let format = ExchangeFormat::detect(&bytes).unwrap();
+            let image = RasterImage::plain(bytes, format).unwrap();
+            let pixels = image.dynamic().unwrap();
+            assert_eq!((image.width(), image.height()), (pixels.width(), pixels.height()));
+            assert_eq!(image.color(), pixels.color());
+        }
+    }
+
+    #[test]
+    fn test_image_size_after_exif_rotation() {
+        // The start of a JPEG with an EXIF segment that asks for a rotation by 90 degrees.
+        let photo = typst_dev_assets::get("images/tiger.jpg").unwrap();
+        let exif = b"\xff\xe1\x00\x22Exif\0\0MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+        let rotated = [&photo[..2], exif, &photo[2..]].concat();
+        let upright = RasterImage::plain(Bytes::new(photo), ExchangeFormat::Jpg).unwrap();
+
+        let image = RasterImage::plain(Bytes::new(rotated), ExchangeFormat::Jpg).unwrap();
+
+        assert_eq!(image.exif_rotation(), Some(6));
+        assert_eq!((image.width(), image.height()), (upright.height(), upright.width()));
+        let pixels = image.dynamic().unwrap();
+        assert_eq!((image.width(), image.height()), (pixels.width(), pixels.height()));
+    }
+
+    #[test]
+    fn test_damaged_png_is_an_error() {
+        let whole = typst_dev_assets::get("images/graph.png").unwrap();
+        let half = Bytes::new(whole[..whole.len() / 2].to_vec());
+        assert!(RasterImage::plain(half, ExchangeFormat::Png).is_err());
     }
 }

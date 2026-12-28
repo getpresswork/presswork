@@ -372,3 +372,27 @@ fn the_official_layout_has_the_pages_of_the_official_release() {
         .collect();
     assert_eq!(heights, ["180", "120"]);
 }
+
+/// A gray JPEG with 144 by 72 pixels and 144 pixels per inch. It has no Huffman tables,
+/// so no program can decode its pixels.
+fn photo_without_pixels() -> Vec<u8> {
+    let start = [0xff, 0xd8];
+    let density = *b"\xff\xe0\0\x10JFIF\0\x01\x01\x01\0\x90\0\x90\0\0";
+    let quantization = [&[0xff, 0xdb, 0, 67, 0][..], &[16; 64]].concat();
+    let size = [0xff, 0xc0, 0, 11, 8, 0, 72, 0, 144, 1, 1, 0x11, 0];
+    let pixels = [0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0x28, 0xaf, 0xff, 0xd9];
+    [&start[..], &density, &quantization, &size, &pixels].concat()
+}
+
+#[test]
+fn a_photo_gets_its_place_from_its_header() {
+    let photo = format!("{:?}", photo_without_pixels()).replace(['[', ']'], "");
+    let text = format!(
+        "#set page(width: auto, height: auto, margin: 0pt)\n\
+         #image(bytes(({photo})), format: \"jpg\")"
+    );
+
+    let size = page_sizes(&document(&text).unwrap(), false)[0];
+
+    assert_eq!((size.width.round(), size.height.round()), (72.0, 36.0));
+}

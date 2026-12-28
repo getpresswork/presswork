@@ -24,8 +24,8 @@ New functions:
 New patches for Typst:
 
 - While you write: pages also when a file has an error, fewer passes after an edit, the source of each style, and a warning when text goes out of its cell or box.
-- Memory: a limit that you set, and photos that use memory only while Typst draws them.
-- The printed page, as project settings that are off at first: facing pages that end at one height, lines on a shared grid, stricter hyphens, room after italic letters, and your own word divisions.
+- Memory: a limit that you set.
+- The printed page, as project settings that are off at first: facing pages that end at one height, lines on a shared grid, stricter hyphens, and your own word divisions.
 
 Before the release:
 

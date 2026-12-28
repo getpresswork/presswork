@@ -36,6 +36,7 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | Give the source of each vertical space | A program can tell which element or rule makes the space between two blocks. | No |
 | Keep the text of placed elements in HTML | An e-book has the text of aligned paragraphs, grids, and shapes, with its alignment. | Only the HTML output |
 | Add room between an italic letter and an upright character | An italic letter does not touch the bracket, the question mark, or the footnote number after it. | If the project selects it |
+| Keep the pixels of an image only while they are needed | A document with many photos needs much less memory, and it opens faster. | No |
 
 ## Rules
 

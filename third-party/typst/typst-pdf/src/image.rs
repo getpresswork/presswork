@@ -3,7 +3,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, OnceLock};
 
 use ecow::eco_format;
-use image::{DynamicImage, EncodableLayout, GenericImageView, Rgba};
+use image::{ColorType, EncodableLayout, GenericImageView, Rgba};
 use krilla::image::{BitsPerComponent, CustomImage, ImageColorspace};
 use krilla::pdf::PdfDocument;
 use krilla::surface::Surface;
@@ -96,12 +96,37 @@ struct PdfRasterImage(Arc<PdfRasterImageInner>);
 struct PdfRasterImageInner {
     /// The original, underlying raster image.
     raster: RasterImage,
-    /// The alpha channel of the raster image, if existing.
-    alpha_channel: OnceLock<Option<Vec<u8>>>,
-    /// A (potentially) converted version of the dynamic image stored `raster` that is
-    /// guaranteed to either be in luma8 or rgb8, and thus can be used for the
-    /// `color_channel` method of `CustomImage`.
-    actual_dynamic: OnceLock<Arc<DynamicImage>>,
+    /// The decoded pixels in the form for the PDF.
+    channels: OnceLock<Channels>,
+}
+
+/// The pixels of an image, with the alpha channel apart from the colors.
+#[derive(Default)]
+struct Channels {
+    /// The colors as luma8 or rgb8.
+    color: Vec<u8>,
+    alpha: Option<Vec<u8>>,
+}
+
+impl PdfRasterImageInner {
+    fn channels(&self) -> &Channels {
+        self.channels.get_or_init(|| {
+            let Some(dynamic) = self.raster.dynamic() else {
+                return Channels::default();
+            };
+            let color = dynamic.color();
+            let alpha = color
+                .has_alpha()
+                .then(|| dynamic.pixels().map(|(_, _, Rgba([_, _, _, a]))| a).collect());
+            // This takes the pixels without a copy if they have the correct form.
+            let color = if color.has_color() {
+                dynamic.into_rgb8().into_raw()
+            } else {
+                dynamic.into_luma8().into_raw()
+            };
+            Channels { color, alpha }
+        })
+    }
 }
 
 impl PdfRasterImage {
@@ -109,56 +134,26 @@ impl PdfRasterImage {
     pub fn new(raster: RasterImage) -> Self {
         Self(Arc::new(PdfRasterImageInner {
             raster,
-            alpha_channel: OnceLock::new(),
-            actual_dynamic: OnceLock::new(),
+            channels: OnceLock::new(),
         }))
     }
 }
 
 impl Hash for PdfRasterImage {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        // `alpha_channel` and `actual_dynamic` are generated from the underlying `RasterImage`,
-        // so this is enough. Since `raster` is prehashed, this is also very cheap.
+        // `channels` is generated from the underlying `RasterImage`, so this is
+        // enough. Since `raster` is prehashed, this is also very cheap.
         self.0.raster.hash(state);
     }
 }
 
 impl CustomImage for PdfRasterImage {
     fn color_channel(&self) -> &[u8] {
-        self.0
-            .actual_dynamic
-            .get_or_init(|| {
-                let dynamic = self.0.raster.dynamic();
-                let channel_count = dynamic.color().channel_count();
-
-                match (dynamic.as_ref(), channel_count) {
-                    // Pure luma8 or rgb8 image, can use it directly.
-                    (DynamicImage::ImageLuma8(_), _) => dynamic.clone(),
-                    (DynamicImage::ImageRgb8(_), _) => dynamic.clone(),
-                    // Grey-scale image, convert to luma8.
-                    (_, 1 | 2) => Arc::new(DynamicImage::ImageLuma8(dynamic.to_luma8())),
-                    // Anything else, convert to rgb8.
-                    _ => Arc::new(DynamicImage::ImageRgb8(dynamic.to_rgb8())),
-                }
-            })
-            .as_bytes()
+        &self.0.channels().color
     }
 
     fn alpha_channel(&self) -> Option<&[u8]> {
-        self.0
-            .alpha_channel
-            .get_or_init(|| {
-                self.0.raster.dynamic().color().has_alpha().then(|| {
-                    self.0
-                        .raster
-                        .dynamic()
-                        .pixels()
-                        .map(|(_, _, Rgba([_, _, _, a]))| a)
-                        .collect()
-                })
-            })
-            .as_ref()
-            .map(|v| &**v)
+        self.0.channels().alpha.as_deref()
     }
 
     fn bits_per_component(&self) -> BitsPerComponent {
@@ -171,11 +166,8 @@ impl CustomImage for PdfRasterImage {
 
     fn icc_profile(&self) -> Option<&[u8]> {
         if matches!(
-            self.0.raster.dynamic().as_ref(),
-            DynamicImage::ImageLuma8(_)
-                | DynamicImage::ImageLumaA8(_)
-                | DynamicImage::ImageRgb8(_)
-                | DynamicImage::ImageRgba8(_)
+            self.0.raster.color(),
+            ColorType::L8 | ColorType::La8 | ColorType::Rgb8 | ColorType::Rgba8
         ) {
             self.0.raster.icc().map(|b| b.as_bytes())
         } else {
@@ -187,7 +179,7 @@ impl CustomImage for PdfRasterImage {
 
     fn color_space(&self) -> ImageColorspace {
         // Remember that we convert all images to either RGB or luma.
-        if self.0.raster.dynamic().color().has_color() {
+        if self.0.raster.color().has_color() {
             ImageColorspace::Rgb
         } else {
             ImageColorspace::Luma

@@ -143,3 +143,5 @@ typst-layout = { path = "third-party/typst/typst-layout" }
 typst-library = { path = "third-party/typst/typst-library" }
 typst-pdf = { path = "third-party/typst/typst-pdf" }
 typst-realize = { path = "third-party/typst/typst-realize" }
+typst-render = { path = "third-party/typst/typst-render" }
+typst-svg = { path = "third-party/typst/typst-svg" }

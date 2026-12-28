@@ -4049,3 +4049,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Typst keeps such settings in `Library::refinements`, apart from the corrections of faults. The next settings for the look of a page go to the same places.
 - **Reason:** In Libertinus Serif, an italic "d" goes 0.04 em into the bracket after it, and an italic "f" goes 0.15 em into it. Authors put small spaces there by hand. One space for all letters is not correct, because the letters lean by different distances.
 - **Other options:** The italic correction of the font. Many text fonts do not have it. A constant space after each italic word, which is too wide after most letters. A function of the Typst language, which the official Typst does not know.
+
+## D414. Photos use memory only while Typst draws them
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner (the patch). Default (the details). This adds to D412.
+- **Decision:**
+  - A patch for Typst reads the size, the color type, the rotation, and the density of an image, and does not keep its pixels. The renderer and the export decode the pixels when they need them.
+  - For a JPEG, Typst reads only the header. The other formats are decoded one time when they load, because this finds a damaged file.
+  - A JPEG that has a correct header but no correct pixels gives no error. Its place in the preview is empty.
+- **Reason:** Eight photos with 24 megapixels used 683 MB, and the export took 1.29 seconds. With the patch, they use 180 MB and 0.19 seconds, and the files are identical. The decoder accepted a JPEG with a missing half before this patch too, so the error found almost no damage.
+- **Other options:** A limit for the memory of the images, which a book with many photos reaches. A check of each JPEG in the background, which costs the time that the patch saves.
