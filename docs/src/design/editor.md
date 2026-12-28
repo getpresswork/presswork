@@ -304,7 +304,7 @@ Three tabs above the right pane of the Write workspace select what the pane show
 
 - To open the documentation, click **Docs**, push F1, or select **Typst documentation** in the Presswork menu.
 - The contents show the functions, the types, and the modules of each category, for example Text and Layout.
-- Type in the search field to find a page by its name, its title, its keywords, or the words of its summary.
+- Type in the search field to find a page by its name, its title, its keywords, or the words of its summary. Enter opens the first result.
 - A page shows the description and the examples as Typst code. It shows the parameters with their types, their default values, and their properties (Required, Positional, Variadic, Settable). It also shows the type of the result, and the definitions of the item, for example the methods of a type.
 - Below the code of each example, the page shows its result, as in the Typst documentation. Presswork compiles the examples with the embedded engine when you open the page. An example that needs a file, for example an image or a bibliography, shows only its code (D209).
 - A link to another page of the reference opens that page. The arrows go back and forward. A link to the guides or the tutorial opens typst.app in your web browser.

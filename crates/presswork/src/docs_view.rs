@@ -19,6 +19,7 @@ const SHOWN: usize = 60;
 pub(crate) enum Message {
     Query(String),
     Open(String),
+    OpenFirst,
     Back,
     Forward,
     Contents,
@@ -73,6 +74,11 @@ impl DocsView {
             Message::Query(query) => self.query = query,
             Message::Open(path) => {
                 self.open(&path);
+            }
+            Message::OpenFirst => {
+                if let Some(page) = reference().search(&self.query).first() {
+                    self.open(&page.path);
+                }
             }
             Message::Back => self.step(true),
             Message::Forward => self.step(false),
@@ -150,6 +156,7 @@ impl DocsView {
             text_input(&localizer.text("docs-search"), &self.query)
                 .id(SEARCH_INPUT)
                 .on_input(Message::Query)
+                .on_submit(Message::OpenFirst)
                 .size(font_size::SMALL)
                 .padding([gap::XS, gap::S])
                 .style(style::field),
@@ -411,6 +418,17 @@ mod tests {
 
     fn messages(ui: Simulator<'_, Message>) -> Vec<Message> {
         ui.into_messages().collect()
+    }
+
+    #[test]
+    fn enter_opens_the_first_result() {
+        let mut view = DocsView::default();
+        let _ = view.update(Message::Query("pagebreak".to_owned()));
+
+        let _ = view.update(Message::OpenFirst);
+
+        let first = reference().search("pagebreak")[0].path.clone();
+        assert_eq!(view.shown.map(|shown| shown.path), Some(first));
     }
 
     #[test]

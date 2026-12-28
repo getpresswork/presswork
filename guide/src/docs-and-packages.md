@@ -7,7 +7,7 @@
 **Docs** in the right pane shows the Typst reference for the Typst version in Presswork. It does not need the network.
 
 - Click **Docs**, push F1, or select **Typst documentation** in the Presswork menu.
-- Type in the search field to find a function, a type, or a module.
+- Type in the search field to find a function, a type, or a module. Enter opens the first result.
 - Each page shows the description, the parameters, and the examples. Below each example, Presswork shows its typeset result.
 - Push F12 on a function of the Typst library in the editor to open its page.
 - Links to the Typst guides and the tutorial open typst.app in your web browser.
