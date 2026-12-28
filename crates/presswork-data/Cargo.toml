@@ -1,0 +1,23 @@
+[package]
+name = "presswork-data"
+description = "The colors, the structure, and the known keys of TOML and YAML files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_yaml.workspace = true
+strsim.workspace = true
+toml.workspace = true
+toml_parser.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

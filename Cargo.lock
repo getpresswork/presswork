@@ -5671,6 +5671,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "presswork-data"
+version = "1.0.0-alpha.1"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_yaml",
+ "strsim",
+ "toml 1.2.3+spec-1.1.0",
+ "toml_parser",
+]
+
+[[package]]
 name = "presswork-domain"
 version = "1.0.0-alpha.1"
 dependencies = [
