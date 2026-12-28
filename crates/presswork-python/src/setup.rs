@@ -36,6 +36,23 @@ fn has_test_file(folder: &Path, depth: usize) -> bool {
     })
 }
 
+/// Tells if the project already has a file that can give a program to the tests. If
+/// not, the tests run only the files that the setup writes.
+#[must_use]
+pub fn has_own_programs(root: &Path) -> bool {
+    [
+        PROJECT,
+        TESTS,
+        "conftest.py",
+        "pytest.ini",
+        "tox.ini",
+        "setup.cfg",
+        "uv.toml",
+    ]
+    .iter()
+    .any(|name| root.join(name).exists())
+}
+
 /// The files that the setup writes. Files that are already there stay as they
 /// are.
 #[must_use]
@@ -122,6 +139,16 @@ mod tests {
 
     fn paths(root: &Path) -> Vec<PathBuf> {
         new_files(root).into_iter().map(|(path, _)| path).collect()
+    }
+
+    #[test]
+    fn a_book_without_python_files_has_no_programs() {
+        let folder = folder(&[(MANIFEST, ""), ("main.typ", "")]);
+        assert!(!has_own_programs(folder.path()));
+
+        write_files(folder.path()).unwrap();
+
+        assert!(has_own_programs(folder.path()));
     }
 
     #[test]

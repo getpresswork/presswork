@@ -51,6 +51,9 @@ pub enum Event {
         message: String,
         /// The line of the test that stopped it.
         line: Option<usize>,
+        /// Whether a measurement is not the saved one. `record` saves the new one.
+        #[serde(default)]
+        differs: bool,
     },
     End {
         status: i32,
@@ -359,6 +362,7 @@ exit 1
                     seconds: 0.5,
                     message: "MOVED".to_owned(),
                     line: Some(4),
+                    differs: false,
                 },
                 Event::End {
                     status: 1,

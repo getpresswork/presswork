@@ -97,7 +97,7 @@ def test_a_measurement_needs_a_record_and_then_stays(project: pytest.Pytester) -
     source = "def test_a(recorded):\n    recorded('gap', {gap})\n"
     test = project.makepyfile(source.format(gap=12.0))
 
-    run(project).stdout.fnmatch_lines(["gap has no record.*"])
+    run(project).stdout.fnmatch_lines(["gap has no saved measurement.*"])
     run(project, "--record").assert_outcomes(passed=1)
     run(project).assert_outcomes(passed=1)
     _ = test.write_text(source.format(gap=14.5), encoding="utf-8")
@@ -139,6 +139,21 @@ def test_the_application_gets_an_event_for_each_test(
     assert results == [("passed", None), ("failed", 8), ("skipped", None)]
     assert str(events[2]["message"]).startswith("assert 1 == 2")
     assert events[3]["message"] == "Skipped: later"
+    assert [event["differs"] for event in events[1:4]] == [False, False, False]
+
+
+def test_the_application_knows_that_a_measurement_differs(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRESSWORK_TEST_EVENTS", "1")
+    _ = project.makepyfile("def test_a(recorded):\n    recorded('gap', 12)\n")
+
+    lines = run(project).stderr.lines
+    events = [cast("dict[str, object]", json.loads(line)) for line in lines if line.startswith("{")]
+
+    assert events[1]["differs"] is True
+    message = "gap has no saved measurement. The option --record saves it."
+    assert events[1]["message"] == message
 
 
 def test_a_file_that_python_cannot_read_is_a_problem(

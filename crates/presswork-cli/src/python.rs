@@ -36,10 +36,14 @@ pub(crate) fn test(tests: &Tests, console: &mut Console<'_>) -> Result<(), Faile
     }
     let runner = runner(tests.uv.as_deref(), console)
         .and_then(|runner| runner.map_err(|error| stopped(console, &error)))?;
+    let mut saves = false;
     if tests.set_up {
         let written = block_on(runner.set_up(&root, |note| console.note(note)))
             .map_err(|error| stopped(console, &error))?
             .map_err(|error| stopped(console, &error))?;
+        // The first run saves the measurements that later runs compare with. The
+        // measurements of tests that were there stay.
+        saves = written.iter().any(|file| file.starts_with("tests"));
         for file in written {
             console.wrote(&tests.folder.join(file));
         }
@@ -47,8 +51,7 @@ pub(crate) fn test(tests: &Tests, console: &mut Console<'_>) -> Result<(), Faile
     let status = block_on(runner.command(&root, |note| console.note(note)))
         .map_err(|error| stopped(console, &error))?
         .map_err(|error| stopped(console, &error))?
-        // The first run saves the measurements that later runs compare with.
-        .args(tests.set_up.then_some("--record"))
+        .args(saves.then_some("--record"))
         .args(&tests.pytest)
         .status()
         .map_err(|error| stopped(console, &error))?;
@@ -127,5 +130,39 @@ mod tests {
         assert!(error(&[]).contains("has no presswork.toml or typst.toml"));
         assert!(error(&["presswork.toml"]).contains("use --set-up"));
         assert!(error(&["typst.toml"]).contains("use --set-up"));
+    }
+
+    /// The options of pytest after a setup of a book that has these files.
+    #[cfg(unix)]
+    fn options_after_the_setup(files: &[(&str, &str)]) -> String {
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let folder = tempfile::tempdir().unwrap();
+        let book = folder.path().join("book");
+        fs::create_dir_all(book.join("tests")).unwrap();
+        for (name, text) in files.iter().chain(&[("presswork.toml", "")]) {
+            fs::write(book.join(name), text).unwrap();
+        }
+        let uv = folder.path().join("uv");
+        let python = "#!/bin/sh\\necho \"$@\" > options\\n";
+        let script = format!(
+            "#!/bin/sh\nmkdir -p .venv/bin\nprintf '{python}' > .venv/bin/python\nchmod +x .venv/bin/python\n"
+        );
+        fs::write(&uv, script).unwrap();
+        fs::set_permissions(&uv, fs::Permissions::from_mode(0o755)).unwrap();
+        let [uv, path] = [&uv, &book].map(|path| path.display().to_string());
+        let cli = Cli::try_parse_from(["presswork-cli", "test", "--set-up", "--uv", &uv, &path]);
+        run(&cli.unwrap(), &mut Vec::new(), &mut Vec::new());
+        fs::read_to_string(book.join("options")).unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_setup_saves_measurements_only_for_the_tests_that_it_writes() {
+        let own = [("tests/test_own.py", "def test_a(): pass\n")];
+
+        assert!(options_after_the_setup(&[]).contains("--record"));
+        assert!(!options_after_the_setup(&own).contains("--record"));
     }
 }

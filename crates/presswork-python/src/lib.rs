@@ -7,4 +7,4 @@ mod setup;
 
 pub use runner::{Event, Outcome, Runner, Test, TestError};
 pub use service::serve;
-pub use setup::{has_tests, new_files};
+pub use setup::{has_own_programs, has_tests, new_files};

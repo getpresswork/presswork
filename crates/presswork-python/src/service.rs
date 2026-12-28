@@ -49,11 +49,7 @@ struct Message {
 
 /// Typesets the documents that a test asks for. Each line of the input is a
 /// request in JSON, and each line of the output is the answer to it.
-pub fn serve(
-    input: impl BufRead,
-    mut output: impl Write,
-    user_agent: &'static str,
-) -> io::Result<()> {
+pub fn serve(input: impl BufRead, mut output: impl Write, user_agent: &str) -> io::Result<()> {
     let mut service = Service {
         fonts: Arc::new(Fonts::embedded()),
         downloader: Packages::downloader(user_agent),

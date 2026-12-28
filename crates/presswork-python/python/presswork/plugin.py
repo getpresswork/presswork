@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from presswork.layout import Layout
 
 EVENTS = "PRESSWORK_TEST_EVENTS"
+DIFFERS = ("presswork", "differs")
 STANDARD_ERROR = 2
 
 
@@ -123,7 +124,8 @@ def book(presswork_engine: Engine, pytestconfig: pytest.Config) -> Layout:
 def recorded(request: pytest.FixtureRequest) -> Recorded:
     """Compare measurements with the ones of an earlier run."""
     records = Records(request.path)
-    test = cast("pytest.Item", request.node).nodeid.split("::", 1)[1]
+    node = cast("pytest.Item", request.node)
+    test = node.nodeid.split("::", 1)[1]
     is_record = bool(request.config.getoption("--record"))
 
     def recorded(name: str, value: Value) -> None:
@@ -135,11 +137,10 @@ def recorded(request: pytest.FixtureRequest) -> Recorded:
         if is_record:
             if found != []:
                 records.write(test, name, now)
-        elif found is None:
-            message = f"{name} has no record. Run the tests again with --record."
-            pytest.fail(message, pytrace=False)
-        elif found:
-            pytest.fail("\n".join(["MOVED", *found]), pytrace=False)
+        elif found != []:
+            node.user_properties.append(DIFFERS)
+            message = f"{name} has no saved measurement. The option --record saves it."
+            pytest.fail("\n".join(["MOVED", *found]) if found else message, pytrace=False)
 
     return recorded
 
@@ -188,6 +189,7 @@ class Events:
             seconds=round(report.duration, 3),
             message=message,
             line=line,
+            differs=DIFFERS in report.user_properties,
         )
 
     def pytest_sessionfinish(self, exitstatus: int) -> None:
@@ -204,7 +206,7 @@ def _failure(report: pytest.TestReport) -> tuple[str, int | None]:
     if reason is None or isinstance(reason, str):
         return report.longreprtext, None
     crash = getattr(reason, "reprcrash", None)
-    message = str(getattr(crash, "message", report.longreprtext))
+    message = str(getattr(crash, "message", report.longreprtext)).removeprefix("Failed: ")
     entries = cast(
         "list[object]", getattr(getattr(reason, "reprtraceback", None), "reprentries", [])
     )
