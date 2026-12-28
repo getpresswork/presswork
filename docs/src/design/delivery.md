@@ -37,7 +37,7 @@ A maintainer can start the build workflow by hand. It then makes all packages wi
 
 ## RPM repository
 
-`https://getpresswork.github.io/presswork/rpm` is a repository for `dnf` and `rpm-ostree` with the packages `presswork` and `typst-pw` (D425, D439).
+`https://getpresswork.github.io/presswork/rpm` is a repository for `dnf` and `rpm-ostree` with the packages `presswork` and `typst-pw` (D425, D440).
 
 - `build-typst.sh` builds the command-line program of Typst with the patches in `third-party/typst`. `package-typst.sh` makes its package. The version of the package is the version of Typst, and its release number is the version of Presswork.
 - `rpm-repository.sh` signs the packages and the data about them. The data are on the website. The packages stay at the release on GitHub.

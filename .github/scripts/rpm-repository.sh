@@ -48,7 +48,6 @@ gpgcheck=${check}
 repo_gpgcheck=${check}
 EOF
 if [[ -n "${key}" ]]; then
-  # rpm-ostree on Fedora Silverblue takes a key only from a file on the computer. dnf takes both.
-  echo "gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-presswork" >> "${output}/presswork.repo"
+  echo "gpgkey=${site}/presswork.asc" >> "${output}/presswork.repo"
 fi
 echo "The repository of $(find "${packages}" -name '*.rpm' | wc -l) packages is in ${output}."

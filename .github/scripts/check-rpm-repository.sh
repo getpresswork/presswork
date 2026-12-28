@@ -60,11 +60,14 @@ cat > "${work}/check.sh" << 'EOF'
 set -euo pipefail
 version="$1"
 site="$2"
-curl -fsS -o /etc/pki/rpm-gpg/RPM-GPG-KEY-presswork "${site}/rpm/presswork.asc" \
-  -o /etc/yum.repos.d/presswork.repo "${site}/rpm/presswork.repo"
+curl -fsS "${site}/rpm/presswork.repo" -o /etc/yum.repos.d/presswork.repo
 rpm -qa | sort > /tmp/before
 if command -v rpm-ostree > /dev/null; then
-  # The system folders are read-only on Silverblue, and each more package makes an update slower.
+  # rpm-ostree does not take a key from an address without TLS, such as the site of this check.
+  key=/etc/pki/rpm-gpg/RPM-GPG-KEY-presswork
+  curl -fsS "${site}/rpm/presswork.asc" -o "${key}"
+  sed -i "s|^gpgkey=.*|gpgkey=file://${key}|" /etc/yum.repos.d/presswork.repo
+  # Each more package makes an update of Silverblue slower.
   rpm-ostree install presswork typst-pw
   [[ "$(rpm -qa | sort | comm -13 /tmp/before - | wc -l)" == 2 ]]
   grep -q ':application/x-presswork-project:presswork\.toml' /usr/share/mime/globs2
