@@ -14,13 +14,14 @@ use presswork_typst::{
     today,
 };
 
-use crate::cli::{Cli, Command, Files, Target};
+use crate::cli::{Build, Cli, Command, Files, Target};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::location::line_column;
+use crate::verify::Verifier;
 
 pub(crate) const SUCCESS: u8 = 0;
 pub(crate) const FAILURE: u8 = 1;
-const USER_AGENT: &str = concat!(
+pub(crate) const USER_AGENT: &str = concat!(
     "Presswork CLI/",
     env!("CARGO_PKG_VERSION"),
     " (https://github.com/getpresswork/presswork)"
@@ -33,8 +34,8 @@ pub(crate) fn run(cli: &Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         err,
     };
     let done = match &cli.command {
-        Command::Build(target) => work(target, true, &mut console),
-        Command::Check(target) => work(target, false, &mut console),
+        Command::Build(build) => work(&build.target, Some(build), &mut console),
+        Command::Check(target) => work(target, None, &mut console),
         Command::Format(files) => format(files, &mut console),
     };
     match done {
@@ -43,7 +44,7 @@ pub(crate) fn run(cli: &Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     }
 }
 
-struct Failed;
+pub(crate) struct Failed;
 
 fn format(files: &Files, console: &mut Console<'_>) -> Result<(), Failed> {
     let project = Project::open(&files.folder).map_err(|error| console.project_error(&error))?;
@@ -90,7 +91,7 @@ fn format(files: &Files, console: &mut Console<'_>) -> Result<(), Failed> {
     result
 }
 
-fn work(target: &Target, build: bool, console: &mut Console<'_>) -> Result<(), Failed> {
+fn work(target: &Target, build: Option<&Build>, console: &mut Console<'_>) -> Result<(), Failed> {
     let project = Project::open(&target.folder).map_err(|error| console.project_error(&error))?;
     let manifest = project.manifest();
     accept_pin(manifest, console)?;
@@ -133,7 +134,7 @@ fn work(target: &Target, build: bool, console: &mut Console<'_>) -> Result<(), F
     for (profile, problem) in &problems {
         console.problem(&places, problem, &profile.name);
     }
-    if !build {
+    let Some(build) = build else {
         let others_agree = check_other_documents(&output, &profiles, &places, console);
         let layout = output
             .analysis
@@ -161,13 +162,22 @@ fn work(target: &Target, build: bool, console: &mut Console<'_>) -> Result<(), F
         } else {
             Err(Failed)
         };
-    }
+    };
+    let verifier = build
+        .verify
+        .then(|| Verifier::open(build.checkers.as_deref(), console))
+        .transpose()?;
     let mut result = Ok(());
     for profile in &profiles {
         match output.export_profile(profile, project.root(), &manifest.main) {
             Ok(export) => {
                 for file in export.files.iter().chain([&export.report]) {
                     console.written(&places, file);
+                }
+                if let Some(verifier) = &verifier {
+                    let checked =
+                        verifier.check(project.root(), profile, &export, &places, console);
+                    result = result.and(checked);
                 }
             }
             Err(error) => result = Err(console.export_error(&places, profile, &error)),
@@ -207,7 +217,10 @@ fn check_spelling(
     places: &Places<'_>,
     console: &mut Console<'_>,
 ) -> bool {
-    let folder = target.dictionaries.clone().or_else(default_dictionaries);
+    let folder = target
+        .dictionaries
+        .clone()
+        .or_else(|| data_folder("dictionaries"));
     let dictionaries = load_dictionaries(folder.as_deref());
     if dictionaries.is_empty() {
         return false;
@@ -253,9 +266,10 @@ fn check_style(
     !problems.is_empty()
 }
 
-fn default_dictionaries() -> Option<PathBuf> {
+/// A folder with the downloads of the desktop application.
+pub(crate) fn data_folder(name: &str) -> Option<PathBuf> {
     directories::ProjectDirs::from("io.github", "getpresswork", "Presswork")
-        .map(|directories| directories.data_local_dir().join("dictionaries"))
+        .map(|directories| directories.data_local_dir().join(name))
 }
 
 fn load_dictionaries(folder: Option<&Path>) -> Dictionaries {
@@ -322,14 +336,14 @@ fn colors_id(colors: Colors) -> &'static str {
     }
 }
 
-struct Places<'a> {
+pub(crate) struct Places<'a> {
     folder: &'a Path,
     main: &'a Path,
     text: &'a str,
 }
 
 impl Places<'_> {
-    fn shown(&self, path: &Path) -> String {
+    pub(crate) fn shown(&self, path: &Path) -> String {
         if self.folder == Path::new(".") {
             return path.display().to_string();
         }
@@ -355,20 +369,25 @@ impl Places<'_> {
     }
 }
 
-struct Console<'a> {
-    localizer: Localizer,
+pub(crate) struct Console<'a> {
+    pub(crate) localizer: Localizer,
     out: &'a mut dyn Write,
     err: &'a mut dyn Write,
 }
 
 impl Console<'_> {
-    fn fail(&mut self, id: &str, args: &FluentArgs<'_>) -> Failed {
+    /// Writes a line that is not a problem.
+    pub(crate) fn tell(&mut self, id: &str, args: &FluentArgs<'_>) {
+        let _ = writeln!(self.err, "{}", self.localizer.format(id, args));
+    }
+
+    pub(crate) fn fail(&mut self, id: &str, args: &FluentArgs<'_>) -> Failed {
         let message = self.localizer.format(id, args);
         self.report(None, Severity::Error, &message);
         Failed
     }
 
-    fn report(&mut self, place: Option<String>, severity: Severity, message: &str) {
+    pub(crate) fn report(&mut self, place: Option<String>, severity: Severity, message: &str) {
         let label = self.localizer.text(match severity {
             Severity::Error => "severity-error",
             Severity::Warning => "severity-warning",
@@ -1246,6 +1265,90 @@ mod tests {
         assert_eq!(ran.code, SUCCESS);
         assert!(ran.err.contains("The image has no alternative text."));
         assert!(folder.path().join("main.pdf").is_file());
+    }
+
+    const ARCHIVE: &str = "[project]\nname = \"Notes\"\n\n[[export]]\nname = \"print\"\n\
+                           output = \"print.pdf\"\nstandards = [\"a-2b\"]\n";
+
+    #[test]
+    fn a_file_without_a_reference_program_needs_no_checker() {
+        let folder = project(&[("presswork.toml", MANIFEST), ("main.typ", "Hello.")]);
+        let checkers = place(&folder, "checkers");
+
+        let ran = presswork(&[
+            "build",
+            "--verify",
+            "--checkers",
+            &checkers,
+            &argument(&folder),
+        ]);
+
+        assert_eq!((ran.code, ran.err.as_str()), (SUCCESS, ""));
+        assert!(!folder.path().join("checkers").exists());
+    }
+
+    #[cfg(unix)]
+    fn verified(manifest: &str, output: &str) -> (Ran, tempfile::TempDir) {
+        let folder = project(&[("presswork.toml", manifest), ("main.typ", "Hello.")]);
+        let checkers = folder.path().join("checkers");
+        presswork_toolchain::install_fake_checkers(&checkers, output).unwrap();
+        let checkers = checkers.display().to_string();
+        let ran = presswork(&[
+            "build",
+            "--verify",
+            "--checkers",
+            &checkers,
+            &argument(&folder),
+        ]);
+        (ran, folder)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_verified_build_tells_that_the_file_agrees() {
+        let output = r#"{"report": {"jobs": [{"validationResult": [{"compliant": true,
+            "profileName": "PDF/A-2b validation profile",
+            "details": {"ruleSummaries": []}}]}]}}"#;
+
+        let (ran, folder) = verified(ARCHIVE, output);
+
+        let agrees = format!(
+            "{} agrees with PDF/A-2b (veraPDF ",
+            place(&folder, "print.pdf")
+        );
+        assert_eq!(ran.code, SUCCESS);
+        assert!(ran.err.starts_with(&agrees), "{}", ran.err);
+        assert!(read(&folder, "print.report.json").contains("veraPDF"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fault_that_a_checker_finds_fails_the_build() {
+        let manifest = "[project]\nname = \"Notes\"\n\n[[export]]\nname = \"book\"\n\
+                        format = \"epub\"\noutput = \"notes.epub\"\n";
+        let output = r#"{"messages": [{"ID": "RSC-005", "severity": "ERROR",
+            "message": "element is not allowed", "locations": []}]}"#;
+
+        let (ran, folder) = verified(manifest, output);
+
+        let file = place(&folder, "notes.epub");
+        assert_eq!(ran.code, FAILURE);
+        assert_eq!(
+            ran.err,
+            format!("{file}: error: element is not allowed (RSC-005)\n")
+        );
+        assert!(folder.path().join("notes.epub").is_file());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_checker_that_gives_no_report_fails_the_build() {
+        let (ran, folder) = verified(ARCHIVE, "no memory");
+
+        let file = place(&folder, "print.pdf");
+        assert_eq!(ran.code, FAILURE);
+        let start = format!("error: veraPDF did not check {file}. ");
+        assert!(ran.err.starts_with(&start), "{}", ran.err);
     }
 
     #[test]

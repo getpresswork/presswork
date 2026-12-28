@@ -65,3 +65,16 @@ colors-gray = gray colors
 export-outside = The profile { $profile } writes { $path }. This path is outside the project folder.
 export-failed = Presswork cannot export the profile { $profile }. { $error }
 export-write-failed = Presswork cannot write { $path }. { $error }
+
+verify-no-folder = Presswork found no folder for the checkers of export files. Give a folder with --checkers.
+verify-no-list = Presswork cannot read its list of checkers. { $error }
+verify-download = The download of { $program } has { $size } MB.
+verify-agrees = { $path } agrees with { $standards } ({ $program } { $version }).
+verify-missing = The file does not say that it is { $standards }.
+verify-fault = { $count ->
+    [0] { $message } ({ $rule })
+    [one] Page { $pages }: { $message } ({ $rule })
+   *[other] Pages { $pages }: { $message } ({ $rule })
+}
+verify-failed = { $program } did not check { $path }. { $error }
+verify-epub = EPUB 3

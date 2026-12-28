@@ -2,6 +2,7 @@ mod cli;
 mod i18n;
 mod location;
 mod run;
+mod verify;
 
 use std::io;
 use std::process::ExitCode;

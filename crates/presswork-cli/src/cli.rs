@@ -16,7 +16,7 @@ pub(crate) struct Cli {
 #[derive(Debug, Clone, PartialEq, Eq, Subcommand)]
 pub(crate) enum Command {
     #[command(about = "Compile the project and write the files of its export profiles.")]
-    Build(Target),
+    Build(Build),
     #[command(about = "Compile the project and find preflight problems. Write no files.")]
     Check(Target),
     #[command(about = "Write the Typst files of the project in the standard format.")]
@@ -36,6 +36,24 @@ pub(crate) struct Files {
         help = "The project folder."
     )]
     pub(crate) folder: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Args)]
+pub(crate) struct Build {
+    #[arg(
+        long,
+        help = "Check each PDF/A, PDF/UA, and EPUB file with veraPDF or EPUBCheck, and fail if a file does not agree with its standard. The first check downloads these programs."
+    )]
+    pub(crate) verify: bool,
+    #[arg(
+        long,
+        value_name = "FOLDER",
+        requires = "verify",
+        help = "The folder for veraPDF and EPUBCheck. The default is the folder of the desktop application."
+    )]
+    pub(crate) checkers: Option<PathBuf>,
+    #[command(flatten)]
+    pub(crate) target: Target,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Args)]
@@ -80,10 +98,14 @@ mod tests {
     fn a_command_uses_the_current_folder_and_all_profiles_by_default() {
         assert_eq!(
             parse(&["build"]).command,
-            Command::Build(Target {
-                profiles: Vec::new(),
-                dictionaries: None,
-                folder: PathBuf::from("."),
+            Command::Build(Build {
+                verify: false,
+                checkers: None,
+                target: Target {
+                    profiles: Vec::new(),
+                    dictionaries: None,
+                    folder: PathBuf::from("."),
+                },
             })
         );
     }

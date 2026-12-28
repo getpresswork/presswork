@@ -24,4 +24,5 @@ presswork-typst.workspace = true
 unic-langid = { workspace = true, features = ["macros"] }
 
 [dev-dependencies]
+presswork-toolchain = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
