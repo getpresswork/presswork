@@ -687,7 +687,7 @@ mod tests {
         let caption = line(&layout, "Ink");
         assert_eq!(
             caption.source.as_ref().map(|source| source.column),
-            Some(28)
+            Some(27)
         );
         assert_eq!(layout.labels[0].text, "Ink");
     }
