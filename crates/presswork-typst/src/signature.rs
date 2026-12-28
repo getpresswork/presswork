@@ -6,7 +6,7 @@ use typst::syntax::ast::{self, AstNode as _};
 use typst::syntax::{LinkedNode, Side, Span, SyntaxKind, SyntaxMode};
 use typst_ide::{NamedItem, named_items};
 
-use crate::docs::{cast_text, summary};
+use crate::docs::{cast_text, clean_docs, summary};
 use crate::ide::Analysis;
 use crate::world::World;
 
@@ -208,7 +208,7 @@ fn native(param: &'static NativeParamInfo) -> SignatureParam {
             .default
             .map(|default| short(&default().repr()))
             .filter(|_| !param.positional),
-        docs: Some(summary(param.docs)).filter(|docs| !docs.is_empty()),
+        docs: Some(summary(&clean_docs(param.docs))).filter(|docs| !docs.is_empty()),
         settable: param.settable,
     }
 }
@@ -522,6 +522,15 @@ mod tests {
             assert_eq!(signature.params.len(), 2, "{call}");
             assert_eq!(signature.params[0].docs.as_deref(), Some("The words."));
             assert_eq!(signature.params[1].default.as_deref(), Some("1em"));
+        }
+    }
+    #[test]
+    fn the_text_about_a_parameter_has_no_reference_marks() {
+        let signature = at_bar("#table(|)").unwrap();
+
+        for param in &signature.params {
+            let docs = param.docs.as_deref().unwrap_or_default();
+            assert!(!docs.contains('@'), "{}: {docs}", param.name);
         }
     }
 }

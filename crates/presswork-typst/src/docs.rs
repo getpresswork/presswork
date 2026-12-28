@@ -449,7 +449,7 @@ fn plain_text(markdown: &str) -> String {
     text
 }
 
-fn clean_docs(docs: &str) -> String {
+pub(crate) fn clean_docs(docs: &str) -> String {
     let mut markdown = String::with_capacity(docs.len());
     write_children(&typst::syntax::parse(docs), &mut markdown);
     markdown
