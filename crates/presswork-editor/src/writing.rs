@@ -108,7 +108,8 @@ pub(crate) fn surround(
                 let place = |offset, assoc| changes.map_position(Position::new(offset), assoc);
                 if target.is_empty() {
                     let before = place(target.start, Assoc::Before).offset();
-                    return SelectionRange::cursor(Position::new(before + 1));
+                    let mark = usize::from(!is_in_empty_pair(&text, target.start, emphasis));
+                    return SelectionRange::cursor(Position::new(before + mark));
                 }
                 if range.is_empty() {
                     let at = range.head.offset();
@@ -144,8 +145,27 @@ fn target(buffer: &Buffer, text: &str, range: SelectionRange) -> Range<usize> {
     }
 }
 
+/// Tells if the position is between two marks that a first push of the keys
+/// made. Marks at the side of a word belong to other text.
+fn is_in_empty_pair(text: &str, at: usize, emphasis: Emphasis) -> bool {
+    let (mark, _) = emphasis.marks();
+    let sides = text[..at]
+        .strip_suffix(mark)
+        .zip(text[at..].strip_prefix(mark));
+    sides.is_some_and(|(before, after)| {
+        let is_free = |side: Option<char>| {
+            side.is_none_or(|side| !side.is_alphanumeric() && !mark.contains(side))
+        };
+        is_free(before.chars().next_back()) && is_free(after.chars().next())
+    })
+}
+
 fn marks(text: &str, target: &Range<usize>, emphasis: Emphasis) -> Vec<Edit> {
     let (mark, call) = emphasis.marks();
+    if is_in_empty_pair(text, target.start, emphasis) && target.is_empty() {
+        let pair = target.start - mark.len()..target.start + mark.len();
+        return vec![Edit::delete(offsets(pair))];
+    }
     if target.is_empty() {
         return vec![Edit::insert(Position::new(target.start), mark.repeat(2))];
     }
@@ -656,5 +676,12 @@ mod tests {
         assert_eq!(lines("-a|", newline), "-a\n|");
         assert_eq!(lines("|- a", newline), "\n|- a");
         assert_eq!(lines("- a ⟨b⟩", newline), "- a \n- |");
+    }
+    #[test]
+    fn a_second_push_removes_the_empty_marks() {
+        assert_eq!(bold("Good | paper."), "Good *|* paper.");
+        assert_eq!(bold("Good *|* paper."), "Good | paper.");
+        assert_eq!(bold("*|*"), "|");
+        assert_eq!(bold("*fine*|*paper*"), "*fine**|**paper*");
     }
 }
