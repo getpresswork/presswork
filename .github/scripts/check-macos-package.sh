@@ -48,6 +48,7 @@ expect_key CFBundleIdentifier io.github.getpresswork.Presswork
 expect_key CFBundleExecutable presswork
 expect_key CFBundleIconFile presswork
 expect_key CFBundleShortVersionString "${version}"
+expect_key CFBundleVersion "${version%%-*}"
 if [[ "$(lipo -archs "${app}/Contents/MacOS/presswork")" != "${arch}" ]]; then
   fail "the program is not for ${arch}"
 fi

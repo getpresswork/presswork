@@ -26,7 +26,7 @@ mkdir -p "${app}/Contents/MacOS" "${app}/Contents/Resources" dist
 
 cp "target/${target}/release/presswork" "${app}/Contents/MacOS/presswork"
 cp crates/presswork/icons/presswork.icns LICENSE NOTICE "${app}/Contents/Resources/"
-sed "s/@VERSION@/${version}/g" packaging/macos/Info.plist > "${app}/Contents/Info.plist"
+sed -e "s/@VERSION@/${version}/g" -e "s/@NUMBER@/${version%%-*}/g" packaging/macos/Info.plist > "${app}/Contents/Info.plist"
 plutil -lint "${app}/Contents/Info.plist"
 identity="${MACOS_SIGN_IDENTITY:-}"
 if [[ -n "${identity}" ]]; then

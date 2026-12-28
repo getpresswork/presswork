@@ -8,7 +8,8 @@ fi
 
 target="$1"
 label="$2"
-version="$3"
+# DEB and RPM sort 1.0.0~alpha.1 before 1.0.0.
+version="${3/-/\~}"
 tools="$4"
 id="io.github.getpresswork.Presswork"
 name="presswork-${label//\//-}-${target}"

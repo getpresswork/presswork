@@ -12,6 +12,8 @@ $arch = switch ($Target) {
     'aarch64-pc-windows-msvc' { 'arm64' }
     default { throw "There is no MSI file for $Target." }
 }
+# The version of an MSI file has only numbers. A prerelease has the numbers of its release.
+$number = $Version -replace '-.*$'
 $name = "presswork-$($Label -replace '/', '-')-$Target"
 $Tools = (Resolve-Path $Tools).Path
 
@@ -49,7 +51,7 @@ New-Item -ItemType Directory -Force dist | Out-Null
     -arch $arch `
     -ext $extension.FullName `
     -pdbtype none `
-    -d "Version=$Version" `
+    -d "Version=$number" `
     -d "Binary=target\$Target\release\presswork.exe" `
     -d 'Icon=crates\presswork\icons\presswork.ico' `
     -d 'License=LICENSE' `

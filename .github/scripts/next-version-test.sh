@@ -29,6 +29,16 @@ expect "a requested version cannot repeat the last release" error v0.1.4 0.1.4 0
 expect "a requested version cannot go back" error v0.1.4 0.1.3 0.1.4 0.1.5
 expect "a requested version has three numbers" error v0.1.4 0.2 0.1.4 0.1.5
 expect "a requested version contains only numbers" error v0.1.4 latest 0.1.4 0.1.5
+expect "a requested version can start the prereleases of a major release" 1.0.0-alpha.1 v0.4.6 1.0.0-alpha.1 0.4.6 0.4.7
+expect "a release after a prerelease bumps only its number" 1.0.0-alpha.2 v1.0.0-alpha.1 "" 1.0.0-alpha.1 1.0.0
+expect "the number of a prerelease is numeric" 1.0.0-alpha.10 v1.0.0-alpha.9 "" 1.0.0-alpha.9 1.0.0
+expect "beta comes after alpha" 1.0.0-beta.1 v1.0.0-alpha.12 1.0.0-beta.1 1.0.0-alpha.12 1.0.0
+expect "a release candidate comes after beta" 1.0.0-rc.1 v1.0.0-beta.3 1.0.0-rc.1 1.0.0-beta.3 1.0.0
+expect "the release comes after its prereleases" 1.0.0 v1.0.0-rc.2 1.0.0 1.0.0-rc.2 1.0.0
+expect "alpha cannot come after beta" error v1.0.0-beta.1 1.0.0-alpha.2 1.0.0-beta.1 1.0.0
+expect "a prerelease cannot come after its release" error v1.0.0 1.0.0-rc.3 1.0.0 1.0.1
+expect "a prerelease has a known name" error v0.4.6 1.0.0-test.1 0.4.6 0.4.7
+expect "a prerelease has a number" error v0.4.6 1.0.0-alpha 0.4.6 0.4.7
 expect "the first release needs a version in Cargo.toml" error "" "" "" 0.1.0
 expect "the last tag must be a version" error v0.1 "" 0.1.0 0.2.0
 expect "the script needs four arguments" error v0.1.0

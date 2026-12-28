@@ -10,7 +10,7 @@ on:
         type: boolean
         default: true
       version:
-        description: Release this version, for example 0.2.0 at the end of milestone 2. Keep it empty to calculate the version.
+        description: Release this version, for example 1.0.0-beta.1 after the last alpha release. Keep it empty to calculate the version.
         type: string
         default: ""
 
@@ -81,7 +81,8 @@ jobs:
           calculated=$(git cliff --bumped-version 2> /dev/null || true)
           version=$(bash .github/scripts/next-version.sh "${last}" "${REQUESTED}" "${current}" "${calculated}")
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
-          echo "Next version: ${version}" >> "${GITHUB_STEP_SUMMARY}"
+          title=$(bash .github/scripts/release-title.sh "${version}")
+          echo "Next release: ${title}" >> "${GITHUB_STEP_SUMMARY}"
           sed -i "0,/^version = \".*\"/s//version = \"${version}\"/" Cargo.toml
           cargo update --workspace
           git cliff --tag "v${version}" --output CHANGELOG.md

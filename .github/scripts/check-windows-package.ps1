@@ -7,6 +7,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+$number = $Version -replace '-.*$'
 $msi = (Resolve-Path "dist\presswork-$($Label -replace '/', '-')-$Target.msi").Path
 $log = Join-Path ([IO.Path]::GetTempPath()) 'presswork-msi.log'
 $folder = Join-Path $env:ProgramFiles 'Presswork'
@@ -50,8 +51,8 @@ foreach ($file in $program, (Join-Path $folder 'LICENSE.txt'), (Join-Path $folde
 if ($Signed) { Test-Signature $program }
 $entry = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
     Where-Object { $_.DisplayName -eq 'Presswork' }
-if ($entry.DisplayVersion -ne $Version) {
-    Fail "the installed version is '$($entry.DisplayVersion)', not '$Version'"
+if ($entry.DisplayVersion -ne $number) {
+    Fail "the installed version is '$($entry.DisplayVersion)', not '$number'"
 }
 if ($null -eq (Get-ItemProperty $typst -Name 'Presswork.Typst' -ErrorAction SilentlyContinue)) {
     Fail 'the installer does not offer Presswork for Typst files'

@@ -8,7 +8,7 @@ fi
 
 target="$1"
 label="$2"
-version="$3"
+version="${3/-/\~}"
 id="io.github.getpresswork.Presswork"
 name="dist/presswork-${label//\//-}-${target}"
 failures=0
