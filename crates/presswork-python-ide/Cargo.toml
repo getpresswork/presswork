@@ -1,0 +1,33 @@
+[package]
+name = "presswork-python-ide"
+description = "Completion, hints, problems, and formatting for Python files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ruff_db = { workspace = true, features = ["os"] }
+ruff_formatter.workspace = true
+ruff_notebook.workspace = true
+ruff_python_ast.workspace = true
+ruff_python_formatter.workspace = true
+ruff_python_parser.workspace = true
+ruff_text_size.workspace = true
+salsa.workspace = true
+thiserror.workspace = true
+toml_edit.workspace = true
+tracing.workspace = true
+ty_module_resolver.workspace = true
+ty_python_core.workspace = true
+ty_python_semantic.workspace = true
+ty_vendored.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

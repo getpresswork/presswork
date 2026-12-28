@@ -35,6 +35,13 @@ Copyright 2019 Héctor Ramón, Iced contributors.
 Licensed under the MIT License.
 Refer to third-party/iced/README.md for the changes, and to third-party/iced/LICENSE for the license of iced.
 
+This product includes parts of Ruff and ty (https://github.com/astral-sh/ruff).
+Copyright (c) 2022 Charles Marsh, 2025-2026 Astral Software Inc., and 2026 OpenAI.
+Licensed under the MIT License.
+
+ty includes typeshed (https://github.com/python/typeshed).
+Licensed under the Apache License, Version 2.0, with parts under the MIT License.
+
 This product includes the fonts of typst-assets (https://github.com/typst/typst-assets):
 - Libertinus Serif, licensed under the SIL Open Font License, Version 1.1.
 - New Computer Modern, licensed under the GUST Font License, Version 1.0.
