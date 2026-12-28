@@ -1,0 +1,363 @@
+{
+  "frame": [1920, 1080],
+  "rate": 60,
+  "scene_rate": 20,
+  "music": {
+    "first": 0.018,
+    "per_minute": 123.98,
+    "parts": [[0, 128], [192, 295]],
+    "move": -0.005167,
+    "joint": 0.01,
+    "fade": 0.8,
+    "loudness": -14,
+    "peak": -1.8,
+    "range": 11
+  },
+  "end": 231,
+  "sides": {
+    "official": ["Typst {version-official}", "official release"],
+    "patched": ["Typst {version-patched}", "the same release with Presswork’s patches"]
+  },
+  "shots": [
+    {
+      "kind": "race",
+      "start": 0,
+      "sides": true,
+      "edit": 5,
+      "lens": [1573, 929, 2350, 988],
+      "word": [1637, 961, 1688, 985],
+      "changes": [1587, 933, 2334, 985],
+      "grow": {"official": [1.5, 1.5], "patched": [2, 1.5]},
+      "zoom": 3.06,
+      "late": {"beats": 5, "words": "After {race-official} seconds: the new word is on the page."},
+      "captions": [
+        [0, 13.5, "A test book with more than 5,000 pages and 15,000 citations. The same word is added in both."],
+        [13.5, 22, "The page shows the new word after {race-patched} seconds. Official Typst still works on it."]
+      ]
+    },
+    {
+      "kind": "bars",
+      "start": 22,
+      "sides": true,
+      "value": "word",
+      "rows": [22.5, 1, 6],
+      "names": {"gibbon": "Gibbon, {pages-gibbon} pages, no citations"},
+      "captions": [
+        [22, 30, "Time that Typst needs after one changed word"],
+        [30, 37, "The more citations a long book has, the more time you save."]
+      ]
+    },
+    {
+      "kind": "bars",
+      "start": 37,
+      "sides": true,
+      "value": "open",
+      "rows": [37, 0.25, 3.5],
+      "names": {"gibbon": "Gibbon, {pages-gibbon} pages"},
+      "captions": [
+        [37, 45, "Time to open a book. The correction of the long notes in Gibbon costs 0.8 seconds."]
+      ]
+    },
+    {
+      "kind": "bars",
+      "start": 45,
+      "sides": true,
+      "value": "memory",
+      "rows": [45, 0.25, 3],
+      "names": {"gibbon": "Gibbon, {pages-gibbon} pages"},
+      "captions": [[45, 53, "The most memory that Typst uses at one time"]]
+    },
+    {
+      "kind": "pages",
+      "start": 53,
+      "sides": true,
+      "views": [
+        {
+          "start": 53,
+          "official": ["gibbon-43"],
+          "patched": ["gibbon-43"],
+          "camera": [[53, 0, 183, 285, 570], [54, 2, 183, 150, 300], [57.6, 1.3, 183, 285, 570]],
+          "marks": [{"at": 55, "beats": 0.8, "official": 4, "patched": 3}]
+        },
+        {
+          "start": 59,
+          "official": ["gibbon-44"],
+          "patched": ["gibbon-44"],
+          "camera": [[59, 0, 183, 285, 570]],
+          "marks": [{"at": 59.2, "beats": 0.8, "official": 4, "patched": 3}]
+        },
+        {
+          "start": 61,
+          "official": ["gibbon-372"],
+          "patched": ["gibbon-372"],
+          "camera": [[61, 0, 183, 285, 570]],
+          "marks": [{"at": 61.2, "beats": 0.8, "official": 4, "patched": 3}]
+        },
+        {
+          "start": 63,
+          "official": ["gibbon-50"],
+          "patched": ["gibbon-50"],
+          "camera": [[63, 0, 183, 285, 570]],
+          "marks": [{"at": 63.2, "beats": 0.8, "official": 1, "patched": 2}]
+        },
+        {
+          "start": 65,
+          "official": ["gibbon-342"],
+          "patched": ["gibbon-342"],
+          "camera": [[65, 0, 183, 285, 570]],
+          "marks": [{"at": 65.2, "beats": 0.8, "official": 1, "patched": 3}]
+        },
+        {
+          "start": 67,
+          "official": ["gibbon-819"],
+          "patched": ["gibbon-819"],
+          "camera": [[67, 0, 183, 285, 570]],
+          "marks": [{"at": 67.2, "beats": 0.8, "official": 1, "patched": 3}]
+        }
+      ],
+      "captions": [
+        [53, 59, "Page 43 of Gibbon’s “Decline and Fall”: a long footnote takes all of the page."],
+        [59, 69, "This edition of Gibbon has footnotes that fill a page. In official Typst,\nthree pages have no text, and three more have only one line."]
+      ]
+    },
+    {
+      "kind": "pages",
+      "start": 69,
+      "sides": true,
+      "views": [
+        {
+          "start": 69,
+          "official": ["engravings-6"],
+          "patched": ["engravings-6"],
+          "camera": [[69, 0, 183, 285, 570], [69.8, 2.4, 187, 400, 246]],
+          "marks": [
+            {
+              "at": 72.5,
+              "beats": 1,
+              "official": [60.36, 405.17, 313.31, 417.71],
+              "patched": [60.36, 405.17, 313.31, 417.71]
+            }
+          ]
+        },
+        {
+          "start": 77,
+          "official": ["engravings-50"],
+          "patched": ["engravings-51"],
+          "camera": [[77, 0, 183, 285, 570]],
+          "settle": [77, 1.2, 24],
+          "marks": [
+            {"at": 78, "beats": 0.5, "official": [61, 38, 72, 51], "patched": [294, 38, 305, 51]},
+            {"at": 78.5, "beats": 1, "strength": 0.8, "patched": [130, 75, 226, 204]}
+          ],
+          "cards": {
+            "at": 80.5,
+            "official": "{wrong-official} of {engravings}",
+            "patched": "{wrong-patched} of {engravings}",
+            "words": "page numbers are wrong"
+          }
+        }
+      ],
+      "captions": [
+        [69, 72.5, "The list of engravings in Faraday’s “Chemical History of a Candle”"],
+        [72.5, 77, "Fig. 11 is on page 51. Official Typst says 50."],
+        [77, 85, "The page that each list gives for Fig. 11"]
+      ]
+    },
+    {
+      "kind": "lines",
+      "start": 85,
+      "sides": true,
+      "first": 86,
+      "camera": [183, 165, 300],
+      "settle": [0.5, 8],
+      "mark": 0.3,
+      "captions": [[85, 104, "The last line of a paragraph, alone at the top of a page"]]
+    },
+    {
+      "kind": "pages",
+      "start": 104,
+      "sides": true,
+      "views": [
+        {
+          "start": 104,
+          "official": ["table-1", "table-2"],
+          "patched": ["table-1", "table-2"],
+          "camera": {
+            "official": [[104, 0, 373.75, 280.75, 720], [107, 2, 183, 383.49, 330]],
+            "patched": [[104, 0, 373.75, 280.75, 720], [107, 2, 564.75, 164.96, 330]]
+          },
+          "marks": [
+            {
+              "at": 105,
+              "beats": 1,
+              "official": [49.86, 441.49, 313, 477.04],
+              "patched": [440.11, 62.96, 694.75, 98.51]
+            }
+          ]
+        }
+      ],
+      "captions": [
+        [104, 114, "A heading and a caption stay behind when their table moves to the next page."]
+      ]
+    },
+    {
+      "kind": "pages",
+      "start": 114,
+      "sides": true,
+      "views": [
+        {
+          "start": 114,
+          "official": ["contents-1", "contents-2"],
+          "patched": ["contents-1", "contents-2"],
+          "camera": {
+            "official": [[114, 0, 373.75, 280.75, 720], [117, 2, 183, 397.55, 330]],
+            "patched": [[114, 0, 373.75, 280.75, 720], [117, 2, 564.75, 164.96, 330]]
+          },
+          "marks": [
+            {
+              "at": 115,
+              "beats": 1,
+              "official": [49.86, 455.55, 133.59, 474.37],
+              "patched": [440.11, 62.96, 523.85, 81.78]
+            }
+          ]
+        }
+      ],
+      "captions": [[114, 122, "The title of a list of contents does the same."]]
+    },
+    {
+      "kind": "pages",
+      "start": 122,
+      "sides": true,
+      "views": [
+        {
+          "start": 122,
+          "official": ["title-note-5"],
+          "patched": ["title-note-5"],
+          "camera": [[122, 0, 183, 285, 570], [123, 2.4, 183, 370, 330]],
+          "marks": [
+            {"at": 125.5, "beats": 1, "official": [52, 245, 305, 259], "patched": [52, 245, 305, 259]},
+            {"at": 125.5, "beats": 1, "official": [60, 476, 302, 488]}
+          ]
+        },
+        {
+          "start": 130,
+          "official": ["title-note-135"],
+          "patched": ["title-note-135"],
+          "camera": [[130, 0, 183, 415, 250]],
+          "settle": [130, 1.2, 18],
+          "marks": [
+            {
+              "at": 131,
+              "beats": 0.6,
+              "official": [61, 475.5, 68.6, 488],
+              "patched": [61, 475.5, 68.6, 488]
+            }
+          ]
+        }
+      ],
+      "captions": [
+        [122, 130, "The footnote of a chapter title also appears in the contents,"],
+        [130, 137, "and then all footnotes in the book have the wrong number: {note-official} and not {note-patched}."]
+      ]
+    },
+    {
+      "kind": "window",
+      "start": 137,
+      "views": [
+        {
+          "start": 137,
+          "scene": "space",
+          "from": [137, 0],
+          "hold": [2.9, 1.2],
+          "camera": [[137, 0, 600, 296, 1200], [139, 2.5, 935, 372, 600], [145.4, 2, 948, 250, 600]]
+        },
+        {
+          "start": 149,
+          "scene": "guides",
+          "from": [149, 0],
+          "camera": [[149, 0, 600, 296, 1200], [150.5, 2.5, 948, 246, 600]]
+        }
+      ],
+      "captions": [
+        [137, 149, "Presswork can explain an empty space, because the patched Typst says what did not fit."],
+        [149, 158, "It also knows the margins, so it can show them and find text outside them."]
+      ]
+    },
+    {
+      "kind": "terminals",
+      "start": 158,
+      "sides": true,
+      "official": [
+        [158.5, "ink", "$ typst compile --pdf-standard x-4 main.typ"],
+        [161.5, "red", "error: invalid value 'x-4' for '--pdf-standard"],
+        [161.5, "red", "<PDF_STANDARD>'"],
+        [161.5, "muted", "  [possible values: 1.4, 1.5, 1.6, 1.7, 2.0, a-1b,"],
+        [161.5, "muted", "  a-1a, a-2b, a-2u, a-2a, a-3b, a-3u, a-3a, a-4,"],
+        [161.5, "muted", "  a-4f, a-4e, ua-1]"],
+        [161.5, "muted", ""],
+        [161.5, "muted", "  tip: a similar value exists: 'a-4'"]
+      ],
+      "patched": [
+        [158.5, "ink", "$ cat presswork.toml"],
+        [159.6, "muted", "[[export]]"],
+        [159.6, "muted", "name = \"Printer\""],
+        [159.6, "muted", "standards = [\"x-4\"]"],
+        [159.6, "muted", "icc-profile = \"print/coated.icc\""],
+        [159.6, "muted", "output = \"out/candle-printer.pdf\""],
+        [160, "muted", ""],
+        [161.5, "ink", "$ presswork-cli build ."],
+        [163.5, "blue", "out/candle-printer.pdf"],
+        [163.5, "blue", "out/Printer.report.json"],
+        [160, "muted", ""],
+        [164.5, "ink", "$ grep -a -o -m1 PDF/X-4 out/candle-printer.pdf"],
+        [167, "blue", "PDF/X-4"]
+      ],
+      "captions": [[158, 171, "Many printers ask for PDF/X-4. The patched Typst can make it."]]
+    },
+    {
+      "kind": "window",
+      "start": 171,
+      "views": [
+        {
+          "start": 171,
+          "scene": "versions",
+          "from": [176.5, 0.5],
+          "camera": [[171, 0, 600, 296, 1200], [171.8, 2.2, 360, 440, 720]],
+          "pointer": [172.5, 2.6, [530, 500], [356, 424]]
+        }
+      ],
+      "captions": [
+        [171, 182, "If you want the official pages, one click brings them back for that book."]
+      ]
+    },
+    {
+      "kind": "table",
+      "start": 182,
+      "each": 2,
+      "rows": [
+        ["One word changed in a book of {pages-largest} pages", "{word-largest-official}", "{word-largest-patched}"],
+        ["Time to open that book", "{open-largest-official}", "{open-largest-patched}"],
+        ["Pages with no text, or one line, in Gibbon", "{bad-official} of {pages-gibbon}", "{bad-patched}"],
+        ["Last lines alone at the top of a page", "{alone-official}", "{alone-patched}"],
+        ["Wrong page numbers in the list of engravings", "{wrong-official} of {engravings}", "{wrong-patched}"],
+        ["Time to open Gibbon", "{open-gibbon-official}", "{open-gibbon-patched}"]
+      ],
+      "slower": 5,
+      "captions": [
+        [196, 208, "The same documents compile in both, and the patched Typst\npasses all {tests} of Typst’s own tests."]
+      ]
+    },
+    {
+      "kind": "end",
+      "start": 208,
+      "lines": [
+        [208, 450, 92, "SemiBold", "ink", "Presswork 1.0 “Diderot”"],
+        [210, 572, 54, "Medium", "ink", "Coming soon"],
+        [212, 680, 42, "Medium", "blue", "getpresswork.github.io/presswork"],
+        [214, 756, 32, "Medium", "muted", "Free and open source"],
+        [216, 985, 24, "Regular", "muted", "Music: “Four Beers’ Polka” by Kevin MacLeod (incompetech.com), CC BY 4.0"]
+      ]
+    }
+  ]
+}

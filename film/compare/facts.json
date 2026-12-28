@@ -1,0 +1,61 @@
+{
+  "measured": "2026-12-28",
+  "machine": "4 virtual Intel Xeon processors with 2.1 GHz, 16 GB of memory, Linux",
+  "versions": {"official": "0.15.1", "patched": "0.15.1-pw", "presswork": "1.0.0-alpha.1"},
+  "typst_tests": 3684,
+  "books": {
+    "handbook": {
+      "pages": 281,
+      "runs": 3,
+      "word": {"official": 0.147, "patched": 0.108},
+      "open": {"official": 2.11, "patched": 2.05},
+      "memory": {"official": 653, "patched": 596}
+    },
+    "complex": {
+      "pages": 792,
+      "runs": 3,
+      "word": {"official": 0.372, "patched": 0.3205},
+      "open": {"official": 5.74, "patched": 5.61},
+      "memory": {"official": 1742, "patched": 1573}
+    },
+    "gibbon": {
+      "pages": 875,
+      "runs": 3,
+      "word": {"official": 0.072, "patched": 0.059},
+      "open": {"official": 3.41, "patched": 4.15},
+      "memory": {"official": 776, "patched": 514}
+    },
+    "large": {
+      "pages": 1070,
+      "runs": 3,
+      "word": {"official": 1.072, "patched": 0.437},
+      "open": {"official": 8.37, "patched": 7.29},
+      "memory": {"official": 1975, "patched": 1765}
+    },
+    "largest": {
+      "pages": 5014,
+      "runs": 1,
+      "word": {"official": 37.8415, "patched": 2.62},
+      "open": {"official": 110.52, "patched": 35.69},
+      "memory": {"official": 9082, "patched": 8274}
+    }
+  },
+  "race": {
+    "word": {"official": 38.9, "patched": 4.25},
+    "ready": {"official": 41.9, "patched": 7.35}
+  },
+  "faults": {
+    "official": {
+      "gibbon": {"empty": [43, 44, 372], "single": [50, 342, 819], "alone": [5, 49, 50, 75, 176, 210, 302, 317, 517, 554, 630, 719, 750, 781, 787]},
+      "engravings": {"wrong": [11, 12, 15, 19, 27, 30], "all": 38},
+      "title-note": {"number": 21, "in_contents": true},
+      "alone": {"table": true, "contents": true}
+    },
+    "patched": {
+      "gibbon": {"empty": [], "single": [], "alone": []},
+      "engravings": {"wrong": [], "all": 38},
+      "title-note": {"number": 20, "in_contents": false},
+      "alone": {"table": false, "contents": false}
+    }
+  }
+}

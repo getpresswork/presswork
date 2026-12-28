@@ -4078,3 +4078,16 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A JPEG that has a correct header but no correct pixels gives no error. Its place in the preview is empty.
 - **Reason:** Eight photos with 24 megapixels used 683 MB, and the export took 1.29 seconds. With the patch, they use 180 MB and 0.19 seconds, and the files are identical. The decoder accepted a JPEG with a missing half before this patch too, so the error found almost no damage.
 - **Other options:** A limit for the memory of the images, which a book with many photos reaches. A check of each JPEG in the background, which costs the time that the patch saves.
+
+## D415. One command makes the comparison film
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner (the film and its content). Default (the details).
+- **Decision:**
+  - `bash film/compare/make` makes the film that compares the official Typst with the Typst of Presswork. It gets the official release, the texts, and the music from their sources, and compares the digest of each file.
+  - The pages of the official side come from the program of the official release. The times and the race use Presswork without the patches for speed and memory, and with `typst-corrections = false`.
+  - The command counts the faults on the pages again in each run. A different count stops it.
+  - The measured times and the memory are in `facts.json`, with the date and the computer. The command does not measure them again, and the film shows the recorded pictures at these times. The option `--measure` writes new numbers.
+  - The film also shows the result that is better in the official Typst.
+- **Reason:** Users of Typst can repeat each comparison. The times depend on the computer, so a film with new times would be different in each run, and its captions and cuts would be wrong.
+- **Not in this version:** A workflow on GitHub. The largest book needs 9 GB of memory, and the two builds need 10 GB of disk space.
+- **Other options:** New times in each run. Only the finished film, without its tools. A different application for the official side, which would also compare the applications.

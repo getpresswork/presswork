@@ -1,0 +1,8 @@
+# The first film gives the versions of Pillow and numpy. PyMuPDF reads and draws the PDF
+# files. Its other packages are only for functions that this film does not use.
+--requirement ../requirements.txt
+pymupdf==2.3 \
+    --hash=sha256:2750f14124e11712b714b13a1c51ed6c501901749179587f460149c0ff3f6e22 \
+    --hash=sha256:5044773c007da38aa8060570145ce93623fcf332fc63cf3dc3484b3d30570d67 \
+    --hash=sha256:95bab182464023035ad5cefa78b467fa53c296161e928c278645f0badc12bfae \
+    --hash=sha256:d6c767516bfe00c9b36edbd6f699f8a49638a1504bfeb07b46e248de15513bec

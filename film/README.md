@@ -2,6 +2,8 @@
 
 A film of 2 minutes and 57 seconds shows 60 functions of Presswork at work on one real book. In the main part, 20 shots go from the first words of a chapter to the facing pages of the book. A fast part then shows 40 other functions, and the film ends with the name of the next version. The captions and the music carry the film, and there is no voice. Each window is the real application.
 
+A second film compares the official Typst with the Typst of Presswork. Its tools are in the folder `compare`, and `compare/README.md` tells you how to make it.
+
 ## Make the film
 
 1. Use Linux with the Rust toolchain, Python 3.12 to 3.14, and ffmpeg 6.1.1. Ubuntu 24.04 has the correct ffmpeg.

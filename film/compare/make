@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+folder="$(cd "$(dirname "$0")" && pwd)"
+tools="${folder}/../../target/film/compare/tools"
+packages="${folder}/requirements.txt"
+export PYTHONDONTWRITEBYTECODE=1
+
+if ! cmp --silent "${packages}" "${tools}/requirements.txt"; then
+  rm -rf "${tools}"
+  python3 -m venv "${tools}"
+  "${tools}/bin/pip" install --quiet --disable-pip-version-check --no-deps --require-hashes --requirement "${packages}"
+  cp "${packages}" "${tools}/requirements.txt"
+fi
+
+if [[ "${1:-}" == --test ]]; then
+  exec "${tools}/bin/python" -m unittest discover --start-directory "${folder}"
+fi
+exec "${tools}/bin/python" "${folder}/compare.py" "$@"
