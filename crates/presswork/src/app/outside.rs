@@ -207,7 +207,8 @@ pub(super) fn save_over(
             tracing::warn!(%error, "The text of the other program was not kept");
         }
     }
-    write_file(root, file, editor)?;
+    // A save can fail after the text is on the disk. That text is not from another program.
+    write_file(root, file, editor).inspect_err(|_| autosave.look(editor, &path))?;
     autosave.wrote(editor);
     Ok(Written::Saved)
 }

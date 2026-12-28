@@ -33,6 +33,8 @@ pub(super) struct Beside {
     pub(super) versions: Versions,
     pub(super) words: WordCount,
     pub(super) data: Checks,
+    /// The notice about a save that failed.
+    pub(super) save_problem: Option<String>,
 }
 
 #[derive(Debug, Default)]

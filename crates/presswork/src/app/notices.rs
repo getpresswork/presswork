@@ -94,6 +94,19 @@ impl App {
         self.notice = Some(text);
     }
 
+    /// Shows why a save failed. The notice goes away when all text is saved.
+    pub(super) fn tell_save(&mut self, problem: Option<String>) {
+        if problem.is_some() {
+            self.notice.clone_from(&problem);
+            self.beside.save_problem = problem;
+        } else if self.is_saved() {
+            let old = self.beside.save_problem.take();
+            if old.is_some() && self.notice == old {
+                self.notice = None;
+            }
+        }
+    }
+
     /// Puts a new notice into the list. The open list already shows it, so then
     /// no card is necessary.
     pub(super) fn list_notice(&mut self) {

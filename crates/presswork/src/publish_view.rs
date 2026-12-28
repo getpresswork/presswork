@@ -235,6 +235,12 @@ impl PublishView {
         self.trouble = None;
     }
 
+    /// The document has no errors now, so an export does not fail because of them.
+    pub(crate) fn document_is_good(&mut self) {
+        self.states
+            .retain(|_, state| !matches!(state, State::Failed(ExportFailure::NoPages)));
+    }
+
     pub(crate) fn forget_trouble(&mut self) {
         self.trouble = None;
     }
@@ -922,6 +928,22 @@ mod tests {
         let mut ui = simulator(view.view(&localizer, &[pdf()], Path::new("main.typ"), true, None));
 
         assert!(ui.find(localizer.text("publish-no-pages")).is_ok());
+    }
+
+    #[test]
+    fn a_correct_document_takes_back_the_message_about_its_errors() {
+        let mut view = PublishView::default();
+        for (index, failure) in [ExportFailure::NoPages, ExportFailure::Stopped]
+            .into_iter()
+            .enumerate()
+        {
+            let run = view.start(index).unwrap();
+            view.finish(index, run, Err(failure));
+        }
+
+        view.document_is_good();
+
+        assert_eq!(view.states.keys().collect::<Vec<_>>(), [&1]);
     }
 
     #[test]

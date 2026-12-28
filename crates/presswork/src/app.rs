@@ -1695,9 +1695,7 @@ impl App {
         if outside {
             self.offer_disk();
         }
-        if let Some(notice) = problem.or_else(|| gone.map(|file| self.gone_notice(&file))) {
-            self.notice = Some(notice);
-        }
+        self.tell_save(problem.or_else(|| gone.map(|file| self.gone_notice(&file))));
         self.keep_unsaved();
     }
 
@@ -5001,7 +4999,7 @@ impl App {
         else {
             return;
         };
-        let mut outside = false;
+        let (mut outside, mut problem) = (false, None);
         for file in files {
             let (editor, saved) = if self.file.as_ref() == Some(file) {
                 (&self.editor, &mut self.saved)
@@ -5013,9 +5011,10 @@ impl App {
             match outside::save_over(&root, file, editor, &mut self.autosave) {
                 Ok(outside::Written::Saved) => *saved = editor.revision(),
                 Ok(outside::Written::Waits) => outside = true,
-                Err(error) => self.notice = Some(error.text(&self.localizer)),
+                Err(error) => problem = Some(error.text(&self.localizer)),
             }
         }
+        self.tell_save(problem);
         self.settle_offers();
         if outside {
             self.offer_disk();
@@ -5322,6 +5321,7 @@ impl App {
             self.outline.set_analysis(self.pages_analysis.as_ref());
             self.show_index();
             checks = self.start_checks(Arc::clone(&output));
+            self.publish.document_is_good();
         }
         let duration = output.duration;
         let proofread = if output.has_pages() {
@@ -6265,7 +6265,12 @@ impl App {
     fn home_action(&mut self, action: home_view::Action) {
         match action {
             home_view::Action::Search(words) => self.home_search = words,
-            home_view::Action::Forget(folder) => self.recent.remove(&folder),
+            home_view::Action::Forget(folder) => {
+                self.recent.remove(&folder);
+                if self.notice.as_ref() == Some(&self.missing_folder(&folder)) {
+                    self.notice = None;
+                }
+            }
         }
     }
 
@@ -10208,6 +10213,23 @@ mod tests {
     }
 
     #[test]
+    fn the_notice_about_a_failed_save_goes_away_after_a_good_save() {
+        let folder = chaptered();
+        let mut app = saving_app(&folder);
+        let obstacle = sidecar::path(folder.path(), Path::new("main.typ"));
+        fs::create_dir_all(&obstacle).unwrap();
+        send(&mut app, insert("Late. "));
+        send(&mut app, Message::Save);
+        assert!(app.notice.is_some());
+
+        fs::remove_dir(&obstacle).unwrap();
+        send(&mut app, Message::Save);
+
+        assert!(app.is_saved());
+        assert_eq!(app.notice, None);
+    }
+
+    #[test]
     fn recovered_text_does_not_replace_the_saved_files_before_a_person_selects() {
         let folder = chaptered();
         stopped_with_changes(&folder);
@@ -10647,6 +10669,7 @@ mod tests {
         );
         send(&mut app, Message::Home(home_view::Action::Forget(missing)));
         assert_eq!(app.recent.projects().len(), 0);
+        assert_eq!(app.notice, None);
     }
 
     #[test]
