@@ -42,7 +42,7 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 - A patch can correct the pages. It does not add functions or settings to the Typst language. So each document also compiles with the official Typst.
 - A change that can move content to a different place runs only if `Library::corrections` is on. Without it, each page is the same as with the official release.
 - Each patch that changes pages has a test in `crates/presswork-typst/tests/typst_patches.rs`.
-- All tests of Typst must pass with the corrections and without them. The tests, and a Typst program that you build from the clone, use the corrections if the environment has the variable `TYPST_CORRECTIONS`. One test is different with the corrections: `math-mat-semicolon` puts its text in the center, and the paragraph in the HTML file then has this alignment.
+- All tests of Typst must pass with the corrections and without them. The tests, and a Typst program that you build from the clone, use the corrections if the environment has the variable `TYPST_CORRECTIONS`. If a correction changes the expected output of a test in HTML, put the new hash in `tests/corrected/html.txt`, and tell the reason in the message of the patch.
 - A patch also changes the documentation. If it changes what the reference of Typst tells, it changes the text of the reference in the same crate, because the Docs pane of Presswork shows this text. If a person can see its effect, the [guide](../../guide/src/typst-versions.md) tells it. A new patch has a row in the table above.
 - Keep each patch small and about one subject. Then it is easy to move to the next Typst version.
 

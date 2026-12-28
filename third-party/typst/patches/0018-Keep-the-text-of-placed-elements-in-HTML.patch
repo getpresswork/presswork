@@ -14,6 +14,9 @@ space. An alignment that a rule sets applies to paragraphs and headings.
 Vertical spaces, lines, and shapes without text still give a warning.
 A formula stays as it was, because MathML has no element for such a text.
 
+The test math-mat-semicolon puts its text in the center. The file
+tests/corrected/html.txt has the hash of its output with the corrections.
+
 diff --git a/crates/typst-html/src/convert.rs b/crates/typst-html/src/convert.rs
 index b4dfe50..ffa98e7 100644
 --- a/crates/typst-html/src/convert.rs
@@ -471,3 +474,60 @@ index 0000000..20cb19c
 +            others.all(|other| other.name != property.name || other == property)
 +        })
 +}
+diff --git a/tests/corrected/html.txt b/tests/corrected/html.txt
+new file mode 100644
+index 0000000..25e0f36
+--- /dev/null
++++ b/tests/corrected/html.txt
+@@ -0,0 +1 @@
++f3dedb7c9f383d3a7aeaf4afd34ef287 math-mat-semicolon
+diff --git a/tests/src/collect.rs b/tests/src/collect.rs
+index 0f8cbdf..676680d 100644
+--- a/tests/src/collect.rs
++++ b/tests/src/collect.rs
+@@ -552,7 +552,7 @@ impl Collector {
+         }
+ 
+         let string = std::fs::read_to_string(path).unwrap_or_default();
+-        let hashed_refs = HashedRefs::from_str(&string)
++        let mut hashed_refs = HashedRefs::from_str(&string)
+             .inspect_err(|err| {
+                 self.errors.push(TestParseError::new(
+                     format!("error parsing reference hash file: {err}"),
+@@ -582,6 +582,20 @@ impl Collector {
+             }
+         }
+ 
++        // The corrections change the output of these tests.
++        if std::env::var_os("TYPST_CORRECTIONS").is_some() {
++            let path = format!("tests/corrected/{}.txt", output.sub_dir());
++            let string = std::fs::read_to_string(&path).unwrap_or_default();
++            match HashedRefs::from_str(&string) {
++                Ok(corrected) => hashed_refs.correct(corrected),
++                Err(err) => self.errors.push(TestParseError::new(
++                    format!("error parsing reference hash file: {err}"),
++                    Path::new(&path),
++                    0,
++                )),
++            }
++        }
++
+         Some(hashed_refs)
+     }
+ }
+diff --git a/tests/src/output.rs b/tests/src/output.rs
+index 1b90009..7ab41f8 100644
+--- a/tests/src/output.rs
++++ b/tests/src/output.rs
+@@ -73,6 +73,11 @@ impl HashedRefs {
+         self.refs.insert(name, hashed_ref);
+     }
+ 
++    /// Replace the hashes of the tests in `corrected`.
++    pub fn correct(&mut self, corrected: Self) {
++        self.refs.extend(corrected.refs);
++    }
++
+     /// Sort the reference hashes lexicographically.
+     pub fn sort(&mut self) {
+         self.refs.sort_keys();
