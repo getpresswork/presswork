@@ -307,17 +307,36 @@ fn shape(text: &str, pieces: &[(Range<usize>, Style)], colors: &Colors, width: f
                 .font(font_of(*style))
         })
         .collect();
-    Paragraph::with_spans(Text {
-        content: spans.as_slice(),
-        bounds: Size::new(width, f32::INFINITY),
-        size: Pixels(TEXT_SIZE),
-        line_height: text::LineHeight::Relative(LINE_HEIGHT),
-        font: font::MONO,
-        align_x: text::Alignment::Left,
-        align_y: Vertical::Top,
-        shaping: text::Shaping::Advanced,
-        wrapping: text::Wrapping::WordOrGlyph,
-    })
+    let paragraph = |wrapping| {
+        Paragraph::with_spans(Text {
+            content: spans.as_slice(),
+            bounds: Size::new(width, f32::INFINITY),
+            size: Pixels(TEXT_SIZE),
+            line_height: text::LineHeight::Relative(LINE_HEIGHT),
+            font: font::MONO,
+            align_x: text::Alignment::Left,
+            align_y: Vertical::Top,
+            shaping: text::Shaping::Advanced,
+            wrapping,
+        })
+    };
+    let by_words = paragraph(text::Wrapping::WordOrGlyph);
+    if starts_with_empty_row(&by_words, text) {
+        paragraph(text::Wrapping::Glyph)
+    } else {
+        by_words
+    }
+}
+
+/// A word that is too long for the first row goes below the indentation as a
+/// whole. Then only the number of the line stands in the first row.
+fn starts_with_empty_row(paragraph: &Paragraph, text: &str) -> bool {
+    let mut rows = paragraph.buffer().layout_runs();
+    let is_empty = rows.next().is_some_and(|row| {
+        let mut glyphs = row.glyphs.iter();
+        glyphs.all(|glyph| text[glyph.start..glyph.end].trim().is_empty())
+    });
+    is_empty && rows.next().is_some()
 }
 
 pub(crate) fn color(colors: &Colors, role: Option<Role>) -> Color {
@@ -582,5 +601,26 @@ pub(crate) mod tests {
 
         assert_eq!(rows.len(), 3);
         assert!(rows.iter().all(|row| row.width > 0.0));
+    }
+    #[test]
+    fn a_long_word_starts_next_to_its_indentation() {
+        let word = "a_name_that_is_too_long_for_one_row_of_the_editor";
+        let text = format!("    {word}");
+
+        let layout = layout(&text, 200.0);
+
+        let start = layout.caret(Position::new(0));
+        let first = layout.caret(Position::new(5));
+        assert_eq!(first.y, start.y);
+        assert!(layout.caret(Position::new(text.len())).y > start.y);
+    }
+
+    #[test]
+    fn a_long_word_after_other_words_goes_to_the_next_row() {
+        let text = "one two a_name_that_is_long";
+
+        let layout = layout(text, 200.0);
+
+        assert!(layout.caret(Position::new(9)).y > layout.caret(Position::new(0)).y);
     }
 }
