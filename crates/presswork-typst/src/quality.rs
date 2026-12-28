@@ -1,7 +1,7 @@
 use presswork_project::{BaselineFrom, LengthUnit, TypesetSettings};
 use typst::foundations::Content;
 use typst::introspection::{Location, Tag};
-use typst::layout::{Frame, FrameItem, PlaceElem, Point, Transform};
+use typst::layout::{Frame, FrameItem, ParLine, ParLineEnd, PlaceElem, Point, Transform};
 use typst::model::{FigureElem, FootnoteEntry, ParElem};
 use typst::pdf::ArtifactElem;
 use typst::syntax::Span;
@@ -31,6 +31,14 @@ pub(crate) struct Line {
     pub(crate) letterspacing: f64,
     pub(crate) span: Span,
     area: Area,
+    /// The place in the list of the lines of the page, and the end of the line.
+    set: Option<(usize, ParLineEnd)>,
+}
+
+impl Line {
+    fn ends_with_hyphen(&self) -> bool {
+        matches!(self.set, Some((_, ParLineEnd::Hyphen))) || self.text.trim_end().ends_with(HYPHENS)
+    }
 }
 
 pub(crate) struct Finding {
@@ -141,7 +149,7 @@ fn check(lines: &[Line], settings: &TypesetSettings, found: &mut Vec<Finding>) {
     }
     let mut run: Option<(usize, usize)> = None;
     for (index, line) in lines.iter().enumerate() {
-        if line.text.trim_end().ends_with(HYPHENS) {
+        if line.ends_with_hyphen() {
             let (start, count) = run.unwrap_or((index, 0));
             run = Some((start, count + 1));
             continue;
@@ -294,6 +302,41 @@ struct Paragraphs {
     open: Vec<Open>,
 }
 
+struct Page<'a> {
+    number: usize,
+    lines: &'a [(Point, ParLine)],
+}
+
+impl Page<'_> {
+    /// The line that a piece of text belongs to. The parts of a formula can be
+    /// above or below their line, so the text stays on the current line if it is
+    /// near. If a line contains a table with its own lines, the high line that
+    /// contains all of it is the correct one.
+    fn line_at(&self, at: Point, near: f64, current: Option<usize>) -> Option<(usize, ParLineEnd)> {
+        let (x, y) = (at.x.to_pt(), at.y.to_pt());
+        self.lines
+            .iter()
+            .enumerate()
+            .filter_map(|(index, (start, line))| {
+                let (left, baseline) = (start.x.to_pt(), start.y.to_pt());
+                let (above, below) = (line.ascent.to_pt(), line.descent.to_pt());
+                let away = (baseline - above - y).max(y - baseline - below).max(0.0);
+                let beside = x < left - near || x > left + line.width.to_pt() + near;
+                let away = if current == Some(index) && away <= near {
+                    -1.0
+                } else {
+                    away
+                };
+                (away <= near && !beside).then_some((away, above + below, index, line.end))
+            })
+            .min_by(|first, second| {
+                let nearer = first.0.total_cmp(&second.0);
+                nearer.then(second.1.total_cmp(&first.1))
+            })
+            .map(|(_, _, index, end)| (index, end))
+    }
+}
+
 struct Open {
     location: Location,
     lines: Option<usize>,
@@ -303,13 +346,17 @@ struct Open {
 pub(crate) fn paragraphs(document: &PagedDocument) -> Vec<Vec<Line>> {
     let mut paragraphs = Paragraphs::default();
     for (page, content) in document.pages().iter().enumerate() {
-        paragraphs.frame(&content.frame, Point::zero(), page);
+        let on_page = Page {
+            number: page,
+            lines: content.frame.par_lines(),
+        };
+        paragraphs.frame(&content.frame, Point::zero(), &on_page);
     }
     paragraphs.lines
 }
 
 impl Paragraphs {
-    fn frame(&mut self, frame: &Frame, offset: Point, page: usize) {
+    fn frame(&mut self, frame: &Frame, offset: Point, page: &Page<'_>) {
         for (position, item) in frame.items() {
             let at = offset + *position;
             match item {
@@ -357,19 +404,25 @@ impl Paragraphs {
         });
     }
 
-    fn text(&mut self, text: &TextItem, at: Point, page: usize) {
+    fn text(&mut self, text: &TextItem, at: Point, page: &Page<'_>) {
         let Some(index) = self.open.last().and_then(|open| open.lines) else {
             return;
         };
         let lines = &mut self.lines[index];
         let y = at.y.to_pt();
         let area = Area::of(text_rect(text), Transform::translate(at.x, at.y));
-        let continues = lines
-            .last()
-            .is_some_and(|line| line.page == page && (line.y - y).abs() <= NEW_LINE * line.size);
+        let last = lines.last().filter(|line| line.page == page.number);
+        let size = last.map_or(0.0, |line| line.size).max(text.size.to_pt());
+        let current = last.and_then(|line| line.set).map(|(index, _)| index);
+        let set = page.line_at(at, NEW_LINE * size, current);
+        let continues = last.is_some_and(|line| match (line.set, set) {
+            (Some((this, _)), Some((other, _))) => this == other,
+            (Some(_), None) => true,
+            (None, _) => (line.y - y).abs() <= NEW_LINE * line.size,
+        });
         if !continues {
             lines.push(Line {
-                page,
+                page: page.number,
                 y,
                 size: text.size.to_pt(),
                 text: String::new(),
@@ -380,6 +433,7 @@ impl Paragraphs {
                     .first()
                     .map_or_else(Span::detached, |glyph| glyph.span.0),
                 area,
+                set,
             });
         }
         if let Some(line) = lines.last_mut() {
@@ -464,6 +518,7 @@ mod tests {
                 width: 100.0,
                 height: 10.0,
             },
+            set: None,
         }
     }
 
@@ -548,6 +603,43 @@ mod tests {
         assert!(paragraphs[0].windows(2).all(|pair| pair[0].y < pair[1].y));
         assert_eq!(paragraphs[1].len(), 1);
         assert_eq!(paragraphs[1][0].text, "Short one.");
+    }
+
+    #[test]
+    fn a_high_formula_does_not_split_its_line() {
+        let paragraphs = layout(&format!(
+            "{NARROW}The ratio is $1 / x^2$ here and\\ $H_2$ in $display(sum_(i = 1)^n a_i / b_i)$ too."
+        ));
+
+        let texts: Vec<usize> = paragraphs.iter().map(Vec::len).collect();
+        assert_eq!(texts, [2], "{paragraphs:?}");
+    }
+
+    #[test]
+    fn a_line_in_the_next_column_is_a_new_line() {
+        let paragraphs = layout(
+            "#set page(width: 200pt, height: 50pt, margin: 5pt, columns: 2)\n\
+             #set text(size: 10pt, costs: (widow: 0%, orphan: 0%))\n\
+             One two three four five six seven eight nine ten eleven twelve thirteen.",
+        );
+
+        assert_eq!(paragraphs.len(), 1);
+        let lines = &paragraphs[0];
+        assert!(lines.windows(2).any(|pair| pair[1].y < pair[0].y));
+        assert!(lines.iter().all(|line| line.text.len() < 30), "{lines:?}");
+    }
+
+    #[test]
+    fn a_hyphen_from_the_layout_ends_a_line() {
+        let paragraphs = layout(&format!(
+            "{NARROW}#set par(justify: true)\n#set text(lang: \"en\", hyphenate: true)\n\
+             Internationalization characteristics misunderstanding responsibilities."
+        ));
+
+        assert!(
+            paragraphs[0].iter().any(Line::ends_with_hyphen),
+            "{paragraphs:?}"
+        );
     }
 
     #[test]

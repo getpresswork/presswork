@@ -89,7 +89,7 @@ The preview marks each problem on its page. The QA panel lists the problems, and
 
 In milestone 2, the report found the first five problems (D185). It now also finds text outside of the margins:
 
-- The report finds the paragraphs from the tags of the Typst output. So headings, table cells, and other text outside of paragraphs do not count. The lines of a paragraph come from the positions of its text.
+- The report finds the paragraphs from the tags of the Typst output. So headings, table cells, and other text outside of paragraphs do not count. The lines of a paragraph come from the layout of Typst, so a high formula does not divide its line (D407).
 - A widow or an orphan is a line alone on a different page or in a different column. A two-line paragraph across a break has both.
 - A line is hyphenated when it ends with a soft hyphen that Typst added, or with a hyphen. By default, more than three hyphenated lines in sequence are one problem.
 - A line is loose when one of its word spaces is wider than the limit, by default 150 % of the normal width of the space. The last line of a paragraph is never loose.
