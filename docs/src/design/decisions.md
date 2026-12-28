@@ -4306,6 +4306,6 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Three checks are off at first: layout by hand, a hyphen as a dash, and a space before a unit. The list `use` in the table `[source]` turns them on.
   - **Stop this check in the project** removes a check from `use`. For the other checks, it adds the name to `ignore`.
   - A typed number such as “Figure 3” is a problem only if the document has this figure and the text does not name a different work.
-  - The checks run only after a compilation without errors. Thus, if a hidden name stops the compilation, the error also names the line of the hidden name.
+  - The checks run only after a compilation without errors. Thus, if a hidden name stops the compilation, the error also names the line of the hidden name. If the text between two prices stops it, the error tells you to write `\$`.
 - **Reason:** Typst gives no warning for these texts, and the mistake is easy to miss on a page. The checks ran on five books and 105 templates from Typst Universe. In the books, the 15 checks that are on at first marked two places, and both were references that a person typed by hand. The three other checks marked correct text in some templates, for example an ISSN with a hyphen.
 - **Other options:** All checks on at first. An older book can then start with many marks on correct text. All checks off at first. Most persons would then not find them.

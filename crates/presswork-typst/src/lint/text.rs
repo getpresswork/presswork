@@ -1,5 +1,7 @@
+use std::ops::Range;
+
 use typst::syntax::ast;
-use typst::syntax::{LinkedNode, SyntaxKind};
+use typst::syntax::{LinkedNode, Side, Source, SyntaxKind};
 
 use super::{Found, SourceCheck};
 
@@ -221,6 +223,34 @@ fn tilde(place: &Place<'_, '_>) -> Option<Found> {
     let mut found = place.found(SourceCheck::LostCharacter, "~", format!("\\~{number}"));
     found.range.end += digits;
     Some(found)
+}
+
+/// Whether a place is in a formula that is the text between two prices.
+pub(crate) fn is_in_price(source: &Source, place: &Range<usize>) -> bool {
+    let root = LinkedNode::new(source.root());
+    let mut node = root.leaf_at(place.start, Side::After);
+    while let Some(inner) = node {
+        node = inner.parent().cloned();
+        let Some(outer) = node
+            .as_ref()
+            .filter(|_| inner.kind() == SyntaxKind::Equation)
+        else {
+            continue;
+        };
+        let nodes: Vec<LinkedNode<'_>> = outer.children().collect();
+        return nodes
+            .iter()
+            .position(|node| node.range() == inner.range())
+            .is_some_and(|index| {
+                money(&Place {
+                    before: &nodes[..index],
+                    node: &nodes[index],
+                    after: &nodes[index + 1..],
+                })
+                .is_some()
+            });
+    }
+    false
 }
 
 /// `$5 or $10` shows a formula.

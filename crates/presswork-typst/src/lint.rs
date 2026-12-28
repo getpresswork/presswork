@@ -20,6 +20,7 @@ use self::edges::Edges;
 use self::names::Names;
 pub(crate) use self::names::hidden_at;
 use self::numbers::Candidate;
+pub(crate) use self::text::is_in_price;
 use crate::ide::{Analysis, project_path};
 use crate::labels::label_places;
 use crate::outline::SourceRange;

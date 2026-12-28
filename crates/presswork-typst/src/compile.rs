@@ -7,7 +7,7 @@ use typst::{World as _, WorldExt as _};
 use typst_layout::PagedDocument;
 
 use crate::continued::{compile_from, compile_new};
-use crate::lint::hidden_at;
+use crate::lint::{hidden_at, is_in_price};
 use crate::outline::{SourceRange, source_range};
 use crate::world::World;
 
@@ -134,6 +134,9 @@ fn convert(world: &World, diagnostic: &SourceDiagnostic) -> Diagnostic {
     if diagnostic.message.starts_with("expected function") {
         hints.extend(hidden_function(world, diagnostic.span));
     }
+    if diagnostic.message.starts_with("unknown variable") && is_price(world, diagnostic.span) {
+        hints = vec!["`$` starts a formula; write `\\$` for a price".to_owned()];
+    }
     Diagnostic {
         severity: match diagnostic.severity {
             diag::Severity::Error => Severity::Error,
@@ -156,6 +159,13 @@ fn hidden_function(world: &World, span: DiagSpan) -> Option<String> {
         "line {line} gives the name `{}` to a different value",
         source.text().get(place)?
     ))
+}
+
+fn is_price(world: &World, span: DiagSpan) -> bool {
+    let source = span.id().and_then(|file| world.source(file).ok());
+    source
+        .zip(world.range(span))
+        .is_some_and(|(source, place)| is_in_price(&source, &place))
 }
 
 fn line(world: &World, span: DiagSpan) -> Option<usize> {
@@ -226,6 +236,17 @@ mod tests {
             let expected = "line 2 gives the name `text` to a different value".to_owned();
             assert!(hints.contains(&expected), "{text}: {hints:?}");
         }
+    }
+
+    #[test]
+    fn an_error_between_two_prices_tells_about_the_sign() {
+        let hints = |text: &str| errors(&compile(&world(text)))[0].hints.clone();
+
+        assert_eq!(
+            hints("It was $5 to $10 a year."),
+            ["`$` starts a formula; write `\\$` for a price"]
+        );
+        assert!(!hints("It was $5 to 10$ a year.")[0].contains("price"));
     }
 
     #[test]
