@@ -184,6 +184,27 @@ pub struct Library {
     /// Whether the layout uses the corrections that change pages. Without them,
     /// each page is the same as with the official release.
     pub corrections: bool,
+    /// The settings for the look of a page that the project selects.
+    pub refinements: Refinements,
+}
+
+/// Settings for the look of a page. Each one is off at first, because it changes
+/// pages.
+#[derive(Debug, Default, Copy, Clone, Eq, PartialEq, Hash)]
+pub struct Refinements {
+    /// Adds room between an italic letter and the upright character after it, if
+    /// the two are too close.
+    pub room_after_italics: bool,
+}
+
+impl Refinements {
+    /// Reads the names in the variable `TYPST_REFINEMENTS`, with commas between
+    /// them. The command line and the tests use it.
+    pub fn from_env() -> Self {
+        let names = std::env::var("TYPST_REFINEMENTS").unwrap_or_default();
+        let has = |name| names.split(',').any(|other| other.trim() == name);
+        Self { room_after_italics: has("room-after-italics") }
+    }
 }
 
 /// Configurable builder for the standard library.
@@ -195,6 +216,7 @@ pub struct LibraryBuilder {
     inputs: Option<Dict>,
     features: Features,
     corrections: bool,
+    refinements: Refinements,
 }
 
 impl LibraryBuilder {
@@ -206,6 +228,7 @@ impl LibraryBuilder {
             inputs: None,
             features: Features::default(),
             corrections: false,
+            refinements: Refinements::default(),
         }
     }
 
@@ -229,6 +252,12 @@ impl LibraryBuilder {
         self
     }
 
+    /// Configure the settings for the look of a page.
+    pub fn with_refinements(mut self, refinements: Refinements) -> Self {
+        self.refinements = refinements;
+        self
+    }
+
     /// Consumes the builder and returns a `Library`.
     pub fn build(self) -> Library {
         let math = math::module();
@@ -243,6 +272,7 @@ impl LibraryBuilder {
             std: Binding::detached(global),
             features: self.features,
             corrections: self.corrections,
+            refinements: self.refinements,
         }
     }
 }

@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use kurbo::{BezPath, Line, ParamCurve};
 use ttf_parser::{GlyphId, OutlineBuilder};
 use typst_library::layout::{Abs, Em, Frame, FrameItem, Point, Size};
@@ -160,7 +161,7 @@ fn determine_edges(
 }
 
 /// Builds a kurbo [`BezPath`] for a glyph.
-struct BezPathBuilder {
+pub(super) struct BezPathBuilder {
     path: BezPath,
     units_per_em: f64,
     font_size: Abs,
@@ -168,7 +169,7 @@ struct BezPathBuilder {
 }
 
 impl BezPathBuilder {
-    fn new(units_per_em: f64, font_size: Abs, x_offset: f64) -> Self {
+    pub(super) fn new(units_per_em: f64, font_size: Abs, x_offset: f64) -> Self {
         Self {
             path: BezPath::new(),
             units_per_em,
@@ -177,7 +178,7 @@ impl BezPathBuilder {
         }
     }
 
-    fn finish(self) -> BezPath {
+    pub(super) fn finish(self) -> BezPath {
         self.path
     }
 

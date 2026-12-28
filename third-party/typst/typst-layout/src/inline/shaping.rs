@@ -138,6 +138,8 @@ pub struct ShapedGlyph {
     pub glyph_id: u16,
     /// The advance width of the glyph.
     pub x_advance: Em,
+    /// The part of the advance width that is room after an italic letter.
+    pub room: Em,
     /// The horizontal offset of the glyph.
     pub x_offset: Em,
     /// The vertical offset of the glyph.
@@ -309,6 +311,12 @@ impl ShapedGlyph {
         self.x_offset -= amount;
         self.x_advance -= amount;
         self.adjustability.shrinkability.0 -= amount;
+    }
+
+    /// Add room after an italic letter.
+    pub fn add_room(&mut self, amount: Em) {
+        self.x_advance += amount;
+        self.room += amount;
     }
 
     /// Shrink the width of glyph on the right side.
@@ -560,7 +568,7 @@ impl<'a> ShapedText<'a> {
                 glyphs: Glyphs::from_slice(glyphs),
             }
         } else {
-            shape(
+            let mut shaped = shape(
                 engine,
                 text_range.start,
                 text,
@@ -568,7 +576,21 @@ impl<'a> ShapedText<'a> {
                 self.dir,
                 self.lang,
                 self.region,
-            )
+            );
+            if engine.library.refinements.room_after_italics {
+                shaped.keep_room(self);
+            }
+            shaped
+        }
+    }
+
+    /// Keep the room after the last glyph, if this is the end of `whole`.
+    fn keep_room(&mut self, whole: &ShapedText) {
+        if let Some(old) = whole.glyphs.last()
+            && let Some(new) = self.glyphs.to_mut().last_mut()
+            && (new.glyph_id, &new.range) == (old.glyph_id, &old.range)
+        {
+            new.add_room(old.room);
         }
     }
 
@@ -624,6 +646,7 @@ impl<'a> ShapedText<'a> {
                     font,
                     glyph_id: glyph_id.0,
                     x_advance,
+                    room: Em::zero(),
                     x_offset: Em::zero(),
                     y_offset: Em::zero(),
                     size,
@@ -1094,6 +1117,7 @@ fn shape_segment<'a>(
                 glyph_id: info.glyph_id as u16,
                 // TODO: Don't ignore y_advance.
                 x_advance,
+                room: Em::zero(),
                 x_offset: font.to_em(pos[i].x_offset) + script_compensation,
                 y_offset: font.to_em(pos[i].y_offset) + script_shift,
                 size: scale.at(ctx.size),
@@ -1245,6 +1269,7 @@ fn shape_tofus(ctx: &mut ShapingContext, base: usize, text: &str, font: &FontIns
             font: font.clone(),
             glyph_id: 0,
             x_advance,
+            room: Em::zero(),
             x_offset: Em::zero(),
             y_offset: Em::zero(),
             size: ctx.size,

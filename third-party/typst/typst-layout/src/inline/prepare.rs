@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use either::Either;
 use typst_library::layout::{Dir, Em};
 use typst_library::text::TextElem;
@@ -108,6 +109,10 @@ pub fn prepare<'a>(
 
     if config.cjk_latin_spacing {
         add_cjk_latin_spacing(&mut items);
+    }
+
+    if engine.library.refinements.room_after_italics {
+        slant::add_room_after_italics(&mut items);
     }
 
     Ok(Preparation {

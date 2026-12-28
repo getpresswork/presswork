@@ -190,6 +190,14 @@ pub fn line<'a>(
     // Use the trimmed range for robust boundary checks.
     adjust_cj_at_line_boundaries(p, trimmed_range, &mut items);
 
+    // An italic letter at the end of the line needs no room after it.
+    if let Some(shaped) = items.trailing_text_mut()
+        && shaped.glyphs.last().is_some_and(|glyph| !glyph.room.is_zero())
+        && let Some(glyph) = shaped.glyphs.to_mut().last_mut()
+    {
+        glyph.add_room(-glyph.room);
+    }
+
     // Deal with stretchability of glyphs at the end of the line.
     adjust_glyph_stretch_at_line_end(p, &mut items);
 

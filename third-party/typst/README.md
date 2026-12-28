@@ -35,13 +35,15 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | Give the lines of a paragraph | The typesetting checks know each line of a paragraph, also a line with a high formula. | No |
 | Give the source of each vertical space | A program can tell which element or rule makes the space between two blocks. | No |
 | Keep the text of placed elements in HTML | An e-book has the text of aligned paragraphs, grids, and shapes, with its alignment. | Only the HTML output |
+| Add room between an italic letter and an upright character | An italic letter does not touch the bracket, the question mark, or the footnote number after it. | If the project selects it |
 
 ## Rules
 
 - Do not change the files in the `typst-*` folders. Change a patch, then run the script. CI makes sure that the crates agree with the patches.
 - A patch can correct the pages. It does not add functions or settings to the Typst language. So each document also compiles with the official Typst.
 - A change that can move content to a different place runs only if `Library::corrections` is on. Without it, each page is the same as with the official release.
-- Each patch that changes pages has a test in `crates/presswork-typst/tests/typst_patches.rs`.
+- A change for the look of a page is a setting in `Library::refinements`, and it is off at first. The variable `TYPST_REFINEMENTS` has the names of the settings to use, with commas between them.
+- Each patch that changes pages has a test in `crates/presswork-typst/tests`.
 - All tests of Typst must pass with the corrections and without them. The tests, and a Typst program that you build from the clone, use the corrections if the environment has the variable `TYPST_CORRECTIONS`. If a correction changes the expected output of a test in HTML, put the new hash in `tests/corrected/html.txt`, and tell the reason in the message of the patch.
 - A patch also changes the documentation. If it changes what the reference of Typst tells, it changes the text of the reference in the same crate, because the Docs pane of Presswork shows this text. If a person can see its effect, the [guide](../../guide/src/typst-versions.md) tells it. A new patch has a row in the table above.
 - Keep each patch small and about one subject. Then it is easy to move to the next Typst version.

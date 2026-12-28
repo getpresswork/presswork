@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 #[path = "box.rs"]
 mod box_;
 mod collect;
@@ -7,6 +8,7 @@ mod line;
 mod linebreak;
 mod prepare;
 mod shaping;
+mod slant;
 
 pub use self::box_::layout_box;
 pub use self::shaping::{SharedShapingContext, create_shape_plan, get_font_and_covers};

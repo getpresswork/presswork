@@ -1,0 +1,428 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Mon, 28 Dec 2026 06:19:56 +0000
+Subject: [PATCH] Add room between an italic letter and an upright character
+
+An italic letter leans out of its own advance width. So it can touch the
+character after it, for example a bracket, a question mark, or the number of a
+footnote. With the new setting, the layout compares the outlines of the two
+characters at each height, and adds only the room that is missing.
+
+- A space that the author put there stays as it is.
+- The end of a line gets no room.
+- The setting is off at first, because it changes pages. It is not part of the
+  Typst language. A program sets it in the library. The command line and the
+  tests read it from the variable `TYPST_REFINEMENTS`.
+
+diff --git a/crates/typst-cli/src/world.rs b/crates/typst-cli/src/world.rs
+index 0b00d0b..22c60aa 100644
+--- a/crates/typst-cli/src/world.rs
++++ b/crates/typst-cli/src/world.rs
+@@ -68,6 +68,7 @@ impl SystemWorld {
+                 .with_inputs(inputs)
+                 .with_features(features)
+                 .with_corrections(std::env::var_os("TYPST_CORRECTIONS").is_some())
++                .with_refinements(typst::Refinements::from_env())
+                 .build()
+         };
+ 
+diff --git a/crates/typst-layout/src/inline/deco.rs b/crates/typst-layout/src/inline/deco.rs
+index 82b7889..ba91e81 100644
+--- a/crates/typst-layout/src/inline/deco.rs
++++ b/crates/typst-layout/src/inline/deco.rs
+@@ -160,7 +160,7 @@ fn determine_edges(
+ }
+ 
+ /// Builds a kurbo [`BezPath`] for a glyph.
+-struct BezPathBuilder {
++pub(super) struct BezPathBuilder {
+     path: BezPath,
+     units_per_em: f64,
+     font_size: Abs,
+@@ -168,7 +168,7 @@ struct BezPathBuilder {
+ }
+ 
+ impl BezPathBuilder {
+-    fn new(units_per_em: f64, font_size: Abs, x_offset: f64) -> Self {
++    pub(super) fn new(units_per_em: f64, font_size: Abs, x_offset: f64) -> Self {
+         Self {
+             path: BezPath::new(),
+             units_per_em,
+@@ -177,7 +177,7 @@ impl BezPathBuilder {
+         }
+     }
+ 
+-    fn finish(self) -> BezPath {
++    pub(super) fn finish(self) -> BezPath {
+         self.path
+     }
+ 
+diff --git a/crates/typst-layout/src/inline/line.rs b/crates/typst-layout/src/inline/line.rs
+index d9e55c3..1aa313b 100644
+--- a/crates/typst-layout/src/inline/line.rs
++++ b/crates/typst-layout/src/inline/line.rs
+@@ -189,6 +189,14 @@ pub fn line<'a>(
+     // Use the trimmed range for robust boundary checks.
+     adjust_cj_at_line_boundaries(p, trimmed_range, &mut items);
+ 
++    // An italic letter at the end of the line needs no room after it.
++    if let Some(shaped) = items.trailing_text_mut()
++        && shaped.glyphs.last().is_some_and(|glyph| !glyph.room.is_zero())
++        && let Some(glyph) = shaped.glyphs.to_mut().last_mut()
++    {
++        glyph.add_room(-glyph.room);
++    }
++
+     // Deal with stretchability of glyphs at the end of the line.
+     adjust_glyph_stretch_at_line_end(p, &mut items);
+ 
+diff --git a/crates/typst-layout/src/inline/mod.rs b/crates/typst-layout/src/inline/mod.rs
+index 259be81..6262efc 100644
+--- a/crates/typst-layout/src/inline/mod.rs
++++ b/crates/typst-layout/src/inline/mod.rs
+@@ -7,6 +7,7 @@ mod line;
+ mod linebreak;
+ mod prepare;
+ mod shaping;
++mod slant;
+ 
+ pub use self::box_::layout_box;
+ pub use self::shaping::{SharedShapingContext, create_shape_plan, get_font_and_covers};
+diff --git a/crates/typst-layout/src/inline/prepare.rs b/crates/typst-layout/src/inline/prepare.rs
+index b98ffcb..8964332 100644
+--- a/crates/typst-layout/src/inline/prepare.rs
++++ b/crates/typst-layout/src/inline/prepare.rs
+@@ -110,6 +110,10 @@ pub fn prepare<'a>(
+         add_cjk_latin_spacing(&mut items);
+     }
+ 
++    if engine.library.refinements.room_after_italics {
++        slant::add_room_after_italics(&mut items);
++    }
++
+     Ok(Preparation {
+         config,
+         text,
+diff --git a/crates/typst-layout/src/inline/shaping.rs b/crates/typst-layout/src/inline/shaping.rs
+index 3f566de..6190298 100644
+--- a/crates/typst-layout/src/inline/shaping.rs
++++ b/crates/typst-layout/src/inline/shaping.rs
+@@ -137,6 +137,8 @@ pub struct ShapedGlyph {
+     pub glyph_id: u16,
+     /// The advance width of the glyph.
+     pub x_advance: Em,
++    /// The part of the advance width that is room after an italic letter.
++    pub room: Em,
+     /// The horizontal offset of the glyph.
+     pub x_offset: Em,
+     /// The vertical offset of the glyph.
+@@ -310,6 +312,12 @@ impl ShapedGlyph {
+         self.adjustability.shrinkability.0 -= amount;
+     }
+ 
++    /// Add room after an italic letter.
++    pub fn add_room(&mut self, amount: Em) {
++        self.x_advance += amount;
++        self.room += amount;
++    }
++
+     /// Shrink the width of glyph on the right side.
+     pub fn shrink_right(&mut self, amount: Em) {
+         self.x_advance -= amount;
+@@ -559,7 +567,7 @@ impl<'a> ShapedText<'a> {
+                 glyphs: Glyphs::from_slice(glyphs),
+             }
+         } else {
+-            shape(
++            let mut shaped = shape(
+                 engine,
+                 text_range.start,
+                 text,
+@@ -567,7 +575,21 @@ impl<'a> ShapedText<'a> {
+                 self.dir,
+                 self.lang,
+                 self.region,
+-            )
++            );
++            if engine.library.refinements.room_after_italics {
++                shaped.keep_room(self);
++            }
++            shaped
++        }
++    }
++
++    /// Keep the room after the last glyph, if this is the end of `whole`.
++    fn keep_room(&mut self, whole: &ShapedText) {
++        if let Some(old) = whole.glyphs.last()
++            && let Some(new) = self.glyphs.to_mut().last_mut()
++            && (new.glyph_id, &new.range) == (old.glyph_id, &old.range)
++        {
++            new.add_room(old.room);
+         }
+     }
+ 
+@@ -623,6 +645,7 @@ impl<'a> ShapedText<'a> {
+                     font,
+                     glyph_id: glyph_id.0,
+                     x_advance,
++                    room: Em::zero(),
+                     x_offset: Em::zero(),
+                     y_offset: Em::zero(),
+                     size,
+@@ -1093,6 +1116,7 @@ fn shape_segment<'a>(
+                 glyph_id: info.glyph_id as u16,
+                 // TODO: Don't ignore y_advance.
+                 x_advance,
++                room: Em::zero(),
+                 x_offset: font.to_em(pos[i].x_offset) + script_compensation,
+                 y_offset: font.to_em(pos[i].y_offset) + script_shift,
+                 size: scale.at(ctx.size),
+@@ -1244,6 +1268,7 @@ fn shape_tofus(ctx: &mut ShapingContext, base: usize, text: &str, font: &FontIns
+             font: font.clone(),
+             glyph_id: 0,
+             x_advance,
++            room: Em::zero(),
+             x_offset: Em::zero(),
+             y_offset: Em::zero(),
+             size: ctx.size,
+diff --git a/crates/typst-layout/src/inline/slant.rs b/crates/typst-layout/src/inline/slant.rs
+new file mode 100644
+index 0000000..0392108
+--- /dev/null
++++ b/crates/typst-layout/src/inline/slant.rs
+@@ -0,0 +1,154 @@
++//! Room between an italic letter and the upright character after it.
++//!
++//! An italic letter leans to the right, out of its own advance width. So the
++//! letter can touch the character after it: a bracket, a question mark, or the
++//! number of a footnote.
++
++use typst_library::layout::Em;
++use typst_library::text::{FontInstance, FontStyle};
++use typst_utils::Scalar;
++
++use super::deco::BezPathBuilder;
++use super::*;
++
++/// The distance that the two characters get.
++const ROOM: f64 = 0.075;
++
++/// The largest addition. A letter such as "f" touches the next character only
++/// with its tip, and a larger space there looks like a space between words.
++const LARGEST: f64 = 0.17;
++
++/// The heights at which the two outlines are compared, in em from the baseline.
++const HEIGHTS: Range = 0..100;
++const LOWEST: f64 = -0.5;
++const STEP: f64 = 0.02;
++
++/// Adds the room that is missing after each run of italic text. A space that the
++/// author put there stays as it is.
++pub fn add_room_after_italics(items: &mut [(Range, Item)]) {
++    let mut before = None;
++    let mut space = Abs::zero();
++    for i in 0..items.len() {
++        let room = match &items[i].1 {
++            Item::Tag(_) | Item::Skip(_) => continue,
++            Item::Absolute(amount, _) => {
++                space += *amount;
++                continue;
++            }
++            Item::Text(text) if text.glyphs.is_empty() => continue,
++            Item::Text(text) => before
++                .filter(|_| space.approx_empty())
++                .and_then(|before: usize| items[before].1.text())
++                .and_then(|before| missing_room(before, text)),
++            _ => {
++                before = None;
++                continue;
++            }
++        };
++        if let Some(room) = room
++            && let Some(before) = before
++            && let Some(text) = items[before].1.text_mut()
++            && let Some(glyph) = text.glyphs.to_mut().last_mut()
++        {
++            glyph.add_room(room);
++        }
++        before = Some(i);
++        space = Abs::zero();
++    }
++}
++
++/// The room that is missing between two runs of text, in em of the first run.
++fn missing_room(before: &ShapedText, after: &ShapedText) -> Option<Em> {
++    if before.dir != Dir::LTR || after.dir != Dir::LTR {
++        return None;
++    }
++    let left = before.glyphs.last()?;
++    let right = after.glyphs.first()?;
++    if left.is_space() || right.is_space() || !leans(&left.font) || leans(&right.font) {
++        return None;
++    }
++
++    let scale = right.size / left.size;
++    let ends = edges(&left.font, left.glyph_id, Scalar::ONE, height(left, 1.0), true);
++    let starts =
++        edges(&right.font, right.glyph_id, scale.into(), height(right, scale), false);
++
++    let start = left.x_advance.get() + right.x_offset.get() * scale;
++    let distance = HEIGHTS
++        .filter_map(|i| {
++            // A tip that ends just below the other outline is also too close.
++            let near = i.saturating_sub(1)..(i + 2).min(HEIGHTS.end);
++            let next = starts[near].iter().copied().flatten().min()?;
++            Some(start + next.get() - left.x_offset.get() - ends[i]?.get())
++        })
++        .min_by(f64::total_cmp)?;
++
++    let missing = (ROOM - distance).min(LARGEST);
++    (missing > 0.0).then(|| Em::new(missing))
++}
++
++/// Whether the letters of a font lean.
++fn leans(font: &FontInstance) -> bool {
++    font.font().info().variant.style != FontStyle::Normal
++}
++
++/// The height of the baseline of a glyph.
++fn height(glyph: &ShapedGlyph, scale: f64) -> Scalar {
++    Scalar::new(glyph.y_offset.get() * scale)
++}
++
++/// The left or the right edge of the outline of a glyph at each height.
++#[comemo::memoize]
++fn edges(
++    font: &FontInstance,
++    glyph: u16,
++    scale: Scalar,
++    baseline: Scalar,
++    right: bool,
++) -> Vec<Option<Scalar>> {
++    let mut edges = vec![None; HEIGHTS.end];
++    let mut builder =
++        BezPathBuilder::new(font.units_per_em(), Abs::raw(scale.get()), 0.0);
++    font.ttf().outline_glyph(ttf_parser::GlyphId(glyph), &mut builder);
++
++    let mut add = |x: f64, step: usize| {
++        let x = Scalar::new(x);
++        let edge: &mut Option<Scalar> = &mut edges[step];
++        *edge = Some(match *edge {
++            Some(old) if right => old.max(x),
++            Some(old) => old.min(x),
++            None => x,
++        });
++    };
++
++    let mut last = kurbo::Point::ZERO;
++    let mut first = last;
++    kurbo::flatten(builder.finish(), STEP / 4.0, |element| {
++        let next = match element {
++            kurbo::PathEl::MoveTo(point) => {
++                (last, first) = (point, point);
++                return;
++            }
++            kurbo::PathEl::LineTo(point) => point,
++            _ => first,
++        };
++        // The outline has its heights below the baseline as positive numbers.
++        let step = |y: f64| (baseline.get() - y - LOWEST) / STEP;
++        let (from, to) = (step(last.y), step(next.y));
++        let (low, high) = (from.min(to), from.max(to));
++        let steps = (low.floor().max(0.0) as usize)
++            ..(high.floor().max(0.0) as usize + 1).min(HEIGHTS.end);
++        for i in steps {
++            for at in [low.max(i as f64), high.min(i as f64 + 1.0)] {
++                let share = if from == to { 0.0 } else { (at - from) / (to - from) };
++                add(last.x + share * (next.x - last.x), i);
++            }
++            if from == to {
++                add(next.x, i);
++            }
++        }
++        last = next;
++    });
++
++    edges
++}
+diff --git a/crates/typst-library/src/lib.rs b/crates/typst-library/src/lib.rs
+index fcef6a3..caebed9 100644
+--- a/crates/typst-library/src/lib.rs
++++ b/crates/typst-library/src/lib.rs
+@@ -183,6 +183,27 @@ pub struct Library {
+     /// Whether the layout uses the corrections that change pages. Without them,
+     /// each page is the same as with the official release.
+     pub corrections: bool,
++    /// The settings for the look of a page that the project selects.
++    pub refinements: Refinements,
++}
++
++/// Settings for the look of a page. Each one is off at first, because it changes
++/// pages.
++#[derive(Debug, Default, Copy, Clone, Eq, PartialEq, Hash)]
++pub struct Refinements {
++    /// Adds room between an italic letter and the upright character after it, if
++    /// the two are too close.
++    pub room_after_italics: bool,
++}
++
++impl Refinements {
++    /// Reads the names in the variable `TYPST_REFINEMENTS`, with commas between
++    /// them. The command line and the tests use it.
++    pub fn from_env() -> Self {
++        let names = std::env::var("TYPST_REFINEMENTS").unwrap_or_default();
++        let has = |name| names.split(',').any(|other| other.trim() == name);
++        Self { room_after_italics: has("room-after-italics") }
++    }
+ }
+ 
+ /// Configurable builder for the standard library.
+@@ -194,6 +215,7 @@ pub struct LibraryBuilder {
+     inputs: Option<Dict>,
+     features: Features,
+     corrections: bool,
++    refinements: Refinements,
+ }
+ 
+ impl LibraryBuilder {
+@@ -205,6 +227,7 @@ impl LibraryBuilder {
+             inputs: None,
+             features: Features::default(),
+             corrections: false,
++            refinements: Refinements::default(),
+         }
+     }
+ 
+@@ -228,6 +251,12 @@ impl LibraryBuilder {
+         self
+     }
+ 
++    /// Configure the settings for the look of a page.
++    pub fn with_refinements(mut self, refinements: Refinements) -> Self {
++        self.refinements = refinements;
++        self
++    }
++
+     /// Consumes the builder and returns a `Library`.
+     pub fn build(self) -> Library {
+         let math = math::module();
+@@ -242,6 +271,7 @@ impl LibraryBuilder {
+             std: Binding::detached(global),
+             features: self.features,
+             corrections: self.corrections,
++            refinements: self.refinements,
+         }
+     }
+ }
+diff --git a/tests/src/world.rs b/tests/src/world.rs
+index dae2dbe..4d659f7 100644
+--- a/tests/src/world.rs
++++ b/tests/src/world.rs
+@@ -174,6 +174,7 @@ fn library() -> Library {
+     let mut lib = Library::builder()
+         .with_features(Features::all())
+         .with_corrections(std::env::var_os("TYPST_CORRECTIONS").is_some())
++        .with_refinements(typst::Refinements::from_env())
+         .build();
+ 
+     // Hook up helpers into the global scope.
