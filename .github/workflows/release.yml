@@ -105,18 +105,21 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Sign the RPM packages and make their repository
+      - name: Make the signed RPM and APT repositories
         if: env.RPM_SIGNING_KEY != ''
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends createrepo-c rpm
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
           mkdir rpm
           mv dist/*.rpm rpm/
-          bash .github/scripts/rpm-repository.sh rpm \
-            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" repository
+          bash .github/scripts/rpm-repository.sh rpm "${url}" repositories/rpm
           mv rpm/*.rpm dist/
-          tar -czf "dist/presswork-${GITHUB_REF_NAME}-rpm-repository.tar.gz" -C repository .
+          bash .github/scripts/apt-repository.sh dist "${url}" repositories/apt
+          for kind in rpm apt; do
+            tar -czf "dist/presswork-${GITHUB_REF_NAME}-${kind}-repository.tar.gz" -C "repositories/${kind}" .
+          done
       - name: Write checksums
         working-directory: dist
         run: sha256sum presswork-* typst-pw-* > SHA256SUMS
@@ -136,7 +139,7 @@ jobs:
             "${flags[@]}"
 
   site:
-    name: Put the RPM repository on the website
+    name: Put the repositories on the website
     needs: publish
     runs-on: ubuntu-latest
     permissions:

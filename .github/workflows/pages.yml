@@ -8,7 +8,7 @@ on:
       - guide/**
       - site/**
       - .github/scripts/build-site.sh
-      - .github/scripts/site-rpm.sh
+      - .github/scripts/site-repositories.sh
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -29,7 +29,7 @@ jobs:
         with:
           tool: mdbook@0.5.4
       - run: bash .github/scripts/build-site.sh _site
-      - run: bash .github/scripts/site-rpm.sh _site
+      - run: bash .github/scripts/site-repositories.sh _site
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
@@ -49,3 +49,30 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # The release workflow starts this workflow, so this check runs after each release.
+  check:
+    name: Check the ${{ matrix.kind }} repository
+    needs: deploy
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: rpm
+            file: presswork.repo
+          - kind: apt
+            file: presswork.list
+    env:
+      KIND: ${{ matrix.kind }}
+      FILE: ${{ matrix.file }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          set -euo pipefail
+          if curl -fsS --retry 4 -o /dev/null "https://getpresswork.github.io/presswork/${KIND}/${FILE}"; then
+            bash ".github/scripts/check-${KIND}-repository.sh" website newest
+          else
+            echo "The website has no ${KIND} repository."
+          fi

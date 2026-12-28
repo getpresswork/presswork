@@ -173,7 +173,7 @@ jobs:
       - run: bash .github/scripts/typst-patches-test.sh
       - run: bash .github/scripts/typst-patches.sh check
       - run: bash .github/scripts/package-tools-test.sh
-      - run: bash .github/scripts/site-rpm-test.sh
+      - run: bash .github/scripts/site-repositories-test.sh
       - run: bash .github/scripts/server-image-test.sh
 
   documentation:

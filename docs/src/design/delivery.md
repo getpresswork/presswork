@@ -9,7 +9,7 @@ This chapter tells how a commit becomes a release.
 | Desktop | Windows 10 and 11 | x86_64, aarch64 | Windows Installer (MSI) file, compressed archive (ZIP) |
 | Desktop | macOS 13 or later | aarch64, x86_64 | disk image (DMG) with an app bundle, archive |
 | Desktop | Linux | x86_64, aarch64 | AppImage, Debian package (DEB), Red Hat package (RPM), archive |
-| Typst with the patches of Presswork (`typst-pw`) | Linux | x86_64, aarch64 | Red Hat package (RPM) |
+| Typst with the patches of Presswork (`typst-pw`) | Linux | x86_64, aarch64 | Debian package (DEB), Red Hat package (RPM) |
 | Server | Linux | x86_64, aarch64 | Container image, archive |
 
 The Linux packages and the server archive come from Ubuntu 22.04 runners. So they need glibc 2.35 or later. A check in the build fails when a program needs a newer glibc (D243).
@@ -35,17 +35,29 @@ The templates are in the `packaging` folder. The scripts are in `.github/scripts
 
 A maintainer can start the build workflow by hand. It then makes all packages without a release.
 
-## RPM repository
+## Fedora repository
 
 `https://getpresswork.github.io/presswork/rpm` is a repository for `dnf` and `rpm-ostree` with the packages `presswork` and `typst-pw` (D425, D440).
 
-- `build-typst.sh` builds the command-line program of Typst with the patches in `third-party/typst`. `package-typst.sh` makes its package. The version of the package is the version of Typst, and its release number is the version of Presswork.
+- `build-typst.sh` builds the command-line program of Typst with the patches in `third-party/typst`. `package-typst.sh` makes its RPM and DEB packages. The version of a package is the version of Typst, and its release number is the version of Presswork.
 - `rpm-repository.sh` signs the packages and the data about them. The data are on the website. The packages stay at the release on GitHub.
-- The release workflow puts the data into the file `presswork-v<version>-rpm-repository.tar.gz` of the release. Then it starts the Pages workflow, where `site-rpm.sh` puts them on the website. `site-rpm.sh` takes the newest release, and before 1.0.0 the newest prerelease.
+- The release workflow puts the data into the file `presswork-v<version>-rpm-repository.tar.gz` of the release. Then it starts the Pages workflow, where `site-repositories.sh` puts them on the website. `site-repositories.sh` takes the newest release, and before 1.0.0 the newest prerelease.
 - `fedora-versions.sh` asks Bodhi, the update system of Fedora, which versions the Fedora project maintains. In each build, also in the nightly build, `check-rpm-repository.sh` installs the packages in a container of each of these versions, and with `rpm-ostree` in the newest Fedora Silverblue. As a result, a new Fedora version gets the check without a change in Presswork.
 - The packages have files only in `/usr`, and no scripts. They need no package that Silverblue does not have. The check fails if this changes.
 
-The packages have one key, which signs only them. To make it, run `packaging/linux/make-rpm-key.sh` one time on your computer. It needs `gpg` and `gh`. The private key stays in a file on your computer, and it goes to the secret `RPM_SIGNING_KEY` of the repository on GitHub. Without the secret, a release has no RPM repository.
+## Linux Mint repository
+
+`https://getpresswork.github.io/presswork/apt` is a repository for `apt` with the packages `presswork` and `typst-pw` for x86_64 (D441). Linux Mint has no version for a different processor.
+
+- `apt-repository.sh` makes the data about the packages and signs them. The data have the checksum of each package. The release workflow puts them into the file `presswork-v<version>-apt-repository.tar.gz` of the release, and `site-repositories.sh` puts them on the website.
+- `apt` cannot take a package from a different website than the data. So the repository is a list of mirrors with two addresses: the website for the data, and the releases on GitHub for the packages. The list stays the same for all releases, because the path of each package contains the tag of its release.
+- `mint-versions.sh` reads on the website of the Linux Mint project which versions it maintains. In each build, also in the nightly build, `check-apt-repository.sh` installs the packages in a container of the newest version of each series. The site of this check has TLS, and it sends the packages from a different address, as GitHub does.
+
+After each release, the Pages workflow also does the two checks with the repositories on the website.
+
+## Key of the repositories
+
+The two repositories have one key, which signs only them. To make it, run `packaging/linux/make-rpm-key.sh` one time on your computer. It needs `gpg` and `gh`. The private key stays in a file on your computer, and it goes to the secret `RPM_SIGNING_KEY` of the repository on GitHub. Without the secret, a release has no repositories.
 
 The application icon comes from `crates/presswork/icons/presswork.svg` (D160). After a change to the SVG file, write the PNG, Windows icon (ICO), and Apple icon image (ICNS) files again with the ignored test `render_icons`:
 

@@ -62,16 +62,35 @@ Then install Presswork:
 
 At the first installation, `dnf` shows the key of the repository and asks you to accept it. After that, each new release comes with the updates of the system. Before 1.0, the repository has the prereleases. After 1.0, it has only the releases.
 
-### Typst with the corrections
+### Linux Mint repository
 
-The repository also has `typst-pw`, the command-line program of Typst with the [corrections](typst-versions.md) of Presswork. It does not need Presswork:
+The repository has Presswork for all Linux Mint versions that the Linux Mint project maintains. These are Linux Mint 21, 22, and 27, and Linux Mint Debian Edition (LMDE) 7. It starts with Presswork 1.0.0-alpha.2. Add the key and the repository one time:
 
 ```sh
-sudo dnf install typst-pw
-typst-pw compile book.typ
+sudo wget -O /etc/apt/keyrings/presswork.asc https://getpresswork.github.io/presswork/apt/presswork.asc
+sudo wget -O /etc/apt/sources.list.d/presswork.list https://getpresswork.github.io/presswork/apt/presswork.list
 ```
 
-On an atomic desktop, use `rpm-ostree install typst-pw`.
+Then install Presswork:
+
+```sh
+sudo apt update
+sudo apt install presswork
+```
+
+After that, the Update Manager shows each new release. To remove the repository, delete the two files. Before 1.0, the repository has the prereleases. After 1.0, it has only the releases.
+
+### Typst with the corrections
+
+The two repositories also have `typst-pw`, the command-line program of Typst with the [corrections](typst-versions.md) of Presswork. It does not need Presswork:
+
+| System | Command |
+| --- | --- |
+| Fedora with `dnf` | `sudo dnf install typst-pw` |
+| Fedora Silverblue and the other atomic desktops | `rpm-ostree install typst-pw` |
+| Linux Mint | `sudo apt install typst-pw` |
+
+Then compile a document with `typst-pw compile book.typ`.
 
 The command has its own name, so the official Typst can stay on the computer. `typst-pw` makes the same pages as Presswork. To get the pages of the official Typst, add `--corrections off`.
 
@@ -99,6 +118,6 @@ Refer to [Export and preflight](export.md#the-command-line-tool).
 
 At each start, Presswork asks GitHub for the newest release. If a newer release is available, a note shows its version. Select **Open the release page** to open the release in your browser.
 
-Presswork does not update itself yet. To install a new release, download and install its package. With the [Fedora repository](#fedora-repository), run `sudo dnf upgrade`, or `rpm-ostree upgrade` on an atomic desktop. Your projects, settings, and dictionaries stay.
+Presswork does not update itself yet. To install a new release, download and install its package. With the [Fedora repository](#fedora-repository), run `sudo dnf upgrade`, or `rpm-ostree upgrade` on an atomic desktop. With the [Linux Mint repository](#linux-mint-repository), use the Update Manager. Your projects, settings, and dictionaries stay.
 
 To stop the check, set the environment variable `PRESSWORK_UPDATE_CHECK=off`.

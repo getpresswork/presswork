@@ -7,14 +7,14 @@ failures=0
 expect() {
   local expected="$1" chosen
   shift
-  chosen="$(printf '%s\n' "$@" | bash "${here}/site-rpm.sh" --choose)"
+  chosen="$(printf '%s\n' "$@" | bash "${here}/site-repositories.sh" --choose)"
   if [[ "${chosen}" != "${expected}" ]]; then
-    echo "Failed: of $*, the repository has ${chosen}, not ${expected}" >&2
+    echo "Failed: of $*, the repositories have ${chosen}, not ${expected}" >&2
     failures=$((failures + 1))
   fi
 }
 
-# Before 1.0.0, the newest prerelease goes into the repository.
+# Before 1.0.0, the newest prerelease goes into the repositories.
 expect v1.0.0-alpha.2 nightly v1.0.0-alpha.2 v1.0.0-alpha.1 v0.4.6
 # After it, only releases go there.
 expect v1.0.0 nightly v1.0.0 v1.0.0-rc.1 v0.4.6
@@ -24,4 +24,4 @@ expect v10.0.0 v10.0.0 v9.1.0
 if [[ "${failures}" -ne 0 ]]; then
   exit 1
 fi
-echo "The choice of the release for the RPM repository is correct."
+echo "The choice of the release for the repositories is correct."

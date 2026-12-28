@@ -4352,3 +4352,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The licenses are in `/usr/share/licenses`, as in the packages of Fedora. An image without documentation then also has them.
 - **Reason:** The reason of D439 is wrong. `rpm-ostree` 2026.3 accepts a key from an address with TLS, such as the website. It refuses the same key from an address without TLS, and the site of the check has no TLS.
 - **Other options:** The key in a file on each computer (D439). Each person must then download two files.
+
+## D441. An APT repository for Linux Mint
+
+- **Status:** Accepted, 2026-12-28. This adds to D157, D386, and D425. **Origin:** Project owner (a repository for all Linux Mint versions that have maintenance, as for Fedora). Default (the details).
+- **Decision:**
+  - The website has an APT repository with `presswork` and `typst-pw`. The same key as for the RPM packages signs it, so a maintainer makes only one key.
+  - The repository is a list of mirrors. The data about the packages are on the website, and the packages are at the release on GitHub.
+  - Each build installs the packages on the newest version of each Linux Mint series that the Linux Mint project maintains. The list of these versions comes from the website of the project.
+  - The guide has two commands, one for the key and one for a file with the name `presswork.list`.
+- **Reason:** APT refuses a package from a different website than the data, but a list of mirrors can have one address for each type of file. All maintained versions can read such a list. The window Software Sources of Linux Mint 21 shows only files with the name `.list`, so a person can turn off or remove the repository there.
+- **Other options:** The packages on the website, which has a limit of one gigabyte. A file with the name `.sources`, which can contain the key. It needs only one command, but Software Sources of Linux Mint 21 does not show it. A Personal Package Archive (PPA). It builds from the source on the computers of Ubuntu, and it does not support LMDE.
