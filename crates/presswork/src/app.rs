@@ -1273,10 +1273,14 @@ impl App {
         if folder.is_dir() {
             return self.update(Message::FolderPicked(Some(folder)));
         }
-        let mut args = FluentArgs::new();
-        args.set("folder", files::folder_text(&folder));
-        self.notice = Some(self.localizer.format("home-folder-missing", &args));
+        self.notice = Some(self.missing_folder(&folder));
         Task::none()
+    }
+
+    fn missing_folder(&self, folder: &Path) -> String {
+        let mut args = FluentArgs::new();
+        args.set("folder", files::folder_text(folder));
+        self.localizer.format("home-folder-missing", &args)
     }
 
     pub(crate) fn open_at_start(&mut self, start: Start) -> Task<Message> {
@@ -1398,7 +1402,7 @@ impl App {
     fn adopt_project(&mut self, root: &Path) -> Task<Message> {
         if let Err(error) = Project::adopt(root) {
             tracing::warn!(%error, "The folder did not become a project");
-            self.notice = Some(files::error_text(&self.localizer, &error));
+            self.notice = Some(files::error_text(&self.localizer, &error, root));
             return Task::none();
         }
         tracing::info!(root = %root.display(), "Folder made a project");
@@ -1471,8 +1475,22 @@ impl App {
                     args.set("main", files::display_path(&main));
                     let text = self.localizer.format("project-adopt", &args);
                     self.offer(text, NoticeAction::Adopt(root.to_path_buf()));
-                } else {
-                    self.notice = Some(files::error_text(&self.localizer, &error));
+                    return Task::none();
+                }
+                if !root.is_dir() {
+                    self.notice = Some(self.missing_folder(root));
+                    return Task::none();
+                }
+                let text = files::error_text(&self.localizer, &error, root);
+                match error {
+                    ProjectError::NoManifest(_) => {
+                        self.offer(text, NoticeAction::MakeProject(root.to_path_buf()));
+                    }
+                    ProjectError::InvalidManifest(_) => {
+                        let manifest = root.join(presswork_project::MANIFEST);
+                        self.offer(text, NoticeAction::OpenManifest(manifest));
+                    }
+                    _ => self.notice = Some(text),
                 }
                 Task::none()
             }
@@ -5995,7 +6013,7 @@ impl App {
                 Ok(_) => self.open_project(&root),
                 Err(error) => {
                     tracing::warn!(%error, "The new project was not made");
-                    self.notice = Some(files::error_text(&self.localizer, &error));
+                    self.notice = Some(files::error_text(&self.localizer, &error, &root));
                     Task::none()
                 }
             },
@@ -6288,7 +6306,13 @@ impl App {
                 let action = self.new_project.as_ref().and_then(NewProject::main_action);
                 return action.map_or_else(Task::none, |action| self.new_project_message(&action));
             }
-            new_project::Message::Make => return self.make_server_project(),
+            new_project::Message::Make => {
+                let folder = self.new_project.as_ref().and_then(NewProject::folder);
+                return match folder.map(Path::to_path_buf) {
+                    Some(folder) => self.make_project(folder),
+                    None => self.make_server_project(),
+                };
+            }
             new_project::Message::SelectFolder => {
                 let title = self.localizer.text("new-project-title");
                 return Task::perform(files::pick_folder(title), Message::NewProjectPicked);
@@ -11205,9 +11229,65 @@ mod tests {
         open(&mut app, &folder);
 
         let mut ui = simulator(app.view());
-        let notice = "This folder is not a Presswork project. A project folder contains a presswork.toml file.";
-        assert!(ui.find(notice).is_ok());
+        let notice = format!(
+            "{} is not a Presswork project. A project folder contains a presswork.toml file.",
+            files::folder_text(folder.path())
+        );
+        assert!(ui.find(notice.as_str()).is_ok());
         assert!(ui.find("No project open").is_ok());
+    }
+
+    #[test]
+    fn a_folder_without_a_project_can_get_one() {
+        let folder = project_folder(&[("notes.txt", "")]);
+        let mut app = app();
+        open(&mut app, &folder);
+
+        send(&mut app, Message::NoticeAction);
+        send(&mut app, Message::NewProject(new_project::Message::Enter));
+
+        assert!(app.new_project.is_none());
+        assert!(folder.path().join("presswork.toml").is_file());
+        assert!(app.project.is_some());
+    }
+
+    #[test]
+    fn a_wrong_manifest_shows_its_line_and_opens_in_an_editor() {
+        static OPENED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+        let manifest = "[project]\nname = \"Book\"\nmain = 3\n";
+        let folder = project_folder(&[("presswork.toml", manifest), ("main.typ", "= Book")]);
+        let mut app = app();
+        app.opener.file = |file| {
+            OPENED.lock().unwrap().push(file.to_path_buf());
+            true
+        };
+
+        open(&mut app, &folder);
+        let notice = app.shown_notice().unwrap_or_default().to_owned();
+        send(&mut app, Message::NoticeAction);
+
+        assert!(notice.contains("line 3, "), "{notice}");
+        assert_eq!(
+            *OPENED.lock().unwrap(),
+            [folder.path().join("presswork.toml")]
+        );
+    }
+
+    #[test]
+    fn a_main_file_that_is_not_text_tells_so() {
+        let folder = project_folder(&[("presswork.toml", "[project]\nname = \"Book\"\n")]);
+        fs::write(folder.path().join("main.typ"), [0x42, 0xfc, 0x63, 0x68]).unwrap();
+        let mut app = app();
+
+        open(&mut app, &folder);
+
+        assert!(
+            app.notice
+                .as_deref()
+                .is_some_and(|notice| notice.starts_with("main.typ is not UTF-8 text.")),
+            "{:?}",
+            app.notice
+        );
     }
 
     #[test]

@@ -11,12 +11,14 @@ use presswork_ui::widget::{pick_list, text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
 use uuid::Uuid;
 
-use crate::i18n::Localizer;
+use crate::files::folder_text;
+use crate::i18n::{FluentArgs, Localizer};
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 13] = [
+pub(crate) const TEXT_IDS: [&str; 14] = [
     "new-project-heading",
     "new-project-hint",
+    "new-project-hint-here",
     "new-project-hint-server",
     "new-project-cancel",
     "new-project-folder",
@@ -59,6 +61,8 @@ pub(crate) enum Message {
 pub(crate) struct NewProject {
     pub(crate) template: Template,
     source: Option<PathBuf>,
+    /// The folder for the files, if a person selected it before the form.
+    folder: Option<PathBuf>,
     name: String,
     organizations: Vec<(Uuid, String)>,
     organization: Option<Uuid>,
@@ -72,6 +76,17 @@ impl NewProject {
             organizations,
             ..Self::default()
         }
+    }
+
+    pub(crate) fn in_folder(folder: PathBuf) -> Self {
+        Self {
+            folder: Some(folder),
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn folder(&self) -> Option<&Path> {
+        self.folder.as_deref()
     }
 
     pub(crate) fn share(source: PathBuf, name: String, organizations: Vec<(Uuid, String)>) -> Self {
@@ -141,6 +156,9 @@ impl NewProject {
     }
 
     pub(crate) fn main_action(&self) -> Option<Message> {
+        if self.folder.is_some() {
+            return Some(Message::Make);
+        }
         if self.organization.is_none() {
             return Some(Message::SelectFolder);
         }
@@ -167,12 +185,16 @@ impl NewProject {
         } else {
             "new-project-heading"
         };
-        let hint = if shares {
-            "share-hint"
+        let hint = if let Some(folder) = &self.folder {
+            let mut args = FluentArgs::new();
+            args.set("folder", folder_text(folder));
+            note(localizer.format("new-project-hint-here", &args))
+        } else if shares {
+            label(localizer, "share-hint")
         } else if on_server {
-            "new-project-hint-server"
+            label(localizer, "new-project-hint-server")
         } else {
-            "new-project-hint"
+            label(localizer, "new-project-hint")
         };
         let templates = (!shares).then(|| self.templates_view(localizer));
         let places = self.places(localizer);
@@ -218,7 +240,7 @@ impl NewProject {
             .push(templates)
             .push(place)
             .push(name)
-            .push(label(localizer, hint))
+            .push(hint)
             .push(problem)
             .push(self.buttons_view(localizer))
             .spacing(gap::M),
@@ -253,7 +275,9 @@ impl NewProject {
     }
 
     fn buttons_view<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
-        let id = if self.organization.is_none() {
+        let id = if self.folder.is_some() {
+            "new-project-make"
+        } else if self.organization.is_none() {
             "new-project-folder"
         } else if self.busy {
             "new-project-busy"
@@ -278,7 +302,11 @@ impl NewProject {
 }
 
 fn label<'a>(localizer: &Localizer, id: &str) -> Element<'a, Message> {
-    text(localizer.text(id))
+    note(localizer.text(id))
+}
+
+fn note<'a>(words: String) -> Element<'a, Message> {
+    text(words)
         .size(font_size::SMALL)
         .style(style::muted)
         .into()

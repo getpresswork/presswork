@@ -265,8 +265,10 @@ pub(crate) fn open(root: &Path) -> Result<Opened, ProjectError> {
     Ok(Opened { project, text })
 }
 
-pub(crate) fn error_text(localizer: &Localizer, error: &ProjectError) -> String {
+/// Tells why the project in this folder does not open.
+pub(crate) fn error_text(localizer: &Localizer, error: &ProjectError, root: &Path) -> String {
     let mut args = FluentArgs::new();
+    args.set("folder", folder_text(root));
     let id = match error {
         ProjectError::NoManifest(_) => "project-error-no-manifest",
         ProjectError::NoTypstFile(_) => "project-error-no-typst",
@@ -279,9 +281,17 @@ pub(crate) fn error_text(localizer: &Localizer, error: &ProjectError) -> String 
             args.set("file", file.display().to_string());
             "project-error-main-missing"
         }
-        ProjectError::Io { path, .. } => {
-            args.set("file", path.display().to_string());
-            "project-error-read"
+        ProjectError::Io { path, source } => {
+            args.set(
+                "file",
+                display_path(path.strip_prefix(root).unwrap_or(path)),
+            );
+            if source.kind() == std::io::ErrorKind::InvalidData {
+                "project-error-not-text"
+            } else {
+                args.set("reason", source.to_string());
+                "project-error-read"
+            }
         }
     };
     localizer.format(id, &args)
@@ -335,10 +345,14 @@ mod tests {
                 path: PathBuf::from("main.typ"),
                 source: std::io::Error::other("denied"),
             },
+            ProjectError::Io {
+                path: Path::new("a").join("main.typ"),
+                source: std::io::ErrorKind::InvalidData.into(),
+            },
         ];
 
         for error in &errors {
-            let text = error_text(&localizer, error);
+            let text = error_text(&localizer, error, Path::new("a"));
             assert!(!text.starts_with("project-error"), "{text}");
         }
     }

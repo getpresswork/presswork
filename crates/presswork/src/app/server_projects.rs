@@ -73,7 +73,7 @@ impl App {
                 Ok(opened) => opened,
                 Err(error) => {
                     tracing::warn!(%error, "The server project did not open");
-                    self.notice = Some(files::error_text(&self.localizer, &error));
+                    self.notice = Some(files::error_text(&self.localizer, &error, &folder));
                     return None;
                 }
             };

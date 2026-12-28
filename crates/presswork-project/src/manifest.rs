@@ -397,6 +397,20 @@ pub(crate) struct ReadError {
     pub(crate) range: Range<usize>,
 }
 
+impl ReadError {
+    /// The message with the line of the error. An error about a part that is not there
+    /// can have no place.
+    fn in_text(self, text: &str) -> ProjectError {
+        let before = text.get(..self.range.start).unwrap_or_default();
+        ProjectError::InvalidManifest(if self.range.is_empty() {
+            self.message
+        } else {
+            let line = before.matches('\n').count() + 1;
+            format!("line {line}, {}", self.message)
+        })
+    }
+}
+
 impl File {
     fn read(text: &str) -> Result<Self, ReadError> {
         let file: Self = toml::from_str(text).map_err(|error| ReadError {
@@ -728,8 +742,7 @@ impl Manifest {
     }
 
     pub fn parse(text: &str) -> Result<Self, ProjectError> {
-        let file =
-            File::read(text).map_err(|error| ProjectError::InvalidManifest(error.message))?;
+        let file = File::read(text).map_err(|error| error.in_text(text))?;
         Ok(Self {
             name: file.project.name,
             main: file.project.main,

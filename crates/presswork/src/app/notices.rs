@@ -5,6 +5,7 @@ use iced::{Element, Subscription, Task};
 use presswork_ui::style::Tone;
 
 use super::{App, Message, Pending, notice_bar};
+use crate::new_project::NewProject;
 use crate::notifications;
 
 const CARD_TIME: Duration = Duration::from_secs(8);
@@ -12,6 +13,8 @@ const CARD_TIME: Duration = Duration::from_secs(8);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum NoticeAction {
     Adopt(PathBuf),
+    MakeProject(PathBuf),
+    OpenManifest(PathBuf),
     SupportBundle,
     OpenPage(String),
     UseSaved(PathBuf),
@@ -24,6 +27,8 @@ impl NoticeAction {
     fn text_id(&self) -> &'static str {
         match self {
             Self::Adopt(_) => "project-adopt-button",
+            Self::MakeProject(_) => "project-make-here",
+            Self::OpenManifest(_) => "project-open-manifest",
             Self::SupportBundle => "crash-support-bundle",
             Self::OpenPage(_) => "update-open-page",
             Self::UseSaved(_) => "recovery-use-saved",
@@ -35,8 +40,9 @@ impl NoticeAction {
 
     fn tone(&self) -> Tone {
         match self {
-            Self::Adopt(_) | Self::OpenPage(_) => Tone::Accent,
-            Self::SupportBundle
+            Self::Adopt(_) | Self::MakeProject(_) | Self::OpenPage(_) => Tone::Accent,
+            Self::OpenManifest(_)
+            | Self::SupportBundle
             | Self::UseSaved(_)
             | Self::UseDisk
             | Self::UndoPages
@@ -47,6 +53,8 @@ impl NoticeAction {
     fn is_about_the_project(&self) -> bool {
         match self {
             Self::Adopt(_)
+            | Self::MakeProject(_)
+            | Self::OpenManifest(_)
             | Self::UseSaved(_)
             | Self::UseDisk
             | Self::UndoPages
@@ -166,6 +174,12 @@ impl App {
         self.offers.pop();
         match action {
             NoticeAction::Adopt(root) => return self.adopt_project(&root),
+            NoticeAction::MakeProject(root) => {
+                self.new_project = Some(NewProject::in_folder(root));
+            }
+            NoticeAction::OpenManifest(file) => {
+                (self.opener.file)(&file);
+            }
             NoticeAction::OpenPage(page) => {
                 (self.opener.link)(&page);
             }
