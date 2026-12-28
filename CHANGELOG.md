@@ -1,4 +1,116 @@
 # Changelog
+## 1.0.0-alpha.1 (2026-12-28)
+
+### New functions
+- show the number of words and paste images into the text
+- check quotations by themselves only in server projects
+- start each new note in a library PDF as private
+- use the JetBrains keys for copies and the next place
+- open the same windows again after a crash
+- change the text of a task and delete a task
+- list the export problems before an export
+- take the title and the authors from a pdf file
+- show the chapters and the sources without a server
+- **typst:** correct and speed up Typst with patches
+- **typst:** stop a compilation that takes too long
+- find text in the margins and show the text area
+- export pdf/x-4 files for printers
+- **preview:** show each error with its file and mark old pages
+- name the result on the button of find and replace
+- show the best group first in search and give the forms keys
+- tell when the spelling is not checked and count only own errors
+- scroll files and structure to the open place and fold folders
+- ask before an action that has no undo
+- close notices by themselves and group the layout problems
+- group equal problems of a book and show all of them
+- mark the changed words in the history and shorten the dates
+- let a project select the pages of the official typst
+- align the panels and give each line whole pixels
+- **typst:** find a letterspacing that corrects a paragraph
+- offer repairs for the lines of the qa report
+- name the corrected typst 0.15.1-pw
+- show the task that a person drags
+- **typst:** find the file of a path and the entry of a citation
+- **typst:** find the parameters of the function at the cursor
+- **editor:** draw a hint above the line
+- show the parameters of a function while a person writes a call
+- **typst:** format the Typst source and find problems in it
+- format a file and mark the problems in its source
+- **app:** lock pages and export only the pages that changed
+- **app:** explain the free space on a page
+- **app:** show the version and its name in the settings
+- **typst:** give the lines and the spaces of the layout
+
+
+### Corrections
+- **typst:** keep headers and notes out of the paragraph check
+- open the search only after two clean shift taps
+- keep the changes that another program made
+- continue after a compilation that does not end
+- open a file in the window of its project
+- use one set of keys in all dialogs
+- move the tab strip to the active tab
+- **ui:** show the examples in fields in a different color
+- remove the double entries from an older list of projects
+- keep a double click from deleting a task
+- give the compilation of a large book more time
+- **preview:** show the page in each thumbnail
+- keep the other windows open when one closes
+- keep the last picture of a page until its new one is loaded
+- keep the picture of a page after a zoom in the reader
+- keep the place in the preview after a change of the layout
+- update the password storage to the corrected zbus
+- **project:** list the files that are symbolic links
+- open each text file of a project
+- **editor:** leave the keys of the app to the app
+- **app:** keep the preview on the page of a clicked caption
+- **app:** end a drag between two days and keep the calendar steady
+- **app:** keep the message of a repair small on each system
+- **typst:** correct figure pages and three faulty page breaks
+- **typst:** keep text above long footnotes, omit notes in outlines
+- **preview:** start the box of a free space below the letters
+- **app:** leave no half sentence when a locked page is undone
+- **editor:** find the format keys on macOS with any letter case
+- **editor:** keep the name of a person off the words
+- **app:** keep the buttons of a dialog visible in a low window
+- **app:** show the place in the file next to a printed page number
+- **preview:** open the thumbnails at the current page
+- **app:** keep the page of the preview after a citation
+- **typst:** make e-books that pass epubcheck
+- **typst:** keep a line with a formula whole in the checks
+
+
+### Performance
+- **typst:** continue a compilation from the earlier pages
+- **typst:** keep the parsed files between compilations
+- **typst:** remove old cache results after each layout
+- use the mimalloc memory allocator
+- build only the visible rows of the structure panel
+- **preview:** build only the pages near the view
+
+
+### Documentation
+- tell about the number of words and the pasted images
+- record the review of the decisions D318 to D347
+- plan release 1.0 and its prereleases
+
+
+### Tests
+- measure the tabs with the fonts of the application
+- read each action of a task after a pause
+- **typst:** check the speed of a complicated book
+- keep the recovery tests independent of the disk speed
+- **server:** remove each test database after its test
+
+
+### Build and CI
+- test the patches of Typst
+- install fontconfig for the tests of krilla
+- pin rust 1.101.0
+- allow the zbus version of the desktop color settings
+- make prereleases of a major release with its name
+- set the version 1.0.0-alpha.1
+
 ## 0.4.6 (2026-12-22)
 
 ### New functions
@@ -169,6 +281,7 @@
 
 ### Other changes
 - replace cards and colored labels with plain lists
+- **release:** 0.4.6
 
 ## 0.4.5 (2026-12-21)
 
