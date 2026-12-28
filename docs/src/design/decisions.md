@@ -4131,3 +4131,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The test suite has two new attributes. `corrected` runs a test with the corrections that change pages. `refined` also uses all settings for the look of a page.
   - CI runs all tests of the changed Typst, also the tests of single functions.
 - **Reason:** A patch and its tests move to a new Typst version together, and they go away together. A test in the clone shows a fault before the patch gets into Presswork.
+
+## D420. Typst uses more of its earlier results
+
+- **Status:** Accepted, 2026-12-28. This adds to D368 and D373. **Origin:** Project owner (more speed). Default (the details).
+- **Decision:** Two patches let Typst use the results that it already has. They do not change a page.
+  - Typst makes the layout of a book again until the page numbers agree. A patch for Typst keeps the lines of each paragraph that has only text. The second and third layouts use these lines, also if the paragraph moved to a different place.
+  - A patch for comemo, the library that keeps the results of Typst, keeps the parts of a result as long as the result. Before, a page that did not change stayed in the cache, but its paragraphs and tables expired after three layouts. An edit that changed this page later had to make all of them again.
+  - The patch for comemo is in `third-party/comemo`, with the same structure and the same script as the patches for Typst and krilla.
+- **Reason:** A new title in a book of 1,070 pages needed 3.9 seconds, and now it needs 2.0 seconds. In a book of 281 pages, it needed 1.0 second, and now it needs 0.5 seconds. A book of 875 pages opens in 3.6 seconds and not in 4.4 seconds. The process needs from 10 to 160 MB less memory. An edit that moves no page number needs the same time as before.
+- **Not in this version:** The lines of a paragraph with a formula, a box, or a footnote. Their layout can depend on their place on the page.
+- **Other options:** Keep all results of more layouts, which gives the same speed. But each edit in the book of 1,070 pages then adds approximately 40 MB.

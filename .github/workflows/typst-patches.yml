@@ -32,10 +32,10 @@ jobs:
         with:
           workspaces: typst
       - name: Test the official pages
-        run: cargo test --workspace --no-fail-fast --config "patch.crates-io.krilla.path='${GITHUB_WORKSPACE}/third-party/krilla/krilla'"
+        run: cargo test --workspace --no-fail-fast --config "patch.crates-io.krilla.path='${GITHUB_WORKSPACE}/third-party/krilla/krilla'" --config "patch.crates-io.comemo.path='${GITHUB_WORKSPACE}/third-party/comemo/comemo'"
         working-directory: typst
       - name: Test the corrected pages
-        run: cargo test --workspace --test tests --config "patch.crates-io.krilla.path='${GITHUB_WORKSPACE}/third-party/krilla/krilla'"
+        run: cargo test --workspace --test tests --config "patch.crates-io.krilla.path='${GITHUB_WORKSPACE}/third-party/krilla/krilla'" --config "patch.crates-io.comemo.path='${GITHUB_WORKSPACE}/third-party/comemo/comemo'"
         working-directory: typst
         env:
           TYPST_CORRECTIONS: "1"
@@ -54,3 +54,17 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libfontconfig1-dev
       - run: cargo test --locked --workspace
         working-directory: krilla
+
+  comemo:
+    name: Tests of comemo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - run: bash .github/scripts/typst-patches.sh open comemo comemo
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: comemo
+      - run: cargo test --locked --package comemo --all-features
+        working-directory: comemo

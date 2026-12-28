@@ -11,9 +11,11 @@ from sound import FilmError
 ROOT = Path(__file__).resolve().parents[2]
 SIDES = ("official", "patched")
 SPEED_PATCHES = (
-    "0001-Compute-the-hash-of-a-query-result-one-time.patch",
-    "0002-Share-the-glyphs-of-a-text-item.patch",
-    "0020-Keep-the-pixels-of-an-image-only-while-they-are-need.patch",
+    "typst/patches/0001-Compute-the-hash-of-a-query-result-one-time.patch",
+    "typst/patches/0002-Share-the-glyphs-of-a-text-item.patch",
+    "typst/patches/0020-Keep-the-pixels-of-an-image-only-while-they-are-need.patch",
+    "typst/patches/0026-Use-the-lines-of-a-paragraph-again.patch",
+    "comemo/patches/0001-Keep-the-parts-of-a-result-as-long-as-the-result.patch",
 )
 
 
@@ -67,7 +69,7 @@ def official_checkout(folder):
         run("git", "clone", "--quiet", "--shared", "--no-checkout", str(ROOT), str(folder))
     run("git", "checkout", "--quiet", "--force", "--detach", revision(), cwd=folder)
     for patch in SPEED_PATCHES:
-        (folder / "third-party" / "typst" / "patches" / patch).unlink()
+        (folder / "third-party" / patch).unlink()
     run("bash", ".github/scripts/typst-patches.sh", "build", cwd=folder)
     return folder
 

@@ -17,14 +17,18 @@ use comemo::{Track, Tracked, TrackedMut};
 use typst_library::diag::SourceResult;
 use typst_library::engine::{Engine, Route, Sink, Traced};
 use typst_library::foundations::{Packed, Smart, StyleChain};
-use typst_library::introspection::{Introspector, Locator, LocatorLink, SplitLocator};
-use typst_library::layout::{Abs, AlignElem, Dir, FixedAlignment, Fragment, Size};
+use typst_library::introspection::{
+    Introspector, Locator, LocatorLink, SplitLocator, TagElem,
+};
+use typst_library::layout::{Abs, AlignElem, Dir, FixedAlignment, Fragment, HElem, Size};
 use typst_library::model::{
     EnumElem, FirstLineIndent, JustificationLimits, Linebreaks, ListElem, ParElem,
     ParLine, ParLineMarker, TermsElem,
 };
 use typst_library::routines::{Arenas, Pair, RealizationKind};
-use typst_library::text::{Costs, Lang, TextElem};
+use typst_library::text::{
+    Costs, Lang, LinebreakElem, SmartQuoteElem, SpaceElem, TextElem,
+};
 use typst_library::{Library, World};
 use typst_utils::{LazyHash, Numeric, Protected, SliceExt};
 
@@ -162,6 +166,93 @@ fn layout_inline_impl<'a>(
     par: Option<ParSituation>,
     base: &ConfigBase,
 ) -> SourceResult<Fragment> {
+    // Without boxes, equations, and line numbers, the lines depend only on the
+    // children and on the width. So the next pass can use them again, also if
+    // the introspection results of the paragraph changed.
+    if shared.get_ref(ParLine::numbering).is_none() && children.iter().all(is_text_like) {
+        return layout_text_like_impl(
+            children,
+            engine.world,
+            engine.library,
+            engine.introspector.into_raw(),
+            engine.traced,
+            TrackedMut::reborrow_mut(&mut engine.sink),
+            engine.route.track(),
+            shared,
+            region.x,
+            expand,
+            par,
+            base,
+        );
+    }
+
+    layout_children(engine, children, locator, shared, region, expand, par, base)
+}
+
+/// Whether the layout of a child needs only the child itself and its styles.
+fn is_text_like((child, _): &Pair) -> bool {
+    child.is::<TextElem>()
+        || child.is::<SpaceElem>()
+        || child.is::<SmartQuoteElem>()
+        || child.is::<LinebreakElem>()
+        || child.is::<HElem>()
+        || child.is::<TagElem>()
+}
+
+/// The cached implementation for children that are all like text.
+///
+/// The height of the region is not an argument, because only a box uses it.
+#[comemo::memoize]
+#[allow(clippy::too_many_arguments)]
+fn layout_text_like_impl(
+    children: &[Pair],
+    world: Tracked<dyn World + '_>,
+    library: &LazyHash<Library>,
+    introspector: Tracked<dyn Introspector + '_>,
+    traced: Tracked<Traced>,
+    sink: TrackedMut<Sink>,
+    route: Tracked<Route>,
+    shared: StyleChain,
+    width: Abs,
+    expand: bool,
+    par: Option<ParSituation>,
+    base: &ConfigBase,
+) -> SourceResult<Fragment> {
+    let mut engine = Engine {
+        library,
+        world,
+        introspector: Protected::from_raw(introspector),
+        traced,
+        sink,
+        route: Route::extend(route),
+    };
+    // These children do not have a location of their own.
+    let mut locator = Locator::root().split();
+    let region = Size::with_x(width);
+    layout_children(
+        &mut engine,
+        children,
+        &mut locator,
+        shared,
+        region,
+        expand,
+        par,
+        base,
+    )
+}
+
+/// Lays out realized content with inline layout.
+#[allow(clippy::too_many_arguments)]
+fn layout_children<'a>(
+    engine: &mut Engine,
+    children: &[Pair<'a>],
+    locator: &mut SplitLocator<'a>,
+    shared: StyleChain<'a>,
+    region: Size,
+    expand: bool,
+    par: Option<ParSituation>,
+    base: &ConfigBase,
+) -> SourceResult<Fragment> {
     // Prepare configuration that is shared across the whole inline layout.
     let config = configuration(base, children, shared, par);
 
@@ -260,6 +351,7 @@ pub enum ParSituation {
 }
 
 /// Raw values from a `ParElem` or style chain. Used to initialize a [`Config`].
+#[derive(Hash)]
 struct ConfigBase {
     justify: bool,
     linebreaks: Smart<Linebreaks>,

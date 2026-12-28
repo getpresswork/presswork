@@ -1,0 +1,3 @@
+# The comemo crates that Presswork changes, and the SHA-256 digests of the official files on crates.io.
+# crate version sha256
+comemo 0.5.1 3c963350b2b08aa4b725d7802593245380ab53dacfedcaa971385fc33306c0d4

@@ -1,4 +1,5 @@
 * text=auto eol=lf
+third-party/comemo/comemo/** linguist-generated linguist-vendored
 third-party/krilla/krilla/** linguist-generated linguist-vendored
 third-party/typst/typst-*/** linguist-generated linguist-vendored
 

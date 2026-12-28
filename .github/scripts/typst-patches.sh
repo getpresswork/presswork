@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s nullglob
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 temporary="$(mktemp -d)"
@@ -12,7 +13,7 @@ Usage: typst-patches.sh COMMAND
   check                Make sure that the crates and the README agree with the patches.
   open PROJECT FOLDER  Clone PROJECT into FOLDER, with one commit for each patch.
   save PROJECT FOLDER  Write the patches from the commits in FOLDER, then build.
-PROJECT is typst or krilla.
+PROJECT is typst, krilla, or comemo.
 EOF
   exit 1
 }
@@ -22,6 +23,7 @@ use() {
   case "$1" in
     typst) upstream="https://github.com/typst/typst" prefix="v" ;;
     krilla) upstream="https://github.com/LaurenzV/krilla" prefix="krilla-v" ;;
+    comemo) upstream="https://github.com/typst/comemo" prefix="v" ;;
     *) usage ;;
   esac
   folder="${root}/third-party/$1"
@@ -44,9 +46,21 @@ names() {
   awk '!/^#/ { print $1 }' "${crates}"
 }
 
+# The files that the patches change, each with the name of its crate and its path in the crate.
+# The crate comemo is at the top of its repository, and its macros are in a folder.
+changed_files() {
+  local rules='s|^+++ b/crates/||p'
+  if [[ "${folder}" == */comemo ]]; then
+    rules='s|^+++ b/macros/|comemo-macros/|p; t; s|^+++ b/|comemo/|p'
+  fi
+  cat /dev/null "${folder}"/patches/*.patch | sed -n "${rules}" | sort -u
+}
+
 # Writes the crates with the patches into the work folder.
 write_crates() {
   local includes=()
+  local place=(-p2)
+  [[ "${folder}" != */comemo ]] || place=(-p1 --directory=comemo)
   local name version digest file patch
   while read -r name version digest; do
     [[ "${name}" == "#" ]] && continue
@@ -61,16 +75,16 @@ write_crates() {
     includes+=("--include=${name}/*")
   done < "${crates}"
 
-  sed -n 's|^+++ b/crates/\([^/]*\)/.*|\1|p' "${folder}"/patches/*.patch | sort -u | while read -r name; do
+  changed_files | cut -d / -f 1 | sort -u | while read -r name; do
     if ! names | grep -qx "${name}" && grep -qx "name = \"${name}\"" "${root}/Cargo.lock"; then
       fail "A patch changes ${name}, and Presswork uses it, but crates.txt does not have it."
     fi
   done
   for patch in "${folder}"/patches/*.patch; do
     (cd "${work}" && GIT_CEILING_DIRECTORIES="$(dirname "${work}")" \
-      git apply -p2 --whitespace=nowarn "${includes[@]}" "${patch}")
+      git apply "${place[@]}" --whitespace=nowarn "${includes[@]}" "${patch}")
   done
-  sed -n 's|^+++ b/crates/||p' "${folder}"/patches/*.patch | sort -u | while read -r file; do
+  changed_files | while read -r file; do
     [[ -f "${work}/${file}" ]] || continue
     { echo "${notice}"; cat "${work}/${file}"; } > "${work}/changed"
     mv "${work}/changed" "${work}/${file}"

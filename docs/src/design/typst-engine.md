@@ -38,7 +38,7 @@ All engine functions are behind the `Engine` trait. A later release can add work
 
 ## Patches
 
-Presswork corrects some faults of Typst and makes it faster (D373). It also adds PDF/X-4 files (D376). The patches are in the folder `third-party/typst`, with the official crates that they change. Its `README.md` lists the patches and tells how to move them to a new Typst version. The folder `third-party/krilla` has the same structure for krilla, the PDF library of Typst.
+Presswork corrects some faults of Typst and makes it faster (D373). It also adds PDF/X-4 files (D376). The patches are in the folder `third-party/typst`, with the official crates that they change. Its `README.md` lists the patches and tells how to move them to a new Typst version. The folders `third-party/krilla` and `third-party/comemo` have the same structure for krilla, the PDF library of Typst, and for comemo, the library that keeps its results (D420).
 
 - A patch can change pages. So a document can have different page breaks with the official Typst.
 - A patch does not change the Typst language. So each document also compiles with the official Typst.

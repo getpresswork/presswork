@@ -1,0 +1,255 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Mon, 28 Dec 2026 16:03:23 +0000
+Subject: [PATCH] Use the lines of a paragraph again
+
+Typst lays out a document again until all numbers and references agree. Each
+pass did the shaping and the line breaks of a paragraph again if one of its
+introspection results changed. But in most cases the text of the paragraph was
+the same as before.
+
+The result of the inline layout is now in the cache. This is only for children
+that need nothing but their styles and the width: text, spaces, quotes, line
+breaks, and tags. A paragraph with a box, an equation, or line numbers uses the
+layout as before.
+
+- The pages are the same.
+- A book of 281 pages needs 15 % less processor time.
+
+diff --git a/crates/typst-layout/src/inline/mod.rs b/crates/typst-layout/src/inline/mod.rs
+index 6262efc..7479f9e 100644
+--- a/crates/typst-layout/src/inline/mod.rs
++++ b/crates/typst-layout/src/inline/mod.rs
+@@ -16,14 +16,18 @@ use comemo::{Track, Tracked, TrackedMut};
+ use typst_library::diag::SourceResult;
+ use typst_library::engine::{Engine, Route, Sink, Traced};
+ use typst_library::foundations::{Packed, Smart, StyleChain};
+-use typst_library::introspection::{Introspector, Locator, LocatorLink, SplitLocator};
+-use typst_library::layout::{Abs, AlignElem, Dir, FixedAlignment, Fragment, Size};
++use typst_library::introspection::{
++    Introspector, Locator, LocatorLink, SplitLocator, TagElem,
++};
++use typst_library::layout::{Abs, AlignElem, Dir, FixedAlignment, Fragment, HElem, Size};
+ use typst_library::model::{
+     EnumElem, FirstLineIndent, JustificationLimits, Linebreaks, ListElem, ParElem,
+     ParLine, ParLineMarker, TermsElem,
+ };
+ use typst_library::routines::{Arenas, Pair, RealizationKind};
+-use typst_library::text::{Costs, Lang, TextElem};
++use typst_library::text::{
++    Costs, Lang, LinebreakElem, SmartQuoteElem, SpaceElem, TextElem,
++};
+ use typst_library::{Library, World};
+ use typst_utils::{LazyHash, Numeric, Protected, SliceExt};
+ 
+@@ -160,6 +164,93 @@ fn layout_inline_impl<'a>(
+     expand: bool,
+     par: Option<ParSituation>,
+     base: &ConfigBase,
++) -> SourceResult<Fragment> {
++    // Without boxes, equations, and line numbers, the lines depend only on the
++    // children and on the width. So the next pass can use them again, also if
++    // the introspection results of the paragraph changed.
++    if shared.get_ref(ParLine::numbering).is_none() && children.iter().all(is_text_like) {
++        return layout_text_like_impl(
++            children,
++            engine.world,
++            engine.library,
++            engine.introspector.into_raw(),
++            engine.traced,
++            TrackedMut::reborrow_mut(&mut engine.sink),
++            engine.route.track(),
++            shared,
++            region.x,
++            expand,
++            par,
++            base,
++        );
++    }
++
++    layout_children(engine, children, locator, shared, region, expand, par, base)
++}
++
++/// Whether the layout of a child needs only the child itself and its styles.
++fn is_text_like((child, _): &Pair) -> bool {
++    child.is::<TextElem>()
++        || child.is::<SpaceElem>()
++        || child.is::<SmartQuoteElem>()
++        || child.is::<LinebreakElem>()
++        || child.is::<HElem>()
++        || child.is::<TagElem>()
++}
++
++/// The cached implementation for children that are all like text.
++///
++/// The height of the region is not an argument, because only a box uses it.
++#[comemo::memoize]
++#[allow(clippy::too_many_arguments)]
++fn layout_text_like_impl(
++    children: &[Pair],
++    world: Tracked<dyn World + '_>,
++    library: &LazyHash<Library>,
++    introspector: Tracked<dyn Introspector + '_>,
++    traced: Tracked<Traced>,
++    sink: TrackedMut<Sink>,
++    route: Tracked<Route>,
++    shared: StyleChain,
++    width: Abs,
++    expand: bool,
++    par: Option<ParSituation>,
++    base: &ConfigBase,
++) -> SourceResult<Fragment> {
++    let mut engine = Engine {
++        library,
++        world,
++        introspector: Protected::from_raw(introspector),
++        traced,
++        sink,
++        route: Route::extend(route),
++    };
++    // These children do not have a location of their own.
++    let mut locator = Locator::root().split();
++    let region = Size::with_x(width);
++    layout_children(
++        &mut engine,
++        children,
++        &mut locator,
++        shared,
++        region,
++        expand,
++        par,
++        base,
++    )
++}
++
++/// Lays out realized content with inline layout.
++#[allow(clippy::too_many_arguments)]
++fn layout_children<'a>(
++    engine: &mut Engine,
++    children: &[Pair<'a>],
++    locator: &mut SplitLocator<'a>,
++    shared: StyleChain<'a>,
++    region: Size,
++    expand: bool,
++    par: Option<ParSituation>,
++    base: &ConfigBase,
+ ) -> SourceResult<Fragment> {
+     // Prepare configuration that is shared across the whole inline layout.
+     let config = configuration(base, children, shared, par);
+@@ -259,6 +350,7 @@ pub enum ParSituation {
+ }
+ 
+ /// Raw values from a `ParElem` or style chain. Used to initialize a [`Config`].
++#[derive(Hash)]
+ struct ConfigBase {
+     justify: bool,
+     linebreaks: Smart<Linebreaks>,
+diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
+index 67f3e83..c14c374 100644
+--- a/tests/ref/pdf/hashes.txt
++++ b/tests/ref/pdf/hashes.txt
+@@ -1510,6 +1510,7 @@ a1bdb99a562d2db97dace81f9b42c711 par-show-children
+ 61c9dd3b4a1d2bbd774557a1fc16838e par-show-styles
+ a64fdf9e65b08988b5332f472e0810bc par-spacing-and-first-line-indent
+ c8dfdb306c5bfaef407e5d566743952b par-trailing-whitespace
++e4ccb030b7481b5a2bc68520f37020b5 paragraph-reuses-its-lines
+ d4282a0000521fdf4464abaf5f2aa92d paragraph-tells-its-lines
+ 3a1ed824e4aad2d224bf8b639543dbac parser-backtracking-destructuring-whitespace
+ 8feb968e768955c679562662c69c7ee0 pdf-validation-multiple-standards
+diff --git a/tests/ref/render/paragraph-reuses-its-lines.png b/tests/ref/render/paragraph-reuses-its-lines.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..adaa928ae9efad38824be1e27c7c180b7f74c293
+GIT binary patch
+literal 1744
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
+index 29c2523..8a9d957 100644
+--- a/tests/ref/svg/hashes.txt
++++ b/tests/ref/svg/hashes.txt
+@@ -1505,6 +1505,7 @@ a57d370e15462359d602a9d2d4076492 par-leading-and-spacing
+ 06720a140825273c867ee09348474f25 par-show-styles
+ 7cb2f79030b05a0e329cb8b8bad31e42 par-spacing-and-first-line-indent
+ fcf39cacf4cbc391f5384173d337657f par-trailing-whitespace
++1f437ab45c52e167e47e298bafd74837 paragraph-reuses-its-lines
+ a5d08418657c3a4f81aa64440cf9421b paragraph-tells-its-lines
+ 2b0169479fa2903a37f5b6711f75daf5 parser-backtracking-destructuring-whitespace
+ 57cbc73ac0d7bdd190178b0a573ff820 place-basic
+diff --git a/tests/src/presswork.rs b/tests/src/presswork.rs
+index f6a3d53..96c09db 100644
+--- a/tests/src/presswork.rs
++++ b/tests/src/presswork.rs
+@@ -19,6 +19,22 @@ pub fn check(test: &Test, doc: Option<&PagedDocument>) -> String {
+                 });
+             equal(shared, true)
+         }
++        "paragraph-reuses-its-lines" => {
++            let mut first: Vec<_> = pages
++                .iter()
++                .flat_map(|page| page.frame.items())
++                .filter_map(|(_, item)| match item {
++                    FrameItem::Group(group) => first_text(&group.frame),
++                    FrameItem::Text(text) => Some(text),
++                    _ => None,
++                })
++                .filter(|text| text.text.starts_with("One"))
++                .map(|text| text.glyphs.as_ptr())
++                .collect();
++            let paragraphs = first.len();
++            first.dedup();
++            equal((paragraphs, first.len()), (3, 1))
++        }
+         "page-has-its-margins" => {
+             let margins: Vec<_> = pages.iter().map(|page| page.margin).collect();
+             let sides = |left, right| Sides::new(left, 20.0, right, 15.0).map(Abs::pt);
+diff --git a/tests/suite/presswork/reuse.typ b/tests/suite/presswork/reuse.typ
+new file mode 100644
+index 0000000..006a20e
+--- /dev/null
++++ b/tests/suite/presswork/reuse.typ
+@@ -0,0 +1,9 @@
++// The layout uses the lines of a paragraph again if its text is the same.
++
++--- paragraph-reuses-its-lines paged ---
++// The show rule removes the only difference between the paragraphs.
++#set page(width: 100pt)
++#show regex("\d"): none
++Start
++
++#for n in range(3) [One #n two three four five #parbreak()]

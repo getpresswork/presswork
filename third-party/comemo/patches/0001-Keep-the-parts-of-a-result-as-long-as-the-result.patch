@@ -1,0 +1,292 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Mon, 28 Dec 2026 16:25:50 +0000
+Subject: [PATCH] Keep the parts of a result as long as the result
+
+A cache hit resets the age of the result. The function does not run, so it
+does not ask for the results that it was made from, and these results expire.
+If an input then changes, the function computes all of its parts again, also
+the parts that do not depend on this input.
+
+Each result now knows the results that its function used. A hit resets the age
+of all of them. The function "evict" stays the same, and a part expires at the
+same time as the last result that uses it.
+
+diff --git a/src/memoize.rs b/src/memoize.rs
+index 1cb9e16..07a3272 100644
+--- a/src/memoize.rs
++++ b/src/memoize.rs
+@@ -1,5 +1,6 @@
+-use std::sync::LazyLock;
++use std::cell::RefCell;
+ use std::sync::atomic::{AtomicUsize, Ordering};
++use std::sync::{Arc, LazyLock};
+ 
+ use parking_lot::RwLock;
+ use siphasher::sip128::{Hasher128, SipHasher13};
+@@ -61,18 +62,22 @@ where
+         #[cfg(feature = "testing")]
+         crate::testing::register_hit();
+ 
++        Parts::add(&entry.usage);
+         return entry.output.clone();
+     }
+ 
+     // Attach the constraint.
+     input.attach(storage, constraint);
+ 
+-    // Execute the function with the constraint attached.
++    // Execute the function with the constraint attached and collect the cached
++    // results that it uses.
++    let parts = Parts::collect();
+     let output = func(input);
++    let usage = Arc::new(Usage { age: AtomicUsize::new(0), parts: parts.finish() });
+ 
+     // Insert the result into the cache.
+-    match cache.0.write().insert(key, constraint, output.clone()) {
+-        Ok(()) => {}
++    match cache.0.write().insert(key, constraint, output.clone(), usage.clone()) {
++        Ok(()) => Parts::add(&usage),
+         Err(InsertError::AlreadyExists) => {
+             // A concurrent call with the same arguments may have inserted
+             // a value in the meantime. That's okay.
+@@ -95,8 +100,9 @@ where
+ ///
+ /// This removes all memoized results from the cache whose age is larger than or
+ /// equal to `max_age`. The age of a result grows by one during each eviction
+-/// and is reset to zero when the result produces a cache hit. Set `max_age` to
+-/// zero to completely clear the cache.
++/// and is reset to zero when the result produces a cache hit. A cache hit also
++/// resets the age of all results that the result was made from. Set `max_age`
++/// to zero to completely clear the cache.
+ pub fn evict(max_age: usize) {
+     for subevict in EVICTORS.read().iter() {
+         subevict(max_age);
+@@ -141,17 +147,85 @@ struct CacheEntry<C, Out> {
+     output: Out,
+     /// Mutable tracked calls that must be replayed.
+     mutable: Vec<C>,
+-    /// How many evictions have passed since the entry has last been used.
++    /// When the entry has last been used.
++    usage: Arc<Usage>,
++}
++
++/// Tells when a memoized result has last been used.
++struct Usage {
++    /// How many evictions have passed since the last use.
+     age: AtomicUsize,
++    /// The memoized results that this result was made from.
++    parts: Box<[Arc<Usage>]>,
++}
++
++impl Usage {
++    /// Reset the age of the result and of its parts.
++    ///
++    /// Without this, a cache hit would let the parts expire because the
++    /// memoized function does not ask for them again. If an input then changes,
++    /// the function would have to compute all of its parts again and not just
++    /// the parts that depend on the input.
++    ///
++    /// The parts are never older than the result. Thus, if the age is already
++    /// zero, there is nothing to do for the parts.
++    fn renew(&self) {
++        if self.age.swap(0, Ordering::SeqCst) != 0 {
++            for part in &self.parts {
++                part.renew();
++            }
++        }
++    }
++}
++
++thread_local! {
++    /// The parts of the memoized function that currently runs on this thread.
++    static PARTS: RefCell<Option<Vec<Arc<Usage>>>> = const { RefCell::new(None) };
++}
++
++/// Collects the parts of a result while its function runs.
++struct Parts {
++    /// The parts of the function that called this function.
++    outer: Option<Vec<Arc<Usage>>>,
++}
++
++impl Parts {
++    /// Start to collect the parts of a result.
++    fn collect() -> Self {
++        Self { outer: PARTS.replace(Some(Vec::new())) }
++    }
++
++    /// Add a part to the result whose function currently runs, if any.
++    fn add(part: &Arc<Usage>) {
++        PARTS.with_borrow_mut(|parts| {
++            if let Some(parts) = parts {
++                parts.push(part.clone());
++            }
++        });
++    }
++
++    /// Return the parts, each of them once.
++    fn finish(self) -> Box<[Arc<Usage>]> {
++        let mut parts = PARTS.take().unwrap_or_default();
++        parts.sort_unstable_by_key(Arc::as_ptr);
++        parts.dedup_by(|a, b| Arc::ptr_eq(a, b));
++        parts.into()
++    }
++}
++
++impl Drop for Parts {
++    /// Continue with the parts of the outer function, also after a panic.
++    fn drop(&mut self) {
++        PARTS.set(self.outer.take());
++    }
+ }
+ 
+ impl<C, Out: 'static> CacheData<C, Out> {
+     /// Evict all entries whose age is larger than or equal to `max_age`.
+     fn evict(&mut self, max_age: usize) {
+         self.tree.retain(|entry| {
+-            let age = entry.age.get_mut();
+-            *age += 1;
+-            *age <= max_age
++            let age = entry.usage.age.fetch_add(1, Ordering::SeqCst) + 1;
++            age <= max_age
+         });
+     }
+ 
+@@ -163,7 +237,7 @@ impl<C, Out: 'static> CacheData<C, Out> {
+     {
+         self.tree
+             .get(key, |c| input.call(c))
+-            .inspect(|entry| entry.age.store(0, Ordering::SeqCst))
++            .inspect(|entry| entry.usage.renew())
+     }
+ 
+     /// Insert an entry into the cache.
+@@ -172,16 +246,14 @@ impl<C, Out: 'static> CacheData<C, Out> {
+         key: u128,
+         constraint: &Constraint<C>,
+         output: Out,
++        usage: Arc<Usage>,
+     ) -> Result<(), InsertError>
+     where
+         C: Call,
+     {
+         let (immutable, mutable) = constraint.take();
+-        self.tree.insert(
+-            key,
+-            immutable,
+-            CacheEntry { output, mutable, age: AtomicUsize::new(0) },
+-        )
++        self.tree
++            .insert(key, immutable, CacheEntry { output, mutable, usage })
+     }
+ }
+ 
+diff --git a/tests/tests.rs b/tests/tests.rs
+index baf52d1..e01905b 100644
+--- a/tests/tests.rs
++++ b/tests/tests.rs
+@@ -143,6 +143,104 @@ fn test_evict() {
+     test!(hit: null(), 0);
+ }
+ 
++/// Test that a hit also keeps the results that the output was made from.
++#[test]
++#[serial]
++fn test_evict_keeps_parts_of_used_results() {
++    #[memoize]
++    fn leaf(x: u32) -> u32 {
++        x + 1
++    }
++
++    #[memoize]
++    fn branch(x: u32) -> u32 {
++        leaf(x) * 2
++    }
++
++    #[memoize]
++    fn root(x: u32, y: u32) -> u32 {
++        branch(x) + leaf(y)
++    }
++
++    evict(0);
++    test!(miss: root(1, 5), 10);
++    for _ in 0..3 {
++        evict(1);
++        test!(hit: root(1, 5), 10);
++    }
++
++    // The function did not ask for these results since the first call.
++    test!(hit: leaf(1), 2);
++    test!(hit: leaf(5), 6);
++    test!(hit: branch(1), 4);
++
++    // Without a use of the whole, the parts expire at the same time.
++    evict(1);
++    evict(1);
++    test!(miss: leaf(1), 2);
++    test!(miss: leaf(5), 6);
++    test!(miss: branch(1), 4);
++    test!(miss: root(1, 5), 10);
++}
++
++/// Test that a hit does not keep results that belong to a different output.
++#[test]
++#[serial]
++fn test_evict_removes_parts_of_unused_results() {
++    #[memoize]
++    fn part(x: u32) -> u32 {
++        x + 1
++    }
++
++    #[memoize]
++    fn whole(x: u32) -> u32 {
++        part(x) * 2
++    }
++
++    evict(0);
++    test!(miss: whole(1), 4);
++    test!(miss: whole(2), 6);
++    evict(1);
++    test!(hit: whole(2), 6);
++    evict(1);
++    test!(miss: part(1), 2);
++    test!(hit: part(2), 3);
++}
++
++/// Test that a panic in a part does not change the parts of the whole.
++#[test]
++#[serial]
++fn test_evict_keeps_parts_after_panic() {
++    #[memoize]
++    fn part(x: u32) -> u32 {
++        x + 1
++    }
++
++    #[memoize]
++    fn panics(x: u32) -> u32 {
++        part(x);
++        panic!("no result")
++    }
++
++    #[memoize]
++    fn whole(x: u32) -> u32 {
++        let first = part(x);
++        let result = std::panic::catch_unwind(|| panics(x + 10));
++        assert!(result.is_err());
++        first + part(x + 1)
++    }
++
++    evict(0);
++    test!(miss: whole(1), 5);
++    for _ in 0..3 {
++        evict(1);
++        test!(hit: whole(1), 5);
++    }
++    test!(hit: part(1), 2);
++    test!(hit: part(2), 3);
++    test!(miss: part(11), 12);
++}
++
+ /// Test tracking a trait object.
+ #[test]
+ #[serial]

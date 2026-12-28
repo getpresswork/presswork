@@ -157,6 +157,42 @@ bash "${script}" save krilla "${work}/second"
 bash "${script}" check > /dev/null || fail "the crates of all projects agree with their patches"
 echo "by hand" >> "${root}/third-party/krilla/typst-one/src/other.rs"
 if bash "${script}" check > /dev/null 2>&1; then fail "a check includes all projects"; fi
+bash "${script}" build
+
+# The third project has its crate at the top of the repository, and a second crate in a folder.
+comemo="${work}/comemo"
+mkdir -p "${comemo}/src" "${comemo}/macros/src" "${work}/comemo-1.0.0"
+git init --quiet "${comemo}"
+printf 'one\ntwo\n' > "${comemo}/src/lib.rs"
+echo 'macro' > "${comemo}/macros/src/lib.rs"
+git -C "${comemo}" add --all
+git -C "${comemo}" commit --quiet --message "Version 1.0.0"
+git -C "${comemo}" tag v1.0.0
+cp -R "${comemo}/src" "${work}/comemo-1.0.0/src"
+echo "[package]" > "${work}/comemo-1.0.0/Cargo.toml"
+tar -czf "${work}/files/comemo-1.0.0.crate" -C "${work}" comemo-1.0.0
+export GIT_CONFIG_COUNT=3
+export GIT_CONFIG_KEY_2="url.file://${comemo}.insteadOf"
+export GIT_CONFIG_VALUE_2="https://github.com/typst/comemo"
+top="${root}/third-party/comemo"
+mkdir -p "${top}/patches"
+echo "comemo 1.0.0 $(sha256sum "${work}/files/comemo-1.0.0.crate" | cut -d ' ' -f 1)" > "${top}/crates.txt"
+echo "| Change the top | The effect. |" > "${top}/README.md"
+bash "${script}" build
+[[ "$(cat "${top}/comemo/src/lib.rs")" == "$(printf 'one\ntwo')" ]] || fail "a project can have no patch"
+git -c advice.detachedHead=false clone --quiet --branch v1.0.0 "${comemo}" "${work}/top"
+printf 'one\nchanged\n' > "${work}/top/src/lib.rs"
+git -C "${work}/top" commit --quiet --all --message "Change the top"
+bash "${script}" save comemo "${work}/top"
+[[ "$(cat "${top}/comemo/src/lib.rs")" == "$(printf '%s\none\nchanged' "${notice/typst/comemo}")" ]] \
+  || fail "a crate at the top of a repository gets its patch"
+bash "${script}" check > /dev/null || fail "a crate at the top of a repository agrees with its patch"
+echo 'changed' > "${work}/top/macros/src/lib.rs"
+git -C "${work}/top" commit --quiet --all --amend --no-edit
+printf '\n[[package]]\nname = "comemo-macros"\nversion = "1.0.0"\n' >> "${root}/Cargo.lock"
+if bash "${script}" save comemo "${work}/top" 2> /dev/null; then
+  fail "a changed crate that is not in the list is an error"
+fi
 
 if bash "${script}" 2> /dev/null; then fail "the script needs a command"; fi
 if bash "${script}" open typst 2> /dev/null; then fail "the command needs a folder"; fi

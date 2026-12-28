@@ -199,7 +199,7 @@ class BookTest(Folder):
 
 class ProgramTest(Folder):
     def test_each_patch_for_speed_exists(self):
-        patches = programs.ROOT / "third-party" / "typst" / "patches"
+        patches = programs.ROOT / "third-party"
         missing = [name for name in programs.SPEED_PATCHES if not (patches / name).is_file()]
         self.assertEqual(missing, [])
 

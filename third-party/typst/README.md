@@ -42,6 +42,7 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | Stop a math show rule that has no end | Such a rule gives an error, and it does not close the program ([typst/typst#9060](https://github.com/typst/typst/pull/9060)). | No |
 | Stop a file that evaluates itself | Such a file gives an error, and it does not fill the memory ([typst/typst#9137](https://github.com/typst/typst/pull/9137)). | No |
 | Keep the description of a figure in HTML | An e-book has the alternative description of a figure ([typst/typst#8953](https://github.com/typst/typst/pull/8953)). | Only the HTML output |
+| Use the lines of a paragraph again | A document opens faster, because the second and third layouts use the lines of the first. | No |
 
 ## Rules
 
@@ -70,12 +71,13 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
    Make a new clone each time. If you save from an old clone, the script removes each change that a patch got after that.
 
 2. Change the code and its tests in the clone, and commit them. To change a patch, change its commit, for example with `git commit --fixup` and `git rebase --autosquash v0.15.1`.
-3. Run the tests of Typst in the clone, without the corrections and then with them. The option gives the path of the changed krilla:
+3. Run the tests of Typst in the clone, without the corrections and then with them. The options give the paths of the changed krilla and comemo:
 
    ```sh
    krilla="patch.crates-io.krilla.path='/path/to/presswork/third-party/krilla/krilla'"
-   cargo test --workspace --config "${krilla}"
-   TYPST_CORRECTIONS=1 cargo test --workspace --test tests --config "${krilla}"
+   comemo="patch.crates-io.comemo.path='/path/to/presswork/third-party/comemo/comemo'"
+   cargo test --workspace --config "${krilla}" --config "${comemo}"
+   TYPST_CORRECTIONS=1 cargo test --workspace --test tests --config "${krilla}" --config "${comemo}"
    ```
 
 4. Write the commits into this folder:
@@ -99,7 +101,7 @@ A patch cannot change a `Cargo.toml` file of Typst, because crates.io writes a d
    ```
 
 3. If Git stops at a conflict, correct the code, then run `git rebase --continue`. If Typst now has its own correction, remove the patch with `git rebase --skip`.
-4. If the new version uses a different krilla, move the [patches for krilla](../krilla/README.md) too.
+4. If the new version uses a different krilla or comemo, move the [patches for krilla](../krilla/README.md) or the [patches for comemo](../comemo/README.md) too.
 5. Run the tests of Typst, then save the patches, as above. The script writes the new version and its digests into `crates.txt`.
 6. Change the version of all Typst crates in the root `Cargo.toml`, and run the tests of Presswork.
 7. If a test in `crates/presswork-typst/tests/hanging_punctuation.rs` fails, do not change its expected values. Add a patch that gives back the hanging punctuation of 0.15.1 ([D409](../../docs/src/design/decisions.md)).
