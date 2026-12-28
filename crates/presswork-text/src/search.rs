@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use regex::{Regex, RegexBuilder};
+use regex::{Captures, Regex, RegexBuilder};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Query {
@@ -60,13 +60,59 @@ impl Search {
         }
         match self.regex.captures_at(text, found.start) {
             Some(captures) if captures.get(0).is_some_and(|whole| whole.range() == found) => {
-                let mut expanded = String::new();
-                captures.expand(with, &mut expanded);
-                expanded
+                expanded(with, &self.regex, &captures)
             }
             _ => with.to_owned(),
         }
     }
+}
+
+/// Puts the groups of a match into a replacement: `$1`, `${1}`, `$name`, or `${name}`.
+///
+/// The `regex` crate reads `$1cm` as the group with the name `1cm`, and leaves it empty.
+/// Here, `$1cm` is the first group and then `cm`. A group that the pattern does not have
+/// stays as it is.
+#[must_use]
+pub fn expanded(with: &str, regex: &Regex, captures: &Captures<'_>) -> String {
+    let mut result = String::with_capacity(with.len());
+    let mut rest = with;
+    while let Some(at) = rest.find('$') {
+        result.push_str(&rest[..at]);
+        rest = &rest[at + 1..];
+        if let Some(after) = rest.strip_prefix('$') {
+            result.push('$');
+            rest = after;
+        } else if let Some((index, length)) = group(rest, regex) {
+            result.push_str(captures.get(index).map_or("", |found| found.as_str()));
+            rest = &rest[length..];
+        } else {
+            result.push('$');
+        }
+    }
+    result.push_str(rest);
+    result
+}
+
+/// The index of the group at the start of the text, and the length of its number or name.
+fn group(text: &str, regex: &Regex) -> Option<(usize, usize)> {
+    let index = |name: &str| {
+        name.parse()
+            .ok()
+            .filter(|index| *index < regex.captures_len())
+            .or_else(|| regex.capture_names().position(|known| known == Some(name)))
+    };
+    if let Some(inside) = text.strip_prefix('{') {
+        let end = inside.find('}')?;
+        return Some((index(&inside[..end])?, end + 2));
+    }
+    let is_number = text.starts_with(|first: char| first.is_ascii_digit());
+    let is_part = |next: char| {
+        next.is_ascii_digit() || (!is_number && (next.is_ascii_alphabetic() || next == '_'))
+    };
+    let longest = text.find(|next| !is_part(next)).unwrap_or(text.len());
+    (1..=longest)
+        .rev()
+        .find_map(|length| Some((index(&text[..length])?, length)))
 }
 
 fn is_whole_word(text: &str, range: &Range<usize>) -> bool {
@@ -197,6 +243,21 @@ mod tests {
         let search = Search::new(&pattern(r"(\w+), (\w+)")).unwrap().unwrap();
 
         assert_eq!(search.replacement(text, 0..11, "$2 $1"), "John Smith");
+    }
+
+    #[test]
+    fn letters_after_the_number_of_a_group_are_text() {
+        let search = Search::new(&pattern(r"(\d)\.(?<rest>\d)cm(x)?"))
+            .unwrap()
+            .unwrap();
+        let with = |with: &str| search.replacement("2.5cm", 0..5, with);
+
+        assert_eq!(with("$1.$2cm"), "2.5cm");
+        assert_eq!(with("$2,$1mm"), "5,2mm");
+        assert_eq!(with("${1}0 $rest ${rest}"), "20 5 5");
+        assert_eq!(with("$12"), "22");
+        assert_eq!(with("[$3]"), "[]");
+        assert_eq!(with("$$1 $7 ${no} $ €"), "$1 $7 ${no} $ €");
     }
 
     #[test]

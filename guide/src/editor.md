@@ -49,7 +49,7 @@ Presswork changes all Typst files of the project, also files that are not open. 
 ## Find and replace
 
 - Push Ctrl+F to open the find bar. Enter or F3 goes to the next result, and Shift+Enter or Shift+F3 to the previous result.
-- **Match case**, **Whole word**, and **Regular expression** change the search. In a regular expression, `$1` in the replacement gives the first group.
+- **Match case**, **Whole word**, and **Regular expression** change the search. In a regular expression, `$1` in the replacement gives the first group, and `$1cm` gives the first group and then `cm`.
 - Push Ctrl+H to show the replace row. **Replace** changes one result. **Replace all** changes all results in one step, and one undo restores them.
 - Escape closes the bar.
 

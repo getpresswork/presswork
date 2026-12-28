@@ -198,11 +198,7 @@ impl Rule {
     fn replacement(&self, captures: &Captures<'_>) -> Option<String> {
         let replacement = self.replacement.as_deref()?;
         Some(match self.kind {
-            Kind::Pattern => {
-                let mut expanded = String::new();
-                captures.expand(replacement, &mut expanded);
-                expanded
-            }
+            Kind::Pattern => presswork_text::expanded(replacement, &self.expression, captures),
             Kind::Text { ignore_case: true } => keep_capital(&captures[0], replacement),
             Kind::Text { ignore_case: false } => replacement.to_owned(),
         })

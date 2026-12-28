@@ -19,7 +19,7 @@ pub use document::Document;
 pub use error::TextError;
 pub use history::{GROUP_DELAY, History};
 pub use position::{LineColumn, Position, Unit};
-pub use search::{PatternError, Query, Search};
+pub use search::{PatternError, Query, Search, expanded};
 pub use selection::{Selection, SelectionRange};
 pub use suggestion::{Suggestion, SuggestionKind, group_at};
 pub use transaction::Transaction;
