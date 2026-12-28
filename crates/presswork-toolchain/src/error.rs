@@ -10,6 +10,10 @@ pub enum ToolchainError {
     InvalidDictionaryList(usize),
     #[error("the list of checkers has an error on line {0}")]
     InvalidCheckerList(usize),
+    #[error("the list of uv programs has an error on line {0}")]
+    InvalidUvList(usize),
+    #[error("there is no uv program for this computer")]
+    NoUv,
     #[error("there is no Java runtime for this computer")]
     NoJava,
     #[error("{0} is not installed")]

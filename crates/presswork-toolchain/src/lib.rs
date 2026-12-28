@@ -15,6 +15,7 @@ mod release;
 #[cfg(test)]
 mod testing;
 mod unpack;
+mod uv;
 
 pub use checkers::{Checker, Checkers, block_on};
 pub use choice::{Engine, choose, parse_pin};
@@ -32,3 +33,4 @@ pub use packages::{
 pub use platform::Platform;
 pub use release::{Release, ReleaseFile, parse_releases};
 pub use semver::{Version, VersionReq};
+pub use uv::Uv;

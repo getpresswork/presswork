@@ -29,7 +29,8 @@ fn unpack_with(archive: &Path, destination: &Path, links: Links) -> Result<(), T
     let name = archive
         .file_name()
         .map_or_default(|name| name.to_string_lossy().into_owned());
-    if has_suffix(&name, ".zip") {
+    // A Python wheel is a ZIP archive.
+    if has_suffix(&name, ".zip") || has_suffix(&name, ".whl") {
         unpack_zip(archive, destination, links)
     } else if has_suffix(&name, ".tar.xz") {
         let xz = lzma_rust2::XzReader::new_mem_limit(
