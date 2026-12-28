@@ -7,6 +7,7 @@ use typst::{World as _, WorldExt as _};
 use typst_layout::PagedDocument;
 
 use crate::continued::{compile_from, compile_new};
+use crate::lint::hidden_at;
 use crate::outline::{SourceRange, source_range};
 use crate::world::World;
 
@@ -125,6 +126,14 @@ fn finish(
 }
 
 fn convert(world: &World, diagnostic: &SourceDiagnostic) -> Diagnostic {
+    let mut hints: Vec<String> = diagnostic
+        .hints
+        .iter()
+        .map(|hint| hint.v.to_string())
+        .collect();
+    if diagnostic.message.starts_with("expected function") {
+        hints.extend(hidden_function(world, diagnostic.span));
+    }
     Diagnostic {
         severity: match diagnostic.severity {
             diag::Severity::Error => Severity::Error,
@@ -133,12 +142,20 @@ fn convert(world: &World, diagnostic: &SourceDiagnostic) -> Diagnostic {
         source: source_range(world, diagnostic.span),
         line: line(world, diagnostic.span),
         message: diagnostic.message.to_string(),
-        hints: diagnostic
-            .hints
-            .iter()
-            .map(|hint| hint.v.to_string())
-            .collect(),
+        hints,
     }
+}
+
+/// Tells which line gives the name of a function to a different value.
+fn hidden_function(world: &World, span: DiagSpan) -> Option<String> {
+    let source = world.source(span.id()?).ok()?;
+    let place = world.range(span)?;
+    let name = hidden_at(world, &source, &place)?;
+    let line = source.lines().byte_to_line(name)? + 1;
+    Some(format!(
+        "line {line} gives the name `{}` to a different value",
+        source.text().get(place)?
+    ))
 }
 
 fn line(world: &World, span: DiagSpan) -> Option<usize> {
@@ -194,6 +211,27 @@ mod tests {
             errors[0].main_range().map(|range| &text[range.clone()]),
             Some("unknown-name")
         );
+    }
+
+    #[test]
+    fn an_error_from_a_hidden_function_names_the_line_of_the_name() {
+        for text in [
+            "Ink\n#let text = 1\n\n#set text(red)",
+            "Ink\n#let text = 1\n#text(red)[A]",
+            "Ink\n#let note(text) = {\n  set text(red)\n}\n#note[A]",
+        ] {
+            let compilation = compile(&world(text));
+
+            let hints = &errors(&compilation)[0].hints;
+            let expected = "line 2 gives the name `text` to a different value".to_owned();
+            assert!(hints.contains(&expected), "{text}: {hints:?}");
+        }
+    }
+
+    #[test]
+    fn an_error_from_a_value_that_hides_nothing_has_no_such_line() {
+        let compilation = compile(&world("#let ink = 1\n#ink(red)"));
+        assert_eq!(errors(&compilation)[0].hints, [""; 0]);
     }
 
     #[test]

@@ -8,7 +8,7 @@ use iced::Task;
 use presswork_editor::{Mark, MarkKind};
 use presswork_language::{Dictionaries, Dictionary, HouseStyle, RuleProblem, StyleError, WordList};
 use presswork_project::write_whole;
-use presswork_project::{HOUSE_STYLE, WORD_LIST};
+use presswork_project::{HOUSE_STYLE, SourceChecks, WORD_LIST};
 use presswork_text::Position;
 use presswork_typst::{
     Analysis, Misspelling, SourceCheck, SourceProblem, SourceRange, Spelling, StyleProblem,
@@ -116,7 +116,7 @@ pub(crate) struct Proofreader {
     style: Arc<JoinedStyle>,
     project_style: HouseStyle,
     style_text: String,
-    ignored_checks: Vec<String>,
+    source_checks: SourceChecks,
     organization_style: HouseStyle,
     organization_text: String,
     checked: Option<(Revisions, Arc<Findings>)>,
@@ -228,14 +228,14 @@ impl Proofreader {
         self.words_text.clear();
         self.project_style = HouseStyle::default();
         self.style_text.clear();
-        self.ignored_checks.clear();
+        self.source_checks = SourceChecks::default();
         self.organization_style = HouseStyle::default();
         self.organization_text.clear();
         self.join_styles();
     }
 
-    pub(crate) fn set_ignored_checks(&mut self, names: &[String]) {
-        names.clone_into(&mut self.ignored_checks);
+    pub(crate) fn set_source_checks(&mut self, checks: &SourceChecks) {
+        checks.clone_into(&mut self.source_checks);
     }
 
     pub(crate) fn check(&mut self, analysis: Analysis, revisions: Revisions) -> Task<Message> {
@@ -246,9 +246,9 @@ impl Proofreader {
         self.running = true;
         let dictionaries = Arc::clone(&self.dictionaries);
         let style = Arc::clone(&self.style);
-        let ignored = self.ignored_checks.clone();
+        let checks = self.source_checks.clone();
         Task::perform(
-            background(move || findings(&analysis, &dictionaries, style, &ignored)),
+            background(move || findings(&analysis, &dictionaries, style, &checks)),
             move |findings| Message::Checked {
                 revisions,
                 findings: Arc::new(findings.unwrap_or_default()),
@@ -403,7 +403,7 @@ impl Proofreader {
             analysis,
             &self.dictionaries,
             Arc::clone(&self.style),
-            &self.ignored_checks,
+            &self.source_checks,
         );
         let _ = self.update(Message::Checked {
             revisions: revisions.into(),
@@ -455,7 +455,7 @@ fn findings(
     analysis: &Analysis,
     dictionaries: &Dictionaries,
     house_style: Arc<JoinedStyle>,
-    ignored: &[String],
+    checks: &SourceChecks,
 ) -> Findings {
     let spelling = if dictionaries.is_empty() {
         Spelling::default()
@@ -466,7 +466,7 @@ fn findings(
         spelling,
         style: analysis.style(&house_style.rules),
         house_style,
-        source: analysis.source_problems(ignored),
+        source: analysis.source_problems(checks),
     }
 }
 

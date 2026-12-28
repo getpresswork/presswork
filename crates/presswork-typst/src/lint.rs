@@ -1,7 +1,14 @@
+mod edges;
+mod layout;
+mod names;
+mod numbers;
+mod text;
+
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use presswork_project::SourceChecks;
 use typst::foundations::Label;
 use typst::introspection::Introspector as _;
 use typst::syntax::ast::{self, AstNode as _};
@@ -9,6 +16,10 @@ use typst::syntax::{LinkedNode, Source, Span, SyntaxKind};
 use typst::utils::PicoStr;
 use typst_layout::PagedDocument;
 
+use self::edges::Edges;
+use self::names::Names;
+pub(crate) use self::names::hidden_at;
+use self::numbers::Candidate;
 use crate::ide::{Analysis, project_path};
 use crate::labels::label_places;
 use crate::outline::SourceRange;
@@ -28,10 +39,28 @@ pub enum SourceCheck {
     RuleWithoutEffect,
     HeadingWithoutSpace,
     SpaceBeforeFootnote,
+    LostCharacter,
+    LostLabel,
+    CommentInText,
+    AccidentalList,
+    QuotesInString,
+    ApostropheAtStart,
+    SpaceFromFunction,
+    RepeatedSupplement,
+    TypedReference,
+    FigureWithoutCaption,
+    TypedHeadingNumber,
+    RuleWithoutNumber,
+    PageRuleInText,
+    ParagraphRuleInText,
+    HiddenName,
+    ManualLayout,
+    HyphenAsDash,
+    SpaceBeforeUnit,
 }
 
 impl SourceCheck {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 25] = [
         Self::UnusedVariable,
         Self::UnusedImport,
         Self::UnusedFigure,
@@ -39,6 +68,24 @@ impl SourceCheck {
         Self::RuleWithoutEffect,
         Self::HeadingWithoutSpace,
         Self::SpaceBeforeFootnote,
+        Self::LostCharacter,
+        Self::LostLabel,
+        Self::CommentInText,
+        Self::AccidentalList,
+        Self::QuotesInString,
+        Self::ApostropheAtStart,
+        Self::SpaceFromFunction,
+        Self::RepeatedSupplement,
+        Self::TypedReference,
+        Self::FigureWithoutCaption,
+        Self::TypedHeadingNumber,
+        Self::RuleWithoutNumber,
+        Self::PageRuleInText,
+        Self::ParagraphRuleInText,
+        Self::HiddenName,
+        Self::ManualLayout,
+        Self::HyphenAsDash,
+        Self::SpaceBeforeUnit,
     ];
 
     /// The name in the project file.
@@ -52,8 +99,49 @@ impl SourceCheck {
             Self::RuleWithoutEffect => "rule-without-effect",
             Self::HeadingWithoutSpace => "heading-without-space",
             Self::SpaceBeforeFootnote => "space-before-footnote",
+            Self::LostCharacter => "lost-character",
+            Self::LostLabel => "lost-label",
+            Self::CommentInText => "comment-in-text",
+            Self::AccidentalList => "accidental-list",
+            Self::QuotesInString => "quotes-in-string",
+            Self::ApostropheAtStart => "apostrophe-at-start",
+            Self::SpaceFromFunction => "space-from-function",
+            Self::RepeatedSupplement => "repeated-supplement",
+            Self::TypedReference => "typed-reference",
+            Self::FigureWithoutCaption => "figure-without-caption",
+            Self::TypedHeadingNumber => "typed-heading-number",
+            Self::RuleWithoutNumber => "rule-without-number",
+            Self::PageRuleInText => "page-rule-in-text",
+            Self::ParagraphRuleInText => "paragraph-rule-in-text",
+            Self::HiddenName => "hidden-name",
+            Self::ManualLayout => "manual-layout",
+            Self::HyphenAsDash => "hyphen-as-dash",
+            Self::SpaceBeforeUnit => "space-before-unit",
         }
     }
+
+    /// Whether a project uses the check without a setting. The other checks find
+    /// many places that are correct in some books.
+    #[must_use]
+    pub fn is_on_at_first(self) -> bool {
+        !matches!(
+            self,
+            Self::ManualLayout | Self::HyphenAsDash | Self::SpaceBeforeUnit
+        )
+    }
+
+    fn is_used(self, checks: &SourceChecks) -> bool {
+        let is_in = |names: &[String]| names.iter().any(|name| name == self.name());
+        !is_in(&checks.ignored) && (self.is_on_at_first() || is_in(&checks.used))
+    }
+}
+
+/// A problem in one file.
+struct Found {
+    check: SourceCheck,
+    name: String,
+    range: Range<usize>,
+    correction: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,19 +157,35 @@ pub struct SourceProblem {
 impl Analysis {
     /// Finds problems in the Typst source of the project that are not errors.
     #[must_use]
-    pub fn source_problems(&self, ignored: &[String]) -> Vec<SourceProblem> {
+    pub fn source_problems(&self, checks: &SourceChecks) -> Vec<SourceProblem> {
         let files = files(self.world());
-        let mut problems: Vec<SourceProblem> = Vec::new();
-        for file in &files {
-            let mut walk = Walk::new(file);
+        let labels = LabelUse::of(&files);
+        let mut found: Vec<(usize, Found)> = Vec::new();
+        let mut edges = Edges::default();
+        let mut candidates = Vec::new();
+        for (index, file) in files.iter().enumerate() {
+            let mut walk = Walk::new(index, file, &labels, &mut edges);
             walk.visit(&LinkedNode::new(file.source.root()));
             walk.finish();
-            problems.extend(walk.problems);
+            let hidden = Names::in_source(self.world(), &file.source);
+            found.extend(walk.found.into_iter().chain(hidden).map(|one| (index, one)));
+            candidates.extend(walk.candidates.into_iter().map(|one| (index, one)));
         }
+        found.extend(edges.problems());
         if let Some(document) = self.document() {
-            problems.extend(labels(&files, document));
+            found.extend(labels.problems(document));
+            found.extend(numbers::problems(&files, candidates, document, &labels));
         }
-        problems.retain(|problem| !ignored.iter().any(|name| name == problem.check.name()));
+        found.retain(|(_, problem)| problem.check.is_used(checks));
+        let mut problems: Vec<SourceProblem> = found
+            .into_iter()
+            .map(|(index, problem)| SourceProblem {
+                check: problem.check,
+                name: problem.name,
+                source: files[index].place(problem.range),
+                correction: problem.correction,
+            })
+            .collect();
         problems.sort_by_cached_key(|problem| {
             let (path, range) = match &problem.source {
                 SourceRange::Main(range) => (None, range),
@@ -176,20 +280,31 @@ struct Scope {
 }
 
 struct Walk<'a> {
+    index: usize,
     file: &'a File,
+    labels: &'a LabelUse,
+    edges: &'a mut Edges,
     scopes: Vec<Scope>,
     /// The places that give a name and do not use it.
     names: HashSet<Span>,
-    problems: Vec<SourceProblem>,
+    /// Whether the node is in the text of a citation.
+    in_citation: bool,
+    found: Vec<Found>,
+    candidates: Vec<Candidate>,
 }
 
 impl<'a> Walk<'a> {
-    fn new(file: &'a File) -> Self {
+    fn new(index: usize, file: &'a File, labels: &'a LabelUse, edges: &'a mut Edges) -> Self {
         Self {
+            index,
             file,
+            labels,
+            edges,
             scopes: vec![Scope::default()],
             names: HashSet::new(),
-            problems: Vec::new(),
+            in_citation: false,
+            found: Vec::new(),
+            candidates: Vec::new(),
         }
     }
 
@@ -200,15 +315,22 @@ impl<'a> Walk<'a> {
         range: Range<usize>,
         correction: Option<String>,
     ) {
-        self.problems.push(SourceProblem {
+        self.found.push(Found {
             check,
             name: name.to_owned(),
-            source: self.file.place(range),
+            range,
             correction,
         });
     }
 
     fn visit(&mut self, node: &LinkedNode<'_>) {
+        let is_outside = !self.in_citation;
+        self.in_citation |= node.kind() == SyntaxKind::Ref || layout::called(node) == Some("cite");
+        self.see(node);
+        self.in_citation &= !is_outside;
+    }
+
+    fn see(&mut self, node: &LinkedNode<'_>) {
         match node.kind() {
             SyntaxKind::CodeBlock | SyntaxKind::ContentBlock => {
                 self.scopes.push(Scope::default());
@@ -230,9 +352,17 @@ impl<'a> Walk<'a> {
                     self.names.extend(names.into_iter().map(ast::Ident::span));
                 }
             }
-            SyntaxKind::SetRule | SyntaxKind::ShowRule => self.see_rule(node),
+            SyntaxKind::SetRule | SyntaxKind::ShowRule => {
+                self.candidates.extend(numbers::heading_rule(node));
+                self.see_rule(node);
+            }
             SyntaxKind::Text => self.see_text(node),
-            SyntaxKind::FuncCall => self.see_call(node),
+            SyntaxKind::FuncCall => {
+                text::check_call(node, &mut self.found);
+                self.see_call(node);
+            }
+            SyntaxKind::Label => self.see_label(node),
+            SyntaxKind::Markup => self.see_markup(node),
             _ => {}
         }
         self.visit_children(node);
@@ -293,11 +423,48 @@ impl<'a> Walk<'a> {
     }
 
     fn see_let(&mut self, node: &LinkedNode<'_>) {
-        if let Some(binding) = node.cast::<ast::LetBinding<'_>>() {
-            for name in binding.kind().bindings() {
-                self.give_name(SourceCheck::UnusedVariable, node, name);
-            }
+        let Some(binding) = node.cast::<ast::LetBinding<'_>>() else {
+            return;
+        };
+        let names = binding.kind().bindings();
+        let content = match binding.init() {
+            Some(ast::Expr::Closure(closure)) => Some(closure.body()),
+            value => value,
+        };
+        if let ([name], Some(ast::Expr::ContentBlock(content))) = (names.as_slice(), content)
+            && let Some(block) = node.find(content.span())
+        {
+            self.edges.see_definition(self.index, name.as_str(), &block);
         }
+        for name in names {
+            self.give_name(SourceCheck::UnusedVariable, node, name);
+        }
+    }
+
+    fn see_markup(&mut self, node: &LinkedNode<'_>) {
+        let nodes: Vec<LinkedNode<'_>> = node.children().collect();
+        let in_item = matches!(
+            node.parent_kind(),
+            Some(SyntaxKind::ListItem | SyntaxKind::EnumItem | SyntaxKind::TermItem)
+        );
+        text::check(&nodes, in_item, &mut self.found);
+        layout::check(&nodes, &mut self.found);
+        self.edges.see_uses(&nodes);
+        self.candidates
+            .extend(numbers::candidates(&nodes, self.in_citation));
+    }
+
+    fn see_label(&mut self, node: &LinkedNode<'_>) {
+        let name = node.leaf_text().trim_matches(['<', '>']);
+        if self.labels.is_used(name) || !text::is_label_in_text(node) {
+            return;
+        }
+        self.report(
+            SourceCheck::LostLabel,
+            name,
+            node.range(),
+            Some(format!("\\{}", node.leaf_text())),
+        );
     }
 
     fn see_import(&mut self, node: &LinkedNode<'_>) {
@@ -445,52 +612,72 @@ fn starts_line(node: &LinkedNode<'_>) -> bool {
     })
 }
 
-/// The places of labels come from the source, and the document tells what each
-/// label is on.
-fn labels(files: &[File], document: &PagedDocument) -> Vec<SourceProblem> {
-    let introspector = document.introspector();
-    let mut used = HashSet::new();
-    let mut calculated = false;
-    let mut defined: Vec<(SourceRange, String)> = Vec::new();
-    for file in files {
-        for place in label_places(file.source.text()) {
-            if place.defines {
-                defined.push((file.place(place.range), place.name));
-            } else {
-                used.insert(place.name);
+/// The places that give a label, and the names that the source uses.
+struct LabelUse {
+    defined: Vec<(usize, Range<usize>, String)>,
+    used: HashSet<String>,
+    /// Whether the source calculates the name of a label.
+    calculated: bool,
+}
+
+impl LabelUse {
+    fn of(files: &[File]) -> Self {
+        let mut labels = Self {
+            defined: Vec::new(),
+            used: HashSet::new(),
+            calculated: false,
+        };
+        for (index, file) in files.iter().enumerate() {
+            for place in label_places(file.source.text()) {
+                if place.defines {
+                    labels.defined.push((index, place.range, place.name));
+                } else {
+                    labels.used.insert(place.name);
+                }
             }
+            labels.calculated |=
+                label_calls(&LinkedNode::new(file.source.root()), &mut labels.used);
         }
-        calculated |= label_calls(&LinkedNode::new(file.source.root()), &mut used);
+        labels
     }
-    let mut seen: HashMap<String, usize> = HashMap::new();
-    let mut problems = Vec::new();
-    for (source, name) in defined {
-        let Some(label) = Label::new(PicoStr::intern(&name)) else {
-            continue;
-        };
-        let places = seen.entry(name.clone()).or_default();
-        *places += 1;
-        let check = if *places > 1 && introspector.label_count(label) > 1 {
-            SourceCheck::RepeatedLabel
-        } else if *places == 1
-            && !calculated
-            && !used.contains(&name)
-            && introspector
-                .query_label(label)
-                .is_ok_and(|content| content.elem().name() == "figure")
-        {
-            SourceCheck::UnusedFigure
-        } else {
-            continue;
-        };
-        problems.push(SourceProblem {
-            check,
-            name,
-            source,
-            correction: None,
-        });
+
+    fn is_used(&self, name: &str) -> bool {
+        self.calculated || self.used.contains(name)
     }
-    problems
+
+    /// The document tells what each label is on.
+    fn problems(&self, document: &PagedDocument) -> Vec<(usize, Found)> {
+        let introspector = document.introspector();
+        let mut seen: HashMap<&str, usize> = HashMap::new();
+        let mut problems = Vec::new();
+        for (file, range, name) in &self.defined {
+            let Some(label) = Label::new(PicoStr::intern(name)) else {
+                continue;
+            };
+            let places = seen.entry(name).or_default();
+            *places += 1;
+            let is_figure = || {
+                introspector
+                    .query_label(label)
+                    .is_ok_and(|content| content.elem().name() == "figure")
+            };
+            let check = if *places > 1 && introspector.label_count(label) > 1 {
+                SourceCheck::RepeatedLabel
+            } else if *places == 1 && !self.is_used(name) && is_figure() {
+                SourceCheck::UnusedFigure
+            } else {
+                continue;
+            };
+            let problem = Found {
+                check,
+                name: name.clone(),
+                range: range.clone(),
+                correction: None,
+            };
+            problems.push((*file, problem));
+        }
+        problems
+    }
 }
 
 /// Adds the names in `label("…")`. Returns whether the source calculates the name
@@ -514,7 +701,7 @@ fn label_calls(node: &LinkedNode<'_>, used: &mut HashSet<String>) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs;
     use std::sync::{Arc, Mutex};
 
@@ -522,7 +709,7 @@ mod tests {
     use crate::job::analyze;
     use crate::{Fonts, World};
 
-    fn found(files: &[(&str, &str)]) -> Vec<SourceProblem> {
+    pub(super) fn found_with(files: &[(&str, &str)], checks: &SourceChecks) -> Vec<SourceProblem> {
         let folder = tempfile::tempdir().unwrap();
         for (name, text) in files {
             fs::write(folder.path().join(name), text).unwrap();
@@ -535,10 +722,47 @@ mod tests {
         );
         let output = analyze(&Mutex::new(world), files[0].1);
         let analysis = output.analysis.expect("the document has no errors");
-        analysis.source_problems(&[])
+        analysis.source_problems(checks)
     }
 
-    fn problems(files: &[(&str, &str)]) -> Vec<String> {
+    fn found(files: &[(&str, &str)]) -> Vec<SourceProblem> {
+        found_with(files, &SourceChecks::default())
+    }
+
+    /// The places that one check finds in a file. The check can be off at first.
+    pub(super) fn places(check: SourceCheck, text: &str) -> Vec<&str> {
+        let checks = SourceChecks {
+            used: vec![check.name().to_owned()],
+            ..SourceChecks::default()
+        };
+        found_with(&[("main.typ", text)], &checks)
+            .into_iter()
+            .filter(|problem| problem.check == check)
+            .map(|problem| match problem.source {
+                SourceRange::Main(range) => &text[range],
+                SourceRange::File(..) => "a different file",
+            })
+            .collect()
+    }
+
+    /// The text after all corrections of one check.
+    pub(super) fn corrected(check: SourceCheck, text: &str) -> String {
+        let checks = SourceChecks {
+            used: vec![check.name().to_owned()],
+            ..SourceChecks::default()
+        };
+        let mut result = text.to_owned();
+        for problem in found_with(&[("main.typ", text)], &checks).into_iter().rev() {
+            if let (SourceRange::Main(range), Some(new), true) =
+                (problem.source, problem.correction, problem.check == check)
+            {
+                result.replace_range(range, &new);
+            }
+        }
+        result
+    }
+
+    pub(super) fn problems(files: &[(&str, &str)]) -> Vec<String> {
         found(files)
             .into_iter()
             .map(|problem| {
@@ -737,7 +961,10 @@ mod tests {
         let output = analyze(&world, "#let spare = 1\nOne #footnote[A]");
         let analysis = output.analysis.unwrap();
 
-        let found = analysis.source_problems(&["unused-variable".to_owned()]);
+        let found = analysis.source_problems(&SourceChecks {
+            ignored: vec!["unused-variable".to_owned()],
+            ..SourceChecks::default()
+        });
 
         let checks: Vec<SourceCheck> = found.iter().map(|problem| problem.check).collect();
         assert_eq!(checks, [SourceCheck::SpaceBeforeFootnote]);

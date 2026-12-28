@@ -5491,7 +5491,7 @@ impl App {
             return;
         };
         self.proofreader
-            .set_ignored_checks(&project.manifest().ignored_checks);
+            .set_source_checks(&project.manifest().source);
         if let Some(error) = self.proofreader.read_project(project.root()) {
             self.notice = Some(proofreading::style_error_text(&self.localizer, &error));
         }

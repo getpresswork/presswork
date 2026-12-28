@@ -8,6 +8,35 @@ const STANDARDS: &[&str] = &[
     "x-4", "1.4", "1.5", "1.6", "1.7", "2.0",
 ];
 
+const SOURCE_CHECKS: [&str; 25] = [
+    "unused-variable",
+    "unused-import",
+    "unused-figure",
+    "repeated-label",
+    "rule-without-effect",
+    "heading-without-space",
+    "space-before-footnote",
+    "lost-character",
+    "lost-label",
+    "comment-in-text",
+    "accidental-list",
+    "quotes-in-string",
+    "apostrophe-at-start",
+    "space-from-function",
+    "repeated-supplement",
+    "typed-reference",
+    "figure-without-caption",
+    "typed-heading-number",
+    "rule-without-number",
+    "page-rule-in-text",
+    "paragraph-rule-in-text",
+    "hidden-name",
+    "manual-layout",
+    "hyphen-as-dash",
+    "space-before-unit",
+];
+const OPTIONAL_CHECKS: [&str; 3] = ["manual-layout", "hyphen-as-dash", "space-before-unit"];
+
 /// The keys of `presswork.toml`.
 pub static MANIFEST_KEYS: [Key; 6] = [
     Key::new("project", "key-project", Shape::Table).with_keys(&[
@@ -73,20 +102,10 @@ pub static MANIFEST_KEYS: [Key; 6] = [
         ),
         Key::new("loose-spacing", "key-typeset-loose-spacing", Shape::Plain),
     ]),
-    Key::new("source", "key-source", Shape::Table).with_keys(&[Key::new(
-        "ignore",
-        "key-source-ignore",
-        Shape::List,
-    )
-    .with_values(&[
-        "unused-variable",
-        "unused-import",
-        "unused-figure",
-        "repeated-label",
-        "rule-without-effect",
-        "heading-without-space",
-        "space-before-footnote",
-    ])]),
+    Key::new("source", "key-source", Shape::Table).with_keys(&[
+        Key::new("ignore", "key-source-ignore", Shape::List).with_values(&SOURCE_CHECKS),
+        Key::new("use", "key-source-use", Shape::List).with_values(&OPTIONAL_CHECKS),
+    ]),
 ];
 
 #[cfg(test)]

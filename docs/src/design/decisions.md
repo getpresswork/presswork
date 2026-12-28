@@ -4297,3 +4297,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** A problem with a value does not move the other fields of a form. If the field has a hint, the problem takes the place of the hint. If the field has no hint, it is short, and the problem stands at its side. Hints and problems have one line. The number of results next to a find field has a fixed width, so the field and the buttons also stay in place.
 - **Reason:** Most values are wrong while you type them. For example, `3` is not a length until the unit follows. Before, the problem was a new line below the field, and each letter could move all the fields and buttons below it.
 - **Other options:** An empty line below each field keeps the place for a problem, but it makes long forms longer. A problem that shows only after you leave the field moves the form at that time.
+
+## D436. Checks for text that prints wrong without a message
+
+- **Status:** Accepted, 2026-12-28. This adds to D396. **Origin:** Project owner (the checks, and that most are on at first). Default (the details).
+- **Decision:**
+  - There are 18 new checks. They find text that the page does not show, such as `#1` or `~50`. They find lines that become a list, straight quotation marks, and spaces from a function. They also find incorrect references and numbers, rules with a side effect, and names that hide a function of Typst.
+  - Three checks are off at first: layout by hand, a hyphen as a dash, and a space before a unit. The list `use` in the table `[source]` turns them on.
+  - **Stop this check in the project** removes a check from `use`. For the other checks, it adds the name to `ignore`.
+  - A typed number such as “Figure 3” is a problem only if the document has this figure and the text does not name a different work.
+  - The checks run only after a compilation without errors. Thus, if a hidden name stops the compilation, the error also names the line of the hidden name.
+- **Reason:** Typst gives no warning for these texts, and the mistake is easy to miss on a page. The checks ran on five books and 105 templates from Typst Universe. In the books, the 15 checks that are on at first marked two places, and both were references that a person typed by hand. The three other checks marked correct text in some templates, for example an ISSN with a hyphen.
+- **Other options:** All checks on at first. An older book can then start with many marks on correct text. All checks off at first. Most persons would then not find them.

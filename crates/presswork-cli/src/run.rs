@@ -146,7 +146,7 @@ fn work(target: &Target, build: Option<&Build>, console: &mut Console<'_>) -> Re
             console.problem(&places, problem, "");
         }
         let source = output.analysis.as_ref().map_or_else(Vec::new, |analysis| {
-            analysis.source_problems(&manifest.ignored_checks)
+            analysis.source_problems(&manifest.source)
         });
         for problem in &source {
             console.source_problem(&places, problem);

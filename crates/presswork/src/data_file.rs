@@ -419,14 +419,24 @@ mod tests {
 
     #[test]
     fn each_source_check_is_a_value() {
-        let mut found = Vec::new();
-        each_key(&MANIFEST_KEYS, 1, &mut |key| {
-            if key.text == "key-source-ignore" {
-                found = key.values.to_vec();
-            }
-        });
-        let names: Vec<&str> = SourceCheck::ALL.iter().map(|check| check.name()).collect();
+        let values = |text: &str| {
+            let mut found = Vec::new();
+            each_key(&MANIFEST_KEYS, 1, &mut |key| {
+                if key.text == text {
+                    found = key.values.to_vec();
+                }
+            });
+            found
+        };
+        let names = |all: bool| -> Vec<&str> {
+            SourceCheck::ALL
+                .iter()
+                .filter(|check| all || !check.is_on_at_first())
+                .map(|check| check.name())
+                .collect()
+        };
 
-        assert_eq!(found, names);
+        assert_eq!(values("key-source-ignore"), names(true));
+        assert_eq!(values("key-source-use"), names(false));
     }
 }

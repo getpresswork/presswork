@@ -135,8 +135,11 @@ mod tests {
     }
 
     fn opened(main: &str) -> (App, tempfile::TempDir) {
+        opened_with("[project]\nname = \"The Book\"\n", main)
+    }
+
+    fn opened_with(manifest: &str, main: &str) -> (App, tempfile::TempDir) {
         let folder = tempfile::tempdir().unwrap();
-        let manifest = "[project]\nname = \"The Book\"\n";
         fs::write(folder.path().join("presswork.toml"), manifest).unwrap();
         fs::write(folder.path().join("main.typ"), main).unwrap();
         let mut app = App::with_toolchains(presswork_log::LogStore::with_capacity(10), None);
@@ -285,6 +288,24 @@ mod tests {
     }
 
     #[test]
+    fn a_check_that_the_project_uses_can_stop_again() {
+        let settings = "[project]\nname = \"Book\"\n\n[source]\nuse = [\"hyphen-as-dash\"]\n";
+        let (mut app, folder) = opened_with(settings, "The ink - it was old - dried.");
+        assert!(app.open_checks().contains(&(Check::Source, 2)));
+
+        let _ = app.ignore_check(SourceCheck::HyphenAsDash);
+        check(&mut app);
+
+        let changed = fs::read_to_string(folder.path().join("presswork.toml")).unwrap();
+        assert!(changed.ends_with("[source]\nuse = []\n"));
+        assert!(
+            app.open_checks()
+                .iter()
+                .all(|(check, _)| *check != Check::Source)
+        );
+    }
+
+    #[test]
     fn a_change_that_is_not_saved_keeps_the_manifest() {
         let (mut app, folder) = opened(MAIN);
         send(
@@ -324,9 +345,26 @@ mod tests {
             let id = format!("source-{}", check.name());
             assert_ne!(app.localizer.text(&id), id);
         }
+        for check in [
+            SourceCheck::HeadingWithoutSpace,
+            SourceCheck::SpaceBeforeFootnote,
+            SourceCheck::LostCharacter,
+            SourceCheck::LostLabel,
+            SourceCheck::CommentInText,
+            SourceCheck::AccidentalList,
+            SourceCheck::QuotesInString,
+            SourceCheck::ApostropheAtStart,
+            SourceCheck::SpaceFromFunction,
+            SourceCheck::RepeatedSupplement,
+            SourceCheck::TypedReference,
+            SourceCheck::TypedHeadingNumber,
+            SourceCheck::HyphenAsDash,
+            SourceCheck::SpaceBeforeUnit,
+        ] {
+            let id = format!("source-correct-{}", check.name());
+            assert_ne!(app.localizer.text(&id), id);
+        }
         for id in [
-            "source-correct-heading-without-space",
-            "source-correct-space-before-footnote",
             "source-ignore",
             "source-ignore-detail",
             "source-ignore-error",

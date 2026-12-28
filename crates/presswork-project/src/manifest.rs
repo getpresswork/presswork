@@ -37,9 +37,19 @@ pub struct Manifest {
     pub pages: PageSettings,
     pub exports: Vec<ExportProfile>,
     pub typeset: TypesetSettings,
-    /// The names of the source checks that the project does not use.
-    pub ignored_checks: Vec<String>,
+    pub source: SourceChecks,
     pub publication: Publication,
+}
+
+/// The names of the source checks that a project changes.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct SourceChecks {
+    #[serde(rename = "ignore")]
+    pub ignored: Vec<String>,
+    /// The checks that are off without this setting.
+    #[serde(rename = "use")]
+    pub used: Vec<String>,
 }
 
 /// The settings for the look of a page. Each one changes pages, so it is off at first.
@@ -387,7 +397,7 @@ struct File {
     #[serde(default)]
     typeset: TypesetSettings,
     #[serde(default)]
-    source: SourceSection,
+    source: SourceChecks,
 }
 
 /// An error in the text of a manifest.
@@ -447,12 +457,6 @@ impl File {
 /// The error that stops Presswork from reading the manifest.
 pub(crate) fn read_error(text: &str) -> Option<ReadError> {
     File::read(text).err()
-}
-
-#[derive(Default, Deserialize)]
-struct SourceSection {
-    #[serde(default)]
-    ignore: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -717,11 +721,22 @@ pub(crate) fn with_room_after_italics(text: &str, on: bool) -> Result<String, Pr
 pub(crate) fn with_ignored_check(text: &str, name: &str) -> Result<String, ProjectError> {
     let invalid = || ProjectError::InvalidManifest("the ignore list in [source]".to_owned());
     let mut document = editable(text)?;
-    let ignore = document
+    let source = document
         .entry("source")
         .or_insert_with(toml_edit::table)
         .as_table_like_mut()
-        .ok_or_else(invalid)?
+        .ok_or_else(invalid)?;
+    if let Some(used) = source
+        .get_mut("use")
+        .and_then(toml_edit::Item::as_array_mut)
+    {
+        let before = used.len();
+        used.retain(|known| known.as_str() != Some(name));
+        if used.len() < before {
+            return Ok(document.to_string());
+        }
+    }
+    let ignore = source
         .entry("ignore")
         .or_insert_with(|| toml_edit::value(toml_edit::Array::new()))
         .as_array_mut()
@@ -751,7 +766,7 @@ impl Manifest {
             pages: file.pages,
             exports: file.exports,
             typeset: file.typeset,
-            ignored_checks: file.source.ignore,
+            source: file.source,
             publication: file.publication,
         })
     }
@@ -809,7 +824,7 @@ pub(crate) mod tests {
                     "publication" => fields::<Publication>(),
                     "pages" => fields::<PageSettings>(),
                     "typeset" => fields::<TypesetSettings>(),
-                    "source" => fields::<SourceSection>(),
+                    "source" => fields::<SourceChecks>(),
                     _ => &[],
                 };
                 (*table, fields)
@@ -834,7 +849,7 @@ pub(crate) mod tests {
                 pages: PageSettings::default(),
                 exports: Vec::new(),
                 typeset: TypesetSettings::default(),
-                ignored_checks: Vec::new(),
+                source: SourceChecks::default(),
                 publication: Publication::default(),
             }
         );
@@ -844,7 +859,7 @@ pub(crate) mod tests {
     fn the_source_table_gives_the_ignored_checks() {
         let text = "[project]\nname = \"A\"\n\n[source]\nignore = [\"unused-figure\", \"later\"]\n";
         assert_eq!(
-            Manifest::parse(text).unwrap().ignored_checks,
+            Manifest::parse(text).unwrap().source.ignored,
             ["unused-figure", "later"]
         );
     }
@@ -859,10 +874,21 @@ pub(crate) mod tests {
 
         assert!(two.starts_with(text));
         assert_eq!(
-            Manifest::parse(&two).unwrap().ignored_checks,
+            Manifest::parse(&two).unwrap().source.ignored,
             ["unused-figure", "unused-import"]
         );
         assert_eq!(again, two);
+    }
+
+    #[test]
+    fn a_check_that_the_project_turned_on_goes_out_of_its_list() {
+        let text = "[project]\nname = \"A\"\n\n[source]\nuse = [\"manual-layout\", \"later\"]\n";
+
+        let changed = with_ignored_check(text, "manual-layout").unwrap();
+
+        let source = Manifest::parse(&changed).unwrap().source;
+        assert_eq!(source.used, ["later"]);
+        assert_eq!(source.ignored, [""; 0]);
     }
 
     #[test]
