@@ -18,7 +18,11 @@ if [[ -e "${file}" ]]; then
   echo "${file} is already there. The project needs only one key." >&2
   exit 1
 fi
-if gh secret list --repo "${repository}" | grep -q '^RPM_SIGNING_KEY'; then
+if ! secrets="$(gh secret list --repo "${repository}")"; then
+  echo "Sign in with 'gh auth login' first, with an account that can change ${repository}." >&2
+  exit 1
+fi
+if grep -q '^RPM_SIGNING_KEY' <<< "${secrets}"; then
   echo "${repository} already has a key." >&2
   exit 1
 fi

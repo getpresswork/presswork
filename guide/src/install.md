@@ -47,16 +47,22 @@ The DEB and RPM packages put `presswork` in `/usr/bin`, add Presswork to the app
 
 ### Fedora repository
 
-The repository has Presswork for all Fedora versions that the Fedora project maintains. It starts with Presswork 1.0.0-alpha.2. Add it one time:
+The repository has Presswork for all Fedora versions that the Fedora project maintains. It starts with Presswork 1.0.0-alpha.2. Add the repository and its key one time:
 
 ```sh
-sudo curl -fsSL -o /etc/yum.repos.d/presswork.repo https://getpresswork.github.io/presswork/rpm/presswork.repo
-sudo dnf install presswork
+sudo curl -fsSL \
+  -o /etc/pki/rpm-gpg/RPM-GPG-KEY-presswork https://getpresswork.github.io/presswork/rpm/presswork.asc \
+  -o /etc/yum.repos.d/presswork.repo https://getpresswork.github.io/presswork/rpm/presswork.repo
 ```
 
-On Fedora Silverblue, Kinoite, and the other atomic desktops, run `rpm-ostree install presswork` in place of the second line, and start the computer again.
+Then install Presswork:
 
-At the first installation, `dnf` shows the key of the repository and asks you to accept it. After that, each new release comes with the updates of the system. Before 1.0, the repository has the prereleases. After 1.0, it has only the releases.
+| System | Command |
+| --- | --- |
+| Fedora Workstation, KDE, and the other editions with `dnf` | `sudo dnf install presswork` |
+| Fedora Silverblue, Kinoite, and the other atomic desktops | `rpm-ostree install presswork`, then start the computer again |
+
+At the first installation, `dnf` shows the key and asks you to accept it. After that, each new release comes with the updates of the system. Before 1.0, the repository has the prereleases. After 1.0, it has only the releases.
 
 ### Typst with the corrections
 
@@ -66,6 +72,8 @@ The repository also has `typst-pw`, the command-line program of Typst with the [
 sudo dnf install typst-pw
 typst-pw compile book.typ
 ```
+
+On an atomic desktop, use `rpm-ostree install typst-pw`.
 
 The command has its own name, so the official Typst can stay on the computer. `typst-pw` makes the same pages as Presswork. To get the pages of the official Typst, add `--corrections off`.
 
@@ -93,6 +101,6 @@ Refer to [Export and preflight](export.md#the-command-line-tool).
 
 At each start, Presswork asks GitHub for the newest release. If a newer release is available, a note shows its version. Select **Open the release page** to open the release in your browser.
 
-Presswork does not update itself yet. To install a new release, download and install its package. With the [Fedora repository](#fedora-repository), run `sudo dnf upgrade`. Your projects, settings, and dictionaries stay.
+Presswork does not update itself yet. To install a new release, download and install its package. With the [Fedora repository](#fedora-repository), run `sudo dnf upgrade`, or `rpm-ostree upgrade` on an atomic desktop. Your projects, settings, and dictionaries stay.
 
 To stop the check, set the environment variable `PRESSWORK_UPDATE_CHECK=off`.

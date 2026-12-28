@@ -4332,3 +4332,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The picture is a plate of the Encyclopédie of Diderot and d’Alembert: a typesetter at work, printed in the blue of Presswork. He is in a large pilcrow, which is the sign of Presswork. Its last stem is red, because the scribes of manuscripts drew the pilcrow in red and blue.
 - **Reason:** The graphics and the fonts take most of the start, and Presswork cannot draw before they are ready. A process can have only one event loop. The second process uses no graphics card and no fonts of the system, so it shows its picture almost at once. The app does not wait for it.
 - **Other options:** A window of the app with a picture. It shows only when the start is almost complete. A smallest time for the picture. It would hide the app from a person who can already work.
+
+## D439. The RPM repository has its key in a file
+
+- **Status:** Accepted, 2026-12-28. This adds to D425. **Origin:** Project owner (the packages must agree with Fedora Silverblue). Default (the details).
+- **Decision:**
+  - The file `presswork.repo` names the key `/etc/pki/rpm-gpg/RPM-GPG-KEY-presswork`. The command in the guide downloads the key and `presswork.repo` together. It is the same command for all editions of Fedora.
+  - The check of the packages also installs them with `rpm-ostree` in the newest Silverblue. It fails if they need one more package, have a file out of `/usr`, or have a script.
+  - The licenses are in `/usr/share/licenses`, as in the packages of Fedora. An image without documentation then also has them.
+- **Reason:** `rpm-ostree` 2026.3 does not accept a key from a web address. It stops with "Signing key not found". `dnf` accepts a key from a file and from a web address.
+- **Other options:** No signature on the data of the repository. `rpm-ostree` then also refuses the packages, because it does not have their key. A package only for the key and `presswork.repo`. A person must install this package without a check of its signature.

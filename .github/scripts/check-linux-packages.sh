@@ -45,7 +45,6 @@ files=(
   "/usr/share/icons/hicolor/16x16/apps/${id}.png"
   "/usr/share/icons/hicolor/256x256/apps/${id}.png"
   "/usr/share/icons/hicolor/scalable/apps/${id}.svg"
-  /usr/share/doc/presswork/LICENSE
 )
 
 fields="$(dpkg-deb --show --showformat='${Package} ${Version} ${Architecture}' "${name}.deb")"
@@ -53,7 +52,7 @@ if [[ "${fields}" != "presswork ${version} ${deb_arch}" ]]; then
   fail "the DEB package is '${fields}', not 'presswork ${version} ${deb_arch}'"
 fi
 list="$(dpkg-deb --fsys-tarfile "${name}.deb" | tar -t | sed 's|^\./|/|')"
-expect_files DEB "${list}" "${files[@]}"
+expect_files DEB "${list}" "${files[@]}" /usr/share/doc/presswork/LICENSE
 sudo apt-get install --yes --no-install-recommends "./${name}.deb"
 if [[ ! -x /usr/bin/presswork ]]; then
   fail "the DEB package does not install /usr/bin/presswork"
@@ -78,7 +77,7 @@ if [[ "${fields}" != "presswork ${version} ${rpm_arch}" ]]; then
   fail "the RPM package is '${fields}', not 'presswork ${version} ${rpm_arch}'"
 fi
 list="$(rpm -q --package --list "${name}.rpm")"
-expect_files RPM "${list}" "${files[@]}"
+expect_files RPM "${list}" "${files[@]}" /usr/share/licenses/presswork/LICENSE
 
 appimage="$(realpath "${name}.AppImage")"
 extracted="$(mktemp -d)"

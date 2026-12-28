@@ -31,8 +31,8 @@ trap 'rm -rf "${work}"' EXIT
 mkdir -p dist
 root="${work}/rpm"
 install -D -m 755 "${program}" "${root}/usr/bin/typst-pw"
-install -D -m 644 "${program}.LICENSE" "${root}/usr/share/doc/typst-pw/LICENSE"
-install -D -m 644 "${program}.NOTICE" "${root}/usr/share/doc/typst-pw/NOTICE"
+install -D -m 644 "${program}.LICENSE" "${root}/usr/share/licenses/typst-pw/LICENSE"
+install -D -m 644 "${program}.NOTICE" "${root}/usr/share/licenses/typst-pw/NOTICE"
 install -D -m 644 third-party/typst/README.md "${root}/usr/share/doc/typst-pw/README.md"
 completions() {
   mkdir -p "$(dirname "${root}/usr/share/$2")"
@@ -66,7 +66,8 @@ cp -a ${root}/. %{buildroot}/
 /usr/share/bash-completion/completions/typst-pw
 /usr/share/zsh/site-functions/_typst-pw
 /usr/share/fish/vendor_completions.d/typst-pw.fish
-/usr/share/doc/typst-pw
+%doc /usr/share/doc/typst-pw
+%license /usr/share/licenses/typst-pw
 EOF
 rpmbuild -bb --target "${arch}" --define "_topdir ${work}/rpmbuild" "${work}/typst-pw.spec"
 cp "${work}/rpmbuild/RPMS/${arch}/typst-pw-${version}-${release}.${arch}.rpm" "dist/${name}.rpm"

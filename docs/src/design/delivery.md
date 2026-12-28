@@ -37,12 +37,13 @@ A maintainer can start the build workflow by hand. It then makes all packages wi
 
 ## RPM repository
 
-`https://getpresswork.github.io/presswork/rpm` is a repository for `dnf` with the packages `presswork` and `typst-pw` (D425).
+`https://getpresswork.github.io/presswork/rpm` is a repository for `dnf` and `rpm-ostree` with the packages `presswork` and `typst-pw` (D425, D439).
 
 - `build-typst.sh` builds the command-line program of Typst with the patches in `third-party/typst`. `package-typst.sh` makes its package. The version of the package is the version of Typst, and its release number is the version of Presswork.
 - `rpm-repository.sh` signs the packages and the data about them. The data are on the website. The packages stay at the release on GitHub.
 - The release workflow puts the data into the file `presswork-v<version>-rpm-repository.tar.gz` of the release. Then it starts the Pages workflow, where `site-rpm.sh` puts them on the website. `site-rpm.sh` takes the newest release, and before 1.0.0 the newest prerelease.
-- `fedora-versions.sh` asks Bodhi, the update system of Fedora, which versions the Fedora project maintains. In each build, also in the nightly build, `check-rpm-repository.sh` installs the packages in a container of each of these versions. As a result, a new Fedora version gets the check without a change in Presswork.
+- `fedora-versions.sh` asks Bodhi, the update system of Fedora, which versions the Fedora project maintains. In each build, also in the nightly build, `check-rpm-repository.sh` installs the packages in a container of each of these versions, and with `rpm-ostree` in the newest Fedora Silverblue. As a result, a new Fedora version gets the check without a change in Presswork.
+- The packages have files only in `/usr`, and no scripts. They need no package that Silverblue does not have. The check fails if this changes.
 
 The packages have one key, which signs only them. To make it, run `packaging/linux/make-rpm-key.sh` one time on your computer. It needs `gpg` and `gh`. The private key stays in a file on your computer, and it goes to the secret `RPM_SIGNING_KEY` of the repository on GitHub. Without the secret, a release has no RPM repository.
 

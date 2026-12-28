@@ -70,6 +70,9 @@ dpkg-deb --root-owner-group --build "${deb}" "dist/${name}.deb"
 
 rpm_root="${work}/rpm"
 stage "${rpm_root}"
+# Fedora has the licenses in their own folder, also in an image without documentation.
+install -D -m 644 -t "${rpm_root}/usr/share/licenses/presswork" LICENSE NOTICE
+rm "${rpm_root}/usr/share/doc/presswork/"{LICENSE,NOTICE}
 cat > "${work}/presswork.spec" << EOF
 Name: presswork
 Version: ${version}
@@ -97,7 +100,8 @@ cp -a ${rpm_root}/. %{buildroot}/
 /usr/share/applications/${id}.desktop
 /usr/share/mime/packages/${id}.xml
 /usr/share/icons/hicolor/*/apps/${id}.*
-/usr/share/doc/presswork
+%doc /usr/share/doc/presswork
+%license /usr/share/licenses/presswork
 EOF
 rpmbuild -bb --target "${rpm_arch}" --define "_topdir ${work}/rpmbuild" "${work}/presswork.spec"
 cp "${work}/rpmbuild/RPMS/${rpm_arch}/presswork-${version}-1.${rpm_arch}.rpm" "dist/${name}.rpm"

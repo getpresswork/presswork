@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # Installs Presswork and typst-pw from an RPM repository in a container of each Fedora version
-# that the Fedora project maintains. For the check, a key for this check only signs the repository.
+# that the Fedora project maintains, and with rpm-ostree on the newest Fedora Silverblue. For the
+# check, a key for this check only signs the repository.
 
 if [[ $# -lt 2 ]]; then
   echo "Usage: check-rpm-repository.sh PACKAGES VERSION [FEDORA-VERSION...]" >&2
@@ -59,8 +60,23 @@ cat > "${work}/check.sh" << 'EOF'
 set -euo pipefail
 version="$1"
 site="$2"
-curl -fsS "${site}/rpm/presswork.repo" -o /etc/yum.repos.d/presswork.repo
-dnf install -y --setopt=install_weak_deps=False presswork typst-pw
+curl -fsS -o /etc/pki/rpm-gpg/RPM-GPG-KEY-presswork "${site}/rpm/presswork.asc" \
+  -o /etc/yum.repos.d/presswork.repo "${site}/rpm/presswork.repo"
+rpm -qa | sort > /tmp/before
+if command -v rpm-ostree > /dev/null; then
+  # The system folders are read-only on Silverblue, and each more package makes an update slower.
+  rpm-ostree install presswork typst-pw
+  [[ "$(rpm -qa | sort | comm -13 /tmp/before - | wc -l)" == 2 ]]
+  grep -q ':application/x-presswork-project:presswork\.toml' /usr/share/mime/globs2
+  grep -q '^x-scheme-handler/presswork=' /usr/share/applications/mimeinfo.cache
+else
+  dnf install -y --setopt=install_weak_deps=False presswork typst-pw
+fi
+# rpm-ostree cannot add a package that has files out of /usr or changes the running system.
+if rpm -ql presswork typst-pw | grep -v '^/usr/' || rpm -ql presswork typst-pw | grep '^/usr/local'; then
+  exit 1
+fi
+[[ -z "$(rpm -q --scripts --triggers presswork typst-pw)" ]]
 rpm -q --queryformat '%{NAME} %{VERSION} %{RELEASE}\n' presswork typst-pw
 [[ "$(rpm -q --queryformat '%{VERSION}' presswork)" == "${version}" ]]
 [[ "$(rpm -q --queryformat '%{RELEASE}' typst-pw)" == "${version}" ]]
@@ -76,13 +92,20 @@ typst-pw --version
 [[ "$(typst-pw eval --corrections off --in book.typ 'query(outline).first().location().page()')" == 1 ]]
 typst-pw compile book.typ
 [[ "$(head -c 5 book.pdf)" == "%PDF-" ]]
+if command -v rpm-ostree > /dev/null; then
+  exit 0
+fi
 dnf remove -y presswork typst-pw
 [[ ! -e /usr/bin/presswork && ! -e /usr/bin/typst-pw ]]
 EOF
-for release in "${releases[@]}"; do
-  echo "Fedora ${release}"
+check() {
+  echo "$1"
   # shellcheck disable=SC2086 # The variable has the options for a container behind a proxy.
   docker run --rm --network host ${CONTAINER_OPTIONS:-} --volume "${work}/check.sh:/check.sh:ro,z" \
-    "registry.fedoraproject.org/fedora:${release}" bash /check.sh "${version}" "${site}"
+    "$1" bash /check.sh "${version}" "${site}"
+}
+for release in "${releases[@]}"; do
+  check "registry.fedoraproject.org/fedora:${release}"
 done
-echo "Presswork ${version} and typst-pw install on Fedora ${releases[*]}."
+check "quay.io/fedora-ostree-desktops/silverblue:${releases[-1]}"
+echo "Presswork ${version} and typst-pw install on Fedora ${releases[*]} and Silverblue ${releases[-1]}."
