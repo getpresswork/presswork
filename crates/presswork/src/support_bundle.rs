@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use iced::widget::{column, container, row, space};
 use iced::{Element, Fill, Task};
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, line_height, size, space as gap};
@@ -322,9 +323,11 @@ impl SupportDialog {
             row![
                 space::horizontal(),
                 dialog_button(localizer.text("support-cancel"), style::secondary)
-                    .on_press(Message::Cancel),
+                    .on_press(Message::Cancel)
+                    .with_keys(),
                 dialog_button(localizer.text("support-save"), style::primary)
-                    .on_press(Message::Save),
+                    .on_press(Message::Save)
+                    .with_keys(),
             ]
             .spacing(gap::S),
         );

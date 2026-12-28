@@ -4237,3 +4237,16 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The thumbnails move with the pages, but only as far as necessary to show the current page.
 - **Reason:** A click on a chapter in the Structure panel moved the preview, and the same click in the file list did not. After the preview came back, it was at page 1.
 - **Other options:** Move the preview also while a person types. D204 refuses this, because the pages would move during each correction.
+
+## D430. All controls of a dialog have keys
+
+- **Status:** Accepted, 2026-12-28. This adds to D358. **Origin:** Default.
+- **Decision:**
+  - In a dialog, Tab goes to the text fields, the lists, the check boxes, and the buttons, in the sequence on the screen. A dialog still opens in its first text field.
+  - Space and Enter push a button or change a check box. The arrow keys change the choice in a list. An accent ring shows which control has the focus, and a click shows no ring.
+  - In the dialog for tables, Tab still goes from cell to cell. Shift+Tab in the first cell goes to the buttons.
+  - The scroll area of a form moves so that the control with the focus is in view.
+  - **Save** in the forms for an export profile, the details of the book, the cover, and the page design is always active. If a value is wrong, the form scrolls to the first wrong field, puts the focus there, and shows what to write.
+- **Reason:** Tab did not go to the buttons, so a person could not delete a file or change a list without a mouse. **Save** did nothing if the wrong field was out of view, and in two forms it was gray without a reason.
+- **Not in this version:** The list does not open with a key, because the toolkit has no keys for an open list. The buttons to remove a row of a table are not in the sequence of Tab, except in the last row. Controls outside of dialogs have no focus.
+- **Other options:** A gray **Save** until all values are correct. It does not tell which value is wrong.

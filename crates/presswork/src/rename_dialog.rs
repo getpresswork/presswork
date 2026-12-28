@@ -4,6 +4,7 @@ use iced::Element;
 use iced::alignment::Vertical;
 use iced::widget::{column, container, row, space};
 use presswork_typst::is_label_name;
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog, dialog_button};
 use presswork_ui::widget::{text, text_input};
@@ -114,9 +115,11 @@ impl RenameDialog {
         let buttons = row![
             space::horizontal(),
             dialog_button(localizer.text("rename-cancel"), style::secondary)
-                .on_press(Message::Cancel),
+                .on_press(Message::Cancel)
+                .with_keys(),
             dialog_button(localizer.text("rename-save"), style::primary)
-                .on_press_maybe(self.names().map(|_| Message::Save)),
+                .on_press_maybe(self.names().map(|_| Message::Save))
+                .with_keys(),
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center);

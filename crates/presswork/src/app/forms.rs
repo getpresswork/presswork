@@ -234,9 +234,20 @@ impl App {
         }
     }
 
-    pub(super) fn focus_new_form(&self, before: Option<Form>) -> Task<Message> {
-        match self.open_form() {
-            form if form == before => Task::none(),
+    /// The open form, and if a question hides it.
+    pub(super) fn shown_form(&self) -> (bool, Option<Form>) {
+        (self.has_question(), self.open_form())
+    }
+
+    pub(super) fn focus_new_form(&self, before: (bool, Option<Form>)) -> Task<Message> {
+        let shown = self.shown_form();
+        if shown == before {
+            return Task::none();
+        }
+        let (has_question, form) = shown;
+        match form {
+            // A question has no text field. This takes the focus from the page.
+            _ if has_question => operate(focus::step(Step::First)),
             Some(Form::Server(_, true)) => operation::focus(server_dialog::CODE_INPUT),
             Some(Form::Server(..)) => operate(unfocus()).chain(operate(focus::step(Step::First))),
             Some(_) => operate(focus::step(Step::First)),
@@ -255,6 +266,11 @@ impl App {
             operate(focus::step(if back { Step::Previous } else { Step::Next }))
         })
     }
+}
+
+/// Scrolls the form to its first wrong value, after a Save that did nothing.
+pub(super) fn show_problem() -> Task<Message> {
+    operate(focus::step(Step::Problem))
 }
 
 fn dialog_key(event: iced::Event, status: event::Status, window: window::Id) -> Option<Message> {
@@ -280,6 +296,7 @@ mod tests {
     use super::super::send;
     use super::*;
     use crate::server_dialog::Mode;
+    use crate::settings_dialog;
     use crate::testing::Hands;
 
     fn hands() -> Hands {
@@ -343,12 +360,13 @@ mod tests {
         hands.types("ann@example.com");
         tab(&mut hands);
         hands.types("secret");
+        // Tab selects the text of the field, so the new text replaces it.
         hands.press(Named::Tab, Modifiers::SHIFT);
-        hands.types("2");
+        hands.types("ben@example.com");
 
         assert_eq!(
             hands.app.server_dialog.fields(),
-            ["https://press.example.com", "ann@example.com2", "secret"]
+            ["https://press.example.com", "ben@example.com", "secret"]
         );
         assert!(!hands.app.text().contains("ann"));
         hands.press(Named::Enter, Modifiers::empty());
@@ -384,18 +402,128 @@ mod tests {
         assert_eq!(hands.app.text(), before);
     }
 
-    #[test]
-    fn escape_closes_the_form_of_an_export_profile() {
+    fn book() -> (Hands, tempfile::TempDir) {
         let folder = tempfile::tempdir().unwrap();
-        std::fs::write(
-            folder.path().join("presswork.toml"),
-            "[project]\nname = \"Book\"\n",
-        )
-        .unwrap();
-        std::fs::write(folder.path().join("main.typ"), "= Book").unwrap();
+        for (file, text) in [
+            ("presswork.toml", "[project]\nname = \"Book\"\n"),
+            ("main.typ", "= Book"),
+            ("notes.typ", "Notes"),
+        ] {
+            std::fs::write(folder.path().join(file), text).unwrap();
+        }
         let mut hands = hands();
         let root = folder.path().to_path_buf();
         hands.tell(Message::FolderPicked(Some(root)));
+        (hands, folder)
+    }
+
+    fn enter(hands: &mut Hands) {
+        hands.press(Named::Enter, Modifiers::empty());
+    }
+
+    #[test]
+    fn a_person_answers_a_question_with_only_the_keyboard() {
+        let (mut hands, folder) = book();
+        let notes = folder.path().join("notes.typ");
+        let delete = Message::Files(file_panel::Message::Delete("notes.typ".into()));
+
+        hands.tell(delete.clone());
+        tab(&mut hands);
+        enter(&mut hands);
+        assert!(!hands.app.has_dialog());
+        assert!(notes.exists());
+
+        hands.tell(delete);
+        tab(&mut hands);
+        tab(&mut hands);
+        enter(&mut hands);
+        assert!(!hands.app.has_dialog());
+        assert!(!notes.exists());
+    }
+
+    #[test]
+    fn enter_deletes_nothing_before_a_person_goes_to_the_button() {
+        let (mut hands, folder) = book();
+        let delete = file_panel::Message::Delete("notes.typ".into());
+
+        hands.tell(Message::Files(delete));
+        enter(&mut hands);
+
+        assert!(hands.app.has_dialog());
+        assert!(folder.path().join("notes.typ").exists());
+    }
+
+    #[test]
+    fn the_space_key_changes_a_check_box_in_the_settings() {
+        let mut hands = hands();
+        let before = hands.app.appearance.vim();
+        hands.tell(Message::MenuItem(menu::Item::Settings));
+        let editor = settings_dialog::Message::Section(settings_dialog::Section::Editor);
+        hands.tell(Message::Settings(editor));
+
+        // The buttons of the three sections and the check box above come first.
+        for _ in 0..5 {
+            tab(&mut hands);
+        }
+        hands.press(Named::Space, Modifiers::empty());
+
+        assert_eq!(hands.app.appearance.vim(), !before);
+    }
+
+    #[test]
+    fn save_goes_to_the_wrong_field_in_each_form() {
+        let set = |field, words: &str| export_form::Message::Set(field, words.to_owned());
+        let export = |message| Message::Publish(publish_view::Message::Form(message));
+        let isbn = |words: &str| {
+            let field = book_details::Field::Isbn;
+            Message::Details(book_details::Message::Set(field, words.to_owned()))
+        };
+        let indent = |words: &str| {
+            let field = presswork_typst::DesignField::ItemIndent;
+            Message::Design(design_dialog::Message::Set(field, words.to_owned()))
+        };
+        let text = |message| Message::Cover(message);
+        let forms: [(Message, Message, Message); 4] = [
+            (
+                Message::Publish(publish_view::Message::Add),
+                export(set(export_form::Field::Bleed, "wide")),
+                export(export_form::Message::Save),
+            ),
+            (
+                Message::Publish(publish_view::Message::Details),
+                isbn("12"),
+                Message::Details(book_details::Message::Save),
+            ),
+            (
+                Message::MenuItem(menu::Item::Design),
+                indent("wide"),
+                Message::Design(design_dialog::Message::Save),
+            ),
+            (
+                Message::Publish(publish_view::Message::Cover),
+                text(cover_dialog::Message::Set(
+                    presswork_typst::CoverField::Price,
+                    "12".to_owned(),
+                )),
+                text(cover_dialog::Message::Save),
+            ),
+        ];
+        for (open, wrong, save) in forms {
+            let (mut hands, _folder) = book();
+            hands.tell(open);
+            let form = hands.app.open_form().unwrap();
+            hands.tell(wrong);
+
+            hands.tell(save);
+
+            assert_eq!(hands.app.open_form(), Some(form));
+            assert!(hands.visible_part(focus::PROBLEM) > 0.99, "{form:?}");
+        }
+    }
+
+    #[test]
+    fn escape_closes_the_form_of_an_export_profile() {
+        let (mut hands, _folder) = book();
         hands.tell(Message::Publish(publish_view::Message::Add));
         assert_eq!(hands.app.open_form(), Some(Form::Export));
         assert!(hands.app.form_keys().is_some());

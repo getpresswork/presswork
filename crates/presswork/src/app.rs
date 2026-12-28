@@ -3145,6 +3145,10 @@ impl App {
         }
         let unsaved = self.changed_files().iter().any(|file| file == manifest);
         let had_form = self.publish.has_form();
+        let saves = matches!(
+            message,
+            publish_view::Message::Form(crate::export_form::Message::Save)
+        );
         let Some(project) = &mut self.project else {
             self.publish.clear();
             return Task::none();
@@ -3152,6 +3156,9 @@ impl App {
         if !self.publish.change_profiles(message, project, unsaved) {
             if !had_form && self.publish.has_form() {
                 return operation::focus(crate::export_form::NAME_INPUT);
+            }
+            if saves && self.publish.has_form() {
+                return forms::show_problem();
             }
             return Task::none();
         }
@@ -5539,7 +5546,7 @@ impl App {
 
     pub(crate) fn update(&mut self, message: Message) -> Task<Message> {
         let side = self.open_side_tools();
-        let form = self.open_form();
+        let shown = self.shown_form();
         let covered = self.covers_text();
         let manifest = self.saved_manifest();
         let mut task = self.handle(message);
@@ -5548,7 +5555,7 @@ impl App {
         }
         let task = Task::batch([
             self.focus_text_again(covered).chain(task),
-            self.focus_new_form(form),
+            self.focus_new_form(shown),
             self.show_active_tab(),
             self.show_open_file(),
             self.show_current_heading(),
@@ -6203,6 +6210,11 @@ impl App {
         };
         let applies = matches!(message, design_dialog::Message::Apply);
         let edited = match message {
+            design_dialog::Message::Save | design_dialog::Message::Apply
+                if !design.is_correct() =>
+            {
+                return forms::show_problem();
+            }
             design_dialog::Message::Save | design_dialog::Message::Apply => {
                 let text = self.editor.document().buffer().to_string();
                 match design.change(&text) {

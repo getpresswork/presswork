@@ -17,7 +17,9 @@ On macOS, use Cmd in place of Ctrl, and Option in place of Alt, with the excepti
 | Ctrl+0 | Show the interface at 100%. On macOS, use the [settings](settings.md). |
 | F1 | Open the Typst documentation. |
 | Escape | Close the Presswork menu or a dialog. |
-| Tab and Shift+Tab in a dialog | Go to the next or the previous text field. |
+| Tab and Shift+Tab in a dialog | Go to the next or the previous field, list, check box, or button. |
+| Space and Enter in a dialog | Push the button or change the check box that has the ring around it. |
+| Up and Down in a dialog | Change the choice in the list that has the ring around it. |
 
 ## Tool windows
 

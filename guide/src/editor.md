@@ -79,7 +79,7 @@ The table builder shows a Typst table as a grid.
 
 1. Put the cursor at the place for the table. To change a table, put the cursor in it.
 2. Click **Table…** above the editor.
-3. Type the text of the cells. A cell can contain Typst markup, for example `*bold*` or `$x^2$`. Tab goes to the next cell, and Enter goes to the cell below. After the last cell, they add a row.
+3. Type the text of the cells. A cell can contain Typst markup, for example `*bold*` or `$x^2$`. Tab goes to the next cell, and Enter goes to the cell below. After the last cell, they add a row. Shift+Tab in the first cell goes to the buttons.
 4. The buttons above a column align its text or remove the column. The field there sets the width of the column. Type a length such as `4cm`, a part of the page such as `25%`, or a part of the remaining space such as `1fr`. An empty field makes the column as wide as its text. **The first row is the header** makes a header that Typst repeats on each page of a long table.
 5. To merge cells, click **Merge cells**, and click two cells. They become one cell with the cells between them, and the text of all of them stays. Click a merged cell to divide it. Click **Merge cells** again to type.
 6. Click **Insert** or **Save**.

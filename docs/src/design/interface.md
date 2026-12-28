@@ -220,6 +220,8 @@ A strip of icons at each edge of the window opens and closes the panels (D275). 
 - If the preview is in its own window, **Preview** moves that window to the front.
 - If a strip has no icons, only a narrow gap shows at that edge.
 - When the menu, a dialog, or the search closes, the keyboard goes back to the text (D427).
+- Give each control in a dialog its keys with `with_keys()`. Tab then goes to it (D430).
+- Put each text about a wrong value into `focus::problem()`. **Save** then scrolls to it (D430).
 - Alt and a number opens or closes a tool window, also when a text field has the focus, and Shift+Escape closes the open tool windows (D311). The user guide lists the numbers.
 - Each tool window and the right pane have the same slim header (D316). The title is at the left. Small icon buttons for the actions of the tool window are at the right, and the last one is **Hide** (a minus sign). **Hide** closes the tool window, as its icon on the strip does. Point at an icon button to see its name.
 

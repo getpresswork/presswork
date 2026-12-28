@@ -6,6 +6,7 @@ use presswork_project::write_whole;
 use presswork_project::{Colors, ExportFormat, ExportProfile, Length};
 use presswork_typst::{COVER_FILE, Cover, CoverField};
 
+use super::forms::show_problem;
 use super::{App, Message};
 use crate::cover_dialog::{self, CoverDialog, TITLE_INPUT};
 use crate::design_dialog::difference;
@@ -72,7 +73,7 @@ impl App {
         match message {
             cover_dialog::Message::Save => {
                 let Some(text) = dialog.finished() else {
-                    return Task::none();
+                    return show_problem();
                 };
                 let (root, file) = (dialog.root().to_path_buf(), dialog.file().to_path_buf());
                 let bleed = dialog.bleed();

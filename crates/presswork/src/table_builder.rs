@@ -1,13 +1,14 @@
 use std::ops::Range;
 
 use iced::advanced::widget::operate;
-use iced::advanced::widget::operation::focusable::find_focused;
 use iced::alignment::Vertical;
 use iced::widget::scrollable::Direction;
 use iced::widget::text::Wrapping;
 use iced::widget::{Id, button, column, container, operation, row, space, tooltip};
 use iced::{Element, Task};
 use presswork_typst::{CellAlign, Table, TableCell, TableColumn, is_code, table_at};
+use presswork_ui::control::WithKeys as _;
+use presswork_ui::focus::{Step, focused, step};
 use presswork_ui::footer::with_footer;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
@@ -60,7 +61,7 @@ pub(crate) enum Message {
     Below(usize, usize),
     ToggleMerge,
     Pick(usize, usize),
-    Step { from: Id, back: bool },
+    Step { from: Option<Id>, back: bool },
     Save,
     Cancel,
 }
@@ -119,7 +120,7 @@ impl TableBuilder {
     }
 
     pub(crate) fn step(back: bool) -> Task<Message> {
-        operate(find_focused()).map(move |from| Message::Step { from, back })
+        operate(focused()).map(move |from| Message::Step { from, back })
     }
 
     pub(crate) fn outcome(&mut self, text: &str, cursor: usize) -> Outcome {
@@ -186,11 +187,9 @@ impl TableBuilder {
                 return focus(row, column);
             }
             Message::Step { from, back } => {
-                let Some((line, column)) = self.next_field(&from, back) else {
-                    return Task::none();
-                };
-                let Some(row) = line.checked_sub(1) else {
-                    return operation::focus(field_id(line, column));
+                let cell = from.and_then(|from| self.next_cell(&from, back));
+                let Some((row, column)) = cell else {
+                    return operate(step(if back { Step::Previous } else { Step::Next }));
                 };
                 self.grow_to(row);
                 return focus(row, column);
@@ -216,25 +215,18 @@ impl TableBuilder {
         }
     }
 
-    fn next_field(&self, from: &Id, back: bool) -> Option<(usize, usize)> {
+    /// Tab goes from cell to cell, and makes a row after the last cell. From other
+    /// places, and before the first cell, Tab has the order of each dialog.
+    fn next_cell(&self, from: &Id, back: bool) -> Option<(usize, usize)> {
         let columns = self.table.columns().len();
-        let fields = columns * (self.table.rows().len() + 1);
-        let current =
-            (0..fields).find(|field| field_id(field / columns, field % columns) == *from)?;
-        let is_covered = |field: &usize| {
-            (field / columns)
-                .checked_sub(1)
-                .is_some_and(|row| self.table.rows()[row][field % columns].is_covered())
-        };
+        let cells = columns * self.table.rows().len();
+        let current = (0..cells).find(|cell| cell_id(cell / columns, cell % columns) == *from)?;
+        let is_open =
+            |cell: &usize| !self.table.rows()[cell / columns][cell % columns].is_covered();
         let next = if back {
-            (0..current)
-                .rev()
-                .find(|field| !is_covered(field))
-                .unwrap_or(0)
+            (0..current).rev().find(is_open)?
         } else {
-            (current + 1..fields)
-                .find(|field| !is_covered(field))
-                .unwrap_or(fields)
+            (current + 1..cells).find(is_open).unwrap_or(cells)
         };
         Some((next / columns, next % columns))
     }
@@ -272,9 +264,11 @@ impl TableBuilder {
         let buttons = row![
             space::horizontal(),
             dialog_button(localizer.text("table-cancel"), style::secondary)
-                .on_press(Message::Cancel),
+                .on_press(Message::Cancel)
+                .with_keys(),
             dialog_button(localizer.text(save), style::primary)
-                .on_press_maybe(self.has_correct_widths().then_some(Message::Save)),
+                .on_press_maybe(self.has_correct_widths().then_some(Message::Save))
+                .with_keys(),
         ]
         .spacing(gap::S);
         let card = container(with_footer(body, footer.push(buttons)))
@@ -329,7 +323,8 @@ impl TableBuilder {
                 button(icon(symbol).size(size::ICON_SMALL))
                     .padding(gap::XS)
                     .style(style::tab(settings.align == Some(align)))
-                    .on_press(Message::Align(column, align)),
+                    .on_press(Message::Align(column, align))
+                    .with_keys(),
                 localizer.text(words),
                 tooltip::Position::Top,
             ));
@@ -403,7 +398,7 @@ impl TableBuilder {
                     .clip(true)
                     .style(look)
                     .on_press(Message::Pick(row, column))
-                    .into(),
+                    .with_keys(),
             );
         }
         let is_header = self.table.header && row == 0;
@@ -427,9 +422,11 @@ impl TableBuilder {
     fn tools(&self, localizer: &Localizer) -> Element<'_, Message> {
         row![
             small_button(localizer.text("table-row-add"), style::secondary)
-                .on_press(Message::AddRow),
+                .on_press(Message::AddRow)
+                .with_keys(),
             small_button(localizer.text("table-column-add"), style::secondary)
-                .on_press(Message::AddColumn),
+                .on_press(Message::AddColumn)
+                .with_keys(),
             small_button(
                 localizer.text("table-merge"),
                 if self.merging {
@@ -438,11 +435,13 @@ impl TableBuilder {
                     style::secondary
                 }
             )
-            .on_press(Message::ToggleMerge),
+            .on_press(Message::ToggleMerge)
+            .with_keys(),
             checkbox(self.table.header)
                 .label(localizer.text("table-header"))
                 .text_size(font_size::SMALL)
-                .on_toggle_maybe(self.table.can_have_header().then_some(Message::Header)),
+                .on_toggle_maybe(self.table.can_have_header().then_some(Message::Header))
+                .with_keys(),
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center)
@@ -455,7 +454,8 @@ fn remove_button<'a>(words: String, message: Option<Message>) -> Element<'a, Mes
         button(icon(Icon::X).size(size::ICON_SMALL))
             .padding(gap::XS)
             .style(style::ghost)
-            .on_press_maybe(message),
+            .on_press_maybe(message)
+            .with_keys(),
         words,
         tooltip::Position::Top,
     )
@@ -672,9 +672,9 @@ mod tests {
         let mut builder = builder(TEXT, "A]");
         builder.table.merge((0, 1), (1, 1));
 
-        assert_eq!(builder.next_field(&cell_id(1, 0), false), Some((3, 0)));
+        assert_eq!(builder.next_cell(&cell_id(1, 0), false), Some((2, 0)));
         builder.table.merge((0, 0), (0, 1));
-        assert_eq!(builder.next_field(&cell_id(0, 0), true), Some((0, 1)));
+        assert_eq!(builder.next_cell(&cell_id(0, 0), true), None);
     }
 
     #[test]
@@ -692,13 +692,12 @@ mod tests {
     fn tab_goes_through_the_cells_and_adds_a_row_after_the_last_cell() {
         let mut builder = builder(TEXT, "A]");
 
-        assert_eq!(builder.next_field(&cell_id(0, 1), false), Some((2, 0)));
-        assert_eq!(builder.next_field(&cell_id(1, 0), true), Some((1, 1)));
-        assert_eq!(builder.next_field(&cell_id(0, 0), true), Some((0, 1)));
-        assert_eq!(builder.next_field(&field_id(0, 0), true), Some((0, 0)));
-        assert_eq!(builder.next_field(&Id::new("editor"), false), None);
+        assert_eq!(builder.next_cell(&cell_id(0, 1), false), Some((1, 0)));
+        assert_eq!(builder.next_cell(&cell_id(1, 0), true), Some((0, 1)));
+        assert_eq!(builder.next_cell(&cell_id(0, 0), true), None);
+        assert_eq!(builder.next_cell(&field_id(0, 0), true), None);
         let _ = builder.update(Message::Step {
-            from: cell_id(1, 1),
+            from: Some(cell_id(1, 1)),
             back: false,
         });
         assert_eq!(builder.table.rows().len(), 3);

@@ -4,6 +4,7 @@ use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill, padding};
 use presswork_typst::PlacedImage;
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog, dialog_button};
 use presswork_ui::widget::{text, text_input};
@@ -186,7 +187,7 @@ impl ImageDialog {
                 .padding([gap::XXS, gap::S])
                 .style(style::tab(width == self.width))
                 .on_press(Message::Width(width))
-                .into()
+                .with_keys()
         }))
         .spacing(gap::XS);
         let failure = self
@@ -196,9 +197,11 @@ impl ImageDialog {
         let buttons = row![
             space::horizontal(),
             dialog_button(localizer.text("image-cancel"), style::secondary)
-                .on_press(Message::Cancel),
+                .on_press(Message::Cancel)
+                .with_keys(),
             dialog_button(localizer.text("image-insert"), style::primary)
-                .on_press_maybe(is_ready.then_some(Message::Insert)),
+                .on_press_maybe(is_ready.then_some(Message::Insert))
+                .with_keys(),
         ]
         .spacing(gap::S);
         let card = container(

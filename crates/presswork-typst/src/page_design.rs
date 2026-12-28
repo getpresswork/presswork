@@ -138,14 +138,27 @@ impl DesignField {
         Self::SIDES.iter().position(|side| *side == self)
     }
 
+    /// The value that a person wrote, as Typst writes it: `3 cm` is `3cm`. A value that
+    /// the field cannot have gives nothing.
     #[must_use]
-    pub fn accepts(self, value: &str) -> bool {
+    pub fn read(self, written: &str) -> Option<String> {
         let kind = self.place().2;
-        if kind == Kind::Head {
-            return RUNNING_HEADS.contains(&value);
+        match kind {
+            Kind::Text | Kind::Marker => Some(written.to_owned()),
+            Kind::Head => RUNNING_HEADS.contains(&written).then(|| written.to_owned()),
+            _ => kind.read(&without_space(written)),
         }
-        matches!(kind, Kind::Text | Kind::Marker)
-            || (value == value.trim() && kind.read(value).is_some())
+    }
+}
+
+/// Removes the spaces around a value, and the space between a number and its unit.
+fn without_space(value: &str) -> String {
+    let value = value.trim();
+    match value.split_once(char::is_whitespace) {
+        Some((number, unit)) if !unit.trim_start().starts_with(|c: char| c.is_ascii_digit()) => {
+            format!("{number}{}", unit.trim_start())
+        }
+        _ => value.to_owned(),
     }
 }
 
@@ -748,16 +761,36 @@ mod tests {
 
     #[test]
     fn a_field_accepts_only_its_kind_of_value() {
-        assert!(DesignField::TextSize.accepts("11pt"));
-        assert!(!DesignField::TextSize.accepts("11"));
-        assert!(!DesignField::TextSize.accepts("50%"));
-        assert!(!DesignField::TextSize.accepts(" 11pt"));
-        assert!(DesignField::MarginTop.accepts("10%"));
-        assert!(!DesignField::MarginTop.accepts("1fr"));
-        assert!(DesignField::Columns.accepts("2"));
-        assert!(!DesignField::Columns.accepts("0"));
-        assert!(!DesignField::Columns.accepts("two"));
-        assert!(DesignField::Justify.accepts("false"));
-        assert!(DesignField::Font.accepts("Any \"name\""));
+        for (field, right) in [
+            (DesignField::TextSize, "11pt"),
+            (DesignField::MarginTop, "10%"),
+            (DesignField::Columns, "2"),
+            (DesignField::Justify, "false"),
+            (DesignField::Font, "Any \"name\""),
+        ] {
+            assert_eq!(field.read(right).as_deref(), Some(right), "{field:?}");
+        }
+        for (field, wrong) in [
+            (DesignField::TextSize, "11"),
+            (DesignField::TextSize, "50%"),
+            (DesignField::MarginTop, "1fr"),
+            (DesignField::MarginTop, "1 2cm"),
+            (DesignField::Columns, "0"),
+            (DesignField::Columns, "two"),
+        ] {
+            assert_eq!(field.read(wrong), None, "{field:?} {wrong}");
+        }
+    }
+
+    #[test]
+    fn a_length_can_have_spaces_around_its_number_and_its_unit() {
+        for (field, written, value) in [
+            (DesignField::MarginTop, "3 cm", "3cm"),
+            (DesignField::MarginTop, " 10 % ", "10%"),
+            (DesignField::TextSize, "10.5  pt", "10.5pt"),
+            (DesignField::Columns, " 2 ", "2"),
+        ] {
+            assert_eq!(field.read(written).as_deref(), Some(value));
+        }
     }
 }

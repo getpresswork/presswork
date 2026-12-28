@@ -6,6 +6,7 @@ use presswork_project::{
     Colors, ExportFormat, ExportProfile, Length, Manifest, PDF_ACCESSIBLE, PDF_ARCHIVES,
     PDF_PRINTER, PDF_VERSIONS, PageSize, ProfileChange, ProfileProblem, standard_label,
 };
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::footer::with_footer;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, dialog, dialog_button, scrollable};
@@ -386,9 +387,11 @@ impl ExportForm {
         let buttons = row![
             space::horizontal(),
             dialog_button(localizer.text("export-form-cancel"), style::secondary)
-                .on_press(Message::Cancel),
+                .on_press(Message::Cancel)
+                .with_keys(),
             dialog_button(localizer.text("export-form-save"), style::primary)
-                .on_press(Message::Save),
+                .on_press(Message::Save)
+                .with_keys(),
         ]
         .spacing(gap::S);
         let body = column![
@@ -655,7 +658,8 @@ impl Lines<'_> {
             column![
                 checkbox(is_on)
                     .label(self.localizer.text(words))
-                    .on_toggle(message),
+                    .on_toggle(message)
+                    .with_keys(),
                 muted(self.localizer.text(hint)),
             ]
             .spacing(gap::XXS)
@@ -698,10 +702,10 @@ fn muted<'a>(words: String) -> Element<'a, Message> {
 }
 
 fn danger<'a>(words: String) -> Element<'a, Message> {
-    text(words)
+    let words = text(words)
         .size(font_size::SMALL)
-        .style(style::tone(Tone::Danger))
-        .into()
+        .style(style::tone(Tone::Danger));
+    presswork_ui::focus::problem(words)
 }
 
 fn choice(value: &'static str, name: String) -> Choice<&'static str> {
@@ -724,7 +728,7 @@ fn pick<'a>(
     .width(Fill)
     .style(style::choice)
     .menu_style(style::choices)
-    .into()
+    .with_keys()
 }
 
 fn shows_standard(name: &str) -> bool {

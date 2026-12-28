@@ -3,6 +3,7 @@ use std::path::Path;
 use iced::Task;
 use iced::widget::operation;
 
+use super::forms::show_problem;
 use super::{App, Message};
 use crate::book_details::{self, BookDetails, PUBLISHER_INPUT};
 use crate::i18n::FluentArgs;
@@ -43,7 +44,7 @@ impl App {
             return Task::none();
         };
         let Some(publication) = details.finished() else {
-            return Task::none();
+            return show_problem();
         };
         if unsaved {
             details.refuse(self.localizer.text("publish-profiles-unsaved"));

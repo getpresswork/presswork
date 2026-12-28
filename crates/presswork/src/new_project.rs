@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill};
 use presswork_project::Template;
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::dialog_button;
 use presswork_ui::widget::{pick_list, text, text_input};
@@ -186,7 +187,8 @@ impl NewProject {
                     .width(Fill)
                     .padding([gap::XS + gap::XXS, gap::S])
                     .style(style::choice)
-                    .menu_style(style::choices),
+                    .menu_style(style::choices)
+                    .with_keys(),
             ]
             .spacing(gap::XS)
         });
@@ -243,7 +245,8 @@ impl NewProject {
                     .width(Fill)
                     .padding([gap::S, gap::M])
                     .style(style::list_item(template == self.template))
-                    .on_press(Message::Choose(template)),
+                    .on_press(Message::Choose(template))
+                    .with_keys(),
             );
         }
         templates.into()
@@ -259,12 +262,14 @@ impl NewProject {
         } else {
             "new-project-make"
         };
-        let make =
-            dialog_button(localizer.text(id), style::primary).on_press_maybe(self.main_action());
+        let make = dialog_button(localizer.text(id), style::primary)
+            .on_press_maybe(self.main_action())
+            .with_keys();
         row![
             space::horizontal(),
             dialog_button(localizer.text("new-project-cancel"), style::secondary)
-                .on_press_maybe((!self.busy).then_some(Message::Cancel)),
+                .on_press_maybe((!self.busy).then_some(Message::Cancel))
+                .with_keys(),
             make,
         ]
         .spacing(gap::S)

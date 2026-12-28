@@ -1,6 +1,7 @@
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space, tooltip};
 use iced::{Center, Element, Fill};
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::icon::icon;
 use presswork_ui::theme::Scheme;
 use presswork_ui::widget::{checkbox, dialog_button, small_button};
@@ -152,7 +153,7 @@ impl SettingsDialog {
                 .padding([gap::XS, gap::S])
                 .style(style::list_item(Some(*section) == current))
                 .on_press(AppMessage::Settings(Message::Section(*section)))
-                .into()
+                .with_keys()
         }))
         .spacing(gap::XXS)
         .width(TREE_WIDTH);
@@ -184,7 +185,8 @@ impl SettingsDialog {
                     .style(style::muted),
                 space::horizontal(),
                 dialog_button(localizer.text("settings-close"), style::secondary)
-                    .on_press(AppMessage::MenuItem(Item::Settings)),
+                    .on_press(AppMessage::MenuItem(Item::Settings))
+                    .with_keys(),
             ]
             .align_y(Center),
         ]
@@ -208,13 +210,14 @@ fn page<'a>(
             .padding([gap::XS, gap::S])
             .style(style::tab(selected))
             .on_press(AppMessage::MenuItem(item))
-            .into()
+            .with_keys()
     };
     let check = |item: Item, on: bool| {
         checkbox(on)
             .label(localizer.text(item.text_id()))
             .text_size(font_size::SMALL)
             .on_toggle(move |_| AppMessage::MenuItem(item))
+            .with_keys()
     };
     let lines: Vec<Element<'a, AppMessage>> = match section {
         Section::Appearance => {
@@ -249,7 +252,11 @@ fn page<'a>(
             line(String::new(), check(Item::Vim, appearance.vim())),
         ],
         Section::Spelling => {
-            let open = |words, message| small_button(words, style::secondary).on_press(message);
+            let open = |words, message| {
+                small_button(words, style::secondary)
+                    .on_press(message)
+                    .with_keys()
+            };
             vec![
                 text(spelling_text(localizer, dictionaries))
                     .size(font_size::SMALL)
@@ -295,7 +302,8 @@ fn size_row<'a>(localizer: &Localizer, appearance: &Appearance) -> Element<'a, A
         let symbol = button(icon(item.icon()).size(size::ICON_SMALL))
             .padding([gap::XS, gap::S])
             .style(style::secondary)
-            .on_press(AppMessage::MenuItem(item));
+            .on_press(AppMessage::MenuItem(item))
+            .with_keys();
         chrome::tip(
             symbol,
             localizer.text(item.text_id()),

@@ -8,6 +8,7 @@ use iced::widget::{column, container, image, row, space};
 use iced::{ContentFit, Element, Fill, Task, padding};
 use presswork_project::Length;
 use presswork_typst::{Cover, CoverField, PageImage, cover_picture};
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::footer::with_footer;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog, dialog_button, scrollable};
@@ -285,8 +286,11 @@ impl CoverDialog {
         let buttons = row![
             space::horizontal(),
             dialog_button(localizer.text("cover-cancel"), style::secondary)
-                .on_press(Message::Cancel),
-            dialog_button(localizer.text("cover-save"), style::primary).on_press(Message::Save),
+                .on_press(Message::Cancel)
+                .with_keys(),
+            dialog_button(localizer.text("cover-save"), style::primary)
+                .on_press(Message::Save)
+                .with_keys(),
         ]
         .spacing(gap::S);
         let body = column![
@@ -423,7 +427,7 @@ impl CoverDialog {
             .width(Fill)
             .style(style::choice)
             .menu_style(style::choices)
-            .into()
+            .with_keys()
     }
 
     fn colors<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
@@ -446,7 +450,7 @@ impl CoverDialog {
             .width(Fill)
             .style(style::choice)
             .menu_style(style::choices)
-            .into()
+            .with_keys()
     }
 
     fn preview(&self, localizer: &Localizer) -> Element<'_, Message> {
@@ -499,10 +503,10 @@ fn muted<'a>(words: String) -> Element<'a, Message> {
 }
 
 fn danger<'a>(words: String) -> Element<'a, Message> {
-    text(words)
+    let words = text(words)
         .size(font_size::SMALL)
-        .style(style::tone(Tone::Danger))
-        .into()
+        .style(style::tone(Tone::Danger));
+    presswork_ui::focus::problem(words)
 }
 
 #[cfg(test)]

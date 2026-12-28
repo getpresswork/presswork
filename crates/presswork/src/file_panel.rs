@@ -6,6 +6,7 @@ use iced::keyboard::{self, key};
 use iced::widget::{button, column, container, row, space, tooltip};
 use iced::{Element, Event, Fill, Padding, event, padding, window};
 use presswork_project::MANIFEST;
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::style::{self, Tone};
@@ -388,7 +389,7 @@ fn icon_button<'a>(
 fn dialog_button<'a>(words: String, message: Message, look: Look) -> Element<'a, Message> {
     presswork_ui::widget::dialog_button(words, look)
         .on_press(message)
-        .into()
+        .with_keys()
 }
 
 fn tree(files: &[PathBuf]) -> Vec<Entry<'_>> {

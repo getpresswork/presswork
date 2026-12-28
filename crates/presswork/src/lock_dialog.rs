@@ -2,6 +2,7 @@ use iced::Element;
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space};
 use presswork_project::page_numbers;
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog, dialog_button, small_button, text, text_input};
 use presswork_ui::{font, font_size, line_height, space as gap};
@@ -92,9 +93,11 @@ impl LockDialog {
         let choose = row![
             field,
             dialog_button(localizer.text("lock-unlock"), style::secondary)
-                .on_press_maybe(ready(Message::Unlock)),
+                .on_press_maybe(ready(Message::Unlock))
+                .with_keys(),
             dialog_button(localizer.text("lock-lock"), style::primary)
-                .on_press_maybe(ready(Message::Lock)),
+                .on_press_maybe(ready(Message::Lock))
+                .with_keys(),
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center);
@@ -121,7 +124,9 @@ impl LockDialog {
         let changed = locks.changed();
         if let Some(first) = changed.first() {
             let undo = can_undo.then(|| {
-                small_button(localizer.text("lock-undo"), style::secondary).on_press(Message::Undo)
+                small_button(localizer.text("lock-undo"), style::secondary)
+                    .on_press(Message::Undo)
+                    .with_keys()
             });
             content = content.push(
                 column![
@@ -129,6 +134,7 @@ impl LockDialog {
                     row![
                         small_button(localizer.text("lock-renew"), style::secondary)
                             .on_press(Message::Renew)
+                            .with_keys()
                     ]
                     .push(undo)
                     .spacing(gap::S),
@@ -143,7 +149,9 @@ impl LockDialog {
         }
         content = content.push(row![
             space::horizontal(),
-            dialog_button(localizer.text("lock-close"), style::secondary).on_press(Message::Close),
+            dialog_button(localizer.text("lock-close"), style::secondary)
+                .on_press(Message::Close)
+                .with_keys(),
         ]);
         dialog(
             container(content)
@@ -177,7 +185,7 @@ fn pages_line<'a>(
         .padding(0)
         .style(style::ghost)
         .on_press(Message::Show(first))
-        .into()
+        .with_keys()
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ use iced::widget::text_editor::{self, Content};
 use iced::widget::{button, column, container, image, row, space, tooltip};
 use iced::{Element, Fill, Font, Task};
 use presswork_typst::{DocExample, MATH_FAMILY, equation, equation_at, is_code, is_math};
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::footer::with_footer;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
@@ -337,12 +338,15 @@ impl MathBuilder {
             checkbox(self.block)
                 .label(localizer.text("math-block"))
                 .text_size(font_size::SMALL)
-                .on_toggle(Message::Block),
+                .on_toggle(Message::Block)
+                .with_keys(),
             space::horizontal(),
             dialog_button(localizer.text("math-cancel"), style::secondary)
-                .on_press(Message::Cancel),
+                .on_press(Message::Cancel)
+                .with_keys(),
             dialog_button(localizer.text(save), style::primary)
-                .on_press_maybe(correct.then_some(Message::Save)),
+                .on_press_maybe(correct.then_some(Message::Save))
+                .with_keys(),
         ]
         .align_y(Vertical::Center)
         .spacing(gap::S);
@@ -380,7 +384,7 @@ impl MathBuilder {
                 .padding([gap::XS, gap::S])
                 .style(style::tab(index == self.group))
                 .on_press(Message::Group(index))
-                .into()
+                .with_keys()
         }))
         .spacing(gap::XXS);
         let symbols = row(GROUPS[self.group].1.iter().map(|(label, snippet)| {
@@ -388,7 +392,8 @@ impl MathBuilder {
                 button(text(*label).font(MATH).center().width(SYMBOL_WIDTH))
                     .padding(gap::XS)
                     .style(style::ghost)
-                    .on_press(Message::Insert(snippet)),
+                    .on_press(Message::Insert(snippet))
+                    .with_keys(),
                 (*snippet).to_owned(),
                 tooltip::Position::Top,
             )

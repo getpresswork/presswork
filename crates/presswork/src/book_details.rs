@@ -3,6 +3,7 @@ use iced::widget::text_editor::{self, Content};
 use iced::widget::{column, container, row, space};
 use iced::{Element, Fill, padding};
 use presswork_project::{Publication, PublicationProblem};
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::footer::with_footer;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog, dialog_button, scrollable};
@@ -167,9 +168,11 @@ impl BookDetails {
         let buttons = row![
             space::horizontal(),
             dialog_button(localizer.text("book-details-cancel"), style::secondary)
-                .on_press(Message::Cancel),
+                .on_press(Message::Cancel)
+                .with_keys(),
             dialog_button(localizer.text("book-details-save"), style::primary)
-                .on_press_maybe(problems.is_empty().then_some(Message::Save)),
+                .on_press(Message::Save)
+                .with_keys(),
         ]
         .spacing(gap::S);
         let body = column![
@@ -262,10 +265,10 @@ fn muted<'a>(words: String) -> Element<'a, Message> {
 }
 
 fn danger<'a>(words: String) -> Element<'a, Message> {
-    text(words)
+    let words = text(words)
         .size(font_size::SMALL)
-        .style(style::tone(Tone::Danger))
-        .into()
+        .style(style::tone(Tone::Danger));
+    presswork_ui::focus::problem(words)
 }
 
 fn field_of(problem: PublicationProblem) -> Field {
@@ -346,10 +349,6 @@ mod tests {
             "This ISBN is not correct. It has 13 digits, and the last digit agrees with the others."
         ));
         assert_eq!(details.finished(), None);
-        let localizer = Localizer::english();
-        let mut ui = simulator(details.view(&localizer));
-        ui.click("Save").unwrap();
-        assert_eq!(ui.into_messages().count(), 0);
 
         set(&mut details, Field::Isbn, "978-0-306-40615-7");
         set(&mut details, Field::EbookIsbn, "9780306406157");

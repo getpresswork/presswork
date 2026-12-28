@@ -1,4 +1,5 @@
 pub mod color;
+pub mod control;
 pub mod entrance;
 pub mod focus;
 pub mod font;
@@ -18,6 +19,8 @@ pub mod size;
 pub mod skeleton;
 pub mod space;
 pub mod style;
+#[cfg(test)]
+mod testing;
 pub mod theme;
 pub mod wheel;
 pub mod widget;

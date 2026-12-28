@@ -1,6 +1,7 @@
 use iced::keyboard::{self, key};
 use iced::widget::{column, container, row, space};
 use iced::{Element, Event, event, window};
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, line_height, size, space as gap, style};
 
@@ -53,7 +54,7 @@ pub(crate) fn view<'a>(localizer: &Localizer, file: &str) -> Element<'a, Message
 
 pub(crate) fn dialog_key(
     event: Event,
-    _status: event::Status,
+    status: event::Status,
     _window: window::Id,
 ) -> Option<Message> {
     let Event::Keyboard(keyboard::Event::KeyPressed { key: pressed, .. }) = event else {
@@ -61,7 +62,9 @@ pub(crate) fn dialog_key(
     };
     match pressed {
         keyboard::Key::Named(key::Named::Escape) => Some(Message::Unsaved(Answer::Cancel)),
-        keyboard::Key::Named(key::Named::Enter) => Some(Message::Unsaved(Answer::Save)),
+        keyboard::Key::Named(key::Named::Enter) if status == event::Status::Ignored => {
+            Some(Message::Unsaved(Answer::Save))
+        }
         _ => None,
     }
 }
@@ -69,7 +72,7 @@ pub(crate) fn dialog_key(
 fn answer<'a>(words: String, answer: Answer, look: Look) -> Element<'a, Message> {
     dialog_button(words, look)
         .on_press(Message::Unsaved(answer))
-        .into()
+        .with_keys()
 }
 
 #[cfg(test)]
@@ -141,9 +144,11 @@ mod tests {
             Some(Message::Unsaved(Answer::Cancel))
         ));
         assert!(matches!(
-            dialog_key(key_press(key::Named::Enter), event::Status::Captured, id),
+            dialog_key(key_press(key::Named::Enter), event::Status::Ignored, id),
             Some(Message::Unsaved(Answer::Save))
         ));
+        // Enter on a button with the focus presses only that button.
+        assert!(dialog_key(key_press(key::Named::Enter), event::Status::Captured, id).is_none());
         assert!(dialog_key(key_press(key::Named::Tab), event::Status::Ignored, id).is_none());
     }
 }

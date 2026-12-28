@@ -4,9 +4,10 @@ use iced::alignment::Vertical;
 use iced::widget::{Id, column, container, opaque, row, space};
 use iced::{Element, Fill};
 use presswork_typst::{DesignField, DesignValue, RUNNING_HEADS, page_design, with_page_design};
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::footer::with_footer;
-use presswork_ui::style;
+use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, dialog_button, scrollable};
 use presswork_ui::widget::{pick_list, text, text_input};
 use presswork_ui::{focus, font, font_size, line_height, space as gap};
@@ -34,7 +35,7 @@ const PAPERS: [&str; 14] = [
 ];
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 8] = [
+pub(crate) const TEXT_IDS: [&str; 11] = [
     "design-apply",
     "design-title",
     "design-hint",
@@ -43,6 +44,9 @@ pub(crate) const TEXT_IDS: [&str; 8] = [
     "design-cancel",
     "design-save",
     "design-needs-typst",
+    "design-problem-count",
+    "design-problem-length",
+    "design-problem-margin",
 ];
 
 #[derive(Debug, Clone)]
@@ -81,7 +85,7 @@ impl Entry {
     }
 
     fn is_correct(&self) -> bool {
-        self.text.is_empty() || self.field.accepts(&self.text)
+        self.text.is_empty() || self.field.read(&self.text).is_some()
     }
 }
 
@@ -127,14 +131,19 @@ impl DesignDialog {
             .iter()
             .filter(|entry| entry.text != entry.original_text())
             .map(|entry| {
-                let value = (!entry.text.is_empty()).then(|| entry.text.clone());
-                (entry.field, value)
+                (
+                    entry.field,
+                    entry
+                        .field
+                        .read(&entry.text)
+                        .filter(|_| !entry.text.is_empty()),
+                )
             })
             .collect();
         difference(source, &with_page_design(source, &changes))
     }
 
-    fn is_correct(&self) -> bool {
+    pub(crate) fn is_correct(&self) -> bool {
         self.entries.iter().all(Entry::is_correct)
     }
 
@@ -149,11 +158,14 @@ impl DesignDialog {
         let buttons = row![
             space::horizontal(),
             dialog_button(localizer.text("design-cancel"), style::secondary)
-                .on_press(Message::Cancel),
+                .on_press(Message::Cancel)
+                .with_keys(),
             dialog_button(localizer.text("design-apply"), style::secondary)
-                .on_press_maybe(self.is_correct().then_some(Message::Apply)),
+                .on_press(Message::Apply)
+                .with_keys(),
             dialog_button(localizer.text("design-save"), style::primary)
-                .on_press_maybe(self.is_correct().then_some(Message::Save)),
+                .on_press(Message::Save)
+                .with_keys(),
         ]
         .spacing(gap::S);
         let body = column![
@@ -194,19 +206,30 @@ impl DesignDialog {
             (original, DesignField::Justify) => checkbox(entry.text == "true")
                 .label(localizer.text("design-justify-on"))
                 .on_toggle(move |on| Message::Set(field, switched(original, on).to_owned()))
-                .into(),
+                .with_keys(),
             _ => text_input(default_value(field), &entry.text)
                 .id(field_id(field))
                 .on_input(move |text| Message::Set(field, text))
+                .on_submit(Message::Save)
                 .padding([gap::XS, gap::S])
                 .style(style::field_or_error(entry.is_correct()))
                 .into(),
         };
-        row![
-            text(localizer.text(label_id(field))).width(LABEL_WIDTH),
-            container(control).width(Fill)
+        let problem = (!entry.is_correct()).then(|| {
+            let words = text(localizer.text(problem_id(field)))
+                .size(font_size::SMALL)
+                .style(style::tone(Tone::Danger));
+            focus::problem(row![space().width(LABEL_WIDTH), words])
+        });
+        column![
+            row![
+                text(localizer.text(label_id(field))).width(LABEL_WIDTH),
+                container(control).width(Fill)
+            ]
+            .align_y(Vertical::Center)
         ]
-        .align_y(Vertical::Center)
+        .push(problem)
+        .spacing(gap::XXS)
         .into()
     }
 }
@@ -237,7 +260,7 @@ fn head_choice<'a>(text: &str, localizer: &Localizer) -> Element<'a, Message> {
     .width(Fill)
     .style(style::choice)
     .menu_style(style::choices)
-    .into()
+    .with_keys()
 }
 
 fn head_label_id(value: &str) -> &'static str {
@@ -256,11 +279,22 @@ fn choice<'a>(field: DesignField, choices: &'a [String], text: &str) -> Element<
         .width(Fill)
         .style(style::choice)
         .menu_style(style::choices)
-        .into()
+        .with_keys()
 }
 
 fn field_id(field: DesignField) -> Id {
     Id::from(format!("design-field-{field:?}"))
+}
+
+fn problem_id(field: DesignField) -> &'static str {
+    match field {
+        DesignField::Columns => "design-problem-count",
+        DesignField::MarginTop
+        | DesignField::MarginBottom
+        | DesignField::MarginInside
+        | DesignField::MarginOutside => "design-problem-margin",
+        _ => "design-problem-length",
+    }
 }
 
 fn section_id(first: DesignField) -> Option<&'static str> {
@@ -369,13 +403,6 @@ mod tests {
         after
     }
 
-    fn clicked(dialog: &DesignDialog, label: &str) -> Vec<Message> {
-        let localizer = Localizer::english();
-        let mut ui = simulator(dialog.view(&localizer));
-        ui.click(label).unwrap();
-        ui.into_messages().collect()
-    }
-
     fn shows(dialog: &DesignDialog, words: &str) -> bool {
         let localizer = Localizer::english();
         simulator(dialog.view(&localizer)).find(words).is_ok()
@@ -444,15 +471,36 @@ mod tests {
     }
 
     #[test]
-    fn a_value_that_is_not_correct_cannot_be_saved() {
+    fn a_wrong_value_shows_what_to_write() {
+        for (field, words) in [
+            (
+                DesignField::TextSize,
+                "Write a length with a unit, such as 11pt or 0.65em.",
+            ),
+            (
+                DesignField::MarginTop,
+                "Write a length or a percentage, such as 2cm or 10%.",
+            ),
+            (DesignField::Columns, "Write a whole number, 1 or more."),
+        ] {
+            let mut dialog = dialog(BOOK);
+            assert!(!shows(&dialog, words), "{field:?}");
+
+            set(&mut dialog, field, "wide");
+
+            assert!(shows(&dialog, words), "{field:?}");
+            assert!(!dialog.is_correct());
+        }
+    }
+
+    #[test]
+    fn a_length_with_a_space_goes_into_the_source_without_it() {
         let mut dialog = dialog(BOOK);
 
-        set(&mut dialog, DesignField::TextSize, "11");
-        assert!(clicked(&dialog, "Save").is_empty());
-        assert!(clicked(&dialog, "Apply").is_empty());
-        set(&mut dialog, DesignField::TextSize, "11pt");
+        set(&mut dialog, DesignField::TextSize, "11 pt");
 
-        assert!(matches!(clicked(&dialog, "Save")[..], [Message::Save]));
+        assert!(dialog.is_correct());
+        assert_eq!(changed(&dialog, BOOK), BOOK.replace("10pt", "11pt"));
     }
 
     #[test]

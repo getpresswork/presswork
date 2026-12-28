@@ -4,6 +4,7 @@ use iced::widget::{button, column, container, row, space};
 use iced::{Element, Task};
 use presswork_api::{Document, Me, Membership, Project, Role};
 use presswork_client::{Api, ClientError};
+use presswork_ui::control::WithKeys as _;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
@@ -845,7 +846,8 @@ impl ServerDialog {
                 button(text(localizer.text(id)).size(font_size::SMALL))
                     .padding([gap::XXS, gap::XS])
                     .style(style::link)
-                    .on_press(Message::Mode(mode)),
+                    .on_press(Message::Mode(mode))
+                    .with_keys(),
             );
         }
         let submit = match (self.signing_in, self.mode) {
@@ -858,9 +860,11 @@ impl ServerDialog {
             row![
                 space::horizontal(),
                 dialog_button(localizer.text("server-cancel"), style::secondary)
-                    .on_press(Message::Close),
+                    .on_press(Message::Close)
+                    .with_keys(),
                 dialog_button(localizer.text(submit), style::primary)
-                    .on_press_maybe(self.ready().then_some(Message::SignIn)),
+                    .on_press_maybe(self.ready().then_some(Message::SignIn))
+                    .with_keys(),
             ]
             .spacing(gap::S)
             .align_y(iced::alignment::Vertical::Center),
@@ -878,10 +882,12 @@ impl ServerDialog {
         args.set("user", browse.connection.user_name.clone());
         let buttons = row![
             dialog_button(localizer.text("server-sign-out"), style::secondary)
-                .on_press(Message::SignOut),
+                .on_press(Message::SignOut)
+                .with_keys(),
             space::horizontal(),
             dialog_button(localizer.text("server-close"), style::secondary)
-                .on_press(Message::Close),
+                .on_press(Message::Close)
+                .with_keys(),
         ];
         column![
             title(localizer.text("server-signed-in-title")),
