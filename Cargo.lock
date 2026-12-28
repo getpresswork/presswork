@@ -5612,6 +5612,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "softbuffer",
  "tempfile",
  "tokio",
  "tracing",
@@ -5619,6 +5620,7 @@ dependencies = [
  "unic-langid",
  "uuid",
  "windows-native-keyring-store",
+ "winit",
  "zbus-secret-service-keyring-store",
  "zip",
 ]

@@ -110,6 +110,7 @@ mod server_project;
 mod settings_dialog;
 mod sidecar;
 mod source_map;
+mod splash;
 mod start;
 mod strip;
 mod support_bundle;
@@ -159,12 +160,16 @@ fn serve_tests() {
 }
 
 pub fn run() -> iced::Result {
-    if std::env::args_os()
-        .nth(1)
-        .is_some_and(|argument| argument == ENGINE_ARGUMENT)
-    {
-        serve_tests();
-        return Ok(());
+    match std::env::args_os().nth(1) {
+        Some(argument) if argument == ENGINE_ARGUMENT => {
+            serve_tests();
+            return Ok(());
+        }
+        Some(argument) if argument == splash::ARGUMENT => {
+            splash::show();
+            return Ok(());
+        }
+        _ => {}
     }
     let (path, link) = match start::argument(std::env::args_os()) {
         Some(start::Argument::Path(path)) => (std::path::absolute(path).ok(), None),
@@ -182,6 +187,7 @@ pub fn run() -> iced::Result {
             return Ok(());
         }
     }
+    let splash = Mutex::new(splash::start());
     let logging = logging::start();
     crash::install(logging::log_directory());
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "Presswork started");
@@ -198,6 +204,7 @@ pub fn run() -> iced::Result {
     let boot = move || {
         let app = App::new(store.clone());
         let mut windows = Windows::new(app, store.clone(), App::another);
+        windows.keep_splash(splash.lock().ok().and_then(|mut splash| splash.take()));
         let opened = windows.start(start.clone(), open_windows::open_windows_file());
         let app = windows.first();
         let window = app.open_main_window();

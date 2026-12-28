@@ -40,14 +40,17 @@ keyring-core.workspace = true
 mimalloc.workspace = true
 png.workspace = true
 qrcode.workspace = true
+resvg = { workspace = true, features = ["text"] }
 rfd.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+softbuffer.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt", "time"] }
 tracing.workspace = true
 trash.workspace = true
 uuid.workspace = true
+winit.workspace = true
 zip.workspace = true
 unic-langid = { workspace = true, features = ["macros"] }
 
@@ -65,5 +68,4 @@ iced_runtime.workspace = true
 iced_test.workspace = true
 presswork-ocr = { workspace = true, features = ["testing"] }
 presswork-toolchain = { workspace = true, features = ["testing"] }
-resvg.workspace = true
 tempfile.workspace = true

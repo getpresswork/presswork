@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::process::ChildStdin;
 
 use iced::widget::space;
 use iced::{Element, Subscription, Task, Theme, window};
@@ -39,6 +40,7 @@ pub(crate) enum Message {
     Focused(window::Id),
     Instance(instance::Request),
     KeepOpen,
+    Drawn,
 }
 
 struct Slot {
@@ -53,6 +55,7 @@ pub(crate) struct Windows {
     store: LogStore,
     make: fn(LogStore) -> App,
     open: OpenWindows,
+    splash: Option<ChildStdin>,
 }
 
 impl Windows {
@@ -64,7 +67,13 @@ impl Windows {
             store,
             make,
             open: OpenWindows::default(),
+            splash: None,
         }
+    }
+
+    /// The splash screen closes after the first window of the app is on the screen.
+    pub(crate) fn keep_splash(&mut self, splash: Option<ChildStdin>) {
+        self.splash = splash;
     }
 
     pub(crate) fn start(&mut self, start: Option<Start>, file: Option<PathBuf>) -> Task<Message> {
@@ -142,6 +151,10 @@ impl Windows {
                 self.open.keep(now);
                 Task::none()
             }
+            Message::Drawn => {
+                self.splash = None;
+                Task::none()
+            }
             Message::Instance(request) => match self.holder(&request).or_else(|| self.active()) {
                 Some(key) => self.call(key, |app| app.update(app::Message::Instance(request))),
                 None => Task::none(),
@@ -196,6 +209,9 @@ impl Windows {
             );
         }
         subscriptions.push(window::events().filter_map(focus_event));
+        if self.splash.is_some() {
+            subscriptions.push(window::frames().map(|_| Message::Drawn));
+        }
         Subscription::batch(subscriptions)
     }
 

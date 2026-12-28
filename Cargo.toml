@@ -85,6 +85,7 @@ serde_yaml = "0.9.34"
 sha1 = "0.11.0"
 sha2 = "0.11.1"
 skrifa = "0.44.0"
+softbuffer = { version = "0.4.8", default-features = false, features = ["wayland", "wayland-dlopen", "x11", "x11-dlopen"] }
 spellbook = "0.4.2"
 sqlx = { version = "0.9.0", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-native-roots", "migrate", "macros", "uuid"] }
 strsim = "0.11.1"
@@ -118,6 +119,7 @@ unicode-segmentation = "1.13.3"
 utoipa = "6.0.0"
 uuid = { version = "1.29.2", features = ["v7"] }
 windows-native-keyring-store = "1.1.0"
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen", "x11"] }
 zbus-secret-service-keyring-store = { version = "2.0.0", features = ["crypto-rust", "rt-default"] }
 zip = { version = "9.6.0", default-features = false, features = ["deflate-flate2"] }
 

@@ -10,6 +10,16 @@ fn name(version: &str) -> Option<&'static str> {
         .find_map(|(number, name)| (number == major).then_some(name))
 }
 
+/// The first two numbers of the version, and the name of the release if it has one.
+pub(crate) fn short(version: &str) -> String {
+    let numbers: Vec<&str> = version.split('.').take(2).collect();
+    let numbers = numbers.join(".");
+    match name(version) {
+        Some(name) => format!("{numbers} “{name}”"),
+        None => numbers,
+    }
+}
+
 pub(crate) fn title(localizer: &Localizer, version: &str) -> String {
     let mut args = FluentArgs::new();
     args.set("version", version.to_owned());
@@ -41,6 +51,13 @@ mod tests {
     #[test]
     fn a_release_before_the_first_major_version_has_no_name() {
         assert_eq!(title(&Localizer::english(), "0.4.6"), "Presswork 0.4.6");
+    }
+
+    #[test]
+    fn the_short_form_has_two_numbers_and_the_name() {
+        assert_eq!(short("1.0.0-alpha.1"), "1.0 “Diderot”");
+        assert_eq!(short("1.4.2"), "1.4 “Diderot”");
+        assert_eq!(short("0.4.6"), "0.4");
     }
 
     #[test]
