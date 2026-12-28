@@ -44,10 +44,17 @@ mod tests {
 
     #[test]
     fn a_picture_has_the_size_that_was_asked_for() {
-        let image = drawn("a \"red\" square.svg", SVG, 60.0).unwrap();
+        let image = drawn("a red square.svg", SVG, 60.0).unwrap();
 
         assert_eq!((image.width, image.height), (60, 30));
         assert_eq!(image.rgba[..4], [255, 0, 0, 255]);
+    }
+
+    /// Windows does not permit such a name.
+    #[cfg(unix)]
+    #[test]
+    fn quotation_marks_in_the_name_do_not_stop_the_picture() {
+        assert!(drawn("a \"red\" square.svg", SVG, 60.0).is_some());
     }
 
     #[test]
