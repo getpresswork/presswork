@@ -68,3 +68,6 @@ jobs:
           workspaces: comemo
       - run: cargo test --locked --package comemo --all-features
         working-directory: comemo
+      - name: Refuse warnings
+        run: cargo rustc --locked --package comemo --lib -- -D warnings
+        working-directory: comemo

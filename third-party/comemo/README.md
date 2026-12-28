@@ -11,6 +11,7 @@ comemo has the MIT License and the Apache License 2.0. Presswork uses it with th
 | Patch | Effect |
 | --- | --- |
 | Keep the parts of a result as long as the result | An edit that moves page numbers needs approximately half the time in a long book. |
+| Compile without a warning | `cargo build` shows no warning about a type without a use. |
 
 ## Change a patch
 
@@ -25,6 +26,7 @@ comemo has the MIT License and the Apache License 2.0. Presswork uses it with th
 
    ```sh
    cargo test --package comemo --all-features
+   cargo rustc --package comemo --lib -- -D warnings
    ```
 
 4. Write the commits into this folder:

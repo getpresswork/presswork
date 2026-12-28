@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Mon, 28 Dec 2026 17:37:37 +0000
+Subject: [PATCH] Compile without a warning
+
+Rust gives a warning for a type that no code makes. The macro "multi" defines
+such a type for functions without an argument, so each program that compiles
+comemo from a folder shows the warning.
+
+diff --git a/src/input.rs b/src/input.rs
+index da3ff4d..240098b 100644
+--- a/src/input.rs
++++ b/src/input.rs
+@@ -247,7 +247,8 @@ macro_rules! multi {
+     };
+ 
+     ($($param:ident $alt:ident $idx:tt),*) => {
+-        #[allow(unused_variables, clippy::unused_unit, non_snake_case)]
++        // `multi! {}` makes no sink, so its `MappedSink` has no use.
++        #[allow(dead_code, unused_variables, clippy::unused_unit, non_snake_case)]
+         const _: () = {
+             multi!(@inner $($param $alt $idx),*; ($($param),*));
+         };

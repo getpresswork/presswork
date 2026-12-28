@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/comemo/README.md.
 use std::hash::{Hash, Hasher};
 
 use crate::track::{Call, Sink, Track, Tracked, TrackedMut};
@@ -247,7 +248,8 @@ macro_rules! multi {
     };
 
     ($($param:ident $alt:ident $idx:tt),*) => {
-        #[allow(unused_variables, clippy::unused_unit, non_snake_case)]
+        // `multi! {}` makes no sink, so its `MappedSink` has no use.
+        #[allow(dead_code, unused_variables, clippy::unused_unit, non_snake_case)]
         const _: () = {
             multi!(@inner $($param $alt $idx),*; ($($param),*));
         };
