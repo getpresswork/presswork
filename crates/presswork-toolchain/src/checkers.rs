@@ -9,11 +9,10 @@ use serde::Serialize;
 use tokio::process::Command;
 
 use crate::client::{Client, Progress};
-use crate::digest::Digest;
+use crate::downloads::{Download, Store, fetch, io_error, parse_list, single_folder};
 use crate::error::ToolchainError;
 use crate::file_check::{FileCheck, epub_check, vera_pdf_check};
 use crate::platform::Platform;
-use crate::unpack::unpack_without_links;
 
 const LIST: &str = include_str!("../checkers.txt");
 const SETUP: &str = include_str!("../verapdf-setup.xml");
@@ -80,73 +79,32 @@ impl Checker {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Download {
-    name: String,
-    version: String,
-    platform: Option<String>,
-    size: u64,
-    digest: Digest,
-    url: String,
-}
-
-impl Download {
-    fn folder(&self) -> String {
-        format!("{}-{}", self.name, self.version)
-    }
-}
-
-fn parse_list(text: &str) -> Result<Vec<Download>, ToolchainError> {
-    let lines = text.lines().enumerate();
-    lines
-        .map(|(index, line)| (index, line.trim()))
-        .filter(|(_, line)| !line.is_empty() && !line.starts_with('#'))
-        .map(|(index, line)| parse_line(line).ok_or(ToolchainError::InvalidCheckerList(index + 1)))
-        .collect()
-}
-
-fn parse_line(line: &str) -> Option<Download> {
-    let parts: Vec<&str> = line.split(" | ").map(str::trim).collect();
-    let [program, platform, size, digest, url] = parts.as_slice() else {
-        return None;
-    };
-    let (name, version) = program.split_once(' ')?;
-    Some(Download {
-        name: name.to_owned(),
-        version: version.to_owned(),
-        platform: (*platform != "all").then(|| (*platform).to_owned()),
-        size: size.parse().ok()?,
-        digest: Digest::from_hex(digest)?,
-        url: (*url).to_owned(),
-    })
-}
-
 /// The checkers of this user. Each one is a Java program, so the first one also
 /// brings a Java runtime.
 #[derive(Debug, Clone)]
 pub struct Checkers {
-    root: PathBuf,
-    downloads: Vec<Download>,
+    store: Store,
 }
 
 impl Checkers {
     pub fn new(root: impl Into<PathBuf>) -> Result<Self, ToolchainError> {
-        Ok(Self::with(root, parse_list(LIST)?, Platform::current()))
+        Ok(Self::with(
+            root,
+            parse_list(LIST, ToolchainError::InvalidCheckerList)?,
+            Platform::current(),
+        ))
     }
 
-    fn with(root: impl Into<PathBuf>, mut downloads: Vec<Download>, platform: Platform) -> Self {
-        let id = platform.id();
-        downloads.retain(|download| download.platform.as_ref().is_none_or(|own| *own == id));
-        let root = root.into();
+    fn with(root: impl Into<PathBuf>, downloads: Vec<Download>, platform: Platform) -> Self {
         Self {
-            root: std::path::absolute(&root).unwrap_or(root),
-            downloads,
+            store: Store::new(root, downloads, platform),
         }
     }
 
     #[must_use]
     pub fn version(&self, checker: Checker) -> Option<&str> {
-        self.download(checker.id())
+        self.store
+            .download(checker.id())
             .map(|download| download.version.as_str())
     }
 
@@ -159,8 +117,8 @@ impl Checkers {
     /// no Java runtime for this computer.
     #[must_use]
     pub fn missing_bytes(&self, checker: Checker) -> Option<u64> {
-        let java = self.download(JAVA)?;
-        let program = self.download(checker.id())?;
+        let java = self.store.download(JAVA)?;
+        let program = self.store.download(checker.id())?;
         let java = if self.java().is_some() { 0 } else { java.size };
         let program = if self.program(checker).is_some() {
             0
@@ -177,18 +135,18 @@ impl Checkers {
         mut progress: impl FnMut(Progress),
     ) -> Result<(), ToolchainError> {
         let (Some(java), Some(program), Some(total)) = (
-            self.download(JAVA),
-            self.download(checker.id()),
+            self.store.download(JAVA),
+            self.store.download(checker.id()),
             self.missing_bytes(checker),
         ) else {
             return Err(ToolchainError::NoJava);
         };
-        fs::create_dir_all(&self.root).map_err(|error| io_error(&self.root, error))?;
-        let work = self.temporary(".download-")?;
+        fs::create_dir_all(&self.store.root).map_err(|error| io_error(&self.store.root, error))?;
+        let work = self.store.temporary(".download-")?;
         let mut done = 0;
         if self.java().is_none() {
             let files = fetch(client, java, work.path(), total, done, &mut progress).await?;
-            self.keep(&single_folder(&files), java)?;
+            self.store.keep(&single_folder(&files), java)?;
             done += java.size;
         }
         if self.program(checker).is_none() {
@@ -197,7 +155,7 @@ impl Checkers {
                 Checker::EpubCheck => single_folder(&files),
                 Checker::VeraPdf => self.set_up_vera_pdf(&single_folder(&files)).await?,
             };
-            self.keep(&folder, program)?;
+            self.store.keep(&folder, program)?;
         }
         if self.is_installed(checker) {
             Ok(())
@@ -208,12 +166,12 @@ impl Checkers {
 
     /// Removes the checker, and the Java runtime if no other checker needs it.
     pub fn remove(&self, checker: Checker) -> Result<(), ToolchainError> {
-        self.remove_all(checker.id())?;
+        self.store.remove_all(checker.id())?;
         let is_last = Checker::ALL
             .iter()
             .all(|checker| self.program(*checker).is_none());
         if is_last {
-            self.remove_all(JAVA)?;
+            self.store.remove_all(JAVA)?;
         }
         Ok(())
     }
@@ -229,7 +187,7 @@ impl Checkers {
         let (Some(version), Some(program)) = (self.version(checker), self.program(checker)) else {
             return Err(ToolchainError::NoChecker(checker.name()));
         };
-        let work = self.temporary(".check-")?;
+        let work = self.store.temporary(".check-")?;
         let name = match checker {
             Checker::VeraPdf => "file.pdf",
             Checker::EpubCheck => "file.epub",
@@ -273,12 +231,8 @@ impl Checkers {
         Ok(folder)
     }
 
-    fn download(&self, name: &str) -> Option<&Download> {
-        self.downloads.iter().find(|download| download.name == name)
-    }
-
     fn java(&self) -> Option<PathBuf> {
-        let folder = self.root.join(self.download(JAVA)?.folder());
+        let folder = self.store.place(self.store.download(JAVA)?);
         let program = format!("java{}", std::env::consts::EXE_SUFFIX);
         JAVA_FOLDERS
             .iter()
@@ -291,14 +245,14 @@ impl Checkers {
     }
 
     fn program_place(&self, checker: Checker) -> Option<PathBuf> {
-        let folder = self.root.join(self.download(checker.id())?.folder());
+        let folder = self.store.place(self.store.download(checker.id())?);
         Some(folder.join(checker.file()))
     }
 
     /// The folder of Java, and the files of the checkers.
     #[cfg(all(unix, any(test, feature = "testing")))]
     pub(crate) fn places(&self) -> Option<(PathBuf, Vec<PathBuf>)> {
-        let java = self.root.join(self.download(JAVA)?.folder());
+        let java = self.store.place(self.store.download(JAVA)?);
         let programs = Checker::ALL
             .into_iter()
             .map(|checker| self.program_place(checker))
@@ -306,25 +260,18 @@ impl Checkers {
         Some((java, programs))
     }
 
-    fn temporary(&self, prefix: &str) -> Result<tempfile::TempDir, ToolchainError> {
-        tempfile::Builder::new()
-            .prefix(prefix)
-            .tempdir_in(&self.root)
-            .map_err(|error| io_error(&self.root, error))
-    }
-
     /// Java can lose letters of a path in its arguments, because it reads them
     /// in the code page of the system. So the paths start at the folder of the
     /// checkers, and contain only ASCII letters.
     fn relative<'a>(&self, path: &'a Path) -> &'a Path {
-        path.strip_prefix(&self.root).unwrap_or(path)
+        path.strip_prefix(&self.store.root).unwrap_or(path)
     }
 
     fn java_command(&self) -> Result<Command, ToolchainError> {
         let java = self.java().ok_or(ToolchainError::NoJava)?;
         let mut command = Command::new(java);
         command
-            .current_dir(&self.root)
+            .current_dir(&self.store.root)
             .args([
                 "-Djava.awt.headless=true",
                 "-Duser.language=en",
@@ -346,28 +293,6 @@ impl Checkers {
         #[cfg(windows)]
         command.creation_flags(CREATE_NO_WINDOW);
         Ok(command)
-    }
-
-    /// Puts a prepared folder in its place, and removes the older versions.
-    fn keep(&self, folder: &Path, download: &Download) -> Result<(), ToolchainError> {
-        let name = download.folder();
-        let target = self.root.join(&name);
-        self.remove_all(&download.name)?;
-        fs::rename(folder, &target).map_err(|error| io_error(&target, error))
-    }
-
-    fn remove_all(&self, name: &str) -> Result<(), ToolchainError> {
-        let Ok(entries) = fs::read_dir(&self.root) else {
-            return Ok(());
-        };
-        let prefix = format!("{name}-");
-        for entry in entries.flatten() {
-            if entry.file_name().to_string_lossy().starts_with(&prefix) {
-                let path = entry.path();
-                fs::remove_dir_all(&path).map_err(|error| io_error(&path, error))?;
-            }
-        }
-        Ok(())
     }
 }
 
@@ -414,52 +339,6 @@ pub fn block_on<T>(work: impl Future<Output = T>) -> Result<T, ToolchainError> {
         .map_err(|error| ToolchainError::Interrupted(error.to_string()))
 }
 
-async fn fetch(
-    client: &Client,
-    download: &Download,
-    work: &Path,
-    total: u64,
-    done: u64,
-    progress: &mut impl FnMut(Progress),
-) -> Result<PathBuf, ToolchainError> {
-    let name = download.url.rsplit('/').next().unwrap_or(&download.name);
-    let archive = work.join(name);
-    client
-        .download(&download.url, &archive, |step| {
-            progress(Progress {
-                received: done + step.received,
-                total: Some(total),
-            });
-        })
-        .await?;
-    let files = work.join(&download.name);
-    let (target, published, file) = (files.clone(), download.digest, name.to_owned());
-    tokio::task::spawn_blocking(move || {
-        let actual = Digest::of_file(&archive).map_err(|error| io_error(&archive, error))?;
-        if actual != published {
-            return Err(ToolchainError::DigestMismatch {
-                file,
-                published: published.to_hex(),
-                actual: actual.to_hex(),
-            });
-        }
-        unpack_without_links(&archive, &target)?;
-        fs::remove_file(&archive).map_err(|error| io_error(&archive, error))
-    })
-    .await
-    .map_err(|error| ToolchainError::Interrupted(error.to_string()))??;
-    Ok(files)
-}
-
-/// An archive usually has one folder that contains all its files.
-fn single_folder(files: &Path) -> PathBuf {
-    let mut entries = fs::read_dir(files).into_iter().flatten().flatten();
-    match (entries.next(), entries.next()) {
-        (Some(entry), None) if entry.path().is_dir() => entry.path(),
-        _ => files.to_owned(),
-    }
-}
-
 fn find_file(folder: &Path, part: &str, end: &str) -> Option<PathBuf> {
     fs::read_dir(folder)
         .ok()?
@@ -484,13 +363,6 @@ fn stopped(checker: Checker, output: &Output) -> ToolchainError {
     ToolchainError::CheckerStopped {
         checker: checker.name(),
         message: last.map_or_else(|| output.status.to_string(), |line| line.trim().to_owned()),
-    }
-}
-
-fn io_error(path: &Path, source: io::Error) -> ToolchainError {
-    ToolchainError::Io {
-        path: path.to_owned(),
-        source,
     }
 }
 
@@ -522,7 +394,7 @@ mod tests {
 
     #[test]
     fn the_included_list_has_the_checkers_for_each_supported_computer() {
-        let downloads = parse_list(LIST).unwrap();
+        let downloads = parse_list(LIST, ToolchainError::InvalidCheckerList).unwrap();
         assert!(
             downloads
                 .iter()
@@ -556,7 +428,10 @@ mod tests {
             "\n21",
         ] {
             assert!(
-                matches!(parse_list(text), Err(ToolchainError::InvalidCheckerList(2))),
+                matches!(
+                    parse_list(text, ToolchainError::InvalidCheckerList),
+                    Err(ToolchainError::InvalidCheckerList(2))
+                ),
                 "{text}"
             );
         }
@@ -566,7 +441,11 @@ mod tests {
     fn a_computer_without_java_cannot_get_a_checker() {
         let folder = tempfile::tempdir().unwrap();
         let platform = Platform::new("freebsd", "x86_64");
-        let checkers = Checkers::with(folder.path(), parse_list(LIST).unwrap(), platform);
+        let checkers = Checkers::with(
+            folder.path(),
+            parse_list(LIST, ToolchainError::InvalidCheckerList).unwrap(),
+            platform,
+        );
         let client = Client::new("Presswork tests").unwrap();
 
         let installed = run(checkers.install(&client, Checker::VeraPdf, |_| {}));
@@ -608,14 +487,13 @@ mod tests {
 
     #[cfg(unix)]
     mod with_fake_java {
-        use std::fmt::Write as _;
         use std::sync::Mutex;
 
-        use sha2::{Digest as _, Sha256};
         use tar::EntryType::Regular;
 
         use super::*;
-        use crate::testing::{Route, serve, tar_gz_bytes, zip_file};
+        use crate::downloads::tests::serve_downloads;
+        use crate::testing::{tar_gz_bytes, zip_file};
 
         const FAKE_JAVA: &str = r#"#!/bin/sh
 for last; do :; done
@@ -632,24 +510,6 @@ case "$*" in
 esac
 "#;
 
-        fn download(base: &str, name: &str, body: &[u8]) -> Download {
-            let hex = Sha256::digest(body)
-                .iter()
-                .fold(String::new(), |mut hex, byte| {
-                    let _ = write!(hex, "{byte:02x}");
-                    hex
-                });
-            let end = if name == JAVA { "tar.gz" } else { "zip" };
-            Download {
-                name: name.to_owned(),
-                version: "9".to_owned(),
-                platform: None,
-                size: body.len() as u64,
-                digest: Digest::from_hex(&hex).unwrap(),
-                url: format!("{base}/{name}.{end}"),
-            }
-        }
-
         fn checkers(root: &Path) -> Checkers {
             let folder = tempfile::tempdir().unwrap();
             let java = tar_gz_bytes(&[
@@ -657,24 +517,11 @@ esac
                 ("jre/legal/link", tar::EntryType::Symlink, b""),
             ]);
             let zip = |file: &str| fs::read(zip_file(folder.path(), &[(file, b"jar")])).unwrap();
-            let bodies = [
-                ("java", java),
-                ("verapdf", zip("verapdf/verapdf-installer-9.jar")),
-                ("epubcheck", zip("epubcheck-9/epubcheck.jar")),
-            ];
-            let mut downloads = Vec::new();
-            serve(|base| {
-                downloads = bodies
-                    .iter()
-                    .map(|(name, body)| download(base, name, body))
-                    .collect();
-                let files = downloads.iter().zip(&bodies);
-                files
-                    .map(|(file, (_, body))| {
-                        Route::new(file.url.trim_start_matches(base), body.clone())
-                    })
-                    .collect()
-            });
+            let downloads = serve_downloads(&[
+                ("java.tar.gz", java),
+                ("verapdf.zip", zip("verapdf/verapdf-installer-9.jar")),
+                ("epubcheck.zip", zip("epubcheck-9/epubcheck.jar")),
+            ]);
             Checkers::with(root, downloads, Platform::current())
         }
 
@@ -698,7 +545,7 @@ esac
             assert_eq!((last.received, last.total), (all, Some(all)));
             assert!(checkers.is_installed(Checker::VeraPdf));
             assert!(!checkers.is_installed(Checker::EpubCheck));
-            let epub_check = checkers.download("epubcheck").unwrap().size;
+            let epub_check = checkers.store.download("epubcheck").unwrap().size;
             assert_eq!(checkers.missing_bytes(Checker::EpubCheck), Some(epub_check));
             run(checkers.install(&client(), Checker::EpubCheck, |_| {})).unwrap();
             assert_eq!(checkers.missing_bytes(Checker::EpubCheck), Some(0));
@@ -773,7 +620,7 @@ esac
         fn a_changed_download_does_not_install() {
             let root = tempfile::tempdir().unwrap();
             let mut checkers = checkers(root.path());
-            checkers.downloads[0].digest = checkers.downloads[1].digest;
+            checkers.store.downloads[0].digest = checkers.store.downloads[1].digest;
 
             let installed = run(checkers.install(&client(), Checker::VeraPdf, |_| {}));
 

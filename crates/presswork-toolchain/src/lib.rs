@@ -3,6 +3,7 @@ mod choice;
 mod client;
 mod dictionaries;
 mod digest;
+mod downloads;
 mod error;
 #[cfg(all(unix, any(test, feature = "testing")))]
 mod fake_checkers;
