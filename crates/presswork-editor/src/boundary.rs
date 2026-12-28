@@ -146,6 +146,15 @@ pub(crate) fn line_at(buffer: &Buffer, position: Position) -> Range<Position> {
     buffer.line_start(line)..buffer.line_start(line + 1)
 }
 
+/// The text with the line breaks of the buffer, so that a paste does not mix them.
+pub(crate) fn with_line_breaks_of(buffer: &Buffer, text: &str) -> String {
+    let text = text.replace("\r\n", "\n");
+    match line_break(buffer) {
+        "\n" => text,
+        line_break => text.replace('\n', line_break),
+    }
+}
+
 pub(crate) fn line_break(buffer: &Buffer) -> &'static str {
     let first_break = buffer.line_end(0)..buffer.line_start(1);
     if buffer.line_count() > 1 && buffer.slice(first_break) == "\r\n" {

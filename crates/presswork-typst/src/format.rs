@@ -3,8 +3,9 @@ use typstyle_core::{Config, Typstyle};
 const INDENTATION: usize = 2;
 const LINE_WIDTH: usize = 80;
 
-/// The Typst source in a standard format. The text in a paragraph keeps its lines.
-/// A text with a syntax error has no format.
+/// The Typst source in a standard format. The text in a paragraph keeps its lines,
+/// and the file keeps the line breaks of Windows. A text with a syntax error has no
+/// format.
 #[must_use]
 pub fn formatted(text: &str) -> Option<String> {
     let config = Config {
@@ -12,7 +13,12 @@ pub fn formatted(text: &str) -> Option<String> {
         max_width: LINE_WIDTH,
         ..Config::default()
     };
-    Typstyle::new(config).format_text(text).render().ok()
+    if !text.contains("\r\n") {
+        return Typstyle::new(config).format_text(text).render().ok();
+    }
+    let text = text.replace("\r\n", "\n");
+    let formatted = Typstyle::new(config).format_text(text).render().ok()?;
+    Some(formatted.replace('\n', "\r\n"))
 }
 
 #[cfg(test)]
@@ -38,6 +44,14 @@ mod tests {
             "A long line of text. ".repeat(9).trim()
         );
         assert_eq!(formatted(&text), Some(text));
+    }
+
+    #[test]
+    fn the_line_breaks_of_windows_stay() {
+        assert_eq!(
+            formatted("#let  a=1\r\n\r\nText.\r\n").as_deref(),
+            Some("#let a = 1\r\n\r\nText.\r\n")
+        );
     }
 
     #[test]

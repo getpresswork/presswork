@@ -435,7 +435,8 @@ impl Editor {
         if count > 1 && lines.len() == count {
             return self.replace_each(|index, _, _| lines[index].to_owned(), now);
         }
-        self.replace_selection(text, now)
+        let text = boundary::with_line_breaks_of(self.document.buffer(), text);
+        self.replace_selection(&text, now)
     }
 
     fn add_cursor(
@@ -1566,6 +1567,14 @@ mod tests {
             after_all("a|\nb|", &[Action::Paste("x\ny".to_owned())]),
             "ax|\nby|"
         );
+    }
+
+    #[test]
+    fn a_paste_gets_the_line_breaks_of_the_text() {
+        let paste = |text: &str| [Action::Paste(text.to_owned())];
+
+        assert_eq!(after("a\r\n|", &paste("b\nc\r\nd")), "a\r\nb\r\nc\r\nd|");
+        assert_eq!(after("a\n|", &paste("b\r\nc")), "a\nb\nc|");
     }
 
     #[test]
