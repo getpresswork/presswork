@@ -143,8 +143,13 @@ impl RepairSearch {
         if let Some(words) = self.state_words(localizer) {
             content = content.push(note(words));
         }
-        let close =
-            small_button(localizer.text("repair-close"), style::ghost).on_press(Message::Close);
+        let has_choice = !self.ended || !self.found.is_empty();
+        let close = if has_choice {
+            "repair-cancel"
+        } else {
+            "repair-close"
+        };
+        let close = small_button(localizer.text(close), style::ghost).on_press(Message::Close);
         let mut buttons = row![].spacing(gap::S);
         if !self.found.is_empty() {
             let use_it = small_button(localizer.text("repair-use"), style::primary)

@@ -100,6 +100,7 @@ impl App {
             .collect();
         // The pages of the repair stay until the new ones are ready.
         self.repairs.search = None;
+        self.move_cursor(place.start);
         self.edit(Action::ReplaceAll(edits))
     }
 }
@@ -226,6 +227,7 @@ mod tests {
         let corrected = format!("#text(tracking: -0.0025em)[{WORDS}]");
         assert_eq!(text(&app), book(&corrected));
         assert!(app.repairs.search.is_none());
+        assert!(app.cursor().offset() >= book("").len());
         assert_eq!(shown_prints(&app), repaired);
         app.compile_now();
         assert_eq!(shown_prints(&app), repaired);
@@ -284,7 +286,7 @@ mod tests {
              Change some words."
         ));
         assert!(!shows(&app, "Use this version"));
-        click_words(&mut app, "Cancel");
+        click_words(&mut app, "Close");
         assert!(app.repairs.search.is_none());
     }
 

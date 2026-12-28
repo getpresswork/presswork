@@ -1435,7 +1435,8 @@ repair-pages = { $count ->
 repair-none = No letterspacing from −1% to +1% corrects this paragraph without a new problem. Change some words.
 repair-no-source = The text of this paragraph comes from code, so Presswork cannot change it.
 repair-use = Use this version
-repair-close = Cancel
+repair-cancel = Cancel
+repair-close = Close
 repair-text-changed = The text changed, so Presswork did not use the new letterspacing. Try again.
 typeset-count = { $count ->
     [one] 1 problem in the layout

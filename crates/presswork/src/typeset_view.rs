@@ -220,7 +220,7 @@ fn problem_row<'a>(
     let label = chrome::tip(
         text(words).size(font_size::SMALL).width(Fill),
         problem_sentence(problem, localizer),
-        tooltip::Position::Bottom,
+        tooltip::Position::Top,
     );
     let action = |symbol, words, message, id: &str| {
         let button = button(icon(symbol).size(size::ICON_SMALL))
@@ -248,9 +248,10 @@ fn problem_row<'a>(
         .push(source)
         .spacing(gap::XXS)
         .align_y(Vertical::Center);
-    let row = button(content)
+    let row = button(content.height(Fill))
         .padding(padding::left(gap::S).right(gap::XXS))
         .width(Fill)
+        .height(size::ROW)
         .style(style::list_item(shown))
         .on_press(Message::Show(index));
     container(row).id(format!("qa-problem-{index}")).into()
