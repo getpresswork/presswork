@@ -4216,3 +4216,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A key together with Ctrl or Cmd does not type a character into a text field. AltGr does.
 - **Reason:** Users typed into nothing after they closed the settings. In one case, the editor took the keyboard from the find bar, and the next letters replaced text in the book.
 - **Other options:** Remember which field had the keyboard before a dialog opened. In the Write workspace, this is almost always the text.
+
+## D428. Presswork reads the project again when its window gets the focus
+
+- **Status:** Accepted, 2026-12-28. This adds to D354. **Origin:** Default.
+- **Decision:** When the window gets the focus, Presswork examines all files of a local project that it used, and not only the open files.
+  - The engine keeps the length and the time of each file that a compilation read. If one of them is different, or if a missing file is there now, a new compilation starts.
+  - The file list is read again.
+  - The settings in `presswork.toml` apply after each save in the editor, and after a change by another program. If a dialog is open at the focus, they wait until the next focus, because the dialog can show the earlier settings. If the file has an error, the last correct settings stay.
+- **Reason:** The pages, the file list, and the settings came from the time when the project opened. A chapter that Git changed was old in the preview, and a new export profile was not there until the next start.
+- **Not in this version:** A project with a different Typst program. Presswork does not know which files this program reads, so its pages follow only the next edit. A watch of the folder while Presswork has the focus.
+- **Other options:** Compile at each focus. In a long book, this uses the processor for some seconds each time a person changes the window.

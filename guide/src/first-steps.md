@@ -73,7 +73,7 @@ Only one Presswork runs at a time. If Presswork runs already, the path opens in 
 
 Presswork saves each changed file of the project about 1 second after your last change. It also saves before it opens a different file or project, and before it closes. You can still undo your changes after a save. To save at once, push Ctrl+S (Cmd+S on macOS).
 
-If another program changes a file and you have no unsaved text in it, Presswork shows the new text when you go back to its window.
+If another program changes a file and you have no unsaved text in it, Presswork shows the new text when you go back to its window. It also reads the other files of the project again: the pages, the file list, and the settings in `presswork.toml` follow the change.
 
 To save only with Ctrl+S, select **Settings…** in the Presswork menu, then clear **Save text automatically**.
 

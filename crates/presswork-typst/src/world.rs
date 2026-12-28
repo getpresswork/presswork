@@ -191,6 +191,10 @@ impl World {
         self.earlier = document;
     }
 
+    pub(crate) fn has_old_files(&self) -> bool {
+        self.files.are_old()
+    }
+
     pub(crate) fn read_files_again(&mut self) {
         self.files = self.files.read_again();
     }
@@ -217,6 +221,7 @@ impl World {
             .vpath()
             .realize(&root)
             .map_err(|_| FileError::AccessDenied)?;
+        self.files.will_read(&path);
         std::fs::read(&path).map_err(|error| FileError::from_io(error, &path))
     }
 

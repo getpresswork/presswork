@@ -1,5 +1,7 @@
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::SystemTime;
 
 use typst::diag::{FileError, FileResult};
 use typst::foundations::Bytes;
@@ -15,6 +17,15 @@ pub(crate) struct Files(Arc<Snapshot>);
 struct Snapshot {
     known: HashMap<FileId, Known>,
     slots: Mutex<HashMap<FileId, Arc<Slot>>>,
+    states: Mutex<HashMap<PathBuf, State>>,
+}
+
+/// The length and the time of a file on the disk, or `None` if there is no file.
+type State = Option<(u64, SystemTime)>;
+
+fn state_of(path: &Path) -> State {
+    let data = std::fs::metadata(path).ok()?;
+    Some((data.len(), data.modified().ok()?))
 }
 
 #[derive(Debug, Clone)]
@@ -69,6 +80,20 @@ impl Files {
             .clone()
     }
 
+    /// Keeps the state of a file directly before the compilation reads it.
+    pub(crate) fn will_read(&self, path: &Path) {
+        let mut states = self.0.states.lock().unwrap_or_else(PoisonError::into_inner);
+        states
+            .entry(path.to_path_buf())
+            .or_insert_with(|| state_of(path));
+    }
+
+    /// Whether a file that the compilation read is different on the disk now.
+    pub(crate) fn are_old(&self) -> bool {
+        let states = self.0.states.lock().unwrap_or_else(PoisonError::into_inner);
+        states.iter().any(|(path, state)| state_of(path) != *state)
+    }
+
     pub(crate) fn read_again(&self) -> Self {
         let mut known: HashMap<FileId, Known> = self
             .0
@@ -107,6 +132,7 @@ impl Files {
         Self(Arc::new(Snapshot {
             known,
             slots: Mutex::default(),
+            states: Mutex::default(),
         }))
     }
 
@@ -215,6 +241,34 @@ mod tests {
         }
 
         assert!(!same(&first, &text(&files, "Text.")));
+    }
+
+    #[test]
+    fn a_change_on_the_disk_makes_the_files_old() {
+        let folder = tempfile::tempdir().unwrap();
+        let picture = folder.path().join("picture.svg");
+        std::fs::write(&picture, "one").unwrap();
+        let files = Files::default();
+        files.will_read(&picture);
+        assert!(!files.are_old());
+
+        std::fs::write(&picture, "three").unwrap();
+
+        assert!(files.are_old());
+        assert!(!files.read_again().are_old());
+    }
+
+    #[test]
+    fn a_missing_file_that_comes_makes_the_files_old() {
+        let folder = tempfile::tempdir().unwrap();
+        let chapter = folder.path().join("chapter.typ");
+        let files = Files::default();
+        files.will_read(&chapter);
+        assert!(!files.are_old());
+
+        std::fs::write(&chapter, "Text.").unwrap();
+
+        assert!(files.are_old());
     }
 
     #[test]

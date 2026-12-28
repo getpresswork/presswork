@@ -61,6 +61,13 @@ impl Analysis {
         self.continued
     }
 
+    /// Whether the disk has another text, picture, or data file than the compilation
+    /// read. A file that is open in the editor does not count.
+    #[must_use]
+    pub fn has_old_files(&self) -> bool {
+        self.world.has_old_files()
+    }
+
     #[must_use]
     pub fn shared_document(&self) -> Option<&Arc<PagedDocument>> {
         self.document.as_ref()

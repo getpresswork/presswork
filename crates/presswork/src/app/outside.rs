@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use presswork_editor::Editor;
+use presswork_project::MANIFEST;
 use presswork_text::{ChangeSet, Edit, Position, SuggestionKind, line_replacements};
+use presswork_typst::Analysis;
 
 use super::notices::NoticeAction;
 use super::{App, Message, SaveError, removed, write_file};
@@ -37,10 +39,82 @@ impl App {
     }
 
     pub(super) fn focused(&mut self) -> Task<Message> {
-        if !self.follow_disk() {
+        if self.local_root().is_none() {
             return Task::none();
         }
-        self.help.completions = None;
+        let has_new_text = self.follow_disk();
+        if has_new_text {
+            self.help.completions = None;
+        }
+        self.follow_file_list();
+        let manifest = self.follow_manifest();
+        if !has_new_text && !self.has_old_pages() {
+            return manifest;
+        }
+        Task::batch([manifest, self.request_compile()])
+    }
+
+    /// Whether another program changed a file that the last compilation read.
+    fn has_old_pages(&self) -> bool {
+        self.compiled
+            .as_ref()
+            .and_then(|output| output.analysis.as_ref())
+            .is_some_and(Analysis::has_old_files)
+    }
+
+    fn follow_file_list(&mut self) {
+        let Some(project) = &mut self.project else {
+            return;
+        };
+        let before = project.files().to_vec();
+        if let Err(error) = project.refresh_files() {
+            tracing::warn!(%error, "The file list was not read again");
+        }
+        if project.files() != before {
+            self.project_search.search_again();
+        }
+    }
+
+    /// The revision of the saved text of the manifest, if the manifest is open.
+    pub(super) fn saved_manifest(&self) -> Option<u64> {
+        let manifest = Path::new(MANIFEST);
+        if self.file.as_deref() == Some(manifest) {
+            return Some(self.saved);
+        }
+        self.others.get(manifest).map(|open| open.saved)
+    }
+
+    /// Uses the settings of a manifest that a person or another program changed. A
+    /// dialog can show the earlier settings, thus the manifest waits until it closes.
+    pub(super) fn follow_manifest(&mut self) -> Task<Message> {
+        if self.local_root().is_none() || self.has_dialog() {
+            return Task::none();
+        }
+        let Some(project) = &mut self.project else {
+            return Task::none();
+        };
+        let before = project.manifest().clone();
+        match project.read_manifest_again() {
+            Ok(true) => {}
+            Ok(false) => return Task::none(),
+            Err(error) => {
+                tracing::warn!(%error, "The manifest was not read again");
+                return Task::none();
+            }
+        }
+        tracing::info!("The manifest was read again");
+        let root = project.root().to_path_buf();
+        let manifest = project.manifest();
+        let main = manifest.main.clone();
+        if manifest.exports != before.exports {
+            self.publish.forget_results();
+        }
+        self.read_project_files();
+        if main == before.main {
+            return Task::batch([self.sync_backend(), self.request_compile()]);
+        }
+        let backend = self.backend();
+        self.compiler.open(&root, &main, backend);
         self.request_compile()
     }
 
@@ -184,6 +258,7 @@ mod tests {
 
     use super::super::send;
     use super::*;
+    use crate::menu;
     use crate::{autosave, file_panel, project_search};
 
     const MAIN: &str = "= Book\n#include \"one.typ\"\n";
@@ -317,6 +392,92 @@ mod tests {
         assert_eq!(app.shown_notice(), None);
         undo(&mut app);
         assert_eq!(editor_text(&app), format!("{MAIN}\nLast.\n"));
+    }
+
+    fn compiled_book(folder: &tempfile::TempDir) -> App {
+        let mut app = opened(folder);
+        app.compile_now();
+        assert!(!app.compiler.is_running());
+        app
+    }
+
+    #[test]
+    fn a_change_of_a_chapter_that_is_not_open_starts_a_compilation_at_the_focus() {
+        let folder = book();
+        let mut app = compiled_book(&folder);
+        send(&mut app, Message::Focused);
+        assert!(!app.compiler.is_running());
+
+        write(&folder, "one.typ", "Another chapter with more ink.\n");
+        send(&mut app, Message::Focused);
+
+        assert!(app.compiler.is_running());
+    }
+
+    #[test]
+    fn a_new_file_of_another_program_comes_into_the_list_at_the_focus() {
+        let folder = book();
+        let mut app = opened(&folder);
+        write(&folder, "two.typ", "Text.\n");
+
+        send(&mut app, Message::Focused);
+
+        let files = app.project.as_ref().unwrap().files();
+        assert!(files.contains(&PathBuf::from("two.typ")));
+    }
+
+    const LETTER: &str = "[project]\nname = \"Letter\"\nmain = \"one.typ\"\n\n\
+        [[export]]\nname = \"Web\"\nformat = \"pdf\"\n";
+
+    fn profile_names(app: &App) -> Vec<String> {
+        let manifest = app.project.as_ref().unwrap().manifest();
+        let profiles = manifest.export_profiles().into_iter();
+        profiles.map(|profile| profile.name).collect()
+    }
+
+    #[test]
+    fn a_change_in_the_text_of_the_manifest_applies_when_it_is_saved() {
+        let folder = book();
+        let mut app = compiled_book(&folder);
+        open(&mut app, MANIFEST);
+        send(&mut app, Message::Editor(Action::SelectAll));
+        insert(&mut app, LETTER);
+        assert_ne!(profile_names(&app), ["Web"]);
+
+        send(&mut app, Message::Save);
+
+        assert_eq!(profile_names(&app), ["Web"]);
+        assert!(app.compiler.is_running());
+        app.compile_now();
+        let output = app.compiled.as_ref().unwrap();
+        assert!(!output.analysis.as_ref().unwrap().has_old_files());
+        assert_eq!(app.project.as_ref().unwrap().manifest().name, "Letter");
+    }
+
+    #[test]
+    fn a_manifest_that_another_program_changed_applies_at_the_focus() {
+        let folder = book();
+        let mut app = opened(&folder);
+        write(&folder, MANIFEST, LETTER);
+
+        send(&mut app, Message::Focused);
+
+        assert_eq!(profile_names(&app), ["Web"]);
+    }
+
+    #[test]
+    fn a_manifest_waits_while_a_dialog_is_open() {
+        let folder = book();
+        let mut app = opened(&folder);
+        send(&mut app, Message::MenuItem(menu::Item::Settings));
+        write(&folder, MANIFEST, LETTER);
+
+        send(&mut app, Message::Focused);
+        assert_ne!(profile_names(&app), ["Web"]);
+
+        send(&mut app, Message::Escape);
+        send(&mut app, Message::Focused);
+        assert_eq!(profile_names(&app), ["Web"]);
     }
 
     #[test]

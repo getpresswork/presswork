@@ -222,11 +222,16 @@ impl PublishView {
     }
 
     pub(crate) fn clear(&mut self) {
+        self.forget_results();
+        self.form = None;
+        self.removing = None;
+    }
+
+    /// The results belong to a position in the list of profiles.
+    pub(crate) fn forget_results(&mut self) {
         self.states.clear();
         self.checks.clear();
         self.changed.clear();
-        self.form = None;
-        self.removing = None;
         self.trouble = None;
     }
 

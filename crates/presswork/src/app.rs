@@ -5511,7 +5511,11 @@ impl App {
         let side = self.open_side_tools();
         let form = self.open_form();
         let covered = self.covers_text();
-        let task = self.handle(message);
+        let manifest = self.saved_manifest();
+        let mut task = self.handle(message);
+        if self.saved_manifest() != manifest {
+            task = Task::batch([task, self.follow_manifest()]);
+        }
         let task = Task::batch([
             self.focus_text_again(covered).chain(task),
             self.focus_new_form(form),

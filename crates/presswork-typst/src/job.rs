@@ -75,7 +75,7 @@ pub fn source_analysis(world: &Mutex<World>, text: &str) -> Analysis {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
     use typst::foundations::Datetime;
@@ -314,6 +314,30 @@ mod tests {
                 })
                 .is_ok_and(|files| files.len() == 2)
         );
+    }
+
+    #[test]
+    fn a_change_of_an_included_file_makes_the_analysis_old() {
+        let folder = tempfile::tempdir().unwrap();
+        for name in ["read.txt", "open.typ", "unused.txt"] {
+            std::fs::write(folder.path().join(name), "One.").unwrap();
+        }
+        let root = folder.path().to_path_buf();
+        let main = Path::new("main.typ");
+        let mut world = World::open(Arc::new(Fonts::embedded()), None, root, main);
+        world.set_text(Path::new("open.typ"), "One.");
+        let world = Mutex::new(world);
+        let text = "#read(\"read.txt\")\n#include \"open.typ\"";
+        let change = |name: &str| std::fs::write(folder.path().join(name), "Three.").unwrap();
+        let analysis = analyze(&world, text).analysis.unwrap();
+
+        change("unused.txt");
+        change("open.typ");
+        assert!(!analysis.has_old_files());
+
+        change("read.txt");
+        assert!(analysis.has_old_files());
+        assert!(!analyze(&world, text).analysis.unwrap().has_old_files());
     }
 
     #[test]

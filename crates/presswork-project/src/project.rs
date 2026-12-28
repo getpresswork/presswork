@@ -22,29 +22,9 @@ pub struct Project {
 
 impl Project {
     pub fn open(root: &Path) -> Result<Self, ProjectError> {
-        let manifest_path = root.join(MANIFEST);
-        let text = match fs::read_to_string(&manifest_path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Err(ProjectError::NoManifest(root.to_path_buf()));
-            }
-            Err(source) => {
-                return Err(ProjectError::Io {
-                    path: manifest_path,
-                    source,
-                });
-            }
-        };
-        let manifest = Manifest::parse(&text)?;
-        if !is_inside(&manifest.main) {
-            return Err(ProjectError::MainOutside(manifest.main));
-        }
-        if !root.join(&manifest.main).is_file() {
-            return Err(ProjectError::MainMissing(manifest.main));
-        }
         Ok(Self {
             root: root.to_path_buf(),
-            manifest,
+            manifest: read_manifest(root)?,
             files: project_files(root)?,
         })
     }
@@ -149,6 +129,15 @@ impl Project {
         Ok(())
     }
 
+    /// Reads the manifest that a person or another program changed. Gives `true` if it
+    /// is different. After an error, the project keeps the manifest that it has.
+    pub fn read_manifest_again(&mut self) -> Result<bool, ProjectError> {
+        let manifest = read_manifest(&self.root)?;
+        let is_new = manifest != self.manifest;
+        self.manifest = manifest;
+        Ok(is_new)
+    }
+
     /// Writes the Typst version and the choice of the corrections, which only the
     /// built-in Typst uses.
     pub fn set_typst(&mut self, pin: &str, corrections: bool) -> Result<(), ProjectError> {
@@ -224,6 +213,25 @@ impl Project {
         let path = self.root.join(MANIFEST);
         write_whole(&path, text).map_err(|source| ProjectError::Io { path, source })
     }
+}
+
+fn read_manifest(root: &Path) -> Result<Manifest, ProjectError> {
+    let path = root.join(MANIFEST);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Err(ProjectError::NoManifest(root.to_path_buf()));
+        }
+        Err(source) => return Err(ProjectError::Io { path, source }),
+    };
+    let manifest = Manifest::parse(&text)?;
+    if !is_inside(&manifest.main) {
+        return Err(ProjectError::MainOutside(manifest.main));
+    }
+    if !root.join(&manifest.main).is_file() {
+        return Err(ProjectError::MainMissing(manifest.main));
+    }
+    Ok(manifest)
 }
 
 #[must_use]
@@ -490,6 +498,35 @@ mod tests {
         let error = Project::open(folder.path()).unwrap_err();
 
         assert!(matches!(error, ProjectError::MainMissing(_)));
+    }
+
+    #[test]
+    fn a_manifest_that_changed_on_the_disk_is_read_again() {
+        let folder = folder(&[(MANIFEST, "[project]\nname = \"A\"\n"), ("main.typ", "")]);
+        let mut project = Project::open(folder.path()).unwrap();
+        assert!(!project.read_manifest_again().unwrap());
+
+        fs::write(folder.path().join(MANIFEST), "[project]\nname = \"B\"\n").unwrap();
+
+        assert!(project.read_manifest_again().unwrap());
+        assert_eq!(project.manifest().name, "B");
+    }
+
+    #[test]
+    fn a_project_keeps_its_manifest_while_the_file_has_an_error() {
+        let folder = folder(&[(MANIFEST, "[project]\nname = \"A\"\n"), ("main.typ", "")]);
+        let mut project = Project::open(folder.path()).unwrap();
+
+        for text in [
+            "[project",
+            "[project]\nname = \"B\"\nmain = \"other.typ\"\n",
+        ] {
+            fs::write(folder.path().join(MANIFEST), text).unwrap();
+
+            project.read_manifest_again().unwrap_err();
+
+            assert_eq!(project.manifest().name, "A");
+        }
     }
 
     #[test]

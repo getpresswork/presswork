@@ -14,6 +14,8 @@ A Presswork project is a folder with these files. All of them are optional, exce
 
 ## presswork.toml
 
+Presswork uses a change in this file when you save it, or when you go back to the window after another program changed it.
+
 ```toml
 [project]
 name = "Field Notes"
