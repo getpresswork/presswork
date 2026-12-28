@@ -23,6 +23,8 @@ const NOTES: &str = "notes";
 const CHAPTER_HEADING: &str = "h2";
 const SECTION_HEADING: &str = "h3";
 const LEFT_OUT: &str = " was ignored during HTML export";
+/// An e-book has no pages, so its author does not expect the page settings.
+const PAGE_SETTINGS: &str = "page set rule";
 const EPUB: &str = "http://www.idpf.org/2007/ops";
 const MATHML: &str = "http://www.w3.org/1998/Math/MathML";
 const STYLE: &str = include_str!("epub.css");
@@ -133,7 +135,7 @@ pub(crate) fn epub(
         .iter()
         .filter_map(|warning| {
             let element = warning.message.strip_suffix(LEFT_OUT)?;
-            Some(Problem {
+            (element != PAGE_SETTINGS).then(|| Problem {
                 page: None,
                 kind: ProblemKind::NotInEpub {
                     element: element.to_owned(),
@@ -928,6 +930,13 @@ mod tests {
             }
         );
         assert!(made.problems[0].source.is_some());
+    }
+
+    #[test]
+    fn page_settings_are_not_a_problem() {
+        let (_, _, made) = made("#set page(width: 140mm)\n= One\nText.");
+
+        assert_eq!(made.problems, []);
     }
 
     #[test]

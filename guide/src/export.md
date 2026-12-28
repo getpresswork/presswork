@@ -133,7 +133,7 @@ A profile with the format electronic publication (EPUB) makes one file for e-boo
 - Math, tables, images, lists, code, and quotations are in the file. The reader selects the font, the size of the text, and the margins.
 - The title, the authors, and the description come from `#set document(…)`. The language comes from `#set text(lang: …)`.
 
-An e-book has no fixed pages. So page settings, alignment, spacing, shapes, and drawings are not in the file. The export result lists each such part with its place in the source. To keep a drawing, put it in a frame. It then becomes an image:
+An e-book has no fixed pages, so the page settings have no effect. Alignment, spacing, shapes, and drawings are not in the file either. The export result lists each such part with its place in the source. To keep a drawing, put it in a frame. It then becomes an image:
 
 ```typst
 #let figure-frame(body) = context {
