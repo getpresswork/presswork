@@ -1,6 +1,7 @@
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 use std::path::{Path, PathBuf};
 
+use presswork_data::Format;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{ProfileProblem, ProjectError};
@@ -389,6 +390,51 @@ struct File {
     source: SourceSection,
 }
 
+/// An error in the text of a manifest.
+#[derive(Debug)]
+pub(crate) struct ReadError {
+    pub(crate) message: String,
+    pub(crate) range: Range<usize>,
+}
+
+impl File {
+    fn read(text: &str) -> Result<Self, ReadError> {
+        let file: Self = toml::from_str(text).map_err(|error| ReadError {
+            message: error.message().to_owned(),
+            range: error.span().unwrap_or_default(),
+        })?;
+        let wrong = |key: &str, message: &str| ReadError {
+            message: message.to_owned(),
+            range: Format::Toml
+                .outline(text)
+                .entry(&["typeset", key])
+                .map_or(0..0, |entry| entry.value.clone()),
+        };
+        if file
+            .typeset
+            .baseline_grid
+            .is_some_and(|grid| grid.thousandths == 0)
+        {
+            return Err(wrong(
+                "baseline-grid",
+                "the baseline-grid in [typeset] must be larger than 0",
+            ));
+        }
+        if file.typeset.loose_spacing < 100 {
+            return Err(wrong(
+                "loose-spacing",
+                "the loose-spacing in [typeset] must be 100 or more",
+            ));
+        }
+        Ok(file)
+    }
+}
+
+/// The error that stops Presswork from reading the manifest.
+pub(crate) fn read_error(text: &str) -> Option<ReadError> {
+    File::read(text).err()
+}
+
 #[derive(Default, Deserialize)]
 struct SourceSection {
     #[serde(default)]
@@ -682,22 +728,8 @@ impl Manifest {
     }
 
     pub fn parse(text: &str) -> Result<Self, ProjectError> {
-        let file: File = toml::from_str(text)
-            .map_err(|error| ProjectError::InvalidManifest(error.message().to_owned()))?;
-        if file
-            .typeset
-            .baseline_grid
-            .is_some_and(|grid| grid.thousandths == 0)
-        {
-            return Err(ProjectError::InvalidManifest(
-                "the baseline-grid in [typeset] must be larger than 0".to_owned(),
-            ));
-        }
-        if file.typeset.loose_spacing < 100 {
-            return Err(ProjectError::InvalidManifest(
-                "the loose-spacing in [typeset] must be 100 or more".to_owned(),
-            ));
-        }
+        let file =
+            File::read(text).map_err(|error| ProjectError::InvalidManifest(error.message))?;
         Ok(Self {
             name: file.project.name,
             main: file.project.main,
@@ -713,9 +745,64 @@ impl Manifest {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use serde::de::Error as _;
+    use serde::de::value::Error;
+    use serde::{Deserializer, forward_to_deserialize_any};
+
     use super::*;
     use crate::measure::Length;
+
+    /// Reads only the names of the fields of a type.
+    struct Fields<'a>(&'a mut &'static [&'static str]);
+
+    impl<'de> Deserializer<'de> for Fields<'_> {
+        type Error = Error;
+
+        fn deserialize_struct<V: serde::de::Visitor<'de>>(
+            self,
+            _: &'static str,
+            fields: &'static [&'static str],
+            _: V,
+        ) -> Result<V::Value, Error> {
+            *self.0 = fields;
+            Err(Error::custom("only the names"))
+        }
+
+        fn deserialize_any<V: serde::de::Visitor<'de>>(self, _: V) -> Result<V::Value, Error> {
+            Err(Error::custom("not a table"))
+        }
+
+        forward_to_deserialize_any! {
+            bool i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 char str string bytes byte_buf option unit
+            unit_struct newtype_struct seq tuple tuple_struct map enum identifier ignored_any
+        }
+    }
+
+    fn fields<T: for<'de> Deserialize<'de>>() -> &'static [&'static str] {
+        let mut fields: &[&str] = &[];
+        assert!(T::deserialize(Fields(&mut fields)).is_err());
+        fields
+    }
+
+    /// The names of the tables that a manifest can have, with their fields.
+    pub(crate) fn fields_of_tables() -> Vec<(&'static str, &'static [&'static str])> {
+        fields::<File>()
+            .iter()
+            .map(|table| {
+                let fields = match *table {
+                    "project" => fields::<Section>(),
+                    "export" => fields::<ExportProfile>(),
+                    "publication" => fields::<Publication>(),
+                    "pages" => fields::<PageSettings>(),
+                    "typeset" => fields::<TypesetSettings>(),
+                    "source" => fields::<SourceSection>(),
+                    _ => &[],
+                };
+                (*table, fields)
+            })
+            .collect()
+    }
 
     #[test]
     fn a_manifest_gives_the_name_the_main_file_and_the_pin() {

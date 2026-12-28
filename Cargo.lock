@@ -5777,6 +5777,7 @@ dependencies = [
 name = "presswork-project"
 version = "1.0.0-alpha.1"
 dependencies = [
+ "presswork-data",
  "serde",
  "tempfile",
  "thiserror 2.0.21",

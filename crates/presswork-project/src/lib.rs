@@ -1,12 +1,15 @@
 mod error;
+mod keys;
 mod manifest;
 mod measure;
 mod pages;
+mod problems;
 mod project;
 mod publication;
 mod template;
 
 pub use error::{ProfileChangeError, ProfileProblem, ProjectError};
+pub use keys::MANIFEST_KEYS;
 pub use manifest::{
     BaselineFrom, Colors, ExportFormat, ExportProfile, HOUSE_STYLE, MANIFEST, Manifest,
     PDF_ACCESSIBLE, PDF_ARCHIVES, PDF_PRINTER, PDF_VERSIONS, PageSettings, ProfileChange,
@@ -14,6 +17,7 @@ pub use manifest::{
 };
 pub use measure::{Length, LengthUnit, PageSize};
 pub use pages::page_numbers;
+pub use problems::{ManifestProblem, ManifestProblemKind, manifest_problems};
 pub use project::{Project, default_manifest, natural_order, template_files};
 pub use publication::{Publication, PublicationProblem, is_isbn};
 pub use template::Template;
