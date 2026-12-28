@@ -110,5 +110,5 @@ check() {
 for release in "${releases[@]}"; do
   check "registry.fedoraproject.org/fedora:${release}"
 done
-check "quay.io/fedora-ostree-desktops/silverblue:${releases[-1]}"
+check "quay.io/fedora/fedora-silverblue:${releases[-1]}"
 echo "Presswork ${version} and typst-pw install on Fedora ${releases[*]} and Silverblue ${releases[-1]}."
