@@ -14,10 +14,14 @@ use crate::files;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::pdf_view::PdfView;
 use crate::picture_view::PictureView;
+use crate::test_panel::TestPanel;
 use crate::text_recognition::TextRecognition;
+use crate::trusted::TrustedProjects;
 use crate::versions::Versions;
 use crate::word_count::WordCount;
 use crate::workspace::Workspace;
+
+use super::page_tests::WaitingExports;
 
 #[derive(Debug, Clone)]
 pub(crate) enum DocumentMessage {
@@ -37,6 +41,9 @@ pub(super) struct Beside {
     pub(super) versions: Versions,
     pub(super) words: WordCount,
     pub(super) data: Checks,
+    pub(super) tests: TestPanel,
+    pub(super) trusted: TrustedProjects,
+    pub(super) waiting: WaitingExports,
     /// The notice about a save that failed.
     pub(super) save_problem: Option<String>,
 }

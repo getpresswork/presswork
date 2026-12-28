@@ -16,7 +16,7 @@ use crate::outline_panel;
 use crate::search_everywhere::{self, Entry, Kind, Outcome, SearchEverywhere, Target};
 use crate::workspace::Workspace;
 
-const COMMANDS: [Item; 29] = [
+const COMMANDS: [Item; 30] = [
     Item::Larger,
     Item::Smaller,
     Item::UsualSize,
@@ -28,6 +28,7 @@ const COMMANDS: [Item; 29] = [
     Item::Typst,
     Item::Documentation,
     Item::Packages,
+    Item::Tests,
     Item::PersonalWords,
     Item::Table,
     Item::Design,

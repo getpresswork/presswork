@@ -5600,6 +5600,7 @@ dependencies = [
  "presswork-ocr",
  "presswork-preview",
  "presswork-project",
+ "presswork-python",
  "presswork-sync",
  "presswork-text",
  "presswork-toolchain",

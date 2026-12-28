@@ -20,6 +20,7 @@ use presswork_client::Api;
 use presswork_editor::{Action as EditorAction, Motion, VimKey};
 use presswork_language::{Dictionaries, Dictionary};
 use presswork_preview::Action as PreviewAction;
+use presswork_python::{Event, Outcome, Test};
 use presswork_sync::TextDocument;
 use presswork_text::{ChangeSet, Edit, Position, Suggestion, SuggestionKind};
 use presswork_toolchain::{
@@ -62,6 +63,7 @@ use crate::settings_dialog::Message as SettingsMessage;
 use crate::support_bundle::Message as SupportMessage;
 use crate::table_builder::Message as TableMessage;
 use crate::task_list::{Layout as TaskLayout, Message as TaskListMessage};
+use crate::test_panel::{Step, Wish};
 use crate::ticket_panel::Message as TicketMessage;
 use crate::toolchain_panel::Message as ToolchainMessage;
 use crate::typeset_view::Message as TypesetMessage;
@@ -320,7 +322,61 @@ fn render_screens() {
     render_packages(&mut app);
     render_files(&mut app);
     render_index();
+    render_python_tests();
     render_home();
+}
+
+fn render_python_tests() {
+    let manifest = "[project]\nname = \"Field Notes\"\n[tests]\nbefore-export = true\n";
+    let book = folder(&[("presswork.toml", manifest), ("main.typ", BOOK)]);
+    let mut app = App::with_toolchains(sample_store(), None);
+    open_folder(&mut app, book.path());
+    app.compile_now();
+    send(&mut app, Message::MenuItem(menu::Item::Tests));
+    render(&mut app, "python-tests-setup");
+
+    app.test_panel().set_ready(true);
+    let run = app.test_panel().start(&Wish::All);
+    render(&mut app, "python-tests-waiting");
+    let id = |name: &str| format!("tests/test_book.py::test_{name}");
+    let names = [
+        "typst_has_no_warnings",
+        "all_pages_have_the_same_size",
+        "the_headings_stay_on_their_pages",
+    ];
+    let tests = names.map(|name| Test {
+        id: id(name),
+        file: "tests/test_book.py".into(),
+        line: 4,
+    });
+    let mut step = |event| app.test_panel().step(run, Step::Event(event));
+    step(Event::Collected {
+        tests: tests.to_vec(),
+    });
+    for name in names {
+        let differs = name.contains("headings");
+        step(Event::Finished {
+            id: id(name),
+            outcome: if differs {
+                Outcome::Failed
+            } else {
+                Outcome::Passed
+            },
+            seconds: 0.2,
+            message: if differs {
+                "MOVED\nheadings, Paper: 47 -> 49\nheadings, Presses: 70 -> 72".to_owned()
+            } else {
+                String::new()
+            },
+            line: differs.then_some(28),
+            differs,
+        });
+    }
+    app.test_panel().step(run, Step::Ended(Ok(())));
+    render(&mut app, "python-tests");
+
+    app.test_panel().ask(Wish::All);
+    render(&mut app, "python-tests-question");
 }
 
 fn render_index() {

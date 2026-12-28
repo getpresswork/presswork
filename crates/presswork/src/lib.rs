@@ -115,12 +115,14 @@ mod strip;
 mod support_bundle;
 mod table_builder;
 mod task_list;
+mod test_panel;
 #[cfg(test)]
 mod testing;
 mod text_recognition;
 mod ticket_panel;
 mod tool_header;
 mod toolchain_panel;
+mod trusted;
 mod typeset_view;
 mod unsaved;
 mod update_check;
@@ -137,6 +139,8 @@ use std::sync::Mutex;
 use app::App;
 use presswork_log::LogStore;
 use presswork_ui::{font, font_size};
+use test_panel::ENGINE_ARGUMENT;
+use toolchain_panel::user_agent;
 use windows::Windows;
 
 pub(crate) const APPLICATION_ID: &str = "io.github.getpresswork.Presswork";
@@ -147,7 +151,21 @@ fn fonts() -> Vec<std::borrow::Cow<'static, [u8]>> {
     fonts
 }
 
+/// Typesets the documents of the Python tests until the tests close the input.
+fn serve_tests() {
+    let output = std::io::BufWriter::new(std::io::stdout().lock());
+    // The tests tell the person about a program that stops.
+    let _ = presswork_python::serve(std::io::stdin().lock(), output, &user_agent());
+}
+
 pub fn run() -> iced::Result {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|argument| argument == ENGINE_ARGUMENT)
+    {
+        serve_tests();
+        return Ok(());
+    }
     let (path, link) = match start::argument(std::env::args_os()) {
         Some(start::Argument::Path(path)) => (std::path::absolute(path).ok(), None),
         Some(start::Argument::Link(link)) => (None, Some(link)),

@@ -26,7 +26,8 @@ const MOST_SHOWN: usize = 10;
 const MOST_PAGES: usize = 400;
 
 #[cfg(test)]
-const TEXT_IDS: [&str; 15] = [
+const TEXT_IDS: [&str; 16] = [
+    "readiness-tests",
     "readiness-all-pages",
     "readiness-more",
     "readiness-fewer",
@@ -51,6 +52,7 @@ pub(crate) enum Check {
     Layout,
     Words,
     Source,
+    Tests,
     Quotations,
     Tickets,
     Isbn,
@@ -65,6 +67,7 @@ impl Check {
             Self::Layout => "readiness-layout",
             Self::Words => "readiness-words",
             Self::Source => "readiness-source",
+            Self::Tests => "readiness-tests",
             Self::Quotations => "readiness-quotations",
             Self::Tickets => "readiness-tickets",
             Self::Isbn => "readiness-isbn",
@@ -80,6 +83,7 @@ impl Check {
             | Self::Layout
             | Self::Words
             | Self::Source
+            | Self::Tests
             | Self::Quotations
             | Self::Tickets => (Icon::TriangleAlert, Tone::Warning),
         }
@@ -109,6 +113,7 @@ impl App {
             (Check::Layout, self.quality.len()),
             (Check::Words, self.proofreader.sources().count()),
             (Check::Source, self.proofreader.source_problems().len()),
+            (Check::Tests, self.beside.tests.failed()),
             (Check::Quotations, quotations),
             (Check::Tickets, self.project_tickets().len()),
         ];
@@ -150,6 +155,7 @@ impl App {
                 let list = Message::Library(library_view::Message::Show(Part::Quotations));
                 return Task::batch([shown, self.update(list)]);
             }
+            Check::Tests => return self.show_tests(),
             Check::Tickets => return self.open_first_ticket(),
             Check::Isbn => return self.open_details(),
             Check::Cover => return self.open_cover(),

@@ -28,6 +28,7 @@ pub(crate) enum Item {
     Typst,
     Documentation,
     Packages,
+    Tests,
     PersonalWords,
     Bold,
     Italic,
@@ -72,6 +73,7 @@ impl Item {
             Self::Typst => "menu-typst",
             Self::Documentation => "menu-docs",
             Self::Packages => "menu-packages",
+            Self::Tests => "menu-tests",
             Self::PersonalWords => "settings-personal-words",
             Self::Bold => "menu-bold",
             Self::Italic => "menu-italic",
@@ -120,6 +122,7 @@ impl Item {
             Self::Typst => Icon::Package,
             Self::Documentation => Icon::BookText,
             Self::Packages => Icon::PackageSearch,
+            Self::Tests => Icon::FlaskConical,
             Self::PersonalWords => Icon::SpellCheck,
             Self::Bold => Icon::Bold,
             Self::Italic => Icon::Italic,
@@ -179,6 +182,7 @@ impl Item {
             | Self::Admin
             | Self::Typst
             | Self::Packages
+            | Self::Tests
             | Self::PersonalWords
             | Self::LockPages
             | Self::Image
@@ -217,6 +221,7 @@ pub(crate) fn view<'a>(
         entry(localizer, Item::Typst, true),
         entry(localizer, Item::Documentation, true),
         entry(localizer, Item::Packages, true),
+        entry(localizer, Item::Tests, can_save),
         separator(),
         entry(localizer, Item::Settings, true),
         entry(localizer, Item::Logs, true),
@@ -295,7 +300,7 @@ mod tests {
     use crate::i18n::Localizer;
     use crate::testing::key_press;
 
-    const LABELS: [(&str, Item); 12] = [
+    const LABELS: [(&str, Item); 13] = [
         ("New project…", Item::NewProject),
         ("Open folder…", Item::OpenFolder),
         ("New window", Item::NewWindow),
@@ -304,6 +309,7 @@ mod tests {
         ("Typst versions and dictionaries", Item::Typst),
         ("Typst documentation", Item::Documentation),
         ("Typst packages", Item::Packages),
+        ("Python tests", Item::Tests),
         ("Settings…", Item::Settings),
         ("Logs", Item::Logs),
         ("Make a support bundle…", Item::SupportBundle),

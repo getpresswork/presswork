@@ -13,7 +13,7 @@ pub use keys::MANIFEST_KEYS;
 pub use manifest::{
     BaselineFrom, Colors, ExportFormat, ExportProfile, HOUSE_STYLE, MANIFEST, Manifest,
     PDF_ACCESSIBLE, PDF_ARCHIVES, PDF_PRINTER, PDF_VERSIONS, PageSettings, ProfileChange,
-    SourceChecks, TypesetSettings, WORD_LIST, standard_label,
+    SourceChecks, TestSettings, TypesetSettings, WORD_LIST, standard_label,
 };
 pub use measure::{Length, LengthUnit, PageSize};
 pub use problems::{ManifestProblem, ManifestProblemKind, manifest_problems};

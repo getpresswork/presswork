@@ -1259,6 +1259,10 @@ readiness-source = { $count ->
     [one] 1 problem in the Typst source
    *[other] { $count } problems in the Typst source
 }
+readiness-tests = { $count ->
+    [one] 1 Python test failed
+   *[other] { $count } Python tests failed
+}
 readiness-quotations = { $count ->
     [one] 1 quotation does not agree with its source
    *[other] { $count } quotations do not agree with their sources
@@ -1676,6 +1680,7 @@ toolchains-built-in-official = Official pages
 toolchains-use = Use for this project
 toolchains-remove = Remove
 toolchains-checkers = Checkers of export files
+toolchains-python = Python
 toolchains-checker-error = Presswork cannot remove { $program }. { $error }
 toolchains-install = Install
 toolchains-installing = Installing { $percent }%
@@ -1783,3 +1788,37 @@ notifications-title = Notifications
 notifications-toggle = Notifications
 notifications-empty = No notifications yet.
 notifications-clear = Clear
+
+tests-title = Python tests
+menu-tests = Python tests
+tests-empty = Python tests measure the pages of the project, for example the position of a line or the page of a heading. Presswork writes the first tests for you.
+tests-set-up = Set up the tests
+tests-size = The setup downloads uv, Python, and pytest: { $size } MB.
+tests-trust = The tests of this project are programs. They can read and change the files on this computer. Run them only if you trust the project.
+tests-run = Run the tests
+tests-stop = Stop the tests
+tests-running = The tests run…
+tests-loading = Download of uv: { $percent }%
+tests-passed = { $count ->
+    [one] 1 test passed.
+   *[other] { $count } tests passed.
+}
+tests-failed = { $failed } of { $count } tests failed.
+tests-none = Presswork found no tests in the folder “tests”.
+tests-save = Save the new measurements
+tests-more = { $count ->
+    [one] 1 more line
+   *[other] { $count } more lines
+}
+tests-error = The tests did not run.
+tests-before-export = Run the tests before each export
+tests-setting-error = Presswork cannot write the setting. { $error }
+tests-needs-project = Open a project on this computer first. The Python tests are files in the folder of a project.
+tests-no-program = Presswork has no Python for this computer.
+tests-export-waits = The tests run before the export…
+tests-export-stopped = { $failed } of { $count } tests failed, so Presswork did not export the files.
+tests-export-error = The tests did not run, so Presswork did not export the files.
+tests-show = Show the tests
+tests-export-anyway = Export without the tests
+key-tests = The settings for the Python tests.
+key-tests-before-export = true runs the Python tests before each export. If a test fails, Presswork asks before it exports.

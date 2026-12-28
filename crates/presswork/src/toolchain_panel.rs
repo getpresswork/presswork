@@ -9,7 +9,8 @@ use iced::futures::Stream;
 use iced::widget::{Button, button, column, container, progress_bar, row, rule, space, tooltip};
 use iced::{Element, Fill, FillPortion, Task};
 use presswork_toolchain::{
-    Checker, Checkers, Client, Engine, Platform, Progress, Release, Toolchains, Version, VersionReq,
+    Checker, Checkers, Client, Engine, Platform, Progress, Release, Toolchains, Uv, Version,
+    VersionReq,
 };
 use presswork_typst::PageLayout;
 use presswork_ui::icon::{Icon, icon};
@@ -26,6 +27,7 @@ use crate::tool_header;
 
 const DICTIONARIES: &str = "dictionaries";
 const CHECKERS: &str = "checkers";
+const UV: &str = "uv";
 const VERSION_WIDTH: f32 = 96.0;
 const SIZE_WIDTH: f32 = 64.0;
 const ROW_HEIGHT: f32 = 28.0;
@@ -34,7 +36,7 @@ const PROGRESS_GIRTH: f32 = 4.0;
 const MEGABYTE: u64 = 1_000_000;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 29] = [
+pub(crate) const TEXT_IDS: [&str; 30] = [
     "status-typst",
     "status-typst-official",
     "status-typst-missing",
@@ -63,6 +65,7 @@ pub(crate) const TEXT_IDS: [&str; 29] = [
     "toolchains-pin-error",
     "toolchains-no-folder",
     "toolchains-checkers",
+    "toolchains-python",
     "toolchains-checker-error",
 ];
 
@@ -87,6 +90,7 @@ enum Problem {
     Install(Version, String),
     Remove(Version, String),
     RemoveChecker(Checker, String),
+    RemoveUv(String),
     NoFolder,
 }
 
@@ -110,6 +114,7 @@ pub(crate) struct ToolchainPanel {
     problem: Option<Problem>,
     dictionaries: DictionaryList,
     checkers: Option<Checkers>,
+    uv: Option<Uv>,
 }
 
 #[derive(Debug, Clone)]
@@ -126,6 +131,7 @@ pub(crate) enum Message {
     Use(Version, PageLayout),
     Dictionaries(dictionary_list::Message),
     RemoveChecker(Checker),
+    RemoveUv,
 }
 
 impl ToolchainPanel {
@@ -135,6 +141,11 @@ impl ToolchainPanel {
         let checkers = data.and_then(|data| {
             Checkers::new(data.join(CHECKERS))
                 .inspect_err(|error| tracing::error!(%error, "The list of checkers is not valid"))
+                .ok()
+        });
+        let uv = data.and_then(|data| {
+            Uv::new(data.join(UV))
+                .inspect_err(|error| tracing::error!(%error, "The list of uv is not valid"))
                 .ok()
         });
         let mut panel = Self {
@@ -149,6 +160,7 @@ impl ToolchainPanel {
             problem: None,
             dictionaries: DictionaryList::new(dictionaries),
             checkers,
+            uv,
         };
         panel.refresh();
         panel
@@ -160,6 +172,11 @@ impl ToolchainPanel {
 
     pub(crate) fn checkers(&self) -> Option<&Checkers> {
         self.checkers.as_ref()
+    }
+
+    /// The program that installs Python and its packages.
+    pub(crate) fn uv(&self) -> Option<&Uv> {
+        self.uv.as_ref()
     }
 
     pub(crate) fn installed_dictionaries(&self) -> &[String] {
@@ -260,6 +277,13 @@ impl ToolchainPanel {
             }
             Message::Remove(version) => self.remove(&version),
             Message::RemoveChecker(checker) => self.remove_checker(checker),
+            Message::RemoveUv => {
+                let removed = self.uv.as_ref().map_or(Ok(()), Uv::remove);
+                self.problem = removed
+                    .inspect_err(|error| tracing::warn!(%error, "uv was not removed"))
+                    .err()
+                    .map(|error| Problem::RemoveUv(error.to_string()));
+            }
             Message::Use(..) => {}
             Message::Dictionaries(message) => {
                 let client = self.client();
@@ -400,6 +424,7 @@ impl ToolchainPanel {
         let lists = row![
             column![container(self.installed_list(localizer, choice, layout)).height(Fill)]
                 .push(self.checker_list(localizer))
+                .push(self.python_list(localizer))
                 .spacing(gap::S)
                 .width(FillPortion(1)),
             rule::vertical(1).style(style::hairline),
@@ -499,18 +524,11 @@ impl ToolchainPanel {
             .filter(|checker| checkers.is_installed(*checker))
             .map(|checker| {
                 let version = checkers.version(checker).unwrap_or_default();
-                row![
-                    text(format!("{} {version}", checker.name())).size(font_size::SMALL),
-                    space().width(Fill),
-                    action(
-                        Icon::Trash2,
-                        localizer.text("toolchains-remove"),
-                        Message::RemoveChecker(checker),
-                    ),
-                ]
-                .height(ROW_HEIGHT)
-                .align_y(Vertical::Center)
-                .into()
+                program_row(
+                    format!("{} {version}", checker.name()),
+                    Message::RemoveChecker(checker),
+                    localizer,
+                )
             })
             .collect();
         (!rows.is_empty()).then(|| {
@@ -518,6 +536,18 @@ impl ToolchainPanel {
                 .spacing(gap::S)
                 .into()
         })
+    }
+
+    /// The Python tests download uv, so this list is empty before the first test.
+    fn python_list(&self, localizer: &Localizer) -> Option<Element<'_, Message>> {
+        let uv = self.uv.as_ref().filter(|uv| uv.program().is_some())?;
+        let name = format!("uv {}", uv.version().unwrap_or_default());
+        let row = program_row(name, Message::RemoveUv, localizer);
+        Some(
+            column![heading(localizer, "toolchains-python"), row]
+                .spacing(gap::S)
+                .into(),
+        )
     }
 
     fn available_list(
@@ -716,6 +746,11 @@ fn problem_text(localizer: &Localizer, problem: &Problem) -> String {
             args.set("error", sentence(error));
             "toolchains-checker-error"
         }
+        Problem::RemoveUv(error) => {
+            args.set("program", UV);
+            args.set("error", sentence(error));
+            "toolchains-checker-error"
+        }
         Problem::NoFolder => "toolchains-no-folder",
     };
     localizer.format(id, &args)
@@ -731,6 +766,17 @@ pub(crate) fn sentence(text: &str) -> String {
         sentence.push('.');
     }
     sentence
+}
+
+fn program_row<'a>(name: String, remove: Message, localizer: &Localizer) -> Element<'a, Message> {
+    row![
+        text(name).size(font_size::SMALL),
+        space().width(Fill),
+        action(Icon::Trash2, localizer.text("toolchains-remove"), remove),
+    ]
+    .height(ROW_HEIGHT)
+    .align_y(Vertical::Center)
+    .into()
 }
 
 pub(crate) fn percent(progress: Progress) -> u8 {

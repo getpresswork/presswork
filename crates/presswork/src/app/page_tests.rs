@@ -1,0 +1,457 @@
+//! The Python tests of the project.
+
+use std::path::PathBuf;
+
+use iced::widget::{column, row};
+use iced::{Element, Task};
+use presswork_python::{has_own_programs, has_tests};
+use presswork_ui::style::{self, Tone};
+use presswork_ui::widget::{small_button, text};
+use presswork_ui::{font_size, space as gap};
+
+use super::{App, Message};
+use crate::i18n::FluentArgs;
+use crate::publish_view;
+use crate::test_panel::{self, ENGINE_ARGUMENT, End, Job, Message as TestMessage, Step, Wish};
+use crate::toolchain_panel::sentence;
+use crate::workspace::Workspace;
+
+const PACKAGE_FOLDER: &str = "python";
+
+/// The exports that wait for the tests.
+#[derive(Debug, Default)]
+pub(super) struct WaitingExports {
+    exports: Vec<publish_view::Message>,
+    end: Option<End>,
+}
+
+impl App {
+    #[cfg(test)]
+    pub(crate) fn test_panel(&mut self) -> &mut test_panel::TestPanel {
+        &mut self.beside.tests
+    }
+
+    pub(super) fn tests_message(&mut self, message: TestMessage) -> Task<Message> {
+        match message {
+            TestMessage::Toggle => {
+                if self.side_toggles(self.beside.tests.is_open()) {
+                    self.beside.tests.toggle();
+                }
+                self.find_tests();
+            }
+            TestMessage::Show => return self.show_tests(),
+            TestMessage::SetUp => return self.ask_or_test(Wish::SetUp),
+            TestMessage::Run => return self.ask_or_test(Wish::All),
+            TestMessage::Save(index) => {
+                if let Some(id) = self.beside.tests.id(index).map(str::to_owned) {
+                    return self.ask_or_test(Wish::Save(id));
+                }
+            }
+            TestMessage::Stop => {
+                self.beside.tests.stop();
+                self.beside.waiting = WaitingExports::default();
+            }
+            TestMessage::Trust(true) => {
+                let wish = self.beside.tests.take_wish();
+                if let Some((project, wish)) = self.project.as_ref().zip(wish) {
+                    self.beside.trusted.add(project.root());
+                    return self.test(&wish);
+                }
+            }
+            TestMessage::Trust(false) => {
+                self.beside.tests.take_wish();
+                self.beside.waiting = WaitingExports::default();
+            }
+            TestMessage::Open(index) => return self.open_test(index),
+            TestMessage::Unfold(index) => self.beside.tests.unfold(index),
+            TestMessage::BeforeExport(on) => self.test_before_export(on),
+            TestMessage::ExportAnyway => return self.export_waiting(),
+            TestMessage::Step(run, step) => return self.test_step(run, step),
+        }
+        Task::none()
+    }
+
+    /// The tests of a project on a server have no place for their files.
+    pub(super) fn can_test(&self) -> bool {
+        self.project.is_some() && self.server_project.is_none()
+    }
+
+    pub(super) fn find_tests(&mut self) {
+        let ready = self.can_test()
+            && self
+                .project
+                .as_ref()
+                .is_some_and(|project| has_tests(project.root()));
+        self.beside.tests.set_ready(ready);
+    }
+
+    pub(super) fn show_tests(&mut self) -> Task<Message> {
+        if !self.can_test() {
+            return self.tell("tests-needs-project");
+        }
+        self.side_toggles(false);
+        self.beside.tests.show();
+        self.find_tests();
+        self.select_workspace(Workspace::Write)
+    }
+
+    /// The person must trust a project before Presswork runs its programs.
+    fn ask_or_test(&mut self, wish: Wish) -> Task<Message> {
+        let Some(project) = &self.project else {
+            return Task::none();
+        };
+        let runs_only_ours = wish == Wish::SetUp && !has_own_programs(project.root());
+        if runs_only_ours {
+            self.beside.trusted.add(project.root());
+        } else if !self.beside.trusted.has(project.root()) {
+            self.beside.tests.ask(wish);
+            return Task::none();
+        }
+        self.test(&wish)
+    }
+
+    fn test(&mut self, wish: &Wish) -> Task<Message> {
+        // The tests read the files on the disk.
+        self.save_all();
+        let Some(job) = self.test_job(wish.clone()) else {
+            return self.tell("tests-no-program");
+        };
+        let client = self.toolchains.client();
+        let run = self.beside.tests.start(wish);
+        let (work, handle) = Task::run(test_panel::run(job, client), move |step| {
+            Message::Tests(TestMessage::Step(run, step))
+        })
+        .abortable();
+        self.beside.tests.follow(handle);
+        work
+    }
+
+    fn test_job(&self, wish: Wish) -> Option<Job> {
+        let program = std::env::current_exe().ok()?;
+        Some(Job {
+            uv: self.toolchains.uv()?.clone(),
+            package: self.toolchains.data_folder()?.join(PACKAGE_FOLDER),
+            engine: vec![
+                program.to_string_lossy().into_owned(),
+                ENGINE_ARGUMENT.to_owned(),
+            ],
+            root: self.project.as_ref()?.root().to_path_buf(),
+            wish,
+        })
+    }
+
+    fn test_step(&mut self, run: u64, step: Step) -> Task<Message> {
+        let wrote = matches!(step, Step::Written);
+        let end = self.beside.tests.step(run, step);
+        if wrote {
+            self.refresh_files();
+        }
+        let Some(end) = end else {
+            return Task::none();
+        };
+        tracing::info!(
+            count = self.beside.tests.count(),
+            failed = self.beside.tests.failed(),
+            "Python tests ended"
+        );
+        self.refresh_files();
+        if self.beside.waiting.exports.is_empty() {
+            return Task::none();
+        }
+        if end == End::Passed {
+            return self.export_waiting();
+        }
+        self.beside.waiting.end = Some(end);
+        Task::none()
+    }
+
+    fn open_test(&mut self, index: usize) -> Task<Message> {
+        let Some((file, line)) = self.beside.tests.place(index) else {
+            return Task::none();
+        };
+        let file: PathBuf = file.to_path_buf();
+        if !self.open_file(&file) {
+            return Task::none();
+        }
+        self.go_to_line(line)
+    }
+
+    fn test_before_export(&mut self, on: bool) {
+        let Some(project) = &mut self.project else {
+            return;
+        };
+        if let Err(error) = project.set_tests_before_export(on) {
+            tracing::warn!(%error, "The test setting was not written");
+            let mut args = FluentArgs::new();
+            args.set("error", sentence(&error.to_string()));
+            self.notice = Some(self.localizer.format("tests-setting-error", &args));
+        }
+    }
+
+    pub(super) fn tests_before_export(&self) -> bool {
+        self.project
+            .as_ref()
+            .is_some_and(|project| project.manifest().tests.before_export)
+    }
+
+    /// If the project runs its tests before an export, the export waits for them.
+    pub(super) fn export_after_tests(&mut self, export: publish_view::Message) -> Task<Message> {
+        self.find_tests();
+        if !self.tests_before_export() || !self.beside.tests.is_ready() {
+            return self.export_message(&export);
+        }
+        let is_waiting = !self.beside.waiting.exports.is_empty();
+        let waiting = &mut self.beside.waiting;
+        waiting.end = None;
+        waiting.exports.push(export);
+        if is_waiting && (self.beside.tests.is_running() || self.beside.tests.is_asking()) {
+            return Task::none();
+        }
+        self.ask_or_test(Wish::All)
+    }
+
+    fn export_waiting(&mut self) -> Task<Message> {
+        let waiting = std::mem::take(&mut self.beside.waiting);
+        let exports = waiting.exports.into_iter();
+        Task::batch(exports.map(|export| self.export_message(&export)))
+    }
+
+    /// What the waiting exports wait for, above the export profiles.
+    pub(super) fn waiting_exports(&self) -> Option<Element<'_, Message>> {
+        let waiting = &self.beside.waiting;
+        if waiting.exports.is_empty() {
+            return None;
+        }
+        let tests = &self.beside.tests;
+        if let Some(question) = tests.question(&self.localizer) {
+            return Some(question.map(Message::Tests));
+        }
+        let Some(end) = waiting.end else {
+            let words = text(self.localizer.text("tests-export-waits")).style(style::muted);
+            return Some(words.into());
+        };
+        let words = if end == End::Broken {
+            self.localizer.text("tests-export-error")
+        } else {
+            let mut args = FluentArgs::new();
+            args.set("failed", tests.failed());
+            args.set("count", tests.count());
+            self.localizer.format("tests-export-stopped", &args)
+        };
+        let press = |id: &str, look, message| {
+            small_button(self.localizer.text(id), look).on_press(Message::Tests(message))
+        };
+        let buttons = row![
+            press("tests-show", style::primary, TestMessage::Show),
+            press(
+                "tests-export-anyway",
+                style::secondary,
+                TestMessage::ExportAnyway
+            ),
+        ]
+        .spacing(gap::S);
+        let words = text(words).size(font_size::BODY);
+        Some(
+            column![words.style(style::tone(Tone::Warning)), buttons]
+                .spacing(gap::S)
+                .into(),
+        )
+    }
+}
+
+#[cfg(unix)]
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use presswork_toolchain::install_fake_uv;
+
+    use super::super::send;
+    use super::*;
+    use crate::testing::run_task;
+
+    /// Installs a Python that tells the events in the file `events` of the project.
+    const UV: &str = r#"#!/bin/sh
+mkdir -p .venv/bin
+printf '#!/bin/sh\necho "$@" >> calls\ncat events >&2\n' > .venv/bin/python
+chmod +x .venv/bin/python
+"#;
+    const ID: &str = "tests/test_book.py::test_pages";
+
+    fn events(outcome: &str) -> String {
+        let message = if outcome == "failed" { "MOVED" } else { "" };
+        [
+            format!(
+                r#"{{"event":"collected","tests":[{{"id":"{ID}","file":"tests/test_book.py","line":3}}]}}"#
+            ),
+            format!(
+                r#"{{"event":"finished","id":"{ID}","outcome":"{outcome}","seconds":0.1,"message":"{message}","line":5,"differs":true}}"#
+            ),
+            r#"{"event":"end","status":0,"seconds":0.2}"#.to_owned(),
+        ]
+        .join("\n")
+    }
+
+    fn opened(folder: &tempfile::TempDir, tests: &[(&str, &str)], settings: &str) -> App {
+        let project = folder.path().join("book");
+        let manifest = format!("[project]\nname = \"Book\"\n{settings}");
+        let files = [("presswork.toml", manifest.as_str()), ("main.typ", "Text.")];
+        for (name, text) in files.iter().chain(tests) {
+            let file = project.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        }
+        install_fake_uv(&folder.path().join("uv"), UV).unwrap();
+        let toolchains = folder.path().join("toolchains");
+        let store = presswork_log::LogStore::with_capacity(10);
+        let mut app = App::with_toolchains(store, Some(toolchains));
+        send(&mut app, Message::FolderPicked(Some(project)));
+        app
+    }
+
+    const TESTS: [(&str, &str); 2] = [
+        (
+            "pyproject.toml",
+            "[dependency-groups]\ndev = [\"pytest\"]\n",
+        ),
+        (
+            "tests/test_book.py",
+            "import a\n\ndef test_pages():\n    b()\n    c()\n",
+        ),
+    ];
+
+    /// Sends a message and all messages that come from its work.
+    fn finish(app: &mut App, message: Message) {
+        let task = app.update(message);
+        for message in run_task(task) {
+            finish(app, message);
+        }
+    }
+
+    fn tests(message: TestMessage) -> Message {
+        Message::Tests(message)
+    }
+
+    fn calls(folder: &tempfile::TempDir) -> String {
+        fs::read_to_string(folder.path().join("book/calls")).unwrap_or_default()
+    }
+
+    fn write_events(folder: &tempfile::TempDir, outcome: &str) {
+        fs::write(folder.path().join("book/events"), events(outcome)).unwrap();
+    }
+
+    #[test]
+    fn the_programs_of_a_project_run_only_after_an_answer() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = opened(&folder, &TESTS, "");
+        write_events(&folder, "passed");
+        assert!(app.beside.tests.is_ready());
+
+        finish(&mut app, tests(TestMessage::Run));
+        assert!(app.beside.tests.is_asking());
+        finish(&mut app, tests(TestMessage::Trust(false)));
+        assert_eq!(calls(&folder), "");
+
+        finish(&mut app, tests(TestMessage::Run));
+        finish(&mut app, tests(TestMessage::Trust(true)));
+        assert_eq!(
+            (app.beside.tests.count(), app.beside.tests.failed()),
+            (1, 0)
+        );
+        finish(&mut app, tests(TestMessage::Run));
+
+        assert!(!app.beside.tests.is_asking());
+        assert_eq!(calls(&folder).lines().count(), 2);
+    }
+
+    #[test]
+    fn the_setup_of_a_new_project_writes_the_tests_and_saves_their_measurements() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = opened(&folder, &[], "");
+        write_events(&folder, "passed");
+        assert!(!app.beside.tests.is_ready());
+
+        finish(&mut app, Message::MenuItem(crate::menu::Item::Tests));
+        finish(&mut app, tests(TestMessage::SetUp));
+
+        assert!(app.beside.tests.is_open());
+        assert!(app.beside.tests.is_ready());
+        assert!(calls(&folder).contains("--record"));
+        let files = app.project.as_ref().unwrap().files();
+        assert!(files.contains(&PathBuf::from("tests/test_book.py")));
+    }
+
+    #[test]
+    fn a_failed_test_opens_at_its_line_and_can_save_its_measurements() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = opened(&folder, &TESTS, "");
+        write_events(&folder, "failed");
+        app.beside.trusted.add(&folder.path().join("book"));
+        finish(&mut app, tests(TestMessage::Run));
+        assert_eq!(app.beside.tests.failed(), 1);
+
+        finish(&mut app, tests(TestMessage::Open(0)));
+        assert_eq!(app.file, Some(PathBuf::from("tests/test_book.py")));
+        let buffer = app.editor.document().buffer();
+        assert_eq!(app.cursor().offset(), buffer.line_start(4).offset());
+
+        finish(&mut app, tests(TestMessage::Save(0)));
+        let last = calls(&folder).lines().last().unwrap().to_owned();
+        assert!(last.ends_with(&format!("--record {ID}")), "{last}");
+    }
+
+    #[test]
+    fn an_export_waits_for_the_tests_of_the_project() {
+        let settings = "\n[tests]\nbefore-export = true\n";
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = opened(&folder, &TESTS, settings);
+        app.beside.trusted.add(&folder.path().join("book"));
+        app.compile_now();
+        let export = || Message::Publish(publish_view::Message::Export(0));
+        let exported = folder.path().join("book/main.pdf");
+
+        write_events(&folder, "failed");
+        finish(&mut app, export());
+        assert!(!exported.exists());
+        assert_eq!(app.beside.waiting.end, Some(End::Failed));
+        assert_eq!(app.open_checks().len(), 1);
+
+        write_events(&folder, "passed");
+        finish(&mut app, export());
+        assert!(exported.exists());
+        assert!(app.waiting_exports().is_none());
+    }
+
+    #[test]
+    fn a_person_can_export_without_the_tests() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = opened(&folder, &TESTS, "");
+        app.beside.trusted.add(&folder.path().join("book"));
+        app.compile_now();
+        finish(&mut app, tests(TestMessage::BeforeExport(true)));
+        assert!(app.tests_before_export());
+        write_events(&folder, "failed");
+        finish(&mut app, Message::Publish(publish_view::Message::ExportAll));
+        let exported = folder.path().join("book/main.pdf");
+        assert!(!exported.exists());
+
+        finish(&mut app, tests(TestMessage::ExportAnyway));
+
+        assert!(exported.exists());
+        assert!(app.waiting_exports().is_none());
+    }
+
+    #[test]
+    fn stop_ends_the_tests_and_the_waiting_exports() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = opened(&folder, &TESTS, "\n[tests]\nbefore-export = true\n");
+        app.beside.trusted.add(&folder.path().join("book"));
+        send(&mut app, Message::Publish(publish_view::Message::ExportAll));
+        assert!(app.beside.tests.is_running());
+
+        send(&mut app, tests(TestMessage::Stop));
+
+        assert!(!app.beside.tests.is_running());
+        assert!(app.waiting_exports().is_none());
+    }
+}

@@ -7,7 +7,7 @@ use std::path::{Component, Path, PathBuf};
 use crate::error::{ProfileChangeError, ProjectError};
 use crate::manifest::{
     ExportProfile, MANIFEST, Manifest, ProfileChange, with_ignored_check, with_pin,
-    with_profile_change, with_room_after_italics,
+    with_profile_change, with_room_after_italics, with_tests_before_export,
 };
 use crate::publication::{Publication, with_publication};
 use crate::template::{TITLE, Template};
@@ -147,6 +147,10 @@ impl Project {
     /// Writes whether an italic letter gets room before an upright character.
     pub fn set_room_after_italics(&mut self, on: bool) -> Result<(), ProjectError> {
         self.edit_manifest(|text| with_room_after_italics(text, on))
+    }
+
+    pub fn set_tests_before_export(&mut self, on: bool) -> Result<(), ProjectError> {
+        self.edit_manifest(|text| with_tests_before_export(text, on))
     }
 
     /// Writes the name of a source check that the project does not use.

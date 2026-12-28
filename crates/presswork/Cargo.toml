@@ -24,6 +24,7 @@ presswork-log.workspace = true
 presswork-ocr = { workspace = true, features = ["ocrs"] }
 presswork-preview.workspace = true
 presswork-project.workspace = true
+presswork-python.workspace = true
 presswork-sync.workspace = true
 presswork-text.workspace = true
 presswork-toolchain.workspace = true

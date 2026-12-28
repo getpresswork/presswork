@@ -8,12 +8,13 @@ use super::{App, Message, hairline};
 use crate::outline_panel;
 use crate::strip;
 
-const HIDDEN: [&str; 10] = [
+const HIDDEN: [&str; 11] = [
     strip::NOTIFICATIONS,
     strip::FILES,
     strip::SEARCH,
     strip::OUTLINE,
     strip::INDEX,
+    strip::TESTS,
     strip::TICKETS,
     strip::RELATED,
     strip::LOGS,
@@ -28,12 +29,18 @@ pub(super) enum SideTool {
     Tickets,
     Structure,
     Index,
+    Tests,
     Related,
 }
 
-const GROUPS: [[SideTool; 3]; 2] = [
-    [SideTool::Files, SideTool::Search, SideTool::Tickets],
-    [SideTool::Structure, SideTool::Index, SideTool::Related],
+const GROUPS: [&[SideTool]; 2] = [
+    &[SideTool::Files, SideTool::Search, SideTool::Tickets],
+    &[
+        SideTool::Structure,
+        SideTool::Index,
+        SideTool::Tests,
+        SideTool::Related,
+    ],
 ];
 
 impl App {
@@ -44,6 +51,7 @@ impl App {
             SideTool::Tickets => self.tickets.is_open(),
             SideTool::Structure => self.outline.is_open(),
             SideTool::Index => self.index.is_open(),
+            SideTool::Tests => self.beside.tests.is_open(),
             SideTool::Related => self.related.is_open(),
         }
     }
@@ -55,6 +63,7 @@ impl App {
             SideTool::Tickets => self.tickets.hide(),
             SideTool::Structure => self.outline.toggle(),
             SideTool::Index => self.index.toggle(),
+            SideTool::Tests => self.beside.tests.toggle(),
             SideTool::Related => self.related.toggle(),
         }
     }
@@ -63,6 +72,7 @@ impl App {
         GROUPS
             .into_iter()
             .flatten()
+            .copied()
             .filter(|tool| self.is_side_open(*tool))
             .collect()
     }
@@ -71,7 +81,8 @@ impl App {
         let open = self.open_side_tools();
         for group in GROUPS {
             let shown: Vec<SideTool> = group
-                .into_iter()
+                .iter()
+                .copied()
                 .filter(|tool| open.contains(tool))
                 .collect();
             let newest = shown.iter().find(|tool| !before.contains(tool));

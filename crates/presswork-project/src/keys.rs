@@ -38,7 +38,7 @@ const SOURCE_CHECKS: [&str; 25] = [
 const OPTIONAL_CHECKS: [&str; 3] = ["manual-layout", "hyphen-as-dash", "space-before-unit"];
 
 /// The keys of `presswork.toml`.
-pub static MANIFEST_KEYS: [Key; 6] = [
+pub static MANIFEST_KEYS: [Key; 7] = [
     Key::new("project", "key-project", Shape::Table).with_keys(&[
         Key::new("name", "key-project-name", Shape::Text),
         Key::new("main", "key-project-main", Shape::Text),
@@ -106,6 +106,12 @@ pub static MANIFEST_KEYS: [Key; 6] = [
         Key::new("ignore", "key-source-ignore", Shape::List).with_values(&SOURCE_CHECKS),
         Key::new("use", "key-source-use", Shape::List).with_values(&OPTIONAL_CHECKS),
     ]),
+    Key::new("tests", "key-tests", Shape::Table).with_keys(&[Key::new(
+        "before-export",
+        "key-tests-before-export",
+        Shape::Plain,
+    )
+    .with_values(CHOICE)]),
 ];
 
 #[cfg(test)]

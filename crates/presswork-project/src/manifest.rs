@@ -21,6 +21,8 @@ pub const PDF_PRINTER: &str = "x-4";
 const CORRECTIONS: &str = "typst-corrections";
 const PAGES: &str = "pages";
 const ROOM_AFTER_ITALICS: &str = "room-after-italics";
+const TESTS: &str = "tests";
+const BEFORE_EXPORT: &str = "before-export";
 const PRINTER_VERSION: &str = "1.6";
 const DEFAULT_PPI: u32 = 144;
 const RESOLUTIONS: RangeInclusive<u32> = 1..=65_535;
@@ -38,6 +40,7 @@ pub struct Manifest {
     pub exports: Vec<ExportProfile>,
     pub typeset: TypesetSettings,
     pub source: SourceChecks,
+    pub tests: TestSettings,
     pub publication: Publication,
 }
 
@@ -50,6 +53,14 @@ pub struct SourceChecks {
     /// The checks that are off without this setting.
     #[serde(rename = "use")]
     pub used: Vec<String>,
+}
+
+/// The settings for the Python tests of a project.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct TestSettings {
+    /// Whether an export needs tests that pass.
+    pub before_export: bool,
 }
 
 /// The settings for the look of a page. Each one changes pages, so it is off at first.
@@ -398,6 +409,8 @@ struct File {
     typeset: TypesetSettings,
     #[serde(default)]
     source: SourceChecks,
+    #[serde(default)]
+    tests: TestSettings,
 }
 
 /// An error in the text of a manifest.
@@ -701,19 +714,28 @@ pub(crate) fn with_pin(text: &str, pin: &str, corrections: bool) -> Result<Strin
 }
 
 pub(crate) fn with_room_after_italics(text: &str, on: bool) -> Result<String, ProjectError> {
+    with_choice(text, PAGES, ROOM_AFTER_ITALICS, on)
+}
+
+pub(crate) fn with_tests_before_export(text: &str, on: bool) -> Result<String, ProjectError> {
+    with_choice(text, TESTS, BEFORE_EXPORT, on)
+}
+
+/// Writes a setting that is off at first. If it is off, the text does not have it.
+fn with_choice(text: &str, name: &str, key: &str, on: bool) -> Result<String, ProjectError> {
     let mut document = editable(text)?;
-    let pages = document
-        .entry(PAGES)
+    let table = document
+        .entry(name)
         .or_insert_with(toml_edit::table)
         .as_table_like_mut()
-        .ok_or_else(|| ProjectError::InvalidManifest("the table [pages]".to_owned()))?;
+        .ok_or_else(|| ProjectError::InvalidManifest(format!("the table [{name}]")))?;
     if on {
-        set_value(pages, ROOM_AFTER_ITALICS, true.into());
+        set_value(table, key, true.into());
     } else {
-        pages.remove(ROOM_AFTER_ITALICS);
+        table.remove(key);
     }
-    if pages.is_empty() {
-        document.remove(PAGES);
+    if table.is_empty() {
+        document.remove(name);
     }
     Ok(document.to_string())
 }
@@ -767,6 +789,7 @@ impl Manifest {
             exports: file.exports,
             typeset: file.typeset,
             source: file.source,
+            tests: file.tests,
             publication: file.publication,
         })
     }
@@ -825,6 +848,7 @@ pub(crate) mod tests {
                     "pages" => fields::<PageSettings>(),
                     "typeset" => fields::<TypesetSettings>(),
                     "source" => fields::<SourceChecks>(),
+                    "tests" => fields::<TestSettings>(),
                     _ => &[],
                 };
                 (*table, fields)
@@ -850,6 +874,7 @@ pub(crate) mod tests {
                 exports: Vec::new(),
                 typeset: TypesetSettings::default(),
                 source: SourceChecks::default(),
+                tests: TestSettings::default(),
                 publication: Publication::default(),
             }
         );
@@ -1046,6 +1071,18 @@ pub(crate) mod tests {
         let on = with_room_after_italics(text, true).unwrap();
 
         assert_eq!(with_room_after_italics(&on, false).unwrap(), text);
+    }
+
+    #[test]
+    fn a_project_can_need_its_tests_before_an_export() {
+        let text = "[project]\nname = \"Notes\"\n";
+        assert!(!Manifest::parse(text).unwrap().tests.before_export);
+
+        let on = with_tests_before_export(text, true).unwrap();
+
+        assert!(on.contains("[tests]\nbefore-export = true\n"));
+        assert!(Manifest::parse(&on).unwrap().tests.before_export);
+        assert_eq!(with_tests_before_export(&on, false).unwrap(), text);
     }
 
     #[test]

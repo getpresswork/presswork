@@ -11,6 +11,7 @@ pub(crate) const FILES: &str = "strip-files";
 pub(crate) const SEARCH: &str = "strip-search";
 pub(crate) const OUTLINE: &str = "strip-outline";
 pub(crate) const INDEX: &str = "strip-index";
+pub(crate) const TESTS: &str = "strip-tests";
 pub(crate) const TICKETS: &str = "strip-tickets";
 pub(crate) const RELATED: &str = "strip-related";
 pub(crate) const LOGS: &str = "strip-logs";
@@ -27,8 +28,9 @@ const MARK: f32 = 6.0;
 const DIVIDER: f32 = 20.0;
 const LOWER_GROUP: &str = OUTLINE;
 
-pub(crate) const KEYS: [(&str, char); 9] = [
+pub(crate) const KEYS: [(&str, char); 10] = [
     (FILES, '1'),
+    (TESTS, '2'),
     (SEARCH, '3'),
     (LOGS, '4'),
     (INDEX, '5'),

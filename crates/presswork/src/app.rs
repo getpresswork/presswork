@@ -26,7 +26,7 @@ use presswork_project::{
     write_whole,
 };
 use presswork_text::{ChangeSet, Position, Unit, line_replacements};
-use presswork_toolchain::{Engine, Packages, Version, VersionReq, choose, parse_pin};
+use presswork_toolchain::{Engine, Packages, Uv, Version, VersionReq, choose, parse_pin};
 use presswork_typst::{
     Analysis, Diagnostic, Downloader, Jump, LabelKind, LabelTarget, Output, PageLayout, PagePoint,
     Problem, Program, Refinements, Severity, SourceCheck, SourceRange,
@@ -115,10 +115,12 @@ use crate::strip::{self, Side, Tool};
 use crate::support_bundle::{self, SupportDialog};
 use crate::table_builder::{self, TableBuilder};
 use crate::task_list::{self, TaskList};
+use crate::test_panel;
 use crate::text_recognition;
 use crate::ticket_panel::{self, TicketPanel};
 use crate::tool_header;
 use crate::toolchain_panel::{self, Choice, ToolchainPanel, sentence, toolchain_directory};
+use crate::trusted::TrustedProjects;
 use crate::typeset_view;
 use crate::unsaved;
 use crate::update_check;
@@ -148,6 +150,7 @@ mod organizations;
 mod outside;
 mod page_gaps;
 mod page_locks;
+mod page_tests;
 mod places;
 mod project_tickets;
 mod quotations;
@@ -491,6 +494,7 @@ pub(crate) enum Message {
     },
     Outline(outline_panel::Message),
     Index(index_panel::Message),
+    Tests(test_panel::Message),
     Rename(rename_dialog::Message),
     Lock(lock_dialog::Message),
     People(people::Message),
@@ -595,6 +599,7 @@ impl App {
         app.opener = links::Opener::SYSTEM;
         app.sessions = saved_session::system();
         app.recent = RecentProjects::load(crate::recent::recent_projects_file());
+        app.beside.trusted = TrustedProjects::load(crate::trusted::trusted_projects_file());
         app.places = WindowPlaces::load(window_places::window_places_file());
         app.server_folder = server_project::projects_folder();
         app.appearance = Appearance::load(appearance::appearance_file());
@@ -1437,6 +1442,9 @@ impl App {
         self.load_approved_pages(&root);
         self.clear_pages();
         self.publish.clear();
+        self.beside.waiting = page_tests::WaitingExports::default();
+        self.beside.tests.close_project();
+        self.find_tests();
         self.workspace = Workspace::Write;
         style_error.map(|error| proofreading::style_error_text(&self.localizer, &error))
     }
@@ -2177,6 +2185,7 @@ impl App {
             tracing::warn!(%error, "The file list was not read again");
         }
         self.find_sources();
+        self.find_tests();
     }
 
     fn open_file(&mut self, path: &Path) -> bool {
@@ -3126,9 +3135,9 @@ impl App {
 
     fn publish_message(&mut self, message: publish_view::Message) -> Task<Message> {
         match message {
-            publish_view::Message::Export(index) => self.export(index),
-            publish_view::Message::ExportChanged(index) => self.export_changed(index),
-            publish_view::Message::ExportAll => self.export_all(),
+            export @ (publish_view::Message::Export(_)
+            | publish_view::Message::ExportChanged(_)
+            | publish_view::Message::ExportAll) => self.export_after_tests(export),
             publish_view::Message::Open(index) => self.open_export(index, self.opener.file),
             publish_view::Message::ShowInFolder(index) => {
                 self.open_export(index, self.opener.folder)
@@ -3161,6 +3170,15 @@ impl App {
                 operation::AbsoluteOffset { x: 0.0, y: 0.0 },
             ),
             message => self.change_profiles(message),
+        }
+    }
+
+    fn export_message(&mut self, message: &publish_view::Message) -> Task<Message> {
+        match message {
+            publish_view::Message::Export(index) => self.export(*index),
+            publish_view::Message::ExportChanged(index) => self.export_changed(*index),
+            publish_view::Message::ExportAll => self.export_all(),
+            _ => Task::none(),
         }
     }
 
@@ -5870,6 +5888,7 @@ impl App {
             Message::CompileRuns(run) => return self.compile_runs(run),
             Message::Outline(message) => return self.outline_message(message),
             Message::Index(message) => return self.index_message(message),
+            Message::Tests(message) => return self.tests_message(message),
             Message::Rename(message) => return self.rename_message(message),
             Message::Lock(message) => return self.lock_message(message),
             Message::People(message) => self.people.update(message),
@@ -6457,6 +6476,7 @@ impl App {
             menu::Item::Typst => self.update(Message::Toolchains(toolchain_panel::Message::Toggle)),
             menu::Item::Documentation => self.open_pane(Pane::Docs),
             menu::Item::Packages => self.open_pane(Pane::Packages),
+            menu::Item::Tests => self.show_tests(),
             menu::Item::Table | menu::Item::Design | menu::Item::Math if !self.edits_typst() => {
                 self.notice = Some(self.localizer.text("design-needs-typst"));
                 Task::none()
@@ -6693,6 +6713,16 @@ impl App {
                     unread: 0,
                     open: shows_side && self.index.is_open(),
                     message: Message::Index(index_panel::Message::Toggle),
+                });
+            }
+            if self.beside.tests.is_ready() || self.beside.tests.is_open() {
+                top.push(Tool {
+                    id: strip::TESTS,
+                    symbol: Icon::FlaskConical,
+                    words: self.localizer.text("tests-title"),
+                    unread: 0,
+                    open: shows_side && self.beside.tests.is_open(),
+                    message: Message::Tests(test_panel::Message::Toggle),
                 });
             }
             if self.tickets.document().is_some() {
@@ -6933,6 +6963,14 @@ impl App {
                 .index
                 .view(&self.localizer, note, self.has_words_for_index());
             side.push(("index", index.map(Message::Index)));
+        }
+        if self.beside.tests.is_open() && self.can_test() {
+            let tests = self.beside.tests.view(
+                &self.localizer,
+                self.toolchains.uv().and_then(Uv::missing_bytes),
+                self.tests_before_export(),
+            );
+            side.push(("tests", tests.map(Message::Tests)));
         }
         if self.related.is_open() && self.tickets.document().is_some() {
             let related = RelatedPanel::view(self.collect_related(), &self.localizer);
@@ -7226,7 +7264,9 @@ impl App {
             )
             .map(Message::Publish);
         let ready = self.readiness_area();
-        publish_view::page(ready.into_iter().chain([export]).chain(proofs))
+        let waiting = self.waiting_exports();
+        let sections = ready.into_iter().chain(waiting).chain([export]);
+        publish_view::page(sections.chain(proofs))
     }
 
     fn location(&self) -> String {
