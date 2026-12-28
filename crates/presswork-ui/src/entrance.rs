@@ -23,6 +23,10 @@ pub fn set_motion(motion: bool) {
     MOTION.set(motion);
 }
 
+pub(crate) fn motion() -> bool {
+    MOTION.get()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ground {
     Window,
@@ -70,7 +74,7 @@ pub fn entrance<'a, Message>(
         content: content.into(),
         ground,
         key: 0,
-        motion: MOTION.get(),
+        motion: motion(),
     }
 }
 

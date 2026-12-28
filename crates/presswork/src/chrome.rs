@@ -4,6 +4,7 @@ use iced::alignment::Vertical;
 use iced::widget::{button, column, container, mouse_area, row, space, stack, tooltip};
 use iced::{Element, Fill, Length, Size, Task, Theme, mouse, padding, window};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::wheel::wheel;
 use presswork_ui::widget::text;
 use presswork_ui::{font_size, line_height, size, space as gap, style};
 
@@ -211,7 +212,7 @@ pub(crate) fn window<'a>(
     frame: Frame,
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    framed(frame, OUTLINE, content.into())
+    wheel(framed(frame, OUTLINE, content.into()))
 }
 
 fn framed<'a>(frame: Frame, outline: bool, content: Element<'a, Message>) -> Element<'a, Message> {

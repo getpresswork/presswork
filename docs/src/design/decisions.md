@@ -4167,3 +4167,13 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A wrong key had no effect and gave no message, so an author did not see the error. The parsers of `toml` and `serde_yaml` stop at the first error, and the text has an error during most of the time that a person types. So the colors and the completion need a reader that continues after an error. The marks come from the real parsers, because they decide what Presswork accepts.
 - **Not in this version:** The editor does not check the types of keys in files that Presswork does not read. It does not complete `typst.toml`.
 - **Other options:** Use language servers for TOML and YAML. They are large programs, and they do not know the keys of Presswork without a schema. Use `tree-sitter`. It needs a C compiler for each platform, and it gives no list of keys.
+
+## D423. The content scrolls as far as in GTK applications
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner (scrolling feels slow). Default (the details).
+- **Decision:** The widget `wheel` is around the content of each window. It changes the events of the wheel and the touchpad before the text, the pages, and the lists get them.
+  - One step of the wheel moves the content by the height of the window to the power of 2/3. For a window of 1000 pixels, this is 100 pixels. Before, it was 67 pixels in the text and 60 pixels in all other places.
+  - On Linux, the content moves 2.5 times as far as the fingers on the touchpad. After a swipe, it moves on and slows down.
+  - A step of the wheel takes about 0.1 seconds. If **Animate panels and dialogs** is off, the content moves at once, and it does not move on after a swipe.
+- **Reason:** These are the distances, the friction, and the times of GTK, so Presswork feels like the other applications on the desktop. The measurements showed that the program itself is not slow: it needs about 5 milliseconds for each step of the wheel. macOS and Windows already change the distance and move the content on after a swipe.
+- **Other options:** Change `iced`, which has a fixed distance of 60 pixels. The text of the editor does not use its `scrollable`, so this does not help there. Add a setting for the speed. The desktop already has one for the touchpad.

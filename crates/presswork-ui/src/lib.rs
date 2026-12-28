@@ -18,4 +18,5 @@ pub mod skeleton;
 pub mod space;
 pub mod style;
 pub mod theme;
+pub mod wheel;
 pub mod widget;

@@ -21,6 +21,7 @@ use iced_test::simulator;
 use presswork_editor::{Action as EditorAction, CompletionEvent};
 use presswork_preview::{Action as PreviewAction, PROBLEM_WAIT};
 use presswork_typst::CoverField;
+use presswork_ui::wheel::TOUCHPAD;
 use presswork_ui::{font, font_size};
 use serde::{Deserialize, Serialize};
 
@@ -804,7 +805,10 @@ impl Recorder {
         }
         if step != 0.0 {
             self.events(&[Event::Mouse(mouse::Event::WheelScrolled {
-                delta: mouse::ScrollDelta::Pixels { x: 0.0, y: -step },
+                delta: mouse::ScrollDelta::Pixels {
+                    x: 0.0,
+                    y: -step / TOUCHPAD,
+                },
             })]);
         }
     }
