@@ -241,23 +241,15 @@ impl FilePanel {
                 }
             }
         });
+        // The name field is below the buttons, so a tooltip would cover it.
+        let words = |id| self.editing.is_none().then(|| localizer.text(id));
         let header = tool_header::view(
             localizer,
             "files",
             localizer.text("files-title"),
             vec![
-                icon_button(
-                    Icon::Paperclip,
-                    localizer.text("files-add"),
-                    Message::Add,
-                    ADD,
-                ),
-                icon_button(
-                    Icon::FilePlus,
-                    localizer.text("files-new"),
-                    Message::New,
-                    NEW,
-                ),
+                icon_button(Icon::Paperclip, words("files-add"), Message::Add, ADD),
+                icon_button(Icon::FilePlus, words("files-new"), Message::New, NEW),
             ],
             Message::Toggle,
         );
@@ -356,13 +348,13 @@ fn actions<'a>(localizer: &Localizer, path: &Path) -> Element<'a, Message> {
     row![
         icon_button(
             Icon::Pencil,
-            localizer.text("files-rename"),
+            Some(localizer.text("files-rename")),
             Message::Rename(path.to_path_buf()),
             RENAME
         ),
         icon_button(
             Icon::Trash2,
-            localizer.text("files-delete"),
+            Some(localizer.text("files-delete")),
             Message::Delete(path.to_path_buf()),
             DELETE
         ),
@@ -373,7 +365,7 @@ fn actions<'a>(localizer: &Localizer, path: &Path) -> Element<'a, Message> {
 
 fn icon_button<'a>(
     shape: Icon,
-    words: String,
+    words: Option<String>,
     message: Message,
     id: &'static str,
 ) -> Element<'a, Message> {
@@ -381,9 +373,11 @@ fn icon_button<'a>(
         .padding(gap::XXS)
         .style(style::ghost)
         .on_press(message);
-    container(chrome::tip(button, words, tooltip::Position::Bottom))
-        .id(id)
-        .into()
+    let button = match words {
+        Some(words) => chrome::tip(button, words, tooltip::Position::Bottom),
+        None => button.into(),
+    };
+    container(button).id(id).into()
 }
 
 fn dialog_button<'a>(words: String, message: Message, look: Look) -> Element<'a, Message> {
