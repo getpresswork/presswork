@@ -1,0 +1,526 @@
+"""The pages of a document, as Presswork typeset them.
+
+All lengths are in points. A place on a page starts at the top left corner.
+"""
+
+import re
+from collections import defaultdict
+from dataclasses import dataclass, field
+from functools import cached_property
+from typing import TYPE_CHECKING, override
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Sequence
+
+    from presswork.facts import Answer, LineFacts, MessageFacts, PageFacts, PlaceFacts
+
+MM = 72 / 25.4
+"""One millimeter in points."""
+
+_SHOWN_LETTERS = 40
+_SHOWN_ITEMS = 5
+_HYPHENS = ("\u00ad", "\u2010", "-")
+_SPACES = re.compile(r"\s+")
+
+
+def _plain(text: str) -> str:
+    return _SPACES.sub(" ", text).strip()
+
+
+def _short(text: str) -> str:
+    text = _plain(text)
+    return repr(text if len(text) <= _SHOWN_LETTERS else f"{text[: _SHOWN_LETTERS - 1]}…")
+
+
+@dataclass(frozen=True)
+class Place:
+    """A place in a source file. The first line and the first column are 1."""
+
+    file: str
+    line: int
+    column: int
+
+    @override
+    def __str__(self) -> str:
+        return f"{self.file}:{self.line}"
+
+
+@dataclass(frozen=True)
+class Run:
+    """A piece of text with one font."""
+
+    text: str
+    x: float
+    baseline: float
+    width: float
+    size: float
+    font: str
+    weight: int
+    style: str
+    color: str | None
+
+    @property
+    def right(self) -> float:
+        """The right edge."""
+        return self.x + self.width
+
+
+@dataclass(frozen=True)
+class Setting:
+    """How Typst set a line of a paragraph."""
+
+    index: int
+    count: int
+    x: float
+    width: float
+    natural: float
+    ratio: float
+    extra: float
+    end: str
+
+
+@dataclass(frozen=True, eq=False)
+class Line:
+    """A line of text.
+
+    The part tells where the line is: "text", "heading", "caption", "contents",
+    "note", "header", or "footer".
+    """
+
+    page: Page
+    part: str
+    text: str
+    baseline: float
+    ascent: float
+    descent: float
+    runs: tuple[Run, ...]
+    setting: Setting | None
+    source: Place | None
+    paragraph_number: int | None
+
+    @override
+    def __repr__(self) -> str:
+        return f"<line {_short(self.text)} on page {self.page.label}>"
+
+    def __contains__(self, words: str) -> bool:
+        """Tell if the line has these words."""
+        return _plain(words) in _plain(self.text)
+
+    @cached_property
+    def _printed(self) -> tuple[Run, ...]:
+        return tuple(run for run in self.runs if run.text.strip()) or self.runs
+
+    @cached_property
+    def _main(self) -> Run:
+        # The number of a note can have a different font.
+        return max(self._printed, key=lambda run: len(run.text))
+
+    @property
+    def left(self) -> float:
+        """The left edge of the text."""
+        return min(run.x for run in self._printed)
+
+    @property
+    def right(self) -> float:
+        """The right edge of the text."""
+        return max(run.right for run in self._printed)
+
+    @property
+    def top(self) -> float:
+        """The top edge of the line."""
+        return self.baseline - self.ascent
+
+    @property
+    def bottom(self) -> float:
+        """The bottom edge of the line."""
+        return self.baseline + self.descent
+
+    @property
+    def size(self) -> float:
+        """The type size of most of the text."""
+        return self._main.size
+
+    @property
+    def font(self) -> str:
+        """The font of most of the text."""
+        return self._main.font
+
+    @property
+    def weight(self) -> int:
+        """The font weight of most of the text. Regular is 400 and bold is 700."""
+        return self._main.weight
+
+    @property
+    def style(self) -> str:
+        """The font style of most of the text: "normal", "italic", or "oblique"."""
+        return self._main.style
+
+    @property
+    def color(self) -> str | None:
+        """The color of most of the text."""
+        return self._main.color
+
+    @property
+    def indent(self) -> float:
+        """The space between the left edge of the column and the text."""
+        return self.left - self._in_paragraph.x
+
+    @property
+    def ratio(self) -> float:
+        """The change of the spaces in a justified line.
+
+        -1 is the smallest permitted space, 0 is the natural space, and 1 is the
+        largest permitted space.
+        """
+        return self._in_paragraph.ratio
+
+    @property
+    def is_first(self) -> bool:
+        """The line starts its paragraph."""
+        return self._in_paragraph.index == 0
+
+    @property
+    def is_last(self) -> bool:
+        """The line ends its paragraph."""
+        return self._in_paragraph.index == self._in_paragraph.count - 1
+
+    @property
+    def is_hyphenated(self) -> bool:
+        """The line ends in the middle of a word."""
+        return self._in_paragraph.end == "hyphen"
+
+    @property
+    def _in_paragraph(self) -> Setting:
+        if self.setting is None:
+            message = f"{self!r} is not a line of a paragraph"
+            raise ValueError(message)
+        return self.setting
+
+
+@dataclass(frozen=True, eq=False)
+class Paragraph:
+    """The lines of a paragraph. They can be on two or more pages."""
+
+    lines: tuple[Line, ...]
+
+    @override
+    def __repr__(self) -> str:
+        return f"<paragraph {_short(self.text)} on page {self.pages[0].label}>"
+
+    def __contains__(self, words: str) -> bool:
+        """Tell if the paragraph has these words. They can go across lines."""
+        return _plain(words) in self.text
+
+    @cached_property
+    def text(self) -> str:
+        """The text without the hyphens that the layout added."""
+        parts: list[str] = []
+        for line in self.lines:
+            text = line.text
+            end = line.setting.end if line.setting else "word"
+            if end == "hyphen" and text.endswith(_HYPHENS):
+                text = text[:-1]
+            elif end in {"word", "break"}:
+                text += " "
+            parts.append(text)
+        return _plain("".join(parts))
+
+    @property
+    def pages(self) -> list[Page]:
+        """The pages with lines of this paragraph."""
+        return list(dict.fromkeys(line.page for line in self.lines))
+
+
+@dataclass(frozen=True)
+class Space:
+    """A vertical space between two lines or blocks.
+
+    The cause is the setting that gives the space: "leading", "paragraph",
+    "above", "below", or "v".
+    """
+
+    x: float
+    y: float
+    amount: float
+    cause: str
+    source: Place | None
+
+
+@dataclass(frozen=True)
+class Drawing:
+    """An image, a line, a rectangle, or a curve."""
+
+    kind: str
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+@dataclass(frozen=True)
+class Margin:
+    """The margins of a page."""
+
+    left: float
+    top: float
+    right: float
+    bottom: float
+
+
+@dataclass(frozen=True, eq=False)
+class Page:
+    """A page.
+
+    The number is the place of the page in the document. The label is the page
+    number that a reader sees.
+    """
+
+    number: int
+    label: str
+    width: float
+    height: float
+    margin: Margin
+    spaces: tuple[Space, ...]
+    drawings: tuple[Drawing, ...]
+    lines: list[Line] = field(default_factory=list)
+
+    @override
+    def __repr__(self) -> str:
+        return f"<page {self.label}>"
+
+    def __contains__(self, words: str) -> bool:
+        """Tell if a line of the page has these words."""
+        return any(words in line for line in self.lines)
+
+    def _part(self, *parts: str) -> list[Line]:
+        return [line for line in self.lines if line.part in parts]
+
+    @property
+    def body(self) -> list[Line]:
+        """The lines without the notes, the header, and the footer."""
+        return self._part("text", "heading", "caption", "contents")
+
+    @property
+    def headings(self) -> list[Line]:
+        """The lines of the headings."""
+        return self._part("heading")
+
+    @property
+    def notes(self) -> list[Line]:
+        """The lines of the footnotes."""
+        return self._part("note")
+
+    @property
+    def header(self) -> list[Line]:
+        """The lines above the text area."""
+        return self._part("header")
+
+    @property
+    def footer(self) -> list[Line]:
+        """The lines below the text area."""
+        return self._part("footer")
+
+    @property
+    def is_right_hand(self) -> bool:
+        """The page is at the right in a book that opens to the left."""
+        return self.number % 2 == 1
+
+    @property
+    def is_empty(self) -> bool:
+        """The page has only a header or a footer, or no content."""
+        return not self.body and not self.notes and not self.drawings
+
+
+@dataclass(frozen=True)
+class Label:
+    """An element with a label, and its place."""
+
+    name: str
+    page: Page
+    x: float
+    y: float
+    text: str
+
+
+@dataclass(frozen=True)
+class Message:
+    """A warning or an error from Typst."""
+
+    severity: str
+    text: str
+    hints: tuple[str, ...]
+    file: str | None
+    line: int | None
+
+    @override
+    def __str__(self) -> str:
+        place = f"{self.file}:{self.line}: " if self.file and self.line else ""
+        hints = "".join(f"\n  hint: {hint}" for hint in self.hints)
+        return f"{place}{self.severity}: {self.text}{hints}"
+
+
+class NotFoundError(LookupError):
+    """No part of the document, or more than one part, agrees with the search."""
+
+
+class Layout:
+    """All pages of a document."""
+
+    def __init__(self, answer: Answer) -> None:
+        """Read the answer of the Presswork program."""
+        self.messages: list[Message] = [_message(message) for message in answer["messages"]]
+        self.pages: list[Page] = [_page(page) for page in answer["pages"]]
+        self.labels: dict[str, Label] = {
+            label["name"]: Label(
+                name=label["name"],
+                page=self.pages[label["page"] - 1],
+                x=label["x"],
+                y=label["y"],
+                text=label["text"],
+            )
+            for label in answer["labels"]
+        }
+
+    @override
+    def __repr__(self) -> str:
+        return f"<layout with {len(self.pages)} pages>"
+
+    def __iter__(self) -> Iterator[Page]:
+        """Go through the pages."""
+        return iter(self.pages)
+
+    @property
+    def warnings(self) -> list[Message]:
+        """The warnings from Typst."""
+        return [message for message in self.messages if message.severity == "warning"]
+
+    @property
+    def errors(self) -> list[Message]:
+        """The errors from Typst. A document with an error has no pages."""
+        return [message for message in self.messages if message.severity == "error"]
+
+    @cached_property
+    def lines(self) -> list[Line]:
+        """All lines, page by page."""
+        return [line for page in self.pages for line in page.lines]
+
+    @cached_property
+    def paragraphs(self) -> list[Paragraph]:
+        """All paragraphs of the text."""
+        lines: defaultdict[int, list[Line]] = defaultdict(list)
+        for line in self.lines:
+            if line.paragraph_number is not None:
+                lines[line.paragraph_number].append(line)
+        return [Paragraph(tuple(group)) for group in lines.values()]
+
+    @property
+    def headings(self) -> list[Line]:
+        """The lines of the headings."""
+        return [line for page in self.pages for line in page.headings]
+
+    def page(self, label: str | int) -> Page:
+        """Find the page with this printed page number.
+
+        Raises:
+            NotFoundError: No page, or more than one page, has this number.
+        """
+        found = [page for page in self.pages if page.label == str(label)]
+        return _only(found, f"page {label}", self.pages)
+
+    def line(self, words: str, part: str | None = None) -> Line:
+        """Find the only line with these words.
+
+        Args:
+            words: Words of the line. Each kind of space is the same.
+            part: The part of the page, if the words are also in a different part.
+
+        Raises:
+            NotFoundError: No line, or more than one line, has the words.
+        """
+        found = [line for line in self.lines_with(words) if part in {None, line.part}]
+        return _only(found, f"line with {words!r}", self._near(words))
+
+    def lines_with(self, words: str) -> list[Line]:
+        """Find all lines with these words."""
+        return [line for line in self.lines if words in line]
+
+    def paragraph(self, words: str) -> Paragraph:
+        """Find the only paragraph with these words. They can go across lines.
+
+        Raises:
+            NotFoundError: No paragraph, or more than one, has the words.
+        """
+        found = [paragraph for paragraph in self.paragraphs if words in paragraph]
+        return _only(found, f"paragraph with {words!r}", self._near(words))
+
+    def _near(self, words: str) -> list[Line]:
+        first = _plain(words).split(" ")[0]
+        return [line for line in self.lines if first and first in line]
+
+
+def _only[T](found: Sequence[T], what: str, near: Sequence[object]) -> T:
+    if len(found) == 1:
+        return found[0]
+    if found:
+        message = f"There is more than one {what}: {_list(found)}"
+    else:
+        message = f"There is no {what}."
+        if near:
+            message += f" The nearest are: {_list(near)}"
+    raise NotFoundError(message)
+
+
+def _list(items: Sequence[object]) -> str:
+    return ", ".join(repr(item) for item in items[:_SHOWN_ITEMS])
+
+
+def _place(facts: PlaceFacts | None) -> Place | None:
+    return Place(**facts) if facts else None
+
+
+def _message(facts: MessageFacts) -> Message:
+    return Message(
+        severity=facts["severity"],
+        text=facts["text"],
+        hints=tuple(facts["hints"]),
+        file=facts["file"],
+        line=facts["line"],
+    )
+
+
+def _page(facts: PageFacts) -> Page:
+    page = Page(
+        number=facts["number"],
+        label=facts["label"],
+        width=facts["width"],
+        height=facts["height"],
+        margin=Margin(**facts["margin"]),
+        spaces=tuple(
+            Space(
+                x=space["x"],
+                y=space["y"],
+                amount=space["amount"],
+                cause=space["cause"],
+                source=_place(space["source"]),
+            )
+            for space in facts["spaces"]
+        ),
+        drawings=tuple(Drawing(**drawing) for drawing in facts["drawings"]),
+    )
+    page.lines.extend(_line(page, line) for line in facts["lines"])
+    return page
+
+
+def _line(page: Page, facts: LineFacts) -> Line:
+    return Line(
+        page=page,
+        part=facts["part"],
+        text=facts["text"].replace("\u00ad", "-"),
+        baseline=facts["baseline"],
+        ascent=facts["ascent"],
+        descent=facts["descent"],
+        runs=tuple(Run(**run) for run in facts["runs"]),
+        setting=Setting(**facts["setting"]) if facts["setting"] else None,
+        source=_place(facts["source"]),
+        paragraph_number=facts["paragraph"],
+    )

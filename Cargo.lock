@@ -5791,6 +5791,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "presswork-python"
+version = "1.0.0-alpha.1"
+dependencies = [
+ "presswork-project",
+ "presswork-toolchain",
+ "presswork-typst",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml_edit 0.25.22+spec-1.1.0",
+]
+
+[[package]]
 name = "presswork-search"
 version = "1.0.0-alpha.1"
 dependencies = [

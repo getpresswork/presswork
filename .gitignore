@@ -2,3 +2,4 @@
 /docs/book
 /guide/book
 /_site
+__pycache__/

@@ -1,0 +1,51 @@
+[project]
+name = "presswork-tests"
+version = "0"
+requires-python = "==3.14.11"
+
+[tool.uv]
+package = false
+
+[tool.pytest]
+testpaths = ["tests"]
+strict_markers = true
+strict_config = true
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "COM812",  # The formatter does this work.
+    "CPY001",  # The license is in the LICENSE file of the repository.
+    "D105",    # A magic method has a known meaning.
+    "D401",    # A property has a noun, and not a verb.
+    "S603",    # Presswork gives the command.
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = [
+    "D103",    # The name of a test tells its behavior.
+    "INP001",  # The tests are not a package.
+    "PLR2004", # A test compares with numbers.
+    "S101",    # A test is a list of assertions.
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.basedpyright]
+typeCheckingMode = "all"
+failOnWarnings = true
+pythonVersion = "3.14"
+include = ["presswork", "tests"]
+
+[dependency-groups]
+dev = [
+    "basedpyright==1.40.3",
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+]

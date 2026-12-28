@@ -1,0 +1,159 @@
+"""The fixtures and the events, with a program that repeats each request."""
+
+import json
+import sys
+from pathlib import Path
+from typing import cast
+
+import pytest
+
+ENGINE = """
+import json, sys
+
+for line in sys.stdin:
+    request = json.loads(line)
+    text = request.get("text", "")
+    if text == "problem":
+        print(json.dumps({"problem": "no manifest"}), flush=True)
+        continue
+    error = {"severity": "error", "text": "unknown", "hints": [], "file": "a.typ", "line": 2}
+    messages = [error] if text == "#error" else []
+    labels = []
+    print(json.dumps({"messages": messages, "pages": [], "labels": labels}), flush=True)
+    print(line, file=open("requests.txt", "a"), end="")
+"""
+
+
+@pytest.fixture(autouse=True)
+def search_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let the other Python find the package."""
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).parents[1]))
+
+
+@pytest.fixture
+def project(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> pytest.Pytester:
+    """Make a project with a Presswork program."""
+    program = pytester.makepyfile(engine=ENGINE)
+    monkeypatch.setenv("PRESSWORK_ENGINE", json.dumps([sys.executable, str(program)]))
+    return pytester
+
+
+def run(project: pytest.Pytester, *options: str) -> pytest.RunResult:
+    """Run the tests of the project in a different Python."""
+    return project.runpytest_subprocess("-p", "presswork.plugin", *options)
+
+
+def requests(project: pytest.Pytester) -> list[dict[str, object]]:
+    """Read the requests to the Presswork program."""
+    lines = (project.path / "requests.txt").read_text(encoding="utf-8").splitlines()
+    return [cast("dict[str, object]", json.loads(line)) for line in lines]
+
+
+def test_a_document_starts_in_the_folder_of_its_test(project: pytest.Pytester) -> None:
+    folder = project.mkdir("tests")
+    _ = (folder / "test_a.py").write_text(
+        """
+def test_a(typeset, book):
+    typeset('Ink', inputs={'a': '1'})
+    typeset(file='notes.typ')
+    typeset(file='/main.typ')
+""",
+        encoding="utf-8",
+    )
+
+    run(project).assert_outcomes(passed=1)
+
+    root = str(project.path)
+    assert requests(project) == [
+        {"root": root},
+        {"root": root, "main": "tests/test_a.typ", "inputs": {"a": "1"}, "text": "Ink"},
+        {"root": root, "main": "tests/notes.typ", "inputs": {}},
+        {"root": root, "main": "main.typ", "inputs": {}},
+    ]
+
+
+def test_an_error_of_typst_stops_the_test(project: pytest.Pytester) -> None:
+    _ = project.makepyfile(
+        """
+        def test_a(typeset):
+            assert typeset('#error', check=False).errors
+            typeset('#error')
+        """
+    )
+
+    result = run(project)
+
+    result.assert_outcomes(failed=1)
+    result.stdout.fnmatch_lines(["*TypstError: a.typ:2: error: unknown"])
+
+
+def test_a_problem_with_the_project_stops_the_test(project: pytest.Pytester) -> None:
+    _ = project.makepyfile("def test_a(typeset):\n    typeset('problem')\n")
+
+    run(project).stdout.fnmatch_lines(["*EngineError: no manifest"])
+
+
+def test_a_measurement_needs_a_record_and_then_stays(project: pytest.Pytester) -> None:
+    source = "def test_a(recorded):\n    recorded('gap', {gap})\n"
+    test = project.makepyfile(source.format(gap=12.0))
+
+    run(project).stdout.fnmatch_lines(["gap has no record.*"])
+    run(project, "--record").assert_outcomes(passed=1)
+    run(project).assert_outcomes(passed=1)
+    _ = test.write_text(source.format(gap=14.5), encoding="utf-8")
+
+    run(project).stdout.fnmatch_lines(["MOVED", "gap: 12.00 -> 14.50 (+2.50)"])
+
+
+def test_the_application_gets_an_event_for_each_test(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRESSWORK_TEST_EVENTS", "1")
+    _ = project.makepyfile(
+        """
+        import pytest
+
+        def test_a():
+            pass
+
+        def test_b():
+            size = 1
+            assert size == 2
+
+        def test_c():
+            pytest.skip('later')
+        """
+    )
+
+    lines = run(project).stderr.lines
+    events = [cast("dict[str, object]", json.loads(line)) for line in lines if line.startswith("{")]
+
+    assert [event["event"] for event in events] == ["collected", *["finished"] * 3, "end"]
+    file = "test_the_application_gets_an_event_for_each_test.py"
+    assert events[0]["tests"] == [
+        {"id": f"{file}::test_a", "file": file, "line": 3},
+        {"id": f"{file}::test_b", "file": file, "line": 6},
+        {"id": f"{file}::test_c", "file": file, "line": 10},
+    ]
+    results = [(event["outcome"], event["line"]) for event in events[1:4]]
+    assert results == [("passed", None), ("failed", 8), ("skipped", None)]
+    assert str(events[2]["message"]).startswith("assert 1 == 2")
+    assert events[3]["message"] == "Skipped: later"
+
+
+def test_a_file_that_python_cannot_read_is_a_problem(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRESSWORK_TEST_EVENTS", "1")
+    _ = project.makepyfile("def test_a(:\n")
+
+    run(project).stderr.fnmatch_lines(['{"event": "problem"*SyntaxError*'])
+
+
+def test_a_run_without_presswork_tells_how_to_start(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PRESSWORK_ENGINE", raising=False)
+    _ = pytester.makepyfile("def test_a(book):\n    pass\n")
+
+    run(pytester).stdout.fnmatch_lines(["*presswork-cli test"])

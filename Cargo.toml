@@ -25,6 +25,7 @@ presswork-log = { path = "crates/presswork-log" }
 presswork-ocr = { path = "crates/presswork-ocr", default-features = false }
 presswork-preview = { path = "crates/presswork-preview" }
 presswork-project = { path = "crates/presswork-project" }
+presswork-python = { path = "crates/presswork-python" }
 presswork-search = { path = "crates/presswork-search" }
 presswork-sync = { path = "crates/presswork-sync" }
 presswork-text = { path = "crates/presswork-text" }
