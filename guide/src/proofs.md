@@ -2,6 +2,8 @@
 
 A proof link shows the typeset pages in a web browser. The reader does not need Presswork or an account. Use it for authors, proofreaders, and clients who only read and comment.
 
+![The proof links in the Publish workspace, with a new link and the comments of two readers](../images/proofs.png)
+
 ## Before you start
 
 - [Connect to a server](connect.md), and open a document of a project.

@@ -12,6 +12,8 @@ In the thumbnails of the preview, a lock shows next to the number of each locked
 
 ## If a locked page changes
 
+![Pages 1 and 2 have a lock. A notice tells that the locked page 2 changed](../images/page-locks.png)
+
 The edit stays, and you can continue to type. A notice shows the numbers of the locked pages that changed, and their locks change color.
 
 - **Undo the edit** brings the text back to a version in which all locked pages were correct. It does not leave a part of a word or a sentence. One undo in the editor (Ctrl+Z) brings your edits back.

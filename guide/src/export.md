@@ -167,6 +167,16 @@ Published by #book.publisher \
 ISBN #book.isbn
 ```
 
+| Key | Value |
+| --- | --- |
+| `publisher` | The name of the publisher. |
+| `isbn` | The ISBN of the printed book. The barcode on the cover uses it. |
+| `ebook-isbn` | The ISBN of the e-book. |
+| `published` | The date of publication: a year, a month, or a day, for example `"2027-03"`. |
+| `subjects` | A list of subjects, for example `["Printing", "Paper"]`. |
+| `description` | The text that shops show next to the book. |
+| `rights` | The copyright line, for example `"© 2027 Ann Field"`. |
+
 ### Accessibility
 
 Presswork writes the accessibility data into each e-book. It tells the reader about the table of contents, the reading order, and the math. If all images have an alternative text, it also tells that a screen reader can read the full book. Shops in the European Union ask for this data.

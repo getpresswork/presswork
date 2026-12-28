@@ -2,7 +2,7 @@
 
 ![The settings with the colors, the light or dark mode, and the size](../images/settings.png)
 
-Select **Settings…** in the Presswork menu. Click a section at the left, or type a word in the search field, for example "dark". Each change works at once, and Presswork keeps it for the next start. It is the same in all windows.
+Select **Settings…** in the Presswork menu. Click a section at the left, or type a word in the search field, for example "dark". Each change works at once, and Presswork keeps it for the next start. It is the same in all windows. The version of Presswork is at the bottom of the dialog.
 
 ## Appearance
 

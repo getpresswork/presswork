@@ -19,6 +19,8 @@ A language without a region uses the first dictionary of that language, for exam
 
 ## Spelling problems
 
+![A word with a spelling error, and the list with the suggestion and the two word lists](../images/corrections.png)
+
 - A misspelled word has a dotted red line. Keep the mouse pointer on it to see the problem.
 - Push Ctrl+. on the word to see the suggestions of the dictionary. Select one and push Enter.
 - **Add "word" to the word list** adds the word to `presswork-words.txt` in the project folder. Your team shares this list.

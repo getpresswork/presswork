@@ -2,6 +2,8 @@
 
 A test measures the pages of your book. It fails if a page is not as it must be, for example if a heading moves to a different page. The tests are Python programs that use [pytest](https://docs.pytest.org). You do not need Python on your computer.
 
+![The Python tests panel with a test that failed, because two headings moved to a different page](../images/tests.png)
+
 ## Set up the tests
 
 1. Open a project on this computer.

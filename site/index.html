@@ -57,16 +57,17 @@
                 <div class="text">
                     <h3>A Typst editor with a preview of the pages</h3>
                     <p>Presswork compiles your text after each change. Click a point on a page to go to its source, or move the cursor to see its place on the pages.</p>
-                    <p>Completion and tooltips come from the Typst engine. The Typst reference and the packages of Typst Universe open next to your text.</p>
+                    <p>Completion, function hints, and tooltips come from the Typst engine. The Typst reference and the packages of Typst Universe open next to your text.</p>
                 </div>
-                <figure><picture><source srcset="images/detail-docs-dark.png" media="(prefers-color-scheme: dark)"><img src="images/detail-docs.png" width="900" height="850" loading="lazy" alt="The Typst reference in Presswork: the text function with an example and its result."></picture></figure>
+                <figure><picture><source srcset="images/detail-docs-dark.png" media="(prefers-color-scheme: dark)"><img src="images/detail-docs.png" width="1160" height="982" loading="lazy" alt="The Typst reference in Presswork: the text function with an example and its result."></picture></figure>
             </div>
 
             <div class="feature flip">
                 <div class="text">
-                    <h3>Find bad line and page breaks</h3>
+                    <h3>Find and repair bad line and page breaks</h3>
                     <p>The typesetting QA report examines the layout after each compilation. It finds widows, orphans, stacked hyphens, loose lines, short last lines, and lines off the baseline grid.</p>
-                    <p>The preview marks each problem on its page, and a list gives the reason.</p>
+                    <p>The preview marks each problem on its page. For many bad lines, Presswork finds a very small change of the letterspacing that repairs the paragraph.</p>
+                    <p>Lock the pages that are approved. Presswork then tells you if an edit changes one of them.</p>
                 </div>
                 <figure><picture><source srcset="images/detail-breaks-dark.png" media="(prefers-color-scheme: dark)"><img src="images/detail-breaks.png" width="1500" height="930" loading="lazy" alt="A typeset page. Presswork marks a loose line and a last line with only 3 characters."></picture></figure>
             </div>
@@ -77,7 +78,7 @@
                     <p>In suggestion mode, each edit keeps its author and its time. The author of the text accepts or rejects it.</p>
                     <p>The spell checker has dictionaries for 10 languages, and a house style file holds the rules of your team.</p>
                 </div>
-                <figure><picture><source srcset="images/detail-suggestions-dark.png" media="(prefers-color-scheme: dark)"><img src="images/detail-suggestions.png" width="912" height="350" loading="lazy" alt="Suggested insertions in green and deletions in red, with the author and the time in a tooltip."></picture></figure>
+                <figure><picture><source srcset="images/detail-suggestions-dark.png" media="(prefers-color-scheme: dark)"><img src="images/detail-suggestions.png" width="924" height="350" loading="lazy" alt="Suggested insertions in green and deletions in red, with the author and the time in a tooltip."></picture></figure>
             </div>
 
             <div class="feature flip">
@@ -119,10 +120,10 @@
             <div class="feature flip">
                 <div class="text">
                     <h3>Export profiles with preflight</h3>
-                    <p>A project can have export profiles for PDF, EPUB, PNG, and SVG, with the PDF/A and PDF/UA standards. Preflight checks the trim size, the safety margin, the image resolution, and the ink.</p>
-                    <p>The command-line tool runs the same profiles in CI.</p>
+                    <p>A project can have export profiles for PDF, EPUB, PNG, and SVG, with the PDF/X, PDF/A, and PDF/UA standards. Preflight checks the trim size, the safety margin, the image resolution, and the ink.</p>
+                    <p>The official checkers veraPDF and EPUBCheck then examine the finished files. The command-line tool runs the same profiles in CI.</p>
                 </div>
-                <figure><picture><source srcset="images/detail-export-dark.png" media="(prefers-color-scheme: dark)"><img src="images/detail-export.png" width="1330" height="760" loading="lazy" alt="Three export profiles. The result of the print profile lists a color and an image that are not correct for print."></picture></figure>
+                <figure><picture><source srcset="images/detail-export-dark.png" media="(prefers-color-scheme: dark)"><img src="images/detail-export.png" width="1330" height="760" loading="lazy" alt="The Publish workspace: three problems for the print profile, for example a color that is not correct for print, and the result of the export."></picture></figure>
             </div>
 
             <div class="feature">
@@ -144,7 +145,15 @@
             <dl class="grid">
                 <div>
                     <dt>Typst versions</dt>
-                    <dd>Install Typst versions and pin one version for each project. Presswork checks the digest of each download.</dd>
+                    <dd>Use the built-in Typst with corrections or with the official pages, or install and pin a different version.</dd>
+                </div>
+                <div>
+                    <dt>Checks of the source</dt>
+                    <dd>Presswork formats your Typst files, and finds text that Typst does not print, such as the <code>#1</code> in “We are #1”.</dd>
+                </div>
+                <div>
+                    <dt>Tests of the pages</dt>
+                    <dd>Write Python tests that measure your pages, for example the page of each heading. Presswork installs Python for you.</dd>
                 </div>
                 <div>
                     <dt>Tasks and chat</dt>
@@ -153,6 +162,10 @@
                 <div>
                     <dt>Home and scratchpad</dt>
                     <dd>Open your recent projects from the Home tab, or test an idea in the Typst scratchpad.</dd>
+                </div>
+                <div>
+                    <dt>Earlier versions</dt>
+                    <dd>Presswork keeps earlier versions of each text file on your computer, so you can get lost words back.</dd>
                 </div>
                 <div>
                     <dt>Command-line tool</dt>

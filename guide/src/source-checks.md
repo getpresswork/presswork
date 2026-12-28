@@ -12,6 +12,8 @@ Presswork does not format a file with a syntax error or a file with [suggestions
 
 ## Checks of the source
 
+![Marks below signs that Typst does not print, and the list with the correction](../images/source-checks.png)
+
 Presswork finds places in the Typst source that are not errors, but that are possibly a mistake. Such a place has a dotted line in the warning color. Put the pointer on it to read the reason.
 
 | Name | The check finds |

@@ -208,4 +208,11 @@ The website at <https://getpresswork.github.io/presswork/> has three parts:
 - After each push to `main` that changes the website, the Pages workflow runs the script and publishes the result to GitHub Pages.
 - The user guide tells only about the functions of the current release, in ASD-STE100. When a change adds a function for users, also change the guide.
 
-To update a screenshot, run the `render_screens` test, then scale the PNG file to 1600 by 1000 pixels and put it in `site/images`.
+To update all screenshots, run these two commands. The second command needs ImageMagick:
+
+```sh
+ICED_TEST_BACKEND=tiny-skia cargo test --package presswork --lib render_screens -- --ignored
+bash .github/scripts/site-images.sh target/screens
+```
+
+The list in `site-images.sh` tells which scene each picture shows. The script stops if a picture is not in the list, so no picture stays old. Do this before each release, and compare the pictures with the text of the guide.

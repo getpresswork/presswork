@@ -199,6 +199,12 @@ Keep the backup files on a different computer. The command does not write over a
 
 Set `backup_folder` to make a backup each day. The server writes `presswork-<time>.tar.gz` at `backup_time` (UTC), reads the file again to check it, and removes the oldest of these files over `backup_keep`. The server log tells the result of each backup.
 
+| Setting | Environment variable | Default | Use |
+| --- | --- | --- | --- |
+| `backup_folder` | `PRESSWORK_BACKUP_FOLDER` | None. The daily backups are off. | The folder for the daily backups. |
+| `backup_time` | `PRESSWORK_BACKUP_TIME` | `03:00` | The time of the backup in UTC. |
+| `backup_keep` | `PRESSWORK_BACKUP_KEEP` | `7` | The number of backups that stay. |
+
 With Docker Compose, add this line to `.env`, then start the server again with `docker compose up --detach`:
 
 ```sh

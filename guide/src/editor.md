@@ -50,6 +50,8 @@ Presswork changes all Typst files of the project, also files that are not open. 
 
 ## Find and replace
 
+![The find bar with the replace row, and a mark around each result](../images/find.png)
+
 - Push Ctrl+F to open the find bar. Enter or F3 goes to the next result, and Shift+Enter or Shift+F3 to the previous result.
 - **Match case**, **Whole word**, and **Regular expression** change the search. In a regular expression, `$1` in the replacement gives the first group, and `$1cm` gives the first group and then `cm`.
 - Push Ctrl+H to show the replace row. **Replace** changes one result. **Replace all** changes all results in one step, and one undo restores them.
@@ -79,6 +81,8 @@ If you drop a folder, Presswork opens it as a project. It copies a different fil
 
 The table builder shows a Typst table as a grid.
 
+![The table builder with the cells, and the buttons for the columns](../images/table.png)
+
 1. Put the cursor at the place for the table. To change a table, put the cursor in it.
 2. Click **Table…** above the editor.
 3. Type the text of the cells. A cell can contain Typst markup, for example `*bold*` or `$x^2$`. Tab goes to the next cell, and Enter goes to the cell below. After the last cell, they add a row. Shift+Tab in the first cell goes to the buttons.
@@ -92,6 +96,8 @@ The builder keeps the other options of the table, for example `stroke`. A cell o
 
 The math builder shows an equation while you make it.
 
+![The math builder with the source, the symbols, and the equation](../images/equation.png)
+
 1. Put the cursor at the place for the equation. To change an equation, put the cursor in it.
 2. Click **Equation…** above the editor.
 3. Type Typst math, or click a symbol to put it at the cursor. Move the pointer over a symbol to see its name in Typst.
@@ -101,6 +107,8 @@ The math builder shows an equation while you make it.
 ## Page design
 
 **Page design…** above the editor shows the pages, the margins, the text, the headings, and the lists in one form.
+
+![The page design form next to the preview](../images/page-design.png)
 
 1. Open the file that sets the design of your book. Usually, this is the main file.
 2. Click **Page design…** above the editor.

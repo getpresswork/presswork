@@ -17,6 +17,8 @@ If the text has an error, the preview keeps the last good pages. A bar above the
 | Fit width | Fits the pages to the width of the preview. |
 | Open in a window | Moves the preview into its own window, for example on a second screen. Close that window to bring the preview back. |
 
+![The preview with boxes around a loose line, a short last line, and a color that is not correct for print](../images/problem-marks.png)
+
 ## Go between the text and the pages
 
 - Click a point on a page. The editor opens the file of that text and puts the cursor on it.
