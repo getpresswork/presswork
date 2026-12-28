@@ -679,16 +679,14 @@ impl Lines<'_> {
         let trouble = self
             .trouble(field)
             .map(|id| danger(self.localizer.format(id, &args)));
-        let hint = hint.map(|id| muted(self.localizer.text(id)));
+        // The problem takes the place of the hint, so that the fields below
+        // stay where they are.
+        let below = trouble.or_else(|| hint.map(|id| muted(self.localizer.text(id))));
         row![
             container(text(self.localizer.text(label_id(field))))
                 .padding(padding::top(gap::XS))
                 .width(LABEL_WIDTH),
-            column![control]
-                .push(trouble)
-                .push(hint)
-                .spacing(gap::XXS)
-                .width(Fill),
+            column![control].push(below).spacing(gap::XXS).width(Fill),
         ]
         .into()
     }
@@ -967,16 +965,8 @@ mod tests {
                 "0",
                 "Write a whole number from 1 to 65535.",
             ),
-            (
-                Field::PageSize,
-                "a5",
-                "Write the width and the height with a unit, for example 148mm x 210mm.",
-            ),
-            (
-                Field::Bleed,
-                "wide",
-                "Write a length with a unit, for example 3mm or 0.125in.",
-            ),
+            (Field::PageSize, "a5", "Write it as 148mm x 210mm."),
+            (Field::Bleed, "wide", "Write it as 3mm or 0.125in."),
         ] {
             let mut form = edit(0);
             set(&mut form, field, text);
@@ -1119,6 +1109,28 @@ mod tests {
         for words in [failure, "Cancel", "Save"] {
             let view = form.view(&localizer, Some(failure.to_owned()));
             assert!(fits_smallest_window(view, words), "{words}");
+        }
+    }
+    #[test]
+    fn a_wrong_value_does_not_move_the_fields_below() {
+        let localizer = Localizer::english();
+        let place = |form: &ExportForm| {
+            let mut ui = simulator(form.view(&localizer, None));
+            ui.find("Lowest image resolution").unwrap().bounds()
+        };
+        let mut form = edit(0);
+        let before = place(&form);
+
+        for (field, text) in [
+            (Field::Main, "../cover.typ"),
+            (Field::Icc, "../press.icc"),
+            (Field::PageSize, "wide"),
+            (Field::Bleed, "3"),
+            (Field::SafeMargin, "3"),
+            (Field::Ink, "9"),
+        ] {
+            set(&mut form, field, text);
+            assert_eq!(place(&form), before, "{field:?}");
         }
     }
 }

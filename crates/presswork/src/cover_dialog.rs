@@ -23,6 +23,7 @@ pub(crate) const TITLE_INPUT: &str = "cover-title-input";
 const DIALOG_WIDTH: f32 = 940.0;
 const FORM_WIDTH: f32 = 440.0;
 const LABEL_WIDTH: f32 = 130.0;
+const VALUE_WIDTH: f32 = 128.0;
 const FORM_HEIGHT: f32 = 480.0;
 const BLURB_HEIGHT: f32 = 110.0;
 const PICTURE_HEIGHT: f32 = 340.0;
@@ -327,12 +328,11 @@ impl CoverDialog {
                     .padding(gap::S)
                     .style(style::area_or_error(!problems.contains(&CoverField::Blurb))),
             ]
-            .push(
-                problems
-                    .contains(&CoverField::Blurb)
-                    .then(|| danger(localizer.text("cover-problem-blurb"))),
-            )
-            .push(muted(localizer.text("cover-blurb-hint")))
+            .push(if problems.contains(&CoverField::Blurb) {
+                danger(localizer.text("cover-problem-blurb"))
+            } else {
+                muted(localizer.text("cover-blurb-hint"))
+            })
             .spacing(gap::XXS)
             .into(),
         );
@@ -374,14 +374,22 @@ impl CoverDialog {
         } else {
             input
         };
-        labelled(
-            localizer.text(label),
+        let trouble = is_wrong.then(|| danger(localizer.text(problem)));
+        // The problem takes the place of the hint, or it is at the side of a
+        // short field. So the fields below stay where they are.
+        let control: Element<'a, Message> = if hint.is_none() && field != CoverField::Title {
+            row![input.width(VALUE_WIDTH)]
+                .push(trouble)
+                .spacing(gap::S)
+                .align_y(Vertical::Center)
+                .into()
+        } else {
             column![input]
-                .push(is_wrong.then(|| danger(localizer.text(problem))))
-                .push(hint.map(|id| muted(localizer.text(id))))
+                .push(trouble.or_else(|| hint.map(|id| muted(localizer.text(id)))))
                 .spacing(gap::XXS)
-                .into(),
-        )
+                .into()
+        };
+        labelled(localizer.text(label), control)
     }
 
     fn field(&self, field: CoverField) -> (&'static str, &'static str, &str, &'static str) {
@@ -590,18 +598,14 @@ mod tests {
             (
                 CoverField::Isbn,
                 "123",
-                "The ISBN is not correct. It has 13 digits, and the last digit agrees with the others.",
+                "This ISBN is not correct. Compare its 13 digits.",
             ),
             (
                 CoverField::Price,
                 "19.99",
                 "The price code has five digits.",
             ),
-            (
-                CoverField::Width,
-                "wide",
-                "Write a length, for example 3mm or 0.125in.",
-            ),
+            (CoverField::Width, "wide", "Write it as 3mm or 0.125in."),
         ] {
             let before = dialog.place(field).clone();
             set(&mut dialog, field, text);
@@ -710,6 +714,25 @@ mod tests {
                 fits_smallest_window(dialog.view(&localizer), words),
                 "{words}"
             );
+        }
+    }
+    #[test]
+    fn a_wrong_value_does_not_move_the_fields_below() {
+        let localizer = Localizer::english();
+        let place = |dialog: &CoverDialog| {
+            let mut ui = simulator(dialog.view(&localizer));
+            ui.find("Paper").unwrap().bounds()
+        };
+        let mut dialog = dialog(None).unwrap();
+        let before = place(&dialog);
+
+        for (field, text) in [
+            (CoverField::Isbn, "123"),
+            (CoverField::Price, "19.99"),
+            (CoverField::Width, "wide"),
+        ] {
+            set(&mut dialog, field, text);
+            assert_eq!(place(&dialog), before, "{field:?}");
         }
     }
 }

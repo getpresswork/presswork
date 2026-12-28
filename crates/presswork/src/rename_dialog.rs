@@ -16,7 +16,8 @@ pub(crate) const NAME_INPUT: &str = "rename-name";
 const DIALOG_WIDTH: f32 = 420.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 9] = [
+pub(crate) const TEXT_IDS: [&str; 10] = [
+    "rename-end",
     "menu-rename-label",
     "rename-title",
     "rename-places",
@@ -47,6 +48,7 @@ pub(crate) struct RenameDialog {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Fault {
     NotValid,
+    End,
     Taken,
 }
 
@@ -76,7 +78,12 @@ impl RenameDialog {
         if self.taken.contains(name) {
             Some(Fault::Taken)
         } else if !name.is_empty() && !is_label_name(name) {
-            Some(Fault::NotValid)
+            let start = name.trim_end_matches([':', '.']);
+            Some(if is_label_name(start) {
+                Fault::End
+            } else {
+                Fault::NotValid
+            })
         } else {
             None
         }
@@ -107,6 +114,7 @@ impl RenameDialog {
         let (note, tone) = match self.fault() {
             None => (localizer.format("rename-places", &args), Tone::Neutral),
             Some(Fault::NotValid) => (localizer.text("rename-not-valid"), Tone::Danger),
+            Some(Fault::End) => (localizer.text("rename-end"), Tone::Danger),
             Some(Fault::Taken) => {
                 args.set("name", self.name.trim().to_owned());
                 (localizer.format("rename-taken", &args), Tone::Danger)
@@ -188,6 +196,20 @@ mod tests {
             "The document already has the label ink."
         ));
         assert!(!shows(&dialog_of("two words"), "Places: 3. Files: 2."));
+    }
+
+    #[test]
+    fn the_dialog_keeps_its_height_with_a_fault() {
+        let localizer = Localizer::english();
+        let save = |name: &str| {
+            let dialog = dialog_of(name);
+            let mut ui = simulator(dialog.view(&localizer));
+            ui.find("Rename").unwrap().bounds().y
+        };
+
+        for name in ["ink", "two words", "stock:"] {
+            assert_eq!(save(name), save("stock"), "{name}");
+        }
     }
 
     #[test]

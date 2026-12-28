@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use iced::alignment::Vertical;
 use iced::widget::{Id, column, container, opaque, row, space};
-use iced::{Element, Fill};
+use iced::{Element, Fill, Length};
 use presswork_typst::{DesignField, DesignValue, RUNNING_HEADS, page_design, with_page_design};
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::entrance::{Ground, entrance};
@@ -16,6 +16,7 @@ use crate::i18n::Localizer;
 
 const DIALOG_WIDTH: f32 = 560.0;
 const LABEL_WIDTH: f32 = 200.0;
+const VALUE_WIDTH: f32 = 128.0;
 const FORM_HEIGHT: f32 = 480.0;
 const PAPERS: [&str; 14] = [
     "a3",
@@ -195,6 +196,7 @@ impl DesignDialog {
 
     fn line<'a>(&'a self, entry: &'a Entry, localizer: &Localizer) -> Element<'a, Message> {
         let field = entry.field;
+        let mut width = Fill;
         let control: Element<'a, Message> = match (&entry.original, field) {
             (DesignValue::Code, _) => text(localizer.text("design-code"))
                 .size(font_size::SMALL)
@@ -207,31 +209,57 @@ impl DesignDialog {
                 .label(localizer.text("design-justify-on"))
                 .on_toggle(move |on| Message::Set(field, switched(original, on).to_owned()))
                 .with_keys(),
-            _ => text_input(default_value(field), &entry.text)
-                .id(field_id(field))
-                .on_input(move |text| Message::Set(field, text))
-                .on_submit(Message::Save)
-                .padding([gap::XS, gap::S])
-                .style(style::field_or_error(entry.is_correct()))
-                .into(),
+            _ if has_problem(field) => {
+                width = Length::Fixed(VALUE_WIDTH);
+                input(entry)
+            }
+            _ => input(entry),
         };
+        // The problem is at the side of the field, so that the fields below
+        // stay where they are.
         let problem = (!entry.is_correct()).then(|| {
             let words = text(localizer.text(problem_id(field)))
                 .size(font_size::SMALL)
                 .style(style::tone(Tone::Danger));
-            focus::problem(row![space().width(LABEL_WIDTH), words])
+            focus::problem(words)
         });
-        column![
-            row![
-                text(localizer.text(label_id(field))).width(LABEL_WIDTH),
-                container(control).width(Fill)
-            ]
-            .align_y(Vertical::Center)
+        row![
+            text(localizer.text(label_id(field))).width(LABEL_WIDTH),
+            container(control).width(width)
         ]
         .push(problem)
-        .spacing(gap::XXS)
+        .spacing(gap::S)
+        .align_y(Vertical::Center)
         .into()
     }
+}
+
+fn input(entry: &Entry) -> Element<'_, Message> {
+    let field = entry.field;
+    text_input(default_value(field), &entry.text)
+        .id(field_id(field))
+        .on_input(move |text| Message::Set(field, text))
+        .on_submit(Message::Save)
+        .padding([gap::XS, gap::S])
+        .style(style::field_or_error(entry.is_correct()))
+        .into()
+}
+
+/// Tells if the field takes only values of one kind, such as a length.
+fn has_problem(field: DesignField) -> bool {
+    matches!(
+        field,
+        DesignField::MarginTop
+            | DesignField::MarginBottom
+            | DesignField::MarginInside
+            | DesignField::MarginOutside
+            | DesignField::Columns
+            | DesignField::TextSize
+            | DesignField::Leading
+            | DesignField::FirstLineIndent
+            | DesignField::ListIndent
+            | DesignField::ItemIndent
+    )
 }
 
 fn switched(original: &DesignValue, on: bool) -> &'static str {
@@ -473,15 +501,9 @@ mod tests {
     #[test]
     fn a_wrong_value_shows_what_to_write() {
         for (field, words) in [
-            (
-                DesignField::TextSize,
-                "Write a length with a unit, such as 11pt or 0.65em.",
-            ),
-            (
-                DesignField::MarginTop,
-                "Write a length or a percentage, such as 2cm or 10%.",
-            ),
-            (DesignField::Columns, "Write a whole number, 1 or more."),
+            (DesignField::TextSize, "Write it as 11pt or 0.65em."),
+            (DesignField::MarginTop, "Write it as 2cm or 10%."),
+            (DesignField::Columns, "Write 1 or more."),
         ] {
             let mut dialog = dialog(BOOK);
             assert!(!shows(&dialog, words), "{field:?}");
@@ -539,5 +561,20 @@ mod tests {
                 "{words}"
             );
         }
+    }
+    #[test]
+    fn a_wrong_value_does_not_move_the_fields_below() {
+        let localizer = Localizer::english();
+        let place = |dialog: &DesignDialog| {
+            let mut ui = simulator(dialog.view(&localizer));
+            ui.find("Columns").unwrap().bounds()
+        };
+        let mut dialog = dialog(BOOK);
+        let before = place(&dialog);
+
+        set(&mut dialog, DesignField::MarginTop, "wide");
+
+        assert!(!dialog.is_correct());
+        assert_eq!(place(&dialog), before);
     }
 }

@@ -197,6 +197,7 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 - A field and the button next to it have one height, with 8 pixels between them (D388).
 - The buttons of a dialog are always in view, also in the smallest window. The form above them scrolls (D402).
 - The wheel and the touchpad move the content as far as in GTK applications. The content glides, and it moves on after a swipe (D423).
+- A form does not move while you type (D435). The problem of a field takes the place of its hint, or stands at the side of a short field.
 - Show one dialog at a time. A question hides an open form, and the form comes back after the answer (D411).
 - While data loads, show the skeleton: grey bars with the height of the rows that come. Do not show a sentence. The items next to it do not move when the data comes (D411).
 - Use a badge only for an unusual state. Show a usual state as plain text, or do not show it (D411).
@@ -354,7 +355,7 @@ Each export also writes a build report, `<profile name>.report.json`, in the fol
 
 ### Export profiles
 
-**Add profile** and **Edit** open a form with each setting of a profile (D300). A problem shows below its field, and Presswork does not write a profile that has a problem.
+**Add profile** and **Edit** open a form with each setting of a profile (D300). A problem takes the place of the hint below its field, and Presswork does not write a profile that has a problem.
 
 - Presswork writes only the values that changed. The comments, the sequence, and the line ends of the manifest stay.
 - A new profile goes to the end of the manifest. The first new profile of a manifest without profiles also writes the built-in PDF profile, so that the list keeps it.

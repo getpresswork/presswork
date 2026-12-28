@@ -54,7 +54,7 @@ An export profile keeps the settings of one export, for example the file for the
 3. Fill in only the fields that you need. An empty field uses the default value.
 4. Click **Save**.
 
-If a value is not correct, the form shows the problem below the field, and Presswork does not save the profile. A warning shows if two profiles write the same file.
+If a value is not correct, the form shows the problem in the place of the hint, and Presswork does not save the profile. A warning shows if two profiles write the same file.
 
 To remove a profile, click **Remove**, and then click the button **Remove** with the name of the profile. **Keep** stops the removal. The files of earlier exports stay in the folder.
 

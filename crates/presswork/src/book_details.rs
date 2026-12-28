@@ -239,8 +239,11 @@ fn line<'a>(
     labelled(
         localizer.text(label),
         column![input]
-            .push(problem.map(danger))
-            .push(hint.map(|id| muted(localizer.text(id))))
+            .push(
+                problem
+                    .map(danger)
+                    .or_else(|| hint.map(|id| muted(localizer.text(id)))),
+            )
             .spacing(gap::XXS)
             .into(),
     )
@@ -346,7 +349,7 @@ mod tests {
         set(&mut details, Field::Isbn, "978-0-306-40615-8");
         assert!(shows(
             &details,
-            "This ISBN is not correct. It has 13 digits, and the last digit agrees with the others."
+            "This ISBN is not correct. Compare its 13 digits."
         ));
         assert_eq!(details.finished(), None);
 
@@ -385,6 +388,25 @@ mod tests {
                 fits_smallest_window(details.view(&localizer), words),
                 "{words}"
             );
+        }
+    }
+    #[test]
+    fn a_wrong_value_does_not_move_the_fields_below() {
+        let localizer = Localizer::english();
+        let place = |details: &BookDetails| {
+            let mut ui = simulator(details.view(&localizer));
+            ui.find("Rights").unwrap().bounds()
+        };
+        let mut details = BookDetails::open(&Publication::default());
+        let before = place(&details);
+
+        for (field, text) in [
+            (Field::Isbn, "123"),
+            (Field::EbookIsbn, "123"),
+            (Field::Published, "2026-13-45"),
+        ] {
+            set(&mut details, field, text);
+            assert_eq!(place(&details), before, "{field:?}");
         }
     }
 }

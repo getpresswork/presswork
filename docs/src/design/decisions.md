@@ -4290,3 +4290,10 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** After **Use the saved files**, the note names the files that lose their unsaved text and has the button **Delete the unsaved text**. The tabs, the cursor, and the workspace stay.
 - **Reason:** The usual question has the buttons **Save**, **Do not save**, and **Cancel**. After a click on **Use the saved files**, a person could not know which button does that. The project also opened again, so the tabs were lost.
 - **Other options:** No question. The text cannot come back after that, so one wrong click costs all of it.
+
+## D435. A form does not move while you type
+
+- **Status:** Accepted
+- **Decision:** A problem with a value does not move the other fields of a form. If the field has a hint, the problem takes the place of the hint. If the field has no hint, it is short, and the problem stands at its side. Hints and problems have one line. The number of results next to a find field has a fixed width, so the field and the buttons also stay in place.
+- **Reason:** Most values are wrong while you type them. For example, `3` is not a length until the unit follows. Before, the problem was a new line below the field, and each letter could move all the fields and buttons below it.
+- **Other options:** An empty line below each field keeps the place for a problem, but it makes long forms longer. A problem that shows only after you leave the field moves the form at that time.
