@@ -1872,6 +1872,9 @@ impl App {
         }
         self.pane = pane;
         self.closed_pane = None;
+        if pane != Pane::Source {
+            self.file_panel.unselect();
+        }
         if self.room == Room::NarrowWithSide {
             self.room = Room::NarrowWithPane;
         }

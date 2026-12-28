@@ -373,4 +373,15 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn files_marks_a_picture_only_while_it_is_open() {
+        let (mut app, _folder) = opened("Text.", &["taper.png"]);
+        let open = crate::file_panel::Message::Open(PathBuf::from("taper.png"));
+        send(&mut app, Message::Files(open));
+        assert_eq!(app.file_panel.selected(), Some(Path::new("taper.png")));
+
+        send(&mut app, Message::Pane(crate::app::Pane::Docs));
+
+        assert_eq!(app.file_panel.selected(), None);
+    }
 }
