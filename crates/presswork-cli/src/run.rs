@@ -18,6 +18,7 @@ use presswork_typst::{
 use crate::cli::{Build, Cli, Command, Files, Target};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::location::line_column;
+use crate::python;
 use crate::verify::Verifier;
 
 pub(crate) const SUCCESS: u8 = 0;
@@ -38,6 +39,8 @@ pub(crate) fn run(cli: &Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Command::Build(build) => work(&build.target, Some(build), &mut console),
         Command::Check(target) => work(target, None, &mut console),
         Command::Format(files) => format(files, &mut console),
+        Command::Test(tests) => python::test(tests, &mut console),
+        Command::Engine => python::engine(&mut console),
     };
     match done {
         Ok(()) => SUCCESS,
@@ -592,6 +595,15 @@ impl Console<'_> {
 
     fn written(&mut self, places: &Places<'_>, file: &Path) {
         let _ = writeln!(self.out, "{}", places.shown(file));
+    }
+
+    pub(crate) fn wrote(&mut self, file: &Path) {
+        let _ = writeln!(self.out, "{}", file.display());
+    }
+
+    /// Writes a line of another program.
+    pub(crate) fn note(&mut self, line: &str) {
+        let _ = writeln!(self.err, "{line}");
     }
 
     fn export_error(

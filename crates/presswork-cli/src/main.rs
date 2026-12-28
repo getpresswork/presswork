@@ -1,6 +1,7 @@
 mod cli;
 mod i18n;
 mod location;
+mod python;
 mod run;
 mod verify;
 

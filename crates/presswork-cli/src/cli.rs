@@ -21,6 +21,36 @@ pub(crate) enum Command {
     Check(Target),
     #[command(about = "Write the Typst files of the project in the standard format.")]
     Format(Files),
+    #[command(
+        about = "Run the Python tests of the project. The first run downloads uv and Python."
+    )]
+    Test(Tests),
+    /// The Python tests start this command to typeset their documents.
+    #[command(hide = true)]
+    Engine,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Args)]
+pub(crate) struct Tests {
+    #[arg(
+        long,
+        help = "Write the files that a project needs for its tests, and add pytest. Files that are already there stay as they are."
+    )]
+    pub(crate) set_up: bool,
+    #[arg(
+        long,
+        value_name = "PROGRAM",
+        help = "Use this uv program. The default is the uv of the desktop application."
+    )]
+    pub(crate) uv: Option<PathBuf>,
+    #[arg(
+        value_name = "FOLDER",
+        default_value = ".",
+        help = "The folder of the project or of the Typst package."
+    )]
+    pub(crate) folder: PathBuf,
+    #[arg(last = true, value_name = "OPTION", help = "Options for pytest.")]
+    pub(crate) pytest: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Args)]
@@ -106,6 +136,19 @@ mod tests {
                     dictionaries: None,
                     folder: PathBuf::from("."),
                 },
+            })
+        );
+    }
+
+    #[test]
+    fn the_test_command_gives_the_last_options_to_pytest() {
+        assert_eq!(
+            parse(&["test", "books/notes", "--", "--record", "-k", "pages"]).command,
+            Command::Test(Tests {
+                set_up: false,
+                uv: None,
+                folder: PathBuf::from("books/notes"),
+                pytest: ["--record", "-k", "pages"].map(str::to_owned).into(),
             })
         );
     }

@@ -96,3 +96,8 @@ verify-fault = { $count ->
 }
 verify-failed = { $program } did not check { $path }. { $error }
 verify-epub = EPUB 3
+
+test-no-project = The folder { $folder } has no presswork.toml or typst.toml file.
+test-none = The folder { $folder } has no Python tests. To add them, use --set-up.
+test-no-folder = Presswork found no folder for Python and uv.
+test-stopped = The tests stopped. { $error }

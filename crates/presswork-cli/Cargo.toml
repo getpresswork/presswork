@@ -19,6 +19,7 @@ fluent-bundle.workspace = true
 mimalloc.workspace = true
 presswork-language.workspace = true
 presswork-project.workspace = true
+presswork-python.workspace = true
 presswork-toolchain.workspace = true
 presswork-typst.workspace = true
 unic-langid = { workspace = true, features = ["macros"] }

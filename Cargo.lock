@@ -5645,6 +5645,7 @@ dependencies = [
  "mimalloc",
  "presswork-language",
  "presswork-project",
+ "presswork-python",
  "presswork-toolchain",
  "presswork-typst",
  "tempfile",
