@@ -24,6 +24,7 @@ use crate::problems::problem_text;
 use crate::toolchain_panel::sentence;
 
 const LIST_WIDTH: f32 = 640.0;
+pub(crate) const PAGE: &str = "publish-page";
 
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
@@ -42,6 +43,8 @@ pub(crate) enum Message {
         result: Result<Export, ExportFailure>,
     },
     ShowProblem(usize, usize),
+    /// Shows the list of problems above the profiles.
+    ShowList,
     /// Checks the exported file with its reference program, and downloads the
     /// program first if it is not there.
     Check(usize),
@@ -306,6 +309,7 @@ impl PublishView {
                 }
             }
             Message::Details
+            | Message::ShowList
             | Message::Cover
             | Message::Export(_)
             | Message::ExportChanged(_)
@@ -569,9 +573,11 @@ impl PublishView {
                     args.set("count", report.problems.len());
                     return lines
                         .push(
-                            text(localizer.format("publish-problems-above", &args))
-                                .size(font_size::SMALL)
-                                .style(style::tone(Tone::Warning)),
+                            small_button(
+                                localizer.format("publish-problems-above", &args),
+                                style::link,
+                            )
+                            .on_press(Message::ShowList),
                         )
                         .width(Fill)
                         .into();
@@ -700,7 +706,7 @@ pub(crate) fn page<'a, Message: 'a>(
 ) -> Element<'a, Message> {
     let sections = column(sections).spacing(gap::XXL).width(LIST_WIDTH);
     let content = container(sections).center_x(Fill).padding(gap::XL);
-    container(scrollable(content).width(Fill).height(Fill))
+    container(scrollable(content).id(PAGE).width(Fill).height(Fill))
         .width(Fill)
         .height(Fill)
         .style(style::page)

@@ -3156,6 +3156,10 @@ impl App {
             publish_view::Message::ShowProblem(index, problem) => {
                 self.show_export_problem(index, problem)
             }
+            publish_view::Message::ShowList => operation::scroll_to(
+                publish_view::PAGE,
+                operation::AbsoluteOffset { x: 0.0, y: 0.0 },
+            ),
             message => self.change_profiles(message),
         }
     }

@@ -165,14 +165,12 @@ impl App {
         let Some((_, problem)) = self.publish.found().get(index) else {
             return Task::none();
         };
-        if problem.source.is_some() {
-            return self.show_source(problem.source.clone(), Positions::Preview);
-        }
-        let Some(page) = problem.page else {
-            return Task::none();
-        };
+        let (source, page) = (problem.source.clone(), problem.page);
+        let source = self.show_source(source, Positions::Preview);
         let workspace = self.select_workspace(Workspace::Write);
-        Task::batch([workspace, self.preview.go_to_page(page)])
+        // The text of a running head comes from a heading on a different page.
+        let page = page.map_or_else(Task::none, |page| self.preview.go_to_page(page));
+        Task::batch([source, workspace, page])
     }
 
     pub(super) fn show_source_problem(&mut self, index: usize) -> Task<Message> {
@@ -313,6 +311,7 @@ impl App {
                     text(self.localizer.text("readiness-none")),
                 ]
                 .spacing(gap::S)
+                .padding([gap::XS, gap::S])
                 .align_y(Vertical::Center),
             );
         }
@@ -588,5 +587,31 @@ mod tests {
         assert_eq!(app.workspace, Workspace::Write);
         send(&mut app, Message::ShowCheck(Check::Quotations));
         assert_eq!(app.workspace, Workspace::Research);
+    }
+    #[test]
+    fn a_problem_with_a_running_head_leads_to_its_page() {
+        let manifest = format!("{PDF}safe-margin = \"20mm\"\n");
+        let text = "#set page(margin: 30mm, header: context { \
+                    query(heading).first().body })\n\
+                    = Ink\n#pagebreak()\nTwo.\n#pagebreak()\nThree.";
+        let (app, _folder) = opened(&manifest, text);
+        let last = app
+            .publish
+            .found()
+            .iter()
+            .position(|(_, problem)| problem.page == Some(2) && problem.source.is_some());
+
+        let mut hands = crate::testing::Hands::on(app);
+        for workspace in [Workspace::Write, Workspace::Publish] {
+            hands.tell(Message::SelectWorkspace(workspace));
+            hands.redraw();
+        }
+
+        hands.tell(Message::ShowFound(last.unwrap()));
+        hands.redraw();
+        hands.redraw();
+
+        assert_eq!(hands.app.workspace, Workspace::Write);
+        assert_eq!(hands.app.preview.current_page(), Some(2));
     }
 }
