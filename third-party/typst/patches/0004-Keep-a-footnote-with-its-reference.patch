@@ -622,3 +622,19 @@ index 66d560f..4c14f42 100644
          }
      }
  
+diff --git a/crates/typst-library/src/model/footnote.rs b/crates/typst-library/src/model/footnote.rs
+index 4464a06..853967b 100644
+--- a/crates/typst-library/src/model/footnote.rs
++++ b/crates/typst-library/src/model/footnote.rs
+@@ -55,6 +55,11 @@ use crate::visualize::{LineElem, Stroke};
+ /// #link("https://github.com/typst/typst/issues/1467#issuecomment-1588799440")[here]
+ /// for more information.
+ ///
++/// = Corrected pages in Presswork <corrected-pages>
++/// If a project uses the corrected pages of Presswork, these rules apply:
++///
++/// - A footnote is not on a page before its reference.
++///
+ /// = Accessibility <accessibility>
+ /// Footnotes will be read by Assistive Technology (AT) immediately after the
+ /// spot in the text where they are referenced, just like how they appear in

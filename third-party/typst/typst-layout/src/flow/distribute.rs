@@ -11,7 +11,7 @@ use typst_utils::Numeric;
 
 use super::{
     Child, ColumnText, Composer, FlowMode, FlowResult, LineChild, MultiChild, MultiSpill,
-    PlacedChild, SingleChild, Stop, Work,
+    Origin, PlacedChild, SingleChild, Stop, Work,
 };
 
 /// Distributes as many children as fit from `composer.work` into the first
@@ -107,9 +107,9 @@ enum Item<'a, 'b> {
     /// An introspection tag.
     Tag(&'a Tag),
     /// Absolute spacing and its weakness level.
-    Abs(Abs, u8),
+    Abs(Abs, u8, Origin),
     /// Fractional spacing or a fractional block.
-    Fr(Fr, u8, Option<&'b SingleChild<'a>>),
+    Fr(Fr, u8, Result<&'b SingleChild<'a>, Origin>),
     /// A frame for a laid out line or block, and what it is.
     Frame(Frame, Axes<FixedAlignment>, FrameKind),
     /// A frame for an absolutely (not floatingly) placed child.
@@ -218,8 +218,10 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         check_stop();
         match child {
             Child::Tag(tag) => self.tag(tag),
-            Child::Rel(amount, weakness) => self.rel(*amount, *weakness),
-            Child::Fr(fr, weakness) => self.fr(*fr, *weakness),
+            Child::Rel(amount, weakness, origin) => {
+                self.rel(*amount, *weakness, *origin);
+            }
+            Child::Fr(fr, weakness, origin) => self.fr(*fr, *weakness, *origin),
             Child::Line(line) => self.line(line)?,
             Child::Single(single) => self.single(single)?,
             Child::Multi(multi) => self.multi(multi)?,
@@ -245,19 +247,19 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
     }
 
     /// Processes relative spacing.
-    fn rel(&mut self, amount: Rel<Abs>, weakness: u8) {
+    fn rel(&mut self, amount: Rel<Abs>, weakness: u8, origin: Origin) {
         let amount = amount.relative_to(self.regions.base().y);
-        if weakness > 0 && !self.keep_weak_rel_spacing(amount, weakness) {
+        if weakness > 0 && !self.keep_weak_rel_spacing(amount, weakness, origin) {
             return;
         }
 
         self.regions.size.y -= amount;
-        self.items.push(Item::Abs(amount, weakness));
+        self.items.push(Item::Abs(amount, weakness, origin));
     }
 
     /// Processes fractional spacing.
-    fn fr(&mut self, fr: Fr, weakness: u8) {
-        if weakness > 0 && !self.keep_weak_fr_spacing(fr, weakness) {
+    fn fr(&mut self, fr: Fr, weakness: u8, origin: Origin) {
+        if weakness > 0 && !self.keep_weak_fr_spacing(fr, weakness, origin) {
             return;
         }
 
@@ -265,33 +267,38 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         // spacing as no stronger fr spacing can exist.
         self.trim_spacing();
 
-        self.items.push(Item::Fr(fr, weakness, None));
+        self.items.push(Item::Fr(fr, weakness, Err(origin)));
     }
 
     /// Decides whether to keep weak spacing based on previous items. If there
     /// is a preceding weak spacing, it might be patched in place.
-    fn keep_weak_rel_spacing(&mut self, amount: Abs, weakness: u8) -> bool {
+    fn keep_weak_rel_spacing(
+        &mut self,
+        amount: Abs,
+        weakness: u8,
+        origin: Origin,
+    ) -> bool {
         for item in self.items.iter_mut().rev() {
             match *item {
                 // When previous weak relative spacing exists that's at most as
                 // weak, we reuse the old item, set it to the maximum of both,
                 // and discard the new item.
-                Item::Abs(prev_amount, prev_weakness @ 1..) => {
+                Item::Abs(prev_amount, prev_weakness @ 1.., _) => {
                     if weakness <= prev_weakness
                         && (weakness < prev_weakness || amount > prev_amount)
                     {
                         self.regions.size.y -= amount - prev_amount;
-                        *item = Item::Abs(amount, weakness);
+                        *item = Item::Abs(amount, weakness, origin);
                     }
                     return false;
                 }
                 // These are "peeked beyond" for spacing collapsing purposes.
-                Item::Tag(_) | Item::Abs(_, 0) | Item::Placed(..) => {}
+                Item::Tag(_) | Item::Abs(_, 0, _) | Item::Placed(..) => {}
                 // Any kind of fractional spacing destructs weak relative
                 // spacing.
-                Item::Fr(.., None) => return false,
+                Item::Fr(.., Err(_)) => return false,
                 // These naturally support the spacing.
-                Item::Frame(..) | Item::Fr(.., Some(_)) => return true,
+                Item::Frame(..) | Item::Fr(.., Ok(_)) => return true,
             }
         }
         false
@@ -299,17 +306,17 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
 
     /// Decides whether to keep weak fractional spacing based on previous items.
     /// If there is a preceding weak spacing, it might be patched in place.
-    fn keep_weak_fr_spacing(&mut self, fr: Fr, weakness: u8) -> bool {
+    fn keep_weak_fr_spacing(&mut self, fr: Fr, weakness: u8, origin: Origin) -> bool {
         for item in self.items.iter_mut().rev() {
             match *item {
                 // When previous weak fr spacing exists that's at most as weak,
                 // we reuse the old item, set it to the maximum of both, and
                 // discard the new item.
-                Item::Fr(prev_fr, prev_weakness @ 1.., None) => {
+                Item::Fr(prev_fr, prev_weakness @ 1.., Err(_)) => {
                     if weakness <= prev_weakness
                         && (weakness < prev_weakness || fr > prev_fr)
                     {
-                        *item = Item::Fr(fr, weakness, None);
+                        *item = Item::Fr(fr, weakness, Err(origin));
                     }
                     return false;
                 }
@@ -319,9 +326,9 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
                 Item::Tag(_) | Item::Abs(..) | Item::Placed(..) => {}
                 // For weak + strong fr spacing, we keep both, same as for
                 // weak + strong rel spacing.
-                Item::Fr(.., None) => return true,
+                Item::Fr(.., Err(_)) => return true,
                 // These naturally support the spacing.
-                Item::Frame(..) | Item::Fr(.., Some(_)) => return true,
+                Item::Frame(..) | Item::Fr(.., Ok(_)) => return true,
             }
         }
         false
@@ -331,12 +338,12 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
     fn trim_spacing(&mut self) {
         for (i, item) in self.items.iter().enumerate().rev() {
             match *item {
-                Item::Abs(amount, 1..) => {
+                Item::Abs(amount, 1.., _) => {
                     self.regions.size.y += amount;
                     self.items.remove(i);
                     break;
                 }
-                Item::Fr(_, 1.., None) => {
+                Item::Fr(_, 1.., Err(_)) => {
                     self.items.remove(i);
                     break;
                 }
@@ -350,7 +357,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
     fn weak_spacing(&mut self) -> Abs {
         for item in self.items.iter().rev() {
             match *item {
-                Item::Abs(amount, 1..) => return amount,
+                Item::Abs(amount, 1.., _) => return amount,
                 Item::Tag(_) | Item::Abs(..) | Item::Placed(..) => {}
                 Item::Frame(..) | Item::Fr(..) => break,
             }
@@ -411,7 +418,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         if let Some(fr) = single.fr {
             self.footnotes(&frame, Abs::zero(), false, single.span())?;
             self.flush_tags();
-            self.items.push(Item::Fr(fr, 0, Some(single)));
+            self.items.push(Item::Fr(fr, 0, Ok(single)));
             return Ok(());
         }
 
@@ -735,10 +742,10 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         // Determine the amount of used space and the sum of fractionals.
         for item in &self.items {
             match item {
-                Item::Abs(v, _) => used.y += *v,
+                Item::Abs(v, ..) => used.y += *v,
                 Item::Fr(v, _, child) => {
                     frs += *v;
-                    has_fr_child |= child.is_some();
+                    has_fr_child |= child.is_ok();
                 }
                 Item::Frame(frame, _, kind) => {
                     used.y += frame.height();
@@ -773,7 +780,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         let mut fr_frames = vec![];
         if has_fr_child {
             for item in &self.items {
-                let Item::Fr(v, _, Some(single)) = item else { continue };
+                let Item::Fr(v, _, Ok(single)) = item else { continue };
                 let length = v.share(frs, fr_space);
                 let pod = Region::new(Size::new(region.size.x, length), region.expand);
                 let frame = single.layout(self.composer.engine, pod)?;
@@ -806,16 +813,26 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
                     let pos = Point::with_y(y);
                     output.push(pos, FrameItem::Tag(tag.clone()));
                 }
-                Item::Abs(v, _) => {
+                Item::Abs(v, _, origin) => {
+                    let pos = Point::with_y(offset + ruler.position(free));
+                    output.push_flow_space(pos, origin.space(v));
                     offset += v;
                 }
                 Item::Fr(v, _, single) => {
                     let length = v.share(frs, fr_space);
-                    if let Some(single) = single {
-                        let frame = fr_frames.next().unwrap();
-                        let x = single.align.x.position(size.x - frame.width());
-                        let pos = Point::new(x, offset);
-                        output.push_frame(pos, frame);
+                    match single {
+                        Ok(single) => {
+                            let frame = fr_frames.next().unwrap();
+                            let x = single.align.x.position(size.x - frame.width());
+                            let pos = Point::new(x, offset);
+                            output.push_frame(pos, frame);
+                        }
+                        Err(origin) => {
+                            output.push_flow_space(
+                                Point::with_y(offset),
+                                origin.space(length),
+                            );
+                        }
                     }
                     offset += length;
                 }

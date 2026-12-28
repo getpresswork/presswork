@@ -34,10 +34,19 @@ index 00adabd..bb5ea03 100644
      let alt = {
          let prefix = prefix.as_ref().map(|p| p.plain_text()).unwrap_or_default();
 diff --git a/crates/typst-library/src/model/footnote.rs b/crates/typst-library/src/model/footnote.rs
-index 4464a06..03db7c4 100644
+index 6d05e10..65b01c8 100644
 --- a/crates/typst-library/src/model/footnote.rs
 +++ b/crates/typst-library/src/model/footnote.rs
-@@ -83,6 +83,12 @@ pub struct FootnoteElem {
+@@ -61,6 +61,8 @@ use crate::visualize::{LineElem, Stroke};
+ /// - A footnote is not on a page before its reference.
+ /// - A page has three lines of text or more above a long footnote. The rest of
+ ///   the footnote goes to the next page.
++/// - An @outline[outline] does not repeat the footnotes of its headings and
++///   captions, and they do not change the numbers of other footnotes.
+ ///
+ /// = Accessibility <accessibility>
+ /// Footnotes will be read by Assistive Technology (AT) immediately after the
+@@ -90,6 +92,12 @@ pub struct FootnoteElem {
      /// footnote this one should point to.
      #[required]
      pub body: FootnoteBody,
@@ -51,7 +60,7 @@ index 4464a06..03db7c4 100644
  
  #[scope]
 diff --git a/crates/typst-library/src/model/outline.rs b/crates/typst-library/src/model/outline.rs
-index e1a0d45..ba7964a 100644
+index 74889e2..b422a79 100644
 --- a/crates/typst-library/src/model/outline.rs
 +++ b/crates/typst-library/src/model/outline.rs
 @@ -20,7 +20,7 @@ use crate::layout::{
@@ -63,7 +72,7 @@ index e1a0d45..ba7964a 100644
  use crate::pdf::PdfMarkerTag;
  use crate::text::{LocalName, SpaceElem, TextElem};
  
-@@ -653,7 +653,7 @@ impl OutlineEntry {
+@@ -656,7 +656,7 @@ impl OutlineEntry {
          context: Tracked<Context>,
          span: Span,
      ) -> SourceResult<Content> {
@@ -72,7 +81,7 @@ index e1a0d45..ba7964a 100644
          let page = self.page(engine, context, span)?;
          self.build_inner(context, span, body, page)
      }
-@@ -662,8 +662,17 @@ impl OutlineEntry {
+@@ -665,8 +665,17 @@ impl OutlineEntry {
      /// entry in the outline. For a heading, this is its @heading.body[`body`];
      /// for a figure a caption and for equations, it is empty.
      #[func]

@@ -3960,3 +3960,16 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The external security audit comes before the first release with encrypted projects. Encryption at rest also comes after 1.0.
 - **Reason:** A publisher can make and sell books with these functions. The other parts would delay the release, and the needs of the first users can change them.
 - **Other options:** Release 1.0 with only the functions of today. Release 1.0 after all nine milestones.
+
+## D407. Facts about lines and spaces from Typst
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner (patches that help with tests of pages, and their documentation). Default (the details).
+- **Decision:**
+  - A patch for Typst puts the facts about each line of a paragraph into the finished page: its place in the paragraph, its height, its width, the change of its spaces, and its end.
+  - A second patch puts the source of each vertical space there: the line spacing, the paragraph spacing, the space above or below a block, or a call of `v`. Each space also has the place in the text that sets it.
+  - These facts are not a part of the layout. They do not change a page, and the language does not show them.
+  - The typesetting checks use the lines. Before, they had to calculate the lines from the positions of the letters. A formula in a line then made two lines or more.
+  - A patch for Typst also changes the documentation. The reference in the Docs pane tells the effect of each correction, and a script makes sure that the table of patches is complete.
+- **Reason:** Typst knows the lines and the spaces during the layout, and removes this knowledge from the result. A calculation from the positions is only a guess. Tests of a page need the exact values, and a person who reads a failed test needs the source of a space.
+- **Not in this version:** The facts for text in a block that a transformation turns or scales.
+- **Other options:** Better rules for the guess. Special elements in the document that tell their position, which each author must add.

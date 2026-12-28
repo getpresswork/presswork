@@ -56,6 +56,15 @@ use crate::visualize::{LineElem, Stroke};
 /// #link("https://github.com/typst/typst/issues/1467#issuecomment-1588799440")[here]
 /// for more information.
 ///
+/// = Corrected pages in Presswork <corrected-pages>
+/// If a project uses the corrected pages of Presswork, these rules apply:
+///
+/// - A footnote is not on a page before its reference.
+/// - A page has three lines of text or more above a long footnote. The rest of
+///   the footnote goes to the next page.
+/// - An @outline[outline] does not repeat the footnotes of its headings and
+///   captions, and they do not change the numbers of other footnotes.
+///
 /// = Accessibility <accessibility>
 /// Footnotes will be read by Assistive Technology (AT) immediately after the
 /// spot in the text where they are referenced, just like how they appear in

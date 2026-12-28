@@ -36,3 +36,17 @@ index 51ff1c2..ac0a795 100644
              && spill.as_ref().is_some_and(|s| s.exist_non_empty_frame)
              && self.regions.may_progress()
          {
+diff --git a/crates/typst-library/src/model/outline.rs b/crates/typst-library/src/model/outline.rs
+index e1a0d45..74889e2 100644
+--- a/crates/typst-library/src/model/outline.rs
++++ b/crates/typst-library/src/model/outline.rs
+@@ -159,6 +159,9 @@ pub struct OutlineElem {
+     /// The outline's heading will not be numbered by default, but you can force
+     /// it to be with a show-set rule:
+     /// `{show outline: set heading(numbering: "1.")}`
++    ///
++    /// _Presswork:_ With the corrected pages, the title stays on the page of the
++    /// first entry.
+     pub title: Smart<Option<Content>>,
+ 
+     /// The type of element to include in the outline.

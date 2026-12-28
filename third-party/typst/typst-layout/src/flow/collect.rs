@@ -13,9 +13,10 @@ use typst_library::introspection::{
     Introspector, Location, Locator, LocatorLink, SplitLocator, Tag, TagElem,
 };
 use typst_library::layout::{
-    Abs, AlignElem, Alignment, Axes, BlockElem, ColbreakElem, FixedAlignment, FlushElem,
-    Fr, Fragment, Frame, FrameItem, FrameParent, Inherit, PagebreakElem, PlaceElem,
-    PlacementScope, Ratio, Region, Regions, Rel, Size, Sizing, Spacing, VElem,
+    Abs, AlignElem, Alignment, Axes, BlockElem, ColbreakElem, FixedAlignment, FlowSpace,
+    FlowSpaceCause, FlushElem, Fr, Fragment, Frame, FrameItem, FrameParent, Inherit,
+    PagebreakElem, PlaceElem, PlacementScope, Ratio, Region, Regions, Rel, Size, Sizing,
+    Spacing, VElem,
 };
 use typst_library::model::ParElem;
 use typst_library::routines::Pair;
@@ -136,7 +137,7 @@ impl<'a> Collector<'a, '_, '_> {
         }
 
         let leading = styles.resolve(ParElem::leading);
-        self.lines(lines, leading, styles);
+        self.lines(lines, leading, styles, Span::detached());
 
         for (c, _) in &self.children[end..] {
             let elem = c.to_packed::<TagElem>().unwrap();
@@ -148,11 +149,12 @@ impl<'a> Collector<'a, '_, '_> {
 
     /// Collect vertical spacing into a relative or fractional child.
     fn v(&mut self, elem: &'a Packed<VElem>, styles: StyleChain<'a>) {
+        let origin = Origin(FlowSpaceCause::V, elem.span());
         self.output.push(match elem.amount {
             Spacing::Rel(rel) => {
-                Child::Rel(rel.resolve(styles), elem.weak.get(styles) as u8)
+                Child::Rel(rel.resolve(styles), elem.weak.get(styles) as u8, origin)
             }
-            Spacing::Fr(fr) => Child::Fr(fr, elem.weak.get(styles) as u8),
+            Spacing::Fr(fr) => Child::Fr(fr, elem.weak.get(styles) as u8, origin),
         });
     }
 
@@ -177,18 +179,26 @@ impl<'a> Collector<'a, '_, '_> {
         let spacing = elem.spacing.resolve(styles);
         let leading = elem.leading.resolve(styles);
 
-        self.output.push(Child::Rel(spacing.into(), 4));
+        let origin = Origin(FlowSpaceCause::Par, elem.span());
 
-        self.lines(lines, leading, styles);
+        self.output.push(Child::Rel(spacing.into(), 4, origin));
 
-        self.output.push(Child::Rel(spacing.into(), 4));
+        self.lines(lines, leading, styles, elem.span());
+
+        self.output.push(Child::Rel(spacing.into(), 4, origin));
         self.par_situation = ParSituation::Consecutive;
 
         Ok(())
     }
 
     /// Collect laid-out lines.
-    fn lines(&mut self, lines: Vec<Frame>, leading: Abs, styles: StyleChain<'a>) {
+    fn lines(
+        &mut self,
+        lines: Vec<Frame>,
+        leading: Abs,
+        styles: StyleChain<'a>,
+        span: Span,
+    ) {
         let align = styles.resolve(AlignElem::alignment);
         let costs = styles.get(TextElem::costs);
 
@@ -214,7 +224,8 @@ impl<'a> Collector<'a, '_, '_> {
 
         for (i, frame) in lines.into_iter().enumerate() {
             if i > 0 {
-                self.output.push(Child::Rel(leading.into(), 5));
+                let origin = Origin(FlowSpaceCause::Leading, span);
+                self.output.push(Child::Rel(leading.into(), 5, origin));
             }
 
             // To prevent widows and orphans, we require enough space for
@@ -266,13 +277,19 @@ impl<'a> Collector<'a, '_, '_> {
         };
 
         let fallback = LazyCell::new(|| styles.resolve(ParElem::spacing));
-        let spacing = |amount| match amount {
-            Smart::Auto => Child::Rel((*fallback).into(), 4),
-            Smart::Custom(Spacing::Rel(rel)) => Child::Rel(rel.resolve(styles), 3),
-            Smart::Custom(Spacing::Fr(fr)) => Child::Fr(fr, 2),
+        let spacing = |amount, cause| {
+            let origin = Origin(cause, elem.span());
+            match amount {
+                Smart::Auto => Child::Rel((*fallback).into(), 4, origin),
+                Smart::Custom(Spacing::Rel(rel)) => {
+                    Child::Rel(rel.resolve(styles), 3, origin)
+                }
+                Smart::Custom(Spacing::Fr(fr)) => Child::Fr(fr, 2, origin),
+            }
         };
 
-        self.output.push(spacing(elem.above.get(styles)));
+        self.output
+            .push(spacing(elem.above.get(styles), FlowSpaceCause::Above));
 
         if !breakable || fr.is_some() {
             self.output.push(Child::Single(self.boxed(SingleChild {
@@ -297,7 +314,8 @@ impl<'a> Collector<'a, '_, '_> {
             })));
         };
 
-        self.output.push(spacing(elem.below.get(styles)));
+        self.output
+            .push(spacing(elem.below.get(styles), FlowSpaceCause::Below));
         self.par_situation = ParSituation::Other;
     }
 
@@ -400,6 +418,17 @@ impl<'a> Collector<'a, '_, '_> {
     }
 }
 
+/// The setting that asks for a vertical space, and the source of its element.
+#[derive(Debug, Copy, Clone)]
+pub struct Origin(pub FlowSpaceCause, pub Span);
+
+impl Origin {
+    /// The space on the page.
+    pub fn space(self, amount: Abs) -> FlowSpace {
+        FlowSpace { amount, cause: self.0, source: self.1 }
+    }
+}
+
 /// A prepared child in flow layout.
 ///
 /// The larger variants are bump-boxed to keep the enum size down.
@@ -408,9 +437,9 @@ pub enum Child<'a> {
     /// An introspection tag.
     Tag(&'a Tag),
     /// Relative spacing with a specific weakness level.
-    Rel(Rel<Abs>, u8),
+    Rel(Rel<Abs>, u8, Origin),
     /// Fractional spacing with a specific weakness level.
-    Fr(Fr, u8),
+    Fr(Fr, u8, Origin),
     /// An already layouted line of a paragraph.
     Line(BumpBox<'a, LineChild>),
     /// An unbreakable block.

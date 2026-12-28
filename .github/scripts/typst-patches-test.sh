@@ -95,6 +95,7 @@ diff --git a/crates/typst-two/src/lib.rs b/crates/typst-two/src/lib.rs
 -two
 +changed too
 EOF
+echo "| Change two crates | The effect. | No |" > "${folder}/README.md"
 lock() {
   printf '[[package]]\nname = "typst-one"\nversion = "1.0.0"\n%s' "$1" > "${root}/Cargo.lock"
 }
@@ -109,6 +110,11 @@ bash "${script}" build
 [[ ! -e "${folder}/typst-two" ]] || fail "a crate that is not in the list is not in the repository"
 
 bash "${script}" check > /dev/null || fail "crates that agree with the patches are correct"
+
+cp "${folder}/README.md" "${work}/README.md"
+echo "| A different patch | The effect. | No |" > "${folder}/README.md"
+if bash "${script}" check > /dev/null 2>&1; then fail "a patch without a row in the README is an error"; fi
+cp "${work}/README.md" "${folder}/README.md"
 
 echo "by hand" >> "${folder}/typst-one/src/other.rs"
 if bash "${script}" check > /dev/null 2>&1; then fail "a change by hand is an error"; fi

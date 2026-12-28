@@ -31,7 +31,11 @@ pub struct Frame {
     /// Determines whether it is a boundary for gradient drawing.
     kind: FrameKind,
     /// Why the regions in this frame ended before they were full.
-    ends: RegionEnds,
+    ends: Marks<RegionEnd>,
+    /// The lines of the paragraphs in this frame.
+    lines: Marks<ParLine>,
+    /// The vertical spaces between the lines and the blocks in this frame.
+    spaces: Marks<FlowSpace>,
 }
 
 /// Constructor, accessors and setters.
@@ -47,7 +51,9 @@ impl Frame {
             baseline: None,
             items: Arc::new(LazyHash::new(vec![])),
             kind,
-            ends: RegionEnds::default(),
+            ends: Marks::default(),
+            lines: Marks::default(),
+            spaces: Marks::default(),
         }
     }
 
@@ -157,7 +163,19 @@ impl Frame {
     /// The free spaces at the ends of the regions in this frame, with the
     /// positions of their top-left corners.
     pub fn region_ends(&self) -> &[(Point, RegionEnd)] {
-        self.ends.0.as_deref().map_or(&[], Vec::as_slice)
+        self.ends.as_slice()
+    }
+
+    /// The lines of the paragraphs in this frame, with the position of the left
+    /// end of each baseline.
+    pub fn par_lines(&self) -> &[(Point, ParLine)] {
+        self.lines.as_slice()
+    }
+
+    /// The vertical spaces between the lines and the blocks in this frame, with
+    /// the positions of their top-left corners.
+    pub fn flow_spaces(&self) -> &[(Point, FlowSpace)] {
+        self.spaces.as_slice()
     }
 }
 
@@ -188,7 +206,39 @@ impl Frame {
     /// Add the reason for the end of a region, with the position of the free
     /// space.
     pub fn push_region_end(&mut self, pos: Point, end: RegionEnd) {
-        self.ends.extend(std::iter::once((pos, end)));
+        self.ends.push(pos, end);
+    }
+
+    /// Add the facts about a line of a paragraph, with the position of the left
+    /// end of its baseline.
+    pub fn push_par_line(&mut self, pos: Point, line: ParLine) {
+        self.lines.push(pos, line);
+    }
+
+    /// Add a vertical space, with the position of its top-left corner.
+    pub fn push_flow_space(&mut self, pos: Point, space: FlowSpace) {
+        self.spaces.push(pos, space);
+    }
+
+    /// Add the marks of a frame that goes into this one.
+    fn append_marks(&mut self, pos: Point, frame: &Frame) {
+        self.ends.append(pos, &frame.ends);
+        self.lines.append(pos, &frame.lines);
+        self.spaces.append(pos, &frame.spaces);
+    }
+
+    /// Move the marks by an offset.
+    fn translate_marks(&mut self, offset: Point) {
+        self.ends.translate(offset);
+        self.lines.translate(offset);
+        self.spaces.translate(offset);
+    }
+
+    /// Remove the marks.
+    fn clear_marks(&mut self) {
+        self.ends = Marks::default();
+        self.lines = Marks::default();
+        self.spaces = Marks::default();
     }
 
     /// Add a frame at a position in the foreground.
@@ -196,7 +246,7 @@ impl Frame {
     /// Automatically decides whether to inline the frame or to include it as a
     /// group based on the number of items in it.
     pub fn push_frame(&mut self, pos: Point, frame: Frame) {
-        self.ends.append(pos, &frame.ends);
+        self.append_marks(pos, &frame);
         if self.should_inline(&frame) {
             self.inline(self.layer(), pos, frame);
         } else {
@@ -230,7 +280,7 @@ impl Frame {
 
     /// Add a frame at a position in the background.
     pub fn prepend_frame(&mut self, pos: Point, frame: Frame) {
-        self.ends.append(pos, &frame.ends);
+        self.append_marks(pos, &frame);
         if self.should_inline(&frame) {
             self.inline(0, pos, frame);
         } else {
@@ -299,7 +349,7 @@ impl Frame {
 impl Frame {
     /// Remove all items from the frame.
     pub fn clear(&mut self) {
-        self.ends = RegionEnds::default();
+        self.clear_marks();
         if Arc::strong_count(&self.items) == 1 {
             Arc::make_mut(&mut self.items).clear();
         } else {
@@ -324,7 +374,7 @@ impl Frame {
     /// Move the baseline and contents of the frame by an offset.
     pub fn translate(&mut self, offset: Point) {
         if !offset.is_zero() {
-            self.ends.translate(offset);
+            self.translate_marks(offset);
             if let Some(baseline) = &mut self.baseline {
                 *baseline += offset.y;
             }
@@ -337,7 +387,7 @@ impl Frame {
     /// Move the contents of the frame without changing the baseline.
     pub fn translate_visual(&mut self, offset: Point) {
         if !offset.is_zero() {
-            self.ends.translate(offset);
+            self.translate_marks(offset);
             for (point, _) in Arc::make_mut(&mut self.items).iter_mut() {
                 *point += offset;
             }
@@ -367,7 +417,7 @@ impl Frame {
     /// Arbitrarily transform the contents of the frame.
     pub fn transform(&mut self, transform: Transform) {
         if !self.is_empty() {
-            self.ends = RegionEnds::default();
+            self.clear_marks();
             self.group(|g| g.transform = transform);
         }
     }
@@ -404,6 +454,8 @@ impl Frame {
         let mut wrapper = Frame::soft(self.size);
         wrapper.baseline = self.baseline;
         wrapper.ends = std::mem::take(&mut self.ends);
+        wrapper.lines = std::mem::take(&mut self.lines);
+        wrapper.spaces = std::mem::take(&mut self.spaces);
         let mut group = GroupItem::new(std::mem::take(self));
         f(&mut group);
         wrapper.push(Point::zero(), FrameItem::Group(group));
@@ -514,32 +566,115 @@ pub enum RegionEndCause {
     End,
 }
 
-/// The ends of the regions in a frame. They are not part of the layout, so two
-/// frames that differ only in them have the same hash.
-#[derive(Default, Clone)]
-struct RegionEnds(Option<Arc<Vec<(Point, RegionEnd)>>>);
+/// A line of a paragraph.
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub struct ParLine {
+    /// The index of the line in its paragraph.
+    pub index: usize,
+    /// The number of lines in the paragraph.
+    pub count: usize,
+    /// The width that the line can fill.
+    pub width: Abs,
+    /// The height of the line above its baseline.
+    pub ascent: Abs,
+    /// The height of the line below its baseline.
+    pub descent: Abs,
+    /// The width of the text without a change of its spaces.
+    pub natural: Abs,
+    /// How much a justified line changes its spaces, from -1 for the smallest
+    /// permitted spaces to 1 for the largest.
+    pub ratio: f64,
+    /// The space that the line adds at each place after that, because the
+    /// largest permitted spaces do not fill it.
+    pub extra: Abs,
+    /// What is at the end of the line.
+    pub end: ParLineEnd,
+}
 
-impl RegionEnds {
-    fn extend(&mut self, ends: impl Iterator<Item = (Point, RegionEnd)>) {
-        Arc::make_mut(self.0.get_or_insert_default()).extend(ends);
+/// What is at the end of a line in a paragraph.
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+pub enum ParLineEnd {
+    /// The end of the paragraph.
+    Par,
+    /// A line break in the source.
+    Break,
+    /// A hyphen that the layout added in a word.
+    Hyphen,
+    /// A hyphen or a dash from the source.
+    Dash,
+    /// The end of a word.
+    Word,
+}
+
+/// A vertical space between two lines or blocks.
+///
+/// If two or more settings ask for a space at one place, and the layout uses
+/// only one of them, this is the space that it uses.
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub struct FlowSpace {
+    /// The height of the space.
+    pub amount: Abs,
+    /// The setting that gives the space.
+    pub cause: FlowSpaceCause,
+    /// The source of the element with this setting.
+    pub source: Span,
+}
+
+/// The setting that gives a vertical space.
+#[derive(Debug, Copy, Clone, Eq, PartialEq)]
+pub enum FlowSpaceCause {
+    /// The leading of a paragraph.
+    Leading,
+    /// The spacing of a paragraph.
+    Par,
+    /// The space above a block.
+    Above,
+    /// The space below a block.
+    Below,
+    /// An element for vertical space.
+    V,
+}
+
+/// Facts about places in a frame. They are not part of the layout, so two
+/// frames that differ only in them have the same hash.
+#[derive(Clone)]
+struct Marks<T>(Option<Arc<Vec<(Point, T)>>>);
+
+impl<T: Clone> Marks<T> {
+    fn as_slice(&self) -> &[(Point, T)] {
+        self.0.as_deref().map_or(&[], Vec::as_slice)
+    }
+
+    fn push(&mut self, pos: Point, mark: T) {
+        Arc::make_mut(self.0.get_or_insert_default()).push((pos, mark));
     }
 
     fn append(&mut self, pos: Point, other: &Self) {
-        if let Some(ends) = &other.0 {
-            self.extend(ends.iter().map(|(p, end)| (*p + pos, end.clone())));
+        let Some(marks) = &other.0 else { return };
+        if self.0.is_none() && pos.is_zero() {
+            self.0 = Some(marks.clone());
+            return;
         }
+        let moved = marks.iter().map(|(p, mark)| (*p + pos, mark.clone()));
+        Arc::make_mut(self.0.get_or_insert_default()).extend(moved);
     }
 
     fn translate(&mut self, offset: Point) {
-        if let Some(ends) = &mut self.0 {
-            for (point, _) in Arc::make_mut(ends) {
+        if let Some(marks) = &mut self.0 {
+            for (point, _) in Arc::make_mut(marks) {
                 *point += offset;
             }
         }
     }
 }
 
-impl Hash for RegionEnds {
+impl<T> Default for Marks<T> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
+impl<T> Hash for Marks<T> {
     fn hash<H: Hasher>(&self, _: &mut H) {}
 }
 

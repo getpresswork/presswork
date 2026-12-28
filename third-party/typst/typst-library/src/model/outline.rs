@@ -160,6 +160,9 @@ pub struct OutlineElem {
     /// The outline's heading will not be numbered by default, but you can force
     /// it to be with a show-set rule:
     /// `{show outline: set heading(numbering: "1.")}`
+    ///
+    /// _Presswork:_ With the corrected pages, the title stays on the page of the
+    /// first entry.
     pub title: Smart<Option<Content>>,
 
     /// The type of element to include in the outline.

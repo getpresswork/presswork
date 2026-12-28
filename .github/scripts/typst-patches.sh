@@ -9,7 +9,7 @@ usage() {
   cat >&2 << 'EOF'
 Usage: typst-patches.sh COMMAND
   build                Write the changed crates from the official releases and the patches.
-  check                Make sure that the crates in the repository agree with the patches.
+  check                Make sure that the crates and the README agree with the patches.
   open PROJECT FOLDER  Clone PROJECT into FOLDER, with one commit for each patch.
   save PROJECT FOLDER  Write the patches from the commits in FOLDER, then build.
 PROJECT is typst or krilla.
@@ -86,8 +86,18 @@ build() {
   done
 }
 
+# The subject of a patch, also if it goes across two lines.
+subject() {
+  sed -n '/^Subject: /,/^$/p' "$1" | tr -d '\n' | sed 's/^Subject: \[PATCH\] //'
+}
+
 check() {
-  local name
+  local name patch
+  for patch in "${folder}"/patches/*.patch; do
+    if ! grep -qF "| $(subject "${patch}") |" "${folder}/README.md"; then
+      fail "The table in ${folder#"${root}/"}/README.md has no row for \"$(subject "${patch}")\"."
+    fi
+  done
   write_crates
   for name in $(names); do
     if ! diff -r "${work}/${name}" "${folder}/${name}"; then

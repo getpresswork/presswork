@@ -77,3 +77,17 @@ index ac0a795..5f6bead 100644
      }
  
      /// Processes an unbreakable block.
+diff --git a/crates/typst-library/src/text/mod.rs b/crates/typst-library/src/text/mod.rs
+index 7246b2c..fe7538c 100644
+--- a/crates/typst-library/src/text/mod.rs
++++ b/crates/typst-library/src/text/mod.rs
+@@ -594,6 +594,9 @@ pub struct TextElem {
+     /// default of `{100%}`, prevents them. More nuanced cost specification for
+     /// these modifications is planned for the future.)
+     ///
++    /// _Presswork:_ With the corrected pages, this also prevents a widow or an
++    /// orphan that a @footnote[footnote] causes.
++    ///
+     /// ```example
+     /// #set text(hyphenate: true, size: 11.4pt)
+     /// #set par(justify: true)

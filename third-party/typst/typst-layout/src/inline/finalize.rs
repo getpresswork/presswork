@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use typst_library::introspection::SplitLocator;
 use typst_utils::Numeric;
 
@@ -27,9 +28,8 @@ pub fn finalize(
     };
 
     // Stack the lines into one frame per region.
-    lines
-        .iter()
-        .map(|line| commit(engine, p, line, width, region.y, locator))
+    (0..lines.len())
+        .map(|index| commit(engine, p, lines, index, width, region.y, locator))
         .collect::<SourceResult<_>>()
         .map(Fragment::frames)
 }

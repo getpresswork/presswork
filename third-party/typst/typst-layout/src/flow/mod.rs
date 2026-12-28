@@ -34,7 +34,7 @@ use typst_utils::{LazyHash, NonZeroExt, Numeric, Protected};
 
 use self::block::{layout_multi_block, layout_single_block};
 use self::collect::{
-    Child, LineChild, MultiChild, MultiSpill, PlacedChild, SingleChild, collect,
+    Child, LineChild, MultiChild, MultiSpill, Origin, PlacedChild, SingleChild, collect,
 };
 use self::compose::{ColumnText, Composer, FootnoteSpill, compose};
 use self::distribute::distribute;

@@ -601,3 +601,16 @@ index 4c14f42..7d76aab 100644
      /// Queued tags that will be attached to the next frame.
      tags: EcoVec<&'a Tag>,
      /// Identifies floats and footnotes that can be skipped if visited because
+diff --git a/crates/typst-library/src/model/footnote.rs b/crates/typst-library/src/model/footnote.rs
+index 853967b..6d05e10 100644
+--- a/crates/typst-library/src/model/footnote.rs
++++ b/crates/typst-library/src/model/footnote.rs
+@@ -59,6 +59,8 @@ use crate::visualize::{LineElem, Stroke};
+ /// If a project uses the corrected pages of Presswork, these rules apply:
+ ///
+ /// - A footnote is not on a page before its reference.
++/// - A page has three lines of text or more above a long footnote. The rest of
++///   the footnote goes to the next page.
+ ///
+ /// = Accessibility <accessibility>
+ /// Footnotes will be read by Assistive Technology (AT) immediately after the

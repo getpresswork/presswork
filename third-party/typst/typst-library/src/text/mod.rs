@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 //! Text handling.
 
 mod case;
@@ -593,6 +594,9 @@ pub struct TextElem {
     /// (Currently, `{0%}` allows widows/orphans; anything else, including the
     /// default of `{100%}`, prevents them. More nuanced cost specification for
     /// these modifications is planned for the future.)
+    ///
+    /// _Presswork:_ With the corrected pages, this also prevents a widow or an
+    /// orphan that a @footnote[footnote] causes.
     ///
     /// ```example
     /// #set text(hyphenate: true, size: 11.4pt)

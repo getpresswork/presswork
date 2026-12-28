@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use crate::diag::{HintedStrResult, SourceResult, bail};
 use crate::engine::Engine;
 use crate::foundations::{
@@ -374,6 +375,9 @@ pub struct BlockElem {
     ///
     /// This is, by default, set on heading blocks to prevent orphaned headings
     /// at the bottom of the page.
+    ///
+    /// _Presswork:_ With the corrected pages, a caption above a long table and
+    /// the heading before it also stay with the first rows of the table.
     ///
     /// ```example
     /// >>> #set page(height: 140pt)

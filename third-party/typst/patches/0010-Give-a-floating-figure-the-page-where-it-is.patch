@@ -218,3 +218,18 @@ index 9a9aa2d..69dab79 100644
      }
  }
  
+diff --git a/crates/typst-library/src/model/figure.rs b/crates/typst-library/src/model/figure.rs
+index b3426ec..eab26f2 100644
+--- a/crates/typst-library/src/model/figure.rs
++++ b/crates/typst-library/src/model/figure.rs
+@@ -155,6 +155,10 @@ pub struct FigureElem {
+     /// controlled by the @place.clearance[`clearance`] argument on the `place`
+     /// function.
+     ///
++    /// _Presswork:_ With the corrected pages, an @outline[outline] and each link
++    /// use the page where the floating figure is. In the official layout, this
++    /// can be the page before it.
++    ///
+     /// ```example
+     /// #set page(height: 200pt)
+     /// #show figure: set place(

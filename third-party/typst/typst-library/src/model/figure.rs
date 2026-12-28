@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use std::borrow::Cow;
 use std::num::NonZeroUsize;
 use std::str::FromStr;
@@ -154,6 +155,10 @@ pub struct FigureElem {
     /// The gap between the main flow content and the floating figure is
     /// controlled by the @place.clearance[`clearance`] argument on the `place`
     /// function.
+    ///
+    /// _Presswork:_ With the corrected pages, an @outline[outline] and each link
+    /// use the page where the floating figure is. In the official layout, this
+    /// can be the page before it.
     ///
     /// ```example
     /// #set page(height: 200pt)

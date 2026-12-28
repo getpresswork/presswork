@@ -1,9 +1,12 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use std::fmt::{self, Debug, Formatter};
 use std::ops::{Deref, DerefMut};
 
 use typst_library::engine::Engine;
 use typst_library::introspection::{SplitLocator, Tag, TagFlags};
-use typst_library::layout::{Abs, Dir, Em, Fr, Frame, FrameItem, Point};
+use typst_library::layout::{
+    Abs, Dir, Em, Fr, Frame, FrameItem, ParLine, ParLineEnd, Point,
+};
 use typst_library::model::ParLineMarker;
 use typst_library::text::{Lang, TextElem, families, variant};
 use typst_utils::Numeric;
@@ -38,6 +41,8 @@ pub struct Line<'a> {
     /// Whether the line ends with a hyphen or dash, either naturally or through
     /// hyphenation.
     pub dash: Option<Dash>,
+    /// Whether the text requires a break after the line.
+    pub mandatory: bool,
 }
 
 impl Line<'_> {
@@ -48,6 +53,7 @@ impl Line<'_> {
             width: Abs::zero(),
             justify: false,
             dash: None,
+            mandatory: false,
         }
     }
 
@@ -190,7 +196,8 @@ pub fn line<'a>(
     // Compute the line's width.
     let width = items.iter().map(Item::natural_width).sum();
 
-    Line { items, width, justify, dash }
+    let mandatory = breakpoint == Breakpoint::Mandatory;
+    Line { items, width, justify, dash, mandatory }
 }
 
 /// Collects / reshapes all items for the line with the given `range`.
@@ -487,11 +494,13 @@ pub fn apply_shift<'a>(
 pub fn commit(
     engine: &mut Engine,
     p: &Preparation,
-    line: &Line,
+    lines: &[Line],
+    index: usize,
     width: Abs,
     full: Abs,
     locator: &mut SplitLocator<'_>,
 ) -> SourceResult<Frame> {
+    let line = &lines[index];
     let mut remaining = width - line.width - p.config.hanging_indent;
     let mut offset = Abs::zero();
 
@@ -615,6 +624,30 @@ pub fn commit(
     let size = Size::new(width, top + bottom);
     let mut output = Frame::soft(size);
     output.set_baseline(top);
+    output.push_par_line(
+        Point::with_y(top),
+        ParLine {
+            index,
+            count: lines.len(),
+            width: size.x,
+            ascent: top,
+            descent: bottom,
+            natural: line.width,
+            ratio: justification_ratio,
+            extra: extra_justification,
+            end: if index + 1 == lines.len() {
+                ParLineEnd::Par
+            } else if line.mandatory {
+                ParLineEnd::Break
+            } else {
+                match line.dash {
+                    Some(Dash::Soft) => ParLineEnd::Hyphen,
+                    Some(Dash::Hard | Dash::Other) => ParLineEnd::Dash,
+                    None => ParLineEnd::Word,
+                }
+            },
+        },
+    );
 
     if let Some(marker) = &p.config.numbering_marker {
         add_par_line_marker(&mut output, marker, engine, locator, top);

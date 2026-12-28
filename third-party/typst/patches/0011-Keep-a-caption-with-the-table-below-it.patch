@@ -54,3 +54,17 @@ index 60cf2d9..00adabd 100644
              OuterVAlignment::Bottom => (realized, caption.pack()),
          };
          realized = Content::sequence(vec![
+diff --git a/crates/typst-library/src/layout/container.rs b/crates/typst-library/src/layout/container.rs
+index f5d7a1d..bebf753 100644
+--- a/crates/typst-library/src/layout/container.rs
++++ b/crates/typst-library/src/layout/container.rs
+@@ -375,6 +375,9 @@ pub struct BlockElem {
+     /// This is, by default, set on heading blocks to prevent orphaned headings
+     /// at the bottom of the page.
+     ///
++    /// _Presswork:_ With the corrected pages, a caption above a long table and
++    /// the heading before it also stay with the first rows of the table.
++    ///
+     /// ```example
+     /// >>> #set page(height: 140pt)
+     /// // Disable stickiness of headings.
