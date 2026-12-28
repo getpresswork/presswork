@@ -10,6 +10,8 @@ On macOS, use Cmd in place of Ctrl, and Option in place of Alt, with the excepti
 | Ctrl+E | Show the recent files of the project. The file before the open file is selected, so Enter goes back to it. |
 | Ctrl+O | Open a project folder. |
 | Ctrl+S | Save the file in the editor. |
+| Ctrl+Tab and Ctrl+Shift+Tab | Go to the next or the previous file tab. |
+| Ctrl+W | Close the file tab. The last tab stays open. |
 | Ctrl+Shift+N | Open a new window. |
 | Ctrl+Comma | Open the settings. |
 | Ctrl+Q | Close all windows of Presswork. |

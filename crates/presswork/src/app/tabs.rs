@@ -72,6 +72,30 @@ impl App {
         opened
     }
 
+    /// Opens the tab after the active tab, or before it. After the last tab
+    /// comes the first one.
+    pub(super) fn next_tab(&mut self, back: bool) -> Task<Message> {
+        let files = self.project.as_ref().map_or_default(Project::files);
+        let shown = self.tabs.shown(self.file.as_deref(), files);
+        let active = shown
+            .iter()
+            .position(|path| Some(path.as_path()) == self.file.as_deref())
+            .filter(|_| self.shows_write() && shown.len() > 1);
+        let Some(active) = active else {
+            return Task::none();
+        };
+        let step = if back { shown.len() - 1 } else { 1 };
+        let next = shown[(active + step) % shown.len()].clone();
+        self.tab_message(editor_tabs::Message::Select(next))
+    }
+
+    pub(super) fn close_tab(&mut self) -> Task<Message> {
+        match self.file.clone().filter(|_| self.shows_write()) {
+            Some(file) => self.tab_message(editor_tabs::Message::Close(file)),
+            None => Task::none(),
+        }
+    }
+
     pub(super) fn tab_strip(&self) -> Element<'_, Message> {
         let Some(project) = &self.project else {
             return text(self.editor_title()).font(font::UI_SEMIBOLD).into();
@@ -113,6 +137,35 @@ mod tests {
             Message::FolderPicked(Some(folder.path().to_path_buf())),
         );
         (app, folder)
+    }
+
+    #[test]
+    fn the_keys_change_and_close_the_tabs() {
+        let (mut app, folder) = opened();
+        fs::write(folder.path().join("part.typ"), "Part.\n").unwrap();
+        app.refresh_files();
+        let mut hands = Hands::on(app);
+        for file in ["notes.typ", "part.typ"] {
+            let open = file_panel::Message::Open(PathBuf::from(file));
+            hands.tell(Message::Files(open));
+        }
+        let back = Modifiers::CTRL | Modifiers::SHIFT;
+        for (modifiers, file) in [
+            (Modifiers::CTRL, "main.typ"),
+            (Modifiers::CTRL, "notes.typ"),
+            (back, "main.typ"),
+            (back, "part.typ"),
+        ] {
+            hands.press(Named::Tab, modifiers);
+            assert_eq!(hands.app.file.as_deref(), Some(Path::new(file)));
+        }
+
+        hands.press_letter("w", Modifiers::COMMAND);
+        assert_eq!(hands.app.file.as_deref(), Some(Path::new("notes.typ")));
+        hands.press_letter("w", Modifiers::COMMAND);
+        hands.press_letter("w", Modifiers::COMMAND);
+        assert_eq!(hands.app.file.as_deref(), Some(Path::new("main.typ")));
+        assert_eq!(hands.app.editor.document().buffer().to_string(), "= Book\n");
     }
 
     #[test]

@@ -72,6 +72,8 @@ Until the project model is ready, the Write workspace shows a scratch document. 
 | Ctrl+Shift+Space | Show the parameters of the function at the cursor. |
 | Ctrl+. | Show the corrections for the spelling or house style problem at the cursor. In a suggestion, accept or reject the suggestion. |
 | Ctrl+Shift+E | Start or stop suggestion mode. |
+| Ctrl+Tab and Ctrl+Shift+Tab | Go to the next or the previous file tab. |
+| Ctrl+W | Close the file tab. |
 | F12 | Go to the definition of the item at the cursor. |
 | F1 | Open the Typst documentation next to the editor. |
 | Ctrl+F | Open the find bar. |

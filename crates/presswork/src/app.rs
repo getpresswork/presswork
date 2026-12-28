@@ -2741,6 +2741,9 @@ impl App {
         if let Some(task) = self.tool_window_key(&key, physical_key, modifiers) {
             return task;
         }
+        if key == keyboard::Key::Named(keyboard::key::Named::Tab) && modifiers.control() {
+            return self.next_tab(modifiers.shift());
+        }
         if !modifiers.command() {
             return Task::none();
         }
@@ -2758,6 +2761,7 @@ impl App {
                 return self.choose(menu::Item::UsualSize);
             }
             Some('s') => self.save(),
+            Some('w') if !modifiers.shift() && !modifiers.alt() => return self.close_tab(),
             Some('o') => return self.open_folder(),
             Some('q') => return self.quit_all(),
             Some('n') if modifiers.shift() => return self.new_window(),

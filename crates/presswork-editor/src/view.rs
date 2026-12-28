@@ -668,7 +668,11 @@ impl<'a, Message> EditorView<'a, Message> {
                 shell.publish(on_vim(pressed));
                 true
             }
-            _ => vim.mode() != VimMode::Insert && *key == Key::Named(Named::Tab),
+            _ => {
+                vim.mode() != VimMode::Insert
+                    && *key == Key::Named(Named::Tab)
+                    && !modifiers.control()
+            }
         }
     }
 
@@ -1475,6 +1479,8 @@ fn command(
             Some(Command::Act(Action::MoveLines { down: true }))
         }
         Key::Named(Named::Enter) => Some(Command::Act(Action::Newline)),
+        // The window uses these keys to change the tab.
+        Key::Named(Named::Tab) if modifiers.control() => None,
         Key::Named(Named::Tab) => Some(Command::Act(Action::Indent { out: extend })),
         Key::Named(Named::Backspace) => deletion(Deletion::WordBackward, Deletion::Backward),
         Key::Named(Named::Delete) => deletion(Deletion::WordForward, Deletion::Forward),
@@ -3353,6 +3359,14 @@ mod tests {
             _ => Physical::Code(Code::F24),
         };
         command(key, physical, modifiers, text)
+    }
+
+    #[test]
+    fn the_window_gets_the_keys_for_its_tabs() {
+        for modifiers in [Modifiers::CTRL, Modifiers::CTRL | Modifiers::SHIFT] {
+            let tab = Key::Named(Named::Tab);
+            assert_eq!(key_command(&tab, modifiers, Some("\t")), None);
+        }
     }
 
     #[test]
