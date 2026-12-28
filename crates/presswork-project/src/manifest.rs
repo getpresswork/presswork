@@ -296,6 +296,18 @@ impl ExportProfile {
     }
 }
 
+/// The usual name of a standard, for example “PDF/A-2b” for `a-2b`.
+#[must_use]
+pub fn standard_label(name: &str) -> String {
+    if name.starts_with(|character: char| character.is_ascii_digit()) {
+        return format!("PDF {name}");
+    }
+    match name.split_once('-') {
+        Some((family, version)) => format!("PDF/{}-{version}", family.to_uppercase()),
+        None => format!("PDF/{}", name.to_uppercase()),
+    }
+}
+
 fn among<'a>(standards: &'a [String], names: &[&str]) -> Vec<&'a str> {
     standards
         .iter()
@@ -1185,6 +1197,13 @@ mod tests {
         assert_eq!(problem("out/"), Some(ProfileProblem::OutputName));
         assert_eq!(problem("main.typ"), Some(ProfileProblem::OutputExtension));
         assert_eq!(problem("book"), Some(ProfileProblem::OutputExtension));
+    }
+
+    #[test]
+    fn standards_have_the_names_of_the_standards() {
+        assert_eq!(standard_label("a-2b"), "PDF/A-2b");
+        assert_eq!(standard_label("ua-1"), "PDF/UA-1");
+        assert_eq!(standard_label("1.7"), "PDF 1.7");
     }
 
     #[test]

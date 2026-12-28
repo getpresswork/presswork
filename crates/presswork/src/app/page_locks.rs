@@ -278,12 +278,12 @@ mod tests {
 
     use iced_test::simulator;
     use presswork_editor::Action;
+    use presswork_project::page_numbers;
     use presswork_text::Position;
 
     use super::super::send;
     use super::*;
     use crate::menu::Item;
-    use crate::page_lock::page_numbers;
     use crate::publish_view;
     use crate::testing::run_task;
     use crate::workspace::Workspace;

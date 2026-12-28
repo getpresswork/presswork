@@ -379,28 +379,10 @@ pub(crate) fn parse_pages(text: &str, count: usize) -> Option<Vec<usize>> {
     (!pages.is_empty()).then(|| pages.into_iter().collect())
 }
 
-/// Writes the numbers of sorted pages, for example `12, 14–16`.
-pub(crate) fn page_numbers(pages: &[usize]) -> String {
-    let mut parts: Vec<(usize, usize)> = Vec::new();
-    for page in pages {
-        match parts.last_mut() {
-            Some((_, last)) if *last + 1 == *page => *last = *page,
-            _ => parts.push((*page, *page)),
-        }
-    }
-    let parts: Vec<String> = parts
-        .into_iter()
-        .map(|(first, last)| match last - first {
-            0 => (first + 1).to_string(),
-            1 => format!("{}, {}", first + 1, last + 1),
-            _ => format!("{}–{}", first + 1, last + 1),
-        })
-        .collect();
-    parts.join(", ")
-}
-
 #[cfg(test)]
 mod tests {
+    use presswork_project::page_numbers;
+
     use super::*;
 
     fn text(words: &str) -> Vec<OpenText> {

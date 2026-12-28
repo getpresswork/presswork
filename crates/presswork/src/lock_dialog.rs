@@ -1,12 +1,13 @@
 use iced::Element;
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space};
+use presswork_project::page_numbers;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog, dialog_button, small_button, text, text_input};
 use presswork_ui::{font, font_size, line_height, space as gap};
 
 use crate::i18n::{FluentArgs, Localizer};
-use crate::page_lock::{PageLocks, page_numbers, parse_pages};
+use crate::page_lock::{PageLocks, parse_pages};
 
 const PAGES_INPUT: &str = "lock-pages";
 const DIALOG_WIDTH: f32 = 460.0;
