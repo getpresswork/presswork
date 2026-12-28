@@ -1,0 +1,294 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Mon, 28 Dec 2026 16:48:59 +0000
+Subject: [PATCH] Look for the hyphen of a text one time
+
+The optimized line breaks try many lines that end with a hyphen, and each of
+these lines looked for the hyphen in all fonts again. Now the lines of a
+paragraph share the hyphen of each text.
+
+diff --git a/crates/typst-layout/src/inline/line.rs b/crates/typst-layout/src/inline/line.rs
+index 1aff360..c7fa06c 100644
+--- a/crates/typst-layout/src/inline/line.rs
++++ b/crates/typst-layout/src/inline/line.rs
+@@ -177,9 +177,8 @@ pub fn line<'a>(
+             Some((idx, _)) => (idx.before(), pred_text),
+             None => (LogicalIndex::START, pred_text),
+         };
+-        if let Some(hyphen) =
+-            ShapedText::hyphen(engine, p.config.fallback, base, trim.shaping, false)
+-        {
++        if let Some(hyphen) = Hyphen::find(engine, p.config.fallback, base) {
++            let hyphen = ShapedText::hyphen(hyphen, base, trim.shaping, false);
+             items.prepend(Item::Text(hyphen), idx);
+         }
+     }
+@@ -187,9 +186,9 @@ pub fn line<'a>(
+     // Add a hyphen at the line end, if we ended on a soft hyphen.
+     if dash == Some(Dash::Soft)
+         && let Some((base_idx, base)) = items.trailing_text_indexed()
+-        && let Some(hyphen) =
+-            ShapedText::hyphen(engine, p.config.fallback, base, trim.shaping, true)
++        && let Some(hyphen) = p.hyphen(engine, base_idx, base)
+     {
++        let hyphen = ShapedText::hyphen(hyphen, base, trim.shaping, true);
+         items.push(Item::Text(hyphen), base_idx.after());
+     }
+ 
+@@ -873,6 +872,12 @@ impl LogicalIndex {
+         Self(2 * i + 1)
+     }
+ 
++    /// The index of the item in the [`p.items`](Preparation::items), if this is
++    /// not an index before or after an item.
++    pub fn item_index(self) -> Option<usize> {
++        (self.0 % 2 == 1).then_some(self.0 / 2)
++    }
++
+     /// Create a new logical index directly before this one.
+     ///
+     /// Should only be called on a "real" logical index, not one that was
+@@ -954,3 +959,24 @@ impl<'a> From<Item<'a>> for ItemEntry<'a> {
+         Self::Box(Box::new(item))
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::super::testing::with_paragraph;
++    use super::*;
++
++    /// The layout looks for the hyphen in the fonts one time, although it tries
++    /// two lines with a hyphen. The line breaks are safe, so the lines need no
++    /// other font.
++    #[test]
++    fn test_lines_share_the_hyphen_of_their_text() {
++        with_paragraph("one two three", |engine, p, world| {
++            let before = world.requests();
++            for end in [4, 8] {
++                let line = line(engine, p, 0..end, Breakpoint::Hyphen(3, 3), None);
++                assert_eq!(line.items.trailing_text().unwrap().text, "\u{ad}");
++            }
++            assert_eq!(world.requests() - before, 1);
++        });
++    }
++}
+diff --git a/crates/typst-layout/src/inline/mod.rs b/crates/typst-layout/src/inline/mod.rs
+index 207fdb9..1ed7461 100644
+--- a/crates/typst-layout/src/inline/mod.rs
++++ b/crates/typst-layout/src/inline/mod.rs
+@@ -36,11 +36,11 @@ use typst_utils::{LazyHash, Numeric, Protected, SliceExt};
+ use self::collect::{Item, Segment, SpanMapper, collect};
+ use self::deco::decorate;
+ use self::finalize::finalize;
+-use self::line::{Line, apply_shift, commit, line};
++use self::line::{Line, LogicalIndex, apply_shift, commit, line};
+ use self::linebreak::{Breakpoint, linebreak};
+ use self::prepare::{Preparation, prepare};
+ use self::shaping::{
+-    BEGIN_PUNCT_PAT, END_PUNCT_PAT, ShapedGlyph, ShapedText, cjk_punct_style,
++    BEGIN_PUNCT_PAT, END_PUNCT_PAT, Hyphen, ShapedGlyph, ShapedText, cjk_punct_style,
+     is_of_cj_script, shape_range,
+ };
+ 
+diff --git a/crates/typst-layout/src/inline/prepare.rs b/crates/typst-layout/src/inline/prepare.rs
+index 8964332..d647679 100644
+--- a/crates/typst-layout/src/inline/prepare.rs
++++ b/crates/typst-layout/src/inline/prepare.rs
+@@ -1,3 +1,5 @@
++use std::cell::OnceCell;
++
+ use either::Either;
+ use typst_library::layout::{Dir, Em};
+ use typst_library::text::TextElem;
+@@ -27,6 +29,8 @@ pub struct Preparation<'a> {
+     pub indices: Vec<usize>,
+     /// The span mapper.
+     pub spans: SpanMapper,
++    /// The hyphen for each item, if a line needed it.
++    hyphens: Vec<OnceCell<Option<Hyphen>>>,
+ }
+ 
+ impl<'a> Preparation<'a> {
+@@ -36,6 +40,22 @@ impl<'a> Preparation<'a> {
+         &self.items[idx]
+     }
+ 
++    /// Get the hyphen in the style of the text `base`, which is the item with the
++    /// given index or a part of it. All lines that end in this item use the same
++    /// hyphen.
++    pub fn hyphen(
++        &self,
++        engine: &Engine,
++        idx: LogicalIndex,
++        base: &ShapedText,
++    ) -> Option<Hyphen> {
++        let find = || Hyphen::find(engine, self.config.fallback, base);
++        match idx.item_index().and_then(|i| self.hyphens.get(i)) {
++            Some(cell) => cell.get_or_init(find).clone(),
++            None => find(),
++        }
++    }
++
+     /// Iterate over the items that intersect the given `sliced` range alongside
+     /// their indices in `self.items` and their ranges in the paragraph's text.
+     pub fn slice(
+@@ -114,6 +134,7 @@ pub fn prepare<'a>(
+         slant::add_room_after_italics(&mut items);
+     }
+ 
++    let hyphens = vec![OnceCell::new(); items.len()];
+     Ok(Preparation {
+         config,
+         text,
+@@ -121,6 +142,7 @@ pub fn prepare<'a>(
+         items,
+         indices,
+         spans,
++        hyphens,
+     })
+ }
+ 
+diff --git a/crates/typst-layout/src/inline/shaping.rs b/crates/typst-layout/src/inline/shaping.rs
+index 53ae5b4..d5e2500 100644
+--- a/crates/typst-layout/src/inline/shaping.rs
++++ b/crates/typst-layout/src/inline/shaping.rs
+@@ -55,6 +55,49 @@ pub struct ShapedText<'a> {
+     pub glyphs: Glyphs<'a>,
+ }
+ 
++/// The glyph for a hyphen in the style of a text.
++#[derive(Clone)]
++pub struct Hyphen {
++    /// The font the glyph is contained in.
++    font: FontInstance,
++    /// The glyph's index in the font.
++    glyph_id: u16,
++    /// The advance width of the glyph.
++    x_advance: Em,
++    /// The font size for the glyph.
++    size: Abs,
++}
++
++impl Hyphen {
++    /// Finds the glyph in the fonts of the text `base`.
++    pub fn find(engine: &Engine, fallback: bool, base: &ShapedText) -> Option<Self> {
++        let world = engine.world;
++        let book = world.book();
++        let fallback_func = if fallback {
++            Some(|| book.select_fallback(None, base.variant, "-"))
++        } else {
++            None
++        };
++        let mut chain = families(base.styles)
++            .filter(|family| family.covers().is_none_or(|c| c.is_match("-")))
++            .map(|family| book.select(family.as_str(), base.variant))
++            .chain(fallback_func.iter().map(|f| f()))
++            .flatten();
++
++        chain.find_map(|id| {
++            let size = base.styles.resolve(TextElem::size);
++            let variations = base.styles.get_cloned(TextElem::variations);
++            let font = world
++                .font(id)
++                .map(|font| font.instantiate(base.variant, size, &variations))?;
++            let ttf = font.ttf();
++            let glyph_id = ttf.glyph_index('-')?;
++            let x_advance = font.to_em(ttf.glyph_hor_advance(glyph_id)?);
++            Some(Self { font, glyph_id: glyph_id.0, x_advance, size })
++        })
++    }
++}
++
+ /// A copy-on-write collection of glyphs.
+ ///
+ /// At the edges of the collection, there can be _trimmed_ glyphs for end-of-line
+@@ -706,62 +749,32 @@ impl<'a> ShapedText<'a> {
+     ///
+     /// If `soft` is true, the item will map to plain text as a soft hyphen.
+     /// Otherwise, it will map to a normal hyphen.
+-    pub fn hyphen(
+-        engine: &Engine,
+-        fallback: bool,
+-        base: &ShapedText<'a>,
+-        pos: usize,
+-        soft: bool,
+-    ) -> Option<Self> {
+-        let world = engine.world;
+-        let book = world.book();
+-        let fallback_func = if fallback {
+-            Some(|| book.select_fallback(None, base.variant, "-"))
+-        } else {
+-            None
+-        };
+-        let mut chain = families(base.styles)
+-            .filter(|family| family.covers().is_none_or(|c| c.is_match("-")))
+-            .map(|family| book.select(family.as_str(), base.variant))
+-            .chain(fallback_func.iter().map(|f| f()))
+-            .flatten();
+-
+-        chain.find_map(|id| {
+-            let size = base.styles.resolve(TextElem::size);
+-            let variations = base.styles.get_cloned(TextElem::variations);
+-            let font = world
+-                .font(id)
+-                .map(|font| font.instantiate(base.variant, size, &variations))?;
+-            let ttf = font.ttf();
+-            let glyph_id = ttf.glyph_index('-')?;
+-            let x_advance = font.to_em(ttf.glyph_hor_advance(glyph_id)?);
+-            let (c, text) = if soft { (SHY, SHY_STR) } else { (HYPHEN, HYPHEN_STR) };
+-
+-            Some(ShapedText {
+-                base: pos,
+-                text,
+-                dir: base.dir,
+-                lang: base.lang,
+-                region: base.region,
+-                styles: base.styles,
+-                variant: base.variant,
+-                glyphs: Glyphs::from_vec(vec![ShapedGlyph {
+-                    font,
+-                    glyph_id: glyph_id.0,
+-                    x_advance,
+-                    room: Em::zero(),
+-                    x_offset: Em::zero(),
+-                    y_offset: Em::zero(),
+-                    size,
+-                    adjustability: Adjustability::default(),
+-                    range: pos..pos + text.len(),
+-                    safe_to_break: true,
+-                    c,
+-                    is_justifiable: false,
+-                    script: Script::Common,
+-                }]),
+-            })
+-        })
++    pub fn hyphen(hyphen: Hyphen, base: &ShapedText<'a>, pos: usize, soft: bool) -> Self {
++        let (c, text) = if soft { (SHY, SHY_STR) } else { (HYPHEN, HYPHEN_STR) };
++        ShapedText {
++            base: pos,
++            text,
++            dir: base.dir,
++            lang: base.lang,
++            region: base.region,
++            styles: base.styles,
++            variant: base.variant,
++            glyphs: Glyphs::from_vec(vec![ShapedGlyph {
++                font: hyphen.font,
++                glyph_id: hyphen.glyph_id,
++                x_advance: hyphen.x_advance,
++                room: Em::zero(),
++                x_offset: Em::zero(),
++                y_offset: Em::zero(),
++                size: hyphen.size,
++                adjustability: Adjustability::default(),
++                range: pos..pos + text.len(),
++                safe_to_break: true,
++                c,
++                is_justifiable: false,
++                script: Script::Common,
++            }]),
++        }
+     }
+ 
+     /// Find the subslice of glyphs that represent the given text range if both

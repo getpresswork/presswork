@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Mon, 28 Dec 2026 16:49:20 +0000
+Subject: [PATCH] Compute only the sums that a line needs
+
+The optimized line breaks added up how much each line can stretch and shrink,
+and how many of its glyphs can move. But the cost of a line uses one of these
+sums or two.
+
+diff --git a/crates/typst-layout/src/inline/linebreak.rs b/crates/typst-layout/src/inline/linebreak.rs
+index 54cc6fe..57aaa97 100644
+--- a/crates/typst-layout/src/inline/linebreak.rs
++++ b/crates/typst-layout/src/inline/linebreak.rs
+@@ -455,9 +455,9 @@ fn linebreak_optimized_approximate(
+                     } else {
+                         Abs::zero()
+                     },
+-                estimates.stretchability.estimate(start..trimmed_end),
+-                estimates.shrinkability.estimate(start..trimmed_end),
+-                estimates.justifiables.estimate(start..trimmed_end),
++                || estimates.stretchability.estimate(start..trimmed_end),
++                || estimates.shrinkability.estimate(start..trimmed_end),
++                || estimates.justifiables.estimate(start..trimmed_end),
+             );
+ 
+             // Determine the line's cost.
+@@ -558,9 +558,9 @@ fn ratio_and_cost(
+         p,
+         available_width,
+         attempt.width,
+-        attempt.stretchability(),
+-        attempt.shrinkability(),
+-        attempt.justifiables(),
++        || attempt.stretchability(),
++        || attempt.shrinkability(),
++        || attempt.justifiables(),
+     );
+ 
+     let cost = raw_cost(
+@@ -586,9 +586,9 @@ fn raw_ratio(
+     p: &Preparation,
+     available_width: Abs,
+     line_width: Abs,
+-    stretchability: Abs,
+-    shrinkability: Abs,
+-    justifiables: usize,
++    stretchability: impl FnOnce() -> Abs,
++    shrinkability: impl FnOnce() -> Abs,
++    justifiables: impl FnOnce() -> usize,
+ ) -> f64 {
+     // Determine how much the line's spaces would need to be stretched
+     // to make it the desired width.
+@@ -600,7 +600,8 @@ fn raw_ratio(
+     }
+ 
+     // Determine how much stretch or shrink is natural.
+-    let adjustability = if delta >= Abs::zero() { stretchability } else { shrinkability };
++    let adjustability =
++        if delta >= Abs::zero() { stretchability() } else { shrinkability() };
+ 
+     // Observations:
+     // - `delta` is negative for a line that needs shrinking and positive for a
+@@ -621,7 +622,7 @@ fn raw_ratio(
+     if ratio > 1.0 {
+         // We should stretch the line above its stretchability. Now
+         // calculate the extra amount. Also, don't divide by zero.
+-        let extra_stretch = (delta - adjustability) / justifiables.max(1) as f64;
++        let extra_stretch = (delta - adjustability) / justifiables().max(1) as f64;
+         // Normalize the amount by half the em size.
+         ratio = 1.0 + extra_stretch / (p.config.font_size / 2.0);
+     }
+@@ -1054,9 +1055,37 @@ where
+ 
+ #[cfg(test)]
+ mod tests {
++    use std::cell::RefCell;
++
+     use super::super::testing::with_paragraph;
+     use super::*;
+ 
++    /// The cost of a line needs only the sums that have an effect on it.
++    #[test]
++    fn test_ratio_needs_only_the_applicable_sums() {
++        with_paragraph("one", |_, p, _| {
++            let sums = |width: f64| {
++                let used = RefCell::new(Vec::new());
++                let sum = |name| {
++                    used.borrow_mut().push(name);
++                    Abs::pt(10.0)
++                };
++                raw_ratio(
++                    p,
++                    Abs::pt(100.0),
++                    Abs::pt(width),
++                    || sum("stretch"),
++                    || sum("shrink"),
++                    || sum("justifiables").to_pt() as usize,
++                );
++                used.into_inner()
++            };
++            assert_eq!(sums(105.0), ["shrink"]);
++            assert_eq!(sums(95.0), ["stretch"]);
++            assert_eq!(sums(50.0), ["stretch", "justifiables"]);
++        });
++    }
++
+     /// The lines use the breakpoints that the first pass found. So the second pass
+     /// does not find them again.
+     #[test]

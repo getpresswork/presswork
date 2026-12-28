@@ -9,6 +9,8 @@ mod linebreak;
 mod prepare;
 mod shaping;
 mod slant;
+#[cfg(test)]
+mod testing;
 
 pub use self::box_::layout_box;
 pub use self::shaping::{SharedShapingContext, create_shape_plan, get_font_and_covers};
@@ -35,12 +37,12 @@ use typst_utils::{LazyHash, Numeric, Protected, SliceExt};
 use self::collect::{Item, Segment, SpanMapper, collect};
 use self::deco::decorate;
 use self::finalize::finalize;
-use self::line::{Line, apply_shift, commit, line};
+use self::line::{Line, LogicalIndex, apply_shift, commit, line};
 use self::linebreak::{Breakpoint, linebreak};
 use self::prepare::{Preparation, prepare};
 use self::shaping::{
-    BEGIN_PUNCT_PAT, END_PUNCT_PAT, ShapedGlyph, ShapedText, cjk_punct_style,
-    is_of_cj_script, shape_range,
+    BEGIN_PUNCT_PAT, END_PUNCT_PAT, Edges, Hyphen, ShapedGlyph, ShapedText,
+    cjk_punct_style, is_of_cj_script, shape_range,
 };
 
 /// Range of a substring of text.

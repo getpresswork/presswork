@@ -1,11 +1,13 @@
 // Presswork changed this file. Refer to third-party/typst/README.md.
 use std::borrow::Cow;
+use std::cell::{OnceCell, RefCell};
 use std::fmt::{self, Debug, Formatter};
 use std::ops::Deref;
 use std::sync::Arc;
 
 use az::SaturatingAs;
 use comemo::Tracked;
+use rustc_hash::FxHashMap;
 use rustybuzz::{BufferFlags, Feature, ShapePlan, UnicodeBuffer};
 use ttf_parser::Tag;
 use ttf_parser::gsub::SubstitutionSubtable;
@@ -19,7 +21,7 @@ use typst_library::text::{
     ShiftSettings, TextEdgeBounds, TextElem, TextItem, families, features,
     is_default_ignorable, language, variant,
 };
-use typst_utils::SliceExt;
+use typst_utils::{Numeric, SliceExt};
 use unicode_bidi::{BidiInfo, Level as BidiLevel};
 use unicode_script::{Script, UnicodeScript};
 
@@ -54,6 +56,75 @@ pub struct ShapedText<'a> {
     pub variant: FontVariant,
     /// The shaped glyphs.
     pub glyphs: Glyphs<'a>,
+}
+
+/// The edges of a text at the line breaks in it.
+///
+/// Many lines start or end at the same line break, and they share its edge.
+#[derive(Default)]
+pub struct Edges {
+    /// Whether it is sufficient to shape only the edges.
+    divisible: OnceCell<bool>,
+    /// The edges of the lines that start at a text index.
+    starts: RefCell<FxHashMap<usize, Option<Edge>>>,
+    /// The edges of the lines that end at a text index.
+    ends: RefCell<FxHashMap<usize, Option<Edge>>>,
+}
+
+/// The glyphs near a line break.
+struct Edge {
+    /// The glyphs that replace the existing ones.
+    glyphs: Vec<ShapedGlyph>,
+    /// The index where the glyphs start or end that a line can keep.
+    kept: usize,
+}
+
+impl Edge {
+    /// How many glyphs of an edge must agree with the existing glyphs.
+    const OVERLAP: usize = 2;
+}
+
+/// The glyph for a hyphen in the style of a text.
+#[derive(Clone)]
+pub struct Hyphen {
+    /// The font the glyph is contained in.
+    font: FontInstance,
+    /// The glyph's index in the font.
+    glyph_id: u16,
+    /// The advance width of the glyph.
+    x_advance: Em,
+    /// The font size for the glyph.
+    size: Abs,
+}
+
+impl Hyphen {
+    /// Finds the glyph in the fonts of the text `base`.
+    pub fn find(engine: &Engine, fallback: bool, base: &ShapedText) -> Option<Self> {
+        let world = engine.world;
+        let book = world.book();
+        let fallback_func = if fallback {
+            Some(|| book.select_fallback(None, base.variant, "-"))
+        } else {
+            None
+        };
+        let mut chain = families(base.styles)
+            .filter(|family| family.covers().is_none_or(|c| c.is_match("-")))
+            .map(|family| book.select(family.as_str(), base.variant))
+            .chain(fallback_func.iter().map(|f| f()))
+            .flatten();
+
+        chain.find_map(|id| {
+            let size = base.styles.resolve(TextElem::size);
+            let variations = base.styles.get_cloned(TextElem::variations);
+            let font = world
+                .font(id)
+                .map(|font| font.instantiate(base.variant, size, &variations))?;
+            let ttf = font.ttf();
+            let glyph_id = ttf.glyph_index('-')?;
+            let x_advance = font.to_em(ttf.glyph_hor_advance(glyph_id)?);
+            Some(Self { font, glyph_id: glyph_id.0, x_advance, size })
+        })
+    }
 }
 
 /// A copy-on-write collection of glyphs.
@@ -169,7 +240,7 @@ pub struct ShapedGlyph {
     pub script: Script,
 }
 
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct Adjustability {
     /// The left and right stretchability
     pub stretchability: (Em, Em),
@@ -222,7 +293,7 @@ impl ShapedGlyph {
 
     /// Whether the glyph is a western letter or number.
     pub fn is_letter_or_number(&self) -> bool {
-        matches!(self.c.script(), Script::Latin | Script::Greek | Script::Cyrillic)
+        matches!(script_of(self.c), Script::Latin | Script::Greek | Script::Cyrillic)
             || matches!(self.c, '#' | '$' | '%' | '&')
             || self.c.is_ascii_digit()
     }
@@ -552,7 +623,12 @@ impl<'a> ShapedText<'a> {
     /// shaping process if possible.
     ///
     /// The text `range` is relative to the whole inline layout.
-    pub fn reshape(&'a self, engine: &Engine, text_range: Range) -> ShapedText<'a> {
+    pub fn reshape(
+        &'a self,
+        engine: &Engine,
+        text_range: Range,
+        edges: &Edges,
+    ) -> ShapedText<'a> {
         let text = &self.text[text_range.start - self.base..text_range.end - self.base];
         if let Some(glyphs) = self.slice_safe_to_break(text_range.clone()) {
             #[cfg(debug_assertions)]
@@ -567,21 +643,137 @@ impl<'a> ShapedText<'a> {
                 variant: self.variant,
                 glyphs: Glyphs::from_slice(glyphs),
             }
-        } else {
-            let mut shaped = shape(
-                engine,
-                text_range.start,
+        } else if let Some(glyphs) = self.reshape_edges(engine, text_range.clone(), edges)
+        {
+            #[cfg(debug_assertions)]
+            {
+                let whole = self.shape_part(engine, text_range.clone());
+                assert!(are_same(&glyphs, whole.glyphs.all()), "wrong edges in {text:?}");
+            }
+            Self {
+                base: text_range.start,
                 text,
-                self.styles,
-                self.dir,
-                self.lang,
-                self.region,
-            );
+                glyphs: Glyphs::from_vec(glyphs),
+                ..self.empty()
+            }
+        } else {
+            let mut shaped = self.shape_part(engine, text_range);
             if engine.library.refinements.room_after_italics {
                 shaped.keep_room(self);
             }
             shaped
         }
+    }
+
+    /// Shape a part of the text without any use of the existing glyphs.
+    fn shape_part(&self, engine: &Engine, range: Range) -> ShapedText<'a> {
+        shape(
+            engine,
+            range.start,
+            &self.text[range.start - self.base..range.end - self.base],
+            self.styles,
+            self.dir,
+            self.lang,
+            self.region,
+        )
+    }
+
+    /// Shape only the edges of the given text range and copy all glyphs between
+    /// them. Returns `None` if it is necessary to shape the whole range.
+    fn reshape_edges(
+        &self,
+        engine: &Engine,
+        range: Range,
+        edges: &Edges,
+    ) -> Option<Vec<ShapedGlyph>> {
+        if !edges.divisible.get_or_init(|| self.is_divisible()) {
+            return None;
+        }
+
+        let mut starts = edges.starts.borrow_mut();
+        let first = starts
+            .entry(range.start)
+            .or_insert_with(|| self.edge_at_start(engine, range.start))
+            .as_ref()?;
+
+        let mut ends = edges.ends.borrow_mut();
+        let last = ends
+            .entry(range.end)
+            .or_insert_with(|| self.edge_at_end(engine, range.end))
+            .as_ref()?;
+
+        if first.kept >= last.kept {
+            return None;
+        }
+
+        let kept = &self.glyphs[first.kept..last.kept];
+        Some([&first.glyphs, kept, &last.glyphs].concat())
+    }
+
+    /// Whether the glyphs of this text do not depend on glyphs far away.
+    ///
+    /// The font size of a superscript can depend on the whole text, the tracking
+    /// of a glyph on the next one, and the spacing of a CJK character on its
+    /// neighbors.
+    fn is_divisible(&self) -> bool {
+        self.dir.is_positive()
+            && self.styles.get_ref(TextElem::shift_settings).is_none()
+            && self.styles.resolve(TextElem::tracking).is_zero()
+            && !self.glyphs.iter().any(|g| g.is_justifiable() && !g.is_space())
+    }
+
+    /// Shape the edge of a line that starts at the given text index.
+    ///
+    /// A line break has an effect on the glyphs up to the next one that is safe
+    /// to break. The edge contains some more glyphs, and these must agree with
+    /// the existing ones.
+    fn edge_at_start(&self, engine: &Engine, start: usize) -> Option<Edge> {
+        if let Some(kept) = self.find_safe_to_break(start) {
+            return Some(Edge { glyphs: vec![], kept });
+        }
+
+        let glyphs = &self.glyphs[..];
+        let first = glyphs.partition_point(|g| g.range.start < start);
+        let safe = (first.max(1)..glyphs.len()).find(|&i| self.is_safe(i))?;
+        let kept = (safe + Edge::OVERLAP..glyphs.len()).find(|&i| self.is_safe(i))?;
+        let edge = self.shape_edge(engine, start..glyphs[kept].range.start)?;
+        let overlap = &edge[edge.len() - Edge::OVERLAP..];
+        are_same(overlap, &glyphs[kept - Edge::OVERLAP..kept])
+            .then_some(Edge { glyphs: edge, kept })
+    }
+
+    /// Shape the edge of a line that ends at the given text index.
+    fn edge_at_end(&self, engine: &Engine, end: usize) -> Option<Edge> {
+        if let Some(kept) = self.find_safe_to_break(end) {
+            return Some(Edge { glyphs: vec![], kept });
+        }
+
+        let glyphs = &self.glyphs[..];
+        let last = glyphs.partition_point(|g| g.range.start < end);
+        let safe = (1..last).rev().find(|&i| self.is_safe(i))?;
+        let limit = safe.checked_sub(Edge::OVERLAP)?;
+        let kept = (1..=limit).rev().find(|&i| self.is_safe(i))?;
+        let edge = self.shape_edge(engine, glyphs[kept].range.start..end)?;
+        let overlap = &edge[..Edge::OVERLAP];
+        are_same(overlap, &glyphs[kept..kept + Edge::OVERLAP])
+            .then_some(Edge { glyphs: edge, kept })
+    }
+
+    /// Whether it is safe to break before the glyph, which is not the first one.
+    fn is_safe(&self, i: usize) -> bool {
+        self.glyphs[i].safe_to_break
+            && self.glyphs[i - 1].range.start != self.glyphs[i].range.start
+    }
+
+    /// Shape a short part of the text.
+    ///
+    /// The script of a text comes from its characters, so an edge needs at least
+    /// one character that has a script.
+    fn shape_edge(&self, engine: &Engine, range: Range) -> Option<Vec<ShapedGlyph>> {
+        let shaped = self.shape_part(engine, range);
+        (shaped.glyphs.len() >= Edge::OVERLAP
+            && shaped.text.chars().any(|c| !is_generic_script(script_of(c))))
+        .then(|| shaped.glyphs.inner.into_owned())
     }
 
     /// Keep the room after the last glyph, if this is the end of `whole`.
@@ -603,62 +795,32 @@ impl<'a> ShapedText<'a> {
     ///
     /// If `soft` is true, the item will map to plain text as a soft hyphen.
     /// Otherwise, it will map to a normal hyphen.
-    pub fn hyphen(
-        engine: &Engine,
-        fallback: bool,
-        base: &ShapedText<'a>,
-        pos: usize,
-        soft: bool,
-    ) -> Option<Self> {
-        let world = engine.world;
-        let book = world.book();
-        let fallback_func = if fallback {
-            Some(|| book.select_fallback(None, base.variant, "-"))
-        } else {
-            None
-        };
-        let mut chain = families(base.styles)
-            .filter(|family| family.covers().is_none_or(|c| c.is_match("-")))
-            .map(|family| book.select(family.as_str(), base.variant))
-            .chain(fallback_func.iter().map(|f| f()))
-            .flatten();
-
-        chain.find_map(|id| {
-            let size = base.styles.resolve(TextElem::size);
-            let variations = base.styles.get_cloned(TextElem::variations);
-            let font = world
-                .font(id)
-                .map(|font| font.instantiate(base.variant, size, &variations))?;
-            let ttf = font.ttf();
-            let glyph_id = ttf.glyph_index('-')?;
-            let x_advance = font.to_em(ttf.glyph_hor_advance(glyph_id)?);
-            let (c, text) = if soft { (SHY, SHY_STR) } else { (HYPHEN, HYPHEN_STR) };
-
-            Some(ShapedText {
-                base: pos,
-                text,
-                dir: base.dir,
-                lang: base.lang,
-                region: base.region,
-                styles: base.styles,
-                variant: base.variant,
-                glyphs: Glyphs::from_vec(vec![ShapedGlyph {
-                    font,
-                    glyph_id: glyph_id.0,
-                    x_advance,
-                    room: Em::zero(),
-                    x_offset: Em::zero(),
-                    y_offset: Em::zero(),
-                    size,
-                    adjustability: Adjustability::default(),
-                    range: pos..pos + text.len(),
-                    safe_to_break: true,
-                    c,
-                    is_justifiable: false,
-                    script: Script::Common,
-                }]),
-            })
-        })
+    pub fn hyphen(hyphen: Hyphen, base: &ShapedText<'a>, pos: usize, soft: bool) -> Self {
+        let (c, text) = if soft { (SHY, SHY_STR) } else { (HYPHEN, HYPHEN_STR) };
+        ShapedText {
+            base: pos,
+            text,
+            dir: base.dir,
+            lang: base.lang,
+            region: base.region,
+            styles: base.styles,
+            variant: base.variant,
+            glyphs: Glyphs::from_vec(vec![ShapedGlyph {
+                font: hyphen.font,
+                glyph_id: hyphen.glyph_id,
+                x_advance: hyphen.x_advance,
+                room: Em::zero(),
+                x_offset: Em::zero(),
+                y_offset: Em::zero(),
+                size: hyphen.size,
+                adjustability: Adjustability::default(),
+                range: pos..pos + text.len(),
+                safe_to_break: true,
+                c,
+                is_justifiable: false,
+                script: Script::Common,
+            }]),
+        }
     }
 
     /// Find the subslice of glyphs that represent the given text range if both
@@ -774,9 +936,7 @@ pub fn shape_range<'a>(
 
         let level = bidi.levels[i];
         let curr_script = match script {
-            Smart::Auto => {
-                text[i..].chars().next().map_or(Script::Unknown, |c| c.script())
-            }
+            Smart::Auto => text[i..].chars().next().map_or(Script::Unknown, script_of),
             Smart::Custom(_) => Script::Unknown,
         };
 
@@ -793,6 +953,30 @@ pub fn shape_range<'a>(
     }
 
     process(cursor..range.end, prev_level);
+}
+
+/// Whether the glyphs look the same and belong to the same text.
+fn are_same(a: &[ShapedGlyph], b: &[ShapedGlyph]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(a, b)| {
+            // Two threads can make the same font at the same time.
+            (std::ptr::eq(a.font.ttf(), b.font.ttf()) || a.font == b.font)
+                && (a.glyph_id, a.size, &a.range) == (b.glyph_id, b.size, &b.range)
+                && (a.x_advance, a.x_offset, a.y_offset)
+                    == (b.x_advance, b.x_offset, b.y_offset)
+                && a.adjustability == b.adjustability
+        })
+}
+
+/// The script of a character.
+///
+/// The layout asks for this very often, and most characters are ASCII.
+fn script_of(c: char) -> Script {
+    match c {
+        'A'..='Z' | 'a'..='z' => Script::Latin,
+        '\0'..='\x7f' => Script::Common,
+        _ => c.script(),
+    }
 }
 
 /// Whether this is not a specific script.
@@ -821,7 +1005,7 @@ fn shape<'a>(
     let mut ctx = ShapingContext {
         world: engine.world,
         size,
-        glyphs: vec![],
+        glyphs: Vec::with_capacity(text.len()),
         used: vec![],
         styles,
         variant: variant(styles),
@@ -1110,7 +1294,7 @@ fn shape_segment<'a>(
             };
 
             let c = text[cluster..].chars().next().unwrap();
-            let script = c.script();
+            let script = script_of(c);
             let x_advance = font.to_em(pos[i].x_advance);
             ctx.glyphs.push(ShapedGlyph {
                 font: font.clone(),
@@ -1264,7 +1448,7 @@ fn shape_tofus(ctx: &mut ShapingContext, base: usize, text: &str, font: &FontIns
     let add_glyph = |(cluster, c): (usize, char)| {
         let start = base + cluster;
         let end = start + c.len_utf8();
-        let script = c.script();
+        let script = script_of(c);
         ctx.glyphs.push(ShapedGlyph {
             font: font.clone(),
             glyph_id: 0,
@@ -1443,7 +1627,7 @@ fn is_space(c: char) -> bool {
 
 /// Whether the glyph is part of Chinese or Japanese script (i.e. CJ, not CJK).
 pub fn is_of_cj_script(c: char) -> bool {
-    is_cj_script(c, c.script())
+    is_cj_script(c, script_of(c))
 }
 
 /// Whether the glyph is part of Chinese or Japanese script (i.e. CJ, not CJK).
@@ -1534,4 +1718,61 @@ fn is_justifiable(
         || is_cjk_left_aligned_punctuation(c, x_advance, stretchability, style)
         || is_cjk_right_aligned_punctuation(c, x_advance, stretchability)
         || is_cjk_center_aligned_punctuation(c, style)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::with_paragraph;
+    use super::*;
+
+    /// The second line with the same line breaks does not ask for a font.
+    #[test]
+    fn test_lines_share_the_edges_of_their_text() {
+        with_paragraph("one waffle, two waffles, three", |engine, p, world| {
+            let shaped = p.items[0].1.text().unwrap();
+            let edges = Edges::default();
+            let mut requests = Vec::new();
+            for _ in 0..2 {
+                let before = world.requests();
+                assert!(shaped.reshape_edges(engine, 7..19, &edges).is_some());
+                requests.push(world.requests() - before);
+            }
+            assert_eq!(requests, [2, 0]);
+        });
+    }
+
+    #[test]
+    fn test_script_agrees_with_the_unicode_data() {
+        for c in ('\0'..='\u{ff}').chain(['ж', '中', 'ア']) {
+            assert_eq!(script_of(c), c.script(), "{c:?}");
+        }
+    }
+
+    /// The kerning and the ligatures at a line break agree with a text that was
+    /// shaped as a whole, and a long text needs only its edges.
+    #[test]
+    fn test_edges_agree_with_the_whole_text() {
+        let text = "Tyler’s waffles fit AVATAR, To. office efforts 1999 V. fjord";
+        with_paragraph(text, |engine, p, _| {
+            let shaped = p.items[0].1.text().unwrap();
+            let ends: Vec<_> = text.char_indices().map(|(i, _)| i).collect();
+            let edges = Edges::default();
+            let mut found = 0;
+            for (i, &start) in ends.iter().enumerate() {
+                for &end in &ends[i + 1..] {
+                    let Some(glyphs) = shaped.reshape_edges(engine, start..end, &edges)
+                    else {
+                        continue;
+                    };
+                    let whole = shaped.shape_part(engine, start..end);
+                    assert!(are_same(&glyphs, whole.glyphs.all()), "{start}..{end}");
+                    found += 1;
+                }
+            }
+            assert!(found > 1000, "only {found} parts used the edges");
+
+            // Both ends divide a word.
+            assert!(shaped.reshape_edges(engine, 14..40, &edges).is_some());
+        });
+    }
 }

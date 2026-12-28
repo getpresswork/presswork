@@ -1,4 +1,6 @@
 // Presswork changed this file. Refer to third-party/typst/README.md.
+use std::cell::OnceCell;
+
 use either::Either;
 use typst_library::layout::{Dir, Em};
 use typst_library::text::TextElem;
@@ -28,6 +30,10 @@ pub struct Preparation<'a> {
     pub indices: Vec<usize>,
     /// The span mapper.
     pub spans: SpanMapper,
+    /// The hyphen for each item, if a line needed it.
+    hyphens: Vec<OnceCell<Option<Hyphen>>>,
+    /// The edges at the line breaks in each item.
+    pub edges: Vec<Edges>,
 }
 
 impl<'a> Preparation<'a> {
@@ -35,6 +41,22 @@ impl<'a> Preparation<'a> {
     pub fn get(&self, offset: usize) -> &(Range, Item<'a>) {
         let idx = self.indices.get(offset).copied().unwrap_or(0);
         &self.items[idx]
+    }
+
+    /// Get the hyphen in the style of the text `base`, which is the item with the
+    /// given index or a part of it. All lines that end in this item use the same
+    /// hyphen.
+    pub fn hyphen(
+        &self,
+        engine: &Engine,
+        idx: LogicalIndex,
+        base: &ShapedText,
+    ) -> Option<Hyphen> {
+        let find = || Hyphen::find(engine, self.config.fallback, base);
+        match idx.item_index().and_then(|i| self.hyphens.get(i)) {
+            Some(cell) => cell.get_or_init(find).clone(),
+            None => find(),
+        }
     }
 
     /// Iterate over the items that intersect the given `sliced` range alongside
@@ -115,6 +137,8 @@ pub fn prepare<'a>(
         slant::add_room_after_italics(&mut items);
     }
 
+    let hyphens = vec![OnceCell::new(); items.len()];
+    let edges = items.iter().map(|_| Edges::default()).collect();
     Ok(Preparation {
         config,
         text,
@@ -122,6 +146,8 @@ pub fn prepare<'a>(
         items,
         indices,
         spans,
+        hyphens,
+        edges,
     })
 }
 

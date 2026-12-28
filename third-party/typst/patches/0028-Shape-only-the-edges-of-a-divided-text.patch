@@ -1,0 +1,234 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Mon, 28 Dec 2026 16:48:16 +0000
+Subject: [PATCH] Shape only the edges of a divided text
+
+A line break in the middle of a word made it necessary to shape the whole text
+of the line again, and the optimized line breaks try many lines. Now only the
+glyphs near a line break are shaped again. All others stay the same, because a
+line break has no effect on glyphs after the next safe position.
+
+diff --git a/crates/typst-layout/src/inline/shaping.rs b/crates/typst-layout/src/inline/shaping.rs
+index 6190298..53ae5b4 100644
+--- a/crates/typst-layout/src/inline/shaping.rs
++++ b/crates/typst-layout/src/inline/shaping.rs
+@@ -18,7 +18,7 @@ use typst_library::text::{
+     ShiftSettings, TextEdgeBounds, TextElem, TextItem, families, features,
+     is_default_ignorable, language, variant,
+ };
+-use typst_utils::SliceExt;
++use typst_utils::{Numeric, SliceExt};
+ use unicode_bidi::{BidiInfo, Level as BidiLevel};
+ use unicode_script::{Script, UnicodeScript};
+ 
+@@ -168,7 +168,7 @@ pub struct ShapedGlyph {
+     pub script: Script,
+ }
+ 
+-#[derive(Debug, Default, Clone)]
++#[derive(Debug, Default, Clone, PartialEq)]
+ pub struct Adjustability {
+     /// The left and right stretchability
+     pub stretchability: (Em, Em),
+@@ -566,16 +566,20 @@ impl<'a> ShapedText<'a> {
+                 variant: self.variant,
+                 glyphs: Glyphs::from_slice(glyphs),
+             }
+-        } else {
+-            let mut shaped = shape(
+-                engine,
+-                text_range.start,
++        } else if let Some(glyphs) = self.reshape_edges(engine, text_range.clone()) {
++            #[cfg(debug_assertions)]
++            {
++                let whole = self.shape_part(engine, text_range.clone());
++                assert!(are_same(&glyphs, whole.glyphs.all()), "wrong edges in {text:?}");
++            }
++            Self {
++                base: text_range.start,
+                 text,
+-                self.styles,
+-                self.dir,
+-                self.lang,
+-                self.region,
+-            );
++                glyphs: Glyphs::from_vec(glyphs),
++                ..self.empty()
++            }
++        } else {
++            let mut shaped = self.shape_part(engine, text_range);
+             if engine.library.refinements.room_after_italics {
+                 shaped.keep_room(self);
+             }
+@@ -583,6 +587,106 @@ impl<'a> ShapedText<'a> {
+         }
+     }
+ 
++    /// Shape a part of the text without any use of the existing glyphs.
++    fn shape_part(&self, engine: &Engine, range: Range) -> ShapedText<'a> {
++        shape(
++            engine,
++            range.start,
++            &self.text[range.start - self.base..range.end - self.base],
++            self.styles,
++            self.dir,
++            self.lang,
++            self.region,
++        )
++    }
++
++    /// Shape only the edges of the given text range and copy all glyphs between
++    /// them.
++    ///
++    /// A line break has an effect on the glyphs up to the next one that is safe
++    /// to break. The edges contain some more glyphs, and these must agree with
++    /// the existing ones. Returns `None` if it is necessary to shape the whole
++    /// range.
++    fn reshape_edges(&self, engine: &Engine, range: Range) -> Option<Vec<ShapedGlyph>> {
++        /// How many glyphs of an edge must agree with the existing glyphs.
++        const OVERLAP: usize = 2;
++
++        // The font size of a superscript can depend on the whole text, and the
++        // tracking of a glyph on the next one.
++        if !self.dir.is_positive()
++            || self.styles.get_ref(TextElem::shift_settings).is_some()
++            || !self.styles.resolve(TextElem::tracking).is_zero()
++        {
++            return None;
++        }
++
++        let glyphs = &self.glyphs[..];
++        let is_safe = |&i: &usize| {
++            glyphs[i].safe_to_break && glyphs[i - 1].range.start != glyphs[i].range.start
++        };
++
++        // Find the glyphs that we can keep.
++        let start = self.find_safe_to_break(range.start);
++        let end = self.find_safe_to_break(range.end);
++        let left = match start {
++            Some(i) => i,
++            None => {
++                let first = glyphs.partition_point(|g| g.range.start < range.start);
++                let safe = (first.max(1)..glyphs.len()).find(is_safe)?;
++                (safe + OVERLAP..glyphs.len()).find(is_safe)?
++            }
++        };
++        let right = match end {
++            Some(i) => i,
++            None => {
++                let last = glyphs.partition_point(|g| g.range.start < range.end);
++                let safe = (1..last).rev().find(is_safe)?;
++                (1..=safe.checked_sub(OVERLAP)?).rev().find(is_safe)?
++            }
++        };
++        if left >= right {
++            return None;
++        }
++
++        // The spacing between CJK characters depends on their neighbors.
++        let kept = &glyphs[left..right];
++        if kept.iter().any(|g| g.is_justifiable() && !g.is_space()) {
++            return None;
++        }
++
++        let shape_edge = |range: Range| {
++            // The script of a text comes from its characters, so an edge needs
++            // at least one character that has a script.
++            let shaped = self.shape_part(engine, range);
++            (shaped.glyphs.len() >= OVERLAP
++                && shaped.text.chars().any(|c| !is_generic_script(c.script())))
++            .then(|| shaped.glyphs.inner.into_owned())
++        };
++
++        let mut first = Vec::new();
++        if start.is_none() {
++            first = shape_edge(range.start..kept[0].range.start)?;
++            let overlap = &first[first.len() - OVERLAP..];
++            if !are_same(overlap, &glyphs[left - OVERLAP..left]) {
++                return None;
++            }
++        }
++
++        let mut last = Vec::new();
++        if end.is_none() {
++            last = shape_edge(glyphs[right].range.start..range.end)?;
++            if !are_same(&last[..OVERLAP], &glyphs[right..right + OVERLAP]) {
++                return None;
++            }
++        }
++
++        let mut result = Vec::with_capacity(first.len() + kept.len() + last.len());
++        result.extend(first);
++        result.extend_from_slice(kept);
++        result.extend(last);
++        Some(result)
++    }
++
+     /// Keep the room after the last glyph, if this is the end of `whole`.
+     fn keep_room(&mut self, whole: &ShapedText) {
+         if let Some(old) = whole.glyphs.last()
+@@ -794,6 +898,19 @@ pub fn shape_range<'a>(
+     process(cursor..range.end, prev_level);
+ }
+ 
++/// Whether the glyphs look the same and belong to the same text.
++fn are_same(a: &[ShapedGlyph], b: &[ShapedGlyph]) -> bool {
++    a.len() == b.len()
++        && a.iter().zip(b).all(|(a, b)| {
++            // Two threads can make the same font at the same time.
++            (std::ptr::eq(a.font.ttf(), b.font.ttf()) || a.font == b.font)
++                && (a.glyph_id, a.size, &a.range) == (b.glyph_id, b.size, &b.range)
++                && (a.x_advance, a.x_offset, a.y_offset)
++                    == (b.x_advance, b.x_offset, b.y_offset)
++                && a.adjustability == b.adjustability
++        })
++}
++
+ /// Whether this is not a specific script.
+ fn is_generic_script(script: Script) -> bool {
+     matches!(script, Script::Unknown | Script::Common | Script::Inherited)
+@@ -820,7 +937,7 @@ fn shape<'a>(
+     let mut ctx = ShapingContext {
+         world: engine.world,
+         size,
+-        glyphs: vec![],
++        glyphs: Vec::with_capacity(text.len()),
+         used: vec![],
+         styles,
+         variant: variant(styles),
+@@ -1534,3 +1651,35 @@ fn is_justifiable(
+         || is_cjk_right_aligned_punctuation(c, x_advance, stretchability)
+         || is_cjk_center_aligned_punctuation(c, style)
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::super::testing::with_paragraph;
++    use super::*;
++
++    /// The kerning and the ligatures at a line break agree with a text that was
++    /// shaped as a whole, and a long text needs only its edges.
++    #[test]
++    fn test_edges_agree_with_the_whole_text() {
++        let text = "Tyler’s waffles fit AVATAR, To. office efforts 1999 V. fjord";
++        with_paragraph(text, |engine, p, _| {
++            let shaped = p.items[0].1.text().unwrap();
++            let ends: Vec<_> = text.char_indices().map(|(i, _)| i).collect();
++            let mut found = 0;
++            for (i, &start) in ends.iter().enumerate() {
++                for &end in &ends[i + 1..] {
++                    let Some(glyphs) = shaped.reshape_edges(engine, start..end) else {
++                        continue;
++                    };
++                    let whole = shaped.shape_part(engine, start..end);
++                    assert!(are_same(&glyphs, whole.glyphs.all()), "{start}..{end}");
++                    found += 1;
++                }
++            }
++            assert!(found > 1000, "only {found} parts used the edges");
++
++            // Both ends divide a word.
++            assert!(shaped.reshape_edges(engine, 14..40).is_some());
++        });
++    }
++}

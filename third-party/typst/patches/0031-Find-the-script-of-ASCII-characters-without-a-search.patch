@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Mon, 28 Dec 2026 16:52:41 +0000
+Subject: [PATCH] Find the script of ASCII characters without a search
+
+The layout asks for the script of each character more than one time, and each
+answer needed a search in a large table.
+
+diff --git a/crates/typst-layout/src/inline/shaping.rs b/crates/typst-layout/src/inline/shaping.rs
+index d5e2500..5563f4d 100644
+--- a/crates/typst-layout/src/inline/shaping.rs
++++ b/crates/typst-layout/src/inline/shaping.rs
+@@ -264,7 +264,7 @@ impl ShapedGlyph {
+ 
+     /// Whether the glyph is a western letter or number.
+     pub fn is_letter_or_number(&self) -> bool {
+-        matches!(self.c.script(), Script::Latin | Script::Greek | Script::Cyrillic)
++        matches!(script_of(self.c), Script::Latin | Script::Greek | Script::Cyrillic)
+             || matches!(self.c, '#' | '$' | '%' | '&')
+             || self.c.is_ascii_digit()
+     }
+@@ -702,7 +702,7 @@ impl<'a> ShapedText<'a> {
+             // at least one character that has a script.
+             let shaped = self.shape_part(engine, range);
+             (shaped.glyphs.len() >= OVERLAP
+-                && shaped.text.chars().any(|c| !is_generic_script(c.script())))
++                && shaped.text.chars().any(|c| !is_generic_script(script_of(c))))
+             .then(|| shaped.glyphs.inner.into_owned())
+         };
+ 
+@@ -890,9 +890,7 @@ pub fn shape_range<'a>(
+ 
+         let level = bidi.levels[i];
+         let curr_script = match script {
+-            Smart::Auto => {
+-                text[i..].chars().next().map_or(Script::Unknown, |c| c.script())
+-            }
++            Smart::Auto => text[i..].chars().next().map_or(Script::Unknown, script_of),
+             Smart::Custom(_) => Script::Unknown,
+         };
+ 
+@@ -924,6 +922,17 @@ fn are_same(a: &[ShapedGlyph], b: &[ShapedGlyph]) -> bool {
+         })
+ }
+ 
++/// The script of a character.
++///
++/// The layout asks for this very often, and most characters are ASCII.
++fn script_of(c: char) -> Script {
++    match c {
++        'A'..='Z' | 'a'..='z' => Script::Latin,
++        '\0'..='\x7f' => Script::Common,
++        _ => c.script(),
++    }
++}
++
+ /// Whether this is not a specific script.
+ fn is_generic_script(script: Script) -> bool {
+     matches!(script, Script::Unknown | Script::Common | Script::Inherited)
+@@ -1239,7 +1248,7 @@ fn shape_segment<'a>(
+             };
+ 
+             let c = text[cluster..].chars().next().unwrap();
+-            let script = c.script();
++            let script = script_of(c);
+             let x_advance = font.to_em(pos[i].x_advance);
+             ctx.glyphs.push(ShapedGlyph {
+                 font: font.clone(),
+@@ -1393,7 +1402,7 @@ fn shape_tofus(ctx: &mut ShapingContext, base: usize, text: &str, font: &FontIns
+     let add_glyph = |(cluster, c): (usize, char)| {
+         let start = base + cluster;
+         let end = start + c.len_utf8();
+-        let script = c.script();
++        let script = script_of(c);
+         ctx.glyphs.push(ShapedGlyph {
+             font: font.clone(),
+             glyph_id: 0,
+@@ -1572,7 +1581,7 @@ fn is_space(c: char) -> bool {
+ 
+ /// Whether the glyph is part of Chinese or Japanese script (i.e. CJ, not CJK).
+ pub fn is_of_cj_script(c: char) -> bool {
+-    is_cj_script(c, c.script())
++    is_cj_script(c, script_of(c))
+ }
+ 
+ /// Whether the glyph is part of Chinese or Japanese script (i.e. CJ, not CJK).
+@@ -1670,6 +1679,13 @@ mod tests {
+     use super::super::testing::with_paragraph;
+     use super::*;
+ 
++    #[test]
++    fn test_script_agrees_with_the_unicode_data() {
++        for c in ('\0'..='\u{ff}').chain(['ж', '中', 'ア']) {
++            assert_eq!(script_of(c), c.script(), "{c:?}");
++        }
++    }
++
+     /// The kerning and the ligatures at a line break agree with a text that was
+     /// shaped as a whole, and a long text needs only its edges.
+     #[test]

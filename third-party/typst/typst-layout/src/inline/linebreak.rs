@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use std::ops::{Add, Sub};
 use std::sync::LazyLock;
 
@@ -231,13 +232,18 @@ fn linebreak_optimized<'a>(
 ) -> Vec<Line<'a>> {
     let metrics = CostMetrics::compute(p);
 
+    // Both passes need the breakpoints, and hyphenation is slow.
+    let mut points = Vec::new();
+    breakpoints(p, |end, breakpoint| points.push((end, breakpoint)));
+
     // Determines the exact costs of a likely good layout through Knuth-Plass
     // with approximate metrics. We can use this cost as an upper bound to prune
     // the search space in our proper optimization pass below.
-    let upper_bound = linebreak_optimized_approximate(engine, p, width, &metrics);
+    let upper_bound =
+        linebreak_optimized_approximate(engine, p, width, &metrics, &points);
 
     // Using the upper bound, perform exact optimized linebreaking.
-    linebreak_optimized_bounded(engine, p, width, &metrics, upper_bound)
+    linebreak_optimized_bounded(engine, p, width, &metrics, &points, upper_bound)
 }
 
 /// Performs line breaking in optimized Knuth-Plass style, but with an upper
@@ -248,6 +254,7 @@ fn linebreak_optimized_bounded<'a>(
     p: &'a Preparation<'a>,
     width: Abs,
     metrics: &CostMetrics,
+    points: &[(usize, Breakpoint)],
     upper_bound: Cost,
 ) -> Vec<Line<'a>> {
     /// An entry in the dynamic programming table for inline layout optimization.
@@ -264,7 +271,7 @@ fn linebreak_optimized_bounded<'a>(
     let mut active = 0;
     let mut prev_end = 0;
 
-    breakpoints(p, |end, breakpoint| {
+    for &(end, breakpoint) in points {
         // Find the optimal predecessor.
         let mut best: Option<Entry> = None;
 
@@ -347,7 +354,7 @@ fn linebreak_optimized_bounded<'a>(
 
         table.extend(best);
         prev_end = end;
-    });
+    }
 
     // Retrace the best path.
     let mut lines = Vec::with_capacity(16);
@@ -359,7 +366,14 @@ fn linebreak_optimized_bounded<'a>(
         panic!("bounded inline layout is incomplete");
 
         #[cfg(not(debug_assertions))]
-        return linebreak_optimized_bounded(engine, p, width, metrics, Cost::INFINITY);
+        return linebreak_optimized_bounded(
+            engine,
+            p,
+            width,
+            metrics,
+            points,
+            Cost::INFINITY,
+        );
     }
 
     while idx != 0 {
@@ -386,6 +400,7 @@ fn linebreak_optimized_approximate(
     p: &Preparation,
     width: Abs,
     metrics: &CostMetrics,
+    points: &[(usize, Breakpoint)],
 ) -> Cost {
     // Determine the cumulative estimation metrics.
     let estimates = Estimates::compute(p);
@@ -411,7 +426,7 @@ fn linebreak_optimized_approximate(
     let mut active = 0;
     let mut prev_end = 0;
 
-    breakpoints(p, |end, breakpoint| {
+    for &(end, breakpoint) in points {
         // Find the optimal predecessor.
         let mut best: Option<Entry> = None;
         for (pred_index, pred) in table.iter().enumerate().skip(active) {
@@ -441,9 +456,9 @@ fn linebreak_optimized_approximate(
                     } else {
                         Abs::zero()
                     },
-                estimates.stretchability.estimate(start..trimmed_end),
-                estimates.shrinkability.estimate(start..trimmed_end),
-                estimates.justifiables.estimate(start..trimmed_end),
+                || estimates.stretchability.estimate(start..trimmed_end),
+                || estimates.shrinkability.estimate(start..trimmed_end),
+                || estimates.justifiables.estimate(start..trimmed_end),
             );
 
             // Determine the line's cost.
@@ -486,7 +501,7 @@ fn linebreak_optimized_approximate(
 
         table.extend(best);
         prev_end = end;
-    });
+    }
 
     // Retrace the best path.
     let mut indices = Vec::with_capacity(16);
@@ -544,9 +559,9 @@ fn ratio_and_cost(
         p,
         available_width,
         attempt.width,
-        attempt.stretchability(),
-        attempt.shrinkability(),
-        attempt.justifiables(),
+        || attempt.stretchability(),
+        || attempt.shrinkability(),
+        || attempt.justifiables(),
     );
 
     let cost = raw_cost(
@@ -572,9 +587,9 @@ fn raw_ratio(
     p: &Preparation,
     available_width: Abs,
     line_width: Abs,
-    stretchability: Abs,
-    shrinkability: Abs,
-    justifiables: usize,
+    stretchability: impl FnOnce() -> Abs,
+    shrinkability: impl FnOnce() -> Abs,
+    justifiables: impl FnOnce() -> usize,
 ) -> f64 {
     // Determine how much the line's spaces would need to be stretched
     // to make it the desired width.
@@ -586,7 +601,8 @@ fn raw_ratio(
     }
 
     // Determine how much stretch or shrink is natural.
-    let adjustability = if delta >= Abs::zero() { stretchability } else { shrinkability };
+    let adjustability =
+        if delta >= Abs::zero() { stretchability() } else { shrinkability() };
 
     // Observations:
     // - `delta` is negative for a line that needs shrinking and positive for a
@@ -607,7 +623,7 @@ fn raw_ratio(
     if ratio > 1.0 {
         // We should stretch the line above its stretchability. Now
         // calculate the extra amount. Also, don't divide by zero.
-        let extra_stretch = (delta - adjustability) / justifiables.max(1) as f64;
+        let extra_stretch = (delta - adjustability) / justifiables().max(1) as f64;
         // Normalize the amount by half the em size.
         ratio = 1.0 + extra_stretch / (p.config.font_size / 2.0);
     }
@@ -1035,5 +1051,65 @@ where
             None => T::default(),
             Some(i) => self.summed[i],
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::super::testing::with_paragraph;
+    use super::*;
+
+    /// The cost of a line needs only the sums that have an effect on it.
+    #[test]
+    fn test_ratio_needs_only_the_applicable_sums() {
+        with_paragraph("one", |_, p, _| {
+            let sums = |width: f64| {
+                let used = RefCell::new(Vec::new());
+                let sum = |name| {
+                    used.borrow_mut().push(name);
+                    Abs::pt(10.0)
+                };
+                raw_ratio(
+                    p,
+                    Abs::pt(100.0),
+                    Abs::pt(width),
+                    || sum("stretch"),
+                    || sum("shrink"),
+                    || sum("justifiables").to_pt() as usize,
+                );
+                used.into_inner()
+            };
+            assert_eq!(sums(105.0), ["shrink"]);
+            assert_eq!(sums(95.0), ["stretch"]);
+            assert_eq!(sums(50.0), ["stretch", "justifiables"]);
+        });
+    }
+
+    /// The lines use the breakpoints that the first pass found. So the second pass
+    /// does not find them again.
+    #[test]
+    fn test_lines_break_only_at_the_given_breakpoints() {
+        with_paragraph("one two three four", |engine, p, _| {
+            let width = Abs::pt(40.0);
+            let ends = |points: &[(usize, Breakpoint)]| {
+                linebreak_optimized_bounded(
+                    engine,
+                    p,
+                    width,
+                    &CostMetrics::compute(p),
+                    points,
+                    Cost::INFINITY,
+                )
+                .len()
+            };
+
+            let mut points = Vec::new();
+            breakpoints(p, |end, breakpoint| points.push((end, breakpoint)));
+            assert_eq!(points.len(), 4);
+            assert_eq!(ends(&points), 3);
+            assert_eq!(ends(&points[2..]), 2);
+        });
     }
 }

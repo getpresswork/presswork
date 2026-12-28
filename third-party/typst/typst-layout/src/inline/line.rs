@@ -178,9 +178,8 @@ pub fn line<'a>(
             Some((idx, _)) => (idx.before(), pred_text),
             None => (LogicalIndex::START, pred_text),
         };
-        if let Some(hyphen) =
-            ShapedText::hyphen(engine, p.config.fallback, base, trim.shaping, false)
-        {
+        if let Some(hyphen) = Hyphen::find(engine, p.config.fallback, base) {
+            let hyphen = ShapedText::hyphen(hyphen, base, trim.shaping, false);
             items.prepend(Item::Text(hyphen), idx);
         }
     }
@@ -188,9 +187,9 @@ pub fn line<'a>(
     // Add a hyphen at the line end, if we ended on a soft hyphen.
     if dash == Some(Dash::Soft)
         && let Some((base_idx, base)) = items.trailing_text_indexed()
-        && let Some(hyphen) =
-            ShapedText::hyphen(engine, p.config.fallback, base, trim.shaping, true)
+        && let Some(hyphen) = p.hyphen(engine, base_idx, base)
     {
+        let hyphen = ShapedText::hyphen(hyphen, base, trim.shaping, true);
         items.push(Item::Text(hyphen), base_idx.after());
     }
 
@@ -341,7 +340,7 @@ fn collect_range<'a>(
 
         let mut item: ItemEntry = if split {
             // When the item is split in half, reshape it.
-            let reshaped = shaped.reshape(engine, sliced);
+            let reshaped = shaped.reshape(engine, sliced, &p.edges[i]);
             Item::Text(reshaped).into()
         } else {
             // When the item is fully contained, just keep it.
@@ -874,6 +873,12 @@ impl LogicalIndex {
         Self(2 * i + 1)
     }
 
+    /// The index of the item in the [`p.items`](Preparation::items), if this is
+    /// not an index before or after an item.
+    pub fn item_index(self) -> Option<usize> {
+        (self.0 % 2 == 1).then_some(self.0 / 2)
+    }
+
     /// Create a new logical index directly before this one.
     ///
     /// Should only be called on a "real" logical index, not one that was
@@ -953,5 +958,26 @@ impl<'a> From<&'a Item<'a>> for ItemEntry<'a> {
 impl<'a> From<Item<'a>> for ItemEntry<'a> {
     fn from(item: Item<'a>) -> Self {
         Self::Box(Box::new(item))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::with_paragraph;
+    use super::*;
+
+    /// The layout looks for the hyphen in the fonts one time, although it tries
+    /// two lines with a hyphen. The line breaks are safe, so the lines need no
+    /// other font.
+    #[test]
+    fn test_lines_share_the_hyphen_of_their_text() {
+        with_paragraph("one two three", |engine, p, world| {
+            let before = world.requests();
+            for end in [4, 8] {
+                let line = line(engine, p, 0..end, Breakpoint::Hyphen(3, 3), None);
+                assert_eq!(line.items.trailing_text().unwrap().text, "\u{ad}");
+            }
+            assert_eq!(world.requests() - before, 1);
+        });
     }
 }

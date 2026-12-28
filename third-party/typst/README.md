@@ -43,6 +43,12 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | Stop a file that evaluates itself | Such a file gives an error, and it does not fill the memory ([typst/typst#9137](https://github.com/typst/typst/pull/9137)). | No |
 | Keep the description of a figure in HTML | An e-book has the alternative description of a figure ([typst/typst#8953](https://github.com/typst/typst/pull/8953)). | Only the HTML output |
 | Use the lines of a paragraph again | A document opens faster, because the second and third layouts use the lines of the first. | No |
+| Find the breakpoints of a paragraph one time | The optimized line breaks hyphenate each word one time and not two times. | No |
+| Shape only the edges of a divided text | A line break in a word makes it necessary to shape only the letters near it, and not the whole line. | No |
+| Look for the hyphen of a text one time | The lines of a paragraph share the hyphen of each text. | No |
+| Compute only the sums that a line needs | The cost of a line needs less work. | No |
+| Find the script of ASCII characters without a search | The layout finds the script of a Latin letter immediately. | No |
+| Shape each edge of a text one time | Lines that start or end at the same line break share the letters near it. | No |
 
 ## Rules
 
@@ -53,7 +59,7 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 - Each patch has its own tests, in the same commit. A test must fail without the patch.
   - A test of a page or of a file is in `tests/suite/presswork` of the clone. The attribute `corrected` gives it the corrections, and the attribute `refined` also gives it all settings for the look of a page.
   - A test of data that Presswork reads from a page has its check in `tests/src/presswork.rs`.
-  - A test of one function is in the file of the function.
+  - A test of one function is in the file of the function. For the layout of text, `inline/testing.rs` of `typst-layout` gives a prepared paragraph. These tests need fonts, so run them with `cargo test --workspace`.
 - Each patch that changes pages also has a test in `crates/presswork-typst/tests`. This test makes sure that Presswork uses the patch.
 - All tests of Typst must pass with the corrections and without them. The tests, and a Typst program that you build from the clone, use the corrections if the environment has the variable `TYPST_CORRECTIONS`. If a correction changes the expected output of a test in HTML, put the new hash in `tests/corrected/html.txt`, and tell the reason in the message of the patch.
 - A patch also changes the documentation. If it changes what the reference of Typst tells, it changes the text of the reference in the same crate, because the Docs pane of Presswork shows this text. If a person can see its effect, the [guide](../../guide/src/typst-versions.md) tells it. A new patch has a row in the table above.

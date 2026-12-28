@@ -15,6 +15,12 @@ SPEED_PATCHES = (
     "typst/patches/0002-Share-the-glyphs-of-a-text-item.patch",
     "typst/patches/0020-Keep-the-pixels-of-an-image-only-while-they-are-need.patch",
     "typst/patches/0026-Use-the-lines-of-a-paragraph-again.patch",
+    "typst/patches/0027-Find-the-breakpoints-of-a-paragraph-one-time.patch",
+    "typst/patches/0028-Shape-only-the-edges-of-a-divided-text.patch",
+    "typst/patches/0029-Look-for-the-hyphen-of-a-text-one-time.patch",
+    "typst/patches/0030-Compute-only-the-sums-that-a-line-needs.patch",
+    "typst/patches/0031-Find-the-script-of-ASCII-characters-without-a-search.patch",
+    "typst/patches/0032-Shape-each-edge-of-a-text-one-time.patch",
     "comemo/patches/0001-Keep-the-parts-of-a-result-as-long-as-the-result.patch",
 )
 

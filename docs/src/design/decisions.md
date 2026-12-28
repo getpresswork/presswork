@@ -4142,3 +4142,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A new title in a book of 1,070 pages needed 3.9 seconds, and now it needs 2.0 seconds. In a book of 281 pages, it needed 1.0 second, and now it needs 0.5 seconds. A book of 875 pages opens in 3.6 seconds and not in 4.4 seconds. The process needs from 10 to 160 MB less memory. An edit that moves no page number needs the same time as before.
 - **Not in this version:** The lines of a paragraph with a formula, a box, or a footnote. Their layout can depend on their place on the page.
 - **Other options:** Keep all results of more layouts, which gives the same speed. But each edit in the book of 1,070 pages then adds approximately 40 MB.
+
+## D421. Typst finds the line breaks of a paragraph with less work
+
+- **Status:** Accepted, 2026-12-28. This adds to D420. **Origin:** Project owner (more speed). Default (the details).
+- **Decision:** Six patches make the optimized line breaks faster. They do not change a page.
+  - Typst tries many lines for each paragraph. When a line starts or ends in a word, only the letters near the break change. Before, Typst shaped the text of the full line again. Now it shapes only these letters, and it copies the others.
+  - Lines that start or end at the same place share these letters. All lines of a paragraph also share the hyphen of each text and the list of the possible breaks.
+  - Two more patches remove work that has no effect on the result: sums that the cost of a line does not use, and the search for the script of a Latin letter.
+  - Typst shapes the full line as before in text from right to left, in text with tracking, in superscripts, and near CJK characters. There, a letter can depend on one that is far away.
+- **Reason:** A book of 875 pages with long paragraphs opens in 2.1 seconds and not in 3.7 seconds. A book of 1,070 pages with many figures opens in 7.1 seconds and not in 7.8 seconds. The PDF files of the test books stay the same, byte for byte.
+- **Not in this version:** An edit needs the same time as before, because Typst already keeps the lines of all paragraphs that did not change.
+- **Other options:** Use the simple line breaks while the author writes. They are faster, but the preview then shows different lines from the export.
