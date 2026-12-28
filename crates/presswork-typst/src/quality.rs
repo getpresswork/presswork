@@ -1,8 +1,8 @@
 use presswork_project::{BaselineFrom, LengthUnit, TypesetSettings};
 use typst::foundations::Content;
 use typst::introspection::{Location, Tag};
-use typst::layout::{Frame, FrameItem, ParLine, ParLineEnd, PlaceElem, Point, Transform};
-use typst::model::{FigureElem, FootnoteEntry, ParElem};
+use typst::layout::{Frame, FrameItem, GridElem, ParLine, ParLineEnd, PlaceElem, Point, Transform};
+use typst::model::{FigureCaption, FigureElem, FootnoteEntry, ParElem, TableElem};
 use typst::pdf::ArtifactElem;
 use typst::syntax::Span;
 use typst::text::TextItem;
@@ -387,8 +387,13 @@ impl Paragraphs {
         let artifact =
             content.is::<ArtifactElem>() || self.open.last().is_some_and(|outer| outer.artifact);
         let paragraph = content.is::<ParElem>();
+        // The tags of a floating figure stay at its place in the text, but its caption
+        // and its table can come between two lines of a paragraph.
         let stands_apart = content.is::<FootnoteEntry>()
             || content.is::<FigureElem>()
+            || content.is::<FigureCaption>()
+            || content.is::<TableElem>()
+            || content.is::<GridElem>()
             || content.is::<PlaceElem>();
         if !artifact && !paragraph && !stands_apart {
             return;
@@ -420,6 +425,13 @@ impl Paragraphs {
             (Some(_), None) => true,
             (None, _) => (line.y - y).abs() <= NEW_LINE * line.size,
         });
+        let is_complete = lines
+            .last()
+            .and_then(|line| line.set)
+            .is_some_and(|(_, end)| end == ParLineEnd::Par);
+        if !continues && is_complete {
+            return;
+        }
         if !continues {
             lines.push(Line {
                 page: page.number,
@@ -533,6 +545,20 @@ mod tests {
             .into_iter()
             .map(|finding| (finding.page, finding.kind))
             .collect()
+    }
+
+    #[test]
+    fn a_floating_figure_is_not_a_part_of_a_paragraph() {
+        for words in 20..90 {
+            let text = format!(
+                "#set page(width: 220pt, height: 130pt, margin: 10pt)\n#lorem({words})\n\
+                 #figure(placement: top, table[Cell], caption: [Words below])\n\n#lorem(12)"
+            );
+            for line in layout(&text).concat() {
+                assert!(!line.text.contains("below"), "{words}: {}", line.text);
+                assert!(!line.text.contains("Cell"), "{words}: {}", line.text);
+            }
+        }
     }
 
     #[test]
