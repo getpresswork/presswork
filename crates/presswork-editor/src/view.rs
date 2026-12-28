@@ -22,7 +22,7 @@ use presswork_ui::icon::Icon;
 use crate::action::{Action, Deletion, Emphasis, Motion};
 use crate::boundary;
 use crate::complete::{self, CompletionEvent, CompletionList};
-use crate::editor::Editor;
+use crate::editor::{Editor, Place};
 use crate::fold;
 use crate::highlight::Highlighter;
 use crate::hint::{self, Hint};
@@ -1290,6 +1290,7 @@ impl<'a, Message> EditorView<'a, Message> {
                 let delta = if down { page } else { -page };
                 let action = self.vertical(state, delta, extend);
                 state.scroll_by(delta);
+                self.editor.keep_place(state.place(self.editor));
                 action
             }
             Command::Copy | Command::Cut => {
@@ -1579,6 +1580,8 @@ struct State {
     dragging: bool,
     modifiers: keyboard::Modifiers,
     revealed: Option<(u64, u64)>,
+    editor: Option<u64>,
+    width: f32,
     hover: Option<Hover>,
     regions: Vec<fold::Region>,
     regions_of: Option<(u64, u64)>,
@@ -1651,6 +1654,50 @@ impl State {
             .visible(start..start + self.viewport.height)
             .next()
             .map_or(0, |(index, _)| index)
+    }
+
+    fn place(&self, editor: &Editor) -> Place {
+        let line = self.top_line();
+        let start = self.scroll - PADDING_TOP;
+        let below = self
+            .layout
+            .lines()
+            .get(line)
+            .map_or(0.0, |line| start - line.top);
+        Place {
+            line,
+            below,
+            revision: editor.local_revision(),
+        }
+    }
+
+    fn go_to(&mut self, place: Place) {
+        if let Some(line) = self.layout.lines().get(place.line) {
+            let start = line.top + place.below.min(line.height);
+            self.scroll = (start + PADDING_TOP).clamp(0.0, self.max_scroll());
+        }
+    }
+
+    fn lay_out(&mut self, editor: &Editor, colors: &Colors, width: f32) {
+        let id = Some(editor.id());
+        let place = if self.editor != id {
+            self.editor = id;
+            self.scroll = 0.0;
+            let place = editor.place();
+            self.revealed = place.map(|place| (editor.id(), place.revision));
+            place
+        } else if (self.width - width).abs() > f32::EPSILON {
+            Some(self.place(editor))
+        } else {
+            None
+        };
+        self.width = width;
+        self.layout
+            .update(editor, &mut self.highlighter, colors, width);
+        if let Some(place) = place {
+            self.go_to(place);
+        }
+        self.reveal(editor);
     }
 
     fn scroll_to_line(&mut self, line: usize) {
@@ -1898,21 +1945,19 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
             state.highlighter.set_format(self.format);
             state.regions_of = None;
         }
-        state
-            .layout
-            .update(self.editor, &mut state.highlighter, self.colors, width);
+        state.lay_out(self.editor, self.colors, width);
         let version = Some((self.editor.id(), self.editor.revision()));
         if state.regions_of != version {
             state.regions = state.highlighter.regions();
             state.regions_of = version;
         }
-        state.reveal(self.editor);
         if let Some((request, line)) = self.scroll_to
             && state.scrolled != Some(request)
         {
             state.scrolled = Some(request);
             state.scroll_to_line(line);
         }
+        self.editor.keep_place(state.place(self.editor));
         layout::Node::new(size)
     }
 
@@ -2093,6 +2138,7 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                     mouse::ScrollDelta::Pixels { y, .. } => -y,
                 };
                 state.scroll_by(pixels);
+                self.editor.keep_place(state.place(self.editor));
                 shell.request_redraw();
                 shell.capture_event();
             }
@@ -3797,6 +3843,62 @@ mod tests {
     }
 
     #[test]
+    fn a_view_that_comes_back_starts_at_the_same_line() {
+        let editor = Editor::new(&"line\n".repeat(200));
+        let scroll = |ui: &mut Simulator<'_, Seen>| {
+            ui.point_at(first_line(10.0));
+            ui.simulate([Event::Mouse(mouse::Event::WheelScrolled {
+                delta: mouse::ScrollDelta::Lines { x: 0.0, y: -3.0 },
+            })]);
+            redraw(ui);
+        };
+
+        assert_eq!(tops(&editor, None, scroll), [8]);
+        assert_eq!(tops(&editor, None, redraw), [8]);
+    }
+
+    #[test]
+    fn a_new_width_keeps_the_top_line() {
+        load_fonts();
+        let editor = Editor::new(&"Each line of this text needs two or three rows.\n".repeat(200));
+        let mut state = State {
+            viewport: Size::new(400.0, 300.0),
+            ..State::default()
+        };
+        state.lay_out(&editor, &LIGHT, 600.0);
+        state.scroll_to_line(120);
+        let rows = state.layout.height();
+
+        state.lay_out(&editor, &LIGHT, 120.0);
+
+        assert!(state.layout.height() > 1.5 * rows);
+        assert_eq!(state.top_line(), 120);
+    }
+
+    #[test]
+    fn an_edit_brings_the_caret_of_a_view_that_comes_back_into_view() {
+        load_fonts();
+        let mut editor = Editor::new(&"line\n".repeat(200));
+        let state = |editor: &Editor| {
+            let mut state = State {
+                viewport: Size::new(400.0, 300.0),
+                ..State::default()
+            };
+            state.lay_out(editor, &LIGHT, 300.0);
+            state
+        };
+        let mut first = state(&editor);
+        first.scroll_by(1000.0);
+        editor.keep_place(first.place(&editor));
+
+        assert!((state(&editor).scroll - 1000.0).abs() < 0.01);
+        editor
+            .perform(Action::Insert("x".to_owned()), Instant::now())
+            .unwrap();
+        assert!(state(&editor).scroll < 1.0);
+    }
+
+    #[test]
     fn a_remote_change_does_not_bring_the_caret_into_view() {
         load_fonts();
         let mut editor = Editor::new(&"line\n".repeat(200));
@@ -3804,12 +3906,7 @@ mod tests {
             viewport: Size::new(400.0, 300.0),
             ..State::default()
         };
-        let layout = |state: &mut State, editor: &Editor| {
-            state
-                .layout
-                .update(editor, &mut state.highlighter, &LIGHT, 300.0);
-            state.reveal(editor);
-        };
+        let layout = |state: &mut State, editor: &Editor| state.lay_out(editor, &LIGHT, 300.0);
         layout(&mut state, &editor);
         state.scroll_by(1000.0);
 

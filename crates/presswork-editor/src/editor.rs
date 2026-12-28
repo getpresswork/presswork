@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
@@ -13,6 +14,14 @@ use crate::{boundary, suggest, writing};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
+/// The place of the text in its pane. A view that comes back starts there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Place {
+    pub(crate) line: usize,
+    pub(crate) below: f32,
+    pub(crate) revision: u64,
+}
+
 #[derive(Debug, Clone)]
 pub struct Editor {
     id: u64,
@@ -25,6 +34,7 @@ pub struct Editor {
     folds: Vec<Range<Position>>,
     fold_revision: u64,
     suggesting: Option<String>,
+    place: Cell<Option<Place>>,
 }
 
 impl Editor {
@@ -41,7 +51,16 @@ impl Editor {
             folds: Vec::new(),
             fold_revision: 0,
             suggesting: None,
+            place: Cell::new(None),
         }
+    }
+
+    pub(crate) fn place(&self) -> Option<Place> {
+        self.place.get()
+    }
+
+    pub(crate) fn keep_place(&self, place: Place) {
+        self.place.set(Some(place));
     }
 
     #[must_use]
