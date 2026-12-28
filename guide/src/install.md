@@ -45,6 +45,30 @@ The Linux packages need glibc 2.35 or later, for example Ubuntu 22.04, Debian 12
 
 The DEB and RPM packages put `presswork` in `/usr/bin`, add Presswork to the application menu, and tell the desktop that Presswork can open `.typ` files and `presswork.toml` files.
 
+### Fedora repository
+
+The repository has Presswork for all Fedora versions that the Fedora project maintains. It starts with Presswork 1.0.0-alpha.2. Add it one time:
+
+```sh
+sudo curl -fsSL -o /etc/yum.repos.d/presswork.repo https://getpresswork.github.io/presswork/rpm/presswork.repo
+sudo dnf install presswork
+```
+
+On Fedora Silverblue, Kinoite, and the other atomic desktops, run `rpm-ostree install presswork` in place of the second line, and start the computer again.
+
+At the first installation, `dnf` shows the key of the repository and asks you to accept it. After that, each new release comes with the updates of the system. Before 1.0, the repository has the prereleases. After 1.0, it has only the releases.
+
+### Typst with the corrections
+
+The repository also has `typst-pw`, the command-line program of Typst with the [corrections](typst-versions.md) of Presswork. It does not need Presswork:
+
+```sh
+sudo dnf install typst-pw
+typst-pw compile book.typ
+```
+
+The command has its own name, so the official Typst can stay on the computer. `typst-pw` makes the same pages as Presswork. To get the pages of the official Typst, add `--corrections off`.
+
 ## Check a download
 
 Each release has the file `SHA256SUMS` with the SHA-256 digest of each package. To check a package on Linux or macOS, put it in the same folder as `SHA256SUMS`, and run:
@@ -69,6 +93,6 @@ Refer to [Export and preflight](export.md#the-command-line-tool).
 
 At each start, Presswork asks GitHub for the newest release. If a newer release is available, a note shows its version. Select **Open the release page** to open the release in your browser.
 
-Presswork does not update itself yet. To install a new release, download and install its package. Your projects, settings, and dictionaries stay.
+Presswork does not update itself yet. To install a new release, download and install its package. With the [Fedora repository](#fedora-repository), run `sudo dnf upgrade`. Your projects, settings, and dictionaries stay.
 
 To stop the check, set the environment variable `PRESSWORK_UPDATE_CHECK=off`.

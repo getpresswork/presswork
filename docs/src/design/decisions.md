@@ -4187,3 +4187,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - On macOS, the content of the top bar stays in line with the window buttons, which the system draws.
 - **Reason:** The gap has the same color as the bar, so it looks like a part of the bar. As a result, the content was 3 pixels too high in the top bar, and 3 pixels too low in the status bar. The test measured only the bar without the gap, so it did not find this. Now it measures from the edge of the window to the islands.
 - **Other options:** Move the content by 3 pixels in bars of the old height. Then the window buttons do not fill the bar, and the content goes near its edge.
+
+## D425. An RPM repository with Presswork and the patched Typst
+
+- **Status:** Accepted, 2026-12-28. This adds to D157 and D386. **Origin:** Project owner (a repository for all Fedora versions that have maintenance, also with the patched Typst). Default (the details).
+- **Decision:** The project has its own RPM repository. The data about the packages are on the website, and the packages are at the release on GitHub.
+  - The repository has two packages: `presswork` and `typst-pw`. The second one is the command-line program of Typst with the patches. It has its own command name, and the corrections are on.
+  - One package is for all Fedora versions. Each build installs it on each version that the Fedora project maintains. The list of these versions comes from Fedora, not from a file in Presswork.
+  - One key signs the packages and the repository. A script makes it on the computer of a maintainer.
+- **Reason:** The programs contain almost all their libraries and need only glibc 2.35, so they do not need a package for each Fedora version. With the data on the website, an update does not depend on a second service.
+- **Other options:** Fedora Copr. It builds from the source, and Presswork then needs an account whose key for the build ends every 180 days. The name `typst` for the second package, which would replace the official Typst on the computer. The packages on the website, which has a limit of one gigabyte.

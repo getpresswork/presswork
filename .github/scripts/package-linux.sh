@@ -77,6 +77,11 @@ Release: 1
 Summary: ${summary}
 License: Apache-2.0
 URL: https://getpresswork.github.io/presswork/
+Requires: libxkbcommon.so.0()(64bit)
+Recommends: libvulkan.so.1()(64bit)
+Recommends: libEGL.so.1()(64bit)
+Recommends: libwayland-client.so.0()(64bit)
+Recommends: libxkbcommon-x11.so.0()(64bit)
 %global debug_package %{nil}
 %global __os_install_post %{nil}
 %global _build_id_links none

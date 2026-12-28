@@ -75,7 +75,7 @@ jobs:
           merge-multiple: true
       - name: Write checksums
         working-directory: dist
-        run: sha256sum presswork-* > SHA256SUMS
+        run: sha256sum presswork-* typst-pw-* > SHA256SUMS
       - name: Publish nightly build
         env:
           GH_TOKEN: ${{ github.token }}
@@ -90,7 +90,7 @@ jobs:
           notes="Nightly build of $(git rev-parse --short HEAD), $(date -u +%Y-%m-%d). Nightly builds are for tests. They can contain errors."
           if gh release view nightly > /dev/null 2>&1; then
             gh release edit nightly --prerelease --title "Nightly build" --notes "${notes}"
-            gh release upload nightly dist/presswork-* dist/SHA256SUMS --clobber
+            gh release upload nightly dist/presswork-* dist/typst-pw-* dist/SHA256SUMS --clobber
           else
-            gh release create nightly dist/presswork-* dist/SHA256SUMS --prerelease --title "Nightly build" --notes "${notes}"
+            gh release create nightly dist/presswork-* dist/typst-pw-* dist/SHA256SUMS --prerelease --title "Nightly build" --notes "${notes}"
           fi

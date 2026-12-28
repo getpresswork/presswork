@@ -97,15 +97,29 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      RPM_SIGNING_KEY: ${{ secrets.RPM_SIGNING_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
+      - name: Sign the RPM packages and make their repository
+        if: env.RPM_SIGNING_KEY != ''
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends createrepo-c rpm
+          mkdir rpm
+          mv dist/*.rpm rpm/
+          bash .github/scripts/rpm-repository.sh rpm \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" repository
+          mv rpm/*.rpm dist/
+          tar -czf "dist/presswork-${GITHUB_REF_NAME}-rpm-repository.tar.gz" -C repository .
       - name: Write checksums
         working-directory: dist
-        run: sha256sum presswork-* > SHA256SUMS
+        run: sha256sum presswork-* typst-pw-* > SHA256SUMS
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -114,9 +128,20 @@ jobs:
           flags=()
           if [[ "${GITHUB_REF_NAME}" == v0.* || "${GITHUB_REF_NAME}" == *-* ]]; then flags+=(--prerelease); fi
           title=$(bash .github/scripts/release-title.sh "${GITHUB_REF_NAME}")
-          gh release create "${GITHUB_REF_NAME}" dist/presswork-* dist/SHA256SUMS \
+          gh release create "${GITHUB_REF_NAME}" dist/presswork-* dist/typst-pw-* dist/SHA256SUMS \
             --repo "${GITHUB_REPOSITORY}" \
             --title "${title}" \
             --notes-file dist/notes.md \
             --verify-tag \
             "${flags[@]}"
+
+  site:
+    name: Put the RPM repository on the website
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "${GITHUB_REPOSITORY}" --ref main

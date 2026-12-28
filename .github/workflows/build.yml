@@ -117,11 +117,18 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends rpm
+          sudo apt-get install --yes --no-install-recommends createrepo-c rpm
           tools="${RUNNER_TEMP}/appimage-tools"
           bash .github/scripts/package-tools.sh "appimage-${TARGET%%-*}" "${tools}"
           bash .github/scripts/package-linux.sh "${TARGET}" "${LABEL}" "${VERSION}" "${tools}"
           bash .github/scripts/check-linux-packages.sh "${TARGET}" "${LABEL}" "${VERSION}"
+          bash .github/scripts/build-typst.sh "${TARGET}"
+          bash .github/scripts/check-glibc.sh "target/${TARGET}/release/typst-pw"
+          bash .github/scripts/package-typst.sh "${TARGET}" "${LABEL}" "${VERSION}"
+
+      - name: Check the RPM packages in each Fedora version
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/check-rpm-repository.sh dist "${VERSION}"
 
       - name: Build the server
         if: runner.os == 'Linux'

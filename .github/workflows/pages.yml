@@ -8,6 +8,7 @@ on:
       - guide/**
       - site/**
       - .github/scripts/build-site.sh
+      - .github/scripts/site-rpm.sh
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -28,6 +29,9 @@ jobs:
         with:
           tool: mdbook@0.5.4
       - run: bash .github/scripts/build-site.sh _site
+      - run: bash .github/scripts/site-rpm.sh _site
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site
