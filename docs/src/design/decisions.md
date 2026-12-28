@@ -4091,3 +4091,12 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Users of Typst can repeat each comparison. The times depend on the computer, so a film with new times would be different in each run, and its captions and cuts would be wrong.
 - **Not in this version:** A workflow on GitHub. The largest book needs 9 GB of memory, and the two builds need 10 GB of disk space.
 - **Other options:** New times in each run. Only the finished film, without its tools. A different application for the official side, which would also compare the applications.
+
+## D416. The preview waits for an event and not for a fixed time
+
+- **Status:** Accepted, 2026-12-28. This adds to D387. **Origin:** Default.
+- **Decision:**
+  - The last picture of a page goes away only after the graphics library tells that it loaded the new picture. For a preview in its own window, half a second more passes, because the library can tell this only for the main window. The PDF reader does the same.
+  - After a change of the layout, the preview keeps the place of the reader until its window shows the new layout.
+- **Reason:** Both waits were half a second. While Typst used all processors, the graphics library needed 2.4 seconds more for a new picture, and the page was white for that time. In the same way, a change to facing pages lost the page of the reader.
+- **Other options:** A longer fixed time. A slower computer has the same faults again, and a fast computer keeps the memory of old pictures for longer.

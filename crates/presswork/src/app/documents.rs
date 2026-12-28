@@ -45,6 +45,14 @@ pub(super) struct DocumentPreview {
 }
 
 impl DocumentPreview {
+    pub(super) fn keeps_position(&self) -> bool {
+        self.preview.keeps_position()
+    }
+
+    pub(super) fn layout_shown(&mut self) {
+        self.preview.layout_shown();
+    }
+
     fn show(&mut self, output: &Output, localizer: &Localizer) -> Task<Action> {
         self.preview.show(output, compiler::SCALE);
         let error = first_error(output);
@@ -171,11 +179,7 @@ impl App {
             }
             Action::GoToPage(page) => self.beside.document.preview.go_to_page(page),
             Action::Thumbnails => self.beside.document.preview.show_or_hide_thumbnails(),
-            Action::Scrolled(viewport) => self
-                .beside
-                .document
-                .preview
-                .scrolled(viewport, Instant::now()),
+            Action::Scrolled(viewport) => self.beside.document.preview.scrolled(viewport),
             Action::Detach => self.detach_preview(),
             Action::Attach | Action::Comments | Action::OpenComment(_) => Task::none(),
             action => {

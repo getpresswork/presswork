@@ -14,6 +14,7 @@ workspace = true
 
 [dependencies]
 iced = { workspace = true, features = ["image-without-codecs", "tokio"] }
+iced_runtime.workspace = true
 presswork-typst.workspace = true
 presswork-ui.workspace = true
 tokio = { workspace = true, features = ["time"] }
@@ -23,3 +24,4 @@ iced_test.workspace = true
 png.workspace = true
 presswork-project.workspace = true
 tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }

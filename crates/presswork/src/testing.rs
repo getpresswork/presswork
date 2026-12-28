@@ -222,6 +222,7 @@ impl Hands {
         self.events(vec![iced::Event::Window(
             iced::window::Event::RedrawRequested(now),
         )]);
+        self.tell(app::Message::LayoutShown(self.app.main_window()));
     }
 
     pub(crate) fn press_letter(&mut self, letter: &str, modifiers: keyboard::Modifiers) {

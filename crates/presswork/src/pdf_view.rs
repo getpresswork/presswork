@@ -2,7 +2,6 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::futures::channel::oneshot;
@@ -54,7 +53,6 @@ const READ_AT: f32 = 1.0 / 3.0;
 const SAME: f32 = 0.5;
 const PAGE_INPUT_WIDTH: f32 = 64.0;
 const PERCENT_WIDTH: f32 = 48.0;
-const LOAD_TIME: Duration = Duration::from_millis(500);
 const FIND_WIDTH: f32 = 220.0;
 const SELECTION_ALPHA: f32 = 0.3;
 const MATCH: Color = Color::from_rgb(1.0, 0.6, 0.1);
@@ -987,9 +985,9 @@ impl PdfView {
         }
         self.drawings += 1;
         let drawing = self.drawings;
-        Task::perform(async { tokio::time::sleep(LOAD_TIME).await }, move |()| {
-            Message::Loaded(drawing)
-        })
+        let new = self.before.keys().filter_map(|page| self.images.get(page));
+        presswork_preview::loaded(new.map(|(_, image)| image.clone()))
+            .map(move |()| Message::Loaded(drawing))
     }
 
     fn read_text(&mut self, page: usize) -> Task<Message> {

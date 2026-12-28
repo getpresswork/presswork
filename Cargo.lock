@@ -5753,6 +5753,7 @@ name = "presswork-preview"
 version = "1.0.0-alpha.1"
 dependencies = [
  "iced",
+ "iced_runtime",
  "iced_test",
  "png",
  "presswork-project",

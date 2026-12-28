@@ -49,10 +49,8 @@ const WIDE_PROBLEM: f32 = 640.0;
 const TIP_WIDTH: f32 = 320.0;
 /// The newest of these can still load when the page changes again.
 const KEPT_BELOW: usize = 2;
-const LOAD_TIME: std::time::Duration = std::time::Duration::from_millis(500);
 const TIP_DELAY: std::time::Duration = std::time::Duration::from_millis(500);
 pub const PROBLEM_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
-const KEEP_TIME: std::time::Duration = std::time::Duration::from_millis(500);
 const GRID_LINE: f32 = 1.0;
 const GRID_SPACING: f32 = 2.0;
 const NEAR_SCREENS: f32 = 1.0;
@@ -241,6 +239,14 @@ struct Frame {
     width: f32,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Layout {
+    #[default]
+    Shown,
+    /// The window does not show it yet, and the preview keeps the place of the reader.
+    Changed,
+}
+
 #[derive(Debug, Clone, Default)]
 struct CompileProblem {
     text: Option<String>,
@@ -274,7 +280,7 @@ pub struct Preview {
     pointer: Pointer,
     comment_marks: Vec<CommentMark>,
     anchor: Option<Anchor>,
-    keep_until: Option<Instant>,
+    layout: Layout,
     baseline_grid: Option<Grid>,
     page_marks: PageMarks,
     gap_note: Option<GapNote>,
@@ -347,18 +353,29 @@ impl Preview {
         lines
     }
 
-    pub fn keep_position(&mut self, now: Instant) {
-        self.keep_until = Some(now + KEEP_TIME);
+    /// Keeps the place on the pages in the next layout. The scroll area tells its new
+    /// position before the window shows that layout, so `layout_shown` must follow.
+    pub fn keep_position(&mut self) {
+        self.layout = Layout::Changed;
     }
 
-    pub fn scrolled<T>(&mut self, viewport: Viewport, now: Instant) -> Task<T> {
-        self.restore_target(viewport, now)
+    #[must_use]
+    pub fn keeps_position(&self) -> bool {
+        self.layout == Layout::Changed
+    }
+
+    pub fn layout_shown(&mut self) {
+        self.layout = Layout::Shown;
+    }
+
+    pub fn scrolled<T>(&mut self, viewport: Viewport) -> Task<T> {
+        self.restore_target(viewport)
             .map_or_else(Task::none, |top| scroll_task(PAGES, top))
     }
 
-    fn restore_target(&mut self, viewport: Viewport, now: Instant) -> Option<f32> {
+    fn restore_target(&mut self, viewport: Viewport) -> Option<f32> {
         let previous = self.viewport.replace(viewport);
-        let kept = self.keep_until.take().is_some_and(|until| now <= until);
+        let kept = std::mem::take(&mut self.layout) == Layout::Changed;
         let resized = previous.is_some_and(|previous| {
             (previous.width - viewport.width).abs() > 0.5
                 || (previous.height - viewport.height).abs() > 0.5
@@ -739,9 +756,9 @@ impl Preview {
             loaded: Some(self.drawings),
             ..Rendered::default()
         };
-        Task::perform(async { tokio::time::sleep(LOAD_TIME).await }, move |()| {
-            on_rendered(loaded.clone())
-        })
+        let new = self.before.keys();
+        let new = new.filter_map(|&(index, size)| self.image(index, size));
+        crate::loaded(new).map(move |()| on_rendered(loaded.clone()))
     }
 
     fn start<T: Send + 'static>(
@@ -1032,7 +1049,7 @@ impl Preview {
                     .unwrap_or(STEPS[0]),
             ),
             Action::Scrolled(viewport) => {
-                let _ = self.restore_target(viewport, Instant::now());
+                let _ = self.restore_target(viewport);
                 return;
             }
             Action::Spreads => {
@@ -1040,7 +1057,7 @@ impl Preview {
                     Arrangement::Pages => Arrangement::Spreads,
                     Arrangement::Spreads => Arrangement::Pages,
                 };
-                self.keep_position(Instant::now());
+                self.keep_position();
                 return;
             }
             Action::Thumbnails => {
@@ -1086,7 +1103,7 @@ impl Preview {
         };
         if zoom != self.zoom {
             self.zoom = zoom;
-            self.keep_position(Instant::now());
+            self.keep_position();
         }
     }
 
@@ -3091,11 +3108,10 @@ mod tests {
     fn a_rebuilt_view_of_the_same_size_scrolls_back_to_its_place() {
         let mut preview = Preview::default();
         preview.show(&a5_pages(3), 2.0);
-        let now = Instant::now();
-        let _ = preview.restore_target(view_at(1000.0, 600.0, 640.0), now);
+        let _ = preview.restore_target(view_at(1000.0, 600.0, 640.0));
 
-        preview.keep_position(now);
-        let target = preview.restore_target(view_at(0.0, 600.0, 640.0), now);
+        preview.keep_position();
+        let target = preview.restore_target(view_at(0.0, 600.0, 640.0));
 
         assert!(
             target.is_some_and(|top| (top - 1000.0).abs() < 0.5),
@@ -3107,12 +3123,11 @@ mod tests {
     fn a_view_of_a_new_size_keeps_its_place_on_the_pages() {
         let mut preview = Preview::default();
         preview.show(&a5_pages(3), 2.0);
-        let now = Instant::now();
-        let _ = preview.restore_target(view_at(1200.0, 600.0, 640.0), now);
+        let _ = preview.restore_target(view_at(1200.0, 600.0, 640.0));
         let before = preview.anchor;
 
         let top = preview
-            .restore_target(view_at(1200.0, 600.0, 900.0), now)
+            .restore_target(view_at(1200.0, 600.0, 900.0))
             .unwrap();
 
         assert!(matches!(before, Some(Anchor::Row { page: 1, .. })));
@@ -3123,43 +3138,33 @@ mod tests {
     fn a_scroll_in_a_view_of_the_same_size_does_not_move_the_view() {
         let mut preview = Preview::default();
         preview.show(&a5_pages(3), 2.0);
-        let now = Instant::now();
 
-        assert_eq!(
-            preview.restore_target(view_at(1000.0, 600.0, 640.0), now),
-            None
-        );
-        assert_eq!(
-            preview.restore_target(view_at(0.0, 600.0, 640.0), now),
-            None
-        );
+        assert_eq!(preview.restore_target(view_at(1000.0, 600.0, 640.0)), None);
+        assert_eq!(preview.restore_target(view_at(0.0, 600.0, 640.0)), None);
     }
 
     #[test]
-    fn a_kept_place_is_forgotten_after_a_short_time() {
+    fn a_kept_place_is_forgotten_after_the_layout_is_shown() {
         let mut preview = Preview::default();
         preview.show(&a5_pages(3), 2.0);
-        let now = Instant::now();
-        let _ = preview.restore_target(view_at(1000.0, 600.0, 640.0), now);
+        let _ = preview.restore_target(view_at(1000.0, 600.0, 640.0));
 
-        preview.keep_position(now);
+        preview.keep_position();
+        preview.layout_shown();
 
-        assert_eq!(
-            preview.restore_target(view_at(0.0, 600.0, 640.0), now + 2 * KEEP_TIME),
-            None
-        );
+        assert_eq!(preview.restore_target(view_at(0.0, 600.0, 640.0)), None);
     }
 
     #[test]
     fn a_zoom_keeps_the_place_on_the_pages() {
         let mut preview = Preview::default();
         preview.show(&a5_pages(3), 2.0);
-        let _ = preview.restore_target(view_at(1200.0, 600.0, 640.0), Instant::now());
+        let _ = preview.restore_target(view_at(1200.0, 600.0, 640.0));
         let before = preview.anchor;
 
         preview.perform(Action::ZoomIn);
         let top = preview
-            .restore_target(view_at(1200.0, 600.0, 640.0), Instant::now())
+            .restore_target(view_at(1200.0, 600.0, 640.0))
             .unwrap();
 
         assert_same_place(preview.anchor_at(view_at(top, 600.0, 640.0)), before);
@@ -3169,13 +3174,9 @@ mod tests {
     fn a_view_at_the_top_stays_at_the_top() {
         let mut preview = Preview::default();
         preview.show(&a5_pages(3), 2.0);
-        let now = Instant::now();
-        let _ = preview.restore_target(view_at(0.0, 600.0, 640.0), now);
+        let _ = preview.restore_target(view_at(0.0, 600.0, 640.0));
 
-        assert_eq!(
-            preview.restore_target(view_at(0.0, 600.0, 900.0), now),
-            None
-        );
+        assert_eq!(preview.restore_target(view_at(0.0, 600.0, 900.0)), None);
         assert_eq!(preview.anchor, Some(Anchor::Top));
     }
 
@@ -3184,13 +3185,11 @@ mod tests {
         let mut preview = Preview::default();
         preview.show(&a5_pages(3), 2.0);
         let now = Instant::now();
-        let _ = preview.restore_target(view_at(0.0, 600.0, 640.0), now);
+        let _ = preview.restore_target(view_at(0.0, 600.0, 640.0));
 
         let _ = preview.show_point::<Action>(point(2, 50.0, 300.0), now);
-        preview.keep_position(now);
-        let top = preview
-            .restore_target(view_at(0.0, 600.0, 900.0), now)
-            .unwrap();
+        preview.keep_position();
+        let top = preview.restore_target(view_at(0.0, 600.0, 900.0)).unwrap();
 
         assert!(
             matches!(

@@ -547,8 +547,6 @@ struct Recorder {
     wrong_since: Option<Duration>,
     /// The pages do not show the last edits.
     holds: bool,
-    /// The pages have a new arrangement, and the preview must find its place again.
-    rearranged: bool,
     work: Work,
     /// The application changed after the last picture.
     stale: bool,
@@ -577,7 +575,6 @@ impl Recorder {
             shown: 1.0,
             wrong_since: None,
             holds: false,
-            rearranged: false,
             work: Work::default(),
             pointer: None,
             travel: None,
@@ -680,19 +677,12 @@ impl Recorder {
                     self.app.draw_cover(self.cover_pages);
                 }
             }
-            message => {
-                self.rearranged |= matches!(message, Message::Preview(PreviewAction::Spreads));
-                send(&mut self.app, message);
-            }
+            message => send(&mut self.app, message),
         }
     }
 
     /// Runs the tasks of a message and of each message that comes from them.
     fn run_to_the_end(&mut self, message: Message) {
-        let scrolled = matches!(message, Message::Preview(PreviewAction::Scrolled(_)));
-        if scrolled && std::mem::take(&mut self.rearranged) {
-            self.app.keep_the_place();
-        }
         let mut waiting = VecDeque::from([message]);
         while let Some(message) = waiting.pop_front() {
             let task = self.app.update(message);
@@ -879,7 +869,8 @@ impl Recorder {
             }
             self.tell(messages);
         }
-        self.rearranged = false;
+        let window = self.app.main_window();
+        send(&mut self.app, Message::LayoutShown(window));
         let theme = self.app.theme();
         let base = theme.base();
         let cursor = self.cursor();

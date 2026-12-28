@@ -10,8 +10,8 @@ use iced::widget::{
     button, column, container, image, operation, responsive, row, rule, space, stack, tooltip,
 };
 use iced::{
-    Element, Fill, FillPortion, Length, Point, Size, Subscription, Task, Theme, event, keyboard,
-    padding, system, window,
+    Element, Event, Fill, FillPortion, Length, Point, Size, Subscription, Task, Theme, event,
+    keyboard, padding, system, window,
 };
 use presswork_api::live::ServerMessage;
 use presswork_api::{Document, HouseStyleText};
@@ -570,6 +570,7 @@ pub(crate) enum Message {
     Window(window::Id, chrome::Action),
     WindowResized(window::Id, Size),
     WindowMoved(window::Id, Point),
+    LayoutShown(window::Id),
     Maximized(window::Id, bool),
     WindowClosed(window::Id),
     Instance(instance::Request),
@@ -721,7 +722,7 @@ impl App {
         let (id, opened) = window::open(chrome::settings(PREVIEW_WINDOW, Controls::CURRENT));
         self.preview_window = Some(id);
         self.preview.set_detached(true);
-        self.preview.keep_position(Instant::now());
+        self.preview.keep_position();
         tracing::debug!("Preview window opened");
         opened.discard()
     }
@@ -736,7 +737,7 @@ impl App {
         if self.preview_window == Some(id) {
             self.preview_window = None;
             self.preview.set_detached(false);
-            self.preview.keep_position(Instant::now());
+            self.preview.keep_position();
             return false;
         }
         id == self.main_window
@@ -1811,7 +1812,7 @@ impl App {
 
     fn show_pane(&mut self, pane: Pane) -> Task<Message> {
         if pane != self.pane {
-            self.preview.keep_position(Instant::now());
+            self.preview.keep_position();
         }
         self.pane = pane;
         self.closed_pane = None;
@@ -1863,7 +1864,7 @@ impl App {
         if !self.shows_pane(pane) {
             return self.open_pane(pane);
         }
-        self.preview.keep_position(Instant::now());
+        self.preview.keep_position();
         self.closed_pane = Some(pane);
         Task::none()
     }
@@ -2650,9 +2651,7 @@ impl App {
                 self.preview.set_gap_note(None);
                 return Task::none();
             }
-            presswork_preview::Action::Scrolled(viewport) => {
-                self.preview.scrolled(viewport, Instant::now())
-            }
+            presswork_preview::Action::Scrolled(viewport) => self.preview.scrolled(viewport),
             presswork_preview::Action::Detach => return self.detach_preview(),
             presswork_preview::Action::Attach => {
                 return self.preview_window.map_or_else(Task::none, window::close);
@@ -4700,7 +4699,7 @@ impl App {
 
     fn show_workspace(&mut self, workspace: Workspace) {
         if workspace != self.workspace {
-            self.preview.keep_position(Instant::now());
+            self.preview.keep_position();
             self.end_repair();
         }
         self.workspace = workspace;
@@ -5165,13 +5164,6 @@ impl App {
         for found in crate::testing::run_task(Task::batch(help)) {
             send(self, found);
         }
-    }
-
-    /// The preview keeps its place for a short real time. On a slow computer, this time
-    /// can end before the preview knows its new size.
-    #[cfg(test)]
-    pub(crate) fn keep_the_place(&mut self) {
-        self.preview.keep_position(Instant::now());
     }
 
     /// The film must be the same each time, and this time is not.
@@ -5761,6 +5753,7 @@ impl App {
             message @ (Message::Window(..)
             | Message::WindowResized(..)
             | Message::WindowMoved(..)
+            | Message::LayoutShown(_)
             | Message::Maximized(..)
             | Message::WindowClosed(_)) => return self.window_message(&message),
             Message::OpenFolder => return self.open_folder(),
@@ -5808,6 +5801,7 @@ impl App {
                     .map(move |maximized| Message::Maximized(id, maximized));
             }
             Message::WindowMoved(id, position) => return self.window_moved(id, position),
+            Message::LayoutShown(id) => self.layout_shown(id),
             Message::Maximized(id, true) => {
                 self.maximized.insert(id);
                 self.settle_place(id, true);
@@ -5848,7 +5842,27 @@ impl App {
             live,
             unsaved,
             self.notice_time(),
+            self.kept_places(),
         ])
+    }
+
+    /// Each window tells when it shows a picture, but only while a preview keeps its place.
+    /// Each message makes a new picture, so without this limit the pictures do not stop.
+    fn kept_places(&self) -> Subscription<Message> {
+        if self.preview.keeps_position() || self.beside.document.keeps_position() {
+            event::listen_raw(shown_layout)
+        } else {
+            Subscription::none()
+        }
+    }
+
+    fn layout_shown(&mut self, id: window::Id) {
+        if id == self.preview_window.unwrap_or(self.main_window) {
+            self.preview.layout_shown();
+        }
+        if id == self.main_window {
+            self.beside.document.layout_shown();
+        }
     }
 
     fn escape(&mut self) -> Task<Message> {
@@ -7621,6 +7635,15 @@ fn window_event((id, event): (window::Id, window::Event)) -> Option<Message> {
         window::Event::FileDropped(file) => Some(Message::FileDropped(id, file)),
         _ => None,
     }
+}
+
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "iced gives the event to a function with these types"
+)]
+fn shown_layout(event: Event, _: event::Status, id: window::Id) -> Option<Message> {
+    let is_shown = matches!(event, Event::Window(window::Event::RedrawRequested(_)));
+    is_shown.then_some(Message::LayoutShown(id))
 }
 
 fn embedded_version() -> Version {
@@ -12655,6 +12678,46 @@ mod tests {
             Some(Message::WindowMoved(target, position)) if target == id && position.x > 39.0
         ));
         assert!(window_event((id, window::Event::Focused)).is_none());
+    }
+
+    #[test]
+    fn only_a_shown_picture_tells_that_the_layout_is_shown() {
+        let id = window::Id::unique();
+        let told = |event| shown_layout(Event::Window(event), event::Status::Ignored, id);
+
+        assert!(matches!(
+            told(window::Event::RedrawRequested(Instant::now())),
+            Some(Message::LayoutShown(shown)) if shown == id
+        ));
+        assert!(told(window::Event::Focused).is_none());
+    }
+
+    #[test]
+    fn a_scroll_after_the_new_layout_is_shown_stays_where_it_goes() {
+        let mut app = compiled_app(THREE_PAGES);
+        send(&mut app, scrolled_to(1500.0));
+        send(
+            &mut app,
+            Message::Preview(presswork_preview::Action::Spreads),
+        );
+        assert!(app.preview.keeps_position());
+
+        let main = app.main_window;
+        send(&mut app, Message::LayoutShown(main));
+
+        assert_eq!(app.update(scrolled_to(0.0)).units(), 0);
+    }
+
+    #[test]
+    fn a_picture_of_the_main_window_does_not_end_the_wait_for_the_preview_window() {
+        let mut app = compiled_app(THREE_PAGES);
+        send(&mut app, scrolled_to(1500.0));
+        let _ = detach(&mut app);
+
+        let main = app.main_window;
+        send(&mut app, Message::LayoutShown(main));
+
+        assert!(app.update(scrolled_to(0.0)).units() > 0);
     }
 
     #[test]
