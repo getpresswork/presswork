@@ -4,6 +4,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use presswork_editor::Editor;
+use presswork_project::write_whole;
 use presswork_text::Suggestion;
 use serde::{Deserialize, Serialize};
 
@@ -16,7 +17,7 @@ const QUICK: Duration = Duration::from_millis(5);
 #[derive(Debug, Default)]
 pub(crate) struct Recovery {
     kept: Vec<(PathBuf, u64, u64)>,
-    written: bool,
+    problem: Option<io::ErrorKind>,
     spent: Duration,
     edit: (u64, u64),
 }
@@ -53,8 +54,8 @@ impl Recovery {
             .iter()
             .map(|(file, editor)| (file.to_path_buf(), editor.id(), editor.revision()))
             .collect();
-        if self.kept == marks {
-            return self.written;
+        if self.kept == marks && self.problem.is_none() {
+            return true;
         }
         self.kept = marks;
         let start = Instant::now();
@@ -67,8 +68,12 @@ impl Recovery {
             tracing::warn!(%error, "The unsaved text was not kept for a recovery");
         }
         self.spent = start.elapsed();
-        self.written = written.is_ok();
-        self.written
+        self.problem = written.err().map(|error| error.kind());
+        self.problem.is_none()
+    }
+
+    pub(crate) fn problem(&self) -> Option<io::Error> {
+        self.problem.map(io::Error::from)
     }
 
     pub(crate) fn forget(&mut self, root: &Path) {
@@ -124,9 +129,7 @@ fn write(root: &Path, files: &[(&Path, &Editor)]) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
-    let draft = path.with_extension("tmp");
-    fs::write(&draft, serde_json::to_string(&records)?)?;
-    fs::rename(draft, path)
+    write_whole(&path, serde_json::to_string(&records)?)
 }
 
 fn remove(root: &Path) -> io::Result<()> {
@@ -226,6 +229,10 @@ mod tests {
 
         assert!(!recovery.keep(folder.path(), &files));
         assert!(!recovery.keep(folder.path(), &files));
+        assert!(recovery.problem().is_some());
+        fs::remove_file(folder.path().join(".presswork")).unwrap();
+        assert!(recovery.keep(folder.path(), &files));
+        assert!(recovery.problem().is_none());
     }
 
     #[test]

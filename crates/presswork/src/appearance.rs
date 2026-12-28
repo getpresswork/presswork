@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use presswork_project::write_whole;
 use presswork_ui::theme::{Mode, Scheme};
 use serde::{Deserialize, Serialize};
 
@@ -218,7 +219,7 @@ impl Appearance {
             .map_or(Ok(()), fs::create_dir_all)
             .and_then(|()| {
                 let text = serde_json::to_string_pretty(&saved).map_err(std::io::Error::other)?;
-                fs::write(file, text)
+                write_whole(file, text)
             });
         if let Err(error) = written {
             tracing::warn!(%error, path = %file.display(), "The appearance was not saved");

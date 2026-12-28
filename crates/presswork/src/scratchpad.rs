@@ -2,6 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use presswork_editor::Editor;
+use presswork_project::write_whole;
 
 pub(crate) const SAMPLE: &str = include_str!("../samples/scratch.typ");
 const FILE: &str = "scratchpad.typ";
@@ -49,7 +50,7 @@ impl Scratchpad {
         let written = file
             .parent()
             .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| fs::write(file, editor.document().buffer().to_string()));
+            .and_then(|()| write_whole(file, editor.document().buffer().to_string()));
         if let Err(error) = written {
             tracing::warn!(%error, path = %file.display(), "The scratchpad was not saved");
         }

@@ -300,7 +300,7 @@ impl ServerProject {
             .parent()
             .map_or(Ok(()), fs::create_dir_all)
             .and_then(|()| serde_json::to_vec_pretty(&index).map_err(io::Error::other))
-            .and_then(|text| fs::write(&path, text));
+            .and_then(|text| write_whole(&path, &text));
         if let Err(error) = written {
             tracing::warn!(%error, "The list of the kept files was not saved");
         }
@@ -601,12 +601,7 @@ fn write_whole(path: &Path, content: &[u8]) -> io::Result<()> {
         .parent()
         .ok_or_else(|| io::Error::other("The file has no folder."))?;
     fs::create_dir_all(folder)?;
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned());
-    let part = folder.join(format!(".{}.part", name.unwrap_or_default()));
-    fs::write(&part, content)?;
-    fs::rename(&part, path)
+    presswork_project::write_whole(path, content)
 }
 
 async fn download(

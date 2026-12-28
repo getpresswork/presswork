@@ -2,6 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use presswork_project::write_whole;
 use presswork_text::{Position, Suggestion, SuggestionKind};
 use serde::{Deserialize, Serialize};
 
@@ -136,7 +137,7 @@ pub(crate) fn save(
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
-    fs::write(
+    write_whole(
         &path,
         serde_json::to_string_pretty(&Sidecar::new(text, suggestions))?,
     )

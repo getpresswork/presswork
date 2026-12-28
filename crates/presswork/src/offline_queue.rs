@@ -8,6 +8,7 @@ use presswork_api::{
     Comment, NewTask, NewTicket, Task as ProjectTask, TaskChange, Ticket, TicketChange,
 };
 use presswork_client::{Api, ClientError};
+use presswork_project::write_whole;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
@@ -309,7 +310,7 @@ impl OfflineQueue {
             .and_then(|()| {
                 let text =
                     serde_json::to_string_pretty(&self.entries).map_err(std::io::Error::other)?;
-                fs::write(file, text)
+                write_whole(file, text)
             });
         if let Err(error) = written {
             tracing::warn!(%error, path = %file.display(), "The offline queue was not saved");

@@ -4197,3 +4197,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - One key signs the packages and the repository. A script makes it on the computer of a maintainer.
 - **Reason:** The programs contain almost all their libraries and need only glibc 2.35, so they do not need a package for each Fedora version. With the data on the website, an update does not depend on a second service.
 - **Other options:** Fedora Copr. It builds from the source, and Presswork then needs an account whose key for the build ends every 180 days. The name `typst` for the second package, which would replace the official Typst on the computer. The packages on the website, which has a limit of one gigabyte.
+
+## D426. Presswork writes a file in one step
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Default.
+- **Decision:** Presswork writes the new content to a draft in the same folder. When the draft is complete, it takes the place of the file. This applies to the files of a project, the recovery copy, and the settings, and to `presswork-cli format`.
+  - The file keeps its permissions, and a link stays a link.
+  - Presswork writes into the file itself in three cases: the file has more than one name, a different user owns it, or the folder refuses a new file.
+  - If Presswork cannot save a file, the message tells the reason.
+- **Reason:** The write call first made the file empty. On a full disk, the chapter lost its end, and the recovery copy became empty at the same time.
+- **Other options:** Keep a second copy of each file. The versions of a project already keep the earlier text, but they are on the same disk.

@@ -7,6 +7,7 @@ use futures::channel::oneshot;
 use iced::Task;
 use presswork_editor::{Mark, MarkKind};
 use presswork_language::{Dictionaries, Dictionary, HouseStyle, RuleProblem, StyleError, WordList};
+use presswork_project::write_whole;
 use presswork_project::{HOUSE_STYLE, WORD_LIST};
 use presswork_text::Position;
 use presswork_typst::{
@@ -428,7 +429,7 @@ fn append_word(path: &Path, word: &str) -> std::io::Result<String> {
     }
     text.push_str(word);
     text.push_str(newline);
-    fs::write(path, &text)?;
+    write_whole(path, &text)?;
     Ok(text)
 }
 

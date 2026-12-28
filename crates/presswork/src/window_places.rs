@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use iced::{Point, Size, Task, window};
+use presswork_project::write_whole;
 use serde::{Deserialize, Serialize};
 
 const FILE: &str = "window-places.json";
@@ -183,7 +184,7 @@ impl WindowPlaces {
             .and_then(|()| {
                 let text =
                     serde_json::to_string_pretty(&self.kept).map_err(std::io::Error::other)?;
-                fs::write(file, text)
+                write_whole(file, text)
             });
         if let Err(error) = written {
             tracing::warn!(%error, path = %file.display(), "The window places were not saved");

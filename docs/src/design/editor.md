@@ -280,7 +280,7 @@ The files panel shows the files of the project above the outline (D204).
 - Click a file to open it in the editor. The location in the status bar shows the name of the file. A text file opens. In a project on a server, a text file that is not a shared document opens only to read, and `presswork.toml` becomes a document at its first change (D393). A click on a file that is not text, for example an image, selects its row, and the editor keeps the open file (D211). An image has an image icon.
 - The changes in each open file stay when you open another file. A dot after the name marks a file with changes that are not saved.
 - The preview always compiles the main file with the changes of all open files, also when the changes are not saved.
-- Ctrl+S saves the file in the editor. Before Presswork closes, the dialog names all files with changes, and **Save** saves all of them.
+- Ctrl+S saves the file in the editor. Presswork writes a file in one step (D426). If it cannot save a file, the notice tells the reason, for example a full disk. Before Presswork closes, the dialog names all files with changes, and **Save** saves all of them.
 - The editor marks the errors and the warnings of the file that it shows. Tooltips, completion, Go to definition, the spelling and house style marks, the corrections, and the preview mark of the cursor operate in each file.
 - A click on the pages, a heading, a definition, or a problem opens the file of that place.
 - Click a folder to fold or unfold it. Presswork keeps the folded folders of each project. A folder with more than 20 files and no Typst file starts folded (D381).

@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use presswork_api::{Document, HouseStyleText};
 use presswork_editor::{Action, Editor};
+use presswork_project::write_whole;
 use presswork_project::{MANIFEST, Project, template_files};
 use presswork_text::{ChangeSet, Edit, Position};
 use uuid::Uuid;
@@ -550,7 +551,7 @@ impl App {
                 Some(source) => self.restored_editor(source, &path, &text).0,
                 None => Editor::new(&text),
             };
-            if let Err(error) = fs::write(root.join(&path), &text) {
+            if let Err(error) = write_whole(&root.join(&path), &text) {
                 tracing::warn!(%error, path = %path.display(), "The copy of a file was not written");
             }
             let saved = editor.revision();

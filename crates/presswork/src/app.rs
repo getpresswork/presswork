@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
-use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -23,6 +23,7 @@ use presswork_log::{Level, LogStore};
 use presswork_preview::{CommentMark, Preview, ProblemMark};
 use presswork_project::{
     ExportFormat, ExportProfile, PageSettings, Project, ProjectError, Template, TypesetSettings,
+    write_whole,
 };
 use presswork_text::{ChangeSet, Position, Unit, line_replacements};
 use presswork_toolchain::{Engine, Packages, Version, VersionReq, choose, parse_pin};
@@ -1656,7 +1657,7 @@ impl App {
             let written = if kept && disk == autosave::Disk::Same {
                 write_file(&root, file, editor).inspect_err(|_| self.autosave.look(editor, &path))
             } else {
-                Err(SaveError(file.to_path_buf()))
+                Err(SaveError::new(file, self.recovery.problem()))
             };
             match written {
                 Ok(()) => {
@@ -2078,11 +2079,11 @@ impl App {
         for (range, literal) in edits.into_iter().rev() {
             text.replace_range(range, &literal);
         }
-        match fs::write(change.root.join(change.file), text) {
+        match write_whole(&change.root.join(change.file), text) {
             Ok(()) => (true, None),
             Err(error) => {
                 tracing::error!(%error, path = %change.file.display(), "The paths did not change");
-                let failure = SaveError(change.file.to_path_buf());
+                let failure = SaveError::new(change.file, error);
                 (false, Some(failure.text(&self.localizer)))
             }
         }
@@ -2340,7 +2341,7 @@ impl App {
         };
         match presswork_library::bibliography(works) {
             Ok(yaml) => {
-                if let Err(error) = fs::write(root.join(BIBLIOGRAPHY_FILE), &yaml) {
+                if let Err(error) = write_whole(&root.join(BIBLIOGRAPHY_FILE), &yaml) {
                     tracing::warn!(%error, "The bibliography of the library was not kept");
                 }
                 self.compiler.set_file(Path::new(BIBLIOGRAPHY_FILE), &yaml);
@@ -2415,9 +2416,9 @@ impl App {
             let problem = self.edit_project_file(root, file, 0..text.len(), merged);
             return problem.map_or(Ok(()), Err);
         }
-        if let Err(error) = fs::write(root.join(file), merged) {
+        if let Err(error) = write_whole(&root.join(file), merged) {
             tracing::error!(%error, "The bibliography of the project was not written");
-            return Err(SaveError(file.to_path_buf()).text(&self.localizer));
+            return Err(SaveError::new(file, error).text(&self.localizer));
         }
         self.refresh_files();
         Ok(())
@@ -2518,7 +2519,7 @@ impl App {
             return replaced.problem;
         }
         let Ok(text) = files::read_text(&root.join(file)) else {
-            return Some(SaveError(file.to_path_buf()).text(&self.localizer));
+            return Some(SaveError::new(file, None).text(&self.localizer));
         };
         let (mut editor, notice) = self.restored_editor(root, file, &text);
         if notice.is_some() {
@@ -7421,13 +7422,34 @@ fn run_checks(output: &Output, settings: &TypesetSettings, profiles: &[ExportPro
     }
 }
 
-struct SaveError(PathBuf);
+struct SaveError {
+    file: PathBuf,
+    reason: Option<io::Error>,
+}
 
 impl SaveError {
+    fn new(file: &Path, reason: impl Into<Option<io::Error>>) -> Self {
+        Self {
+            file: file.to_path_buf(),
+            reason: reason.into(),
+        }
+    }
+
     fn text(&self, localizer: &Localizer) -> String {
         let mut args = FluentArgs::new();
-        args.set("file", files::display_path(&self.0));
-        localizer.format("save-error", &args)
+        args.set("file", files::display_path(&self.file));
+        let Some(reason) = &self.reason else {
+            return localizer.format("save-error", &args);
+        };
+        let key = match reason.kind() {
+            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => "save-error-full",
+            io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
+                "save-error-refused"
+            }
+            _ => "save-error-other",
+        };
+        args.set("reason", reason.to_string());
+        localizer.format(key, &args)
     }
 }
 
@@ -7540,7 +7562,7 @@ fn write_file(root: &Path, file: &Path, editor: &Editor) -> Result<(), SaveError
         tracing::warn!(%error, "The earlier version was not kept");
     }
     let written =
-        fs::write(&path, on_disk).and_then(|()| sidecar::save(root, file, &text, suggestions));
+        write_whole(&path, on_disk).and_then(|()| sidecar::save(root, file, &text, suggestions));
     match written {
         Ok(()) => {
             tracing::info!(path = %path.display(), "File saved");
@@ -7548,7 +7570,7 @@ fn write_file(root: &Path, file: &Path, editor: &Editor) -> Result<(), SaveError
         }
         Err(error) => {
             tracing::error!(%error, path = %path.display(), "File not saved");
-            Err(SaveError(file.to_path_buf()))
+            Err(SaveError::new(file, error))
         }
     }
 }
@@ -7822,6 +7844,7 @@ fn count_button<'a>(
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::time::Duration;
 
     use super::*;
@@ -9238,6 +9261,21 @@ mod tests {
 
         assert_eq!(text_of(&app), "a dog and a cat");
         assert_eq!(selected(&app), (12, 15));
+    }
+
+    #[test]
+    fn a_failed_save_tells_the_reason() {
+        let localizer = Localizer::english();
+        let text = |kind: io::ErrorKind| {
+            let error = SaveError::new(Path::new("main.typ"), io::Error::from(kind));
+            error.text(&localizer)
+        };
+
+        assert!(text(io::ErrorKind::StorageFull).ends_with("The disk is full."));
+        assert!(text(io::ErrorKind::PermissionDenied).contains("the right to change"));
+        assert!(text(io::ErrorKind::TimedOut).contains("timed out"));
+        let unknown = SaveError::new(Path::new("main.typ"), None).text(&localizer);
+        assert!(unknown.ends_with(" main.typ."), "{unknown}");
     }
 
     #[test]

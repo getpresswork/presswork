@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use iced::widget::operation;
+use presswork_project::write_whole;
 use presswork_project::{Colors, ExportFormat, ExportProfile, Length};
 use presswork_typst::{COVER_FILE, Cover, CoverField};
 
@@ -147,7 +148,7 @@ impl App {
         let name = files::display_path(file);
         files::make_file(root, file)
             .map_err(|error| files::file_error_text(&self.localizer, error, &name))?;
-        std::fs::write(root.join(file), text).map_err(|error| {
+        write_whole(&root.join(file), text).map_err(|error| {
             tracing::error!(%error, "The file was not written");
             files::file_error_text(&self.localizer, files::FileError::MakeFailed, &name)
         })?;

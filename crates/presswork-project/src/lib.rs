@@ -7,6 +7,7 @@ mod problems;
 mod project;
 mod publication;
 mod template;
+mod write;
 
 pub use error::{ProfileChangeError, ProfileProblem, ProjectError};
 pub use keys::MANIFEST_KEYS;
@@ -21,3 +22,4 @@ pub use problems::{ManifestProblem, ManifestProblemKind, manifest_problems};
 pub use project::{Project, default_manifest, natural_order, template_files};
 pub use publication::{Publication, PublicationProblem, is_isbn};
 pub use template::Template;
+pub use write::write_whole;

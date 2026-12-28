@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::fmt::Write as _;
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use crate::error::{ProfileChangeError, ProjectError};
@@ -11,6 +11,7 @@ use crate::manifest::{
 };
 use crate::publication::{Publication, with_publication};
 use crate::template::{TITLE, Template};
+use crate::write::write_whole;
 
 #[derive(Debug, Clone)]
 pub struct Project {
@@ -221,14 +222,7 @@ impl Project {
 
     fn write_manifest(&self, text: &str) -> Result<(), ProjectError> {
         let path = self.root.join(MANIFEST);
-        let io_error = |source| ProjectError::Io {
-            path: path.clone(),
-            source,
-        };
-        let mut file = tempfile::NamedTempFile::new_in(&self.root).map_err(io_error)?;
-        file.write_all(text.as_bytes()).map_err(io_error)?;
-        file.persist(&path).map_err(|error| io_error(error.error))?;
-        Ok(())
+        write_whole(&path, text).map_err(|source| ProjectError::Io { path, source })
     }
 }
 
@@ -280,7 +274,7 @@ fn write_template(root: &Path, template: Template, title: &str) -> Result<(), Pr
 }
 
 fn write_new(path: &Path, text: &str) -> Result<(), ProjectError> {
-    fs::write(path, text).map_err(|source| ProjectError::Io {
+    write_whole(path, text).map_err(|source| ProjectError::Io {
         path: path.to_path_buf(),
         source,
     })

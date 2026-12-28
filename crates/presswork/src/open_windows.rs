@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fs, io};
 
+use presswork_project::write_whole;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -130,9 +131,7 @@ fn write(file: &Path, windows: &[OpenWindow]) -> io::Result<()> {
     if let Some(folder) = file.parent() {
         fs::create_dir_all(folder)?;
     }
-    let draft = file.with_extension("tmp");
-    fs::write(&draft, serde_json::to_string_pretty(windows)?)?;
-    fs::rename(draft, file)
+    write_whole(file, serde_json::to_string_pretty(windows)?)
 }
 
 fn remove(file: &Path) -> io::Result<()> {

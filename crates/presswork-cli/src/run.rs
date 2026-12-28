@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use presswork_language::{Dictionaries, Dictionary, HouseStyle, RuleProblem, StyleError, WordList};
 use presswork_project::{
     Colors, ExportProfile, HOUSE_STYLE, LengthUnit, Manifest, Project, ProjectError, WORD_LIST,
+    write_whole,
 };
 use presswork_toolchain::{Engine, Packages, Version, choose, parse_pin};
 use presswork_typst::{
@@ -82,7 +83,7 @@ fn format(files: &Files, console: &mut Console<'_>) -> Result<(), Failed> {
         }
         if files.check {
             result = Err(Failed);
-        } else if let Err(error) = fs::write(&path, formatted) {
+        } else if let Err(error) = write_whole(&path, formatted) {
             result = Err(fail("export-write-failed", error.to_string()));
             continue;
         }

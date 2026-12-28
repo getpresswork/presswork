@@ -9,6 +9,7 @@ use iced::{Element, Fill};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use presswork_editor::Editor;
+use presswork_project::write_whole;
 use presswork_text::ComparedLine;
 use presswork_ui::color::Colors;
 use presswork_ui::style;
@@ -102,7 +103,7 @@ fn keep_old(root: &Path, file: &Path, old: &Old<'_>, new: &str, now: Timestamp) 
     });
     fs::create_dir_all(folder(root, file))?;
     keep_out_of_git(root)?;
-    fs::write(folder(root, file).join(name(second)), old.text)?;
+    write_whole(&folder(root, file).join(name(second)), old.text)?;
     for version in superfluous(&list(root, file), now) {
         fs::remove_file(folder(root, file).join(name(version.as_second())))?;
     }
@@ -118,9 +119,7 @@ pub(crate) fn write_local(root: &Path, name: &str, text: &str) -> io::Result<()>
     fs::create_dir_all(root.join(LOCAL_DATA))?;
     keep_out_of_git(root)?;
     let file = local_file(root, name);
-    let draft = file.with_extension("tmp");
-    fs::write(&draft, text)?;
-    fs::rename(draft, file)
+    write_whole(&file, text)
 }
 
 fn keep_out_of_git(root: &Path) -> io::Result<()> {

@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use presswork_project::write_whole;
 use serde::{Deserialize, Serialize};
 
 use crate::files;
@@ -78,7 +79,7 @@ impl RecentProjects {
             .and_then(|()| {
                 let text =
                     serde_json::to_string_pretty(&self.projects).map_err(std::io::Error::other)?;
-                fs::write(file, text)
+                write_whole(file, text)
             });
         if let Err(error) = written {
             tracing::warn!(%error, path = %file.display(), "The recent projects were not saved");
