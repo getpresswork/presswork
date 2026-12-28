@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use comemo::{Track, Tracked, TrackedMut};
 use ecow::EcoVec;
 use typst_library::diag::{At, SourceResult};
@@ -138,7 +139,7 @@ pub fn html_math_fragment(
         engine,
         locator,
         children.iter().copied(),
-        ConversionLevel::Inline(quoter),
+        ConversionLevel::Math(quoter),
         whitespace,
     );
 

@@ -1,0 +1,473 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Mon, 28 Dec 2026 05:24:25 +0000
+Subject: [PATCH] Keep the text of placed elements in HTML
+
+An HTML export dropped each element that puts its body at a place on a
+page, together with its text: align, place, pad, grid, stack, columns,
+layout, move, rotate, scale, skew, and a shape with a body.
+
+If the corrections are on, the body now stays in the sequence of the
+source, and CSS gives the parts of the position that a text without
+pages can have. A horizontal space that divides two words becomes a
+space. An alignment that a rule sets applies to paragraphs and headings.
+Vertical spaces, lines, and shapes without text still give a warning.
+A formula stays as it was, because MathML has no element for such a text.
+
+diff --git a/crates/typst-html/src/convert.rs b/crates/typst-html/src/convert.rs
+index b4dfe50..ffa98e7 100644
+--- a/crates/typst-html/src/convert.rs
++++ b/crates/typst-html/src/convert.rs
+@@ -4,7 +4,7 @@ use typst_library::engine::Engine;
+ use typst_library::foundations::{Content, Packed, StyleChain, Target, TargetElem};
+ use typst_library::introspection::{SplitLocator, TagElem};
+ use typst_library::layout::{
+-    Abs, Axes, BlockBody, BlockElem, BoxElem, HElem, Region, Size,
++    Abs, AlignElem, Axes, BlockBody, BlockElem, BoxElem, HAlignment, HElem, Region, Size,
+ };
+ use typst_library::routines::Pair;
+ use typst_library::text::{
+@@ -15,6 +15,7 @@ use typst_syntax::Span;
+ use typst_utils::SliceExt;
+ 
+ use crate::fragment::{html_block_fragment, html_inline_fragment, html_math_fragment};
++use crate::placed::{self, Placed};
+ use crate::{
+     FrameElem, HtmlElem, HtmlElement, HtmlFrame, HtmlNode, attr, css, property, tag,
+ };
+@@ -28,6 +29,8 @@ pub enum ConversionLevel<'a> {
+     /// larger context with shared smart quoting state and shared space
+     /// protection.
+     Inline(&'a mut SmartQuoter),
++    /// Converts the children of a MathML element, in the same way as `Inline`.
++    Math(&'a mut SmartQuoter),
+ }
+ 
+ /// How to emit whitespace.
+@@ -65,14 +68,17 @@ pub fn convert_to_nodes<'a>(
+     whitespace: Whitespace,
+ ) -> SourceResult<EcoVec<HtmlNode>> {
+     let block = matches!(level, ConversionLevel::Block);
++    let math = matches!(level, ConversionLevel::Math(_));
+     let mut converter = Converter {
+         engine,
+         locator,
+         quoter: match level {
+-            ConversionLevel::Inline(quoter) => quoter,
++            ConversionLevel::Inline(quoter) | ConversionLevel::Math(quoter) => quoter,
+             ConversionLevel::Block => &mut SmartQuoter::new(),
+         },
+         whitespace,
++        block,
++        math,
+         output: EcoVec::new(),
+         trailing: None,
+     };
+@@ -113,6 +119,17 @@ fn handle(
+     {
+         // Nothing to do for zero-sized spacing. This is sometimes used to
+         // destruct spaces, e.g. in footnotes. See [`HElem::hole`].
++    } else if converter.places()
++        && let Some(elem) = child.to_packed::<HElem>()
++    {
++        if placed::divides_words(elem, styles) {
++            converter.push_text(' ', elem.span());
++        }
++    } else if converter.places()
++        && let Some(placed) =
++            Placed::of(converter.engine, child, styles, converter.block)?
++    {
++        handle_placed(converter, placed, child.span(), styles)?;
+     } else if let Some(elem) = child.to_packed::<LinebreakElem>() {
+         converter.push(match converter.whitespace {
+             Whitespace::Normal => HtmlElement::new(tag::br).spanned(elem.span()).into(),
+@@ -234,10 +251,30 @@ fn handle_html_elem(
+         attrs.push(attr::role, role);
+     }
+ 
++    let mut css = elem.css.get_cloned(styles);
++    if converter.engine.library.corrections && elem.tag == tag::figure {
++        // Each figure has its body in the center. A style sheet can do this for
++        // all figures.
++        let center = placed::text_align(Some(HAlignment::Center));
++        placed::remove_repeated(children.make_mut(), &center);
++    }
++    if converter.engine.library.corrections
++        && matches!(
++            elem.tag,
++            tag::p | tag::h1 | tag::h2 | tag::h3 | tag::h4 | tag::h5 | tag::h6
++        )
++        && let Some(alignment) = styles.get(AlignElem::alignment).x()
++        && alignment != HAlignment::Start
++    {
++        for property in placed::text_align(Some(alignment)).iter() {
++            css.push(property.name, property.value.clone());
++        }
++    }
++
+     converter.push(HtmlElement {
+         tag: elem.tag,
+         attrs,
+-        css: elem.css.get_cloned(styles),
++        css,
+         children,
+         parent: elem.parent,
+         span: elem.span(),
+@@ -437,6 +474,56 @@ fn handle_block(
+     Ok(())
+ }
+ 
++/// Processes the body of an element that places it on a page.
++fn handle_placed(
++    converter: &mut Converter,
++    placed: Placed,
++    span: Span,
++    styles: StyleChain,
++) -> SourceResult<()> {
++    let Placed { body, css } = placed;
++    if !converter.block {
++        let children = html_inline_fragment(
++            converter.engine,
++            &body,
++            converter.locator,
++            converter.quoter,
++            styles,
++            converter.whitespace,
++        )?;
++        converter.extend(children);
++        return Ok(());
++    }
++
++    let mut children = html_block_fragment(
++        converter.engine,
++        &body,
++        converter.locator.next(&span),
++        styles,
++        converter.whitespace,
++    )?;
++
++    if let Some(HtmlNode::Element(element)) = to_lone_element(&mut children)
++        && placed::takes(element, &css)
++    {
++        for property in css.iter() {
++            element.css.push(property.name, property.value.clone());
++        }
++        converter.extend(children);
++        return Ok(());
++    }
++
++    placed::align_children(children.make_mut(), &css);
++    converter.push(
++        HtmlElement::new(tag::div)
++            .with_css(css)
++            .with_children(children)
++            .spanned(span),
++    );
++
++    Ok(())
++}
++
+ /// Ensures a lone HTML element/frame renders as its own block.
+ ///
+ /// Configures the `display` property of the HTML node (if it is an element or
+@@ -515,6 +602,10 @@ struct Converter<'a, 'y, 'z> {
+     locator: &'a mut SplitLocator<'z>,
+     quoter: &'a mut SmartQuoter,
+     whitespace: Whitespace,
++    /// Whether the nodes are the children of a block-level element.
++    block: bool,
++    /// Whether the nodes are the children of a MathML element.
++    math: bool,
+     output: EcoVec<HtmlNode>,
+     trailing: Option<TrailingWhitespace>,
+ }
+@@ -528,6 +619,12 @@ struct TrailingWhitespace {
+ }
+ 
+ impl Converter<'_, '_, '_> {
++    /// Whether the text of an element with a place on a page stays. MathML has no
++    /// element for such a text.
++    fn places(&self) -> bool {
++        self.engine.library.corrections && !self.math
++    }
++
+     /// Returns the converted nodes.
+     fn finish(mut self) -> EcoVec<HtmlNode> {
+         self.flush_whitespace();
+diff --git a/crates/typst-html/src/fragment.rs b/crates/typst-html/src/fragment.rs
+index ca3df11..e20ea77 100644
+--- a/crates/typst-html/src/fragment.rs
++++ b/crates/typst-html/src/fragment.rs
+@@ -138,7 +138,7 @@ pub fn html_math_fragment(
+         engine,
+         locator,
+         children.iter().copied(),
+-        ConversionLevel::Inline(quoter),
++        ConversionLevel::Math(quoter),
+         whitespace,
+     );
+ 
+diff --git a/crates/typst-html/src/lib.rs b/crates/typst-html/src/lib.rs
+index 11fa4cf..145380a 100644
+--- a/crates/typst-html/src/lib.rs
++++ b/crates/typst-html/src/lib.rs
+@@ -14,6 +14,7 @@ mod fragment;
+ mod introspect;
+ mod link;
+ mod mathml;
++mod placed;
+ mod rules;
+ mod typed;
+ 
+diff --git a/crates/typst-html/src/placed.rs b/crates/typst-html/src/placed.rs
+new file mode 100644
+index 0000000..20cb19c
+--- /dev/null
++++ b/crates/typst-html/src/placed.rs
+@@ -0,0 +1,246 @@
++//! Elements that put their body at a place on a page.
++//!
++//! A text without pages has no such places. The body stays in the document, in
++//! the sequence of the source, with the parts of its position that CSS can give.
++
++use comemo::Track;
++use typst_library::diag::SourceResult;
++use typst_library::engine::Engine;
++use typst_library::foundations::{
++    Content, Context, Resolve as _, Smart, StyleChain, dict,
++};
++use typst_library::layout::{
++    AlignElem, Axis, BlockElem, ColumnsElem, Em, GridCell, GridElem, HAlignment, HElem,
++    LayoutElem, Length, MoveElem, PadElem, PageElem, Paper, PlaceElem, Rel, RotateElem,
++    ScaleElem, SkewElem, Spacing, StackChild, StackElem,
++};
++use typst_library::pdf::ArtifactElem;
++use typst_library::text::SpaceElem;
++use typst_library::visualize::{CircleElem, EllipseElem, RectElem, SquareElem};
++
++use crate::property::Display;
++use crate::{HtmlElement, HtmlNode, css, tag};
++
++/// The property for the horizontal position of text.
++pub const TEXT_ALIGN: &str = "text-align";
++
++/// The body of an element that places it on a page.
++pub struct Placed {
++    pub body: Content,
++    pub css: css::Properties,
++}
++
++impl Placed {
++    fn new(body: &Content) -> Self {
++        Self { body: body.clone(), css: css::Properties::new() }
++    }
++
++    /// Gives the body of an element, or `None` if the element has no text or if
++    /// it is not an element of a page. The parts of the body are blocks if the
++    /// element is not in a line of text.
++    pub fn of(
++        engine: &mut Engine,
++        elem: &Content,
++        styles: StyleChain,
++        block: bool,
++    ) -> SourceResult<Option<Self>> {
++        Ok(Some(if let Some(elem) = elem.to_packed::<AlignElem>() {
++            let alignment = elem.alignment.get(styles);
++            Self {
++                // The body can align a part of itself in a different way.
++                body: elem.body.clone().aligned(alignment),
++                css: text_align(alignment.x()),
++            }
++        } else if let Some(elem) = elem.to_packed::<PlaceElem>() {
++            let alignment = elem.alignment.get(styles).custom();
++            Self {
++                css: text_align(alignment.and_then(|alignment| alignment.x())),
++                ..Self::new(&elem.body)
++            }
++        } else if let Some(elem) = elem.to_packed::<PadElem>() {
++            let mut css = css::Properties::build(());
++            for (property, amount) in [
++                ("margin-top", elem.top.get(styles)),
++                ("margin-right", elem.right.get(styles)),
++                ("margin-bottom", elem.bottom.get(styles)),
++                ("margin-left", elem.left.get(styles)),
++            ] {
++                if !amount.is_zero() {
++                    css.push(property, amount);
++                }
++            }
++            Self { css: css.finish(), ..Self::new(&elem.body) }
++        } else if let Some(elem) = elem.to_packed::<GridElem>() {
++            let grid = elem.grid.as_ref().unwrap();
++            let cells = grid.entries.iter().filter_map(|entry| entry.as_cell());
++            Self {
++                body: join(cells.map(|cell| cell.body.clone()), block),
++                css: css::Properties::new()
++                    .with("column-gap", "1em")
++                    .with("display", "grid")
++                    .with(
++                        "grid-template-columns",
++                        format!("repeat({}, auto)", grid.non_gutter_column_count()),
++                    ),
++            }
++        } else if let Some(elem) = elem.to_packed::<GridCell>() {
++            let mut css = text_align(
++                elem.align.get(styles).custom().and_then(|alignment| alignment.x()),
++            );
++            let columns = elem.colspan.get(styles).get();
++            if columns > 1 {
++                css.push("grid-column", format!("span {columns}"));
++            }
++            let rows = elem.rowspan.get(styles).get();
++            if rows > 1 {
++                css.push("grid-row", format!("span {rows}"));
++            }
++            Self { css, ..Self::new(&elem.body) }
++        } else if let Some(elem) = elem.to_packed::<StackElem>() {
++            let blocks = elem.children.iter().filter_map(|child| match child {
++                StackChild::Block(body) => Some(body.clone()),
++                StackChild::Spacing(_) => None,
++            });
++            let mut css = css::Properties::new();
++            if elem.dir.get(styles).axis() == Axis::X {
++                css.push("column-gap", "1em");
++                css.push("display", "flex");
++                css.push("flex-wrap", "wrap");
++            }
++            Self { body: join(blocks, block), css }
++        } else if let Some(elem) = elem.to_packed::<LayoutElem>() {
++            let size = |size: Smart<Length>, usual| {
++                size.custom().map_or(usual, |size| size.resolve(styles))
++            };
++            let width = size(styles.get(PageElem::width), Paper::A4.width());
++            let height = size(styles.get(PageElem::height), Paper::A4.height());
++            let context = Context::new(elem.location(), Some(styles));
++            let size = dict! { "width" => width, "height" => height };
++            Self::new(&elem.func.call(engine, context.track(), [size])?.display())
++        } else if let Some(elem) = elem.to_packed::<ColumnsElem>() {
++            Self::new(&elem.body)
++        } else if let Some(elem) = elem.to_packed::<MoveElem>() {
++            Self::new(&elem.body)
++        } else if let Some(elem) = elem.to_packed::<RotateElem>() {
++            Self::new(&elem.body)
++        } else if let Some(elem) = elem.to_packed::<ScaleElem>() {
++            Self::new(&elem.body)
++        } else if let Some(elem) = elem.to_packed::<SkewElem>() {
++            Self::new(&elem.body)
++        } else if let Some(elem) = elem.to_packed::<ArtifactElem>() {
++            Self::new(&elem.body)
++        } else if let Some(body) = shape_body(elem, styles) {
++            Self::new(body)
++        } else {
++            return Ok(None);
++        }))
++    }
++}
++
++/// Puts the parts of an element together, as blocks or as words in a line.
++fn join(parts: impl Iterator<Item = Content>, block: bool) -> Content {
++    let mut joined = Vec::new();
++    for part in parts {
++        if block {
++            joined.push(BlockElem::packed(part));
++        } else {
++            // A cell of a grid is always a block, so a line has only its body.
++            let cell = part.to_packed::<GridCell>();
++            joined.push(cell.map_or_else(|| part.clone(), |cell| cell.body.clone()));
++            joined.push(SpaceElem::shared().clone());
++        }
++    }
++    Content::sequence(joined)
++}
++
++/// The text in a shape.
++fn shape_body<'a>(elem: &'a Content, styles: StyleChain<'a>) -> Option<&'a Content> {
++    if let Some(elem) = elem.to_packed::<RectElem>() {
++        elem.body.get_ref(styles).as_ref()
++    } else if let Some(elem) = elem.to_packed::<SquareElem>() {
++        elem.body.get_ref(styles).as_ref()
++    } else if let Some(elem) = elem.to_packed::<EllipseElem>() {
++        elem.body.get_ref(styles).as_ref()
++    } else if let Some(elem) = elem.to_packed::<CircleElem>() {
++        elem.body.get_ref(styles).as_ref()
++    } else {
++        None
++    }
++}
++
++/// The CSS for a horizontal alignment.
++pub fn text_align(alignment: Option<HAlignment>) -> css::Properties {
++    let value = match alignment {
++        None => return css::Properties::new(),
++        Some(HAlignment::Start) => "start",
++        Some(HAlignment::Left) => "left",
++        Some(HAlignment::Center) => "center",
++        Some(HAlignment::Right) => "right",
++        Some(HAlignment::End) => "end",
++    };
++    css::Properties::new().with(TEXT_ALIGN, value)
++}
++
++/// Whether a horizontal space is so wide that it divides two words. A smaller
++/// space only moves two letters.
++pub fn divides_words(space: &HElem, styles: StyleChain) -> bool {
++    match space.amount {
++        Spacing::Fr(_) => true,
++        Spacing::Rel(Rel { rel, abs }) => {
++            rel.get() > 0.0 || abs.resolve(styles) >= Em::new(0.1).resolve(styles)
++        }
++    }
++}
++
++/// Removes the alignment of elements that take the same one from their parent.
++pub fn remove_repeated(children: &mut [HtmlNode], css: &css::Properties) {
++    let Some(align) = css.iter().find(|property| property.name == TEXT_ALIGN) else {
++        return;
++    };
++    for child in children {
++        if let HtmlNode::Element(element) = child
++            && element.css.contains(align)
++        {
++            element.css.remove(TEXT_ALIGN);
++        }
++    }
++}
++
++/// Gives the position to the elements in a block that do not take it from the
++/// block, and removes a second statement of the same position.
++pub fn align_children(children: &mut [HtmlNode], css: &css::Properties) {
++    remove_repeated(children, css);
++    let Some(align) = css.iter().find(|property| property.name == TEXT_ALIGN) else {
++        return;
++    };
++    for child in children {
++        let (css, is_text) = match child {
++            HtmlNode::Element(element) => {
++                let display = Display::default_for(element.tag);
++                let is_text = element.tag != tag::img && display != Some(Display::Table);
++                (&mut element.css, is_text)
++            }
++            HtmlNode::Frame(frame) => (&mut frame.css, false),
++            _ => continue,
++        };
++        if is_text {
++            continue;
++        }
++        if matches!(&*align.value, "center" | "right" | "end") {
++            css.push("margin-left", "auto");
++        }
++        if align.value == "center" {
++            css.push("margin-right", "auto");
++        }
++    }
++}
++
++/// Puts the position on an element if the element is a block and if it does not
++/// have a different position.
++pub fn takes(element: &HtmlElement, css: &css::Properties) -> bool {
++    Display::default_for(element.tag) == Some(Display::Block)
++        && css.iter().all(|property| {
++            let mut others = element.css.iter();
++            others.all(|other| other.name != property.name || other == property)
++        })
++}

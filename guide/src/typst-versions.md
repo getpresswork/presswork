@@ -64,6 +64,7 @@ With the official pages, the result is different in these conditions:
 - The last line of a paragraph has a footnote that does not fit. This line then moves to the next page alone.
 - A long footnote takes the space of the text. A page can then have only one or two lines of text above it, or no text.
 - A heading or a caption has a footnote, and the document has an outline. The footnote is then also on the page of the outline, and the numbers of all footnotes change.
+- An e-book has text with a position on the page, for example a date on the right. This text is then not in the e-book.
 
 An installed version is always the official program, without the corrections. If a new Presswork has a newer built-in Typst, a project with an exact pin needs the installed version. A project with the official pages then keeps its pages. A project with the corrections can get different page breaks.
 

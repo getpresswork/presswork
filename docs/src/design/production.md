@@ -15,7 +15,7 @@ Presswork makes EPUB 3 files from the HTML output of Typst:
 3. Presswork adds the accessibility metadata, for example the access modes and the hazards.
 4. EPUBCheck validates the file. The toolchain manager installs EPUBCheck. It uses the same Java runtime as veraPDF.
 
-The first part makes the file with the built-in Typst engine (D324). EPUBCheck comes later.
+The built-in Typst engine makes the HTML (D324). The HTML output of the official Typst does not have the text of elements with a place on a page, for example aligned text. A patch keeps this text and gives its position as a style.
 
 The HTML export of Typst is experimental. So EPUB export is also experimental until the HTML export of Typst is stable.
 

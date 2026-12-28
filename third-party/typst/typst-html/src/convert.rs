@@ -1,10 +1,11 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use ecow::{EcoString, EcoVec, eco_vec};
 use typst_library::diag::{SourceResult, bail, warning};
 use typst_library::engine::Engine;
 use typst_library::foundations::{Content, Packed, StyleChain, Target, TargetElem};
 use typst_library::introspection::{SplitLocator, TagElem};
 use typst_library::layout::{
-    Abs, Axes, BlockBody, BlockElem, BoxElem, HElem, Region, Size,
+    Abs, AlignElem, Axes, BlockBody, BlockElem, BoxElem, HAlignment, HElem, Region, Size,
 };
 use typst_library::routines::Pair;
 use typst_library::text::{
@@ -15,6 +16,7 @@ use typst_syntax::Span;
 use typst_utils::SliceExt;
 
 use crate::fragment::{html_block_fragment, html_inline_fragment, html_math_fragment};
+use crate::placed::{self, Placed};
 use crate::{
     FrameElem, HtmlElem, HtmlElement, HtmlFrame, HtmlNode, attr, css, property, tag,
 };
@@ -28,6 +30,8 @@ pub enum ConversionLevel<'a> {
     /// larger context with shared smart quoting state and shared space
     /// protection.
     Inline(&'a mut SmartQuoter),
+    /// Converts the children of a MathML element, in the same way as `Inline`.
+    Math(&'a mut SmartQuoter),
 }
 
 /// How to emit whitespace.
@@ -65,14 +69,17 @@ pub fn convert_to_nodes<'a>(
     whitespace: Whitespace,
 ) -> SourceResult<EcoVec<HtmlNode>> {
     let block = matches!(level, ConversionLevel::Block);
+    let math = matches!(level, ConversionLevel::Math(_));
     let mut converter = Converter {
         engine,
         locator,
         quoter: match level {
-            ConversionLevel::Inline(quoter) => quoter,
+            ConversionLevel::Inline(quoter) | ConversionLevel::Math(quoter) => quoter,
             ConversionLevel::Block => &mut SmartQuoter::new(),
         },
         whitespace,
+        block,
+        math,
         output: EcoVec::new(),
         trailing: None,
     };
@@ -113,6 +120,17 @@ fn handle(
     {
         // Nothing to do for zero-sized spacing. This is sometimes used to
         // destruct spaces, e.g. in footnotes. See [`HElem::hole`].
+    } else if converter.places()
+        && let Some(elem) = child.to_packed::<HElem>()
+    {
+        if placed::divides_words(elem, styles) {
+            converter.push_text(' ', elem.span());
+        }
+    } else if converter.places()
+        && let Some(placed) =
+            Placed::of(converter.engine, child, styles, converter.block)?
+    {
+        handle_placed(converter, placed, child.span(), styles)?;
     } else if let Some(elem) = child.to_packed::<LinebreakElem>() {
         converter.push(match converter.whitespace {
             Whitespace::Normal => HtmlElement::new(tag::br).spanned(elem.span()).into(),
@@ -234,10 +252,30 @@ fn handle_html_elem(
         attrs.push(attr::role, role);
     }
 
+    let mut css = elem.css.get_cloned(styles);
+    if converter.engine.library.corrections && elem.tag == tag::figure {
+        // Each figure has its body in the center. A style sheet can do this for
+        // all figures.
+        let center = placed::text_align(Some(HAlignment::Center));
+        placed::remove_repeated(children.make_mut(), &center);
+    }
+    if converter.engine.library.corrections
+        && matches!(
+            elem.tag,
+            tag::p | tag::h1 | tag::h2 | tag::h3 | tag::h4 | tag::h5 | tag::h6
+        )
+        && let Some(alignment) = styles.get(AlignElem::alignment).x()
+        && alignment != HAlignment::Start
+    {
+        for property in placed::text_align(Some(alignment)).iter() {
+            css.push(property.name, property.value.clone());
+        }
+    }
+
     converter.push(HtmlElement {
         tag: elem.tag,
         attrs,
-        css: elem.css.get_cloned(styles),
+        css,
         children,
         parent: elem.parent,
         span: elem.span(),
@@ -437,6 +475,56 @@ fn handle_block(
     Ok(())
 }
 
+/// Processes the body of an element that places it on a page.
+fn handle_placed(
+    converter: &mut Converter,
+    placed: Placed,
+    span: Span,
+    styles: StyleChain,
+) -> SourceResult<()> {
+    let Placed { body, css } = placed;
+    if !converter.block {
+        let children = html_inline_fragment(
+            converter.engine,
+            &body,
+            converter.locator,
+            converter.quoter,
+            styles,
+            converter.whitespace,
+        )?;
+        converter.extend(children);
+        return Ok(());
+    }
+
+    let mut children = html_block_fragment(
+        converter.engine,
+        &body,
+        converter.locator.next(&span),
+        styles,
+        converter.whitespace,
+    )?;
+
+    if let Some(HtmlNode::Element(element)) = to_lone_element(&mut children)
+        && placed::takes(element, &css)
+    {
+        for property in css.iter() {
+            element.css.push(property.name, property.value.clone());
+        }
+        converter.extend(children);
+        return Ok(());
+    }
+
+    placed::align_children(children.make_mut(), &css);
+    converter.push(
+        HtmlElement::new(tag::div)
+            .with_css(css)
+            .with_children(children)
+            .spanned(span),
+    );
+
+    Ok(())
+}
+
 /// Ensures a lone HTML element/frame renders as its own block.
 ///
 /// Configures the `display` property of the HTML node (if it is an element or
@@ -515,6 +603,10 @@ struct Converter<'a, 'y, 'z> {
     locator: &'a mut SplitLocator<'z>,
     quoter: &'a mut SmartQuoter,
     whitespace: Whitespace,
+    /// Whether the nodes are the children of a block-level element.
+    block: bool,
+    /// Whether the nodes are the children of a MathML element.
+    math: bool,
     output: EcoVec<HtmlNode>,
     trailing: Option<TrailingWhitespace>,
 }
@@ -528,6 +620,12 @@ struct TrailingWhitespace {
 }
 
 impl Converter<'_, '_, '_> {
+    /// Whether the text of an element with a place on a page stays. MathML has no
+    /// element for such a text.
+    fn places(&self) -> bool {
+        self.engine.library.corrections && !self.math
+    }
+
     /// Returns the converted nodes.
     fn finish(mut self) -> EcoVec<HtmlNode> {
         self.flush_whitespace();

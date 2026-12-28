@@ -3998,3 +3998,16 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The patch uses the switch of [D386](#d386-official-pages-or-corrected-pages). A project that selects the official pages gets the behavior of the new version.
 - **Reason:** We compared the two settings in a novel and in a list of illustrations, and the project owner prefers 0.15.1. Typst has a request for quotation marks in the left margin ([typst/typst#7231](https://github.com/typst/typst/issues/7231)) and an open change for a setting ([typst/typst#7782](https://github.com/typst/typst/pull/7782)). That change also uses the marks that hang to select the line breaks. So it can move the text of a finished book.
 - **Other options:** A project setting that lets quotation marks hang. No test, and a check by eye at each new version.
+
+## D410. An e-book keeps the text that has a place on a page
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner. This changes what D324 tells about alignment and shapes.
+- **Decision:**
+  - The HTML output of Typst 0.15.1 does not have the text in `align`, `pad`, `place`, `grid`, `stack`, `columns`, `layout`, `move`, `rotate`, `scale`, `skew`, and shapes. A patch keeps this text in the sequence of the source.
+  - A style in the file gives the alignment, the margin, and the columns of a grid. The parts of a grid in a line of text become words of this line.
+  - A horizontal space of 0.1 em or more divides two words. A smaller space does not.
+  - The body of a figure has no alignment of its own, because the style sheet of the e-book puts each figure in the center.
+  - Formulas do not change. An element with a place in a formula stays a problem in the export result, the same as vertical spaces, lines, and shapes without text.
+  - The patch uses the switch of [D386](#d386-official-pages-or-corrected-pages).
+- **Reason:** A letter in an e-book lost its date and its signature, because they were on the right. The export result told this, but the text of the author was not in the book.
+- **Other options:** An image for each element with a place on a page. A reader cannot change the size of its text, and a screen reader cannot read it. A template for authors that uses HTML elements. Each author must know about the fault first.

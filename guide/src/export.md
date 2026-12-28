@@ -133,7 +133,15 @@ A profile with the format electronic publication (EPUB) makes one file for e-boo
 - Math, tables, images, lists, code, and quotations are in the file. The reader selects the font, the size of the text, and the margins.
 - The title, the authors, and the description come from `#set document(…)`. The language comes from `#set text(lang: …)`.
 
-An e-book has no fixed pages, so the page settings have no effect. Alignment, spacing, shapes, and drawings are not in the file either. The export result lists each such part with its place in the source. To keep a drawing, put it in a frame. It then becomes an image:
+An e-book has no fixed pages, so the page settings have no effect. Presswork keeps the text of each element that has a place on the page:
+
+- Aligned text and text with a margin (`align`, `pad`) keep their position. A title in the center stays in the center.
+- The parts of a grid or a stack stay together, for example two images side by side in one figure.
+- Text that is moved, turned, or in a shape is in its place in the sequence of the source, without the shape.
+
+If the project uses the [official pages](typst-versions.md#official-pages-or-corrected-pages), this text is not in the e-book.
+
+Vertical spaces, lines, and shapes without text are not in the file. The export result lists each part that is not there, with its place in the source. To keep a drawing, put it in a frame. It then becomes an image:
 
 ```typst
 #let figure-frame(body) = context {

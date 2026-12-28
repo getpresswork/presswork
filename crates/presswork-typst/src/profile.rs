@@ -677,7 +677,10 @@ mod tests {
     #[test]
     fn an_epub_profile_writes_one_book_with_its_cover() {
         let folder = tempfile::tempdir().unwrap();
-        let output = output(folder.path(), "= One\nText.\n#rect[Box]\n= Two\nMore.");
+        let output = output(
+            folder.path(),
+            "= One\nText.\n#rect(width: 1cm)\n= Two\nMore.",
+        );
         let mut book = profile(ExportFormat::Epub, "out/book.epub");
         book.cover = Some(PathBuf::from("dot.svg"));
 

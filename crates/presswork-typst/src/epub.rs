@@ -662,7 +662,7 @@ mod tests {
         = Paper <paper>\nGood _paper_.#footnote[Dry it first.] See @fig:weights.\n\
         == Weights\n#figure(table(columns: 2)[A][B], caption: [Weights]) <fig:weights>\n\
         $ x^2 $\n#image(\"dot.png\")\n#image(\"dot.png\", alt: \"A dot\")\n\
-        = Ink\nAs #link(<paper>)[Paper] tells: a < b \\ c.\n#rect[Box]\n";
+        = Ink\nAs #link(<paper>)[Paper] tells: a < b \\ c.\n#rect(width: 1cm)\n";
     const DOT: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAA\
                        AABJRU5ErkJggg==";
 
@@ -916,6 +916,135 @@ mod tests {
                 assert_eq!(opened + 1, closed, "{file}");
             }
         }
+    }
+
+    fn body(text: &str) -> String {
+        let (files, ..) = made(text);
+        let (_, body) = files["EPUB/front.xhtml"].split_once("<body").unwrap();
+        body.to_owned()
+    }
+
+    #[test]
+    fn the_text_of_each_element_with_a_place_is_in_the_book() {
+        for text in [
+            "#align(right)[Kent]",
+            "#align(center)[A #align(right)[Kent]]",
+            "#block(align(center, box[Kent]))",
+            "#pad(left: 2em)[Kent]",
+            "#place(top + right)[Kent]",
+            "#grid(columns: 2)[A][Kent]",
+            "#grid(columns: 2, grid.cell(colspan: 2)[Kent])",
+            "#stack(dir: ltr)[A][Kent]",
+            "#columns(2)[Kent]",
+            "#layout(size => [Kent])",
+            "#move(dx: 1pt)[Kent]",
+            "#rotate(90deg)[Kent]",
+            "#scale(50%)[Kent]",
+            "#skew(ax: 3deg)[Kent]",
+            "#rect[Kent]",
+            "#square[Kent]",
+            "#ellipse[Kent]",
+            "#circle[Kent]",
+            "Some #box(align(right)[Kent]) text.",
+        ] {
+            let (files, _, made) = made(text);
+
+            assert!(files["EPUB/front.xhtml"].contains("Kent"), "{text}");
+            assert_eq!(made.problems, [], "{text}");
+        }
+    }
+
+    #[test]
+    fn the_text_keeps_its_alignment() {
+        for (text, html) in [
+            (
+                "#align(right)[Kent, _15th October_]",
+                "<div style=\"text-align: right\">Kent, <em>15th October</em></div>",
+            ),
+            (
+                "#set align(center)\nOne.",
+                "<p style=\"text-align: center\">One.</p>",
+            ),
+            (
+                "#pad(left: 2em)[Verse]",
+                "<div style=\"margin-left: 2em\">Verse</div>",
+            ),
+            (
+                "#align(center, table[A])",
+                "<table style=\"margin-left: auto; margin-right: auto\">",
+            ),
+            (
+                "#align(center, image(\"dot.png\", alt: \"A dot\"))",
+                "display: block; margin-left: auto; margin-right: auto",
+            ),
+        ] {
+            let body = body(text);
+
+            assert!(body.contains(html), "{text}: {body}");
+        }
+    }
+
+    #[test]
+    fn an_aligned_title_starts_a_chapter() {
+        for text in [
+            "#align(center)[= Ink]\nText.",
+            "#show heading: set align(center)\n= Ink\nText.",
+        ] {
+            let (files, ..) = made(text);
+
+            let chapter = &files["EPUB/chapter-01.xhtml"];
+            assert!(
+                chapter.contains("<h2 style=\"text-align: center\"") && chapter.contains("Text."),
+                "{chapter}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_paragraphs_of_a_figure_have_no_alignment_of_their_own() {
+        let body = body("#figure([Kent], caption: [A county])");
+
+        assert!(body.contains("<p>Kent</p>"), "{body}");
+    }
+
+    #[test]
+    fn a_grid_in_a_line_of_text_has_no_blocks() {
+        let body = body("Some #box(grid(columns: 2)[A][Kent]) text.");
+
+        let (_, line) = body.split_once("<p>").unwrap();
+        let (line, _) = line.split_once("</p>").unwrap();
+        assert!(line.contains("A Kent") && !line.contains("<div"), "{line}");
+    }
+
+    #[test]
+    fn a_grid_in_a_formula_is_a_problem() {
+        let (files, _, made) = made("$ a != #grid[Kent] $");
+
+        assert!(!files["EPUB/front.xhtml"].contains("<div"));
+        assert_eq!(
+            made.problems[0].kind,
+            ProblemKind::NotInEpub {
+                element: "grid".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn a_wide_space_divides_two_words() {
+        assert!(body("Name#h(1fr)Date").contains("Name Date"));
+        assert!(body("T#h(-0.1em)eX").contains("TeX"));
+    }
+
+    #[test]
+    fn a_grid_of_images_stays_in_its_figure() {
+        let body = body(
+            "#figure(grid(columns: 2, image(\"dot.png\", alt: \"A\"), \
+             image(\"dot.png\", alt: \"B\")), caption: [Two])",
+        );
+
+        let (figure, _) = body.split_once("</figure>").unwrap();
+        assert!(figure.contains("grid-template-columns: repeat(2, auto)"));
+        assert_eq!(figure.matches("<img").count(), 2, "{figure}");
     }
 
     #[test]
