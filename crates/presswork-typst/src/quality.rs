@@ -116,6 +116,7 @@ impl Analysis {
             .into_iter()
             .map(|finding| Problem {
                 page: Some(finding.page),
+                page_name: Some(self.page_names().name(finding.page)),
                 kind: finding.kind,
                 source: self.source_range(finding.span),
                 area: Some(finding.area),

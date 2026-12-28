@@ -137,6 +137,7 @@ pub(crate) fn epub(
             let element = warning.message.strip_suffix(LEFT_OUT)?;
             (element != PAGE_SETTINGS).then(|| Problem {
                 page: None,
+                page_name: None,
                 kind: ProblemKind::NotInEpub {
                     element: element.to_owned(),
                 },

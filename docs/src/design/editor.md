@@ -265,7 +265,7 @@ The embedded engine connects the points on the pages to the source, and the sour
 The Structure tool window shows the headings of the document at the left of the editor (D175). It was the outline panel before D315.
 
 - Each heading shows its number, text, and page. The indent shows the level of the heading.
-- The page is the printed page number. If the page has no numbering, it is the position of the page in the document.
+- The page is the printed page number, or the position of the page in brackets (D431).
 - The heading that contains the cursor has the accent color, also in a chapter file. The list scrolls to it (D381).
 - The panel builds only the rows in view and some rows near them (D370).
 - Click a heading to open its file and to move the cursor to the start of the heading. The editor gets the keyboard focus, and the preview shows and marks the heading.

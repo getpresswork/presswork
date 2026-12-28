@@ -143,6 +143,8 @@ impl ProblemKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Problem {
     pub page: Option<usize>,
+    /// The number of the page as a person sees it.
+    pub page_name: Option<String>,
     pub kind: ProblemKind,
     pub source: Option<SourceRange>,
     pub area: Option<Area>,
@@ -177,6 +179,7 @@ impl Output {
                 let family = diagnostic.message.strip_prefix(UNKNOWN_FAMILY)?;
                 families.insert(family).then(|| Problem {
                     page: None,
+                    page_name: None,
                     kind: ProblemKind::MissingFont {
                         family: family.to_owned(),
                     },
@@ -247,6 +250,7 @@ impl Check<'_> {
     fn push(&mut self, kind: ProblemKind, source: Option<SourceRange>, area: Option<Area>) {
         self.problems.push(Problem {
             page: Some(self.page),
+            page_name: Some(self.analysis.page_names().name(self.page)),
             kind,
             source,
             area: self.inside.or(area),
@@ -280,6 +284,7 @@ impl Check<'_> {
             if previous > 0 && heading.level > previous + 1 {
                 self.problems.push(Problem {
                     page: heading.point.map(|point| point.page),
+                    page_name: heading.page,
                     kind: ProblemKind::SkippedHeading {
                         level: heading.level,
                         previous,
@@ -293,6 +298,7 @@ impl Check<'_> {
         for (page, source) in self.analysis.tables_without_header() {
             self.problems.push(Problem {
                 page,
+                page_name: page.map(|page| self.analysis.page_names().name(page)),
                 kind: ProblemKind::TableWithoutHeader,
                 source,
                 area: None,

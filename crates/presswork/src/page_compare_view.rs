@@ -5,7 +5,8 @@ use iced::alignment::Vertical;
 use iced::widget::{button, column, container, image, row};
 use iced::{ContentFit, Element, Fill, Task};
 use presswork_typst::{
-    Output, PageChange, PageDifference, PagedDocument, compare_pages, mark_differences, render_page,
+    Output, PageChange, PageDifference, PageNames, PagedDocument, compare_pages, mark_differences,
+    render_page,
 };
 use presswork_ui::color::Colors;
 use presswork_ui::widget::scrollable;
@@ -55,6 +56,8 @@ pub(crate) struct Marked {
 pub(crate) struct Ready {
     before: Typeset,
     after: Typeset,
+    before_names: PageNames,
+    after_names: PageNames,
     differences: Vec<PageDifference>,
     marked: Option<Marked>,
 }
@@ -210,7 +213,7 @@ impl PageCompare {
             .iter()
             .enumerate()
             .map(|(index, difference)| {
-                button(text(page_label(*difference, localizer)).size(font_size::SMALL))
+                button(text(page_label(ready, *difference, localizer)).size(font_size::SMALL))
                     .padding([gap::XXS, gap::S])
                     .style(style::tab(index == self.selected))
                     .on_press(Message::Select(index))
@@ -251,14 +254,18 @@ impl PageCompare {
     }
 }
 
-fn page_label(difference: PageDifference, localizer: &Localizer) -> String {
-    let (id, page) = match difference.change {
-        PageChange::Changed => ("history-page", difference.after),
-        PageChange::Added => ("history-page-added", difference.after),
-        PageChange::Removed => ("history-page-removed", difference.before),
+fn page_label(ready: &Ready, difference: PageDifference, localizer: &Localizer) -> String {
+    let (id, names, page) = match difference.change {
+        PageChange::Changed => ("history-page", &ready.after_names, difference.after),
+        PageChange::Added => ("history-page-added", &ready.after_names, difference.after),
+        PageChange::Removed => (
+            "history-page-removed",
+            &ready.before_names,
+            difference.before,
+        ),
     };
     let mut args = FluentArgs::new();
-    args.set("page", page.map_or(0, |index| index + 1));
+    args.set("page", names.name(page.unwrap_or(0)));
     localizer.format(id, &args)
 }
 
@@ -376,6 +383,8 @@ fn compared(
         Ok(Ready {
             before: Typeset(Arc::clone(before)),
             after: Typeset(Arc::clone(after)),
+            before_names: PageNames::of(before),
+            after_names: PageNames::of(after),
             differences,
             marked,
         }),

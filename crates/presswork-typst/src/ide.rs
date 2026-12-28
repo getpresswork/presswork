@@ -11,6 +11,7 @@ use typst_ide::IdeWorld;
 use typst_layout::PagedDocument;
 
 use crate::outline::point_of;
+use crate::page_names::PageNames;
 use crate::world::{World, file_id};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -41,6 +42,7 @@ pub enum Jump {
 pub struct Analysis {
     world: Arc<World>,
     document: Option<Arc<PagedDocument>>,
+    page_names: PageNames,
     continued: bool,
 }
 
@@ -48,6 +50,9 @@ impl Analysis {
     pub(crate) fn new(world: World, document: Option<PagedDocument>) -> Self {
         Self {
             world: Arc::new(world),
+            page_names: document
+                .as_ref()
+                .map_or_else(PageNames::default, PageNames::of),
             document: document.map(Arc::new),
             continued: false,
         }
@@ -71,6 +76,11 @@ impl Analysis {
     #[must_use]
     pub fn shared_document(&self) -> Option<&Arc<PagedDocument>> {
         self.document.as_ref()
+    }
+
+    #[must_use]
+    pub fn page_names(&self) -> &PageNames {
+        &self.page_names
     }
 
     pub(crate) fn source_with(&self, file: Option<&Path>, text: &str) -> Option<(World, Source)> {

@@ -16,6 +16,7 @@ use crate::icc::PrintProfile;
 use crate::ide::Analysis;
 use crate::job::Output;
 use crate::outline::SourceRange;
+use crate::page_names::PageNames;
 use crate::page_print::{changed_pages, page_prints};
 use crate::preflight::{Problem, Rules};
 use crate::render::points;
@@ -33,6 +34,7 @@ pub struct Export {
     /// The prints of all pages of the document. They are empty if a different
     /// program made the pages.
     pub pages: Vec<u128>,
+    pub page_names: PageNames,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -153,6 +155,7 @@ impl Output {
         )?;
         Ok(Export {
             pages: prints,
+            page_names: analysis.page_names().clone(),
             ..export
         })
     }
@@ -306,6 +309,7 @@ pub(crate) fn save(root: &Path, inputs: &Inputs<'_>) -> Result<Export, ProfileEr
         problems: inputs.problems.to_vec(),
         report: path,
         pages: Vec::new(),
+        page_names: PageNames::default(),
     })
 }
 

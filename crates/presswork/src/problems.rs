@@ -24,11 +24,11 @@ pub(crate) fn profile_sentence(profile: &str, problem: &Problem, localizer: &Loc
 }
 
 fn on_page(problem: &Problem, text: String, localizer: &Localizer) -> String {
-    let Some(page) = problem.page else {
+    let Some(page) = &problem.page_name else {
         return text;
     };
     let mut args = FluentArgs::new();
-    args.set("page", page + 1);
+    args.set("page", page.clone());
     args.set("problem", text);
     localizer.format("problem-on-page", &args)
 }
@@ -138,6 +138,7 @@ fn colors_id(colors: Colors) -> &'static str {
 #[cfg(test)]
 mod tests {
     use presswork_project::PageSize;
+    use presswork_typst::PageNames;
 
     use super::*;
 
@@ -145,6 +146,7 @@ mod tests {
         problem_text(
             &Problem {
                 page,
+                page_name: page.map(|page| PageNames::default().name(page)),
                 kind,
                 source: None,
                 area: None,

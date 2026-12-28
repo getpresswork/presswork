@@ -2,7 +2,6 @@ mod error;
 mod keys;
 mod manifest;
 mod measure;
-mod pages;
 mod problems;
 mod project;
 mod publication;
@@ -17,7 +16,6 @@ pub use manifest::{
     TypesetSettings, WORD_LIST, standard_label,
 };
 pub use measure::{Length, LengthUnit, PageSize};
-pub use pages::page_numbers;
 pub use problems::{ManifestProblem, ManifestProblemKind, manifest_problems};
 pub use project::{Project, default_manifest, natural_order, template_files};
 pub use publication::{Publication, PublicationProblem, is_isbn};

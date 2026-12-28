@@ -6,8 +6,9 @@ use iced::alignment::Vertical;
 use iced::futures::Stream;
 use iced::widget::{column, progress_bar, row};
 use iced::{Element, Fill};
-use presswork_project::{page_numbers, standard_label};
+use presswork_project::standard_label;
 use presswork_toolchain::{Checker, Checkers, Client, FileCheck, Finding, add_check};
+use presswork_typst::PageNames;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{small_button, text};
 use presswork_ui::{font_size, space as gap};
@@ -123,6 +124,7 @@ async fn check(
 pub(crate) fn view<'a, M: Clone + 'a>(
     state: &CheckState,
     standards: &[String],
+    names: &PageNames,
     start: Option<M>,
     localizer: &Localizer,
 ) -> Element<'a, M> {
@@ -170,13 +172,14 @@ pub(crate) fn view<'a, M: Clone + 'a>(
                 start,
             )
         }
-        CheckState::Done(check) => result(check, standards, localizer),
+        CheckState::Done(check) => result(check, standards, names, localizer),
     }
 }
 
 fn result<'a, M: 'a>(
     check: &FileCheck,
     standards: &[String],
+    page_names: &PageNames,
     localizer: &Localizer,
 ) -> Element<'a, M> {
     let mut args = program_args(check.program, standards, localizer);
@@ -206,7 +209,10 @@ fn result<'a, M: 'a>(
         } else {
             Tone::Danger
         };
-        lines = lines.push(line(finding_text(finding, localizer), style::tone(tone)));
+        lines = lines.push(line(
+            finding_text(finding, page_names, localizer),
+            style::tone(tone),
+        ));
     }
     if let Some(more) = check.findings.len().checked_sub(SHOWN_FINDINGS + 1) {
         let mut args = FluentArgs::new();
@@ -219,7 +225,7 @@ fn result<'a, M: 'a>(
     lines.into()
 }
 
-fn finding_text(finding: &Finding, localizer: &Localizer) -> String {
+fn finding_text(finding: &Finding, page_names: &PageNames, localizer: &Localizer) -> String {
     let mut args = FluentArgs::new();
     args.set("message", short(&finding.message));
     args.set("rule", finding.rule.clone());
@@ -236,7 +242,7 @@ fn finding_text(finding: &Finding, localizer: &Localizer) -> String {
         .iter()
         .map(|page| page.saturating_sub(1))
         .collect();
-    args.set("pages", page_numbers(&pages));
+    args.set("pages", page_names.list(&pages));
     localizer.format("publish-check-fault", &args)
 }
 
@@ -330,7 +336,13 @@ mod tests {
 
     fn shows(state: &CheckState, standards: &[&str], words: &str) -> bool {
         let standards: Vec<String> = standards.iter().map(|name| (*name).to_owned()).collect();
-        let mut ui = simulator(view(state, &standards, Some(()), &Localizer::english()));
+        let mut ui = simulator(view(
+            state,
+            &standards,
+            &PageNames::default(),
+            Some(()),
+            &Localizer::english(),
+        ));
         ui.find(words).is_ok()
     }
 
@@ -348,7 +360,13 @@ mod tests {
     #[test]
     fn the_button_starts_the_download() {
         let state = CheckState::Offered(Checker::EpubCheck, 1);
-        let mut ui = simulator(view(&state, &[], Some("start"), &Localizer::english()));
+        let mut ui = simulator(view(
+            &state,
+            &[],
+            &PageNames::default(),
+            Some("start"),
+            &Localizer::english(),
+        ));
 
         ui.click("Download and check").unwrap();
 
@@ -407,7 +425,7 @@ mod tests {
             ..fault("RSC-005", &[])
         };
 
-        let words = finding_text(&finding, &Localizer::english());
+        let words = finding_text(&finding, &PageNames::default(), &Localizer::english());
 
         assert!(words.ends_with("word… (RSC-005)"), "{words}");
         assert!(words.chars().count() < LONGEST_MESSAGE + 20);

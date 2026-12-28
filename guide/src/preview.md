@@ -23,6 +23,10 @@ If the text has an error, the preview keeps the last good pages. A bar above the
 - Click a link to a label in the pages to go to its target.
 - Move the cursor in the editor. The preview marks the place on the pages for a short time, and scrolls to it if necessary.
 
+## Page numbers
+
+The thumbnails, the problems, and the page locks show the number that is on the page. A number in brackets, for example `[3]`, is the position in the file of a page without a printed number. If two pages have the same number, each of them also has its position, for example `5 [17]`.
+
 ## Find why a page has free space
 
 Click the free space below the text of a page. Presswork marks the free space and gives the reason, for example "Figure 3.29 needs 84 mm, and 61 mm are free." The usual reasons are:

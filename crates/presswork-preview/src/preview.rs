@@ -12,8 +12,8 @@ use iced::widget::{
 };
 use iced::{Border, Color, Element, Fill, Point, Rectangle, Size, Task, Vector};
 use presswork_typst::{
-    Analysis, Grid, Insets, Output, PagePoint, PagedDocument, Severity, page_key, page_sizes,
-    render_page,
+    Analysis, Grid, Insets, Output, PageNames, PagePoint, PagedDocument, Severity, page_key,
+    page_sizes, render_page,
 };
 use presswork_ui::color::LIGHT;
 use presswork_ui::icon::{Icon, icon};
@@ -283,6 +283,7 @@ pub struct Preview {
     layout: Layout,
     baseline_grid: Option<Grid>,
     page_marks: PageMarks,
+    page_names: PageNames,
     gap_note: Option<GapNote>,
 }
 
@@ -613,6 +614,12 @@ impl Preview {
     pub fn show(&mut self, output: &Output, pixel_per_pt: f32) {
         self.pixel_per_pt = pixel_per_pt;
         self.gap_note = None;
+        if output.has_pages() {
+            self.page_names = output
+                .analysis
+                .as_ref()
+                .map_or_else(PageNames::default, |analysis| analysis.page_names().clone());
+        }
         let shown = self.shown_images();
         if let Some(pages) = &output.pages {
             self.document = None;
@@ -1460,7 +1467,7 @@ impl Preview {
             let height = self.pages[index].thumbnail_height();
             let bounds = Size::new(THUMBNAIL_WIDTH, height);
             let picture = self.sheet(index, ImageSize::Thumbnail, bounds);
-            let number = text((index + 1).to_string())
+            let number = text(self.page_names.name(index))
                 .size(font_size::CAPTION)
                 .line_height(line_height::CAPTION)
                 .font(font::MONO)

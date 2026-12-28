@@ -5,9 +5,7 @@ use std::path::PathBuf;
 use typst::foundations::{Content, NativeElement as _, Smart, StyleChain};
 use typst::introspection::Introspector as _;
 use typst::math::EquationElem;
-use typst::model::{
-    FigureElem, FigureKind, HeadingElem, Numbering, OutlineElem, TableChild, TableElem,
-};
+use typst::model::{FigureElem, FigureKind, HeadingElem, OutlineElem, TableChild, TableElem};
 use typst::syntax::{DiagSpan, Span};
 use typst::text::RawElem;
 use typst::{World as _, WorldExt as _};
@@ -78,7 +76,7 @@ impl Analysis {
                     title: heading.body.plain_text().trim().to_owned(),
                     source: self.source_range(element.span()),
                     point,
-                    page: point.and_then(|point| page_label(document, point.page)),
+                    page: point.map(|point| self.page_names().name(point.page)),
                 })
             })
             .collect()
@@ -119,7 +117,7 @@ impl Analysis {
                     caption,
                     source: self.source_range(element.span()),
                     point,
-                    page: point.and_then(|point| page_label(document, point.page)),
+                    page: point.map(|point| self.page_names().name(point.page)),
                 })
             })
             .collect()
@@ -148,7 +146,7 @@ impl Analysis {
                     kind: kind_of(element),
                     text: text.map(|text| text.to_string()),
                     page: point_of(document, element)
-                        .and_then(|point| page_label(document, point.page)),
+                        .map(|point| self.page_names().name(point.page)),
                 })
             })
             .collect()
@@ -200,24 +198,6 @@ pub(crate) fn point_of(document: &PagedDocument, element: &Content) -> Option<Pa
         .introspector()
         .position(location)
         .map(PagePoint::from)
-}
-
-pub(crate) fn page_label(document: &PagedDocument, index: usize) -> Option<String> {
-    let page = document.pages().get(index)?;
-    let printed = match &page.numbering {
-        Some(Numbering::Pattern(pattern)) => pattern
-            .apply(None, &[page.number])
-            .ok()
-            .map(|label| {
-                label
-                    .trim_matches(|character: char| !character.is_alphanumeric())
-                    .to_owned()
-            })
-            .filter(|label| !label.is_empty()),
-        Some(Numbering::Func(_)) => Some(page.number.to_string()),
-        None => None,
-    };
-    Some(printed.unwrap_or_else(|| (index + 1).to_string()))
 }
 
 fn kind_of(element: &Content) -> LabelKind {

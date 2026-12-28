@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use presswork_editor::Editor;
 use presswork_text::Buffer;
-use presswork_typst::changed_pages;
+use presswork_typst::{PageNames, changed_pages};
 use serde::{Deserialize, Serialize};
 
 use crate::design_dialog::difference;
@@ -50,6 +50,7 @@ impl OpenText {
 pub(crate) struct PageLocks {
     locked: BTreeMap<usize, u128>,
     pages: Vec<u128>,
+    names: PageNames,
     edited: Vec<usize>,
     /// The changed pages that a notice told about.
     told: BTreeSet<usize>,
@@ -111,6 +112,14 @@ impl PageLocks {
 
     pub(crate) fn pages(&self) -> &[u128] {
         &self.pages
+    }
+
+    pub(crate) fn names(&self) -> &PageNames {
+        &self.names
+    }
+
+    pub(crate) fn set_names(&mut self, names: PageNames) {
+        self.names = names;
     }
 
     pub(crate) fn locked(&self) -> Vec<usize> {
@@ -360,29 +369,8 @@ fn parsed(print: &str) -> Option<u128> {
     u128::from_str_radix(print, 16).ok()
 }
 
-/// Reads page numbers such as `1-48, 52`. The result has the index of each page.
-pub(crate) fn parse_pages(text: &str, count: usize) -> Option<Vec<usize>> {
-    let mut pages = BTreeSet::new();
-    for part in text
-        .split(',')
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-    {
-        let (first, last) = part.split_once(['-', '–']).unwrap_or((part, part));
-        let first: usize = first.trim().parse().ok()?;
-        let last: usize = last.trim().parse().ok()?;
-        if first == 0 || first > last || last > count {
-            return None;
-        }
-        pages.extend(first - 1..last);
-    }
-    (!pages.is_empty()).then(|| pages.into_iter().collect())
-}
-
 #[cfg(test)]
 mod tests {
-    use presswork_project::page_numbers;
-
     use super::*;
 
     fn text(words: &str) -> Vec<OpenText> {
@@ -512,26 +500,10 @@ mod tests {
     }
 
     #[test]
-    fn page_numbers_can_be_read_and_written() {
-        for (written, pages, shown) in [
-            ("1", vec![0], "1"),
-            (" 2 - 4, 7", vec![1, 2, 3, 6], "2–4, 7"),
-            ("3,1–2,", vec![0, 1, 2], "1–3"),
-            ("5, 6", vec![4, 5], "5, 6"),
-        ] {
-            assert_eq!(parse_pages(written, 8), Some(pages.clone()), "{written}");
-            assert_eq!(page_numbers(&pages), shown);
-        }
-        for wrong in ["", " , ", "0", "4-2", "8-9", "one", "1-2-3", "-3"] {
-            assert_eq!(parse_pages(wrong, 8), None, "{wrong}");
-        }
-    }
-
-    #[test]
     fn the_last_edit_has_its_pages() {
         let mut locks = PageLocks::default();
         assert!(!locks.follow(vec![1, 2, 3], None));
-        assert_eq!(page_numbers(locks.edited()), "");
+        assert_eq!(locks.edited(), [0_usize; 0]);
 
         assert!(!locks.follow(vec![1, 5, 3, 4], None));
         assert_eq!(locks.edited(), [1, 3]);
@@ -567,7 +539,7 @@ mod tests {
 
         assert_eq!(locks.changed(), [1]);
         locks.lock(&[1], None);
-        assert_eq!(page_numbers(&locks.locked()), "");
+        assert_eq!(locks.locked(), [0_usize; 0]);
     }
 
     #[test]
@@ -579,7 +551,7 @@ mod tests {
 
         locks.lock(&[1], Some(text("now")));
 
-        assert_eq!(page_numbers(&locks.changed()), "");
+        assert_eq!(locks.changed(), [0_usize; 0]);
         assert_eq!(intact(&locks).as_deref(), Some("now"));
         locks.unlock(&[0], None);
         assert_eq!(locks.locked(), [1]);
@@ -596,7 +568,7 @@ mod tests {
         let mut loaded = PageLocks::load(folder.path());
 
         assert_eq!(loaded.locked(), [1]);
-        assert_eq!(page_numbers(&loaded.changed()), "");
+        assert_eq!(loaded.changed(), [0_usize; 0]);
         assert!(!loaded.follow(vec![1, u128::MAX], None));
         assert!(loaded.follow(vec![1, 2], None));
         let rules = fs::read_to_string(folder.path().join(".presswork/.gitignore")).unwrap();
@@ -622,6 +594,6 @@ mod tests {
         fs::create_dir(folder.path().join(".presswork")).unwrap();
         fs::write(folder.path().join(".presswork").join(LOCKS), "{").unwrap();
 
-        assert_eq!(page_numbers(&PageLocks::load(folder.path()).locked()), "");
+        assert_eq!(PageLocks::load(folder.path()).locked(), [0_usize; 0]);
     }
 }

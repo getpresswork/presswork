@@ -1,10 +1,10 @@
 use std::path::Path;
 
-use presswork_project::{ExportProfile, page_numbers, standard_label};
+use presswork_project::{ExportProfile, standard_label};
 use presswork_toolchain::{
     Checker, Checkers, Client, FileCheck, Finding, ToolchainError, add_check, block_on,
 };
-use presswork_typst::{Export, Severity};
+use presswork_typst::{Export, PageNames, Severity};
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::run::{Console, Failed, Places, USER_AGENT, data_folder};
@@ -56,7 +56,13 @@ impl Verifier {
             .map_err(|error| fail(console, error.to_string()))?;
         add_check(&root.join(&export.report), file, &check)
             .map_err(|error| fail(console, error.to_string()))?;
-        tell(&check, &profile.standards, &shown, console);
+        tell(
+            &check,
+            &profile.standards,
+            &export.page_names,
+            &shown,
+            console,
+        );
         if check.agrees() { Ok(()) } else { Err(Failed) }
     }
 
@@ -75,7 +81,13 @@ impl Verifier {
     }
 }
 
-fn tell(check: &FileCheck, standards: &[String], shown: &str, console: &mut Console<'_>) {
+fn tell(
+    check: &FileCheck,
+    standards: &[String],
+    page_names: &PageNames,
+    shown: &str,
+    console: &mut Console<'_>,
+) {
     if check.agrees() {
         let mut args = FluentArgs::new();
         args.set("path", shown.to_owned());
@@ -104,12 +116,12 @@ fn tell(check: &FileCheck, standards: &[String], shown: &str, console: &mut Cons
         } else {
             Severity::Error
         };
-        let message = message(finding, &console.localizer);
+        let message = message(finding, page_names, &console.localizer);
         console.report(Some(place), severity, &message);
     }
 }
 
-fn message(finding: &Finding, localizer: &Localizer) -> String {
+fn message(finding: &Finding, page_names: &PageNames, localizer: &Localizer) -> String {
     if finding.rule.is_empty() {
         return finding.message.clone();
     }
@@ -122,7 +134,7 @@ fn message(finding: &Finding, localizer: &Localizer) -> String {
     args.set("message", finding.message.clone());
     args.set("rule", finding.rule.clone());
     args.set("count", pages.len());
-    args.set("pages", page_numbers(&pages));
+    args.set("pages", page_names.list(&pages));
     localizer.format("verify-fault", &args)
 }
 

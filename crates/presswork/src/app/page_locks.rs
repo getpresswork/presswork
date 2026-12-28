@@ -4,7 +4,7 @@ use iced::Task;
 use iced::widget::operation;
 use presswork_editor::Editor;
 use presswork_text::line_replacements;
-use presswork_typst::{changed_pages, needs_structure};
+use presswork_typst::{PageNames, changed_pages, needs_structure};
 
 use super::notices::NoticeAction;
 use super::{App, EDITOR, Message, export_profiles};
@@ -63,6 +63,11 @@ impl App {
             return;
         }
         let texts = self.approved.compiled.clone();
+        let names = self
+            .pages_analysis
+            .as_ref()
+            .map_or_else(PageNames::default, |analysis| analysis.page_names().clone());
+        self.approved.locks.set_names(names);
         let tells = self.approved.locks.follow(pages, texts);
         self.show_page_marks();
         self.show_changed_exports();
@@ -95,7 +100,8 @@ impl App {
             })
             .filter(|(_, pages)| !pages.is_empty())
             .collect();
-        self.publish.set_changed(changed);
+        self.publish
+            .set_changed(changed, self.approved.locks.names().clone());
     }
 
     pub(super) fn keep_exported_pages(&mut self, profile: &str, pages: Vec<u128>) {
@@ -120,7 +126,12 @@ impl App {
         } else {
             NoticeAction::ShowPage(*first)
         };
-        let text = pages_text("lock-notice", &changed, &self.localizer);
+        let text = pages_text(
+            "lock-notice",
+            &changed,
+            self.approved.locks.names(),
+            &self.localizer,
+        );
         self.offer(text, action);
     }
 
@@ -200,8 +211,7 @@ impl App {
             return Task::none();
         }
         let current = self.preview.current_page().unwrap_or(0);
-        let locked = self.approved.locks.locked();
-        self.dialogs.lock = Some(LockDialog::new(&locked, current));
+        self.dialogs.lock = Some(LockDialog::new(&self.approved.locks, current));
         Task::none()
     }
 
@@ -209,18 +219,17 @@ impl App {
         let Some(dialog) = &mut self.dialogs.lock else {
             return Task::none();
         };
-        let count = self.approved.locks.page_count();
         match message {
             lock_dialog::Message::Pages(pages) => dialog.set_pages(pages),
             lock_dialog::Message::Lock => {
-                if let Some(pages) = dialog.pages(count) {
+                if let Some(pages) = dialog.pages(&self.approved.locks) {
                     let texts = self.approved.compiled.clone();
                     self.approved.locks.lock(&pages, texts);
                     self.locks_changed();
                 }
             }
             lock_dialog::Message::Unlock => {
-                if let Some(pages) = dialog.pages(count) {
+                if let Some(pages) = dialog.pages(&self.approved.locks) {
                     let texts = self.approved.compiled.clone();
                     self.approved.locks.unlock(&pages, texts);
                     self.locks_changed();
@@ -278,7 +287,6 @@ mod tests {
 
     use iced_test::simulator;
     use presswork_editor::Action;
-    use presswork_project::page_numbers;
     use presswork_text::Position;
 
     use super::super::send;
@@ -343,6 +351,30 @@ mod tests {
     }
 
     #[test]
+    fn a_page_has_its_printed_number_in_all_places() {
+        let (mut app, _folder) = opened();
+        let front = "Title\n#pagebreak()\n#set page(numbering: \"1\")\n#counter(page).update(1)\n";
+        type_at_start(&mut app, front);
+
+        lock(&mut app, "2");
+        assert_eq!(app.approved.locks.locked(), [2]);
+        send(&mut app, Message::MenuItem(Item::LockPages));
+        assert!(simulator(app.view()).find("Locked: 2").is_ok());
+        send(&mut app, Message::Lock(lock_dialog::Message::Close));
+        send(
+            &mut app,
+            Message::Preview(presswork_preview::Action::Thumbnails),
+        );
+
+        for number in ["[1]", "1", "2", "3"] {
+            assert!(simulator(app.view()).find(number).is_ok(), "{number}");
+        }
+        open_file(&mut app, "two.typ");
+        type_at_start(&mut app, "The ");
+        assert_eq!(app.shown_notice(), Some(NOTICE));
+    }
+
+    #[test]
     fn an_edit_of_a_locked_page_stays_and_can_be_undone() {
         let (mut app, _folder) = opened();
         lock(&mut app, "1-3");
@@ -352,7 +384,7 @@ mod tests {
 
         assert_eq!(text_of(&app), "Now The Second page.\n");
         assert_eq!(app.shown_notice(), Some(NOTICE));
-        assert_eq!(page_numbers(app.approved.locks.edited()), "2");
+        assert_eq!(app.approved.locks.edited(), [1]);
         assert!(simulator(app.view()).find("Undo the edit").is_ok());
 
         send(&mut app, Message::NoticeAction);
@@ -403,7 +435,7 @@ mod tests {
         type_at_start(&mut app, "The ");
 
         assert_eq!(app.shown_notice(), None);
-        assert_eq!(page_numbers(app.approved.locks.edited()), "1");
+        assert_eq!(app.approved.locks.edited(), [0]);
     }
 
     #[test]
@@ -460,7 +492,7 @@ mod tests {
         send(&mut app, Message::Lock(lock_dialog::Message::Renew));
 
         assert_eq!(app.shown_notice(), None);
-        assert_eq!(page_numbers(&app.approved.locks.changed()), "");
+        assert_eq!(app.approved.locks.changed(), [0_usize; 0]);
     }
 
     #[test]

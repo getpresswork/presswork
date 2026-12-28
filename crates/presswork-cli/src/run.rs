@@ -415,9 +415,9 @@ impl Console<'_> {
 
     fn problem(&mut self, places: &Places<'_>, problem: &Problem, profile: &str) {
         let mut message = self.problem_message(&problem.kind, profile);
-        if let Some(page) = problem.page {
+        if let Some(page) = &problem.page_name {
             let mut args = FluentArgs::new();
-            args.set("page", page + 1);
+            args.set("page", page.clone());
             args.set("problem", message);
             message = self.localizer.format("problem-on-page", &args);
         }
@@ -1391,6 +1391,7 @@ mod tests {
     fn problem(kind: ProblemKind) -> Problem {
         Problem {
             page: None,
+            page_name: None,
             kind,
             source: None,
             area: None,

@@ -258,8 +258,8 @@ impl App {
             MOST_PAGES
         };
         let pages = group.places.into_iter().take(shown).map(|index| {
-            let page = found[index].1.page.map_or(0, |page| page + 1);
-            button(text(page.to_string()).size(font_size::SMALL))
+            let page = found[index].1.page_name.clone().unwrap_or_default();
+            button(text(page).size(font_size::SMALL))
                 .padding([0.0, gap::XS])
                 .style(style::link)
                 .on_press_maybe(link(index))

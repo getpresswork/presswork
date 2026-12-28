@@ -6,7 +6,7 @@ use iced::widget::{button, column, container, row};
 use iced::{Element, Fill, Task, padding};
 use presswork_preview::ProblemMark;
 use presswork_project::TypesetSettings;
-use presswork_typst::{Analysis, Output, Problem, Repair, Stop, Trial, sort_repairs};
+use presswork_typst::{Analysis, Output, PageNames, Problem, Repair, Stop, Trial, sort_repairs};
 use presswork_ui::widget::{small_button, text};
 use presswork_ui::{font_size, space as gap, style};
 
@@ -33,6 +33,7 @@ pub(crate) struct RepairSearch {
     shown: Option<i32>,
     found: Vec<Repair>,
     before: Arc<Output>,
+    page_names: PageNames,
     marks: Vec<ProblemMark>,
     stop: Stop,
 }
@@ -55,6 +56,7 @@ impl RepairSearch {
             selected: false,
             shown: None,
             found: Vec::new(),
+            page_names: analysis.page_names().clone(),
             before: Arc::new(Output {
                 analysis: Some(analysis.clone()),
                 ..Output::default()
@@ -186,7 +188,7 @@ impl RepairSearch {
         let mut words = column![text(name).size(font_size::SMALL)];
         if let Some(repair) = repair {
             words = words.push(
-                text(pages(repair, localizer))
+                text(pages(repair, &self.page_names, localizer))
                     .size(font_size::SMALL)
                     .style(style::muted),
             );
@@ -213,9 +215,12 @@ fn percent(change: i32) -> String {
     format!("{sign}{change}%")
 }
 
-fn pages(repair: &Repair, localizer: &Localizer) -> String {
+fn pages(repair: &Repair, names: &PageNames, localizer: &Localizer) -> String {
     let mut args = FluentArgs::new();
     args.set("count", repair.pages.len());
-    args.set("page", repair.pages.first().map_or(0, |page| page + 1));
+    args.set(
+        "page",
+        names.name(repair.pages.first().copied().unwrap_or(0)),
+    );
     localizer.format("repair-pages", &args)
 }

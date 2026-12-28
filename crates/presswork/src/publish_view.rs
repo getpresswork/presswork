@@ -7,7 +7,7 @@ use iced::{Element, Fill};
 use presswork_project::{
     ExportFormat, ExportProfile, ProfileChange, ProfileChangeError, Project, standard_label,
 };
-use presswork_typst::Problem;
+use presswork_typst::{PageNames, Problem};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
@@ -84,6 +84,7 @@ pub(crate) struct PublishView {
     found: Vec<(String, Problem)>,
     /// The pages of each profile that changed after its last complete export.
     changed: HashMap<String, Vec<usize>>,
+    page_names: PageNames,
     all: bool,
 }
 
@@ -92,8 +93,9 @@ impl PublishView {
         self.found = found;
     }
 
-    pub(crate) fn set_changed(&mut self, changed: HashMap<String, Vec<usize>>) {
+    pub(crate) fn set_changed(&mut self, changed: HashMap<String, Vec<usize>>, names: PageNames) {
         self.changed = changed;
+        self.page_names = names;
     }
 
     pub(crate) fn shows_all(&self) -> bool {
@@ -193,7 +195,7 @@ impl PublishView {
         localizer: &Localizer,
     ) -> Option<Element<'a, Message>> {
         let pages = self.changed.get(profile)?;
-        let words = pages_text("publish-changed-pages", pages, localizer);
+        let words = pages_text("publish-changed-pages", pages, &self.page_names, localizer);
         let export = small_button(localizer.text("publish-export-changed"), style::secondary)
             .on_press_maybe((!self.is_running(index)).then_some(Message::ExportChanged(index)));
         Some(
@@ -542,7 +544,13 @@ impl PublishView {
                 lines = lines.push(file_buttons(index, report, localizer));
                 lines = lines.push(self.checks.get(&index).map(|(_, state)| {
                     let start = (!self.is_downloading()).then_some(Message::Check(index));
-                    export_check::view(state, &profile.standards, start, localizer)
+                    export_check::view(
+                        state,
+                        &profile.standards,
+                        &report.page_names,
+                        start,
+                        localizer,
+                    )
                 }));
                 if !report.problems.is_empty() && self.is_above(&profile.name, &report.problems) {
                     let mut args = FluentArgs::new();
@@ -725,6 +733,7 @@ mod tests {
             files: vec![PathBuf::from("out/book.pdf")],
             problems: vec![Problem {
                 page: Some(2),
+                page_name: Some("3".to_owned()),
                 kind: ProblemKind::LowResolution {
                     ppi: 120,
                     minimum: 300,
@@ -734,6 +743,7 @@ mod tests {
             }],
             report: PathBuf::from("out/print.report.json"),
             pages: Vec::new(),
+            page_names: PageNames::default(),
         }
     }
 

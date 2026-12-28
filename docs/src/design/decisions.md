@@ -4250,3 +4250,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Tab did not go to the buttons, so a person could not delete a file or change a list without a mouse. **Save** did nothing if the wrong field was out of view, and in two forms it was gray without a reason.
 - **Not in this version:** The list does not open with a key, because the toolkit has no keys for an open list. The buttons to remove a row of a table are not in the sequence of Tab, except in the last row. Controls outside of dialogs have no focus.
 - **Other options:** A gray **Save** until all values are correct. It does not tell which value is wrong.
+
+## D431. One number for each page
+
+- **Status:** Accepted, 2026-12-28. This adds to D371 and D372. **Origin:** Default.
+- **Decision:** All parts of Presswork that speak of a page of the document use the number that the page prints: the Structure panel, the thumbnails, Typesetting QA, Publish, the page locks, the history, and `presswork-cli`.
+  - A page that has no printed number has its position in the file in brackets, for example `[3]`. Libraries write the numbers of such pages in the same way.
+  - If two pages print the same number, each of them also has its position, for example "5 [17]".
+  - If no page has a printed number, the names are the positions, without brackets.
+  - The field for the page locks reads the same names, for example `[1]-[4], 1-48`.
+- **Reason:** The Structure panel and the pages showed 67, and Typesetting QA showed 77 for the same page. A person had to calculate the difference for each problem.
+- **Not in this version:** The build report and the names of PNG and SVG files keep the position in the file, because other programs read them. The comments on a proof also keep it.
+- **Other options:** The position in all places. It is not on the page, so an author or a printer cannot use it with a printed copy. Both numbers in all places make each row longer.

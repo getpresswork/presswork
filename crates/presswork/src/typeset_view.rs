@@ -200,7 +200,7 @@ fn row_words(problem: &Problem, localizer: &Localizer) -> String {
         return problem_text(problem, localizer);
     }
     let mut args = FluentArgs::new();
-    args.set("page", problem.page.map_or(0, |page| page + 1));
+    args.set("page", problem.page_name.clone().unwrap_or_default());
     match measure(&problem.kind, localizer) {
         Some(measure) => {
             args.set("measure", measure);
@@ -269,6 +269,7 @@ mod tests {
     fn short_line(source: Option<SourceRange>) -> Problem {
         Problem {
             page: Some(0),
+            page_name: Some("1".to_owned()),
             kind: ProblemKind::ShortLastLine { characters: 3 },
             source,
             area: None,
@@ -369,14 +370,16 @@ mod tests {
 
     #[test]
     fn equal_problems_are_one_group_with_the_worst_first() {
-        let loose = |page, spacing| Problem {
+        let loose = |page: usize, spacing| Problem {
             page: Some(page),
+            page_name: Some((page + 1).to_string()),
             kind: ProblemKind::LooseLine { spacing },
             source: None,
             area: None,
         };
         let widow = Problem {
             page: Some(4),
+            page_name: Some("v".to_owned()),
             kind: ProblemKind::Widow,
             source: None,
             area: None,
@@ -391,7 +394,7 @@ mod tests {
         );
         let localizer = Localizer::english();
         assert_eq!(row_words(&problems[2], &localizer), "215% · page 12");
-        assert_eq!(row_words(&problems[1], &localizer), "Page 5");
+        assert_eq!(row_words(&problems[1], &localizer), "Page v");
     }
 
     #[test]

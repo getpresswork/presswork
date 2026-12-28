@@ -7,7 +7,7 @@ use typst::introspection::{Introspector as _, MetadataElem};
 use typst::syntax::{LinkedNode, SyntaxKind, ast, parse};
 
 use crate::ide::{Analysis, PagePoint};
-use crate::outline::{SourceRange, page_label, point_of};
+use crate::outline::{SourceRange, point_of};
 use crate::paths::{quoted, resolve, written};
 
 pub const INDEX_FILE: &str = "index.typ";
@@ -95,7 +95,7 @@ impl Analysis {
                 };
                 let path: Vec<String> = terms.iter().filter_map(text_of).collect();
                 let point = point_of(document, element)?;
-                let label = page_label(document, point.page)?;
+                let label = self.page_names().name(point.page);
                 (!path.is_empty()).then(|| {
                     let see = entry.get("see").ok().and_then(text_of);
                     (path, see, IndexPage { label, point })
