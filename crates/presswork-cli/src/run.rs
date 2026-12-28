@@ -1267,6 +1267,7 @@ mod tests {
         assert!(folder.path().join("main.pdf").is_file());
     }
 
+    #[cfg(unix)]
     const ARCHIVE: &str = "[project]\nname = \"Notes\"\n\n[[export]]\nname = \"print\"\n\
                            output = \"print.pdf\"\nstandards = [\"a-2b\"]\n";
 
