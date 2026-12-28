@@ -7881,6 +7881,10 @@ const BALLOON_WIDTH: f32 = 380.0;
 const BALLOON_BOTTOM: f32 = 40.0;
 
 fn notice_bar(notice: &str, tone: Tone, action: Option<String>) -> Element<'_, Message> {
+    let action = action.map(|words| {
+        presswork_ui::widget::small_button(words, style::primary).on_press(Message::NoticeAction)
+    });
+    let words = text(notice).size(font_size::SMALL);
     let card = container(
         row![
             icon(if tone == Tone::Warning {
@@ -7890,20 +7894,15 @@ fn notice_bar(notice: &str, tone: Tone, action: Option<String>) -> Element<'_, M
             })
             .size(size::ICON_SMALL)
             .style(style::tone(tone)),
-            text(notice).size(font_size::SMALL).width(Fill),
+            column![words].push(action).spacing(gap::S).width(Fill),
         ]
-        .push(action.map(|words| {
-            presswork_ui::widget::small_button(words, style::primary)
-                .on_press(Message::NoticeAction)
-        }))
         .push(
             button(icon(Icon::X).size(size::ICON_SMALL))
                 .padding(gap::XXS)
                 .style(style::ghost)
                 .on_press(Message::DismissNotice),
         )
-        .spacing(gap::S)
-        .align_y(Vertical::Center),
+        .spacing(gap::S),
     )
     .padding([gap::S, gap::M])
     .max_width(BALLOON_WIDTH)
