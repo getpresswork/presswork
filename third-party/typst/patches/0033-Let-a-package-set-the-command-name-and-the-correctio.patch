@@ -1,0 +1,139 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Mon, 28 Dec 2026 17:51:17 +0000
+Subject: [PATCH] Let a package set the command name and the corrections
+
+The option `--corrections` of the command-line program turns the corrections on
+or off. Before, only the variable `TYPST_CORRECTIONS` did this, and each value
+of it turned them on.
+
+For a package that installs the program beside the official one, two variables of
+the build set the name of the command and the default of the option.
+
+diff --git a/crates/typst-cli/src/args.rs b/crates/typst-cli/src/args.rs
+index ee3ae7e..4f7a049 100644
+--- a/crates/typst-cli/src/args.rs
++++ b/crates/typst-cli/src/args.rs
+@@ -11,7 +11,7 @@ use std::path::PathBuf;
+ use std::str::FromStr;
+ 
+ use clap::builder::styling::{AnsiColor, Effects};
+-use clap::builder::{Styles, TypedValueParser, ValueParser};
++use clap::builder::{BoolishValueParser, Styles, TypedValueParser, ValueParser};
+ use clap::{ArgAction, Args, ColorChoice, Parser, Subcommand, ValueEnum, ValueHint};
+ use clap_complete::Shell;
+ use semver::Version;
+@@ -22,6 +22,20 @@ use typst_utils::display_possible_values;
+ /// in environment variables.
+ const ENV_PATH_SEP: char = if cfg!(windows) { ';' } else { ':' };
+ 
++/// The name of the command. A package that installs this program beside the
++/// official one sets the `TYPST_COMMAND` environment variable for the build.
++const COMMAND: &str = match option_env!("TYPST_COMMAND") {
++    Some(name) => name,
++    None => "typst",
++};
++
++/// Whether the corrections are on if the user does not say it. A package sets
++/// the `TYPST_DEFAULT_CORRECTIONS` environment variable for the build.
++const DEFAULT_CORRECTIONS: &str = match option_env!("TYPST_DEFAULT_CORRECTIONS") {
++    Some(value) => value,
++    None => "off",
++};
++
+ /// The overall structure of the help.
+ #[rustfmt::skip]
+ const HELP_TEMPLATE: &str = "\
+@@ -49,7 +63,7 @@ const STYLES: Styles = Styles::styled()
+ /// The Typst compiler.
+ #[derive(Debug, Clone, Parser)]
+ #[clap(
+-    name = "typst",
++    name = COMMAND,
+     version = format!(
+         "{} ({})",
+         typst_utils::version().raw(),
+@@ -442,6 +456,18 @@ pub struct ProcessArgs {
+     #[arg(long = "features", value_delimiter = ',', env = "TYPST_FEATURES")]
+     pub features: Vec<Feature>,
+ 
++    /// Whether to correct faults of the layout. Without the corrections, the
++    /// pages are the same as the pages of the official Typst.
++    #[arg(
++        long = "corrections",
++        env = "TYPST_CORRECTIONS",
++        value_name = "on|off",
++        default_value = DEFAULT_CORRECTIONS,
++        value_parser = BoolishValueParser::new(),
++        action = ArgAction::Set,
++    )]
++    pub corrections: bool,
++
+     /// The format to emit diagnostics in.
+     #[clap(long, default_value_t)]
+     pub diagnostic_format: DiagnosticFormat,
+diff --git a/crates/typst-cli/src/world.rs b/crates/typst-cli/src/world.rs
+index 22c60aa..366b8fe 100644
+--- a/crates/typst-cli/src/world.rs
++++ b/crates/typst-cli/src/world.rs
+@@ -67,7 +67,7 @@ impl SystemWorld {
+             Library::builder()
+                 .with_inputs(inputs)
+                 .with_features(features)
+-                .with_corrections(std::env::var_os("TYPST_CORRECTIONS").is_some())
++                .with_corrections(process_args.corrections)
+                 .with_refinements(typst::Refinements::from_env())
+                 .build()
+         };
+diff --git a/crates/typst-cli/tests/smoke.rs b/crates/typst-cli/tests/smoke.rs
+index 53be8af..2e57d50 100644
+--- a/crates/typst-cli/tests/smoke.rs
++++ b/crates/typst-cli/tests/smoke.rs
+@@ -47,6 +47,47 @@ fn test_eval() {
+     output.stdout.must_match_lines(["3"]);
+ }
+ 
++#[test]
++fn test_corrections() {
++    // The title of the outline does not fit above the first entry. The
++    // corrections move it to the second page.
++    let project = tempfs();
++    let main = project.write(
++        "main.typ",
++        "#set page(width: 200pt, height: 120pt, margin: 10pt)\n\
++         #block(height: 62pt)[Start]\n\
++         #outline()\n\
++         #pagebreak()\n\
++         = First chapter\n\
++         = Second chapter",
++    );
++    let page = "query(outline).first().location().page()";
++    for (value, expected) in [("off", "1"), ("on", "2"), ("0", "1"), ("1", "2")] {
++        let output = exec()
++            .args(["eval", "--corrections", value, "--in"])
++            .arg(&main)
++            .arg(page)
++            .must_succeed();
++        output.stdout.must_match_lines([expected]);
++        let output = exec()
++            .env("TYPST_CORRECTIONS", value)
++            .args(["eval", "--in"])
++            .arg(&main)
++            .arg(page)
++            .must_succeed();
++        output.stdout.must_match_lines([expected]);
++    }
++}
++
++#[test]
++fn test_command_name() {
++    let name = option_env!("TYPST_COMMAND").unwrap_or("typst");
++    let output = exec().arg("--version").must_succeed();
++    output.stdout.must_start_with(format!("{name} "));
++    let output = exec().args(["completions", "bash"]).must_succeed();
++    output.stdout.must_contain(format!("complete -F _{name} "));
++}
++
+ #[test]
+ fn test_fonts_embedded() {
+     let output = exec().arg("fonts").arg("--ignore-system-fonts").must_succeed();

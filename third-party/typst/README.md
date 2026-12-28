@@ -49,6 +49,7 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | Compute only the sums that a line needs | The cost of a line needs less work. | No |
 | Find the script of ASCII characters without a search | The layout finds the script of a Latin letter immediately. | No |
 | Shape each edge of a text one time | Lines that start or end at the same line break share the letters near it. | No |
+| Let a package set the command name and the corrections | `--corrections` turns the corrections of the command-line program on or off. A package can set the name of the command. | No |
 
 ## Rules
 
@@ -61,7 +62,7 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
   - A test of data that Presswork reads from a page has its check in `tests/src/presswork.rs`.
   - A test of one function is in the file of the function. For the layout of text, `inline/testing.rs` of `typst-layout` gives a prepared paragraph. These tests need fonts, so run them with `cargo test --workspace`.
 - Each patch that changes pages also has a test in `crates/presswork-typst/tests`. This test makes sure that Presswork uses the patch.
-- All tests of Typst must pass with the corrections and without them. The tests, and a Typst program that you build from the clone, use the corrections if the environment has the variable `TYPST_CORRECTIONS`. If a correction changes the expected output of a test in HTML, put the new hash in `tests/corrected/html.txt`, and tell the reason in the message of the patch.
+- All tests of Typst must pass with the corrections and without them. The tests, and a Typst program that you build from the clone, use the corrections if the variable `TYPST_CORRECTIONS` of the environment is `1`. If a correction changes the expected output of a test in HTML, put the new hash in `tests/corrected/html.txt`, and tell the reason in the message of the patch.
 - A patch also changes the documentation. If it changes what the reference of Typst tells, it changes the text of the reference in the same crate, because the Docs pane of Presswork shows this text. If a person can see its effect, the [guide](../../guide/src/typst-versions.md) tells it. A new patch has a row in the table above.
 - Keep each patch small and about one subject. Then it is easy to move to the next Typst version.
 - If Typst has a correction that is newer than the release, a patch can use it. Its message has the number of the pull request and the name of the author. You remove this patch when you move to the release that has the correction.
