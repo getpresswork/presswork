@@ -416,7 +416,6 @@ tasks-add = Add
 tasks-to-do = To do
 tasks-in-progress = In progress
 tasks-done = Done
-tasks-edit = Edit
 tasks-close = Close
 tasks-change-text = Change the text
 tasks-text-title = Title

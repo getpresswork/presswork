@@ -196,6 +196,10 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 - In a panel, the title, the rows, the fields, and the notes start 12 pixels from the edge. The highlight of a row starts 4 pixels from the edge (D388).
 - A field and the button next to it have one height, with 8 pixels between them (D388).
 - The buttons of a dialog are always in view, also in the smallest window. The form above them scrolls (D402).
+- Show one dialog at a time. A question hides an open form, and the form comes back after the answer (D411).
+- While data loads, show the skeleton: grey bars with the height of the rows that come. Do not show a sentence. The items next to it do not move when the data comes (D411).
+- Use a badge only for an unusual state. Show a usual state as plain text, or do not show it (D411).
+- A click on each part of a row selects the row. Do not put a colored line at the left of a row (D411).
 - Show times, areas, file names, and data in JetBrains Mono.
 - Each workspace and each command has a Lucide icon.
 
@@ -414,7 +418,7 @@ When a server document is open, the Plan workspace shows the tasks of its projec
 - To set a task to done, click its check box. To set it back to open, click the check box again. The change goes to the server at once. If the server refuses the change, a message tells the problem and the list loads again.
 - To add a task, type its title in the field at the top. Then select **Add** or push Enter.
 - The details of a task also show its description and its comments, with a field to write a comment (D270). The line of a task shows the number of its comments.
-- To change the assignee, the state, or the due date of a task, select **Edit** (D268). The details open below the line of the task, for one task at a time. **Close** closes them. Each change goes to the server at once, or into the offline queue.
+- To change the assignee, the state, or the due date of a task, click the task (D411). The details open below the line of the task, for one task at a time. A second click closes them. Each change goes to the server at once, or into the offline queue.
 - **Today**, **Tomorrow**, **In a week**, and **Remove** set the due date with one click (D286).
 - The due date is a calendar date, for example `2026-12-24`. An empty field removes the date. A date that is not valid changes nothing, and a message tells the correct form.
 - **List**, **Board**, and **Calendar** at the top select the view (D295). The board has a column for each state. Drag a task to a different column to change its state.

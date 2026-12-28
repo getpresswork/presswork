@@ -32,7 +32,7 @@ pub(crate) const LIST_WIDTH: f32 = 640.0;
 const DATE_WIDTH: f32 = 120.0;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 41] = [
+pub(crate) const TEXT_IDS: [&str; 40] = [
     "tasks-change-text",
     "tasks-text-title",
     "tasks-text-description",
@@ -65,7 +65,6 @@ pub(crate) const TEXT_IDS: [&str; 41] = [
     "tasks-in-progress",
     "tasks-to-do",
     "tasks-done",
-    "tasks-edit",
     "tasks-close",
     "tasks-assign",
     "tasks-nobody",
@@ -608,7 +607,10 @@ impl TaskList {
         }
         let list: Element<'a, Message> = match &self.tasks {
             None if self.problem.is_some() => column![].into(),
-            None => skeleton(6).padding([gap::XS, gap::S]).gap(gap::XXS).view(),
+            None => skeleton(6)
+                .padding([gap::XS + gap::XXS, gap::S])
+                .gap(0.0)
+                .view(),
             Some(tasks) if tasks.is_empty() => text(localizer.text("tasks-empty"))
                 .style(style::muted)
                 .into(),
@@ -639,8 +641,7 @@ impl TaskList {
     ) -> Element<'a, Message> {
         let (done, open): (Vec<&ProjectTask>, Vec<&ProjectTask>) =
             tasks.iter().partition(|task| task.state == TaskState::Done);
-        let mut list =
-            column(open.into_iter().map(|task| self.entry(task, localizer))).spacing(gap::XXS);
+        let mut list = column(open.into_iter().map(|task| self.entry(task, localizer)));
         if !done.is_empty() {
             list = list
                 .push(
@@ -660,27 +661,19 @@ impl TaskList {
     fn entry<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
         let line = self.line(task, localizer);
         if self.editing != Some(task.id) {
-            return container(line).padding([gap::XS, gap::S]).into();
+            return container(line).padding([gap::XXS, gap::S]).into();
         }
         container(column![line, self.details(task, localizer)].spacing(gap::S))
-            .padding([gap::XS, gap::S])
+            .padding(padding::all(gap::XXS).horizontal(gap::S).bottom(gap::S))
             .style(style::card)
             .into()
     }
 
     fn line<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
         let id = task.id;
-        let mut line = row![
-            container(
-                checkbox(task.state == TaskState::Done)
-                    .label(task.title.as_str())
-                    .spacing(gap::S)
-                    .on_toggle(move |_| Message::Toggle(id)),
-            )
-            .width(Fill),
-        ]
-        .spacing(gap::M)
-        .align_y(Vertical::Center);
+        let mut line = row![text(task.title.as_str()).width(Fill)]
+            .spacing(gap::M)
+            .align_y(Vertical::Center);
         if task.number > 0 {
             line = line.push(text(format!("#{}", task.number)).style(style::muted));
         }
@@ -688,10 +681,9 @@ impl TaskList {
             let mut args = FluentArgs::new();
             args.set("count", task.comment_count);
             line = line.push(
-                button(text(localizer.format("tasks-comment-count", &args)).size(font_size::SMALL))
-                    .padding([gap::XXS, gap::S])
-                    .style(style::link)
-                    .on_press(Message::Edit(id)),
+                text(localizer.format("tasks-comment-count", &args))
+                    .size(font_size::SMALL)
+                    .style(style::muted),
             );
         }
         if task.state == TaskState::InProgress {
@@ -715,17 +707,19 @@ impl TaskList {
         if let Some((words, tone)) = due_text(task, self.today, localizer) {
             line = line.push(text(words).size(font_size::SMALL).style(style::tone(tone)));
         }
-        let label = if self.editing == Some(id) {
-            "tasks-close"
-        } else {
-            "tasks-edit"
-        };
-        line.push(
-            button(text(localizer.text(label)).size(font_size::SMALL))
-                .padding([gap::XXS, gap::S])
-                .style(style::link)
+        row![
+            container(
+                checkbox(task.state == TaskState::Done).on_toggle(move |_| Message::Toggle(id)),
+            )
+            .id(done_id(id)),
+            button(line)
+                .padding([gap::XS, gap::S])
+                .width(Fill)
+                .style(style::list_item(false))
                 .on_press(Message::Edit(id)),
-        )
+        ]
+        .spacing(gap::XS)
+        .align_y(Vertical::Center)
         .into()
     }
 
@@ -933,6 +927,10 @@ impl TaskList {
     }
 }
 
+fn done_id(task: Uuid) -> String {
+    format!("task-done-{task}")
+}
+
 fn muted<'a>(words: String) -> Element<'a, Message> {
     text(words)
         .size(font_size::SMALL)
@@ -1108,10 +1106,13 @@ mod tests {
     }
 
     #[test]
-    fn a_click_on_a_task_completes_it_at_once() {
+    fn a_click_on_the_check_box_completes_the_task_at_once() {
         let mut list = loaded();
 
-        let messages = clicks(&list, "Proof the cover");
+        let localizer = Localizer::english();
+        let mut ui = simulator(list.view(&localizer));
+        ui.click(iced_test::selector::id(done_id(COVER))).unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
         assert!(
             matches!(messages.as_slice(), [Message::Toggle(COVER)]),
             "{messages:?}"
@@ -1237,11 +1238,11 @@ mod tests {
     }
 
     #[test]
-    fn edit_opens_the_details_of_one_task() {
+    fn a_click_on_a_task_opens_and_closes_its_details() {
         let mut list = with_members();
         assert!(!shows(&list, "Assign to"));
 
-        let messages = clicks(&list, "Edit");
+        let messages = clicks(&list, "Proof the cover");
         assert!(
             matches!(messages.as_slice(), [Message::Edit(COVER)]),
             "{messages:?}"
@@ -1258,7 +1259,7 @@ mod tests {
             .collect();
         assert_eq!(people, ["Nobody", "Ann", "Bob"]);
         assert!(matches!(
-            clicks(&list, "Close").as_slice(),
+            clicks(&list, "Proof the cover").as_slice(),
             [Message::Edit(COVER)]
         ));
         let _ = list.update(Message::Edit(COVER), &connection());
@@ -1758,19 +1759,32 @@ mod tests {
     }
 
     #[test]
-    fn a_long_title_leaves_the_edit_button_on_its_line() {
+    fn each_part_of_a_row_opens_the_task() {
         let mut list = loaded();
-        let edge = bounds(&list, "Edit");
+        let mut commented = task(COVER, "Proof the cover", TaskState::InProgress);
+        commented.comment_count = 2;
+        list.changed(commented);
+
+        for words in ["#3", "2 comments", "In progress", "Due 23 November"] {
+            let messages = clicks(&list, words);
+            assert!(
+                matches!(messages.as_slice(), [Message::Edit(COVER)]),
+                "{words}: {messages:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_long_title_leaves_the_date_on_its_line() {
+        const DATE: &str = "Due 23 November";
+        let mut list = loaded();
+        let before = bounds(&list, DATE);
         let long = "Proof the cover and the spine again ".repeat(12);
 
         list.changed(task(COVER, long.trim(), TaskState::ToDo));
 
-        let edit = bounds(&list, "Edit");
-        assert_eq!((edit.x, edit.width), (edge.x, edge.width));
-        assert!(matches!(
-            clicks(&list, "Edit").as_slice(),
-            [Message::Edit(COVER)]
-        ));
+        let after = bounds(&list, DATE);
+        assert_eq!((after.x, after.width), (before.x, before.width));
     }
 
     fn typed(words: &str) -> Message {

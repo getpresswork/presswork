@@ -376,6 +376,13 @@ impl LibraryView {
         self.works.as_deref().unwrap_or_default()
     }
 
+    /// Tells if the library has works, or can still get them.
+    fn can_have_works(&self) -> bool {
+        self.works
+            .as_ref()
+            .map_or(self.trouble.is_none(), |works| !works.is_empty())
+    }
+
     fn selected_work(&self) -> Option<&Work> {
         let selected = self.selected?;
         self.known_works().iter().find(|work| work.id == selected)
@@ -1110,7 +1117,7 @@ impl LibraryView {
 
     fn panels<'a>(&'a self, size: Size, localizer: &'a Localizer) -> Element<'a, Message> {
         let narrow = size.width < SIDE_BY_SIDE;
-        let no_works = self.known_works().is_empty();
+        let no_works = !self.can_have_works();
         let selected = if self.part == Part::Quotations {
             self.quotations.selected().is_some()
         } else {
@@ -1149,7 +1156,7 @@ impl LibraryView {
         let mut args = FluentArgs::new();
         args.set("organization", self.name.clone());
         let title = line(localizer.format("library-title", &args)).font(font::UI_SEMIBOLD);
-        let sort = (self.part == Part::Works && !self.known_works().is_empty()).then(|| {
+        let sort = (self.part == Part::Works && self.can_have_works()).then(|| {
             icon_button(
                 Icon::ArrowUpDown,
                 "library-sort",
@@ -1172,7 +1179,7 @@ impl LibraryView {
             rule::horizontal(1).style(style::hairline),
             container(notices),
         ];
-        if !self.known_works().is_empty() {
+        if self.can_have_works() {
             content = content.push(self.tabs(localizer));
         }
         let body = match self.part {
@@ -1207,11 +1214,11 @@ impl LibraryView {
                 let mut args = FluentArgs::new();
                 args.set("shown", self.list.count());
                 args.set("all", self.known_works().len());
-                tabs = tabs.push(
+                tabs = tabs.push(self.works.is_some().then(|| {
                     text(localizer.format("library-count", &args))
                         .size(font_size::SMALL)
-                        .style(style::muted),
-                );
+                        .style(style::muted)
+                }));
                 text_input(&localizer.text("library-filter"), self.list.filter())
                     .id(FILTER_INPUT)
                     .on_input(Message::Filter)
@@ -1334,6 +1341,9 @@ impl LibraryView {
                 details
             ]
             .into();
+        }
+        if self.works.is_none() {
+            return space().into();
         }
         let Some(work) = self.selected_work() else {
             let words = localizer.text("library-select-hint");
@@ -2492,6 +2502,26 @@ mod tests {
         let task = view.update(Message::Reload, &connection());
         assert!(task.units() > 0);
         assert!(waits(view.view(&Localizer::english())));
+    }
+
+    #[test]
+    fn the_first_works_move_nothing_in_the_library() {
+        fn place(view: &LibraryView, id: &'static str) -> iced::Rectangle {
+            let localizer = Localizer::english();
+            let mut ui = iced_test::Simulator::with_size(
+                iced::Settings::default(),
+                Size::new(1280.0, 800.0),
+                view.view(&localizer),
+            );
+            ui.find(iced_test::selector::id(id)).unwrap().bounds()
+        }
+        let mut view = LibraryView::new(PRESS, "Field Press".to_owned());
+        let before = place(&view, FILTER_INPUT);
+
+        let works = vec![work(NOTES, "field-notes", "Field Notes")];
+        let _ = view.update(Message::Loaded(Ok(works)), &connection());
+
+        assert_eq!(place(&view, FILTER_INPUT), before);
     }
 
     #[test]

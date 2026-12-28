@@ -4011,3 +4011,17 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The patch uses the switch of [D386](#d386-official-pages-or-corrected-pages).
 - **Reason:** A letter in an e-book lost its date and its signature, because they were on the right. The export result told this, but the text of the author was not in the book.
 - **Other options:** An image for each element with a place on a page. A reader cannot change the size of its text, and a screen reader cannot read it. A template for authors that uses HTML elements. Each author must know about the fault first.
+
+## D411. One skeleton, one dialog, and fewer badges
+
+- **Status:** Accepted, 2026-12-28. **Origin:** Project owner (the rules). Default (the details).
+- **Decision:**
+  - While data loads, each list and each panel shows the same skeleton: grey bars with the height of the rows that come. The sentences that told what Presswork gets are gone.
+  - If the data does not come, the problem shows in place of the skeleton.
+  - The window shows one dialog at a time. A question about files, or the search, hides an open form. The form comes back with its text after the answer.
+  - While a dialog is open, only the shortcuts for the size of the interface, for the open dialog, and for the end of Presswork operate.
+  - A click on a task in the list opens its details, and a second click closes them. This takes the place of the links **Edit** and **Close** in D268.
+  - The Library shows its tabs, its search field, and its two panes also while the works load.
+  - A badge shows only an unusual state. An edition of a work shows **Standard edition** as plain text, and only if the work has more than one edition.
+- **Reason:** A sentence in the place of a list moved the items below it when the list came. Two dialogs on top of each other did not tell which one gets the keys.
+- **Other options:** A spinner. It does not keep the space of the data. A stack of dialogs with a shade between them.

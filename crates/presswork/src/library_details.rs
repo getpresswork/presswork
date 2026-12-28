@@ -124,18 +124,14 @@ fn edition_view<'a>(
     free: bool,
     localizer: &Localizer,
 ) -> Element<'a, Message> {
-    let badge = edition.standard.then(|| {
-        container(
-            text(localizer.text("library-standard"))
-                .size(font_size::CAPTION)
-                .line_height(line_height::CAPTION),
-        )
-        .padding([gap::XXS, gap::XS + gap::XXS])
-        .style(style::badge(Tone::Neutral))
+    let standard = (several && edition.standard).then(|| {
+        text(localizer.text("library-standard"))
+            .size(font_size::SMALL)
+            .style(style::muted)
     });
     let mut about = column![
         row![text(name_of(edition, localizer)).width(Fill)]
-            .push(badge)
+            .push(standard)
             .spacing(gap::S)
             .align_y(Vertical::Center)
     ]

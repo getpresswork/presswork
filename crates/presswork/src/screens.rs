@@ -939,6 +939,7 @@ fn render_history(app: &mut App, id: Uuid) {
         created_at: jiff::Timestamp::from_second(second).unwrap(),
     };
     send(app, Message::Pane(Pane::History));
+    render(app, "history-waiting");
     send(
         app,
         Message::History(HistoryMessage::Loaded(Ok(vec![
@@ -1431,6 +1432,7 @@ fn render_search_and_tabs(app: &mut App) {
 
 fn render_library(app: &mut App) {
     send(app, Message::SelectWorkspace(Workspace::Research));
+    render(app, "library-waiting");
     let edition = |id: u128, year, publisher: &str, pages: u32, state, standard| Edition {
         id: Uuid::from_u128(id),
         year: Some(year),
@@ -2300,6 +2302,7 @@ fn render_proofs(app: &mut App) {
 fn render_tasks(app: &mut App) {
     render_proofs(app);
     send(app, Message::SelectWorkspace(Workspace::Plan));
+    render(app, "tasks-waiting");
     let people = [(11, "Ann"), (12, "Bob")].map(|(id, name)| presswork_api::Member {
         id: Uuid::from_u128(id),
         name: name.to_owned(),
