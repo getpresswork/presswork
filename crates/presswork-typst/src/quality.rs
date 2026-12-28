@@ -1,7 +1,7 @@
 use presswork_project::{BaselineFrom, LengthUnit, TypesetSettings};
 use typst::foundations::Content;
 use typst::introspection::{Location, Tag};
-use typst::layout::{Frame, FrameItem, GridElem, ParLine, ParLineEnd, PlaceElem, Point, Transform};
+use typst::layout::{Frame, FrameItem, GridElem, ParLineEnd, PlaceElem, Point, Transform};
 use typst::model::{FigureCaption, FigureElem, FootnoteEntry, ParElem, TableElem};
 use typst::pdf::ArtifactElem;
 use typst::syntax::Span;
@@ -11,9 +11,9 @@ use typst_layout::PagedDocument;
 use crate::area::{Area, text_rect};
 use crate::ide::Analysis;
 use crate::margins::text_outside;
+use crate::page_lines::{NEW_LINE, PageLines};
 use crate::preflight::{Problem, ProblemKind};
 
-const NEW_LINE: f64 = 0.5;
 pub(crate) const HYPHENS: [char; 3] = ['\u{ad}', '-', '\u{2010}'];
 const GRID_TOLERANCE: f64 = 0.1;
 const TIE: f64 = 1e-6;
@@ -305,37 +305,7 @@ struct Paragraphs {
 
 struct Page<'a> {
     number: usize,
-    lines: &'a [(Point, ParLine)],
-}
-
-impl Page<'_> {
-    /// The line that a piece of text belongs to. The parts of a formula can be
-    /// above or below their line, so the text stays on the current line if it is
-    /// near. If a line contains a table with its own lines, the high line that
-    /// contains all of it is the correct one.
-    fn line_at(&self, at: Point, near: f64, current: Option<usize>) -> Option<(usize, ParLineEnd)> {
-        let (x, y) = (at.x.to_pt(), at.y.to_pt());
-        self.lines
-            .iter()
-            .enumerate()
-            .filter_map(|(index, (start, line))| {
-                let (left, baseline) = (start.x.to_pt(), start.y.to_pt());
-                let (above, below) = (line.ascent.to_pt(), line.descent.to_pt());
-                let away = (baseline - above - y).max(y - baseline - below).max(0.0);
-                let beside = x < left - near || x > left + line.width.to_pt() + near;
-                let away = if current == Some(index) && away <= near {
-                    -1.0
-                } else {
-                    away
-                };
-                (away <= near && !beside).then_some((away, above + below, index, line.end))
-            })
-            .min_by(|first, second| {
-                let nearer = first.0.total_cmp(&second.0);
-                nearer.then(second.1.total_cmp(&first.1))
-            })
-            .map(|(_, _, index, end)| (index, end))
-    }
+    lines: PageLines<'a>,
 }
 
 struct Open {
@@ -349,7 +319,7 @@ pub(crate) fn paragraphs(document: &PagedDocument) -> Vec<Vec<Line>> {
     for (page, content) in document.pages().iter().enumerate() {
         let on_page = Page {
             number: page,
-            lines: content.frame.par_lines(),
+            lines: PageLines(content.frame.par_lines()),
         };
         paragraphs.frame(&content.frame, Point::zero(), &on_page);
     }
@@ -420,7 +390,10 @@ impl Paragraphs {
         let last = lines.last().filter(|line| line.page == page.number);
         let size = last.map_or(0.0, |line| line.size).max(text.size.to_pt());
         let current = last.and_then(|line| line.set).map(|(index, _)| index);
-        let set = page.line_at(at, NEW_LINE * size, current);
+        let set = page
+            .lines
+            .line_at(at, NEW_LINE * size, current)
+            .map(|index| (index, page.lines.0[index].1.end));
         let continues = last.is_some_and(|line| match (line.set, set) {
             (Some((this, _)), Some((other, _))) => this == other,
             (Some(_), None) => true,

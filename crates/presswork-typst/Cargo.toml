@@ -14,6 +14,7 @@ workspace = true
 
 [dependencies]
 comemo.workspace = true
+data-encoding.workspace = true
 directories.workspace = true
 jiff.workspace = true
 moxcms.workspace = true
@@ -24,20 +25,20 @@ semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-typst-html.workspace = true
-zip.workspace = true
-data-encoding.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
-typst.workspace = true
+toml.workspace = true
 typst-assets.workspace = true
 typst-eval.workspace = true
+typst-html.workspace = true
 typst-ide.workspace = true
 typst-layout.workspace = true
 typst-pdf.workspace = true
 typst-render.workspace = true
 typst-svg.workspace = true
+typst.workspace = true
 typstyle-core.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
 hayro.workspace = true

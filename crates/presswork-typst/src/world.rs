@@ -68,9 +68,13 @@ pub struct World {
     files: Files,
     today: Option<Datetime>,
     packages: Vec<PathBuf>,
+    /// The name, the version, and the folder of the package that the project is.
+    own_package: Option<(String, String, PathBuf)>,
     downloader: Option<Arc<dyn Downloader>>,
     earlier: Option<PagedDocument>,
 }
+
+const PACKAGE_MANIFEST: &str = "typst.toml";
 
 impl World {
     #[must_use]
@@ -95,6 +99,7 @@ impl World {
             files: Files::default(),
             today,
             packages: package_folders(),
+            own_package: None,
             downloader: None,
             earlier: None,
         }
@@ -158,6 +163,25 @@ impl World {
     #[must_use]
     pub fn with_packages(self, packages: Vec<PathBuf>) -> Self {
         Self { packages, ..self }
+    }
+
+    /// If the folder is a package, each import of its name and version reads the
+    /// files in the folder. Without this, a test of the package can use an older
+    /// copy.
+    #[must_use]
+    pub fn with_own_package(mut self, folder: &Path) -> Self {
+        self.own_package = std::fs::read_to_string(folder.join(PACKAGE_MANIFEST))
+            .ok()
+            .and_then(|text| toml::from_str::<typst::syntax::package::PackageManifest>(&text).ok())
+            .map(|manifest| {
+                let package = manifest.package;
+                (
+                    package.name.to_string(),
+                    package.version.to_string(),
+                    folder.to_path_buf(),
+                )
+            });
+        self
     }
 
     #[must_use]
@@ -226,6 +250,12 @@ impl World {
     }
 
     fn package_root(&self, spec: &PackageSpec) -> FileResult<PathBuf> {
+        if let Some((name, version, folder)) = &self.own_package
+            && *name == spec.name
+            && *version == spec.version.to_string()
+        {
+            return Ok(folder.clone());
+        }
         let relative = Path::new(spec.namespace.as_str())
             .join(spec.name.as_str())
             .join(spec.version.to_string());
