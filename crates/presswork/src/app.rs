@@ -5926,6 +5926,7 @@ impl App {
             Message::WindowResized(id, size) => {
                 if id == self.main_window {
                     self.room = self.room.resized(size.width);
+                    self.tabs.resized();
                     if !self.shows_only_text() {
                         self.places.current.resized(size);
                     }

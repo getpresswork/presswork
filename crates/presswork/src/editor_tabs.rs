@@ -42,10 +42,16 @@ pub(crate) struct TabPlace {
 pub(crate) struct EditorTabs {
     open: Vec<PathBuf>,
     used: Vec<PathBuf>,
-    place: (usize, TabPlace),
+    place: Option<(usize, TabPlace)>,
 }
 
 impl EditorTabs {
+    /// The active tab comes into view again, because the strip has a new
+    /// width.
+    pub(crate) fn resized(&mut self) {
+        self.place = None;
+    }
+
     pub(crate) fn add(&mut self, path: &Path) {
         if !self.open.iter().any(|open| open == path) {
             self.open.push(path.to_path_buf());
@@ -63,7 +69,7 @@ impl EditorTabs {
     }
 
     pub(crate) fn go_to(&mut self, place: TabPlace) -> bool {
-        let place = (self.open.len(), place);
+        let place = Some((self.open.len(), place));
         let moved = self.place != place;
         self.place = place;
         moved
@@ -320,5 +326,15 @@ mod tests {
             ui.into_messages().collect::<Vec<_>>(),
             [Message::Select(PathBuf::from("notes.md"))]
         );
+    }
+    #[test]
+    fn the_active_tab_comes_into_view_again_after_a_resize() {
+        let mut tabs = tabs(&["main.typ"]);
+        assert!(tabs.go_to(TabPlace::default()));
+        assert!(!tabs.go_to(TabPlace::default()));
+
+        tabs.resized();
+
+        assert!(tabs.go_to(TabPlace::default()));
     }
 }
