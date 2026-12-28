@@ -446,7 +446,7 @@ mod tests {
     }
 
     #[test]
-    fn fingers_on_the_touchpad_move_the_content_as_far_as_in_gtk() {
+    fn fingers_on_the_touchpad_move_the_content_as_far_as_in_other_applications() {
         let swipe = wheel_event(ScrollDelta::Pixels { x: 0.0, y: -10.0 });
         let mut plain = state();
         let mut fine = state();
@@ -456,8 +456,8 @@ mod tests {
         let events = plain.events(&swipe, (false, true), HEIGHT);
         let fine = fine.events(&swipe, (false, true), HEIGHT);
 
-        assert_eq!(moved(&events), Some((0.0, -25.0)));
-        assert_eq!(moved(&fine), Some((0.0, -13.0)));
+        assert_eq!(moved(&events), Some((0.0, (-10.0 * TOUCHPAD).round())));
+        assert_eq!(moved(&fine), Some((0.0, (-5.0 * TOUCHPAD).round())));
     }
 
     #[test]
