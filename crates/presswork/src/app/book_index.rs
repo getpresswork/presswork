@@ -5,7 +5,9 @@ use iced::Task;
 use iced::widget::operation;
 use presswork_editor::Action;
 use presswork_text::Position;
-use presswork_typst::{INDEX_FILE, INDEX_SOURCE, index_import, index_mark, renamed_index_terms};
+use presswork_typst::{
+    INDEX_FILE, INDEX_SOURCE, IndexFunction, index_import, index_mark, renamed_index_terms,
+};
 
 use super::{App, Message};
 use crate::index_panel::{self, NAME_INPUT};
@@ -76,14 +78,14 @@ impl App {
             self.index.open();
         }
         let mark = index_mark(&[&words], &text[place..]);
-        let import = index_import(&text, &file, &index).unwrap_or_default();
-        let imported = if import.is_empty() {
-            Task::none()
-        } else {
-            self.put(0, &import)
-        };
+        let import = index_import(&text, &file, &index, IndexFunction::Mark);
+        let moved = import
+            .as_ref()
+            .filter(|(at, _)| *at <= place)
+            .map_or(0, |(_, words)| words.len());
+        let imported = import.map_or_else(Task::none, |(at, words)| self.put(at, &words));
         let workspace = self.select_workspace(Workspace::Write);
-        let marked = self.put(place + import.len(), &mark);
+        let marked = self.put(place + moved, &mark);
         Task::batch([made, imported, workspace, marked, self.request_compile()])
     }
 
@@ -163,18 +165,15 @@ impl App {
             return made;
         }
         let text = self.editor.document().buffer().to_string();
-        let import = index_import(&text, &main, &index).unwrap_or_default();
-        let imported = if import.is_empty() {
-            Task::none()
-        } else {
-            self.put(0, &import)
-        };
+        let import = index_import(&text, &main, &index, IndexFunction::Print);
+        let moved = import.as_ref().map_or(0, |(_, words)| words.len());
+        let imported = import.map_or_else(Task::none, |(at, words)| self.put(at, &words));
         let gap = if text.is_empty() || text.ends_with('\n') {
             "\n"
         } else {
             "\n\n"
         };
-        let printed = self.put(text.len() + import.len(), &format!("{gap}{PRINT_CALL}"));
+        let printed = self.put(text.len() + moved, &format!("{gap}{PRINT_CALL}"));
         Task::batch([made, imported, printed, self.request_compile()])
     }
 
@@ -281,7 +280,7 @@ mod tests {
 
         assert_eq!(
             text(&app),
-            "#import \"index.typ\": index, print-index\n\
+            "#import \"index.typ\": index\n\
              Good paper#index(\"paper\") has a grain.\n"
         );
         assert_eq!(
@@ -296,6 +295,10 @@ mod tests {
         send(&mut app, index(index_panel::Message::Mark));
         assert!(text(&app).ends_with("has a grain#index(\"grain\").\n"));
         assert_eq!(text(&app).matches("#import").count(), 1);
+
+        send(&mut app, index(index_panel::Message::Print));
+        assert!(text(&app).starts_with("#import \"index.typ\": index, print-index\nGood"));
+        assert!(text(&app).ends_with("\n#print-index()\n"));
     }
 
     #[test]
@@ -338,7 +341,7 @@ mod tests {
 
         assert_eq!(
             text(&app),
-            "#import \"index.typ\": index, print-index\nGood paper.\n\n\
+            "#import \"index.typ\": print-index\nGood paper.\n\n\
              #pagebreak(weak: true)\n#print-index()\n"
         );
     }

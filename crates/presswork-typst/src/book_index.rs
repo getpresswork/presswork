@@ -135,6 +135,22 @@ fn term<'a>(
     })
 }
 
+/// A function in the file of the index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IndexFunction {
+    Mark,
+    Print,
+}
+
+impl IndexFunction {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Mark => MARK,
+            Self::Print => PRINT,
+        }
+    }
+}
+
 #[must_use]
 pub fn index_marks(text: &str) -> Vec<IndexMark> {
     marks_in(&LinkedNode::new(&parse(text)))
@@ -163,20 +179,46 @@ pub fn renamed_index_terms(text: &str, path: &[String], name: &str) -> Vec<(Rang
         .collect()
 }
 
+/// The text that a file needs to use `function` from the file of the index, and
+/// its place.
 #[must_use]
-pub fn index_import(text: &str, file: &Path, index: &Path) -> Option<String> {
+pub fn index_import(
+    text: &str,
+    file: &Path,
+    index: &Path,
+    function: IndexFunction,
+) -> Option<(usize, String)> {
+    let name = function.name();
     let root = parse(text);
     let folder = file.parent().unwrap_or(Path::new(""));
-    let imported = root.children().any(|node| {
+    let import = LinkedNode::new(&root).children().find(|node| {
         node.cast::<ast::ModuleImport<'_>>().is_some_and(|import| {
             matches!(import.source(), ast::Expr::Str(source)
                 if resolve(folder, &source.get()).as_deref() == Some(index))
         })
     });
-    (!imported).then(|| {
+    let Some(import) = import else {
         let path = written("", folder, index);
-        format!("#import {}: {MARK}, {PRINT}\n", quoted(&path))
-    })
+        return Some((0, format!("#import {}: {name}\n", quoted(&path))));
+    };
+    let Some(ast::Imports::Items(items)) = import.cast::<ast::ModuleImport<'_>>()?.imports() else {
+        return None;
+    };
+    if items
+        .iter()
+        .any(|item| item.original_name().as_str() == name)
+    {
+        return None;
+    }
+    let items = import
+        .children()
+        .find(|node| node.kind() == SyntaxKind::ImportItems)?;
+    let is_item = |node: &LinkedNode<'_>| {
+        let kind = node.kind();
+        kind == SyntaxKind::ImportItemPath || kind == SyntaxKind::RenamedImportItem
+    };
+    let last = items.children().rfind(is_item)?;
+    Some((last.range().end, format!(", {name}")))
 }
 
 fn calls<'a>(node: &LinkedNode<'a>, name: &'static str) -> impl Iterator<Item = LinkedNode<'a>> {
@@ -352,27 +394,36 @@ mod tests {
         assert_eq!(renamed_index_terms(text, &[], "paper"), []);
     }
 
-    #[test]
-    fn a_file_gets_the_import_only_one_time() {
-        let index = Path::new("index.typ");
-        let line = "#import \"index.typ\": index, print-index\n";
+    fn import(text: &str, file: &str, function: IndexFunction) -> Option<(usize, String)> {
+        index_import(text, Path::new(file), Path::new("index.typ"), function)
+    }
 
+    #[test]
+    fn a_file_imports_only_the_function_that_it_uses() {
         assert_eq!(
-            index_import("= Book", Path::new("main.typ"), index).as_deref(),
-            Some(line)
-        );
-        assert_eq!(index_import(line, Path::new("main.typ"), index), None);
-        assert_eq!(
-            index_import("= One", Path::new("chapters/one.typ"), index).as_deref(),
-            Some("#import \"../index.typ\": index, print-index\n")
+            import("= Book", "main.typ", IndexFunction::Mark),
+            Some((0, "#import \"index.typ\": index\n".to_owned()))
         );
         assert_eq!(
-            index_import(
-                "#import \"/index.typ\": *",
-                Path::new("chapters/one.typ"),
-                index
-            ),
-            None
+            import("= One", "chapters/one.typ", IndexFunction::Print),
+            Some((0, "#import \"../index.typ\": print-index\n".to_owned()))
         );
+    }
+
+    #[test]
+    fn an_import_of_the_index_gets_the_second_function() {
+        for (text, end) in [
+            ("= Book\n#import \"index.typ\": index\nText.", 33),
+            ("#import \"/index.typ\": (index as i,)", 33),
+        ] {
+            assert_eq!(import(text, "main.typ", IndexFunction::Mark), None);
+            assert_eq!(
+                import(text, "main.typ", IndexFunction::Print),
+                Some((end, ", print-index".to_owned())),
+                "{text}"
+            );
+        }
+        let all = "#import \"/index.typ\": *";
+        assert_eq!(import(all, "chapters/one.typ", IndexFunction::Print), None);
     }
 }

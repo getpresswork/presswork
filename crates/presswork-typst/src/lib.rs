@@ -55,8 +55,8 @@ mod world;
 pub use area::Area;
 pub use assist::{Completion, CompletionKind, Completions, Definition, Tooltip};
 pub use book_index::{
-    BookIndex, INDEX_FILE, INDEX_SOURCE, IndexMark, IndexPage, IndexTerm, index_import, index_mark,
-    index_marks, renamed_index_terms,
+    BookIndex, INDEX_FILE, INDEX_SOURCE, IndexFunction, IndexMark, IndexPage, IndexTerm,
+    index_import, index_mark, index_marks, renamed_index_terms,
 };
 pub use clock::today;
 pub use comments::{citation_keys, comment_ranges};

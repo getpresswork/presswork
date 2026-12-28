@@ -12,7 +12,7 @@ A book index lists the important terms of a book with their pages. You mark the 
 
 Presswork puts a mark after the words, for example `paper#index("paper")`. The mark does not show on the page. If you mark words in a heading, the mark goes below the heading, so that the table of contents does not repeat it.
 
-At the first mark, Presswork makes the file `index.typ` next to the main file of the project. It also adds an `#import` line at the top of each file with marks. The project then compiles with the Typst command-line tool too.
+At the first mark, Presswork makes the file `index.typ` next to the main file of the project. It also adds an `#import` line for the function `index` at the top of each file with marks. The project then compiles with the Typst command-line tool too.
 
 ## See the terms
 
@@ -23,7 +23,7 @@ Push Alt+5, or click **Book index** at the left edge of the window. The tool win
 
 ## Show the index in the document
 
-In the tool window, click **Put the index at the end of the document**. Presswork adds `#print-index()` to the main file. The index has two columns. For three or more pages in sequence it shows a range, for example 12–15.
+In the tool window, click **Put the index at the end of the document**. Presswork adds `#print-index()` and its `#import` line to the main file. The index has two columns. For three or more pages in sequence it shows a range, for example 12–15.
 
 You can move this line to a different place, or change it:
 
