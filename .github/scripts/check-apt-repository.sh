@@ -9,7 +9,7 @@ set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
   echo "Usage: check-apt-repository.sh PACKAGES VERSION [DISTRIBUTION...]
-A distribution is, for example, ubuntu24.04, mint22.3, or lmde7." >&2
+A distribution is, for example, ubuntu24.04, mint22.3, or mintlmde7." >&2
   exit 1
 fi
 

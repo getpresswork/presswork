@@ -15,7 +15,10 @@ done
 
 if command -v apt-get > /dev/null; then
   apt-get install --yes --no-install-recommends xvfb
-elif ! command -v mutter > /dev/null; then
+elif command -v rpm-ostree > /dev/null; then
+  # Silverblue has mutter, but not the program that starts a session bus.
+  rpm-ostree install dbus-daemon
+else
   options=(--setopt=install_weak_deps=False)
   # AlmaLinux 10 has only Wayland.
   dnf install -y "${options[@]}" xorg-x11-server-Xvfb || dnf install -y "${options[@]}" dbus-daemon mutter
