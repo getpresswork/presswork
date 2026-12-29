@@ -7,7 +7,9 @@ use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill, Subscription};
 use jiff::tz::TimeZone;
+use presswork_editor::Action;
 use presswork_log::{Level, LogEntry, LogFilter, LogStore};
+use presswork_ui::color::Colors;
 use presswork_ui::icon::Icon;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
@@ -15,6 +17,7 @@ use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use crate::i18n::Localizer;
+use crate::test_output::TestOutput;
 use crate::tool_header;
 
 const TABS: [(Option<Level>, &str); 3] = [
@@ -28,6 +31,7 @@ const TABS: [(Option<Level>, &str); 3] = [
 const PAUSE: Duration = Duration::from_millis(250);
 
 const COPY: &str = "logs-copy";
+const FILTERS_HEIGHT: f32 = 26.0;
 const SEARCH_WIDTH: f32 = 220.0;
 const TIME_WIDTH: f32 = 96.0;
 const LEVEL_WIDTH: f32 = 52.0;
@@ -42,6 +46,9 @@ pub(crate) struct LogPanel {
     filter: LogFilter,
     open: bool,
     time_zone: TimeZone,
+    /// The output of the Python tests, after their first run.
+    tests: Option<TestOutput>,
+    shows_tests: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -53,6 +60,11 @@ pub(crate) enum Message {
     LevelSelected(Option<Level>),
     SearchChanged(String),
     Copy,
+    TestsSelected,
+    /// Opens the output of the Python tests, at the part about this test.
+    ShowTests(Option<String>),
+    Output(Action),
+    OutputScrolled(usize),
 }
 
 /// Equal entries side by side are one row, with the last of them.
@@ -114,6 +126,8 @@ impl LogPanel {
             filter: LogFilter::default(),
             open: false,
             time_zone: TimeZone::system(),
+            tests: None,
+            shows_tests: false,
         };
         panel.load();
         panel
@@ -121,6 +135,27 @@ impl LogPanel {
 
     pub(crate) fn is_open(&self) -> bool {
         self.open
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shows_tests(&self) -> bool {
+        self.open && self.shows_tests
+    }
+
+    pub(crate) fn start_tests(&mut self) {
+        self.tests.get_or_insert_default().clear();
+    }
+
+    pub(crate) fn add_test_output(&mut self, lines: &str) {
+        if let Some(tests) = &mut self.tests {
+            tests.add(lines);
+        }
+    }
+
+    /// The output belongs to the project.
+    pub(crate) fn close_project(&mut self) {
+        self.tests = None;
+        self.shows_tests = false;
     }
 
     pub(crate) fn counts(&self) -> (usize, usize) {
@@ -140,14 +175,32 @@ impl LogPanel {
             Message::Toggle => {
                 self.open = !self.open;
                 self.filter.level = None;
+                self.shows_tests = false;
             }
             Message::Show(level) => {
                 self.open = true;
                 self.filter.level = Some(level);
+                self.shows_tests = false;
             }
             Message::Close => self.open = false,
             Message::Changed => self.load(),
-            Message::LevelSelected(level) => self.filter.level = level,
+            Message::LevelSelected(level) => {
+                self.filter.level = level;
+                self.shows_tests = false;
+            }
+            Message::TestsSelected => self.shows_tests = self.tests.is_some(),
+            Message::ShowTests(id) => {
+                let Some(tests) = &mut self.tests else {
+                    return None;
+                };
+                self.open = true;
+                self.shows_tests = true;
+                if let Some(id) = id {
+                    tests.show(&id);
+                }
+            }
+            Message::Output(action) => self.tests.as_mut()?.update(action),
+            Message::OutputScrolled(top) => self.tests.as_mut()?.scrolled(top),
             Message::SearchChanged(text) => self.filter.text = text,
             Message::Copy => return self.copied(),
         }
@@ -160,16 +213,45 @@ impl LogPanel {
         })
     }
 
-    pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
+    pub(crate) fn view<'a>(
+        &'a self,
+        localizer: &Localizer,
+        colors: &'a Colors,
+    ) -> Element<'a, Message> {
+        let tests = self.tests.as_ref().filter(|_| self.shows_tests);
+        let (body, has_text) = match tests {
+            Some(tests) => {
+                let output = tests.view(colors, Message::Output, Message::OutputScrolled);
+                (container(output).height(Fill).into(), !tests.is_empty())
+            }
+            None => self.entries(localizer),
+        };
+        let copy = has_text.then(|| {
+            let id = if tests.is_some() {
+                "logs-copy-output"
+            } else {
+                "logs-copy"
+            };
+            tool_header::copy(localizer.text(id), Message::Copy, COPY)
+        });
+        let header = tool_header::view(
+            localizer,
+            "logs",
+            localizer.text("logs-title"),
+            copy.into_iter().collect(),
+            Message::Close,
+        );
+        container(column![header, self.filters(localizer), body].spacing(gap::S))
+            .padding([gap::S, gap::M])
+            .width(Fill)
+            .height(size::PANEL)
+            .style(style::page)
+            .into()
+    }
+
+    /// The log entries, and whether there are any.
+    fn entries(&self, localizer: &Localizer) -> (Element<'_, Message>, bool) {
         let rows = self.rows();
-        let mut actions = Vec::new();
-        if !rows.is_empty() {
-            actions.push(tool_header::copy(
-                localizer.text("logs-copy"),
-                Message::Copy,
-                COPY,
-            ));
-        }
         let body: Element<'_, Message> = if rows.is_empty() {
             container(
                 text(localizer.text("logs-empty"))
@@ -185,29 +267,26 @@ impl LogPanel {
                 .height(Fill)
                 .into()
         };
-
-        let header = tool_header::view(
-            localizer,
-            "logs",
-            localizer.text("logs-title"),
-            actions,
-            Message::Close,
-        );
-        container(
-            column![header, self.filters(localizer), columns(localizer), body].spacing(gap::S),
-        )
-        .padding([gap::S, gap::M])
-        .width(Fill)
-        .height(size::PANEL)
-        .style(style::page)
-        .into()
+        let table = column![columns(localizer), body].spacing(gap::S);
+        (table.into(), !rows.is_empty())
     }
 
     fn filters(&self, localizer: &Localizer) -> Element<'_, Message> {
-        let tabs = row(TABS
-            .into_iter()
-            .map(|(level, id)| tab(level, self.filter.level, localizer.text(id))))
+        let level = (!self.shows_tests).then_some(self.filter.level);
+        let tests = self.tests.as_ref().map(|_| {
+            let words = localizer.text("tests-title");
+            tab(words, self.shows_tests, Message::TestsSelected)
+        });
+        let tabs = row(TABS.into_iter().map(|(of, id)| {
+            let words = localizer.text(id);
+            tab(words, level == Some(of), Message::LevelSelected(of))
+        }))
+        .extend(tests)
         .spacing(gap::XXS);
+        // The field does not search in the output, but the tabs keep their place.
+        if self.shows_tests {
+            return tabs.height(FILTERS_HEIGHT).align_y(Vertical::Center).into();
+        }
         let search = text_input(&localizer.text("logs-find"), &self.filter.text)
             .on_input(Message::SearchChanged)
             .icon(iced::widget::text_input::Icon {
@@ -249,6 +328,9 @@ impl LogPanel {
     }
 
     fn copied(&self) -> Option<String> {
+        if self.shows_tests {
+            return self.tests.as_ref()?.copied();
+        }
         let lines: Vec<String> = self
             .rows()
             .iter()
@@ -288,11 +370,11 @@ fn changes<P: Future<Output = ()>>(
     })
 }
 
-fn tab<'a>(level: Option<Level>, selected: Option<Level>, words: String) -> Element<'a, Message> {
+fn tab<'a>(words: String, is_selected: bool, message: Message) -> Element<'a, Message> {
     button(text(words).size(font_size::SMALL))
         .padding([gap::XXS, gap::S])
-        .style(style::tab(level == selected))
-        .on_press(Message::LevelSelected(level))
+        .style(style::tab(is_selected))
+        .on_press(message)
         .into()
 }
 
@@ -369,6 +451,7 @@ mod tests {
     use iced_test::selector::id;
     use iced_test::simulator;
     use jiff::Timestamp;
+    use presswork_ui::color::LIGHT;
 
     use super::*;
 
@@ -410,7 +493,7 @@ mod tests {
     }
 
     fn click(panel: &mut LogPanel, words: &str) {
-        let mut ui = simulator(panel.view(&Localizer::english()));
+        let mut ui = simulator(panel.view(&Localizer::english(), &LIGHT));
         ui.click(words).unwrap();
         let messages: Vec<Message> = ui.into_messages().collect();
         for message in messages {
@@ -512,7 +595,7 @@ mod tests {
             entry(Level::Error, "Cannot find id"),
         ]);
 
-        let mut ui = simulator(panel.view(&Localizer::english()));
+        let mut ui = simulator(panel.view(&Localizer::english(), &LIGHT));
 
         assert_eq!(messages(&panel), ["Compiled", "Cannot find id"]);
         assert!(ui.find("× 3").is_ok());
@@ -526,7 +609,7 @@ mod tests {
             ..entry(Level::Error, "Cannot find id")
         }));
 
-        let mut ui = simulator(panel.view(&Localizer::english()));
+        let mut ui = simulator(panel.view(&Localizer::english(), &LIGHT));
 
         assert!(ui.find("02:00:02.000").is_ok());
     }
@@ -660,6 +743,43 @@ mod tests {
     }
 
     #[test]
+    fn the_output_of_the_tests_has_a_tab_after_their_first_run() {
+        let mut panel = panel_with([entry(Level::Info, "Started")]);
+        panel.update(Message::Toggle);
+        let tests = Localizer::english().text("tests-title");
+        let has_tab = |panel: &LogPanel| {
+            let mut ui = simulator(panel.view(&Localizer::english(), &LIGHT));
+            ui.find(tests.as_str()).is_ok()
+        };
+        assert!(!has_tab(&panel));
+
+        panel.start_tests();
+        panel.add_test_output("test_ink PASSED\n");
+        assert!(!panel.shows_tests());
+        click(&mut panel, &tests);
+        assert!(panel.shows_tests());
+        assert_eq!(panel.copied().as_deref(), Some("test_ink PASSED\n"));
+        click(&mut panel, "All");
+        assert!(!panel.shows_tests());
+
+        panel.close_project();
+        assert!(!has_tab(&panel));
+    }
+
+    #[test]
+    fn a_new_run_replaces_the_output_of_the_tests() {
+        let mut panel = panel_with([]);
+        panel.start_tests();
+        panel.add_test_output("old\n");
+
+        panel.start_tests();
+        panel.add_test_output("new\n");
+
+        panel.update(Message::ShowTests(None));
+        assert_eq!(panel.copied().as_deref(), Some("new\n"));
+    }
+
+    #[test]
     fn copy_without_rows_gives_nothing() {
         assert_eq!(panel_with([]).update(Message::Copy), None);
     }
@@ -667,7 +787,7 @@ mod tests {
     #[test]
     fn a_click_on_the_copy_button_sends_copy() {
         let panel = one_of_each_level();
-        let mut ui = simulator(panel.view(&Localizer::english()));
+        let mut ui = simulator(panel.view(&Localizer::english(), &LIGHT));
 
         ui.click(id(COPY)).unwrap();
 
@@ -682,11 +802,19 @@ mod tests {
     fn the_copy_button_shows_only_with_rows() {
         let localizer = Localizer::english();
         let mut panel = one_of_each_level();
-        assert!(simulator(panel.view(&localizer)).find(id(COPY)).is_ok());
+        assert!(
+            simulator(panel.view(&localizer, &LIGHT))
+                .find(id(COPY))
+                .is_ok()
+        );
 
         panel.update(Message::SearchChanged("nothing".to_owned()));
 
-        assert!(simulator(panel.view(&localizer)).find(id(COPY)).is_err());
+        assert!(
+            simulator(panel.view(&localizer, &LIGHT))
+                .find(id(COPY))
+                .is_err()
+        );
     }
 
     #[test]
@@ -778,7 +906,7 @@ mod tests {
         let panel = LogPanel::new(store);
         let localizer = Localizer::english();
 
-        let mut ui = simulator(panel.view(&localizer));
+        let mut ui = simulator(panel.view(&localizer, &LIGHT));
 
         assert!(ui.find("Compiled").is_ok());
     }
@@ -788,7 +916,7 @@ mod tests {
         let panel = LogPanel::new(LogStore::with_capacity(10));
         let localizer = Localizer::english();
 
-        let mut ui = simulator(panel.view(&localizer));
+        let mut ui = simulator(panel.view(&localizer, &LIGHT));
 
         assert!(ui.find("No log entries agree with the filter.").is_ok());
     }
@@ -796,7 +924,7 @@ mod tests {
     #[test]
     fn the_hide_button_closes_the_panel() {
         let panel = LogPanel::new(LogStore::with_capacity(10));
-        let mut ui = simulator(panel.view(&Localizer::english()));
+        let mut ui = simulator(panel.view(&Localizer::english(), &LIGHT));
 
         ui.click(id(tool_header::hide_id("logs"))).unwrap();
 
@@ -820,6 +948,7 @@ mod tests {
             "logs-column-area",
             "logs-column-message",
             "logs-copy",
+            "logs-copy-output",
         ]
         .into_iter()
         .chain(TABS.map(|(_, id)| id));

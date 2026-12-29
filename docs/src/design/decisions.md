@@ -4733,6 +4733,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A role with switches is easy to set incorrectly. A list of permissions does not show an administrator that a freelancer can still open a confidential source.
 - **Other options:** A second account for tests. It needs a role of its own, and it cannot show what one specified person has. A sign-in as the member. Then the changes have the name of a person who did not make them.
 
+## D473. The output of the Python tests goes into the log panel
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (the output in the log panel). Default (the details).
+- **Decision:**
+  - The log panel has a tab for all that uv, pytest, and the tests print. It is there after the first run in a project, and it goes away when the project closes.
+  - The tests panel shows the name of each test, its result, and one line about each failure. A click on this line opens the log panel at the part about the test.
+  - The output is text of the project. Presswork does not write it to its log files, and the support bundle does not contain it.
+  - The tab shows the last 5,000 lines of the last run. It follows new lines until a person scrolls up.
+- **Reason:** The tests panel is narrow. A long comparison of measurements breaks into many short lines there, and it pushes the names of the other tests out of view. The log panel has the full width of the window.
+- **Other options:** The full message below the test, as before. A window of its own for the output. Then there is one more window to move and to close.
+
 ## D474. A text gets a new width in parts
 
 - **Status:** Accepted, 2026-12-29. **Origin:** Default.

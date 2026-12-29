@@ -30,7 +30,9 @@ While the tests run, the list marks the test that runs now. The line above the l
 
 Click a test to open its file. If the test failed, the cursor goes to the line that stopped it.
 
-Below a test that failed, the panel shows the reason. To copy the reason, click the copy button of the test. You can also select a part of the text and push Ctrl+C (Command+C on macOS). If Python cannot read a test file, the panel shows the line with the error, for example `Line 9: invalid syntax`.
+Below a test that failed, the panel shows the reason in one line. If one measurement changed, the line shows its old and its new value. If Python cannot read a test file, the line tells the place of the error, for example `Line 9: invalid syntax`.
+
+Click the reason to see all that pytest and the test printed. The **Logs** panel opens at the part about this test, in the tab **Python tests**. The **Show the output** icon at the top of the tests panel opens the same tab. There you can select and copy a part of the output. The **Copy the output** icon copies the selected part, or all of it. The tab keeps the last 5,000 lines of the last run.
 
 Presswork asks you once for each project, before the first run. Refer to [What a test can do](#what-a-test-can-do).
 

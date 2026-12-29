@@ -13,7 +13,6 @@ pub mod line;
 pub mod line_height;
 pub mod movable;
 pub mod radius;
-pub mod read_text;
 pub mod reveal;
 pub mod rows;
 pub mod scale;

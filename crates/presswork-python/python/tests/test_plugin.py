@@ -137,7 +137,9 @@ def test_a_measurement_needs_a_record_and_then_stays(project: pytest.Pytester) -
     run(project).assert_outcomes(passed=1)
     _ = test.write_text(source.format(gap=14.5), encoding="utf-8")
 
-    run(project).stdout.fnmatch_lines(["MOVED", "gap: 12.00 -> 14.50 (+2.50)"])
+    run(project).stdout.fnmatch_lines(
+        ["These measurements changed:", "gap: 12.00 -> 14.50 (+2.50)"]
+    )
 
 
 def test_the_application_gets_an_event_for_each_test(

@@ -1426,6 +1426,7 @@ impl App {
         self.publish.clear();
         self.beside.waiting = page_tests::WaitingExports::default();
         self.beside.tests.close_project();
+        self.logs.close_project();
         self.find_tests();
         self.workspace = Workspace::Write;
         style_error.map(|error| proofreading::style_error_text(&self.localizer, &error))
@@ -5775,7 +5776,7 @@ impl App {
         }
     }
 
-    fn logs_message(&mut self, message: log_panel::Message) -> Task<Message> {
+    pub(crate) fn logs_message(&mut self, message: log_panel::Message) -> Task<Message> {
         let copied = self.logs.update(message);
         if self.logs.is_open() {
             self.toolchains.close();
@@ -6533,7 +6534,8 @@ impl App {
     fn whole_window(&self) -> Element<'_, Message> {
         let mut islands = column![self.main_area()].spacing(size::ISLAND_GAP);
         if self.logs.is_open() {
-            let logs = self.logs.view(&self.localizer).map(Message::Logs);
+            let colors = ui_theme::colors(&self.theme());
+            let logs = self.logs.view(&self.localizer, colors).map(Message::Logs);
             islands = islands.push(lower("logs", logs));
         }
         if self.toolchains.is_open() {

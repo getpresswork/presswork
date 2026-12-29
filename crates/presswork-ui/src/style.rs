@@ -480,19 +480,6 @@ pub fn area_or_error(correct: bool) -> impl Fn(&Theme, text_editor::Status) -> t
     }
 }
 
-/// A text that a person can select, but not change, looks like all other text.
-#[must_use]
-pub fn read_text(theme: &Theme, _: text_editor::Status) -> text_editor::Style {
-    let colors = colors(theme);
-    text_editor::Style {
-        background: Color::TRANSPARENT.into(),
-        border: Border::default(),
-        placeholder: colors.placeholder,
-        value: colors.ink,
-        selection: colors.accent_soft,
-    }
-}
-
 #[must_use]
 pub fn check(theme: &Theme, status: checkbox::Status) -> checkbox::Style {
     let colors = colors(theme);

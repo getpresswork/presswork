@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
 EVENTS = "PRESSWORK_TEST_EVENTS"
 DIFFERS = ("presswork", "differs")
+CHANGED = "These measurements changed:"
 STANDARD_ERROR = 2
 ONLY_FOR_THE_PERSON = 0o700
 
@@ -210,7 +211,7 @@ def recorded(request: pytest.FixtureRequest) -> Recorded:
             # The application has a button for this.
             if not os.environ.get(EVENTS):
                 message += " The option --record saves it."
-            pytest.fail("\n".join(["MOVED", *found]) if found else message, pytrace=False)
+            pytest.fail("\n".join([CHANGED, *found]) if found else message, pytrace=False)
 
     return recorded
 

@@ -9,9 +9,10 @@ use std::time::Duration;
 use presswork_sandbox::{Access, Sandbox, SandboxError, stop_group};
 use presswork_typst::Downloader;
 use serde::Deserialize;
-use tokio::io::{AsyncBufRead, AsyncBufReadExt as _, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt as _, AsyncRead, BufReader};
 use tokio::process::Command;
 use tokio::time::timeout;
+use tokio::try_join;
 
 use crate::place::Place;
 use crate::setup::{has_pytest, write_files};
@@ -23,8 +24,13 @@ const PYTEST: &str = "pytest==9.2.0";
 const LIMITS: [&str; 2] = ["--no-config", "--no-build"];
 const RECORDS: &str = "records";
 const KEPT_LINES: usize = 30;
+/// The output has the name of each test, and also what the tests print that pass.
+const OUTPUT: [&str; 3] = ["--verbose", "-rP", "--color=no"];
+const OUTPUT_COLUMNS: &str = "100";
 const LONGEST_LINE: usize = 4 * 1024 * 1024;
 const LONGEST_MESSAGE: usize = 64 * 1024;
+/// A person does not read a longer line, and the window would need too long for it.
+const LONGEST_PRINTED: usize = 2_000;
 /// A test that needs more time does not end.
 const LONGEST_TEST: Duration = Duration::from_mins(10);
 /// When a program is at its end, its last lines are already in the pipe.
@@ -275,13 +281,14 @@ impl Runner {
     }
 
     /// Runs the tests with these names, or all tests. With `record`, the measurements
-    /// become the correct ones.
+    /// become the correct ones. `output` gets each line that pytest and the tests print.
     pub async fn run(
         &self,
         root: &Path,
         names: &[String],
         record: bool,
         note: impl FnMut(&str),
+        output: impl Fn(&str),
         mut event: impl FnMut(Event),
     ) -> Result<(), TestError> {
         let Tests {
@@ -290,20 +297,27 @@ impl Runner {
             root,
         } = self.tests(root, note).await?;
         command
-            .args(["-p", "no:terminal"])
+            .args(OUTPUT)
             .args(record.then_some("--record"))
             .args(names)
-            .env("PRESSWORK_TEST_EVENTS", "1");
+            .env("PRESSWORK_TEST_EVENTS", "1")
+            .env("PYTHONUNBUFFERED", "1")
+            .env("COLUMNS", OUTPUT_COLUMNS);
         let mut is_complete = false;
-        let done = follow("Python", command.into(), Some(LONGEST_TEST), |line| {
+        let print = |line: &str| {
+            let line = &line[..line.floor_char_boundary(LONGEST_PRINTED)];
+            output(line);
+        };
+        let events = |line: &str| {
             let Ok(found) = serde_json::from_str::<Event>(line) else {
+                print(line);
                 return true;
             };
             is_complete |= matches!(found, Event::End { .. });
             event(found.checked());
             false
-        })
-        .await?;
+        };
+        let done = follow("Python", command.into(), Some(LONGEST_TEST), print, events).await?;
         if record {
             keep_records(home.path(), &root)?;
         }
@@ -335,11 +349,11 @@ impl Runner {
         // needs the permissions of the folder.
         #[cfg(windows)]
         command.env("UV_LINK_MODE", "copy");
-        let done = follow("uv", command, None, |line| {
+        let note = |line: &str| {
             note(line);
             true
-        })
-        .await?;
+        };
+        let done = follow("uv", command, None, |_| {}, note).await?;
         if done.status.success() {
             return Ok(());
         }
@@ -372,13 +386,15 @@ impl Drop for Group {
     }
 }
 
-/// Runs a program and reads its error output line by line. `keep` tells if a line is
-/// a message for a person. If the future ends early, the program stops. It also stops
-/// if there is no line for the longest time.
+/// Runs a program and reads its output line by line. `print` gets the usual output, and
+/// `keep` the error output. `keep` tells if a line is a message for a person. If the
+/// future ends early, the program stops. It also stops if there is no line in the error
+/// output for the longest time.
 async fn follow(
     program: &'static str,
     mut command: Command,
     longest: Option<Duration>,
+    mut print: impl FnMut(&str),
     mut keep: impl FnMut(&str) -> bool,
 ) -> Result<Done, TestError> {
     #[cfg(windows)]
@@ -388,7 +404,7 @@ async fn follow(
     let start_error = |source| TestError::Start { program, source };
     let mut child = command
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
@@ -404,32 +420,53 @@ async fn follow(
         }
         last.push_back(line.to_owned());
     };
-    let status = if let Some(errors) = child.stderr.take() {
-        let mut errors = BufReader::new(errors);
-        let mut start = Vec::new();
-        let status = tokio::select! {
-            read = read_lines(&mut errors, &mut start, longest, &mut line) => {
-                read?;
-                child.wait().await
-            }
-            status = child.wait() => status,
-        };
-        drop(group);
-        // A program that it left behind can be out of the group, and it can keep the
-        // output open. The tests are complete, so this is not an error.
-        let rest = read_lines(&mut errors, &mut start, None, &mut line);
-        if let Ok(read) = timeout(LAST_LINES, rest).await {
+    let mut output = Lines::new(child.stdout.take());
+    let mut errors = Lines::new(child.stderr.take());
+    let status = tokio::select! {
+        read = async { try_join!(output.read(None, &mut print), errors.read(longest, &mut line)) } => {
             read?;
+            child.wait().await
         }
-        status
-    } else {
-        child.wait().await
+        status = child.wait() => status,
     };
+    drop(group);
+    // A program that it left behind can be out of the group, and it can keep the output
+    // open. The tests are complete, so this is not an error.
+    let rest = async { try_join!(output.read(None, &mut print), errors.read(None, &mut line)) };
+    if let Ok(read) = timeout(LAST_LINES, rest).await {
+        read?;
+    }
     let status = status.map_err(start_error)?;
     Ok(Done { status, last })
 }
 
-/// `bytes` keeps the start of a line, if the reading stops before the end of the line.
+/// The lines of an output. It keeps the start of a line if the reading stops before the
+/// end of the line.
+struct Lines<R> {
+    input: Option<BufReader<R>>,
+    start: Vec<u8>,
+}
+
+impl<R: AsyncRead + Unpin> Lines<R> {
+    fn new(input: Option<R>) -> Self {
+        Self {
+            input: input.map(BufReader::new),
+            start: Vec::new(),
+        }
+    }
+
+    async fn read(
+        &mut self,
+        longest: Option<Duration>,
+        line: &mut impl FnMut(&str),
+    ) -> Result<(), TestError> {
+        match &mut self.input {
+            Some(input) => read_lines(input, &mut self.start, longest, line).await,
+            None => Ok(()),
+        }
+    }
+}
+
 async fn read_lines(
     input: &mut (impl AsyncBufRead + Unpin),
     bytes: &mut Vec<u8>,
@@ -471,6 +508,7 @@ async fn read_lines(
 #[cfg(unix)]
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
 
@@ -523,11 +561,36 @@ exec "$@"
             &tests,
             record,
             |_| {},
+            |_| {},
             |event| {
                 events.push(event);
             },
         ));
         (done.unwrap(), events)
+    }
+
+    #[test]
+    fn the_lines_that_the_tests_print_arrive_without_the_events() {
+        let python = r#"#!/bin/sh
+echo "t.py::test_a PASSED"
+echo '{"event":"end","status":0,"seconds":0.7}' >&2
+echo "a warning of a library" >&2
+head -c 5000 /dev/zero | tr '\0' x
+"#;
+        let (folder, runner) = project(python);
+        let lines = RefCell::new(Vec::new());
+
+        let print = |line: &str| lines.borrow_mut().push(line.to_owned());
+        let done = block_on(runner.run(folder.path(), &[], false, |_| {}, print, |_| {}));
+
+        done.unwrap().unwrap();
+        let mut lines = lines.into_inner();
+        lines.sort();
+        let long = "x".repeat(LONGEST_PRINTED);
+        assert_eq!(
+            lines,
+            ["a warning of a library", "t.py::test_a PASSED", &long]
+        );
     }
 
     #[test]
@@ -577,7 +640,7 @@ exec "$@"
         let python = r#"#!/bin/sh
 echo '{"event":"collected","tests":[{"id":"t.py::test_a","file":"t.py","line":3}]}' >&2
 echo "a warning of a library" >&2
-echo '{"event":"finished","id":"t.py::test_a","outcome":"failed","seconds":0.5,"message":"MOVED","line":4}' >&2
+echo '{"event":"finished","id":"t.py::test_a","outcome":"failed","seconds":0.5,"message":"a: 1 -> 2","line":4}' >&2
 echo '{"event":"end","status":1,"seconds":0.7}' >&2
 exit 1
 "#;
@@ -598,7 +661,7 @@ exit 1
                     id: "t.py::test_a".to_owned(),
                     outcome: Outcome::Failed,
                     seconds: 0.5,
-                    message: "MOVED".to_owned(),
+                    message: "a: 1 -> 2".to_owned(),
                     line: Some(4),
                     differs: false,
                 },
@@ -628,9 +691,9 @@ exit 4
 
         let words = done.unwrap_err().to_string();
         assert!(words.starts_with("-m pytest -p presswork.plugin -o cache_dir=/"));
-        assert!(
-            words.contains(" -p no:terminal --record t.py::test_a [\"/presswork\",\"engine\",")
-        );
+        assert!(words.contains(
+            " --verbose -rP --color=no --record t.py::test_a [\"/presswork\",\"engine\","
+        ));
     }
 
     #[test]
@@ -645,7 +708,7 @@ echo '{"event":"end","status":0,"seconds":0.1}' >&2
         let file = folder.path().join("tests/recorded/test_a.json");
 
         for record in [false, true] {
-            let done = block_on(runner.run(folder.path(), &[], record, |_| {}, |_| {}));
+            let done = block_on(runner.run(folder.path(), &[], record, |_| {}, |_| {}, |_| {}));
             done.unwrap().unwrap();
             assert_eq!(file.exists(), record);
         }

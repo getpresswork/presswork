@@ -105,6 +105,7 @@ pub struct EditorView<'a, Message> {
     scroll_to: Option<(u64, usize)>,
     vim: Option<&'a Vim>,
     on_vim: Option<Box<dyn Fn(VimKey) -> Message + 'a>>,
+    has_line_numbers: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,6 +160,7 @@ pub fn view<'a, Message>(
         scroll_to: None,
         vim: None,
         on_vim: None,
+        has_line_numbers: true,
     }
 }
 
@@ -245,6 +247,12 @@ impl<'a, Message> EditorView<'a, Message> {
     #[must_use]
     pub fn on_view(mut self, on_view: impl Fn(usize) -> Message + 'a) -> Self {
         self.on_view = Some(Box::new(on_view));
+        self
+    }
+
+    #[must_use]
+    pub fn without_line_numbers(mut self) -> Self {
+        self.has_line_numbers = false;
         self
     }
 
@@ -2226,7 +2234,11 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
         let state = tree.state.downcast_mut::<State>();
         let size = limits.width(Length::Fill).height(Length::Fill).max();
         state.viewport = size;
-        state.update_gutter(self.editor.document().buffer().line_count());
+        if self.has_line_numbers {
+            state.update_gutter(self.editor.document().buffer().line_count());
+        } else {
+            state.gutter = GUTTER_LEFT;
+        }
         let width = (size.width - state.gutter - PADDING_RIGHT).max(MIN_TEXT_WIDTH);
         state.lay_out(self.editor, self.language, self.colors, width);
         let version = Some((self.editor.id(), self.editor.revision()));
@@ -2313,8 +2325,10 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                     bounds,
                 );
             }
-            self.draw_line_numbers(state, renderer, bounds, &visible);
-            self.draw_folds(state, renderer, bounds, &visible);
+            if self.has_line_numbers {
+                self.draw_line_numbers(state, renderer, bounds, &visible);
+                self.draw_folds(state, renderer, bounds, &visible);
+            }
             self.draw_marks(state, renderer, origin, &visible);
             renderer.with_layer(bounds, |renderer| {
                 self.draw_suggestion_lines(state, renderer, origin, &visible);

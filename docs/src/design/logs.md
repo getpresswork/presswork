@@ -19,6 +19,7 @@ This chapter tells how Presswork records events, so that persons can find the ca
 - Presswork keeps the last 1,000 entries in memory. An entry that repeats the entry before it replaces that entry and adds to its number. So an error that comes many times does not push the other entries out.
 - Equal entries side by side are one row, with the time of the last entry and their number. Equal entries have the same level, target, message, and fields. The number has its own place at the end of the row, so the row keeps its height.
 - The panel has three tabs. **All** shows all recorded entries, **Warnings** shows only warnings, and **Errors** shows only errors. The panel opens at **All**.
+- After the first run of the Python tests, the panel also has the tab **Python tests** (D473). It shows what uv, pytest, and the tests printed. This text does not go into the log files.
 - The status bar shows the number of errors and the number of warnings. Click a number to open the log panel at the tab for that level.
 - The copy button puts the rows that the panel shows on the clipboard, with the oldest row first. Each row is one line of plain text: date and time, level, area, message, fields, and number.
 - The panel updates four times in a second or less. An update draws the window, and code that draws can write to the log. Without this limit, such code draws the window again and again.

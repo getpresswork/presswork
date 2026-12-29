@@ -1708,6 +1708,7 @@ logs-tab-all = All
 logs-tab-warnings = Warnings
 logs-tab-errors = Errors
 logs-copy = Copy these entries
+logs-copy-output = Copy the output
 logs-column-time = Time
 logs-column-level = Level
 logs-column-area = Area
@@ -1863,9 +1864,12 @@ tests-running = The tests run…
 tests-running-one = { $number } of { $count }: { $name }
 tests-line = Line { $line }: { $message }
 tests-other-line = { $file }, line { $line }: { $message }
-tests-moved = These measurements changed:
+tests-moved = { $count ->
+    [one] 1 measurement changed
+   *[other] { $count } measurements changed
+}
 tests-stopped = The tests stopped before their end.
-tests-copy = Copy the message
+tests-output = Show the output
 tests-open = Open the test
 tests-loading = Download of uv: { $percent }%
 tests-passed = { $count ->
@@ -1875,10 +1879,6 @@ tests-passed = { $count ->
 tests-failed = { $failed } of { $count } tests failed.
 tests-none = Presswork found no tests in the folder “tests”.
 tests-save = Save the new measurements
-tests-more = { $count ->
-    [one] 1 more line
-   *[other] { $count } more lines
-}
 tests-error = The tests did not run.
 tests-before-export = Run the tests before each export
 tests-setting-error = Presswork cannot write the setting. { $error }

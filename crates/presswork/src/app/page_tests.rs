@@ -13,6 +13,7 @@ use presswork_ui::{font_size, space as gap};
 
 use super::{App, Message};
 use crate::i18n::FluentArgs;
+use crate::log_panel;
 use crate::publish_view;
 use crate::test_panel::{
     self, ENGINE_ARGUMENT, End, Job, Message as TestMessage, SANDBOX_ARGUMENT, Step, Wish,
@@ -67,11 +68,15 @@ impl App {
                 self.beside.waiting = WaitingExports::default();
             }
             TestMessage::Open(index) => return self.open_test(index),
-            TestMessage::Unfold(index) => self.beside.tests.unfold(index),
-            TestMessage::Select(index, action) => self.beside.tests.select(index, action),
-            TestMessage::SelectProblem(action) => self.beside.tests.select_problem(action),
-            TestMessage::Copy(index) => return copy(self.beside.tests.copied(index)),
-            TestMessage::CopyProblem => return copy(self.beside.tests.copied_problem()),
+            TestMessage::ShowOutput(index) => {
+                let id = index.and_then(|index| self.beside.tests.id(index));
+                let show = log_panel::Message::ShowTests(id.map(str::to_owned));
+                return self.logs_message(show);
+            }
+            TestMessage::Copy(index) => {
+                let message = self.beside.tests.message(index);
+                return message.map_or_else(Task::none, iced::clipboard::write);
+            }
             TestMessage::BeforeExport(on) => return self.test_before_export(on),
             TestMessage::ExportAnyway => return self.export_waiting(),
             TestMessage::Step(run, step) => return self.test_step(run, step),
@@ -125,6 +130,7 @@ impl App {
         };
         let client = self.toolchains.client();
         let run = self.beside.tests.start(wish);
+        self.logs.start_tests();
         let (work, handle) = Task::run(test_panel::run(job, client), move |step| {
             Message::Tests(TestMessage::Step(run, step))
         })
@@ -156,6 +162,12 @@ impl App {
     }
 
     fn test_step(&mut self, run: u64, step: Step) -> Task<Message> {
+        if let Step::Output(lines) = &step {
+            if self.beside.tests.runs(run) {
+                self.logs.add_test_output(lines);
+            }
+            return Task::none();
+        }
         let wrote = matches!(step, Step::Written);
         let end = self.beside.tests.step(run, step, &self.localizer);
         let shared = if wrote || end.is_some() {
@@ -277,10 +289,6 @@ impl App {
     }
 }
 
-fn copy(words: Option<String>) -> Task<Message> {
-    words.map_or_else(Task::none, iced::clipboard::write)
-}
-
 #[cfg(unix)]
 #[cfg(test)]
 mod tests {
@@ -315,7 +323,7 @@ exec "$@"
     const ID: &str = "tests/test_book.py::test_pages";
 
     fn events(outcome: &str) -> String {
-        let message = if outcome == "failed" { "MOVED" } else { "" };
+        let message = if outcome == "failed" { "a: 1 -> 2" } else { "" };
         [
             format!(
                 r#"{{"event":"collected","tests":[{{"id":"{ID}","file":"tests/test_book.py","line":3}}]}}"#
@@ -407,6 +415,27 @@ exec "$@"
 
         assert!(!app.beside.tests.is_asking());
         assert_eq!(calls(&folder).lines().count(), 2);
+    }
+
+    #[test]
+    fn the_output_goes_to_the_logs_and_a_failed_test_opens_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = opened(&folder, &TESTS, "");
+        let words = format!(
+            "____ test_pages ____\nE assert 3 == 2\n{}",
+            events("failed")
+        );
+        fs::write(folder.path().join("book/events"), words).unwrap();
+        app.beside.trusted.add(&folder.path().join("book"));
+
+        finish(&mut app, tests(TestMessage::Run));
+        assert_eq!(app.beside.tests.failed(), 1);
+        assert!(!app.logs.is_open());
+        send(&mut app, tests(TestMessage::ShowOutput(Some(0))));
+
+        assert!(app.logs.shows_tests());
+        let output = app.logs.update(log_panel::Message::Copy).unwrap();
+        assert_eq!(output, "____ test_pages ____\nE assert 3 == 2\n");
     }
 
     #[test]

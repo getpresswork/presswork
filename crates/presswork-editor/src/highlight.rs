@@ -99,6 +99,8 @@ impl Style {
 pub enum Language {
     Data(Format),
     Python,
+    /// A text without colors.
+    Plain,
 }
 
 /// The parts of the text of an editor, in Typst or in another language.
@@ -200,6 +202,7 @@ impl Other {
                 let parts = tokens.map(|token| (token.range, Style::of_python(token.kind)));
                 (parts.collect(), folds)
             }
+            Language::Plain => (Vec::new(), Vec::new()),
         };
         Self {
             language,

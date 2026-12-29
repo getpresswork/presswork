@@ -6,19 +6,18 @@ use futures::{StreamExt as _, stream};
 use iced::alignment::Vertical;
 use iced::futures::Stream;
 use iced::task::Handle;
-use iced::widget::{button, column, container, row, rule};
+use iced::widget::{Button, button, column, container, row, rule};
 use iced::{Element, Fill, padding};
-use presswork_python::{Event, Outcome, Runner, Test};
+use presswork_python::{Event, Outcome, Runner, Test, TestError};
 use presswork_toolchain::{Client, Uv};
 use presswork_typst::Downloader;
 use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
-use presswork_ui::read_text::{Action, ReadText};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, scrollable, small_button, text};
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::{font_size, size, space as gap};
 
 use crate::files::display_path;
 use crate::i18n::{FluentArgs, Localizer};
@@ -32,15 +31,16 @@ pub(crate) const ENGINE_ARGUMENT: &str = "--python-engine";
 pub(crate) const SANDBOX_ARGUMENT: &str = "--python-sandbox";
 pub(crate) const RUN: &str = "tests-run-button";
 const LIST: &str = "tests-list";
-const COPY: &str = "tests-copy-button";
+const OUTPUT: &str = "tests-output-button";
 const WAITING_ROWS: usize = 4;
-const MESSAGE_LINES: usize = 12;
+/// How many steps can wait for the window before they come together.
+const MOST_STEPS: usize = 1_000;
 const MEGABYTE: u64 = 1_000_000;
 /// The usual size of the downloads of Python and pytest.
 const PYTHON_BYTES: u64 = 35 * MEGABYTE;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 34] = [
+pub(crate) const TEXT_IDS: [&str; 33] = [
     "tests-needs-project",
     "tests-wait",
     "tests-title",
@@ -57,7 +57,7 @@ pub(crate) const TEXT_IDS: [&str; 34] = [
     "tests-other-line",
     "tests-moved",
     "tests-stopped",
-    "tests-copy",
+    "tests-output",
     "tests-open",
     "text-menu-copy",
     "tests-loading",
@@ -65,7 +65,6 @@ pub(crate) const TEXT_IDS: [&str; 34] = [
     "tests-failed",
     "tests-none",
     "tests-save",
-    "tests-more",
     "tests-error",
     "tests-before-export",
     "tests-setting-error",
@@ -89,12 +88,9 @@ pub(crate) enum Message {
     Open(usize),
     /// Saves the new measurements of a test as the correct ones.
     Save(usize),
-    Unfold(usize),
-    /// Moves the selection in the message of a test.
-    Select(usize, Action),
-    SelectProblem(Action),
+    /// Shows what the tests printed, at the part about this test.
+    ShowOutput(Option<usize>),
     Copy(usize),
-    CopyProblem,
     BeforeExport(bool),
     ExportAnyway,
     Step(u64, Step),
@@ -104,6 +100,8 @@ pub(crate) enum Message {
 pub(crate) enum Step {
     Downloaded(u8),
     Note(String),
+    /// Complete lines that uv, pytest, or a test printed.
+    Output(String),
     /// The files of the tests are there.
     Written,
     Event(Event),
@@ -142,7 +140,23 @@ pub(crate) fn run(job: Job, client: Result<Client, String>) -> impl Stream<Item 
         }
         let _ = sender.unbounded_send(Step::Ended(result));
     });
+    let steps = steps
+        .ready_chunks(MOST_STEPS)
+        .flat_map(|steps| stream::iter(joined(steps)));
     stream::select(steps, work.filter_map(async |()| None))
+}
+
+/// Tests can print thousands of lines each second. Thus the lines that wait for the
+/// window come together.
+fn joined(steps: Vec<Step>) -> Vec<Step> {
+    let mut joined: Vec<Step> = Vec::new();
+    for step in steps {
+        match (joined.last_mut(), step) {
+            (Some(Step::Output(last)), Step::Output(next)) => last.push_str(&next),
+            (_, step) => joined.push(step),
+        }
+    }
+    joined
 }
 
 async fn work(
@@ -175,13 +189,21 @@ async fn work(
         packages: job.packages,
         downloader: job.downloader,
     };
-    let note = |note: &str| tell(Step::Note(note.to_owned()));
+    let print = |line: &str| tell(Step::Output(format!("{line}\n")));
+    let note = |note: &str| {
+        print(note);
+        tell(Step::Note(note.to_owned()));
+    };
+    let fault = |error: TestError| {
+        // The last words of a program are already in the output.
+        if !matches!(error, TestError::Stopped(_)) {
+            print(&error.to_string());
+        }
+        error.to_string()
+    };
     let mut saves = matches!(job.wish, Wish::Save(_));
     if job.wish == Wish::SetUp {
-        let written = runner
-            .set_up(&job.root, note)
-            .await
-            .map_err(|error| error.to_string())?;
+        let written = runner.set_up(&job.root, note).await.map_err(fault)?;
         // The first run saves the measurements that later runs compare with. The
         // measurements of tests that were there stay.
         saves = written.iter().any(|path| path.starts_with("tests"));
@@ -193,9 +215,9 @@ async fn work(
     };
     let event = |event| tell(Step::Event(event));
     runner
-        .run(&job.root, &tests, saves, note, event)
+        .run(&job.root, &tests, saves, note, print, event)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(fault)
 }
 
 #[derive(Debug)]
@@ -210,11 +232,10 @@ enum Look {
 #[derive(Debug)]
 struct Failure {
     message: String,
-    /// The part of the message that shows.
-    shown: ReadText,
+    /// The message in one line.
+    reason: String,
     line: Option<usize>,
     differs: bool,
-    is_unfolded: bool,
 }
 
 #[derive(Debug)]
@@ -244,7 +265,8 @@ enum Words {
 /// Why the tests did not run to their end.
 #[derive(Debug)]
 struct Problem {
-    words: ReadText,
+    /// The message in one line.
+    reason: String,
     /// Whether some tests ran.
     is_late: bool,
 }
@@ -266,6 +288,8 @@ pub(crate) struct TestPanel {
     asks: Option<Wish>,
     running: Option<Running>,
     runs: u64,
+    /// The number of runs before this project opened.
+    earlier_runs: u64,
     rows: Vec<Row>,
     has_result: bool,
     problem: Option<Problem>,
@@ -305,6 +329,7 @@ impl TestPanel {
         *self = Self {
             open: self.open,
             runs: self.runs,
+            earlier_runs: self.runs,
             program: self.program.take(),
             ..Self::default()
         };
@@ -363,15 +388,23 @@ impl TestPanel {
         self.asks = None;
     }
 
+    /// Whether this run is not at its end.
+    pub(crate) fn runs(&self, run: u64) -> bool {
+        self.running
+            .as_ref()
+            .is_some_and(|running| running.run == run)
+    }
+
     /// Gives the end of the run, if this step is the last one.
     pub(crate) fn step(&mut self, run: u64, step: Step, localizer: &Localizer) -> Option<End> {
         let running = self.running.as_mut().filter(|running| running.run == run)?;
         match step {
             Step::Downloaded(percent) => running.words = Words::Downloaded(percent),
             Step::Note(note) => running.words = Words::Note(note),
+            Step::Output(_) => {}
             Step::Written => self.ready = true,
             Step::Event(event) => self.event(event, localizer),
-            Step::Ended(result) => return Some(self.end(result)),
+            Step::Ended(result) => return Some(self.end(result, localizer)),
         }
         None
     }
@@ -402,7 +435,7 @@ impl TestPanel {
             } => {
                 let message = with_place(&message, &id, file.as_deref(), line, localizer);
                 let file = file.unwrap_or_else(|| PathBuf::from(&id));
-                let look = Look::failed(message, line, false);
+                let look = Look::failed(message, line, false, localizer);
                 self.rows.retain(Row::has_result);
                 self.rows.push(Row {
                     id,
@@ -425,15 +458,13 @@ impl TestPanel {
                 row.look = match outcome {
                     Outcome::Passed => Look::Passed,
                     Outcome::Skipped => Look::Skipped,
-                    Outcome::Failed => {
-                        Look::failed(measured(message, differs, localizer), line, differs)
-                    }
+                    Outcome::Failed => Look::failed(message, line, differs, localizer),
                 };
             }
         }
     }
 
-    fn end(&mut self, result: Result<(), String>) -> End {
+    fn end(&mut self, result: Result<(), String>, localizer: &Localizer) -> End {
         self.running = None;
         if let Err(problem) = result {
             // The test that ran at that time is the most probable cause.
@@ -442,11 +473,11 @@ impl TestPanel {
                 .iter_mut()
                 .find(|row| matches!(row.look, Look::Running));
             if let Some(row) = running {
-                row.look = Look::failed(String::new(), None, false);
+                row.look = Look::failed(String::new(), None, false, localizer);
             }
             self.rows.retain(Row::has_result);
             self.problem = Some(Problem {
-                words: ReadText::new(&problem),
+                reason: cause(&problem),
                 is_late: !self.rows.is_empty(),
             });
             return End::Broken;
@@ -483,38 +514,9 @@ impl TestPanel {
         Some((&row.file, failed.unwrap_or(row.line)))
     }
 
-    pub(crate) fn unfold(&mut self, index: usize) {
-        if let Some(failure) = self.failure(index) {
-            failure.is_unfolded = true;
-            failure.shown = ReadText::new(&failure.message);
-        }
-    }
-
-    pub(crate) fn select(&mut self, index: usize, action: Action) {
-        if let Some(failure) = self.failure(index) {
-            failure.shown.update(action);
-        }
-    }
-
-    pub(crate) fn select_problem(&mut self, action: Action) {
-        if let Some(problem) = &mut self.problem {
-            problem.words.update(action);
-        }
-    }
-
-    /// The selected words of a message, or all of it.
-    pub(crate) fn copied(&mut self, index: usize) -> Option<String> {
-        let failure = self.failure(index)?;
-        Some(failure.shown.selected().unwrap_or(failure.message.clone()))
-    }
-
-    pub(crate) fn copied_problem(&self) -> Option<String> {
-        Some(self.problem.as_ref()?.words.copied())
-    }
-
-    fn failure(&mut self, index: usize) -> Option<&mut Failure> {
-        match &mut self.rows.get_mut(index)?.look {
-            Look::Failed(failure) => Some(failure),
+    pub(crate) fn message(&self, index: usize) -> Option<String> {
+        match &self.rows.get(index)?.look {
+            Look::Failed(failure) => Some(failure.message.clone()),
             _ => None,
         }
     }
@@ -547,14 +549,19 @@ impl TestPanel {
         } else {
             None
         };
-        let actions = action.map(|(symbol, words, message)| {
+        let has_output = self.runs > self.earlier_runs;
+        let output = has_output.then(|| {
+            let words = localizer.text("tests-output");
+            tool_header::action(Icon::ScrollText, words, Message::ShowOutput(None), OUTPUT)
+        });
+        let action = action.map(|(symbol, words, message)| {
             tool_header::action(symbol, localizer.text(words), message, RUN)
         });
         let header = tool_header::inset(tool_header::view(
             localizer,
             "tests",
             localizer.text("tests-title"),
-            actions.into_iter().collect(),
+            output.into_iter().chain(action).collect(),
             Message::Toggle,
         ));
         let body = if let Some(question) = self.question(localizer) {
@@ -637,19 +644,8 @@ impl TestPanel {
             .size(font_size::SMALL)
             .style(style::tone(Tone::Danger))
             .width(Fill);
-        let copy = tool_header::copy(localizer.text("tests-copy"), Message::CopyProblem, COPY);
-        let header = row![words, copy].align_y(Vertical::Center);
-        let reason = problem
-            .words
-            .view(font_size::SMALL, font::MONO, Message::SelectProblem);
-        let copy = right_click::entry(
-            localizer,
-            Icon::Copy,
-            "text-menu-copy",
-            Message::CopyProblem,
-        );
-        let reason = context_menu(reason, "problem", move || vec![copy.clone()]).without_mark();
-        Some(column![header, reason].spacing(gap::XS).into())
+        let reason = reason(&problem.reason, None).width(Fill);
+        Some(column![words, reason].spacing(gap::XXS).into())
     }
 
     /// The name of the test that runs now, and its number.
@@ -725,46 +721,37 @@ impl TestPanel {
             "text-menu-copy",
             Message::Copy(index),
         );
-        let entries = move || vec![copy.clone(), open.clone()];
-        if failure.message.is_empty() {
-            return context_menu(entry, &row.id, entries).into();
-        }
-        let count = failure.message.lines().count();
-        let is_long = count > MESSAGE_LINES && !failure.is_unfolded;
-        let shown = failure
-            .shown
-            .view(font_size::SMALL, font::MONO, move |action| {
-                Message::Select(index, action)
-            });
-        let mut args = FluentArgs::new();
-        args.set("count", count.saturating_sub(MESSAGE_LINES));
-        let more = is_long.then(|| {
-            small_button(localizer.format("tests-more", &args), style::link)
-                .on_press(Message::Unfold(index))
+        let output = right_click::entry(
+            localizer,
+            Icon::ScrollText,
+            "tests-output",
+            Message::ShowOutput(Some(index)),
+        );
+        let entries = move || vec![open.clone(), output.clone(), copy.clone()];
+        let reason = (!failure.reason.is_empty()).then(|| {
+            let start = gap::S + size::ICON_SMALL + gap::S;
+            let padding = padding::vertical(gap::XXS).left(start).right(gap::S);
+            reason(&failure.reason, Some(index)).padding(padding)
         });
         let can_save = failure.differs && !self.is_running();
         let save = failure.differs.then(|| {
-            small_button(localizer.text("tests-save"), style::secondary)
-                .on_press_maybe(can_save.then_some(Message::Save(index)))
+            let button = small_button(localizer.text("tests-save"), style::secondary)
+                .on_press_maybe(can_save.then_some(Message::Save(index)));
+            container(button).padding(padding::left(gap::S + size::ICON_SMALL + gap::S))
         });
-        let words = localizer.text("tests-copy");
-        let copy = tool_header::copy(words, Message::Copy(index), COPY);
-        // The button stands beside the message, so the name of the test keeps its lines.
-        let below = column![row![shown, copy].spacing(gap::XS)]
-            .push(more)
-            .push(save)
-            .spacing(gap::XS);
-        let inset = padding::left(gap::S + size::ICON_SMALL + gap::S)
-            .right(gap::S)
-            .bottom(gap::S);
-        context_menu(
-            column![entry, container(below).padding(inset)],
-            &row.id,
-            entries,
-        )
-        .without_mark()
-        .into()
+        context_menu(column![entry].push(reason).push(save), &row.id, entries)
+            .without_mark()
+            .into()
     }
+}
+
+/// One line about a failure. A click shows the output of the tests, which has all of it.
+fn reason(words: &str, index: Option<usize>) -> Button<'_, Message> {
+    let words = line(words).size(font_size::SMALL).style(style::muted);
+    button(words)
+        .width(Fill)
+        .style(style::list_item(false))
+        .on_press(Message::ShowOutput(index))
 }
 
 impl Row {
@@ -783,14 +770,12 @@ impl Row {
 }
 
 impl Look {
-    fn failed(message: String, line: Option<usize>, differs: bool) -> Self {
-        let lines: Vec<&str> = message.lines().take(MESSAGE_LINES).collect();
+    fn failed(message: String, line: Option<usize>, differs: bool, localizer: &Localizer) -> Self {
         Self::Failed(Failure {
-            shown: ReadText::new(&lines.join("\n")),
+            reason: in_one_line(&message, differs, localizer),
             message,
             line,
             differs,
-            is_unfolded: false,
         })
     }
 }
@@ -850,12 +835,28 @@ fn with_place(
     }
 }
 
-/// Python writes MOVED before the measurements that changed.
-fn measured(message: String, differs: bool, localizer: &Localizer) -> String {
-    match message.strip_prefix("MOVED\n") {
-        Some(changes) if differs => format!("{}\n{changes}", localizer.text("tests-moved")),
-        _ => message,
+/// Changed measurements have a sentence in the first line, and then one line for each.
+fn in_one_line(message: &str, differs: bool, localizer: &Localizer) -> String {
+    let mut lines = message.lines().filter(|line| !line.trim().is_empty());
+    let first = lines.next().unwrap_or_default();
+    let changes: Vec<&str> = lines.collect();
+    match changes[..] {
+        [change] if differs => change.to_owned(),
+        [_, ..] if differs => {
+            let mut args = FluentArgs::new();
+            args.set("count", changes.len());
+            localizer.format("tests-moved", &args)
+        }
+        _ => first.to_owned(),
     }
+}
+
+/// The line that tells most about the end of a program: the error of uv, or the last
+/// line of Python.
+fn cause(problem: &str) -> String {
+    let mut lines = problem.lines().filter(|line| !line.trim().is_empty());
+    let error = lines.clone().find(|line| line.starts_with("error"));
+    error.or(lines.next_back()).unwrap_or_default().to_owned()
 }
 
 /// The name of a test in words, for example "The headings stay on their pages" for
@@ -917,6 +918,7 @@ mod tests {
 
     const PAGES: &str = "tests/test_book.py::test_the_pages_stay";
     const SIZES: &str = "tests/test_book.py::test_sizes[a4-wide]";
+    const CHANGED: &str = "These measurements changed:\nheadings, Ink: 7 -> 8";
 
     /// A panel after a run with one test that passed and one that failed.
     fn panel(message: &str, differs: bool) -> TestPanel {
@@ -942,10 +944,10 @@ mod tests {
         Step::Event(Event::Started { id: id.to_owned() })
     }
 
-    /// The message below a failed test.
-    fn message(panel: &TestPanel, index: usize) -> String {
+    /// The line below a failed test.
+    fn reason_of(panel: &TestPanel, index: usize) -> &str {
         match &panel.rows[index].look {
-            Look::Failed(failure) => failure.shown.text(),
+            Look::Failed(failure) => &failure.reason,
             look => panic!("{look:?}"),
         }
     }
@@ -987,7 +989,7 @@ mod tests {
         let panel = panel("assert 3 == 2", false);
 
         assert!(shows(&panel, "1 of 2 tests failed."));
-        assert_eq!(message(&panel, 1), "assert 3 == 2");
+        assert!(shows(&panel, "assert 3 == 2"));
         assert!(!shows(&panel, "Save the new measurements"));
         assert!(matches!(
             click(&panel, "Sizes (a4-wide)")[..],
@@ -1000,7 +1002,7 @@ mod tests {
 
     #[test]
     fn only_a_changed_measurement_can_become_the_correct_one() {
-        let panel = panel("MOVED\nheadings, Ink: 7 -> 8", true);
+        let panel = panel(CHANGED, true);
 
         let messages = click(&panel, "Save the new measurements");
 
@@ -1009,7 +1011,7 @@ mod tests {
 
     #[test]
     fn one_test_that_runs_again_keeps_the_other_results() {
-        let mut panel = panel("MOVED", true);
+        let mut panel = panel(CHANGED, true);
 
         let run = panel.start(&Wish::Save(SIZES.to_owned()));
         let tests = vec![test(SIZES, 9)];
@@ -1025,18 +1027,59 @@ mod tests {
     }
 
     #[test]
-    fn a_long_message_shows_its_first_lines_until_a_click() {
-        let lines: Vec<String> = (1..=20).map(|line| format!("line {line}")).collect();
-        let mut panel = panel(&lines.join("\n"), false);
-        assert_eq!(message(&panel, 1), lines[..12].join("\n"));
+    fn a_long_message_is_one_line_that_opens_the_output() {
+        let panel = panel("assert 3 == 2\nwhere 3 = pages", false);
+
+        assert_eq!(reason_of(&panel, 1), "assert 3 == 2");
+        assert!(matches!(
+            click(&panel, "assert 3 == 2")[..],
+            [Message::ShowOutput(Some(1))]
+        ));
+        assert_eq!(
+            panel.message(1).as_deref(),
+            Some("assert 3 == 2\nwhere 3 = pages")
+        );
+        assert_eq!(panel.message(0), None);
+    }
+
+    #[test]
+    fn a_changed_measurement_shows_its_values_and_more_show_their_number() {
+        assert_eq!(reason_of(&panel(CHANGED, true), 1), "headings, Ink: 7 -> 8");
+
+        let two = format!("{CHANGED}\nheadings, Paper: 9 -> 8");
+        assert_eq!(reason_of(&panel(&two, true), 1), "2 measurements changed");
+
+        let new = "headings has no saved measurement.";
+        assert_eq!(reason_of(&panel(new, true), 1), new);
+    }
+
+    #[test]
+    fn the_output_opens_after_the_first_run() {
+        let output = |panel: &TestPanel| {
+            let mut ui = simulator(panel.view(&Localizer::english(), None, false));
+            ui.click(id(OUTPUT))
+                .map_or_else(|_| Vec::new(), |_| ui.into_messages().collect())
+        };
+        let mut new = TestPanel::default();
+        new.set_ready(true);
+        assert!(output(&new).is_empty());
+
+        let messages = output(&panel(CHANGED, true));
+
+        assert!(matches!(messages[..], [Message::ShowOutput(None)]));
+    }
+
+    #[test]
+    fn lines_that_wait_for_the_window_come_together() {
+        let line = |words: &str| Step::Output(words.to_owned());
+
+        let steps = joined(vec![line("a\n"), line("b\n"), Step::Written, line("c\n")]);
 
         assert!(matches!(
-            click(&panel, "8 more lines")[..],
-            [Message::Unfold(1)]
+            &steps[..],
+            [Step::Output(first), Step::Written, Step::Output(last)]
+                if first == "a\nb\n" && last == "c\n"
         ));
-        panel.unfold(1);
-
-        assert_eq!(message(&panel, 1), lines.join("\n"));
     }
 
     #[test]
@@ -1088,7 +1131,7 @@ mod tests {
     fn a_test_file_with_an_error_shows_the_line_and_opens_there() {
         let panel = after_problem(Some("tests/test_book.py"), Some(9));
 
-        assert_eq!(message(&panel, 0), "Line 9: invalid syntax");
+        assert_eq!(reason_of(&panel, 0), "Line 9: invalid syntax");
         let file = Path::new("tests/test_book.py");
         assert_eq!(panel.place(0), Some((file, 9)));
     }
@@ -1098,7 +1141,7 @@ mod tests {
         let panel = after_problem(Some("tests/measures.py"), Some(3));
 
         assert_eq!(
-            message(&panel, 0),
+            reason_of(&panel, 0),
             "tests/measures.py, line 3: invalid syntax"
         );
         let file = Path::new("tests/measures.py");
@@ -1109,45 +1152,7 @@ mod tests {
     fn an_error_without_a_line_shows_only_its_message() {
         let panel = after_problem(None, None);
 
-        assert_eq!(message(&panel, 0), "invalid syntax");
-    }
-
-    #[test]
-    fn changed_measurements_have_a_sentence_before_them() {
-        let panel = panel("MOVED\nheadings, Ink: 7 -> 8", true);
-
-        assert_eq!(
-            message(&panel, 1),
-            "These measurements changed:\nheadings, Ink: 7 -> 8"
-        );
-    }
-
-    #[test]
-    fn a_message_can_be_copied_as_a_whole_and_in_part() {
-        let mut panel = panel("assert 3 == 2\nwhere 3 = pages", false);
-        let messages: Vec<Message> = {
-            let mut ui = simulator(panel.view(&Localizer::english(), None, false));
-            ui.click(id(COPY)).unwrap();
-            ui.into_messages().collect()
-        };
-        assert!(matches!(messages[..], [Message::Copy(1)]));
-        assert_eq!(
-            panel.copied(1).as_deref(),
-            Some("assert 3 == 2\nwhere 3 = pages")
-        );
-
-        panel.select(1, Action::SelectWord);
-
-        assert_eq!(panel.copied(1).as_deref(), Some("assert"));
-        assert_eq!(panel.copied(0), None);
-    }
-
-    #[test]
-    fn a_copy_of_a_long_message_has_the_lines_that_do_not_show() {
-        let lines: Vec<String> = (1..=20).map(|line| format!("line {line}")).collect();
-        let mut panel = panel(&lines.join("\n"), false);
-
-        assert_eq!(panel.copied(1), Some(lines.join("\n")));
+        assert_eq!(reason_of(&panel, 0), "invalid syntax");
     }
 
     #[test]
@@ -1175,8 +1180,8 @@ mod tests {
 
         assert_eq!((end, panel.count()), (Some(End::Broken), 1));
         assert!(shows(&panel, "The tests stopped before their end."));
-        assert_eq!(message(&panel, 0), "");
-        assert_eq!(panel.copied_problem().as_deref(), Some("Killed"));
+        assert_eq!(reason_of(&panel, 0), "");
+        assert!(shows(&panel, "Killed"));
     }
 
     #[test]
@@ -1192,10 +1197,14 @@ mod tests {
         );
         assert!(shows(&panel, "Installed 5 packages"));
 
-        let end = step(&mut panel, run, Step::Ended(Err("no network".to_owned())));
+        let words = "Resolved 5 packages\nerror: no network\n  Caused by: a timeout";
+        let end = step(&mut panel, run, Step::Ended(Err(words.to_owned())));
 
         assert_eq!(end, Some(End::Broken));
         assert!(shows(&panel, "The tests did not run."));
-        assert_eq!(panel.copied_problem().as_deref(), Some("no network"));
+        assert!(matches!(
+            click(&panel, "error: no network")[..],
+            [Message::ShowOutput(None)]
+        ));
     }
 }

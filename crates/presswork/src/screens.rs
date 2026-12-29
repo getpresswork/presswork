@@ -375,7 +375,8 @@ fn render_python_tests() {
                 },
                 seconds: 0.2,
                 message: if differs {
-                    "MOVED\nheadings, Paper: 47 -> 49\nheadings, Presses: 70 -> 72".to_owned()
+                    "These measurements changed:\nheadings, Paper: 47 -> 49\nheadings, Presses: 70 -> 72"
+                        .to_owned()
                 } else {
                     String::new()
                 },
