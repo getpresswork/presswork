@@ -299,8 +299,8 @@ git -C "${work}/fifth" commit --quiet --all --message "Change the source and the
 bash "${script}" save rappct "${work}/fifth"
 [[ "$(cat "${fifth}/rappct/src/lib.rs")" == "$(printf '%s\none\ntwo\nchanged' "${notice/typst/rappct}")" ]] \
   || fail "a repository with one crate gets its patch"
-[[ "$(find "${fifth}/rappct" -type f -printf '%P\n' | sort | paste -sd ' ')" == "Cargo.toml LICENSE src/lib.rs" ]] \
-  || fail "the tests and the documents of rappct stay outside"
+[[ "$(find "${fifth}/rappct" -type f -printf '%P\n' | sort | paste -sd ' ')" == "Cargo.toml src/lib.rs" ]] \
+  || fail "the other files of rappct stay outside"
 bash "${script}" open rappct "${work}/fifth-again"
 [[ "$(tail -n 1 "${work}/fifth-again/tests/one.rs")" == "changed" ]] || fail "a clone has the changed tests"
 bash "${script}" check > /dev/null || fail "a repository with one crate agrees with its patch"

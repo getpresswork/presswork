@@ -86,9 +86,9 @@ write_crates() {
     mv "${work}/${name}-${version}" "${work}/${crate}"
     rm -f "${file}" "${work}/${crate}"/{.cargo-ok,.cargo_vcs_info.json,Cargo.lock,Cargo.toml.orig,README.md}
     if [[ "${folder}" == */rappct ]]; then
-      # This crate also has its tests, its examples, and rules for the agents of its project.
-      find "${work}/${crate}" -mindepth 1 -maxdepth 1 \
-        ! -name src ! -name Cargo.toml ! -name LICENSE -exec rm -r {} +
+      # This crate also has its tests, its examples, and rules for the agents of its project. Its
+      # license is in the folder of the project, because Git changes the line ends of the file here.
+      find "${work}/${crate}" -mindepth 1 -maxdepth 1 ! -name src ! -name Cargo.toml -exec rm -r {} +
       crate="${crate}/src"
     fi
     includes+=("--include=${crate}/*")
