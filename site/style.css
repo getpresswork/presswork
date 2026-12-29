@@ -397,8 +397,9 @@ section.band {
     flex: 1;
 }
 
-/* The complete row opens the list, and each complete row of the list is a link. */
+/* The complete row opens the list or the page. */
 .platform summary,
+.platform .row,
 .platform details a {
     display: flex;
     justify-content: space-between;
@@ -418,6 +419,7 @@ section.band {
 }
 
 .platform summary::after,
+.platform .row::after,
 .platform details a::after {
     content: "";
     width: 7px;
@@ -445,6 +447,7 @@ section.band {
     padding-bottom: 0;
 }
 
+.platform .row,
 .platform details a {
     flex: 1;
     text-decoration: none;
@@ -456,6 +459,7 @@ section.band {
 }
 
 .platform summary:hover,
+.platform .row:hover,
 .platform details a:hover {
     text-decoration: underline;
 }

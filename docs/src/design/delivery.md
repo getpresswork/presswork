@@ -58,6 +58,14 @@ After each release, the Pages workflow also does the two checks with the reposit
 
 The two checks also start Presswork in each container, with `check-start.sh`. The container has only the packages that Presswork asks for. So the check fails if the package does not name a library that Presswork loads at the start.
 
+## Homebrew tap
+
+The repository [`getpresswork/homebrew-tap`](https://github.com/getpresswork/homebrew-tap) has a cask for Presswork and a formula for `typst-pw` (D446). They install the files of the release: the DMG file on macOS, the AppImage on Linux, and the archives of `typst-pw`.
+
+- The workflow **Update** of the tap looks for a new release each three hours. The script `update.sh` writes the cask and the formula from templates, with the digests in the `SHA256SUMS` file of the release. Before 1.0.0, it takes the newest prerelease.
+- The workflow **Test** then installs, starts, and removes `typst-pw`, and installs and removes Presswork. It does this on macOS and Linux, for the two architectures.
+- The release workflow does not write to the tap, so Presswork needs no key for a different repository.
+
 ## Key of the repositories
 
 The two repositories have one key, which signs only them. To make it, run `packaging/linux/make-rpm-key.sh` one time on your computer. It needs `gpg` and `gh`. The private key stays in a file on your computer, and it goes to the secret `RPM_SIGNING_KEY` of the repository on GitHub. Without the secret, a release has no repositories.

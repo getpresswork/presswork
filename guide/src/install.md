@@ -34,7 +34,7 @@ Presswork needs macOS 13 or later.
 
 ## Linux
 
-The Linux packages need glibc 2.28 or later, for example Ubuntu 20.04, Debian 11, or AlmaLinux 8. Fedora, AlmaLinux, Ubuntu, and Linux Mint have a repository, so each new release comes with the updates of the system.
+The Linux packages need glibc 2.28 or later, for example Ubuntu 20.04, Debian 11, or AlmaLinux 8. Fedora, AlmaLinux, Ubuntu, and Linux Mint have a repository, so each new release comes with the updates of the system. [Homebrew](#homebrew) also works on Linux.
 
 | Package | Use |
 | --- | --- |
@@ -82,15 +82,28 @@ After that, the Software Updater of Ubuntu and the Update Manager of Linux Mint 
 
 Before 1.0, the two repositories have the prereleases. After 1.0, they have only the releases.
 
-### Typst with the corrections
+## Homebrew
 
-The two repositories also have `typst-pw`, the command-line program of Typst with the [corrections](typst-versions.md) of Presswork. It does not need Presswork:
+On macOS and Linux, [Homebrew](https://brew.sh) can install Presswork and keep it up to date:
+
+```sh
+brew install --cask getpresswork/tap/presswork
+```
+
+On macOS, approve Presswork at its first start, as step 4 of [macOS](#macos) tells. On Linux, Homebrew installs the AppImage and adds Presswork to the application menu.
+
+To install a new release, run `brew upgrade`. Before 1.0, Homebrew also installs the prereleases.
+
+## Typst with the corrections
+
+The repositories and Homebrew also have `typst-pw`, the command-line program of Typst with the [corrections](typst-versions.md) of Presswork. It does not need Presswork:
 
 | System | Command |
 | --- | --- |
 | Fedora with `dnf`, and AlmaLinux | `sudo dnf install typst-pw` |
 | Fedora Silverblue and the other atomic desktops | `rpm-ostree install typst-pw` |
 | Ubuntu and Linux Mint | `sudo apt install typst-pw` |
+| macOS and Linux, with Homebrew | `brew install getpresswork/tap/typst-pw` |
 
 Then compile a document with `typst-pw compile book.typ`.
 
@@ -120,6 +133,6 @@ Refer to [Export and preflight](export.md#the-command-line-tool).
 
 At each start, Presswork asks GitHub for the newest release. If a newer release is available, a note shows its version. Select **Open the release page** to open the release in your browser.
 
-Presswork does not update itself yet. To install a new release, download and install its package. With a repository, it comes with the updates of the system: `sudo dnf upgrade` on Fedora and AlmaLinux, `rpm-ostree upgrade` on an atomic desktop, the Software Updater on Ubuntu, and the Update Manager on Linux Mint. Your projects, settings, and dictionaries stay.
+Presswork does not update itself yet. To install a new release, download and install its package. With a repository, it comes with the updates of the system: `sudo dnf upgrade` on Fedora and AlmaLinux, `rpm-ostree upgrade` on an atomic desktop, the Software Updater on Ubuntu, the Update Manager on Linux Mint, and `brew upgrade` with Homebrew. Your projects, settings, and dictionaries stay.
 
 To stop the check, set the environment variable `PRESSWORK_UPDATE_CHECK=off`.

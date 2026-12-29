@@ -4409,3 +4409,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A click on a text from a different file made an anchor in the file that was open before, or it lost the ticket. A click on a caption from a template opened the template. A click on a picture or a value did nothing. The page of a proof loads again after each comment, and it lost the words on the other pages.
 - **Not in this version:** A change or a delete of a comment after a person sends it. Tickets on a local project.
 - **Other options:** An anchor to the coordinates of the page. After each change of the text, the ticket is then at the wrong place.
+
+## D446. A Homebrew tap installs Presswork on macOS and Linux
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (a tap for Homebrew). Default (the details).
+- **Decision:**
+  - The public repository `getpresswork/homebrew-tap` has the cask `presswork` and the formula `typst-pw`. One command installs each of them, for example `brew install --cask getpresswork/tap/presswork`.
+  - The cask installs the DMG file on macOS and the AppImage on Linux. The formula installs the archive of `typst-pw`, which the build workflow now makes for macOS and Linux.
+  - The tap finds each new release itself, with a workflow that starts each three hours.
+  - The cask does not remove the quarantine mark of macOS. Its message tells how to approve Presswork at the first start.
+- **Reason:** Many people on macOS install their programs with Homebrew, and one command then installs all updates. A release cannot write to a different repository without a key that a maintainer must make and replace. The quarantine mark is a protection of the person, so only the person can remove it.
+- **Not in this version:** The official repositories of Homebrew. They accept only a cask that has a signature from Apple.
+- **Other options:** A formula that compiles Presswork on the computer. It needs Rust and a long time. The tap in the repository of Presswork. Homebrew then clones the complete repository.
