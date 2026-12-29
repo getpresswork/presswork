@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::alignment::Vertical;
-use iced::widget::{Column, button, column, container, markdown, row, rule};
+use iced::widget::{Button, Column, button, column, container, markdown, row, rule};
 use iced::{Element, Fill, Task, Theme};
 use presswork_toolchain::{
     Compatibility, PackageEntry, PackageFolders, PackageIndex, PackageTests, Packages,
@@ -12,6 +12,7 @@ use presswork_typst::{PackageName, PageLayout};
 use presswork_ui::confirm::confirms;
 use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::line::line;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::Tone;
 use presswork_ui::widget::scrollable;
@@ -345,15 +346,18 @@ impl PackagesView {
         let mut list = Column::new()
             .spacing(gap::XXS)
             .padding(tool_header::AROUND_LISTS);
-        if !self.own.is_empty() {
-            list = list.push(section(localizer.text("packages-own")));
-            for own in own_packages::search(&self.own, &self.query) {
+        let found = own_packages::search(&self.own, &self.query);
+        if !found.is_empty() {
+            list = list.push(section(localizer.text("packages-own"), None));
+            for own in found {
                 let selected = self.selected == Some(Selected::Own(own.folder.clone()));
                 list = list.push(own.row(localizer, selected));
             }
-            list = list.push(section("Typst Universe".to_owned()));
+            list = list.push(container(hairline()).padding([gap::S, 0.0]));
         }
-        list = list.push(self.universe(localizer));
+        list = list
+            .push(section("Typst Universe".to_owned(), self.count(localizer)))
+            .push(self.universe(localizer));
         let details = match (self.own(), self.selected_entry()) {
             (Some(own), _) => own.details(localizer),
             (None, Some(entry)) => details(entry, localizer),
@@ -370,6 +374,21 @@ impl PackagesView {
         .into()
     }
 
+    /// How many packages of Typst Universe the search finds.
+    fn count(&self, localizer: &Localizer) -> Option<String> {
+        let Index::Loaded(index) = &self.index else {
+            return None;
+        };
+        let (found, total) = (index.search(&self.query).len(), index.len());
+        if found == total {
+            return Some(total.to_string());
+        }
+        let mut args = FluentArgs::new();
+        args.set("found", found);
+        args.set("total", total);
+        Some(localizer.format("packages-count", &args))
+    }
+
     fn universe<'a>(&'a self, localizer: &'a Localizer) -> Element<'a, Message> {
         let index = match &self.index {
             Index::Empty | Index::Loading => {
@@ -379,7 +398,7 @@ impl PackagesView {
                     .gap(gap::XXS)
                     .view();
             }
-            Index::Unavailable => return line(localizer.text("packages-unavailable")),
+            Index::Unavailable => return note_line(localizer.text("packages-unavailable")),
             Index::Failed(error) => {
                 let mut args = FluentArgs::new();
                 args.set("error", error.clone());
@@ -387,7 +406,7 @@ impl PackagesView {
                     .style(style::secondary)
                     .on_press(Message::Retry);
                 return column![
-                    line(localizer.format("packages-failed", &args)),
+                    note_line(localizer.format("packages-failed", &args)),
                     tool_header::inset(again)
                 ]
                 .spacing(gap::S)
@@ -396,17 +415,17 @@ impl PackagesView {
             Index::Loaded(index) => index,
         };
         let found = index.search(&self.query);
-        let mut args = FluentArgs::new();
-        args.set("found", found.len());
-        args.set("total", index.len());
-        args.set("shown", SHOWN);
-        let mut list = column![line(localizer.format("packages-count", &args))].spacing(gap::XXS);
-        if found.len() > SHOWN {
-            list = list.push(line(localizer.format("packages-more", &args)));
-        }
+        let has_more = found.len() > SHOWN;
+        let mut list = column![].spacing(gap::XXS);
         for entry in found.into_iter().take(SHOWN) {
             let selected = self.in_universe() == Some(entry.info.name.as_str());
             list = list.push(package_row(entry, localizer, selected));
+        }
+        if has_more {
+            let mut args = FluentArgs::new();
+            args.set("shown", SHOWN);
+            let more = localizer.format("packages-more", &args);
+            list = list.push(container(note_line(more)).padding([gap::S, 0.0]));
         }
         list.into()
     }
@@ -493,14 +512,17 @@ fn import_line(entry: &PackageEntry) -> String {
     format!("#import \"@{NAMESPACE}/{}:{}\"", info.name, info.version)
 }
 
-fn section<'a>(title: String) -> Element<'a, Message> {
-    container(text(title).font(font::UI_SEMIBOLD).size(font_size::SMALL))
+fn section<'a>(title: String, count: Option<String>) -> Element<'a, Message> {
+    let count = count.map(|count| text(count).size(font_size::SMALL).style(style::muted));
+    row![text(title).font(font::UI_SEMIBOLD).width(Fill)]
+        .push(count)
+        .align_y(Vertical::Center)
         .padding([gap::XS, gap::S])
         .into()
 }
 
 /// A line in the list. It starts at the same place as the text of the rows.
-fn line<'a>(words: String) -> Element<'a, Message> {
+fn note_line<'a>(words: String) -> Element<'a, Message> {
     tool_header::inset(text(words).size(font_size::SMALL).style(style::muted))
 }
 
@@ -510,28 +532,14 @@ fn package_row<'a>(
     selected: bool,
 ) -> Element<'a, Message> {
     let info = &entry.info;
-    let mut title = row![
-        text(&info.name)
-            .font(font::UI_SEMIBOLD)
-            .wrapping(iced::widget::text::Wrapping::None),
-        text(&info.version)
-            .size(font_size::SMALL)
-            .style(style::muted)
-    ]
-    .spacing(gap::XS)
-    .align_y(Vertical::Center);
-    if entry.compatibility == Some(Compatibility::Fails) {
-        title = title.push(warning());
-    }
-    let mut content = column![title].spacing(gap::XXS);
-    if let Some(description) = &info.description {
-        content = content.push(text(description).size(font_size::SMALL).style(style::muted));
-    }
-    let row = button(content)
-        .width(Fill)
-        .padding([gap::XS, gap::S])
-        .style(style::list_item(selected))
-        .on_press(Message::Select(info.name.clone()));
+    let row = in_list(
+        info.name.as_str(),
+        Some(info.version.as_str()),
+        info.description.as_deref(),
+        entry.compatibility == Some(Compatibility::Fails),
+        selected,
+    )
+    .on_press(Message::Select(info.name.clone()));
     context_menu(row, info.name.as_str(), move || {
         let line = import_line(entry);
         let insert = Message::Insert(line.clone());
@@ -548,6 +556,35 @@ fn package_row<'a>(
         entries
     })
     .into()
+}
+
+/// A package in the list: its name with the version, and one line about it.
+pub(crate) fn in_list<'a>(
+    name: impl iced::widget::text::IntoFragment<'a>,
+    version: Option<&'a str>,
+    description: Option<&'a str>,
+    has_warning: bool,
+    selected: bool,
+) -> Button<'a, Message> {
+    let title = row![
+        text(name)
+            .font(font::UI_SEMIBOLD)
+            .wrapping(iced::widget::text::Wrapping::None)
+    ]
+    .push(version.map(|version| text(version).size(font_size::SMALL).style(style::muted)))
+    .push(has_warning.then(warning))
+    .spacing(gap::XS)
+    .align_y(Vertical::Center);
+    let about = description.map(|words| {
+        line(words)
+            .size(font_size::SMALL)
+            .style(style::muted)
+            .width(Fill)
+    });
+    button(column![title].push(about).spacing(gap::XXS))
+        .width(Fill)
+        .padding(gap::S)
+        .style(style::list_item(selected))
 }
 
 fn compatibility<'a>(result: Option<Compatibility>, localizer: &Localizer) -> Element<'a, Message> {
@@ -693,7 +730,7 @@ mod tests {
         assert!(ui.find("cetz").is_ok());
         assert!(ui.find("cetz-plot").is_ok());
         assert!(ui.find("tablex").is_err());
-        assert!(ui.find("2 of 3 packages").is_ok());
+        assert!(ui.find("2 of 3").is_ok());
     }
 
     #[test]
@@ -969,6 +1006,7 @@ mod tests {
 
     #[test]
     fn a_long_list_shows_only_the_first_packages() {
+        const MORE: &str = "The list shows the first 100. Type more words to find a package.";
         let mut view = PackagesView::default();
         let infos = (0..=SHOWN)
             .map(|number| info(&format!("package-{number}"), "1.0.0", "A package.", &[]))
@@ -979,11 +1017,9 @@ mod tests {
             None,
         );
 
-        assert!(
-            simulate(&view)
-                .find("The list shows the first 100. Type more words to find a package.")
-                .is_ok()
-        );
+        let mut ui = simulate(&view);
+        let more = ui.find(MORE).unwrap().bounds().y;
+        assert!(more > ui.find("package-0").unwrap().bounds().y);
     }
 
     #[test]
@@ -1003,12 +1039,32 @@ mod tests {
         let own = ui.find("cetz-press").unwrap().bounds().y;
         let universe = ui.find("Typst Universe").unwrap().bounds().y;
         assert!(own < universe);
+        assert!(ui.find("Your packages").is_ok());
+        assert!(ui.find("3").is_ok());
         drop(ui);
         let _ = view.update(Message::Query("table".to_owned()), None);
 
         let mut ui = simulate(&view);
         assert!(ui.find("cetz-press").is_err());
+        assert!(ui.find("Your packages").is_err());
         assert!(ui.find("tablex").is_ok());
+    }
+
+    #[test]
+    fn a_long_description_does_not_make_a_row_higher() {
+        let heights: Vec<f32> = ["Short.", &"A very long description. ".repeat(20)]
+            .into_iter()
+            .map(|words| {
+                let row = in_list("sketch", Some("1.0.0"), Some(words), false, false);
+                let mut ui = simulator::simulator(container(row).id("row"));
+                ui.find(iced_test::selector::id("row"))
+                    .unwrap()
+                    .bounds()
+                    .height
+            })
+            .collect();
+
+        assert_eq!(heights[0].to_bits(), heights[1].to_bits());
     }
 
     #[test]

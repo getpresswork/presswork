@@ -2,9 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
+use iced::Element;
 use iced::alignment::Vertical;
 use iced::widget::{button, column, row, tooltip};
-use iced::{Element, Fill};
 use presswork_toolchain::PackageFolders;
 use presswork_typst::{OwnPackage, own_packages};
 use presswork_ui::confirm::confirms;
@@ -16,7 +16,7 @@ use presswork_ui::{font, font_size, line_height, space as gap, style};
 use crate::chrome;
 use crate::files;
 use crate::i18n::{FluentArgs, Localizer};
-use crate::packages_view::{Message, warning};
+use crate::packages_view::{Message, in_list, warning};
 use crate::right_click::{SHOW_FOLDER, entry, path_entries};
 
 /// A package on this computer.
@@ -69,33 +69,15 @@ impl Own {
         localizer: &'a Localizer,
         selected: bool,
     ) -> Element<'a, Message> {
-        let mut title = row![
-            text(self.name())
-                .font(font::UI_SEMIBOLD)
-                .wrapping(iced::widget::text::Wrapping::None)
-        ]
-        .spacing(gap::XS)
-        .align_y(Vertical::Center);
-        let mut words = None;
-        match &self.package {
-            Ok(package) => {
-                title = title.push(
-                    text(&package.name.version)
-                        .size(font_size::SMALL)
-                        .style(style::muted),
-                );
-                words = package.description.as_deref();
-            }
-            Err(_) => title = title.push(warning()),
-        }
-        let content = column![title]
-            .push(words.map(|words| text(words).size(font_size::SMALL).style(style::muted)))
-            .spacing(gap::XXS);
-        let row = button(content)
-            .width(Fill)
-            .padding([gap::XS, gap::S])
-            .style(style::list_item(selected))
-            .on_press(Message::SelectOwn(self.folder.clone()));
+        let package = self.package.as_ref().ok();
+        let row = in_list(
+            self.name(),
+            package.map(|package| package.name.version.as_str()),
+            package.and_then(|package| package.description.as_deref()),
+            package.is_none(),
+            selected,
+        )
+        .on_press(Message::SelectOwn(self.folder.clone()));
         context_menu(row, self.folder.clone(), move || {
             let line = self.import_line();
             let usable = line.is_some();
