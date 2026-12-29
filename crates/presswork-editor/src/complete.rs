@@ -9,6 +9,7 @@ use crate::action::Action;
 pub(crate) const ROWS: usize = 8;
 pub(crate) const ROW_HEIGHT: f32 = 24.0;
 pub(crate) const LIST_WIDTH: f32 = 380.0;
+pub(crate) const SMALLEST_WIDTH: f32 = 240.0;
 pub(crate) const LIST_PADDING: f32 = 4.0;
 pub(crate) const LIST_GAP: f32 = 4.0;
 
@@ -20,11 +21,20 @@ pub struct CompletionItem {
     pub select: Range<usize>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Labels {
+    /// Each label is code or the name of code.
+    Code,
+    /// Each label tells what the item does.
+    Words,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompletionList {
     pub from: Position,
     pub to: Option<Position>,
     pub items: Vec<CompletionItem>,
+    pub labels: Labels,
     pub selected: usize,
 }
 
@@ -98,8 +108,13 @@ pub(crate) fn rows_height(rows: usize) -> f32 {
     f32::from(u16::try_from(rows).unwrap_or(u16::MAX)) * ROW_HEIGHT
 }
 
-pub(crate) fn list_bounds(anchor: Rectangle, rows: usize, bounds: Rectangle) -> Rectangle {
-    let size = Size::new(LIST_WIDTH, rows_height(rows) + 2.0 * LIST_PADDING);
+pub(crate) fn list_bounds(
+    anchor: Rectangle,
+    width: f32,
+    rows: usize,
+    bounds: Rectangle,
+) -> Rectangle {
+    let size = Size::new(width, rows_height(rows) + 2.0 * LIST_PADDING);
     let below = anchor.y + anchor.height + LIST_GAP;
     let y = if below + size.height <= bounds.y + bounds.height {
         below
@@ -133,6 +148,7 @@ mod tests {
             items: (0..count)
                 .map(|index| item(&format!("item{index}")))
                 .collect(),
+            labels: Labels::Code,
             selected: 0,
         }
     }
@@ -160,6 +176,7 @@ mod tests {
                 text: "text()".to_owned(),
                 select: 5..5,
             }],
+            labels: Labels::Code,
             selected: 0,
         };
 
@@ -280,7 +297,7 @@ mod tests {
 
     #[test]
     fn the_list_goes_below_its_line() {
-        let placed = list_bounds(caret_at(100.0, 100.0), 3, screen());
+        let placed = list_bounds(caret_at(100.0, 100.0), LIST_WIDTH, 3, screen());
 
         assert_eq!(
             placed,
@@ -293,7 +310,7 @@ mod tests {
 
     #[test]
     fn a_list_without_room_below_goes_above_its_line() {
-        let placed = list_bounds(caret_at(100.0, 550.0), 8, screen());
+        let placed = list_bounds(caret_at(100.0, 550.0), LIST_WIDTH, 8, screen());
 
         assert!(
             (placed.y - (550.0 - LIST_GAP - height(8))).abs() < 0.01,
@@ -303,7 +320,7 @@ mod tests {
 
     #[test]
     fn the_list_stays_inside_the_right_edge() {
-        let placed = list_bounds(caret_at(700.0, 100.0), 3, screen());
+        let placed = list_bounds(caret_at(700.0, 100.0), LIST_WIDTH, 3, screen());
 
         assert!((placed.x - (800.0 - LIST_WIDTH)).abs() < 0.01, "{placed:?}");
     }
