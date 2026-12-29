@@ -393,6 +393,73 @@ section.band {
     flex: 1;
 }
 
+.platform details {
+    flex: 1;
+}
+
+/* The complete row opens the list, and each complete row of the list is a link. */
+.platform summary,
+.platform details a {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: -9px 0;
+    padding: 9px 0;
+}
+
+.platform summary {
+    color: var(--accent);
+    cursor: pointer;
+    list-style: none;
+}
+
+.platform summary::-webkit-details-marker {
+    display: none;
+}
+
+.platform summary::after,
+.platform details a::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    margin-right: 3px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg);
+}
+
+.platform summary::after {
+    transform: translateY(-2px) rotate(45deg);
+}
+
+.platform details[open] summary::after {
+    transform: translateY(2px) rotate(-135deg);
+}
+
+.platform details ul {
+    margin-top: 9px;
+    padding-left: 16px;
+}
+
+.platform details li:last-child {
+    padding-bottom: 0;
+}
+
+.platform details a {
+    flex: 1;
+    text-decoration: none;
+}
+
+.platform details li:last-child a {
+    margin-bottom: 0;
+    padding-bottom: 0;
+}
+
+.platform summary:hover,
+.platform details a:hover {
+    text-decoration: underline;
+}
+
 .after {
     max-width: 50em;
     margin: 28px 0 0;
