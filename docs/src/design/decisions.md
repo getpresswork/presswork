@@ -4375,3 +4375,12 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The desktop file also names `text/x-typst`. Ubuntu 24.04 and later versions have this type for `.typ` files.
 - **Reason:** AlmaLinux 8 has glibc 2.28 and AlmaLinux 9 has glibc 2.34, so the programs from Ubuntu 22.04 do not start there. The check of the packages looked only at the libraries that the linker knows. On X11, Presswork stopped at the start without `libxkbcommon-x11`, and the DEB package did not name it. The desktops GNOME and Cinnamon bring this library, so the fault stayed unknown.
 - **Other options:** One package for each distribution, with four builds and four times the storage. `cargo-zigbuild` with a glibc version, which adds Zig to CI. The option `arch` in `presswork.list`, which needs a different file for each processor.
+
+## D443. System dialogs belong to the window
+
+- **Status:** Accepted, 2026-12-28. This adds to D92. **Origin:** Default.
+- **Decision:**
+  - Each file dialog of the operating system gets the main window as its parent. On macOS, the dialog stays a window of its own.
+  - The dialog for a project folder starts at the folder that contains the open project. Without an open project, it starts beside the newest project. On a new computer, it starts at the documents of the person.
+- **Reason:** Without a parent, Linux Mint showed the dialog as a second program in the taskbar, and a dialog without a parent can go behind the window. The dialog of Linux Mint started with the recent folders, which is an empty list for many people.
+- **Other options:** On macOS, a dialog with a parent slides out of the title bar. Presswork draws its own bar at that position.

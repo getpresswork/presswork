@@ -114,6 +114,7 @@ mod splash;
 mod start;
 mod strip;
 mod support_bundle;
+mod system_dialog;
 mod table_builder;
 mod task_list;
 mod test_panel;

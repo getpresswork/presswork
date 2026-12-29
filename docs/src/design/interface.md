@@ -553,4 +553,4 @@ The background is in `crates/presswork/splash`. `uv run draw.py` in this folder 
 
 - On macOS, shortcuts use Cmd. On Windows and Linux, shortcuts use Ctrl.
 - In milestone 1, the Presswork menu is in the top bar on all platforms. A later release adds the global menu bar of macOS.
-- Presswork uses the native file dialogs of each platform.
+- Presswork uses the native file dialogs of each platform. On Linux and Windows, a dialog belongs to the window that opens it, so it cannot go behind this window. The dialog for a project folder starts beside the open or the newest project (D443).

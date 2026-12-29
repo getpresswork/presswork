@@ -685,7 +685,7 @@ impl App {
 
     pub(super) fn pick_files(&self, folder: PathBuf) -> Task<Message> {
         let title = self.localizer.text("files-add-title");
-        Task::perform(files::pick_files(title), move |picked| {
+        files::pick_files(self.main_window, title).map(move |picked| {
             Message::ServerProject(server_project::Message::Picked(folder.clone(), picked))
         })
     }

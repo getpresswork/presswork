@@ -6,7 +6,7 @@ use iced::widget::{
     Column, button, column, container, mouse_area, opaque, operation, responsive, row, rule, space,
     stack,
 };
-use iced::{Element, Fill, Size, Task, padding};
+use iced::{Element, Fill, Size, Task, padding, window};
 use presswork_api::{Edition, LabelStyle, NewWork, SearchHit, Work};
 use presswork_client::ClientError;
 use presswork_library::{Identifier, Import, ImportFormat, import, propose_key};
@@ -19,6 +19,7 @@ use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, small_button};
 use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, size, space as gap};
+use rfd::AsyncFileDialog;
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -32,6 +33,7 @@ use crate::proofreading::Revisions;
 use crate::quotation_view::{self, Quotations};
 use crate::quote_marks::{self, QuoteMarks};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
+use crate::system_dialog;
 
 pub(crate) const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
 const SHOWN_KEYS: usize = 10;
@@ -215,6 +217,15 @@ pub(crate) enum Message {
 }
 
 impl Message {
+    /// The dialog of the operating system that this message opens above `window`.
+    pub(crate) fn dialog(&self, window: window::Id) -> Task<Self> {
+        match self {
+            Self::Pick(target) => pick(window, *target),
+            Self::PickImport => pick_import(window),
+            _ => Task::none(),
+        }
+    }
+
     fn closes_menu(&self) -> bool {
         matches!(
             self,
@@ -436,14 +447,15 @@ impl LibraryView {
             Message::Query(_) | Message::Search | Message::SearchPages | Message::Found(_) => {
                 return self.search_message(message, connection);
             }
-            Message::Pick(target) => return pick(target),
             Message::Picked(target, Some(file)) => {
                 self.take(target, file);
                 if matches!(target, Target::File(_)) {
                     return self.send_file(connection);
                 }
             }
-            Message::Picked(_, None)
+            Message::Pick(_)
+            | Message::PickImport
+            | Message::Picked(_, None)
             | Message::ImportRead(None)
             | Message::Cite(_)
             | Message::CiteWork(_) => {}
@@ -457,7 +469,6 @@ impl LibraryView {
             Message::Read(..) | Message::Reader(..) => {
                 return self.reader_message(message, connection);
             }
-            Message::PickImport => return pick_import(),
             Message::ImportRead(Some(Ok(read))) => return self.send_import(read, connection),
             Message::ImportRead(Some(Err(reason))) => {
                 self.trouble = Some(Trouble::Import(reason));
@@ -1564,32 +1575,24 @@ fn read_import(name: &str, bytes: &[u8]) -> Result<Import, String> {
     import(&String::from_utf8_lossy(bytes), format).map_err(|error| error.to_string())
 }
 
-fn pick_import() -> Task<Message> {
-    Task::perform(
-        async {
-            let file = rfd::AsyncFileDialog::new()
-                .add_filter("BibTeX, Hayagriva", &["bib", "yml", "yaml"])
-                .pick_file()
-                .await?;
-            let bytes = file.read().await;
-            Some(read_import(&file.file_name(), &bytes))
-        },
-        Message::ImportRead,
-    )
+fn pick_import(window: window::Id) -> Task<Message> {
+    let dialog = AsyncFileDialog::new().add_filter("BibTeX, Hayagriva", &["bib", "yml", "yaml"]);
+    system_dialog::above(window, dialog, |dialog| async move {
+        let file = dialog.pick_file().await?;
+        let bytes = file.read().await;
+        Some(read_import(&file.file_name(), &bytes))
+    })
+    .map(Message::ImportRead)
 }
 
-fn pick(target: Target) -> Task<Message> {
-    Task::perform(
-        async {
-            let file = rfd::AsyncFileDialog::new()
-                .add_filter("PDF", &["pdf"])
-                .pick_file()
-                .await?;
-            let bytes = file.read().await;
-            Some(PickedFile::new(&file.file_name(), bytes))
-        },
-        move |file| Message::Picked(target, file),
-    )
+fn pick(window: window::Id, target: Target) -> Task<Message> {
+    let dialog = AsyncFileDialog::new().add_filter("PDF", &["pdf"]);
+    system_dialog::above(window, dialog, |dialog| async move {
+        let file = dialog.pick_file().await?;
+        let bytes = file.read().await;
+        Some(PickedFile::new(&file.file_name(), bytes))
+    })
+    .map(move |file| Message::Picked(target, file))
 }
 
 #[cfg(test)]

@@ -2,17 +2,19 @@ use std::path::{Path, PathBuf};
 
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space};
-use iced::{Element, Fill, padding};
+use iced::{Element, Fill, Task, padding, window};
 use presswork_typst::PlacedImage;
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{dialog, dialog_button};
 use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, line_height, space as gap};
+use rfd::AsyncFileDialog;
 
 use crate::clipboard_image::Pasted;
 use crate::files::{self, FileError};
 use crate::i18n::Localizer;
+use crate::system_dialog;
 
 pub(crate) const CAPTION_INPUT: &str = "image-caption";
 const EXTENSIONS: [&str; 6] = ["gif", "jpeg", "jpg", "png", "svg", "webp"];
@@ -55,14 +57,15 @@ pub(crate) fn is_image(path: &Path) -> bool {
         })
 }
 
-pub(crate) async fn pick(title: String, folder: PathBuf) -> Option<PathBuf> {
-    rfd::AsyncFileDialog::new()
+pub(crate) fn pick(window: window::Id, title: String, folder: PathBuf) -> Task<Option<PathBuf>> {
+    let dialog = AsyncFileDialog::new()
         .set_title(title)
         .set_directory(folder)
-        .add_filter("PNG, JPEG, SVG, WebP, GIF", &EXTENSIONS)
-        .pick_file()
-        .await
-        .map(|file| file.path().to_path_buf())
+        .add_filter("PNG, JPEG, SVG, WebP, GIF", &EXTENSIONS);
+    system_dialog::above(window, dialog, |dialog| async move {
+        let file = dialog.pick_file().await?;
+        Some(file.path().to_path_buf())
+    })
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

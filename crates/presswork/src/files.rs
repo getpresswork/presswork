@@ -2,11 +2,14 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use iced::{Task, window};
 use presswork_editor::Editor;
 use presswork_project::{Project, ProjectError};
+use rfd::AsyncFileDialog;
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::sidecar;
+use crate::system_dialog;
 use crate::versions;
 
 const IMAGES: &str = "images";
@@ -233,23 +236,43 @@ pub(crate) fn place_bytes(
     Err(FileError::Exists)
 }
 
-pub(crate) async fn pick_files(title: String) -> Vec<PathBuf> {
-    rfd::AsyncFileDialog::new()
-        .set_title(title)
-        .pick_files()
-        .await
-        .unwrap_or_default()
-        .iter()
-        .map(|file| file.path().to_path_buf())
-        .collect()
+pub(crate) fn pick_files(window: window::Id, title: String) -> Task<Vec<PathBuf>> {
+    let dialog = AsyncFileDialog::new().set_title(title);
+    system_dialog::above(window, dialog, |dialog| async move {
+        dialog
+            .pick_files()
+            .await
+            .unwrap_or_default()
+            .iter()
+            .map(|file| file.path().to_path_buf())
+            .collect()
+    })
 }
 
-pub(crate) async fn pick_folder(title: String) -> Option<PathBuf> {
-    rfd::AsyncFileDialog::new()
-        .set_title(title)
-        .pick_folder()
-        .await
-        .map(|folder| folder.path().to_path_buf())
+/// Asks for a folder. The dialog starts at `start`, or at the documents of the person.
+pub(crate) fn pick_folder(
+    window: window::Id,
+    title: String,
+    start: Option<PathBuf>,
+) -> Task<Option<PathBuf>> {
+    let mut dialog = AsyncFileDialog::new().set_title(title);
+    if let Some(start) = start.or_else(documents) {
+        dialog = dialog.set_directory(start);
+    }
+    system_dialog::above(window, dialog, |dialog| async move {
+        let folder = dialog.pick_folder().await?;
+        Some(folder.path().to_path_buf())
+    })
+}
+
+fn documents() -> Option<PathBuf> {
+    let folders = directories::UserDirs::new()?;
+    let documents = folders.document_dir().filter(|folder| folder.is_dir());
+    Some(
+        documents
+            .unwrap_or_else(|| folders.home_dir())
+            .to_path_buf(),
+    )
 }
 
 pub(crate) struct Opened {

@@ -18,9 +18,8 @@ impl App {
         };
         let title = self.localizer.text("image-pick");
         let folder = project.root().to_path_buf();
-        Task::perform(image_dialog::pick(title, folder), |picked| {
-            Message::Image(image_dialog::Message::Picked(picked))
-        })
+        image_dialog::pick(self.main_window, title, folder)
+            .map(|picked| Message::Image(image_dialog::Message::Picked(picked)))
     }
 
     pub(super) fn paste_other(&self) -> Task<Message> {

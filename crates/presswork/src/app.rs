@@ -1362,7 +1362,20 @@ impl App {
 
     fn open_folder(&self) -> Task<Message> {
         let title = self.localizer.text("open-folder-title");
-        Task::perform(files::pick_folder(title), Message::FolderPicked)
+        files::pick_folder(self.main_window, title, self.projects_folder())
+            .map(Message::FolderPicked)
+    }
+
+    /// The folder that contains the open project, or the newest project of this computer.
+    fn projects_folder(&self) -> Option<PathBuf> {
+        let open = self
+            .project
+            .as_ref()
+            .filter(|_| self.server_project.is_none())
+            .map(Project::root);
+        let newest = self.recent.projects().first();
+        let project = open.or_else(|| newest.map(|recent| recent.folder.as_path()))?;
+        project.parent().map(Path::to_path_buf)
     }
 
     fn folder_picked(&mut self, root: PathBuf) -> Task<Message> {
@@ -2381,9 +2394,11 @@ impl App {
 
     fn update_library(&mut self, message: library_view::Message) -> Task<Message> {
         match (&mut self.library, &self.live) {
-            (Some(library), Some(live)) => library
-                .update(message, live.connection())
-                .map(Message::Library),
+            (Some(library), Some(live)) => {
+                let dialog = message.dialog(self.main_window);
+                let update = library.update(message, live.connection());
+                Task::batch([update, dialog]).map(Message::Library)
+            }
             _ => Task::none(),
         }
     }
@@ -4342,12 +4357,12 @@ impl App {
                 }
                 Some(chat_panel::Action::Select(channel)) => live.select_channel(channel),
                 Some(chat_panel::Action::Attach) => {
-                    task = chat_files::pick()
+                    task = chat_files::pick(self.main_window)
                         .map(|picked| Message::ChatFile(chat_files::Event::Picked(picked)));
                 }
                 Some(chat_panel::Action::SaveFile(file)) => {
                     let title = self.localizer.text("chat-save-file");
-                    task = chat_files::target(&file, title).map(move |path| {
+                    task = chat_files::target(self.main_window, &file, title).map(move |path| {
                         Message::ChatFile(chat_files::Event::Target(file.clone(), path))
                     });
                 }
@@ -6236,7 +6251,7 @@ impl App {
         };
         match message {
             support_bundle::Message::Save => support
-                .pick(self.localizer.text("support-title"))
+                .pick(self.main_window, self.localizer.text("support-title"))
                 .map(Message::Support),
             support_bundle::Message::Picked(path) => {
                 if let support_bundle::Outcome::Saved(path) = support.picked(path) {
@@ -6390,7 +6405,8 @@ impl App {
             }
             new_project::Message::SelectFolder => {
                 let title = self.localizer.text("new-project-title");
-                return Task::perform(files::pick_folder(title), Message::NewProjectPicked);
+                return files::pick_folder(self.main_window, title, self.projects_folder())
+                    .map(Message::NewProjectPicked);
             }
             new_project::Message::Cancel => {
                 if !self.new_project.as_ref().is_some_and(NewProject::is_busy) {
@@ -10710,6 +10726,30 @@ mod tests {
             .collect();
         assert_eq!(names, ["The Book", "Field Notes"]);
         assert_eq!(app.recent.projects()[1].folder, first.path());
+    }
+
+    #[test]
+    fn the_folder_dialog_starts_beside_the_open_project() {
+        let folder = book();
+        let mut app = app();
+
+        open(&mut app, &folder);
+
+        assert_eq!(app.projects_folder().as_deref(), folder.path().parent());
+    }
+
+    #[test]
+    fn without_an_open_project_the_folder_dialog_starts_beside_the_newest_one() {
+        let mut app = app();
+        app.recent.add("Old", &PathBuf::from("letters").join("old"));
+        app.recent.add("New", &PathBuf::from("books").join("new"));
+
+        assert_eq!(app.projects_folder(), Some(PathBuf::from("books")));
+    }
+
+    #[test]
+    fn without_a_project_the_folder_dialog_has_no_folder_of_projects() {
+        assert_eq!(app().projects_folder(), None);
     }
 
     #[test]

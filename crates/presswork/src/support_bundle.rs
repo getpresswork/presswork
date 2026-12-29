@@ -3,7 +3,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use iced::widget::{column, container, row, space};
-use iced::{Element, Fill, Task};
+use iced::{Element, Fill, Task, window};
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
@@ -11,8 +11,10 @@ use presswork_ui::{font, font_size, line_height, size, space as gap};
 
 use presswork_ui::widget::dialog_button;
 use presswork_ui::widget::scrollable;
+use rfd::AsyncFileDialog;
 
 use crate::i18n::{FluentArgs, Localizer};
+use crate::system_dialog;
 
 const LOGS_KEPT: usize = 3;
 const SUMMARY_FILE: &str = "presswork.txt";
@@ -246,20 +248,16 @@ impl SupportDialog {
         }
     }
 
-    pub(crate) fn pick(&self, title: String) -> Task<Message> {
-        let name = self.name.clone();
-        Task::perform(
-            async move {
-                rfd::AsyncFileDialog::new()
-                    .set_title(title)
-                    .set_file_name(name)
-                    .add_filter("ZIP", &["zip"])
-                    .save_file()
-                    .await
-                    .map(|file| file.path().to_path_buf())
-            },
-            Message::Picked,
-        )
+    pub(crate) fn pick(&self, window: window::Id, title: String) -> Task<Message> {
+        let dialog = AsyncFileDialog::new()
+            .set_title(title)
+            .set_file_name(&self.name)
+            .add_filter("ZIP", &["zip"]);
+        system_dialog::above(window, dialog, |dialog| async move {
+            let file = dialog.save_file().await?;
+            Some(file.path().to_path_buf())
+        })
+        .map(Message::Picked)
     }
 
     pub(crate) fn picked(&mut self, path: Option<PathBuf>) -> Outcome {

@@ -2,12 +2,14 @@ use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use iced::Task;
+use iced::{Task, window};
 use presswork_api::live::ChatFile;
+use rfd::AsyncFileDialog;
 use uuid::Uuid;
 
 use crate::chat_panel::media_type;
 use crate::server_dialog::{Connection, Problem, problem};
+use crate::system_dialog;
 
 pub(crate) const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
 
@@ -41,33 +43,25 @@ pub(crate) enum Failure {
     Disk(String),
 }
 
-pub(crate) fn pick() -> Task<Option<PickedFile>> {
-    Task::perform(
-        async {
-            let file = rfd::AsyncFileDialog::new().pick_file().await?;
-            let content = file.read().await;
-            Some(PickedFile {
-                name: file.file_name(),
-                content: Arc::new(content),
-            })
-        },
-        |picked| picked,
-    )
+pub(crate) fn pick(window: window::Id) -> Task<Option<PickedFile>> {
+    system_dialog::above(window, AsyncFileDialog::new(), |dialog| async move {
+        let file = dialog.pick_file().await?;
+        let content = file.read().await;
+        Some(PickedFile {
+            name: file.file_name(),
+            content: Arc::new(content),
+        })
+    })
 }
 
-pub(crate) fn target(file: &ChatFile, title: String) -> Task<Option<PathBuf>> {
-    let name = file.name.clone();
-    Task::perform(
-        async move {
-            rfd::AsyncFileDialog::new()
-                .set_title(title)
-                .set_file_name(name)
-                .save_file()
-                .await
-                .map(|file| file.path().to_path_buf())
-        },
-        |path| path,
-    )
+pub(crate) fn target(window: window::Id, file: &ChatFile, title: String) -> Task<Option<PathBuf>> {
+    let dialog = AsyncFileDialog::new()
+        .set_title(title)
+        .set_file_name(&file.name);
+    system_dialog::above(window, dialog, |dialog| async move {
+        let file = dialog.save_file().await?;
+        Some(file.path().to_path_buf())
+    })
 }
 
 pub(crate) async fn share(
