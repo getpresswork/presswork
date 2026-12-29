@@ -91,6 +91,8 @@ On macOS, Cmd replaces Ctrl in shortcuts, and Alt replaces Ctrl for word movemen
 
 Ctrl+Space stays Ctrl+Space, because Cmd+Space opens Spotlight. Cmd+Option+F opens the replace row, because Cmd+H hides the application. Cmd+Option+Up and Cmd+Option+Down add cursors. Ctrl+G replaces Alt+J. Cmd+Option+[ and Cmd+Option+] fold and unfold. Shift+Cmd+E starts or stops suggestion mode.
 
+The Ctrl keys of the macOS text fields also operate in the editor: Ctrl+A and Ctrl+E go to the start and the end of the line, Ctrl+B and Ctrl+F move by one character, and Ctrl+H and Ctrl+D delete one character. In the Vim mode, they operate only in the Insert mode.
+
 Click to move the cursor. Double-click to select a word, and triple-click to select a line. Drag to select text. Shift+click extends the selection.
 
 Ctrl+click a name to go to its definition. On macOS, use Cmd+click. Alt+click adds a cursor. On macOS, use Option+click.

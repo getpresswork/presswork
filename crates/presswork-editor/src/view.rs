@@ -641,8 +641,9 @@ impl<'a, Message> EditorView<'a, Message> {
                 shell.publish((self.on_action)(action));
             }
             shell.capture_event();
-        } else if let Some(command) =
-            command(key, physical_key, self.with_vim(key, modifiers), text)
+        } else if let Some(command) = self
+            .control_command(key.to_latin(physical_key), modifiers)
+            .or_else(|| command(key, physical_key, self.with_vim(key, modifiers), text))
         {
             self.run(command, state, clipboard, shell);
             if let Some(focus) = &mut state.focus {
@@ -659,6 +660,34 @@ impl<'a, Message> EditorView<'a, Message> {
         } else {
             modifiers
         }
+    }
+
+    /// The text fields of macOS also have these keys.
+    fn control_command(
+        &self,
+        letter: Option<char>,
+        modifiers: keyboard::Modifiers,
+    ) -> Option<Command> {
+        if !cfg!(target_os = "macos")
+            || modifiers != keyboard::Modifiers::CTRL
+            || self.takes_commands()
+        {
+            return None;
+        }
+        let step = |motion| Action::Move {
+            motion,
+            extend: false,
+        };
+        let action = match letter? {
+            'a' => step(Motion::LineStart),
+            'e' => step(Motion::LineEnd),
+            'b' => step(Motion::Left),
+            'f' => step(Motion::Right),
+            'h' => Action::Delete(Deletion::Backward),
+            'd' => Action::Delete(Deletion::Forward),
+            _ => return None,
+        };
+        Some(Command::Act(action))
     }
 
     fn takes_commands(&self) -> bool {
@@ -2780,6 +2809,46 @@ mod tests {
             sent,
             [Sent::Action(Action::SelectAll), Sent::Key(VimKey::Redo)]
         );
+    }
+
+    #[test]
+    fn the_control_keys_of_macos_move_and_delete() {
+        let keys = [
+            shortcut("a", Code::KeyA, Modifiers::CTRL),
+            shortcut("e", Code::KeyE, Modifiers::CTRL),
+            shortcut("b", Code::KeyB, Modifiers::CTRL),
+            shortcut("f", Code::KeyF, Modifiers::CTRL),
+            shortcut("h", Code::KeyH, Modifiers::CTRL),
+            shortcut("d", Code::KeyD, Modifiers::CTRL),
+        ];
+        let step = |motion| Action::Move {
+            motion,
+            extend: false,
+        };
+
+        let actions = actions("ab", |ui| {
+            ui.simulate(keys.clone());
+        });
+        let expected = [
+            step(Motion::LineStart),
+            step(Motion::LineEnd),
+            step(Motion::Left),
+            step(Motion::Right),
+            Action::Delete(Deletion::Backward),
+            Action::Delete(Deletion::Forward),
+        ];
+        assert_eq!(
+            actions == expected,
+            cfg!(target_os = "macos"),
+            "{actions:?}"
+        );
+
+        if cfg!(target_os = "macos") {
+            let sent = sent(&Vim::default(), |ui| {
+                ui.simulate(keys);
+            });
+            assert_eq!(sent, []);
+        }
     }
 
     #[test]
