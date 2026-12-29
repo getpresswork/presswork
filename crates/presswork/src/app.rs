@@ -5421,11 +5421,9 @@ impl App {
         let run = self.checks_run;
         let (settings, profiles) = self.check_inputs();
         let (sender, receiver) = futures::channel::oneshot::channel();
-        let spawned = std::thread::Builder::new()
-            .name("checks".to_owned())
-            .spawn(move || {
-                let _ = sender.send(run_checks(&output, &settings, &profiles));
-            });
+        let spawned = presswork_typst::thread("checks").spawn(move || {
+            let _ = sender.send(run_checks(&output, &settings, &profiles));
+        });
         if let Err(error) = spawned {
             tracing::error!(%error, "The check thread did not start");
             return Task::none();
@@ -9078,6 +9076,41 @@ mod tests {
         let pasted = Some("Two lines.".to_owned());
         send(&mut app, Message::TextMenu(TextMenuMessage::Pasted(pasted)));
         assert_eq!(text(&app), "Two lines.");
+    }
+
+    /// The app after a paste into an empty text. A test thread has less stack than the
+    /// main thread, where the window works.
+    fn app_with_paste(text: String) -> App {
+        let mut app = compiled_app("");
+        send(
+            &mut app,
+            Message::TextMenu(TextMenuMessage::Pasted(Some(text))),
+        );
+        app.compile_now();
+        send(
+            &mut app,
+            Message::Preview(presswork_preview::Action::ProblemLasts(1)),
+        );
+        app
+    }
+
+    #[test]
+    fn a_paste_of_sixteen_thousand_rules_shows_an_error() {
+        let app = app_with_paste("#set text(red)\n".repeat(16_000));
+
+        let mut ui = simulator(app.view());
+
+        assert!(ui.find("Not compiled: 1 error").is_ok());
+        assert_eq!(app.editor.document().buffer().line_count(), 16_001);
+    }
+
+    #[test]
+    fn a_paste_of_a_sum_with_sixteen_thousand_terms_shows_an_error() {
+        let app = app_with_paste(format!("#let sum = 0{}", " + 1".repeat(16_000)));
+
+        let mut ui = simulator(app.view());
+
+        assert!(ui.find("Not compiled: 1 error").is_ok());
     }
 
     const PERSONAL: &str = "personal-words.txt";

@@ -9,6 +9,7 @@ use typst_layout::PagedDocument;
 use crate::continued::{compile_from, compile_new};
 use crate::lint::{hidden_at, is_in_price};
 use crate::outline::{SourceRange, source_range};
+use crate::stack::with_stack;
 use crate::world::World;
 
 const NOT_SETTLED: &str = "did not converge";
@@ -65,36 +66,41 @@ pub(crate) fn compile_current(world: &World) -> Compilation {
 
 pub(crate) fn compile_after(world: &World, earlier: Option<&PagedDocument>) -> Compilation {
     let start = Instant::now();
-    if let Some((compiled, layouts)) =
-        earlier.and_then(|earlier| compile_from(world, earlier, || comemo::evict(KEPT_LAYOUTS)))
-    {
-        return finish(world, start, compiled, Some(layouts));
-    }
-    let compiled = compile_new(world, || comemo::evict(KEPT_LAYOUTS_OF_A_NEW_DOCUMENT))
-        .unwrap_or_else(|| typst::compile(world));
-    finish(world, start, compiled, None)
+    with_stack(|| {
+        if let Some((compiled, layouts)) =
+            earlier.and_then(|earlier| compile_from(world, earlier, || comemo::evict(KEPT_LAYOUTS)))
+        {
+            return finish(world, start, compiled, Some(layouts));
+        }
+        let compiled = compile_new(world, || comemo::evict(KEPT_LAYOUTS_OF_A_NEW_DOCUMENT))
+            .unwrap_or_else(|| typst::compile(world));
+        finish(world, start, compiled, None)
+    })
 }
 
 /// Keeps the cache of the open document as it is.
 pub(crate) fn compile_beside(world: &World) -> Compilation {
-    finish(world, Instant::now(), typst::compile(world), None)
+    let start = Instant::now();
+    let compiled = with_stack(|| typst::compile(world));
+    finish(world, start, compiled, None)
 }
 
 /// Starts from the pages of the open document and keeps its cache as it is.
 pub(crate) fn compile_trial(world: &World, earlier: &PagedDocument) -> Compilation {
     let start = Instant::now();
-    match compile_from(world, earlier, || ()) {
+    match with_stack(|| compile_from(world, earlier, || ())) {
         Some((compiled, layouts)) => finish(world, start, compiled, Some(layouts)),
         None => compile_beside(world),
     }
 }
 
 pub(crate) fn clean_cache(has_document: bool) {
-    comemo::evict(if has_document {
+    let kept = if has_document {
         KEPT_LAYOUTS
     } else {
         KEPT_LAYOUTS_WITH_ERRORS
-    });
+    };
+    with_stack(|| comemo::evict(kept));
 }
 
 fn finish(

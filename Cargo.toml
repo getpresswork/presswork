@@ -75,6 +75,7 @@ ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
 png = "0.18.1"
 proptest = "1.12.0"
 qrcode = { version = "0.15.0", default-features = false, features = ["std"] }
+rayon = "1.12.0"
 reqwest = "0.13.5"
 resvg = { version = "0.47.0", default-features = false }
 rappct = "=0.13.3"
@@ -105,6 +106,7 @@ skrifa = "0.44.0"
 softbuffer = { version = "0.4.8", default-features = false, features = ["wayland", "wayland-dlopen", "x11", "x11-dlopen"] }
 spellbook = "0.4.2"
 sqlx = { version = "0.9.0", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-native-roots", "migrate", "macros", "uuid"] }
+stacker = "0.1.25"
 strsim = "0.11.1"
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 tantivy = { version = "0.27.0", default-features = false, features = ["mmap", "lz4-compression"] }
@@ -179,3 +181,4 @@ typst-pdf = { path = "third-party/typst/typst-pdf" }
 typst-realize = { path = "third-party/typst/typst-realize" }
 typst-render = { path = "third-party/typst/typst-render" }
 typst-svg = { path = "third-party/typst/typst-svg" }
+typst-syntax = { path = "third-party/typst/typst-syntax" }

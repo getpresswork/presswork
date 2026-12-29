@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use ecow::{EcoVec, eco_vec};
 use typst_library::diag::{At, SourceResult, bail, error, warning};
 use typst_library::engine::Engine;
@@ -37,7 +38,7 @@ fn eval_code<'a>(
                     break;
                 }
 
-                let tail = eval_code(vm, exprs)?.display();
+                let tail = vm.after_rule(span, |vm| eval_code(vm, exprs))?.display();
                 Value::Content(tail.styled_with_map(styles))
             }
             ast::Expr::ShowRule(show) => {
@@ -46,7 +47,7 @@ fn eval_code<'a>(
                     break;
                 }
 
-                let tail = eval_code(vm, exprs)?.display();
+                let tail = vm.after_rule(span, |vm| eval_code(vm, exprs))?.display();
                 Value::Content(tail.styled_with_recipe(
                     &mut vm.engine,
                     vm.context,

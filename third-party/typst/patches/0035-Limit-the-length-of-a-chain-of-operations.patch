@@ -1,0 +1,155 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Tue, 29 Dec 2026 19:43:07 +0000
+Subject: [PATCH] Limit the length of a chain of operations
+
+The parser reads a chain such as `1 + 2 + 3` in a loop, but each operation nests
+the tree one level deeper. The functions that go through the tree use recursion,
+so a sum with 16,000 terms ended the process. A chain with more than 5,000
+operations is now an error.
+
+diff --git a/crates/typst-syntax/src/parser.rs b/crates/typst-syntax/src/parser.rs
+index fd99e81..b6b4cd7 100644
+--- a/crates/typst-syntax/src/parser.rs
++++ b/crates/typst-syntax/src/parser.rs
+@@ -12,6 +12,11 @@ use crate::{Lexer, SyntaxKind, SyntaxMode, SyntaxNode, ast, set};
+ // Picked by gut feeling.
+ const MAX_DEPTH: u32 = 256;
+ 
++/// The maximum number of operations in one chain, such as `1 + 2 + 3`. The
++/// parser reads a chain in a loop, but each operation nests the tree one level
++/// deeper.
++const MAX_CHAIN: u32 = 5_000;
++
+ /// Parses a source file as top-level markup.
+ pub fn parse(text: &str) -> SyntaxNode {
+     let _scope = typst_timing::TimingScope::new("parse");
+@@ -339,6 +344,7 @@ fn math_expr_prec(p: &mut Parser, min_prec: u8, stop_set: SyntaxSet) {
+ 
+     // Parse infix and postfix operators. The general form of a parsed op looks
+     // like: `MathAttach[ MathText("x"), Hat("^"), MathText("2") ]`.
++    let mut chain = 0;
+     while !p.at_set(stop_set)
+         && let op_kind = p.current()
+         && let had_trivia = p.had_trivia()
+@@ -392,7 +398,7 @@ fn math_expr_prec(p: &mut Parser, min_prec: u8, stop_set: SyntaxSet) {
+         }
+ 
+         // Finish the operator by wrapping from its left operand.
+-        p.wrap(m, wrapper);
++        p.wrap_in_chain(m, wrapper, &mut chain);
+     }
+ }
+ 
+@@ -623,11 +629,12 @@ fn code_expr_prec(p: &mut Parser, atomic: bool, min_prec: u8) {
+         code_primary(p, atomic);
+     }
+ 
++    let mut chain = 0;
+     loop {
+         if p.directly_at(SyntaxKind::LeftParen) || p.directly_at(SyntaxKind::LeftBracket)
+         {
+             args(p);
+-            p.wrap(m, SyntaxKind::FuncCall);
++            p.wrap_in_chain(m, SyntaxKind::FuncCall, &mut chain);
+             continue;
+         }
+ 
+@@ -640,7 +647,7 @@ fn code_expr_prec(p: &mut Parser, atomic: bool, min_prec: u8) {
+ 
+         if p.eat_if(SyntaxKind::Dot) {
+             p.expect(SyntaxKind::Ident);
+-            p.wrap(m, SyntaxKind::FieldAccess);
++            p.wrap_in_chain(m, SyntaxKind::FieldAccess, &mut chain);
+             continue;
+         }
+ 
+@@ -671,7 +678,7 @@ fn code_expr_prec(p: &mut Parser, atomic: bool, min_prec: u8) {
+ 
+             p.eat();
+             code_expr_prec(p, false, prec);
+-            p.wrap(m, SyntaxKind::Binary);
++            p.wrap_in_chain(m, SyntaxKind::Binary, &mut chain);
+             continue;
+         }
+ 
+@@ -1789,6 +1796,19 @@ impl<'s> Parser<'s> {
+         self.nodes.insert(from, SyntaxNode::inner(kind, children));
+     }
+ 
++    /// Wrap one more operation of a chain. If the chain is too long, the wrapped
++    /// nodes become an error without children, so that the tree does not get too
++    /// deep for the functions that go through it with recursion.
++    fn wrap_in_chain(&mut self, from: Marker, kind: SyntaxKind, chain: &mut u32) {
++        if *chain < MAX_CHAIN {
++            *chain += 1;
++            self.wrap(from, kind);
++        } else {
++            *chain = 0;
++            self.wrap_error(from, "maximum length of a chain of operations exceeded");
++        }
++    }
++
+     /// Wrap the nodes from a marker up to (but excluding) the current token in
+     /// a new [error node](`SyntaxNode::error`) with the given message. This is
+     /// an easy interface for creating a syntax error _after_ having parsed its
+@@ -2127,3 +2147,39 @@ impl Parser<'_> {
+         self.wrap_error(m, "maximum parsing depth exceeded");
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// The number of levels of the tree below a node.
++    fn depth(node: &SyntaxNode) -> usize {
++        let mut level = vec![node];
++        let mut depth = 0;
++        while !level.is_empty() {
++            level = level.iter().flat_map(|node| node.children()).collect();
++            depth += 1;
++        }
++        depth
++    }
++
++    #[test]
++    fn test_long_chain_has_no_error() {
++        let node = parse_code(&format!("0{}", "+1".repeat(MAX_CHAIN as usize)));
++        assert_eq!(node.errors_and_warnings().0, []);
++    }
++
++    #[test]
++    fn test_too_long_chain_is_not_deep() {
++        for (start, link) in [("0", "+1"), ("a", ".b"), ("a", "()")] {
++            let text = format!("{start}{}", link.repeat(50_000));
++            let node = parse_code(&text);
++            assert!(!node.errors_and_warnings().0.is_empty());
++            assert!(depth(&node) <= MAX_CHAIN as usize + 2);
++            assert_eq!(node.len(), text.len());
++        }
++        let node = parse_math(&format!("a{}", "/b".repeat(50_000)));
++        assert!(!node.errors_and_warnings().0.is_empty());
++        assert!(depth(&node) <= MAX_CHAIN as usize + 2);
++    }
++}
+diff --git a/tests/suite/syntax/depth.typ b/tests/suite/syntax/depth.typ
+index 50a9e39..ae764e8 100644
+--- a/tests/suite/syntax/depth.typ
++++ b/tests/suite/syntax/depth.typ
+@@ -33,3 +33,15 @@
+ // Error: 7-17 maximum parsing depth exceeded
+ // Error: 7-17 expected expression
+ #eval(512 * "- ")
++
++--- parser-chain-exceeded-binop eval ---
++// Error: 7-24 maximum length of a chain of operations exceeded
++#eval("0" + "+1" * 5001)
++
++--- parser-chain-exceeded-field-access eval ---
++// Error: 7-24 maximum length of a chain of operations exceeded
++#eval("a" + ".b" * 5001)
++
++--- parser-chain-exceeded-math eval ---
++// Error: 7-24 maximum length of a chain of operations exceeded
++#eval("a" + "/b" * 5001, mode: "math")

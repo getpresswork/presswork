@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use typst_library::diag::{At, SourceResult, warning};
 use typst_library::foundations::{
     Content, Label, NativeElement, Repr, Smart, Symbol, Unlabellable, Value,
@@ -38,7 +39,8 @@ fn eval_markup<'a>(
                     break;
                 }
 
-                seq.push(eval_markup(vm, exprs)?.styled_with_map(styles))
+                let tail = vm.after_rule(set.span(), |vm| eval_markup(vm, exprs))?;
+                seq.push(tail.styled_with_map(styles))
             }
             ast::Expr::ShowRule(show) => {
                 let recipe = show.eval(vm)?;
@@ -46,7 +48,7 @@ fn eval_markup<'a>(
                     break;
                 }
 
-                let tail = eval_markup(vm, exprs)?;
+                let tail = vm.after_rule(show.span(), |vm| eval_markup(vm, exprs))?;
                 seq.push(tail.styled_with_recipe(&mut vm.engine, vm.context, recipe)?)
             }
             expr => match expr.eval(vm)? {

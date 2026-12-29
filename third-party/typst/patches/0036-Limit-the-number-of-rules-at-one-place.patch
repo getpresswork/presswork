@@ -1,0 +1,261 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Tue, 29 Dec 2026 19:43:07 +0000
+Subject: [PATCH] Limit the number of rules at one place
+
+Each set or show rule nests the content after it one level deeper, and Typst
+goes through the levels with recursion. A file with 2,000 rules ended a process
+whose thread has 2 MB of stack. More than 5,000 rules at one place are now an
+error, and the threads of the command-line program have the stack for this
+number.
+
+diff --git a/crates/typst-cli/src/main.rs b/crates/typst-cli/src/main.rs
+index 6e47b1c..89062f0 100644
+--- a/crates/typst-cli/src/main.rs
++++ b/crates/typst-cli/src/main.rs
+@@ -46,8 +46,24 @@ static ARGS: LazyLock<CliArguments> = LazyLock::new(|| {
+     })
+ });
+ 
++/// The size of the stack of each thread that compiles. Content with many set
++/// and show rules has many levels, and Typst goes through them with recursion.
++/// The operating system gives memory only for the part that a thread uses.
++pub const STACK_SIZE: usize = 64 * 1024 * 1024;
++
+ /// Entry point.
+ fn main() -> ExitCode {
++    // The stack of the main thread is too small on some systems.
++    std::thread::Builder::new()
++        .stack_size(STACK_SIZE)
++        .spawn(run)
++        .expect("failed to start the thread")
++        .join()
++        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
++}
++
++/// Run the program and return its exit code.
++fn run() -> ExitCode {
+     // Handle SIGPIPE
+     // https://stackoverflow.com/questions/65755853/simple-word-count-rust-program-outputs-valid-stdout-but-panicks-when-piped-to-he/65760807
+     sigpipe::reset();
+diff --git a/crates/typst-cli/src/world.rs b/crates/typst-cli/src/world.rs
+index 366b8fe..cc8ca4f 100644
+--- a/crates/typst-cli/src/world.rs
++++ b/crates/typst-cli/src/world.rs
+@@ -45,13 +45,11 @@ impl SystemWorld {
+         process_args: &ProcessArgs,
+     ) -> Result<Self, WorldCreationError> {
+         // Set up the thread pool.
++        let mut pool = rayon::ThreadPoolBuilder::new().stack_size(crate::STACK_SIZE);
+         if let Some(jobs) = process_args.jobs {
+-            rayon::ThreadPoolBuilder::new()
+-                .num_threads(jobs)
+-                .use_current_thread()
+-                .build_global()
+-                .ok();
++            pool = pool.num_threads(jobs).use_current_thread();
+         }
++        pool.build_global().ok();
+ 
+         let library = {
+             // Convert the input pairs to a dictionary.
+diff --git a/crates/typst-cli/tests/smoke.rs b/crates/typst-cli/tests/smoke.rs
+index 2e57d50..c4c003d 100644
+--- a/crates/typst-cli/tests/smoke.rs
++++ b/crates/typst-cli/tests/smoke.rs
+@@ -79,6 +79,36 @@ fn test_corrections() {
+     }
+ }
+ 
++/// Each rule nests the content after it one level deeper, and Typst goes through
++/// the levels with recursion.
++#[test]
++fn test_compile_many_rules() {
++    let project = tempfs();
++    let rules = "#set text(red)\n".repeat(4_999);
++    let file = project.write("rules.typ", format!("{rules}Hello"));
++    exec().arg("compile").arg(&file).must_succeed();
++}
++
++/// Typst lays out the pages after a page break in another thread.
++#[test]
++fn test_compile_many_rules_after_a_page_break() {
++    let project = tempfs();
++    let rules = "#set text(red)\n".repeat(4_000);
++    let text = format!("A #pagebreak() B #block[{rules}Hello] #pagebreak() C");
++    let file = project.write("rules.typ", text);
++    exec().arg("compile").arg(&file).must_succeed();
++}
++
++#[test]
++fn test_compile_too_many_rules() {
++    let project = tempfs();
++    let file = project.write("rules.typ", "#set text(red)\n".repeat(16_000));
++    let output = exec().arg("compile").arg(&file).must_fail();
++    output
++        .stderr
++        .must_contain("maximum number of set and show rules exceeded");
++}
++
+ #[test]
+ fn test_command_name() {
+     let name = option_env!("TYPST_COMMAND").unwrap_or("typst");
+diff --git a/crates/typst-eval/src/code.rs b/crates/typst-eval/src/code.rs
+index b65caf2..aea8429 100644
+--- a/crates/typst-eval/src/code.rs
++++ b/crates/typst-eval/src/code.rs
+@@ -37,7 +37,7 @@ fn eval_code<'a>(
+                     break;
+                 }
+ 
+-                let tail = eval_code(vm, exprs)?.display();
++                let tail = vm.after_rule(span, |vm| eval_code(vm, exprs))?.display();
+                 Value::Content(tail.styled_with_map(styles))
+             }
+             ast::Expr::ShowRule(show) => {
+@@ -46,7 +46,7 @@ fn eval_code<'a>(
+                     break;
+                 }
+ 
+-                let tail = eval_code(vm, exprs)?.display();
++                let tail = vm.after_rule(span, |vm| eval_code(vm, exprs))?.display();
+                 Value::Content(tail.styled_with_recipe(
+                     &mut vm.engine,
+                     vm.context,
+diff --git a/crates/typst-eval/src/markup.rs b/crates/typst-eval/src/markup.rs
+index c439974..bc01b0f 100644
+--- a/crates/typst-eval/src/markup.rs
++++ b/crates/typst-eval/src/markup.rs
+@@ -38,7 +38,8 @@ fn eval_markup<'a>(
+                     break;
+                 }
+ 
+-                seq.push(eval_markup(vm, exprs)?.styled_with_map(styles))
++                let tail = vm.after_rule(set.span(), |vm| eval_markup(vm, exprs))?;
++                seq.push(tail.styled_with_map(styles))
+             }
+             ast::Expr::ShowRule(show) => {
+                 let recipe = show.eval(vm)?;
+@@ -46,7 +47,7 @@ fn eval_markup<'a>(
+                     break;
+                 }
+ 
+-                let tail = eval_markup(vm, exprs)?;
++                let tail = vm.after_rule(show.span(), |vm| eval_markup(vm, exprs))?;
+                 seq.push(tail.styled_with_recipe(&mut vm.engine, vm.context, recipe)?)
+             }
+             expr => match expr.eval(vm)? {
+diff --git a/crates/typst-eval/src/vm.rs b/crates/typst-eval/src/vm.rs
+index a202e81..61a318c 100644
+--- a/crates/typst-eval/src/vm.rs
++++ b/crates/typst-eval/src/vm.rs
+@@ -1,7 +1,7 @@
+ use comemo::Tracked;
+ use ecow::eco_format;
+ use typst_library::World;
+-use typst_library::diag::{HintedString, warning};
++use typst_library::diag::{HintedString, SourceResult, bail, warning};
+ use typst_library::engine::Engine;
+ use typst_library::foundations::{Binding, Context, IntoValue, Scopes, Value};
+ use typst_syntax::Span;
+@@ -9,6 +9,9 @@ use typst_syntax::ast::{self, AstNode};
+ 
+ use crate::FlowEvent;
+ 
++/// The maximum number of set and show rules that apply at the same place.
++const MAX_RULES: usize = 5_000;
++
+ /// A virtual machine.
+ ///
+ /// Holds the state needed to [evaluate](crate::eval()) Typst sources. A
+@@ -25,6 +28,8 @@ pub struct Vm<'a> {
+     pub inspected: Option<Span>,
+     /// Data that is contextually made accessible to code behind the scenes.
+     pub context: Tracked<'a, Context<'a>>,
++    /// The number of set and show rules that apply to the current expression.
++    rules: usize,
+ }
+ 
+ impl<'a> Vm<'a> {
+@@ -36,7 +41,37 @@ impl<'a> Vm<'a> {
+         target: Span,
+     ) -> Self {
+         let inspected = target.id().and_then(|id| engine.traced.get(id));
+-        Self { engine, context, flow: None, scopes, inspected }
++        Self { engine, context, flow: None, scopes, inspected, rules: 0 }
++    }
++
++    /// Evaluates the content after a set or show rule.
++    ///
++    /// Each rule nests this content one level deeper, and all later steps go
++    /// through the levels with recursion. Without a limit, a file with very many
++    /// rules needs more than the available stack, which ends the process.
++    pub(crate) fn after_rule<T>(
++        &mut self,
++        span: Span,
++        f: impl FnOnce(&mut Self) -> SourceResult<T>,
++    ) -> SourceResult<T> {
++        if self.rules >= MAX_RULES {
++            bail!(
++                span, "maximum number of set and show rules exceeded";
++                hint: "each rule applies to all content after it in the same block";
++                hint: "to end a rule earlier, put it in a block with its content";
++            );
++        }
++        self.rules += 1;
++
++        // Stacker is broken on WASM.
++        #[cfg(target_arch = "wasm32")]
++        let result = f(self);
++
++        #[cfg(not(target_arch = "wasm32"))]
++        let result = stacker::maybe_grow(64 * 1024, 2 * 1024 * 1024, || f(self));
++
++        self.rules -= 1;
++        result
+     }
+ 
+     /// Access the underlying world.
+diff --git a/docs/content/reference/language/styling.typ b/docs/content/reference/language/styling.typ
+index 43f58b2..76972c3 100644
+--- a/docs/content/reference/language/styling.typ
++++ b/docs/content/reference/language/styling.typ
+@@ -22,7 +22,7 @@ With set rules, you can style
+ your document.
+ ```
+ 
+-A top level set rule stays in effect until the end of the file. When nested inside of a code or content block, it is only in effect until the end of that block. With a block, you can thus restrict the effect of a rule to a particular segment of your document. Below, we use a content block to scope the list styling to one particular list.
++A top level set rule stays in effect until the end of the file. When nested inside of a code or content block, it is only in effect until the end of that block. With a block, you can thus restrict the effect of a rule to a particular segment of your document. At most 5000 set and show rules can be in effect at the same place. Below, we use a content block to scope the list styling to one particular list.
+ 
+ ```example
+ This list is affected: #[
+diff --git a/tests/suite/scripting/recursion.typ b/tests/suite/scripting/recursion.typ
+index b140137..2d82b2e 100644
+--- a/tests/suite/scripting/recursion.typ
++++ b/tests/suite/scripting/recursion.typ
+@@ -75,3 +75,25 @@ $ #heading[hi] $
+ // Hint: 10-20 maybe a show rule matches its own output
+ // Hint: 10-20 maybe there are too deeply nested elements
+ $ cancel(std.rect()) $
++
++--- recursion-many-set-rules-markup eval ---
++// Error: 7-32 maximum number of set and show rules exceeded
++// Hint: 7-32 each rule applies to all content after it in the same block
++// Hint: 7-32 to end a rule earlier, put it in a block with its content
++#eval("#set text(red)\n" * 5001, mode: "markup")
++
++--- recursion-many-show-rules-markup eval ---
++// Error: 7-35 maximum number of set and show rules exceeded
++// Hint: 7-35 each rule applies to all content after it in the same block
++// Hint: 7-35 to end a rule earlier, put it in a block with its content
++#eval("#show \"a\": none\n" * 5001, mode: "markup")
++
++--- recursion-many-set-rules-code eval ---
++// Error: 7-30 maximum number of set and show rules exceeded
++// Hint: 7-30 each rule applies to all content after it in the same block
++// Hint: 7-30 to end a rule earlier, put it in a block with its content
++#eval("set text(red);" * 5001)
++
++--- recursion-rules-in-blocks eval ---
++// The rules of a block end with the block.
++#test(type(eval("{ set text(red) };" * 5001)), content)

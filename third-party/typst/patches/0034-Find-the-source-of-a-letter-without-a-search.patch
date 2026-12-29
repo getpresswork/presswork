@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Tue, 29 Dec 2026 19:43:07 +0000
+Subject: [PATCH] Find the source of a letter without a search
+
+Each letter of a paragraph asks for its place in the source. The answer went
+through all segments of the paragraph, so the time increased with the square of
+the length. A paragraph of 12,000 lines needed 6 seconds.
+
+diff --git a/crates/typst-layout/src/inline/collect.rs b/crates/typst-layout/src/inline/collect.rs
+index 2361a89..e9bf064 100644
+--- a/crates/typst-layout/src/inline/collect.rs
++++ b/crates/typst-layout/src/inline/collect.rs
+@@ -319,20 +319,52 @@ impl SpanMapper {
+ 
+     /// Push a span for a segment with the given length.
+     pub fn push(&mut self, len: usize, span: Span) {
+-        self.0.push((len, span));
++        let start = self.0.last().map_or(0, |&(end, _)| end);
++        self.0.push((start + len, span));
+     }
+ 
+     /// Determine the span at the given byte offset.
+     ///
+     /// May return a detached span.
+     pub fn span_at(&self, offset: usize) -> (Span, u16) {
+-        let mut cursor = 0;
+-        for &(len, span) in &self.0 {
+-            if (cursor..cursor + len).contains(&offset) {
+-                return (span, u16::try_from(offset - cursor).unwrap_or(0));
+-            }
+-            cursor += len;
++        // Each letter of the paragraph asks for its span, so the search must not
++        // go through all segments.
++        let idx = self.0.partition_point(|&(end, _)| end <= offset);
++        let Some(&(_, span)) = self.0.get(idx) else {
++            return (Span::detached(), 0);
++        };
++        let start = idx.checked_sub(1).map_or(0, |before| self.0[before].0);
++        (span, u16::try_from(offset - start).unwrap_or(0))
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use std::num::NonZeroU64;
++
++    use super::*;
++
++    /// A segment without text has no letter, so it never gives its span.
++    #[test]
++    fn test_span_of_each_letter() {
++        let span = |raw| Span::from_raw(NonZeroU64::new(raw).unwrap());
++        let mut mapper = SpanMapper::new();
++        for (number, len) in [(1, 3), (2, 0), (3, 2), (4, 0)] {
++            mapper.push(len, span(number));
+         }
+-        (Span::detached(), 0)
++
++        let found: Vec<_> = (0..6).map(|offset| mapper.span_at(offset)).collect();
++
++        assert_eq!(
++            found,
++            [
++                (span(1), 0),
++                (span(1), 1),
++                (span(1), 2),
++                (span(3), 0),
++                (span(3), 1),
++                (Span::detached(), 0),
++            ]
++        );
+     }
+ }

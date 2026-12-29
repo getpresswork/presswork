@@ -50,6 +50,9 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | Find the script of ASCII characters without a search | The layout finds the script of a Latin letter immediately. | No |
 | Shape each edge of a text one time | Lines that start or end at the same line break share the letters near it. | No |
 | Let a package set the command name and the corrections | `--corrections` turns the corrections of the command-line program on or off. A package can set the name of the command. | No |
+| Find the source of a letter without a search | A paragraph of thousands of lines needs much less time. | No |
+| Limit the length of a chain of operations | A sum with thousands of terms gives an error, and it does not close the program. | No |
+| Limit the number of rules at one place | A file with thousands of `#set` or `#show` rules gives an error, and it does not close the program. | No |
 
 ## Rules
 

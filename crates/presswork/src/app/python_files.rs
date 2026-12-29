@@ -94,7 +94,9 @@ impl App {
         let offset = map.to_compiled(offset);
         let folder = self.python_package_folder();
         let service = self.beside.python.clone();
-        let thread = std::thread::Builder::new().stack_size(STACK_SIZE);
+        let thread = std::thread::Builder::new()
+            .name("editor-help".to_owned())
+            .stack_size(STACK_SIZE);
         Some(assist::run_on(thread, move || {
             let installed = folder.as_ref().map(|folder| environment(folder, &root));
             let package = folder.and_then(|folder| {

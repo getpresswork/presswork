@@ -14,6 +14,7 @@ use crate::fonts::Fonts;
 use crate::ide::Analysis;
 use crate::paths::quoted;
 use crate::render::{PageImage, render_page};
+use crate::stack::with_stack;
 use crate::world::World;
 
 pub const COVER_FILE: &str = "cover.typ";
@@ -278,7 +279,8 @@ pub fn cover_picture(
             (GUIDES_INPUT, "yes".to_owned()),
         ]);
     world.set_main_text(text);
-    let document = typst::compile::<PagedDocument>(&world).output.ok()?;
+    let compiled = with_stack(|| typst::compile::<PagedDocument>(&world));
+    let document = compiled.output.ok()?;
     render_page(&document, 0, pixel_per_pt, false)
 }
 

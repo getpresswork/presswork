@@ -148,11 +148,9 @@ impl App {
         document.run += 1;
         let run = document.run;
         let (sender, receiver) = futures::channel::oneshot::channel();
-        let spawned = std::thread::Builder::new()
-            .name("document".to_owned())
-            .spawn(move || {
-                let _ = sender.send(book.document_of(&file).map(Arc::new));
-            });
+        let spawned = presswork_typst::thread("document").spawn(move || {
+            let _ = sender.send(book.document_of(&file).map(Arc::new));
+        });
         if let Err(error) = spawned {
             tracing::error!(%error, "The document thread did not start");
             return Task::none();

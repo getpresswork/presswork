@@ -540,11 +540,9 @@ fn trouble_text(trouble: &Trouble, localizer: &Localizer) -> String {
 
 async fn pages_of(document: Arc<PagedDocument>) -> Result<Vec<ProofPage>, Trouble> {
     let (sender, receiver) = oneshot::channel();
-    let spawned = std::thread::Builder::new()
-        .name("typst-proof".to_owned())
-        .spawn(move || {
-            let _ = sender.send(proof_pages(&document));
-        });
+    let spawned = presswork_typst::thread("typst-proof").spawn(move || {
+        let _ = sender.send(proof_pages(&document));
+    });
     if let Err(error) = spawned {
         tracing::error!(%error, "The proof thread did not start");
     }

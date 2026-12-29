@@ -6277,10 +6277,12 @@ dependencies = [
  "png",
  "presswork-language",
  "presswork-project",
+ "rayon",
  "semver",
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "stacker",
  "tempfile",
  "thiserror 2.0.21",
  "toml 1.2.3+spec-1.1.0",
@@ -9966,8 +9968,6 @@ dependencies = [
 [[package]]
 name = "typst-syntax"
 version = "0.15.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "92a20d79df5d10c7fb0b4f7c18e4b2671edfc21e5ed9ad9894e18cccefd1c70f"
 dependencies = [
  "ecow",
  "rustc-hash 2.1.3",

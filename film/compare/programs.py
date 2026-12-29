@@ -21,6 +21,7 @@ SPEED_PATCHES = (
     "typst/patches/0030-Compute-only-the-sums-that-a-line-needs.patch",
     "typst/patches/0031-Find-the-script-of-ASCII-characters-without-a-search.patch",
     "typst/patches/0032-Shape-each-edge-of-a-text-one-time.patch",
+    "typst/patches/0034-Find-the-source-of-a-letter-without-a-search.patch",
     "comemo/patches/0001-Keep-the-parts-of-a-result-as-long-as-the-result.patch",
 )
 

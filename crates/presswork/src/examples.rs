@@ -45,17 +45,15 @@ impl Examples {
         self.pending = wanted.iter().map(|example| example.id).collect();
         let current = Arc::clone(&self.generation);
         let (sender, receiver) = mpsc::unbounded();
-        let spawned = std::thread::Builder::new()
-            .name("doc-examples".to_owned())
-            .spawn(move || {
-                for example in wanted {
-                    if current.load(Ordering::Relaxed) != generation
-                        || sender.unbounded_send(draw(&example)).is_err()
-                    {
-                        break;
-                    }
+        let spawned = presswork_typst::thread("doc-examples").spawn(move || {
+            for example in wanted {
+                if current.load(Ordering::Relaxed) != generation
+                    || sender.unbounded_send(draw(&example)).is_err()
+                {
+                    break;
                 }
-            });
+            }
+        });
         if spawned.is_err() {
             self.pending.clear();
             return Task::none();

@@ -49,7 +49,7 @@ The folder for `--programs` contains `presswork`, `presswork-official` and `pres
 
 The engine of the official Typst is the Typst of Presswork with two changes:
 
-- The patches 0001, 0002, 0020 and 0026 to 0032 for Typst and the patch for comemo are not in it. These are the patches for speed and memory.
+- The patches 0001, 0002, 0020, 0026 to 0032, and 0034 for Typst and the patch for comemo are not in it. These are the patches for speed and memory.
 - The project has the setting `typst-corrections = false`. This setting gives the pages of the official Typst.
 
 The other patches stay in it, because Presswork needs their functions. So both sides of the race are the same application, and only the engine is different.

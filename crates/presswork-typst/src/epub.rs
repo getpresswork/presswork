@@ -16,6 +16,7 @@ use crate::export::ExportError;
 use crate::markup::{Node, blocks_outside_text, escaped, parse, text_of, visit, write_nodes};
 use crate::outline::source_range;
 use crate::preflight::{Problem, ProblemKind};
+use crate::stack::with_stack;
 use crate::world::World;
 
 const FRONT: &str = "front";
@@ -128,7 +129,7 @@ pub(crate) fn epub(
     mut details: Publication,
 ) -> Result<Epub, ExportError> {
     let world = world.for_html();
-    let Warned { output, warnings } = typst::compile::<HtmlDocument>(&world);
+    let Warned { output, warnings } = with_stack(|| typst::compile::<HtmlDocument>(&world));
     let document = output.map_err(|errors| failed(&errors))?;
     let text = html(&document, &HtmlOptions::default()).map_err(|errors| failed(&errors))?;
     let problems = warnings

@@ -821,11 +821,9 @@ impl Preview {
         self.pending.extend(keys.iter().copied());
         let bleed = self.guides;
         let (sender, receiver) = oneshot::channel();
-        let spawned = std::thread::Builder::new()
-            .name("page-images".to_owned())
-            .spawn(move || {
-                let _ = sender.send(draw(&document, &wanted, bleed));
-            });
+        let spawned = presswork_typst::thread("page-images").spawn(move || {
+            let _ = sender.send(draw(&document, &wanted, bleed));
+        });
         if spawned.is_err() {
             for key in &keys {
                 self.pending.remove(key);

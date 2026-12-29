@@ -250,11 +250,9 @@ impl CoverDialog {
         let (root, file) = (self.root.clone(), self.file.clone());
         let (text, pages) = (self.text(), self.cover.pages);
         let (sender, receiver) = oneshot::channel();
-        let spawned = std::thread::Builder::new()
-            .name("cover".to_owned())
-            .spawn(move || {
-                let _ = sender.send(cover_picture(&root, &file, &text, pages, PIXEL_PER_PT));
-            });
+        let spawned = presswork_typst::thread("cover").spawn(move || {
+            let _ = sender.send(cover_picture(&root, &file, &text, pages, PIXEL_PER_PT));
+        });
         if let Err(error) = spawned {
             tracing::error!(%error, "The cover thread did not start");
             return Task::none();

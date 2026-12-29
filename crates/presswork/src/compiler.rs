@@ -301,12 +301,9 @@ impl Compiler {
         let sources = sources.into();
         let compile = self.compile_fn();
         let (sender, receiver) = oneshot::channel();
-        let spawned = std::thread::Builder::new()
-            .name("typst".to_owned())
-            .spawn(move || {
-                compile(&sources, |output| {
-                    let _ = sender.send(output);
-                });
+        let spawned = presswork_typst::thread("typst").spawn(move || {
+            compile(&sources, |output| {
+                let _ = sender.send(output);
             });
         if let Err(error) = spawned {
             tracing::error!(%error, "The compile thread did not start");
@@ -340,11 +337,9 @@ impl Compiler {
         let export = self.export_fn(profile, before);
         async move {
             let (sender, receiver) = oneshot::channel();
-            let spawned = std::thread::Builder::new()
-                .name("typst-export".to_owned())
-                .spawn(move || {
-                    let _ = sender.send(export(&sources));
-                });
+            let spawned = presswork_typst::thread("typst-export").spawn(move || {
+                let _ = sender.send(export(&sources));
+            });
             if let Err(error) = spawned {
                 tracing::error!(%error, "The export thread did not start");
             }

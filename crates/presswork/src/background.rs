@@ -7,11 +7,9 @@ pub(crate) async fn background<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Option<T> {
     let (sender, receiver) = oneshot::channel();
-    let spawned = std::thread::Builder::new()
-        .name(name.to_owned())
-        .spawn(move || {
-            let _ = sender.send(work());
-        });
+    let spawned = presswork_typst::thread(name).spawn(move || {
+        let _ = sender.send(work());
+    });
     if let Err(error) = spawned {
         tracing::error!(%error, name, "The thread did not start");
     }

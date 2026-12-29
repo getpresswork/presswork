@@ -4769,3 +4769,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Researchers know these functions from each PDF program. Without replies, a question about a source goes into the chat, and later nobody finds it at the page.
 - **Not in this version:** Highlights over more than one page. Colors. A drag into the editor.
 - **Other options:** Show the comments always next to the page. Then the page gets less width. Keep the last page on the server. Then each server knows what each member reads.
+
+## D476. Limits for very large texts
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (a paste of 16,000 lines stopped the program). Default (the limits).
+- **Decision:**
+  - A document can have 5,000 set and show rules in effect at one place, and a chain of 5,000 operations in one expression. After that, Typst gives an error with the place, and the program continues. Patches 0035 and 0036 do this.
+  - The threads that compile, export, draw pages, and examine the source have a stack of 64 MiB. The stack grows for the threads that Typst starts itself. The system gives this memory to the thread only when the thread uses it.
+  - On Windows, the main thread has a stack of 8 MiB, as on Linux and macOS.
+  - If a compile thread stops without an answer, the preview shows an error. Before this, the result looked like an empty book without errors.
+- **Reason:** Typst nests the content after each set and show rule one level deeper, so many rules used the full stack of 2 MiB. The operating system then stops the full program, and Presswork cannot catch this. A book with more than 5,000 rules at one place is not known. At the limit, the compilation already uses 2 GB of memory.
+- **Other options:** Only a larger stack. A longer paste then stops the program again. No nesting in Typst. This changes a large part of Typst, and each new version makes the patch difficult again.

@@ -1,13 +1,17 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use comemo::Tracked;
 use ecow::eco_format;
 use typst_library::World;
-use typst_library::diag::{HintedString, warning};
+use typst_library::diag::{HintedString, SourceResult, bail, warning};
 use typst_library::engine::Engine;
 use typst_library::foundations::{Binding, Context, IntoValue, Scopes, Value};
 use typst_syntax::Span;
 use typst_syntax::ast::{self, AstNode};
 
 use crate::FlowEvent;
+
+/// The maximum number of set and show rules that apply at the same place.
+const MAX_RULES: usize = 5_000;
 
 /// A virtual machine.
 ///
@@ -25,6 +29,8 @@ pub struct Vm<'a> {
     pub inspected: Option<Span>,
     /// Data that is contextually made accessible to code behind the scenes.
     pub context: Tracked<'a, Context<'a>>,
+    /// The number of set and show rules that apply to the current expression.
+    rules: usize,
 }
 
 impl<'a> Vm<'a> {
@@ -36,7 +42,37 @@ impl<'a> Vm<'a> {
         target: Span,
     ) -> Self {
         let inspected = target.id().and_then(|id| engine.traced.get(id));
-        Self { engine, context, flow: None, scopes, inspected }
+        Self { engine, context, flow: None, scopes, inspected, rules: 0 }
+    }
+
+    /// Evaluates the content after a set or show rule.
+    ///
+    /// Each rule nests this content one level deeper, and all later steps go
+    /// through the levels with recursion. Without a limit, a file with very many
+    /// rules needs more than the available stack, which ends the process.
+    pub(crate) fn after_rule<T>(
+        &mut self,
+        span: Span,
+        f: impl FnOnce(&mut Self) -> SourceResult<T>,
+    ) -> SourceResult<T> {
+        if self.rules >= MAX_RULES {
+            bail!(
+                span, "maximum number of set and show rules exceeded";
+                hint: "each rule applies to all content after it in the same block";
+                hint: "to end a rule earlier, put it in a block with its content";
+            );
+        }
+        self.rules += 1;
+
+        // Stacker is broken on WASM.
+        #[cfg(target_arch = "wasm32")]
+        let result = f(self);
+
+        #[cfg(not(target_arch = "wasm32"))]
+        let result = stacker::maybe_grow(64 * 1024, 2 * 1024 * 1024, || f(self));
+
+        self.rules -= 1;
+        result
     }
 
     /// Access the underlying world.

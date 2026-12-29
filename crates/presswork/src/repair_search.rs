@@ -66,14 +66,12 @@ impl RepairSearch {
         };
         let (sender, receiver) = mpsc::unbounded();
         let (problem, analysis) = (problem.clone(), analysis.clone());
-        let spawned = std::thread::Builder::new()
-            .name("repair".to_owned())
-            .spawn(move || {
-                analysis.repair(&problem, &settings, &stop, |trial| {
-                    let _ = sender.unbounded_send(Message::Tried(run, Box::new(trial)));
-                });
-                let _ = sender.unbounded_send(Message::Ended(run));
+        let spawned = presswork_typst::thread("repair").spawn(move || {
+            analysis.repair(&problem, &settings, &stop, |trial| {
+                let _ = sender.unbounded_send(Message::Tried(run, Box::new(trial)));
             });
+            let _ = sender.unbounded_send(Message::Ended(run));
+        });
         if let Err(error) = spawned {
             tracing::error!(%error, "The repair thread did not start");
         }
