@@ -114,6 +114,9 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Cmd+Option+F | Open the replace row. Cmd+H hides the application. |
 | Cmd+Option+Up and Cmd+Option+Down | Add a cursor above or below. |
 | Ctrl+G | Select the word, then add the next place of the same text, in place of Alt+J. Cmd+G goes to a line. |
+| Ctrl+A and Ctrl+E | Move to the start or the end of the line. |
+| Ctrl+B and Ctrl+F | Move to the previous or the next character. |
+| Ctrl+H and Ctrl+D | Delete the previous or the next character. |
 | Cmd+Option+[ and Cmd+Option+] | Fold or unfold. |
 | Shift+Cmd+E | Start or stop suggestion mode. |
 | Cmd+Option+M | Add a ticket. |
