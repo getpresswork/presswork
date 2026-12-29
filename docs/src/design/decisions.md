@@ -4719,3 +4719,16 @@ Do not change what an accepted decision says. You can correct its language. To c
   - An assignment applies at once. If a person loses it while the project is open, the window tells this and closes the project. Edits that the server does not have stay on the computer of the person.
 - **Reason:** A freelancer or an outside proofreader works on one book. The titles of the other books can be confidential.
 - **Other options:** A mark for confidential projects. Then each new project is open to all until a person remembers the mark.
+
+## D472. An administrator can see Presswork as a role or as a person
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (the simulation). Default (the details). This adds to D465 and D471.
+- **Decision:**
+  - An administrator selects a role or a member and starts a simulation. The window then shows the projects, the sources, and the commands that this role or person has.
+  - The server decides with the permissions of that role or person for each request. The application does not only hide things. So the simulation shows what the server really permits.
+  - A bar at the top of the window names the role or the person during the full simulation. One button in it ends the simulation.
+  - The administrator can try the commands. An edit, a comment, or an upload goes only into a copy for the simulation, and the copy goes away at the end. Other persons do not see it, and it does not have the name of the member.
+  - The simulation does not show the private content of a member: direct messages, private channels, and the inbox.
+  - The activity log of the organization records each simulation of a member, with the name of the administrator.
+- **Reason:** A role with switches is easy to set incorrectly. A list of permissions does not show an administrator that a freelancer can still open a confidential source.
+- **Other options:** A second account for tests. It needs a role of its own, and it cannot show what one specified person has. A sign-in as the member. Then the changes have the name of a person who did not make them.
