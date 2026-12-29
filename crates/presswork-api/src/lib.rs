@@ -17,7 +17,7 @@ mod session;
 mod ticket;
 mod work;
 
-pub use annotation::{Annotation, AnnotationChange, NewAnnotation, PageArea};
+pub use annotation::{Annotation, AnnotationChange, AnnotationReply, NewAnnotation, PageArea};
 pub use audit::{AuditAction, AuditEvent};
 pub use chat::{Channel, NewChannel, NewChannelMembers, NewChatMessage, NewDirectChannel};
 pub use document::{Document, NewDocument, PathChange, ProjectFile};
@@ -29,7 +29,8 @@ pub use library::{
     Quotation, QuotationCheck, QuotationState, SearchHit, Work,
 };
 pub use notification::{
-    ChatNotice, Notification, NotificationKind, ProofNotice, ReadNotifications, TaskNotice,
+    AnnotationNotice, ChatNotice, Notification, NotificationKind, ProofNotice, ReadNotifications,
+    TaskNotice,
 };
 pub use organization::{
     AcceptInvite, CreatedInvite, Joined, NewInvite, NewPassword, OrganizationMember,

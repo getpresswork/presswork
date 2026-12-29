@@ -353,7 +353,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_client_uses_the_protocol_of_an_older_server() {
-        let (address, count) = server_of(9, UNSUPPORTED_PROTOCOL).await;
+        let (address, count) = server_of(PROTOCOL - 1, UNSUPPORTED_PROTOCOL).await;
 
         let live = Live::connect(&address, "pws_ann").await.unwrap();
 

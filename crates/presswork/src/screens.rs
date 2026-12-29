@@ -13,8 +13,8 @@ use presswork_ui::{font, font_size};
 
 use presswork_api::live::{ChatMessage, ServerMessage as LiveMessage};
 use presswork_api::{
-    Annotation, Comment, Document, Edition, FileState, LabelStyle, LibraryFile, PageArea, Project,
-    QuotationCheck, QuotationState, SearchHit, Task, TaskState, Work,
+    Annotation, AnnotationReply, Comment, Document, Edition, FileState, LabelStyle, LibraryFile,
+    PageArea, Project, QuotationCheck, QuotationState, SearchHit, Task, TaskState, Work,
 };
 use presswork_client::Api;
 use presswork_editor::{Action as EditorAction, Motion, VimKey};
@@ -978,6 +978,7 @@ fn render_inbox(app: &mut App, document: Uuid, stamp: jiff::Timestamp) {
         chat: None,
         task: None,
         proof: None,
+        annotation: None,
     };
     let notifications = vec![
         presswork_api::Notification {
@@ -1441,6 +1442,7 @@ fn render_publish_server(app: &mut App) {
             title: "Second proof".to_owned(),
             page: 3,
         }),
+        annotation: None,
     };
     let id = notification.id;
     for message in [
@@ -1871,9 +1873,17 @@ fn render_reader_notes(app: &mut App, edition: Uuid, pages: &[presswork_ocr::Pag
             author_id: None,
             author_name: author.to_owned(),
             created_at: Timestamp::UNIX_EPOCH,
+            replies: Vec::new(),
         }
     };
-    let notes = vec![
+    let reply = |id: u128, words: &str, author: &str| AnnotationReply {
+        id: Uuid::from_u128(id),
+        author_name: author.to_owned(),
+        text: words.to_owned(),
+        own: author == "Ann",
+        created_at: Timestamp::UNIX_EPOCH,
+    };
+    let mut notes = vec![
         note(
             1,
             1,
@@ -1896,6 +1906,14 @@ fn render_reader_notes(app: &mut App, edition: Uuid, pages: &[presswork_ocr::Pag
             "Cleo",
         ),
     ];
+    notes[2].replies = vec![
+        reply(
+            11,
+            "The older edition has the same sentence, on page 41.",
+            "Dev",
+        ),
+        reply(12, "Then I cite that one.", "Ann"),
+    ];
     for message in [
         NotesMessage::Loaded(Ok(notes)),
         NotesMessage::Toggle,
@@ -1908,6 +1926,12 @@ fn render_reader_notes(app: &mut App, edition: Uuid, pages: &[presswork_ocr::Pag
         );
     }
     render(app, "server-library-notes");
+    let select = ReaderMessage::Notes(NotesMessage::Select(Uuid::from_u128(3)));
+    send(
+        app,
+        Message::Library(LibraryMessage::Reader(edition, select)),
+    );
+    render(app, "server-library-replies");
     let beside = LibraryMessage::Reader(edition, ReaderMessage::Beside);
     send(app, Message::Library(beside));
     render(app, "source-beside");

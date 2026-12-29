@@ -547,19 +547,35 @@ reader-matches = { $current } of { $count }
 reader-no-matches = No matches
 reader-searching = Searching
 reader-highlight = Highlight
+reader-comment = Comment
+library-source-gone = This source is not in the library now.
 reader-notes = Notes
-notes-empty = Select text on a page, then click Highlight. The notes that your team shares show here too.
+notes-empty = Select text on a page, then click Highlight or Comment. The notes that your team shares show here too.
 notes-page = Page { $page }
 notes-private = Only you see this note.
-notes-edit = Write a note
+notes-write = Write a comment
+notes-edit = Edit
+notes-open = Open the comment
 notes-share = Share with the team
+notes-share-new = Share with the team
 notes-unshare = Make private
 notes-delete = Delete
 notes-delete-confirm = Delete the note
 notes-cite = Cite
 notes-save = Save
 notes-cancel = Cancel
-notes-placeholder = A note about this text
+notes-placeholder = A comment about this text
+notes-reply = Reply
+notes-reply-placeholder = Write a reply
+notes-reply-delete = Delete the reply
+notes-replies = { $count ->
+    [one] 1 reply
+   *[other] { $count } replies
+}
+notes-more-replies = { $count ->
+    [one] 1 earlier reply
+   *[other] { $count } earlier replies
+}
 reader-beside = Show next to the text
 reader-insert = Insert the text
 reader-insert-page = Insert the page
@@ -572,6 +588,17 @@ reader-recognize-failed = The text recognition did not start. { $reason }
 reader-copy = Copy
 reader-cite-page = Cite this page
 reader-cite-quotation = Cite the quotation
+reader-contents = Contents of the file
+reader-go-back = Back to page { $page }
+reader-go-to-page = Go to page { $page }
+reader-zoom-in = Zoom in
+reader-zoom-out = Zoom out
+reader-fit-width = Fit the width
+reader-fit-page = Fit the page
+reader-previous-match = Previous match
+reader-next-match = Next match
+reader-open-link = Open the link
+reader-copy-link = Copy the address
 library-add-edition = Add edition…
 library-other-edition = Not the standard edition
 library-standard = Standard edition
@@ -809,6 +836,8 @@ inbox-mentioned = { $name } wrote your name in a ticket
 inbox-replied = { $name } wrote a reply
 inbox-chat-mentioned = { $name } wrote your name in the chat
 inbox-chat-replied = { $name } answered in a thread of the chat
+inbox-note-replied = { $name } replied to a note in the library
+inbox-note-mentioned = { $name } wrote your name in a note in the library
 inbox-proof-commented = { $name } wrote a comment on a proof
 inbox-proof-place = { $project } · { $proof }, page { $page }
 inbox-task-assigned = { $name } gave a task to you

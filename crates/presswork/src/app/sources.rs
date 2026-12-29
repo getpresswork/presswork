@@ -120,6 +120,10 @@ impl App {
         match message {
             pdf_view::Message::Insert => return self.insert_from_source(),
             pdf_view::Message::Recognize => return self.load_recognition(),
+            pdf_view::Message::OpenAddress(address) => {
+                (self.opener.link)(&address);
+                return Task::none();
+            }
             _ => {}
         }
         match &mut self.beside.source {

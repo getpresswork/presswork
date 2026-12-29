@@ -16,7 +16,7 @@ pub(crate) const TOP_BAR: &str = "top-bar";
 pub(crate) const STATUS_BAR: &str = "status-bar";
 const TRAFFIC_LIGHTS: f32 = 76.0;
 const OUTLINE: bool = cfg!(target_os = "linux");
-const TIP_DELAY: Duration = Duration::from_millis(500);
+pub(crate) const TIP_DELAY: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Controls {

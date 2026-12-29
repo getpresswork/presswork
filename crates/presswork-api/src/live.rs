@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::{Channel, Notification, Ticket, Work};
 
-pub const PROTOCOL: u32 = 10;
+pub const PROTOCOL: u32 = 11;
 const OLDEST_PROTOCOL: u32 = 2;
 /// The desktop application uses all messages of the client up to this version.
 const OLDEST_SERVER_PROTOCOL: u32 = 9;
@@ -19,6 +19,7 @@ pub const TASK_PROTOCOL: u32 = 7;
 pub const PROOF_PROTOCOL: u32 = 8;
 pub const FILES_PROTOCOL: u32 = 9;
 pub const PROOF_LIST_PROTOCOL: u32 = 10;
+pub const ANNOTATION_PROTOCOL: u32 = 11;
 
 pub const UNSUPPORTED_PROTOCOL: &str = "unsupported_protocol";
 pub const OUTDATED_CLIENT: &str = "outdated_client";
@@ -234,6 +235,9 @@ pub enum ServerMessage {
         project: Uuid,
         proof: Uuid,
     },
+    AnnotationsChanged {
+        edition: Uuid,
+    },
 }
 
 pub type EncodeError = rmp_serde::encode::Error;
@@ -421,6 +425,9 @@ impl fmt::Debug for ServerMessage {
                 .field("proof", proof)
                 .finish(),
             Self::FilesChanged { project } => one_id(formatter, "FilesChanged", "project", project),
+            Self::AnnotationsChanged { edition } => {
+                one_id(formatter, "AnnotationsChanged", "edition", edition)
+            }
         }
     }
 }
@@ -581,6 +588,7 @@ mod tests {
                     chat: None,
                     task: None,
                     proof: None,
+                    annotation: None,
                 }),
             },
         ];
@@ -642,7 +650,7 @@ mod tests {
 
     #[test]
     fn the_server_accepts_the_protocols_from_2() {
-        assert_eq!(PROTOCOL, 10);
+        assert_eq!(PROTOCOL, 11);
         assert!(supported(2));
         assert!(supported(3));
         assert!(supported(4));
@@ -653,7 +661,8 @@ mod tests {
         assert!(supported(8));
         assert!(supported(9));
         assert!(supported(10));
-        assert!(!supported(11));
+        assert!(supported(11));
+        assert!(!supported(12));
         assert!(!reply_protocol(5));
         assert!(reply_protocol(6));
         assert!(!presence_protocol(2));
@@ -672,7 +681,7 @@ mod tests {
 
     #[test]
     fn a_client_starts_with_its_newest_version() {
-        assert_eq!(client_protocols().collect::<Vec<_>>(), [10, 9]);
+        assert_eq!(client_protocols().collect::<Vec<_>>(), [11, 10, 9]);
     }
 
     fn client_messages() -> [ClientMessage; 8] {
@@ -717,7 +726,7 @@ mod tests {
         ]
     }
 
-    fn server_messages() -> [ServerMessage; 12] {
+    fn server_messages() -> [ServerMessage; 13] {
         [
             ServerMessage::Welcome {
                 user: document(),
@@ -763,6 +772,9 @@ mod tests {
             ServerMessage::ProofChanged {
                 project: Uuid::from_u128(13),
                 proof: Uuid::from_u128(14),
+            },
+            ServerMessage::AnnotationsChanged {
+                edition: Uuid::from_u128(15),
             },
             ServerMessage::WorkChanged {
                 work: Box::new(crate::Work {
@@ -873,6 +885,7 @@ mod tests {
                     Uuid::from_u128(13),
                     Uuid::from_u128(14)
                 ),
+                format!("AnnotationsChanged {{ edition: {} }}", Uuid::from_u128(15)),
                 format!("WorkChanged {{ work: {} }}", Uuid::from_u128(10)),
             ]
         );

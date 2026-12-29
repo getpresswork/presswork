@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use jiff_sqlx::Timestamp as SqlTimestamp;
 use presswork_api::live::ChatMessage;
-use presswork_api::{ChatNotice, Notification, NotificationKind, ProofNotice, TaskNotice, Ticket};
+use presswork_api::{
+    AnnotationNotice, ChatNotice, Notification, NotificationKind, ProofNotice, TaskNotice, Ticket,
+};
 use serde::Deserialize;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -72,6 +74,7 @@ fn notification(row: NotificationRow) -> Option<Notification> {
         chat: None,
         task: None,
         proof: None,
+        annotation: None,
     })
 }
 
@@ -255,6 +258,7 @@ fn chat_notification(row: ChatRow) -> Option<Notification> {
         }),
         task: None,
         proof: None,
+        annotation: None,
     })
 }
 
@@ -371,6 +375,7 @@ fn task_notification(row: TaskNoticeRow) -> Option<Notification> {
         read,
         chat: None,
         proof: None,
+        annotation: None,
         task: Some(TaskNotice {
             organization,
             project_name,
@@ -454,6 +459,7 @@ fn proof_notification(row: ProofNoticeRow) -> Notification {
             title,
             page,
         }),
+        annotation: None,
     }
 }
 
@@ -489,6 +495,119 @@ pub(crate) async fn notify_proof(
     Ok(row.map(|row| (user, proof_notification(row))))
 }
 
+const ANNOTATION_SELECT: &str = "SELECT notifications.id, notifications.kind, \
+     notifications.actor_id, COALESCE(actor.name, ''), notifications.created_at, \
+     notifications.read_at IS NOT NULL, works.organization_id, works.id, editions.id, \
+     annotations.id, works.title, annotations.page, annotations.quote, annotation_replies.text \
+     FROM notifications \
+     JOIN annotation_replies ON annotation_replies.id = notifications.annotation_reply_id \
+     JOIN annotations ON annotations.id = annotation_replies.annotation_id \
+     AND (annotations.shared OR annotations.author_id = notifications.user_id) \
+     JOIN editions ON editions.id = annotations.edition_id \
+     JOIN works ON works.id = editions.work_id \
+     JOIN memberships ON memberships.organization_id = works.organization_id \
+     AND memberships.user_id = notifications.user_id \
+     LEFT JOIN users actor ON actor.id = notifications.actor_id";
+
+type AnnotationNoticeRow = (
+    Uuid,
+    String,
+    Option<Uuid>,
+    String,
+    SqlTimestamp,
+    bool,
+    Uuid,
+    Uuid,
+    Uuid,
+    Uuid,
+    String,
+    i32,
+    String,
+    String,
+);
+
+fn annotation_notification(row: AnnotationNoticeRow) -> Option<Notification> {
+    let (
+        id,
+        kind,
+        actor_id,
+        actor_name,
+        at,
+        read,
+        organization,
+        work,
+        edition,
+        annotation,
+        title,
+        page,
+        quote,
+        text,
+    ) = row;
+    Some(Notification {
+        id,
+        kind: NotificationKind::parse(&kind)?,
+        ticket_id: Uuid::nil(),
+        document_id: Uuid::nil(),
+        project_id: Uuid::nil(),
+        path: String::new(),
+        quote: excerpt(&quote),
+        actor_id,
+        actor_name,
+        excerpt: excerpt(&text),
+        created_at: at.to_jiff(),
+        read,
+        chat: None,
+        task: None,
+        proof: None,
+        annotation: Some(AnnotationNotice {
+            organization,
+            work,
+            edition,
+            annotation,
+            title,
+            page: u32::try_from(page).unwrap_or(1),
+        }),
+    })
+}
+
+pub(crate) async fn notify_annotation(
+    pool: &PgPool,
+    reply: Uuid,
+    actor: Uuid,
+    recipients: &[(Uuid, NotificationKind)],
+) -> Result<Vec<(Uuid, Notification)>, sqlx::Error> {
+    let mut found = Vec::with_capacity(recipients.len());
+    for (user, kind) in recipients {
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO notifications (id, user_id, kind, annotation_reply_id, actor_id) \
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(id)
+        .bind(user)
+        .bind(kind.as_str())
+        .bind(reply)
+        .bind(actor)
+        .execute(pool)
+        .await?;
+        let row: Option<AnnotationNoticeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "{ANNOTATION_SELECT} WHERE notifications.id = $1"
+        )))
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
+        found.extend(
+            row.and_then(annotation_notification)
+                .map(|notification| (*user, notification)),
+        );
+    }
+    Ok(found)
+}
+
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each field is a parameter of the address"
+)]
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 pub struct InboxQuery {
     #[serde(default)]
@@ -497,6 +616,8 @@ pub struct InboxQuery {
     pub tasks: bool,
     #[serde(default)]
     pub proofs: bool,
+    #[serde(default)]
+    pub library: bool,
 }
 
 pub async fn inbox(
@@ -545,6 +666,17 @@ pub async fn inbox(
         .fetch_all(pool)
         .await?;
         found.extend(rows.into_iter().map(proof_notification));
+    }
+    if query.library {
+        let rows: Vec<AnnotationNoticeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "{ANNOTATION_SELECT} WHERE notifications.user_id = $1 \
+             ORDER BY notifications.created_at DESC, notifications.id DESC LIMIT $2"
+        )))
+        .bind(user)
+        .bind(INBOX)
+        .fetch_all(pool)
+        .await?;
+        found.extend(rows.into_iter().filter_map(annotation_notification));
     }
     found.sort_by_key(|found| std::cmp::Reverse((found.created_at, found.id)));
     found.truncate(usize::try_from(INBOX).unwrap_or(usize::MAX));

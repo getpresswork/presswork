@@ -4752,3 +4752,20 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A maximized window has the same tree of widgets as a window with edges. Only the edges and the outline go away. With a different tree, iced forgets the state of each widget.
 - **Reason:** A chapter of 1.2 MB needed 90 milliseconds for each step when a person moved the edge of a pane, and 700 milliseconds when a person maximized the window. Now a step needs 3 milliseconds. The computer for these measurements has no graphics card, and they do not contain the time to draw.
 - **Other options:** New rows only after the person releases the edge. Then the text does not follow the edge. A thread for the rows. Then the text can show for a moment with rows for a different width.
+
+## D475. Replies, links, and the table of contents in the reader
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (the comment below the pointer, and a click that opens a comment to add to it). Default (the details). This adds to D323.
+- **Decision:**
+  - Each member can reply to a shared annotation. The author of a private annotation can also add to it. A reply has 4000 characters or less, and only its author can delete it.
+  - The author of the annotation and the persons who replied before get a notice in the inbox. A member who can see the annotation also gets one if a reply contains `@` and the name of this member. A click on the notice opens the source at the note.
+  - The server tells the open readers about each change of a shared annotation. A text that a person writes at this time stays.
+  - A mark with a comment has a small sign. The comment and its last three replies show while the pointer is on the mark, and a click opens them in the list. The page does not move if the mark is in view.
+  - **Highlight** only marks the text. **Comment** marks it and opens the field for the comment. The field has a check box to share it. This changes a part of D323, where each highlight opened the field.
+  - The links of the file work. A link to a web page opens in the browser, and its address shows before the click. The reader ignores each link that starts a program or opens a local file.
+  - A panel at the left shows the table of contents of the file. A button goes back to the place before a link or a chapter.
+  - The keys, the wheel with the Ctrl key, and the right mouse button work as in other PDF programs. A page can fit completely into the window.
+  - A file opens at the page that the person read last on this computer.
+- **Reason:** Researchers know these functions from each PDF program. Without replies, a question about a source goes into the chat, and later nobody finds it at the page.
+- **Not in this version:** Highlights over more than one page. Colors. A drag into the editor.
+- **Other options:** Show the comments always next to the page. Then the page gets less width. Keep the last page on the server. Then each server knows what each member reads.

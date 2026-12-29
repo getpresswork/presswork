@@ -174,18 +174,34 @@ In this pane, **Cite the page** and **Cite the quotation** work as in the reader
 
 The text of a scanned page can have mistakes. Compare it with the page next to it.
 
+### Go through a file
+
+- If the file has a table of contents, the button **Contents of the file** shows it at the left. Click a chapter to go to it.
+- Click a link in the text to go to its page. A link to a web page opens in your browser. Point to the link to see its address first.
+- The button with the arrow goes back to the place before the link or the chapter.
+- Turn the mouse wheel and hold **Ctrl** to change the size of the pages. Two buttons fit the width or the full page into the window.
+- The arrow keys, **Page Up**, **Page Down**, **Home**, and **End** move the pages. **Ctrl+F** goes to the search field.
+- Click the right mouse button on a page to see all commands for the text, the comment, or the link below the pointer.
+
+A file opens at the page that you read last on this computer.
+
 ### Highlights and notes
 
 You can mark text on the pages of a source and write a note about it.
 
 ![A source with highlights, and the list of the notes at the right](../images/notes.png)
 
-1. Select text on a page, then click **Highlight**.
-2. Write a note, then click **Save**. If you do not need a note, click **Cancel**. The highlight stays.
+1. Select text on a page.
+2. Click **Highlight** to mark the text, or **Comment** to mark it and write a comment.
+3. Write the comment, then click **Save**. Select **Share with the team** first if all members can read it.
 
-The button with the note sign shows or hides the list of the notes. Click a note to go to its place on the page. Click a highlight on a page to select its note.
+A mark with a comment has a small sign. Point to the mark to read the comment and its last replies. Click the mark to open the comment in the list at the right.
 
-A new note is private, and only you see it. Click **Share with the team** to show it to all members of the organization. To take it back, click **Make private**. Only the author of a note can change or delete it.
+To reply, click the comment, write your text in the field **Write a reply**, then click **Reply**. The author of the comment and all persons who replied before get a notice in the inbox. If you write `@` and the name of a member, this member gets a notice too. A click on the notice opens the source at the comment.
+
+The button with the note sign shows or hides the list of the notes. Click a note to go to its place on the page.
+
+A new note is private, and only you see it. Click **Share with the team** to show it to all members of the organization. To take it back, click **Make private**. Only the author of a note can change or delete it. You can delete your own replies.
 
 **Cite** puts the marked text and its citation at the cursor of your document.
 

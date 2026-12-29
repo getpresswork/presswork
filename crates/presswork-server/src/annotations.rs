@@ -1,16 +1,21 @@
+use std::collections::HashMap;
+
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::{get, patch};
+use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
 use jiff_sqlx::Timestamp as SqlTimestamp;
-use presswork_api::{Annotation, AnnotationChange, ApiError, NewAnnotation, PageArea};
+use presswork_api::live::{ANNOTATION_PROTOCOL, ServerMessage};
+use presswork_api::{
+    Annotation, AnnotationChange, AnnotationReply, ApiError, NewAnnotation, NewComment, PageArea,
+};
 use presswork_domain::Action;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::http::{Caller, HttpError};
-use crate::library;
 use crate::routes::{AppState, authorize};
+use crate::{library, notifications, tickets, work};
 
 const MAX_AREAS: usize = 500;
 const MAX_QUOTE: usize = 10_000;
@@ -33,6 +38,7 @@ type Row = (
     String,
     SqlTimestamp,
 );
+type ReplyRow = (Uuid, Uuid, Option<Uuid>, String, String, SqlTimestamp);
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
@@ -43,6 +49,11 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(
             "/api/v1/annotations/{id}",
             patch(change_annotation).delete(delete_annotation),
+        )
+        .route("/api/v1/annotations/{id}/replies", post(add_reply))
+        .route(
+            "/api/v1/annotations/{id}/replies/{reply}",
+            delete(delete_reply),
         )
 }
 
@@ -88,11 +99,14 @@ pub(crate) async fn add_annotation(
     Path(id): Path<Uuid>,
     Json(new): Json<NewAnnotation>,
 ) -> Result<(StatusCode, Json<Annotation>), HttpError> {
-    may_read(&state, id, signed.user_id).await?;
+    let organization = may_read(&state, id, signed.user_id).await?;
     check(&new).map_err(|problem| HttpError::Invalid(problem.to_owned()))?;
     let added = add(&state.database, id, signed.user_id, &new)
         .await
         .map_err(internal)?;
+    if added.shared {
+        tell(&state, organization, id).await;
+    }
     Ok((StatusCode::CREATED, Json(added)))
 }
 
@@ -122,12 +136,15 @@ pub(crate) async fn change_annotation(
     {
         return Err(HttpError::Invalid(NOTE_TOO_LONG.to_owned()));
     }
-    may_change(&state, id, signed.user_id).await?;
-    change_own(&state.database, id, signed.user_id, &change)
+    let organization = may_change(&state, id, signed.user_id).await?;
+    let changed = change_own(&state.database, id, signed.user_id, &change)
         .await
         .map_err(internal)?
-        .map(Json)
-        .ok_or(HttpError::NotFound)
+        .ok_or(HttpError::NotFound)?;
+    if changed.shared || change.shared.is_some() {
+        tell(&state, organization, changed.edition_id).await;
+    }
+    Ok(Json(changed))
 }
 
 #[utoipa::path(
@@ -146,18 +163,135 @@ pub(crate) async fn delete_annotation(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, HttpError> {
-    may_change(&state, id, signed.user_id).await?;
-    let deleted = delete_own(&state.database, id, signed.user_id)
+    let organization = may_change(&state, id, signed.user_id).await?;
+    let (edition, shared) = delete_own(&state.database, id, signed.user_id)
+        .await
+        .map_err(internal)?
+        .ok_or(HttpError::NotFound)?;
+    if shared {
+        tell(&state, organization, edition).await;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/annotations/{id}/replies",
+    tag = "library",
+    security(("bearer" = [])),
+    params(("id" = Uuid, Path, description = "The ID of the annotation.")),
+    request_body = NewComment,
+    responses(
+        (status = 201, description = "The annotation with the new reply.", body = Annotation),
+        (status = 400, description = "The reply is empty or too long.", body = ApiError),
+        (status = 404, description = "The annotation does not exist for this user.", body = ApiError)
+    )
+)]
+pub(crate) async fn add_reply(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path(id): Path<Uuid>,
+    Json(new): Json<NewComment>,
+) -> Result<(StatusCode, Json<Annotation>), HttpError> {
+    let user = signed.user_id;
+    let (organization, before) = may_see(&state, id, user).await?;
+    let text = storable(&new.text);
+    if text.is_empty() || text.chars().count() > MAX_NOTE {
+        return Err(HttpError::Invalid(REPLY_LENGTH.to_owned()));
+    }
+    let reply = insert_reply(&state.database, id, user, &text)
         .await
         .map_err(internal)?;
-    if deleted {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(HttpError::NotFound)
+    let after = find(&state.database, id, user).await.map_err(internal)?;
+    if before.shared {
+        tell(&state, organization, before.edition_id).await;
+        tell_readers(&state, organization, id, reply, user, &text).await?;
     }
+    Ok((StatusCode::CREATED, Json(after)))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/annotations/{id}/replies/{reply}",
+    tag = "library",
+    security(("bearer" = [])),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the annotation."),
+        ("reply" = Uuid, Path, description = "The ID of the reply.")
+    ),
+    responses(
+        (status = 200, description = "The annotation without the reply.", body = Annotation),
+        (status = 404, description = "The user has no reply with this ID.", body = ApiError)
+    )
+)]
+pub(crate) async fn delete_reply(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+    Path((id, reply)): Path<(Uuid, Uuid)>,
+) -> Result<Json<Annotation>, HttpError> {
+    let user = signed.user_id;
+    let (organization, before) = may_see(&state, id, user).await?;
+    let deleted = sqlx::query(
+        "DELETE FROM annotation_replies WHERE id = $1 AND annotation_id = $2 AND author_id = $3",
+    )
+    .bind(reply)
+    .bind(id)
+    .bind(user)
+    .execute(&state.database)
+    .await
+    .map_err(internal)?;
+    if deleted.rows_affected() == 0 {
+        return Err(HttpError::NotFound);
+    }
+    if before.shared {
+        tell(&state, organization, before.edition_id).await;
+    }
+    let after = find(&state.database, id, user).await.map_err(internal)?;
+    Ok(Json(after))
+}
+
+/// Tells the members that the shared annotations of an edition changed.
+async fn tell(state: &AppState, organization: Uuid, edition: Uuid) {
+    let message = ServerMessage::AnnotationsChanged { edition };
+    state
+        .hub
+        .tell_since(organization, ANNOTATION_PROTOCOL, &message)
+        .await;
+}
+
+/// Puts the reply into the inboxes of the author, the persons who replied, and the persons
+/// whom the reply mentions.
+async fn tell_readers(
+    state: &AppState,
+    organization: Uuid,
+    annotation: Uuid,
+    reply: Uuid,
+    actor: Uuid,
+    text: &str,
+) -> Result<(), HttpError> {
+    let members = work::members(&state.database, organization).await?;
+    let mentioned = tickets::mentioned(text, &members);
+    let participants = participants(&state.database, annotation)
+        .await
+        .map_err(internal)?;
+    let recipients = notifications::recipients(participants, actor, &mentioned);
+    let notices = notifications::notify_annotation(&state.database, reply, actor, &recipients)
+        .await
+        .map_err(internal)?;
+    for (user, notification) in notices {
+        let message = ServerMessage::Notified {
+            notification: Box::new(notification),
+        };
+        state
+            .hub
+            .tell_user_since(user, ANNOTATION_PROTOCOL, &message)
+            .await;
+    }
+    Ok(())
 }
 
 const NOTE_TOO_LONG: &str = "A note can have 4000 characters or fewer.";
+const REPLY_LENGTH: &str = "A reply needs 1 to 4000 characters.";
 
 fn check(new: &NewAnnotation) -> Result<(), &'static str> {
     if new.page == 0 || i32::try_from(new.page).is_err() {
@@ -185,15 +319,28 @@ fn check(new: &NewAnnotation) -> Result<(), &'static str> {
     Ok(())
 }
 
-async fn may_read(state: &AppState, edition: Uuid, user: Uuid) -> Result<(), HttpError> {
+async fn may_read(state: &AppState, edition: Uuid, user: Uuid) -> Result<Uuid, HttpError> {
     let (organization, _) = library::edition_owner(&state.database, edition)
         .await?
         .ok_or(HttpError::NotFound)?;
     authorize(state, organization, user, Action::ReadLibrary).await?;
-    Ok(())
+    Ok(organization)
 }
 
-async fn may_change(state: &AppState, annotation: Uuid, user: Uuid) -> Result<(), HttpError> {
+async fn may_see(
+    state: &AppState,
+    annotation: Uuid,
+    user: Uuid,
+) -> Result<(Uuid, Annotation), HttpError> {
+    let found = visible(&state.database, annotation, user)
+        .await
+        .map_err(internal)?
+        .ok_or(HttpError::NotFound)?;
+    let organization = may_read(state, found.edition_id, user).await?;
+    Ok((organization, found))
+}
+
+async fn may_change(state: &AppState, annotation: Uuid, user: Uuid) -> Result<Uuid, HttpError> {
     let edition: Option<Uuid> =
         sqlx::query_scalar("SELECT edition_id FROM annotations WHERE id = $1 AND author_id = $2")
             .bind(annotation)
@@ -236,7 +383,45 @@ fn annotation(row: Row, user: Uuid) -> Annotation {
         author_id,
         author_name,
         created_at: created.to_jiff(),
+        replies: Vec::new(),
     }
+}
+
+/// Adds its replies to each annotation, the oldest reply first.
+async fn with_replies(
+    pool: &PgPool,
+    mut annotations: Vec<Annotation>,
+    user: Uuid,
+) -> Result<Vec<Annotation>, sqlx::Error> {
+    let ids: Vec<Uuid> = annotations.iter().map(|annotation| annotation.id).collect();
+    let rows: Vec<ReplyRow> = sqlx::query_as(
+        "SELECT annotation_replies.annotation_id, annotation_replies.id, \
+         annotation_replies.author_id, COALESCE(users.name, ''), annotation_replies.text, \
+         annotation_replies.created_at FROM annotation_replies \
+         LEFT JOIN users ON users.id = annotation_replies.author_id \
+         WHERE annotation_replies.annotation_id = ANY($1) \
+         ORDER BY annotation_replies.created_at, annotation_replies.id",
+    )
+    .bind(&ids)
+    .fetch_all(pool)
+    .await?;
+    let mut replies: HashMap<Uuid, Vec<AnnotationReply>> = HashMap::new();
+    for (annotation, id, author, author_name, text, created) in rows {
+        replies
+            .entry(annotation)
+            .or_default()
+            .push(AnnotationReply {
+                id,
+                author_name,
+                text,
+                own: author == Some(user),
+                created_at: created.to_jiff(),
+            });
+    }
+    for annotation in &mut annotations {
+        annotation.replies = replies.remove(&annotation.id).unwrap_or_default();
+    }
+    Ok(annotations)
 }
 
 async fn list(pool: &PgPool, edition: Uuid, user: Uuid) -> Result<Vec<Annotation>, sqlx::Error> {
@@ -249,17 +434,58 @@ async fn list(pool: &PgPool, edition: Uuid, user: Uuid) -> Result<Vec<Annotation
     .bind(user)
     .fetch_all(pool)
     .await?;
-    Ok(rows.into_iter().map(|row| annotation(row, user)).collect())
+    let found = rows.into_iter().map(|row| annotation(row, user)).collect();
+    with_replies(pool, found, user).await
+}
+
+async fn visible(pool: &PgPool, id: Uuid, user: Uuid) -> Result<Option<Annotation>, sqlx::Error> {
+    let row: Option<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{SELECT} WHERE annotations.id = $1 \
+         AND (annotations.shared OR annotations.author_id = $2)"
+    )))
+    .bind(id)
+    .bind(user)
+    .fetch_optional(pool)
+    .await?;
+    let found = row.map(|row| annotation(row, user)).into_iter().collect();
+    Ok(with_replies(pool, found, user).await?.pop())
 }
 
 async fn find(pool: &PgPool, id: Uuid, user: Uuid) -> Result<Annotation, sqlx::Error> {
-    let row: Row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{SELECT} WHERE annotations.id = $1"
-    )))
+    visible(pool, id, user)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)
+}
+
+async fn insert_reply(
+    pool: &PgPool,
+    annotation: Uuid,
+    user: Uuid,
+    text: &str,
+) -> Result<Uuid, sqlx::Error> {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO annotation_replies (id, annotation_id, author_id, text) \
+         VALUES ($1, $2, $3, $4)",
+    )
     .bind(id)
-    .fetch_one(pool)
+    .bind(annotation)
+    .bind(user)
+    .bind(text)
+    .execute(pool)
     .await?;
-    Ok(annotation(row, user))
+    Ok(id)
+}
+
+async fn participants(pool: &PgPool, annotation: Uuid) -> Result<Vec<Uuid>, sqlx::Error> {
+    let persons: Vec<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT author_id FROM annotations WHERE id = $1 \
+         UNION SELECT author_id FROM annotation_replies WHERE annotation_id = $1",
+    )
+    .bind(annotation)
+    .fetch_all(pool)
+    .await?;
+    Ok(persons.into_iter().flatten().collect())
 }
 
 fn storable(text: &str) -> String {
@@ -317,13 +543,19 @@ async fn change_own(
     find(pool, id, user).await.map(Some)
 }
 
-async fn delete_own(pool: &PgPool, id: Uuid, user: Uuid) -> Result<bool, sqlx::Error> {
-    let deleted = sqlx::query("DELETE FROM annotations WHERE id = $1 AND author_id = $2")
-        .bind(id)
-        .bind(user)
-        .execute(pool)
-        .await?;
-    Ok(deleted.rows_affected() > 0)
+/// Gives the edition of the deleted annotation, and whether the annotation was shared.
+async fn delete_own(
+    pool: &PgPool,
+    id: Uuid,
+    user: Uuid,
+) -> Result<Option<(Uuid, bool)>, sqlx::Error> {
+    sqlx::query_as(
+        "DELETE FROM annotations WHERE id = $1 AND author_id = $2 RETURNING edition_id, shared",
+    )
+    .bind(id)
+    .bind(user)
+    .fetch_optional(pool)
+    .await
 }
 
 #[cfg(test)]
@@ -441,8 +673,11 @@ mod tests {
         assert_eq!(changed.note, "Check this.");
         assert_eq!(list(pool, edition, bob.id).await.unwrap().len(), 2);
 
-        assert!(!delete_own(pool, shared.id, ann.id).await.unwrap());
-        assert!(delete_own(pool, shared.id, bob.id).await.unwrap());
+        assert_eq!(delete_own(pool, shared.id, ann.id).await.unwrap(), None);
+        assert_eq!(
+            delete_own(pool, shared.id, bob.id).await.unwrap(),
+            Some((edition, true))
+        );
         assert_eq!(list(pool, edition, ann.id).await.unwrap(), [changed]);
     }
 }

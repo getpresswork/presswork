@@ -25,6 +25,18 @@ pub struct Annotation {
     pub author_name: String,
     #[schema(value_type = String, format = DateTime)]
     pub created_at: Timestamp,
+    #[serde(default)]
+    pub replies: Vec<AnnotationReply>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct AnnotationReply {
+    pub id: Uuid,
+    pub author_name: String,
+    pub text: String,
+    pub own: bool,
+    #[schema(value_type = String, format = DateTime)]
+    pub created_at: Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]

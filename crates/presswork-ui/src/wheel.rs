@@ -187,6 +187,8 @@ struct State {
     rest: Vector,
     scale: f32,
     shift: bool,
+    /// With the control key, the wheel changes the zoom, and nothing glides.
+    zooms: bool,
 }
 
 impl State {
@@ -197,6 +199,7 @@ impl State {
             rest: Vector::ZERO,
             scale: 1.0,
             shift: false,
+            zooms: false,
         }
     }
 
@@ -258,6 +261,9 @@ impl State {
     ) -> [Option<Event>; 2] {
         let (motion, lifts) = wheel;
         match event {
+            Event::Mouse(mouse::Event::WheelScrolled { .. }) if self.zooms => {
+                [Some(event.clone()), None]
+            }
             Event::Mouse(mouse::Event::WheelScrolled {
                 delta: ScrollDelta::Lines { x, y },
             }) => {
@@ -291,6 +297,7 @@ impl State {
             }
             Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
                 self.shift = modifiers.shift();
+                self.zooms = modifiers.command();
                 [Some(event.clone()), None]
             }
             Event::Mouse(mouse::Event::ButtonPressed(_) | mouse::Event::CursorLeft)
@@ -538,6 +545,19 @@ mod tests {
         let events = state.events(&wheel_event(turn), (false, false), HEIGHT, Instant::now());
 
         assert_eq!(moved(&events), Some((-100.0, 0.0)));
+    }
+
+    #[test]
+    fn a_step_with_the_control_key_stays_a_step_for_the_zoom() {
+        let mut state = state();
+        let control = Event::Keyboard(keyboard::Event::ModifiersChanged(Modifiers::COMMAND));
+        let _ = state.events(&control, (true, true), HEIGHT, Instant::now());
+        let step = wheel_event(ScrollDelta::Lines { x: 0.0, y: 1.0 });
+
+        let events = state.events(&step, (true, true), HEIGHT, Instant::now());
+
+        assert_eq!(events, [Some(step), None]);
+        assert!(!state.roll.is_moving());
     }
 
     #[test]

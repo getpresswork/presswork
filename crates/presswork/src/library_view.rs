@@ -7,7 +7,7 @@ use iced::widget::{
     stack,
 };
 use iced::{Element, Fill, Size, Task, padding, window};
-use presswork_api::{Edition, LabelStyle, NewWork, SearchHit, Work};
+use presswork_api::{AnnotationNotice, Edition, LabelStyle, NewWork, SearchHit, Work};
 use presswork_client::ClientError;
 use presswork_library::{Identifier, Import, ImportFormat, import, propose_key};
 use presswork_typst::QuotedText;
@@ -204,6 +204,8 @@ pub(crate) enum Message {
     Cite(SearchHit),
     CiteWork(String),
     Read(Uuid, Option<u32>),
+    /// A notice of the inbox is about a source that is not in the library.
+    Gone,
     Reader(Uuid, pdf_view::Message),
     Quotations(quotation_view::Message),
     Quotes(quote_marks::Message),
@@ -280,6 +282,8 @@ pub(crate) struct LibraryView {
     unread: Vec<String>,
     trouble: Option<Trouble>,
     reader: Option<PdfView>,
+    /// A notice of the inbox that waits for the list of the works.
+    notice: Option<AnnotationNotice>,
 }
 
 impl LibraryView {
@@ -307,6 +311,7 @@ impl LibraryView {
             unread: Vec::new(),
             trouble: None,
             reader: None,
+            notice: None,
         }
     }
 
@@ -440,6 +445,7 @@ impl LibraryView {
                     self.trouble = None;
                 }
                 self.arrange();
+                return self.follow_notice(connection);
             }
             Message::Loaded(Err(problem)) | Message::Changed(Err(problem)) => {
                 self.trouble = Some(Trouble::Server(problem));
@@ -461,6 +467,7 @@ impl LibraryView {
             | Message::PickImport
             | Message::Picked(_, None)
             | Message::ImportRead(None)
+            | Message::Gone
             | Message::Cite(_)
             | Message::CiteWork(_) => {}
             Message::Quotations(message) => self.quotation_message(message),
@@ -721,6 +728,62 @@ impl LibraryView {
         load
     }
 
+    /// The file that is open and the page in view.
+    pub(crate) fn reading_place(&self) -> Option<(Uuid, u32)> {
+        let reader = self.reader.as_ref()?;
+        Some((reader.edition(), reader.page()))
+    }
+
+    pub(crate) fn reload_notes(&self, edition: Option<Uuid>) -> Option<Task<Message>> {
+        let reader = self.reader.as_ref()?;
+        let open = reader.edition();
+        edition.is_none_or(|edition| edition == open).then(|| {
+            reader
+                .reload_notes()
+                .map(move |note| Message::Reader(open, note))
+        })
+    }
+
+    pub(crate) fn open_note(
+        &mut self,
+        notice: &AnnotationNotice,
+        connection: &Connection,
+    ) -> Task<Message> {
+        self.notice = Some(notice.clone());
+        self.follow_notice(connection)
+    }
+
+    fn follow_notice(&mut self, connection: &Connection) -> Task<Message> {
+        let Some(notice) = self.notice.take_if(|_| self.works.is_some()) else {
+            return Task::none();
+        };
+        let edition = notice.edition;
+        let is_open = |reader: &Option<PdfView>| {
+            reader
+                .as_ref()
+                .is_some_and(|reader| reader.edition() == edition)
+        };
+        let read = if is_open(&self.reader) {
+            Task::none()
+        } else {
+            self.read(edition, Some(notice.page), connection)
+        };
+        match self
+            .reader
+            .as_mut()
+            .filter(|reader| reader.edition() == edition)
+        {
+            Some(reader) => {
+                let open = reader.open_note(notice.annotation);
+                Task::batch([
+                    read,
+                    open.map(move |message| Message::Reader(edition, message)),
+                ])
+            }
+            None => Task::done(Message::Gone),
+        }
+    }
+
     pub(crate) fn has_reader(&self) -> bool {
         self.reader.is_some()
     }
@@ -743,7 +806,10 @@ impl LibraryView {
             .map(move |message| Message::Reader(edition, message))
     }
 
-    pub(crate) fn view_beside<'a>(&'a self, localizer: &Localizer) -> Option<Element<'a, Message>> {
+    pub(crate) fn view_beside<'a>(
+        &'a self,
+        localizer: &'a Localizer,
+    ) -> Option<Element<'a, Message>> {
         let reader = self.reader.as_ref()?;
         let edition = reader.edition();
         let pages = reader.view_beside(localizer);
@@ -760,7 +826,7 @@ impl LibraryView {
 
     pub(crate) fn close_reader(&self) -> Option<Message> {
         let edition = self.reader.as_ref()?.edition();
-        Some(Message::Reader(edition, pdf_view::Message::Close))
+        Some(Message::Reader(edition, pdf_view::Message::Escape))
     }
 
     fn lookup_message(&mut self, message: Message, connection: &Connection) -> Task<Message> {
@@ -1113,13 +1179,9 @@ impl LibraryView {
     pub(crate) fn view<'a>(&'a self, localizer: &'a Localizer) -> Element<'a, Message> {
         if let Some(reader) = &self.reader {
             let edition = reader.edition();
-            let pages = reader
+            return reader
                 .view(localizer)
                 .map(move |message| Message::Reader(edition, message));
-            return keys(pages, move |key| {
-                (key == Key::Escape).then_some(Message::Reader(edition, pdf_view::Message::Close))
-            })
-            .into();
         }
         let narrow = Rc::new(Cell::new(false));
         let seen = Rc::clone(&narrow);

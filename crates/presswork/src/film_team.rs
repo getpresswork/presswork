@@ -278,6 +278,7 @@ fn notification(id: u128, kind: NotificationKind, words: &str, time: &str) -> No
         chat: None,
         task: None,
         proof: None,
+        annotation: None,
     }
 }
 

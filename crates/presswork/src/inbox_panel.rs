@@ -20,7 +20,7 @@ const QUOTE_CHARACTERS: usize = 80;
 const READ_ALL: &str = "inbox-read-all-button";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 14] = [
+pub(crate) const TEXT_IDS: [&str; 16] = [
     "inbox-proof-commented",
     "inbox-proof-place",
     "inbox-task-mentioned",
@@ -32,6 +32,8 @@ pub(crate) const TEXT_IDS: [&str; 14] = [
     "inbox-assigned",
     "inbox-mentioned",
     "inbox-replied",
+    "inbox-note-replied",
+    "inbox-note-mentioned",
     "inbox-chat-mentioned",
     "inbox-chat-replied",
     "inbox-task-assigned",
@@ -256,6 +258,7 @@ impl InboxPanel {
             .align_y(Vertical::Center),
             text(match (&notification.chat, &notification.task) {
                 _ if notification.proof.is_some() => proof_place(notification, localizer),
+                _ if notification.annotation.is_some() => note_place(notification, &short),
                 (Some(chat), _) => format!("#{}", chat.channel_name),
                 (None, Some(task)) => {
                     format!("{} · #{} {}", task.project_name, task.number, task.title)
@@ -295,10 +298,19 @@ fn proof_place(notification: &Notification, localizer: &Localizer) -> String {
         })
 }
 
+fn note_place(notification: &Notification, quote: &str) -> String {
+    notification
+        .annotation
+        .as_ref()
+        .map_or_else(String::new, |note| format!("{} · “{quote}”", note.title))
+}
+
 fn kind_text(notification: &Notification) -> &'static str {
     let task = notification.task.is_some();
     match notification.kind {
         NotificationKind::Replied if notification.proof.is_some() => "inbox-proof-commented",
+        NotificationKind::Replied if notification.annotation.is_some() => "inbox-note-replied",
+        NotificationKind::Mentioned if notification.annotation.is_some() => "inbox-note-mentioned",
         NotificationKind::Mentioned if task => "inbox-task-mentioned",
         NotificationKind::Replied if task => "inbox-task-commented",
         NotificationKind::Assigned => "inbox-assigned",
@@ -360,6 +372,7 @@ mod tests {
             chat: None,
             task: None,
             proof: None,
+            annotation: None,
         }
     }
 

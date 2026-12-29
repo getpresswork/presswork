@@ -88,10 +88,13 @@ Presswork uses Tantivy for full-text search, on the desktop and on the server. T
 
 The first part of the reader shows the PDF file of an edition in the Research workspace (D297). It draws the pages, finds words in the file, and selects text. A selection goes into the document as a quotation with its citation and its printed page number. The reader draws each page at the scale of the display. Highlights and notes are in the reader too (D323).
 
+The reader uses the links and the table of contents of the file, and it opens a file at the page that the person read last (D475).
+
 ## Annotations
 
 - A person can highlight text on a page and add a note to the highlight.
 - An annotation is private or shared with the team.
+- Members can reply to a shared annotation. Its author gets a notice in the inbox (D475).
 - If you drag a highlight into the editor, Presswork inserts the quotation and its citation, with the printed page number.
 
 In the first part, **Cite** next to a note does this in place of the drag (D323).

@@ -8,17 +8,40 @@ use iced::{
 };
 
 const MARK_RADIUS: f32 = 2.0;
+/// A hand moves a little during a click.
+const CLICK_DISTANCE: f32 = 4.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Gesture {
     Press(Point),
     Word(Point),
     Drag(Point),
+    /// A press and a release at the same place.
+    Click(Point),
+    /// The end of a drag or of a double click.
+    Release,
+    /// The right button, before its menu opens.
+    Menu(Point),
+}
+
+impl Gesture {
+    pub(crate) fn scaled(self, scale: f32) -> Self {
+        let at = |place: Point| Point::new(place.x * scale, place.y * scale);
+        match self {
+            Self::Press(place) => Self::Press(at(place)),
+            Self::Word(place) => Self::Word(at(place)),
+            Self::Drag(place) => Self::Drag(at(place)),
+            Self::Click(place) => Self::Click(at(place)),
+            Self::Release => Self::Release,
+            Self::Menu(place) => Self::Menu(at(place)),
+        }
+    }
 }
 
 pub(crate) struct PageText<'a, Message> {
     size: Size,
     marks: Vec<(Rectangle, Color)>,
+    hands: Vec<Rectangle>,
     on_gesture: Box<dyn Fn(Gesture) -> Message + 'a>,
     on_copy: Option<Message>,
     on_scale: Option<fn(f32) -> Message>,
@@ -29,6 +52,7 @@ impl<'a, Message> PageText<'a, Message> {
         Self {
             size,
             marks: Vec::new(),
+            hands: Vec::new(),
             on_gesture: Box::new(on_gesture),
             on_copy: None,
             on_scale: None,
@@ -37,6 +61,12 @@ impl<'a, Message> PageText<'a, Message> {
 
     pub(crate) fn marks(mut self, marks: Vec<(Rectangle, Color)>) -> Self {
         self.marks = marks;
+        self
+    }
+
+    /// The areas where a click does something.
+    pub(crate) fn hands(mut self, hands: Vec<Rectangle>) -> Self {
+        self.hands = hands;
         self
     }
 
@@ -55,6 +85,8 @@ impl<'a, Message> PageText<'a, Message> {
 struct Hold {
     held: bool,
     click: Option<mouse::Click>,
+    /// The place of a press that is a click if the button goes up near it.
+    pressed: Option<Point>,
 }
 
 fn copies(event: &Event) -> bool {
@@ -107,6 +139,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for PageText<'_, Message> 
                 let click = mouse::Click::new(place, mouse::Button::Left, hold.click);
                 hold.held = true;
                 hold.click = Some(click);
+                hold.pressed = (click.kind() == mouse::click::Kind::Single).then_some(place);
                 let gesture = match click.kind() {
                     mouse::click::Kind::Single => Gesture::Press(place),
                     mouse::click::Kind::Double | mouse::click::Kind::Triple => Gesture::Word(place),
@@ -114,10 +147,23 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for PageText<'_, Message> 
                 shell.publish((self.on_gesture)(gesture));
                 shell.capture_event();
             }
-            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => hold.held = false,
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+                if std::mem::take(&mut hold.held) {
+                    let click = hold.pressed.take().map(Gesture::Click);
+                    shell.publish((self.on_gesture)(click.unwrap_or(Gesture::Release)));
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)) => {
+                if let Some(place) = cursor.position_in(bounds) {
+                    shell.publish((self.on_gesture)(Gesture::Menu(place)));
+                }
+            }
             Event::Mouse(mouse::Event::CursorMoved { .. }) if hold.held => {
                 if let Some(place) = cursor.position() {
                     let place = place - Vector::new(bounds.x, bounds.y);
+                    hold.pressed = hold
+                        .pressed
+                        .filter(|pressed| pressed.distance(place) < CLICK_DISTANCE);
                     shell.publish((self.on_gesture)(Gesture::Drag(place)));
                 }
             }
@@ -144,10 +190,13 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for PageText<'_, Message> 
         _viewport: &Rectangle,
         _renderer: &Renderer,
     ) -> mouse::Interaction {
-        if cursor.is_over(layout.bounds()) {
-            mouse::Interaction::Text
+        let Some(place) = cursor.position_in(layout.bounds()) else {
+            return mouse::Interaction::None;
+        };
+        if self.hands.iter().any(|area| area.contains(place)) {
+            mouse::Interaction::Pointer
         } else {
-            mouse::Interaction::None
+            mouse::Interaction::Text
         }
     }
 
@@ -220,7 +269,49 @@ mod tests {
             [
                 Some(Gesture::Press(Point::new(10.0, 20.0))),
                 Some(Gesture::Drag(Point::new(10.0, 20.0))),
+                Some(Gesture::Click(Point::new(10.0, 20.0))),
             ]
+        );
+    }
+
+    #[test]
+    fn a_release_far_from_the_press_is_no_click() {
+        let mut ui = simulator(page());
+        ui.point_at(Point::new(10.0, 20.0));
+        let _ = ui.simulate([Event::Mouse(mouse::Event::ButtonPressed(
+            mouse::Button::Left,
+        ))]);
+
+        ui.point_at(Point::new(60.0, 20.0));
+        let _ = ui.simulate([
+            Event::Mouse(mouse::Event::CursorMoved {
+                position: Point::new(60.0, 20.0),
+            }),
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        ]);
+
+        assert_eq!(
+            ui.into_messages().collect::<Vec<_>>(),
+            [
+                Some(Gesture::Press(Point::new(10.0, 20.0))),
+                Some(Gesture::Drag(Point::new(60.0, 20.0))),
+                Some(Gesture::Release),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_right_click_tells_its_place() {
+        let mut ui = simulator(page());
+
+        ui.point_at(Point::new(10.0, 20.0));
+        let _ = ui.simulate([Event::Mouse(mouse::Event::ButtonPressed(
+            mouse::Button::Right,
+        ))]);
+
+        assert_eq!(
+            ui.into_messages().collect::<Vec<_>>(),
+            [Some(Gesture::Menu(Point::new(10.0, 20.0)))]
         );
     }
 
@@ -232,9 +323,13 @@ mod tests {
         let _ = ui.simulate(simulator::click());
         let _ = ui.simulate(simulator::click());
 
+        let gestures: Vec<_> = ui.into_messages().skip(2).collect();
         assert_eq!(
-            ui.into_messages().last(),
-            Some(Some(Gesture::Word(Point::new(10.0, 20.0))))
+            gestures,
+            [
+                Some(Gesture::Word(Point::new(10.0, 20.0))),
+                Some(Gesture::Release),
+            ]
         );
     }
 

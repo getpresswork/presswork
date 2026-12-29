@@ -59,6 +59,8 @@ pub struct Notification {
     pub task: Option<TaskNotice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proof: Option<ProofNotice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotation: Option<AnnotationNotice>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -86,6 +88,16 @@ pub struct ProofNotice {
     pub proof: Uuid,
     pub title: String,
     pub page: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct AnnotationNotice {
+    pub organization: Uuid,
+    pub work: Uuid,
+    pub edition: Uuid,
+    pub annotation: Uuid,
+    pub title: String,
+    pub page: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -131,6 +143,7 @@ mod tests {
             chat: None,
             task: None,
             proof: None,
+            annotation: None,
         };
         let mention = Notification {
             kind: NotificationKind::ChatMentioned,

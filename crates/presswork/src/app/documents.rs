@@ -20,6 +20,7 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::panes::Panes;
 use crate::pdf_view::PdfView;
 use crate::picture_view::PictureView;
+use crate::reading_places::ReadingPlaces;
 use crate::test_panel::TestPanel;
 use crate::text_recognition::TextRecognition;
 use crate::trusted::TrustedProjects;
@@ -62,6 +63,7 @@ pub(super) struct Beside {
     /// The time at which a person closed the notice about a busy computer.
     pub(super) busy_closed: Option<Instant>,
     pub(super) quote_search: QuoteSearch,
+    pub(super) reading: ReadingPlaces,
 }
 
 #[derive(Debug, Default)]

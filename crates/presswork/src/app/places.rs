@@ -38,6 +38,7 @@ impl App {
     }
 
     pub(crate) fn keep_place(&mut self) {
+        self.beside.reading.save();
         let place = self.places.current.place();
         if place.size.is_none() {
             return;

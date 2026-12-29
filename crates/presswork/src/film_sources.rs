@@ -331,8 +331,9 @@ fn mark_the_words(app: &mut App) {
         author_id: Some(USER),
         author_name: USER_NAME.to_owned(),
         created_at: jiff::Timestamp::UNIX_EPOCH,
+        replies: Vec::new(),
     };
-    let added = ReaderMessage::Notes(NotesMessage::Added(Ok(note)));
+    let added = ReaderMessage::Notes(NotesMessage::Added(Ok(note), true));
     send(app, on_the_file(added));
 }
 

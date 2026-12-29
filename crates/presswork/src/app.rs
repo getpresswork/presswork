@@ -97,6 +97,7 @@ use crate::project_search::{self, ProjectSearch};
 use crate::proofreading::{self, Correction, Proofreader};
 use crate::proofs_view::{self, ProofsView};
 use crate::publish_view::{self, PublishView};
+use crate::reading_places::{self, ReadingPlaces};
 use crate::recent::RecentProjects;
 use crate::recovery::{self, Recovery};
 use crate::related_panel::{self, RelatedPanel};
@@ -132,6 +133,7 @@ use crate::your_tasks::{self, YourTasks};
 
 use notices::NoticeAction;
 
+mod annotations;
 mod book_board;
 mod book_index;
 mod compiling;
@@ -629,6 +631,7 @@ impl App {
         app.recent = RecentProjects::load(crate::recent::recent_projects_file());
         app.beside.trusted = TrustedProjects::load(crate::trusted::trusted_projects_file());
         app.places = WindowPlaces::load(window_places::window_places_file());
+        app.beside.reading = ReadingPlaces::load(reading_places::reading_places_file());
         app.beside.panes = Panes::load(panes::panes_file());
         app.server_folder = server_project::projects_folder();
         app.appearance = Appearance::load(appearance::appearance_file());
@@ -2283,6 +2286,9 @@ impl App {
     }
 
     fn library_message(&mut self, message: library_view::Message) -> Task<Message> {
+        if let library_view::Message::Gone = &message {
+            return self.tell("library-source-gone");
+        }
         if let library_view::Message::Cite(hit) = &message {
             return self.cite(&format!("@{}[p. {}]", hit.key, hit.label));
         }
@@ -2303,6 +2309,10 @@ impl App {
         }
         if let library_view::Message::Reader(_, message) = &message {
             match message {
+                pdf_view::Message::OpenAddress(address) => {
+                    (self.opener.link)(address);
+                    return Task::none();
+                }
                 pdf_view::Message::Insert => return self.insert_from_source(),
                 pdf_view::Message::Beside => return self.show_library_source(),
                 pdf_view::Message::Close if self.pane == Pane::Source => {
@@ -2344,14 +2354,21 @@ impl App {
     }
 
     fn update_library(&mut self, message: library_view::Message) -> Task<Message> {
-        match (&mut self.library, &self.live) {
+        let message = self.with_last_page(message);
+        if let library_view::Message::Reader(_, pdf_view::Message::Close) = message {
+            self.keep_reading_place();
+            self.beside.reading.save();
+        }
+        let task = match (&mut self.library, &self.live) {
             (Some(library), Some(live)) => {
                 let dialog = message.dialog(self.main_window);
                 let update = library.update(message, live.connection());
                 Task::batch([update, dialog]).map(Message::Library)
             }
             _ => Task::none(),
-        }
+        };
+        self.keep_reading_place();
+        task
     }
 
     fn give_bibliography(&mut self) -> Task<Message> {
@@ -4709,6 +4726,9 @@ impl App {
         if let Some(proof) = &notification.proof {
             return self.open_proof(notification.project_id, proof);
         }
+        if let Some(annotation) = &notification.annotation {
+            return self.open_annotation(annotation);
+        }
         if let Some(task) = &notification.task {
             return self.open_task(
                 notification.project_id,
@@ -4951,6 +4971,10 @@ impl App {
         {
             return self.refresh_proof(project, proof);
         }
+        if let live_session::Event::Received(ServerMessage::AnnotationsChanged { edition }) = event
+        {
+            return self.refresh_annotations(Some(edition));
+        }
         if let live_session::Event::Received(ServerMessage::Notified { notification }) = event {
             let task = notification.task.as_ref().map(|notice| notice.task);
             self.inbox.arrived(*notification);
@@ -4964,7 +4988,11 @@ impl App {
         };
         let flush = if matches!(event, live_session::Event::Connected(_)) {
             self.flushing = false;
-            Task::batch([self.flush_queue(), self.list_server_project(None)])
+            Task::batch([
+                self.flush_queue(),
+                self.list_server_project(None),
+                self.refresh_annotations(None),
+            ])
         } else {
             Task::none()
         };
@@ -13808,6 +13836,7 @@ mod tests {
                     chat: None,
                     task: None,
                     proof: None,
+                    annotation: None,
                 }),
             })),
         );
@@ -14645,6 +14674,7 @@ mod tests {
                     }),
                     task: None,
                     proof: None,
+                    annotation: None,
                 }),
             })),
         );
@@ -14701,6 +14731,7 @@ mod tests {
                         number: 7,
                         title: "Proof the cover".to_owned(),
                     }),
+                    annotation: None,
                 }),
             })),
         );
@@ -15218,9 +15249,119 @@ mod tests {
         );
         assert!(crate::testing::waits(app.view()));
 
-        let _ = app.escape();
+        let escape = app.escape();
+        for message in crate::testing::run_task(escape) {
+            send(&mut app, message);
+        }
 
         assert!(simulator(app.view()).find("Library · Field Press").is_ok());
+    }
+
+    const FIELD_NOTES: uuid::Uuid = uuid::Uuid::from_u128(20);
+
+    fn with_library(works: Vec<presswork_api::Work>) -> App {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        send(&mut app, Message::SelectWorkspace(Workspace::Research));
+        send(
+            &mut app,
+            Message::Library(library_view::Message::Loaded(Ok(works))),
+        );
+        app
+    }
+
+    fn notice_about(edition: uuid::Uuid) -> presswork_api::Notification {
+        presswork_api::Notification {
+            id: uuid::Uuid::from_u128(95),
+            kind: presswork_api::NotificationKind::Replied,
+            ticket_id: uuid::Uuid::nil(),
+            document_id: uuid::Uuid::nil(),
+            project_id: uuid::Uuid::nil(),
+            path: String::new(),
+            quote: "Good paper".to_owned(),
+            actor_id: None,
+            actor_name: "Dev Rao".to_owned(),
+            excerpt: "It is dry.".to_owned(),
+            created_at: jiff::Timestamp::UNIX_EPOCH,
+            read: false,
+            chat: None,
+            task: None,
+            proof: None,
+            annotation: Some(presswork_api::AnnotationNotice {
+                organization: PRESS_ORGANIZATION,
+                work: uuid::Uuid::from_u128(10),
+                edition,
+                annotation: uuid::Uuid::from_u128(40),
+                title: "Field Notes".to_owned(),
+                page: 3,
+            }),
+        }
+    }
+
+    #[test]
+    fn a_notice_about_a_note_opens_its_source() {
+        let mut app = with_library(vec![field_notes_work()]);
+        send(&mut app, Message::SelectWorkspace(Workspace::Write));
+
+        let _ = app.open_notification(&notice_about(FIELD_NOTES));
+
+        assert_eq!(app.workspace, Workspace::Research);
+        let place = app.library.as_ref().and_then(LibraryView::reading_place);
+        assert_eq!(place.map(|(edition, _)| edition), Some(FIELD_NOTES));
+    }
+
+    #[test]
+    fn a_notice_about_a_source_that_is_not_there_gives_a_message() {
+        let mut app = with_library(vec![field_notes_work()]);
+
+        let open = app.open_notification(&notice_about(uuid::Uuid::from_u128(21)));
+        for message in crate::testing::run_task(open) {
+            send(&mut app, message);
+        }
+
+        let words = "This source is not in the library now.";
+        assert!(simulator(app.view()).find(words).is_ok());
+    }
+
+    #[test]
+    fn a_file_opens_at_the_page_that_the_person_read_last() {
+        let mut app = with_library(vec![field_notes_work()]);
+        app.beside.reading.keep(FIELD_NOTES, 7);
+
+        let read = |page| library_view::Message::Read(FIELD_NOTES, page);
+
+        assert!(matches!(
+            app.with_last_page(read(None)),
+            library_view::Message::Read(_, Some(7))
+        ));
+        assert!(matches!(
+            app.with_last_page(read(Some(2))),
+            library_view::Message::Read(_, Some(2))
+        ));
+    }
+
+    #[test]
+    fn a_change_by_another_member_gets_the_notes_of_the_open_file_again() {
+        let mut app = with_library(vec![field_notes_work()]);
+        let changed = |edition| {
+            Message::Live(live_session::Event::Received(
+                ServerMessage::AnnotationsChanged { edition },
+            ))
+        };
+        let read = library_view::Message::Read(FIELD_NOTES, None);
+        send(&mut app, Message::Library(read));
+
+        let other = app.update(changed(uuid::Uuid::from_u128(21)));
+        assert_eq!(crate::testing::run_task(other).len(), 0);
+        let same = crate::testing::run_task(app.update(changed(FIELD_NOTES)));
+
+        assert!(same.iter().any(|message| matches!(
+            message,
+            Message::Library(library_view::Message::Reader(
+                FIELD_NOTES,
+                pdf_view::Message::Notes(_)
+            ))
+        )));
     }
 
     #[test]

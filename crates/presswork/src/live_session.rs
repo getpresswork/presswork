@@ -941,7 +941,8 @@ impl LiveSession {
             | ServerMessage::TicketChanged { .. }
             | ServerMessage::Notified { .. }
             | ServerMessage::FilesChanged { .. }
-            | ServerMessage::ProofChanged { .. } => Ok(None),
+            | ServerMessage::ProofChanged { .. }
+            | ServerMessage::AnnotationsChanged { .. } => Ok(None),
             ServerMessage::ChannelAdded { channel } => {
                 self.add_channel(*channel, false);
                 Ok(None)

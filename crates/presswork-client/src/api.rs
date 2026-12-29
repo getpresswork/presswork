@@ -422,6 +422,32 @@ impl Api {
         nothing(self.http.delete(address).bearer_auth(token)).await
     }
 
+    pub async fn reply_to_annotation(
+        &self,
+        token: &str,
+        annotation: Uuid,
+        text: String,
+    ) -> Result<Annotation, ClientError> {
+        let path = format!("/api/v1/annotations/{annotation}/replies");
+        answer(
+            self.http
+                .post(self.url(&path))
+                .bearer_auth(token)
+                .json(&NewComment { text }),
+        )
+        .await
+    }
+
+    pub async fn delete_annotation_reply(
+        &self,
+        token: &str,
+        annotation: Uuid,
+        reply: Uuid,
+    ) -> Result<Annotation, ClientError> {
+        let path = format!("/api/v1/annotations/{annotation}/replies/{reply}");
+        answer(self.http.delete(self.url(&path)).bearer_auth(token)).await
+    }
+
     pub async fn check_quotations(
         &self,
         token: &str,
@@ -1072,7 +1098,9 @@ impl Api {
     pub async fn notifications(&self, token: &str) -> Result<Vec<Notification>, ClientError> {
         answer(
             self.http
-                .get(self.url("/api/v1/notifications?chat=true&tasks=true&proofs=true"))
+                .get(
+                    self.url("/api/v1/notifications?chat=true&tasks=true&proofs=true&library=true"),
+                )
                 .bearer_auth(token),
         )
         .await
@@ -2007,6 +2035,7 @@ mod tests {
             chat: None,
             task: None,
             proof: None,
+            annotation: None,
         }
     }
 
@@ -3403,7 +3432,50 @@ mod tests {
             author_id: None,
             author_name: "Ann".to_owned(),
             created_at: "2026-12-21T14:03:00Z".parse().unwrap(),
+            replies: Vec::new(),
         }
+    }
+
+    #[tokio::test]
+    async fn an_annotation_gets_and_loses_a_reply() {
+        let library = Router::new()
+            .route(
+                "/api/v1/annotations/{id}/replies",
+                post(
+                    |Path(id): Path<Uuid>, Json(new): Json<NewComment>| async move {
+                        assert_eq!(id, NOTES);
+                        let mut answered = annotation("", true);
+                        answered.replies.push(presswork_api::AnnotationReply {
+                            id: MAIN,
+                            author_name: "Bob".to_owned(),
+                            text: new.text,
+                            own: true,
+                            created_at: Timestamp::UNIX_EPOCH,
+                        });
+                        Json(answered)
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/annotations/{id}/replies/{reply}",
+                axum::routing::delete(|Path(ids): Path<(Uuid, Uuid)>| async move {
+                    assert_eq!(ids, (NOTES, MAIN));
+                    Json(annotation("", true))
+                }),
+            );
+        let api = Api::new(&serve(library).await).unwrap();
+
+        let answered = api
+            .reply_to_annotation("pws_ann", NOTES, "Which paper?".to_owned())
+            .await
+            .unwrap();
+        let after = api
+            .delete_annotation_reply("pws_ann", NOTES, MAIN)
+            .await
+            .unwrap();
+
+        assert_eq!(answered.replies[0].text, "Which paper?");
+        assert_eq!(after.replies, []);
     }
 
     #[tokio::test]

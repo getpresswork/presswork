@@ -17,7 +17,7 @@ use presswork_api::{
     Role, SearchHit, Session, SignIn, SignedIn, Stage, StageChange, Status, Task, TaskChange,
     TaskState, Ticket, TicketChange, TicketState, Work,
 };
-use presswork_api::{Annotation, AnnotationChange, NewAnnotation, PageArea};
+use presswork_api::{Annotation, AnnotationChange, AnnotationReply, NewAnnotation, PageArea};
 use presswork_api::{
     AuditAction, AuditEvent, Backlink, BackupFile, BackupState, Channel, CreatedOrganization,
     FailedJob, JobCounts, Me, MeChange, Member, NewChannel, NewChannelMembers, NewChatMessage,
@@ -123,6 +123,8 @@ const MAX_READ: usize = 200;
         annotations::add_annotation,
         annotations::change_annotation,
         annotations::delete_annotation,
+        annotations::add_reply,
+        annotations::delete_reply,
         quotations::check_quotations,
         house_styles::read_house_style,
         house_styles::write_house_style,
@@ -227,6 +229,7 @@ const MAX_READ: usize = 200;
         HouseStyleChange,
         Annotation,
         AnnotationChange,
+        AnnotationReply,
         NewAnnotation,
         PageArea,
         Quotation,
@@ -1867,7 +1870,9 @@ async fn find_number(
     security(("bearer" = [])),
     params(
         ("chat" = Option<bool>, Query, description = "With true, the list also has the chat mentions. Older clients do not know them."),
-        ("tasks" = Option<bool>, Query, description = "With true, the list also has the tasks that a person gave to the user. Older clients do not know them.")
+        ("tasks" = Option<bool>, Query, description = "With true, the list also has the tasks that a person gave to the user. Older clients do not know them."),
+        ("proofs" = Option<bool>, Query, description = "With true, the list also has the comments on the proofs of the user."),
+        ("library" = Option<bool>, Query, description = "With true, the list also has the replies to annotations in the library.")
     ),
     responses(
         (status = 200, description = "The newest 200 notifications of the user, the newest first.", body = [Notification])
@@ -4663,6 +4668,8 @@ mod tests {
             ("/api/v1/editions/{id}/annotations", "post"),
             ("/api/v1/annotations/{id}", "patch"),
             ("/api/v1/annotations/{id}", "delete"),
+            ("/api/v1/annotations/{id}/replies", "post"),
+            ("/api/v1/annotations/{id}/replies/{reply}", "delete"),
             ("/api/v1/organizations/{id}/house-style", "get"),
             ("/api/v1/organizations/{id}/house-style", "put"),
             ("/api/v1/projects/{id}/tasks", "get"),
@@ -5946,6 +5953,216 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND);
         let (status, _) = send(app(pool), "DELETE", &one, Some(&team.member), None).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+
+    fn page_note(shared: bool) -> Value {
+        json!({
+            "page": 3,
+            "areas": [{ "x": 10.0, "y": 20.0, "width": 80.0, "height": 12.0 }],
+            "quote": "Good paper",
+            "note": "Check this.",
+            "shared": shared
+        })
+    }
+
+    #[tokio::test]
+    async fn a_shared_annotation_gets_replies_and_each_person_deletes_only_its_own() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let edition = new_edition(pool, &team).await;
+        let list = format!("/api/v1/editions/{edition}/annotations");
+        let (_, made) = send(
+            app(pool),
+            "POST",
+            &list,
+            Some(&team.member),
+            Some(page_note(true)),
+        )
+        .await;
+        let replies = format!(
+            "/api/v1/annotations/{}/replies",
+            made["id"].as_str().unwrap()
+        );
+        let text = |text: &str| Some(json!({ "text": text }));
+
+        let (status, answered) = send(
+            app(pool),
+            "POST",
+            &replies,
+            Some(&team.administrator),
+            text(" Which paper? "),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(answered["replies"][0]["text"], "Which paper?");
+        assert_eq!(answered["replies"][0]["own"], true);
+        let (_, answered) = send(
+            app(pool),
+            "POST",
+            &replies,
+            Some(&team.member),
+            text("The thick one."),
+        )
+        .await;
+        assert_eq!(answered["replies"][0]["own"], false);
+        assert_eq!(answered["replies"][1]["text"], "The thick one.");
+        for (person, words, expected) in [
+            (&team.outsider, "Good.".to_owned(), StatusCode::NOT_FOUND),
+            (&team.member, "  ".to_owned(), StatusCode::BAD_REQUEST),
+            (&team.member, "a".repeat(4_001), StatusCode::BAD_REQUEST),
+        ] {
+            let (status, _) = send(app(pool), "POST", &replies, Some(person), text(&words)).await;
+            assert_eq!(status, expected);
+        }
+
+        let first = answered["replies"][0]["id"].as_str().unwrap();
+        let one = format!("{replies}/{first}");
+        let (status, _) = send(app(pool), "DELETE", &one, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, left) = send(app(pool), "DELETE", &one, Some(&team.administrator), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(left["replies"].as_array().unwrap().len(), 1);
+        let (_, seen) = send(app(pool), "GET", &list, Some(&team.administrator), None).await;
+        assert_eq!(seen[0]["replies"][0]["text"], "The thick one.");
+    }
+
+    #[tokio::test]
+    async fn a_private_annotation_gets_replies_only_from_its_author() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let edition = new_edition(pool, &team).await;
+        let list = format!("/api/v1/editions/{edition}/annotations");
+        let (_, made) = send(
+            app(pool),
+            "POST",
+            &list,
+            Some(&team.member),
+            Some(page_note(false)),
+        )
+        .await;
+        let replies = format!(
+            "/api/v1/annotations/{}/replies",
+            made["id"].as_str().unwrap()
+        );
+        let text = Some(json!({ "text": "Also on page 9." }));
+
+        let (other, _) = send(
+            app(pool),
+            "POST",
+            &replies,
+            Some(&team.administrator),
+            text.clone(),
+        )
+        .await;
+        let (author, _) = send(app(pool), "POST", &replies, Some(&team.member), text).await;
+
+        assert_eq!(other, StatusCode::NOT_FOUND);
+        assert_eq!(author, StatusCode::CREATED);
+    }
+
+    #[tokio::test]
+    async fn a_reply_comes_to_the_inbox_of_the_author_of_the_annotation() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let edition = new_edition(pool, &team).await;
+        let list = format!("/api/v1/editions/{edition}/annotations");
+        let (_, made) = send(
+            app(pool),
+            "POST",
+            &list,
+            Some(&team.member),
+            Some(page_note(true)),
+        )
+        .await;
+        let id = made["id"].as_str().unwrap();
+        let replies = format!("/api/v1/annotations/{id}/replies");
+        let text = Some(json!({ "text": "Which paper?" }));
+        send(app(pool), "POST", &replies, Some(&team.administrator), text).await;
+
+        let new = "/api/v1/notifications?library=true";
+        let (_, inbox) = send(app(pool), "GET", new, Some(&team.member), None).await;
+        let (_, own) = send(app(pool), "GET", new, Some(&team.administrator), None).await;
+        let old = "/api/v1/notifications?chat=true&tasks=true&proofs=true";
+        let (_, older) = send(app(pool), "GET", old, Some(&team.member), None).await;
+
+        assert_eq!(inbox[0]["kind"], "replied");
+        assert_eq!(inbox[0]["excerpt"], "Which paper?");
+        assert_eq!(inbox[0]["annotation"]["annotation"], id);
+        assert_eq!(inbox[0]["annotation"]["edition"], edition);
+        assert_eq!(inbox[0]["annotation"]["title"], "Field Notes");
+        assert_eq!(inbox[0]["annotation"]["page"], 3);
+        assert_eq!(own, json!([]));
+        assert_eq!(older, json!([]));
+
+        let private = Some(json!({ "shared": false }));
+        let one = format!("/api/v1/annotations/{id}");
+        send(app(pool), "PATCH", &one, Some(&team.member), private).await;
+        let (_, inbox) = send(app(pool), "GET", new, Some(&team.member), None).await;
+        assert_eq!(inbox.as_array().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_members_hear_of_each_change_to_the_shared_annotations() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let edition = new_edition(pool, &team).await;
+        let state = AppState::new(pool.clone(), Library::in_memory().unwrap());
+        let (outbox, mut inbox) = tokio::sync::mpsc::unbounded_channel();
+        let general = Uuid::now_v7();
+        state
+            .hub
+            .greet(general, 1, presswork_api::live::PROTOCOL, outbox.clone())
+            .await;
+        state
+            .hub
+            .join(team.organization, general, 1, outbox, || async {
+                Ok::<_, crate::chat::ChatError>((Vec::new(), 0))
+            })
+            .await
+            .unwrap();
+        while inbox.try_recv().is_ok() {}
+        let app = || router(state.clone());
+        let list = format!("/api/v1/editions/{edition}/annotations");
+        let private = Some(page_note(false));
+
+        let (_, made) = send(app(), "POST", &list, Some(&team.member), private).await;
+        assert!(inbox.try_recv().is_err());
+
+        let one = format!("/api/v1/annotations/{}", made["id"].as_str().unwrap());
+        let share = |shared: bool| Some(json!({ "shared": shared }));
+        let replies = format!("{one}/replies");
+        let text = Some(json!({ "text": "Which paper?" }));
+        let told = presswork_api::live::ServerMessage::AnnotationsChanged {
+            edition: edition.parse().unwrap(),
+        };
+        for (step, method, path, body) in [
+            ("share", "PATCH", &one, share(true)),
+            ("reply", "POST", &replies, text),
+            ("make private", "PATCH", &one, share(false)),
+            ("share again", "PATCH", &one, share(true)),
+            ("delete", "DELETE", &one, None),
+        ] {
+            send(app(), method, path, Some(&team.member), body).await;
+
+            let sent = inbox.try_recv();
+            assert!(
+                matches!(&sent, Ok(crate::hub::Outgoing::Message(message)) if *message == told),
+                "{step}"
+            );
+            assert!(inbox.try_recv().is_err(), "{step}");
+        }
     }
 
     #[tokio::test]
