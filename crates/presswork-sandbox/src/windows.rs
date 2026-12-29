@@ -37,7 +37,6 @@ pub(crate) fn check() -> Result<(), SandboxError> {
 
 pub(crate) fn enter(start: &Start) -> SandboxError {
     match run(start) {
-        // The end of this process also ends the programs that the program left behind.
         Ok(code) => std::process::exit(code.cast_signed()),
         Err(error) => error,
     }
@@ -60,8 +59,11 @@ fn run(start: &Start) -> Result<u32, SandboxError> {
         grant_to_package(resource(path), &container.sid, CHANGE).map_err(SandboxError::failed)?;
     }
     let job = JobObjectDropGuard::new().map_err(SandboxError::failed)?;
-    job.assign_process_handle(HANDLE(OWN_PROCESS as *mut c_void))
-        .map_err(SandboxError::failed)?;
+    let joined = job.assign_process_handle(HANDLE(OWN_PROCESS as *mut c_void));
+    // If the job closes, Windows also stops this process. So it stays open until the
+    // end, and then stops the programs that the program left behind.
+    std::mem::forget(job);
+    joined.map_err(SandboxError::failed)?;
     let rights = SecurityCapabilitiesBuilder::new(&container.sid)
         .build()
         .map_err(SandboxError::failed)?;
