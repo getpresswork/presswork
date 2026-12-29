@@ -23,6 +23,8 @@ New functions:
 - Roles that an administrator makes, with a switch for each permission. A person can ask an administrator for a permission that the role does not give. An administrator can also select the roles that see a work of the library. The server typesets the book for a person who cannot have the source or the packages. An administrator can select the own computer or the server (D465). A role can see all projects or only the assigned projects (D471).
 - A simulation for administrators: Presswork as a role or as a member sees it, with a copy for all changes (D472).
 - Analytics for administrators: who is active, downloads and exports, and versions and errors. Each person must agree before the person joins a server (D470).
+- Rules of a server, which each person must accept before the person joins (D482).
+- Pages for readers who cannot download: only pictures, with the name of the reader on each page. On Windows, the window is empty in a screenshot. Administrators get a notification if a person gets too many pages (D481).
 
 New patches for Typst:
 

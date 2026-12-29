@@ -4826,3 +4826,28 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The card of a ticket shows its number and its text on one line. At the right it has the initials of the assignee, or the button that resolves it when the card is open. Each comment has the initials of its author, in the color of this person in the editor.
 - **Reason:** A ticket for a person was only in the inbox and in the panel of its file. A person who read the notification had no list with the work that was left.
 - **Other options:** One list with tasks and tickets in one sequence. A ticket has no due date, so its place in the list has no clear reason. A list of the tickets in the tickets panel, which shows only the open project.
+
+## D481. Pages for a reader who cannot download
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (protection against screenshots and against AI). Default (the means). This adds to D465 and D470.
+- **Decision:**
+  - A person whose role does not permit downloads gets only pictures of the pages. The server does not send the PDF file, the source, or the text of a page.
+  - The server puts the name of the reader across each page in a pale color before it sends the picture. The application cannot remove the name.
+  - On Windows, the window with these pages is empty in a screenshot. Windows supplies this function, and Microsoft gives no guarantee for it.
+  - The server counts the pages that each reader gets. If a person gets many more pages than a person can read in that time, the administrators get a notification.
+- **Reason:** Nobody can stop a person who sees a page from a copy of it, because a telephone can photograph each screen. But the name on the page shows from whom the copy came.
+- **Not in this version:** The same function on macOS and Linux. Apple does not use its function for new screenshot programs. On Linux, an application cannot hide its window.
+- **Other options:**
+  - A pattern that a person can read and an AI cannot. In a test with two pages, a model read all 18 names and numbers below lines, spots, and a second text. The pages were tiring to read.
+  - A notification to an administrator for each screenshot. No system tells an application about a screenshot before it occurs, and Linux does not tell it at all. Presswork would have to monitor the keys, the clipboard, and the folders of a person, and it would still miss a telephone.
+
+## D482. The rules of a server
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner. This adds to D470.
+- **Decision:**
+  - An administrator can write rules for the server, for example "Do not take screenshots" or "Do not give pages to an AI". Without rules, Presswork does not show this part.
+  - A person must accept the rules before the person joins, on the same page as the analytics (D470). One button accepts both.
+  - The server stores which version of the rules each person accepted, and when. An administrator can see this list.
+  - If an administrator changes the rules, each person gets the question again at the next connection. A person who does not accept can read the rules and leave the server, and cannot open a project.
+- **Reason:** Presswork cannot stop each copy. A team can act against a copy only if the person knew the rule.
+- **Other options:** One text for all servers from Presswork. Each team has its own agreements with its authors, so Presswork cannot know the correct text.
