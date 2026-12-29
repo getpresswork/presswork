@@ -12,6 +12,7 @@ use crate::compiler;
 use crate::data_file::Checks;
 use crate::files;
 use crate::i18n::{FluentArgs, Localizer};
+use crate::panes::Panes;
 use crate::pdf_view::PdfView;
 use crate::picture_view::PictureView;
 use crate::test_panel::TestPanel;
@@ -46,6 +47,7 @@ pub(super) struct Beside {
     pub(super) waiting: WaitingExports,
     /// The notice about a save that failed.
     pub(super) save_problem: Option<String>,
+    pub(super) panes: Panes,
 }
 
 #[derive(Debug, Default)]

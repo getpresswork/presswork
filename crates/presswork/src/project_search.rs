@@ -12,7 +12,7 @@ use presswork_ui::icon::Icon;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{Look, scrollable, small_button};
 use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, radius, size, space as gap};
+use presswork_ui::{font, font_size, radius, space as gap};
 
 use crate::files::display_path;
 use crate::find_bar::toggle;
@@ -281,7 +281,7 @@ impl ProjectSearch {
         .spacing(gap::S);
         container(content)
             .padding(tool_header::AROUND_LISTS)
-            .width(size::PANEL)
+            .width(Fill)
             .height(Fill)
             .style(style::page)
             .into()

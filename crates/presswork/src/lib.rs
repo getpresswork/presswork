@@ -79,6 +79,7 @@ mod packages_view;
 mod page_comments;
 mod page_compare_view;
 mod page_lock;
+mod panes;
 mod pdf_notes;
 mod pdf_page;
 mod pdf_view;

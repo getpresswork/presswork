@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, rule, tooltip};
-use iced::{Element, Fill, Length, padding};
+use iced::{Element, Fill, padding};
 use presswork_project::{LengthUnit, PageSettings};
 use presswork_typst::{Problem, ProblemKind};
 use presswork_ui::icon::{Icon, icon};
@@ -15,8 +15,6 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::problems::{problem_sentence, problem_text};
 use crate::repair_search::{self, RepairSearch};
 use crate::tool_header;
-
-pub(crate) const PANEL_WIDTH: f32 = 340.0;
 
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
@@ -34,7 +32,6 @@ pub(crate) fn view<'a>(
     shown: Option<usize>,
     repair: Option<&RepairSearch>,
     settings: Option<PageSettings>,
-    width: Length,
 ) -> Element<'a, Message> {
     let muted =
         |words: String| tool_header::inset(text(words).size(font_size::SMALL).style(style::muted));
@@ -67,7 +64,7 @@ pub(crate) fn view<'a>(
     let settings = settings.map(|settings| page_settings(settings, localizer));
     container(column![content].push(settings))
         .padding(tool_header::AROUND_LISTS)
-        .width(width)
+        .width(Fill)
         .height(Fill)
         .style(style::page)
         .into()
@@ -278,7 +275,7 @@ mod tests {
     }
 
     fn panel<'a>(localizer: &Localizer, problems: &[Problem]) -> Element<'a, Message> {
-        view(localizer, problems, true, None, None, None, Length::Fill)
+        view(localizer, problems, true, None, None, None)
     }
 
     #[test]
@@ -297,7 +294,7 @@ mod tests {
     fn a_click_on_the_words_of_the_setting_changes_it() {
         let localizer = Localizer::english();
         let settings = Some(PageSettings::default());
-        let panel = view(&localizer, &[], true, None, None, settings, Length::Fill);
+        let panel = view(&localizer, &[], true, None, None, settings);
         let mut ui = simulator(panel);
 
         ui.click("Add room after italic letters").unwrap();
@@ -403,15 +400,7 @@ mod tests {
         let localizer = Localizer::english();
         let problems = [short_line(Some(SourceRange::Main(17..20)))];
 
-        let mut ui = simulator(view(
-            &localizer,
-            &problems,
-            false,
-            None,
-            None,
-            None,
-            Length::Fill,
-        ));
+        let mut ui = simulator(view(&localizer, &problems, false, None, None, None));
 
         assert!(
             ui.find("The QA report is available only with the built-in Typst engine.")

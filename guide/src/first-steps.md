@@ -17,6 +17,8 @@ The status bar at the bottom shows the open file, the time of the last compilati
 
 The icons at the left and right edges of the window open and close the panels. Point at an icon to see its name. An icon with a mark has unread items. The last two icons at the left change between light and dark, and open the settings.
 
+Drag the space between two panes to make one of them larger. Double-click this space to go back to the usual sizes.
+
 On Windows and Linux, Presswork draws its own title bar. Drag an empty area of the top bar to move the window. Double-click it to maximize the window.
 
 If a dialog covers something that you want to see, drag an empty area of the dialog to move it.

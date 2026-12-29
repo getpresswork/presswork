@@ -13,7 +13,7 @@ use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, scrollable};
 use presswork_ui::widget::{pick_list, text, text_input};
-use presswork_ui::{font, font_size, line_height, size, space as gap};
+use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
 
 use crate::dates;
@@ -558,7 +558,7 @@ impl TicketPanel {
             ));
         container(content)
             .padding(tool_header::AROUND_LISTS)
-            .width(size::PANEL)
+            .width(Fill)
             .height(Fill)
             .style(style::page)
             .into()

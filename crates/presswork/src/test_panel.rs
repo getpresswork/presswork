@@ -485,7 +485,7 @@ impl TestPanel {
                 .spacing(gap::S),
         )
         .padding(tool_header::AROUND_LISTS)
-        .width(size::PANEL)
+        .width(Fill)
         .height(Fill)
         .style(style::page)
         .into()

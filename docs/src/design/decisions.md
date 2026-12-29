@@ -4500,3 +4500,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A scroll belongs to the pane where it started. It stays there until it comes to rest, also when the pointer moves to a different pane. The next scroll belongs to the pane below the pointer.
 - **Reason:** The measurements showed that the program needs 3.5 milliseconds for each step in a text of 1.5 MB, so it is not slow. The movement was the cause: the first picture moved the content by a third of a step, and the content almost stopped before the next step. Text at a place between two pixels also seemed to shake.
 - **Other options:** Longer steps with the movement of D423. They make the start of each step more sudden.
+
+## D455. A person can drag the edges between the panes
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner. Default (the details).
+- **Decision:**
+  - The space between two panes is the edge. It has the pointer for a change of size, and a blue line shows in it while the pointer is there.
+  - A drag changes the width of the side panels, the editor, the preview, and the list of the Typeset workspace. It also changes the heights of two side panels, one above the other.
+  - Each pane keeps a least size. A double-click on the edge gives the usual size.
+  - The sizes are the same for all projects. Presswork keeps them for the next start.
+- **Reason:** A long name of a file or a wide page needs more space than the fixed sizes gave. All large editors have these edges.
+- **Not in this version:** A change of the sizes with the keyboard.
+- **Other options:** The `pane_grid` of `iced`. It has one tree for all panes, and it knows only parts of the window. The side panels must keep their width when the window becomes larger.

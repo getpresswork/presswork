@@ -6,7 +6,7 @@ use presswork_editor::Editor;
 use presswork_typst::citation_keys;
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::text;
-use presswork_ui::{font, font_size, size, skeleton, space as gap, style};
+use presswork_ui::{font, font_size, skeleton, space as gap, style};
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -213,7 +213,7 @@ impl RelatedPanel {
             column![tool_header::inset(header), scrollable(content).height(Fill)].spacing(gap::S),
         )
         .padding(tool_header::AROUND_LISTS)
-        .width(size::PANEL)
+        .width(Fill)
         .height(Fill)
         .style(style::page)
         .into()

@@ -262,7 +262,7 @@ impl FilePanel {
             .height(Fill);
         container(content.push(list))
             .padding(tool_header::AROUND_LISTS)
-            .width(size::PANEL)
+            .width(Fill)
             .height(Fill)
             .style(style::page)
             .into()

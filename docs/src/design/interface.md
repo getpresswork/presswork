@@ -168,6 +168,7 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 | Radii | 4, 6, and 10 pixels. The corners of the islands have a radius of 10 pixels. |
 | Icon sizes | 12, 14, 16, and 28 pixels |
 | Bars | Top bar: 38 pixels. First line of an island: 32 pixels. Status bar: 34 pixels. The two bars go to the edge of the islands, so their content is in the middle of the part that you see. Icon strips: 40 pixels wide, with buttons of 28 pixels. Window buttons: 46 pixels wide. Resize edges: 6 pixels. Scrollbars: a round handle of 6 pixels, without a track. |
+| Panes | Side panels: 260 pixels wide. The list of the Typeset workspace: 340 pixels wide. The editor and the right pane have equal widths. A person can change these sizes (D455). |
 
 ### Color roles
 
@@ -234,6 +235,7 @@ A notice, for example about a new release or a crash, shows in a small card at t
 
 Each notice also goes to the top of the **Notifications** tool window, with the time. While this tool window is open, a notice shows only there. The tool window keeps the last 100 notices until Presswork closes. **Clear** (the trash icon in the header) removes them.
 - If the window is narrower than 1000 pixels, the right pane or the side panels show next to the editor, but not both (D284). The side panels hide first. Click an icon on the left strip to see them, and click an icon on the right strip to see the right pane again. In a wider window, all of them show again.
+- Drag the edge between two panes to change their sizes. Double-click it to get the usual sizes (D455).
 
 ## Status bar
 

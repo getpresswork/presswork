@@ -10,8 +10,8 @@ use iced::widget::{
     button, column, container, image, operation, responsive, row, rule, space, stack, tooltip,
 };
 use iced::{
-    Element, Event, Fill, FillPortion, Length, Point, Size, Subscription, Task, Theme, event,
-    keyboard, padding, system, window,
+    Element, Event, Fill, Point, Size, Subscription, Task, Theme, event, keyboard, padding, system,
+    window,
 };
 use presswork_api::live::ServerMessage;
 use presswork_api::{Document, HouseStyleText};
@@ -86,6 +86,7 @@ use crate::outline_panel::{self, OutlinePanel};
 use crate::packages_view::{self, PackagesView};
 use crate::page_compare_view;
 use crate::page_lock::OpenText;
+use crate::panes::{self, Panes};
 use crate::pdf_notes;
 use crate::pdf_view;
 use crate::people::{self, People};
@@ -150,6 +151,8 @@ mod outside;
 mod page_gaps;
 mod page_locks;
 mod page_tests;
+#[cfg(test)]
+mod pane_tests;
 mod places;
 mod project_tickets;
 mod proofs;
@@ -523,6 +526,7 @@ pub(crate) enum Message {
     DoubleShift,
     Focused,
     LookForPackages,
+    Panes(panes::Message),
     DismissNotice,
     NoticeEnds(u64),
     NoticeAction,
@@ -605,6 +609,7 @@ impl App {
         app.recent = RecentProjects::load(crate::recent::recent_projects_file());
         app.beside.trusted = TrustedProjects::load(crate::trusted::trusted_projects_file());
         app.places = WindowPlaces::load(window_places::window_places_file());
+        app.beside.panes = Panes::load(panes::panes_file());
         app.server_folder = server_project::projects_folder();
         app.appearance = Appearance::load(appearance::appearance_file());
         app.vim = app.appearance.vim().then(Vim::default);
@@ -5824,6 +5829,7 @@ impl App {
             Message::DoubleShift => return self.open_search(),
             Message::Focused => return self.focused(),
             Message::LookForPackages => return self.compile_if_old(),
+            Message::Panes(message) => self.beside.panes.update(message),
             Message::NewProjectPicked(Some(root)) => return self.make_project(root),
             Message::FolderPicked(None) | Message::NewProjectPicked(None) => {}
             Message::OpenRecent(folder) => return self.open_recent(folder),
@@ -6847,8 +6853,7 @@ impl App {
             return None;
         }
         let mut side = Vec::new();
-        let searches = self.project.is_some() && self.project_search.is_open();
-        if searches {
+        if self.project.is_some() && self.project_search.is_open() {
             let colors = ui_theme::colors(&self.theme());
             let search = self.project_search.view(&self.localizer, colors);
             side.push(("search", search.map(Message::ProjectSearch)));
@@ -6903,18 +6908,11 @@ impl App {
             let related = RelatedPanel::view(self.collect_related(), &self.localizer);
             side.push(("related", related.map(Message::Related)));
         }
-        (!side.is_empty()).then(|| {
-            let panels = side.into_iter().enumerate().map(|(index, (name, panel))| {
-                let share = if searches && index == 0 { 2 } else { 1 };
-                container(lower(name, panel))
-                    .height(FillPortion(share))
-                    .into()
-            });
-            column(panels)
-                .spacing(size::ISLAND_GAP)
-                .width(size::PANEL)
-                .into()
-        })
+        let panels = side
+            .into_iter()
+            .map(|(name, panel)| (name, lower(name, panel)))
+            .collect();
+        self.beside.panes.stack(panels, Message::Panes)
     }
 
     fn home_area(&self) -> Element<'_, Message> {
@@ -6992,27 +6990,14 @@ impl App {
                 .push(self.find.is_open().then(hairline))
                 .push(self.editor_text());
             let editor = self.with_breadcrumbs(editor.into());
-            let mut panes = row![].spacing(size::ISLAND_GAP);
-            if let Some(side) = self.side_panels() {
-                panes = panes.push(side);
-            }
-            if !self.shows_pane(self.pane) {
-                return panes
-                    .push(island(container(editor).width(Fill).height(Fill)))
-                    .into();
-            }
-            return panes
-                .push(island(container(editor).width(FillPortion(1)).height(Fill)))
-                .push(island(
-                    entrance(
-                        container(self.right_pane())
-                            .width(FillPortion(1))
-                            .height(Fill),
-                        Ground::Island,
-                    )
-                    .key(std::mem::discriminant(&self.pane)),
-                ))
-                .into();
+            let editor = island(container(editor).width(Fill).height(Fill));
+            let pane = self.shows_pane(self.pane).then(|| {
+                let pane = container(self.right_pane()).width(Fill).height(Fill);
+                let pane = entrance(pane, Ground::Island);
+                island(pane.key(std::mem::discriminant(&self.pane)))
+            });
+            let panes = &self.beside.panes;
+            return panes.write(self.side_panels(), editor, pane, Message::Panes);
         }
         if self.live.is_none()
             && let Some(page) = self.without_server()
@@ -7135,11 +7120,6 @@ impl App {
                 message => Message::Tickets(message),
             })
         });
-        let width = if detached {
-            Length::Fill
-        } else {
-            Length::Fixed(typeset_view::PANEL_WIDTH)
-        };
         let problems = tickets.unwrap_or_else(|| {
             typeset_view::view(
                 &self.localizer,
@@ -7148,19 +7128,13 @@ impl App {
                 self.shown_problem,
                 self.repairs.search.as_ref(),
                 self.page_settings(),
-                width,
             )
             .map(Message::Typeset)
         });
-        if detached {
-            return island(problems);
-        }
-        row![
-            island(problems),
-            island(container(self.preview_area()).width(Fill).height(Fill))
-        ]
-        .spacing(size::ISLAND_GAP)
-        .into()
+        let preview =
+            (!detached).then(|| island(container(self.preview_area()).width(Fill).height(Fill)));
+        let panes = &self.beside.panes;
+        panes.typeset(island(problems), preview, Message::Panes)
     }
 
     fn publish_area(&self) -> Element<'_, Message> {
