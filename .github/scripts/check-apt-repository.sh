@@ -124,11 +124,15 @@ if grep -E "^[EWN]:.*(presswork|${site#https://})" /tmp/update; then
   exit 1
 fi
 # A computer with programs for a second architecture also gets no message about Presswork.
-dpkg --add-architecture "$([[ "$(dpkg --print-architecture)" == arm64 ]] && echo armhf || echo i386)"
-apt-get update 2>&1 | tee /tmp/update
-if grep -E "^[EWN]:.*(presswork|${site#https://})" /tmp/update; then
+# The archive of Ubuntu for ARM does not have a second architecture, so APT reads only our list.
+other="$([[ "$(dpkg --print-architecture)" == arm64 ]] && echo armhf || echo i386)"
+dpkg --add-architecture "${other}"
+apt-get update -o Dir::Etc::SourceList=/etc/apt/sources.list.d/presswork.list \
+  -o Dir::Etc::SourceParts=/dev/null -o APT::Get::List-Cleanup=0 2>&1 | tee /tmp/update
+if grep -E "^[EWN]:" /tmp/update; then
   exit 1
 fi
+dpkg --remove-architecture "${other}"
 apt-get install --yes --no-install-recommends presswork typst-pw
 dpkg-query --show --showformat='${Package} ${Version}\n' presswork typst-pw
 if [[ "${version}" != newest ]]; then
