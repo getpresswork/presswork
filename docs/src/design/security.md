@@ -29,6 +29,7 @@ These limits stay open:
 - On Linux before 6.12, a program can send a signal to other programs of the person.
 - On macOS, a program can stay after the tests, with the same limits.
 - On Windows, the files of the project keep a permission for the container of the project.
+- Some versions of Windows refuse the empty device `NUL` to a program in a container. pytest gets an empty file instead, but a program that a test starts does not.
 - A fault in the operating system can open the sandbox. So Presswork also asks the person before the first run.
 
 The installation of the Python packages is not in the sandbox, because it needs the network. So it must not start code of the project:

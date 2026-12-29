@@ -41,7 +41,6 @@ fn run(folder: &Path, options: &[&str]) -> io::Result<Ran> {
             break status;
         }
         if start.elapsed() > LONGEST {
-            show_programs();
             program.kill()?;
         }
         thread::sleep(Duration::from_millis(50));
@@ -53,20 +52,6 @@ fn run(folder: &Path, options: &[&str]) -> io::Result<Ran> {
         is_correct: status.success(),
         text: format!("{}{status}", String::from_utf8_lossy(&text)),
     })
-}
-
-/// Tells which programs still run, and what Python does.
-fn show_programs() {
-    if cfg!(windows) {
-        let script = "Get-CimInstance Win32_Process | Where-Object CommandLine -match \
-                      'python|presswork|uv.exe' | Format-List ProcessId, ParentProcessId, \
-                      UserModeTime, CommandLine | Out-String -Width 400; \
-                      Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | \
-                      ForEach-Object { pipx run py-spy dump --pid $_.ProcessId }";
-        let _ = Command::new("pwsh")
-            .args(["-NoProfile", "-Command", script])
-            .status();
-    }
 }
 
 fn copy(from: &Path, to: &Path) -> io::Result<()> {
