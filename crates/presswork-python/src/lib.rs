@@ -11,6 +11,7 @@ mod setup;
 pub use place::environment;
 pub use plugin::write as write_package;
 pub use presswork_sandbox::enter as enter_sandbox;
+pub use records::test_files;
 pub use runner::{Event, Outcome, Runner, Test, TestError, Tests};
 pub use service::serve;
 pub use setup::{has_own_programs, has_tests, new_files};

@@ -3,6 +3,8 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read as _};
 use std::path::{Component, Path, PathBuf};
 
+use crate::setup::OWN_FILES;
+
 const FOLDER: &str = "recorded";
 const LARGEST: u64 = 16 * 1024 * 1024;
 const DEPTH: usize = 16;
@@ -47,6 +49,19 @@ fn is_link(path: &Path) -> bool {
         .is_ok_and(|facts| facts.file_type().is_symlink())
 }
 
+/// The files in a project that Presswork writes for the tests.
+#[must_use]
+pub fn test_files(root: &Path) -> Vec<PathBuf> {
+    let mut recorded = Vec::new();
+    find(root, Path::new(""), DEPTH, &mut recorded);
+    recorded.retain(|path| tests_folder(path).is_some());
+    recorded.sort();
+    let own = OWN_FILES.iter().map(PathBuf::from);
+    own.filter(|path| root.join(path).is_file())
+        .chain(recorded)
+        .collect()
+}
+
 /// Tells if a path stays in its folder.
 pub(crate) fn is_inside(path: &Path) -> bool {
     path.components()
@@ -83,6 +98,9 @@ fn measurements(path: &Path) -> Option<String> {
 fn find(from: &Path, folder: &Path, depth: usize, found: &mut Vec<PathBuf>) {
     let entries = fs::read_dir(from.join(folder));
     for entry in entries.into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
         let path = folder.join(entry.file_name());
         match entry.file_type() {
             Ok(kind) if kind.is_dir() && depth > 0 => find(from, &path, depth - 1, found),
@@ -177,6 +195,29 @@ mod tests {
         desk.keep();
 
         assert!(!desk.path("book/tests/recorded/test_b.json").exists());
+    }
+
+    #[test]
+    fn the_files_of_the_tests_are_the_ones_that_presswork_writes() {
+        let desk = Desk::new(&[
+            ("pyproject.toml", ""),
+            ("uv.lock", ""),
+            ("main.typ", ""),
+            ("tests/test_book.py", ""),
+            ("tests/test_own.py", ""),
+            ("tests/recorded/test_own.json", TEXT),
+            (".git/recorded/test_own.json", TEXT),
+        ]);
+
+        let files = test_files(&desk.path("saved"));
+
+        let expected = [
+            "pyproject.toml",
+            "uv.lock",
+            "tests/test_book.py",
+            "tests/recorded/test_own.json",
+        ];
+        assert_eq!(files, expected.map(PathBuf::from));
     }
 
     #[test]

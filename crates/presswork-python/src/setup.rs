@@ -14,6 +14,7 @@ const PROJECT_TEXT: &str = include_str!("../templates/pyproject.toml");
 const BOOK_TEXT: &str = include_str!("../templates/test_book.py");
 const PACKAGE_TEXT: &str = include_str!("../templates/test_package.py");
 const DEPTH: usize = 4;
+pub(crate) const OWN_FILES: [&str; 4] = [PROJECT, "uv.lock", BOOK_TEST, PACKAGE_TEST];
 
 /// Tells if a project has Python tests and the file that names their packages.
 #[must_use]
