@@ -126,4 +126,6 @@ pub enum Deletion {
     Forward,
     WordBackward,
     WordForward,
+    LineBackward,
+    LineForward,
 }

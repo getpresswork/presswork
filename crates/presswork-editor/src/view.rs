@@ -1604,8 +1604,10 @@ fn command(
     let jump = modifiers.jump();
     let line = modifiers.macos_command();
     let step = |motion| Some(Command::Act(Action::Move { motion, extend }));
-    let deletion = |word, single| {
-        Some(Command::Act(Action::Delete(if jump {
+    let deletion = |to_end, word, single| {
+        Some(Command::Act(Action::Delete(if line {
+            to_end
+        } else if jump {
             word
         } else {
             single
@@ -1629,8 +1631,16 @@ fn command(
         // The window uses these keys to change the tab.
         Key::Named(Named::Tab) if modifiers.control() => None,
         Key::Named(Named::Tab) => Some(Command::Act(Action::Indent { out: extend })),
-        Key::Named(Named::Backspace) => deletion(Deletion::WordBackward, Deletion::Backward),
-        Key::Named(Named::Delete) => deletion(Deletion::WordForward, Deletion::Forward),
+        Key::Named(Named::Backspace) => deletion(
+            Deletion::LineBackward,
+            Deletion::WordBackward,
+            Deletion::Backward,
+        ),
+        Key::Named(Named::Delete) => deletion(
+            Deletion::LineForward,
+            Deletion::WordForward,
+            Deletion::Forward,
+        ),
         Key::Named(Named::ArrowLeft) if line => step(Motion::LineStart),
         Key::Named(Named::ArrowRight) if line => step(Motion::LineEnd),
         Key::Named(Named::ArrowLeft) => step(if jump { Motion::WordLeft } else { Motion::Left }),
@@ -3620,6 +3630,31 @@ mod tests {
             _ => Physical::Code(Code::F24),
         };
         command(key, physical, modifiers, text)
+    }
+
+    #[test]
+    fn the_command_key_deletes_a_word_or_to_the_end_of_the_line() {
+        for (key, line, single) in [
+            (Named::Backspace, Deletion::LineBackward, Deletion::Backward),
+            (Named::Delete, Deletion::LineForward, Deletion::Forward),
+        ] {
+            let word_or_line = if cfg!(target_os = "macos") {
+                line
+            } else if key == Named::Backspace {
+                Deletion::WordBackward
+            } else {
+                Deletion::WordForward
+            };
+
+            assert_eq!(
+                key_command(&Key::Named(key), Modifiers::COMMAND, None),
+                Some(Command::Act(Action::Delete(word_or_line)))
+            );
+            assert_eq!(
+                key_command(&Key::Named(key), Modifiers::empty(), None),
+                Some(Command::Act(Action::Delete(single)))
+            );
+        }
     }
 
     #[test]

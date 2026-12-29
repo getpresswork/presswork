@@ -87,7 +87,7 @@ Until the project model is ready, the Write workspace shows a scratch document. 
 | Escape | With two or more cursors, keep only the primary cursor. |
 | Ctrl+Shift+[ and Ctrl+Shift+] | Fold or unfold the part of the text at the cursor. |
 
-On macOS, Cmd replaces Ctrl in shortcuts, and Alt replaces Ctrl for word movement and word deletion. Cmd+Left and Cmd+Right move to the start or the end of the line.
+On macOS, Cmd replaces Ctrl in shortcuts, and Alt replaces Ctrl for word movement and word deletion. Cmd+Left and Cmd+Right move to the start or the end of the line. Cmd+Backspace and Cmd+Delete delete the text to the start or the end of the line.
 
 Ctrl+Space stays Ctrl+Space, because Cmd+Space opens Spotlight. Cmd+Option+F opens the replace row, because Cmd+H hides the application. Cmd+Option+Up and Cmd+Option+Down add cursors. Ctrl+G replaces Alt+J. Cmd+Option+[ and Cmd+Option+] fold and unfold. Shift+Cmd+E starts or stops suggestion mode.
 
