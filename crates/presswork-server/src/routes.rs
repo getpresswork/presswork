@@ -4520,6 +4520,19 @@ mod tests {
             let (_, none) = send(app(), "GET", path, Some(token), None).await;
             assert_eq!(none, json!([]), "{path}");
         }
+        let mail = summary(pool).await;
+        assert!(mail.contains("Cleo wrote a comment on a proof."), "{mail}");
+    }
+
+    /// The text of the only email that waits.
+    async fn summary(pool: &PgPool) -> String {
+        let outbox = Outbox::default();
+        let later = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(2);
+        crate::summaries::send_due(pool, &outbox, None, later)
+            .await
+            .unwrap();
+        let [mail] = <[_; 1]>::try_from(outbox.mails()).unwrap();
+        mail.body
     }
 
     #[tokio::test]
@@ -6286,6 +6299,11 @@ mod tests {
         assert_eq!(inbox[0]["annotation"]["page"], 3);
         assert_eq!(own, json!([]));
         assert_eq!(older, json!([]));
+        let mail = summary(pool).await;
+        assert!(
+            mail.contains("wrote a reply to a note in the library. \"Field Notes\", page 3"),
+            "{mail}"
+        );
 
         let private = Some(json!({ "shared": false }));
         let one = format!("/api/v1/annotations/{id}");

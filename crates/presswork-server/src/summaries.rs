@@ -1,31 +1,33 @@
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
 use jiff_sqlx::Timestamp as SqlTimestamp;
-use presswork_api::{NotificationKind, SummaryEmail};
+use presswork_api::{Notification, NotificationKind, SummaryEmail};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::mail::{Mail, Mailer};
-use crate::notifications::excerpt;
+use crate::notifications;
 
 const CHECK_EVERY: Duration = Duration::from_mins(15);
 const GRACE: SignedDuration = SignedDuration::from_hours(1);
-const MAX_ITEMS: i64 = 50;
+const MAX_ITEMS: usize = 50;
 
+/// One line of the email, with the text below it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Item {
-    pub(crate) kind: NotificationKind,
-    pub(crate) actor: String,
-    pub(crate) number: i64,
-    pub(crate) project: String,
-    pub(crate) path: String,
-    pub(crate) quote: String,
-    pub(crate) excerpt: String,
-    pub(crate) task: bool,
-    pub(crate) chat: bool,
+struct Item {
+    line: String,
+    text: String,
+}
+
+/// What the notification of a ticket does not have.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TicketPlace {
+    number: i64,
+    project: String,
 }
 
 pub(crate) fn due(setting: SummaryEmail, last: Option<Timestamp>, now: Timestamp) -> bool {
@@ -41,7 +43,7 @@ fn plural(count: usize) -> &'static str {
     if count == 1 { "" } else { "s" }
 }
 
-pub(crate) fn summary_mail(
+fn summary_mail(
     to: &str,
     items: &[Item],
     total: usize,
@@ -51,46 +53,9 @@ pub(crate) fn summary_mail(
     let unread = format!("{total} unread notification{}", plural(total));
     let mut body = format!("You have {unread}.\n\n");
     for item in items {
-        if item.chat {
-            let event = if item.kind == NotificationKind::Replied {
-                "wrote a reply"
-            } else {
-                "wrote your name"
-            };
-            let _ = writeln!(
-                body,
-                "- {} {event} in the chat channel #{}.",
-                item.actor, item.path
-            );
-            if !item.excerpt.is_empty() {
-                let _ = writeln!(body, "  {}", item.excerpt);
-            }
-            continue;
-        }
-        let object = if item.task { "task" } else { "ticket" };
-        let number = item.number;
-        let event = match item.kind {
-            NotificationKind::Assigned | NotificationKind::TaskAssigned => {
-                format!("gave {object} #{number} to you")
-            }
-            NotificationKind::Mentioned | NotificationKind::ChatMentioned => {
-                format!("wrote your name in {object} #{number}")
-            }
-            NotificationKind::Replied if item.task => format!("wrote a comment on task #{number}"),
-            NotificationKind::Replied => format!("wrote a reply in ticket #{number}"),
-        };
-        let place = if item.task {
-            item.project.clone()
-        } else {
-            format!("{}, {}", item.project, item.path)
-        };
-        let _ = writeln!(
-            body,
-            "- {} {event}. {place}: \"{}\"",
-            item.actor, item.quote
-        );
-        if !item.excerpt.is_empty() {
-            let _ = writeln!(body, "  {}", item.excerpt);
+        let _ = writeln!(body, "- {}", item.line);
+        if !item.text.is_empty() {
+            let _ = writeln!(body, "  {}", item.text);
         }
     }
     if total > items.len() {
@@ -116,143 +81,104 @@ pub(crate) fn summary_mail(
     }
 }
 
-const VISIBLE: &str = "FROM notifications \
-     JOIN tickets ON tickets.id = notifications.ticket_id \
-     JOIN documents ON documents.id = tickets.document_id \
-     JOIN projects ON projects.id = documents.project_id \
-     JOIN memberships ON memberships.organization_id = projects.organization_id \
-     AND memberships.user_id = notifications.user_id";
+fn item(notification: Notification, tickets: &HashMap<Uuid, TicketPlace>) -> Option<Item> {
+    let kind = notification.kind;
+    let has_name = matches!(
+        kind,
+        NotificationKind::Mentioned | NotificationKind::ChatMentioned
+    );
+    let is_given = matches!(
+        kind,
+        NotificationKind::Assigned | NotificationKind::TaskAssigned
+    );
+    let words = if let Some(chat) = &notification.chat {
+        let event = if has_name {
+            "wrote your name"
+        } else {
+            "wrote a reply"
+        };
+        format!("{event} in the chat channel #{}.", chat.channel_name)
+    } else if let Some(task) = &notification.task {
+        let number = task.number;
+        let event = if is_given {
+            format!("gave task #{number} to you")
+        } else if has_name {
+            format!("wrote your name in task #{number}")
+        } else {
+            format!("wrote a comment on task #{number}")
+        };
+        format!("{event}. {}: \"{}\"", task.project_name, task.title)
+    } else if let Some(proof) = &notification.proof {
+        format!(
+            "wrote a comment on a proof. {}: \"{}\", page {}",
+            proof.project_name, proof.title, proof.page
+        )
+    } else if let Some(note) = &notification.annotation {
+        let event = if has_name {
+            "wrote your name in"
+        } else {
+            "wrote a reply to"
+        };
+        format!(
+            "{event} a note in the library. \"{}\", page {}",
+            note.title, note.page
+        )
+    } else {
+        let TicketPlace { number, project } = tickets.get(&notification.ticket_id)?;
+        let event = if is_given {
+            format!("gave ticket #{number} to you")
+        } else if has_name {
+            format!("wrote your name in ticket #{number}")
+        } else {
+            format!("wrote a reply in ticket #{number}")
+        };
+        format!(
+            "{event}. {project}, {}: \"{}\"",
+            notification.path, notification.quote
+        )
+    };
+    Some(Item {
+        line: format!("{} {words}", notification.actor_name),
+        text: notification.excerpt,
+    })
+}
 
-const WAITING: &str = "WHERE notifications.user_id = $1 AND notifications.read_at IS NULL \
-     AND notifications.emailed_at IS NULL AND notifications.created_at <= $2";
-
-type ItemRow = (String, String, i64, String, String, String, String);
-
-async fn waiting_tasks(
+async fn places(
     pool: &PgPool,
-    user: Uuid,
-    before: Timestamp,
-) -> Result<Vec<(Uuid, Item)>, sqlx::Error> {
-    let tasks: Vec<(Uuid, String, i64, String, String, String, String)> =
-        sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT notifications.id, COALESCE(actor.name, ''), tasks.number, projects.name, \
-             tasks.title, notifications.kind, COALESCE(task_comments.text, '') \
-             FROM notifications \
-             JOIN tasks ON tasks.id = notifications.task_id \
-             JOIN projects ON projects.id = tasks.project_id \
-             JOIN memberships ON memberships.organization_id = projects.organization_id \
-             AND memberships.user_id = notifications.user_id \
-             LEFT JOIN users actor ON actor.id = notifications.actor_id \
-             LEFT JOIN task_comments ON task_comments.id = notifications.task_comment_id \
-             {WAITING} ORDER BY notifications.created_at, notifications.id"
-        )))
-        .bind(user)
-        .bind(SqlTimestamp::from(before))
-        .fetch_all(pool)
-        .await?;
-    Ok(tasks
+    notifications: &[Notification],
+) -> Result<HashMap<Uuid, TicketPlace>, sqlx::Error> {
+    let tickets: Vec<Uuid> = notifications
+        .iter()
+        .map(|notification| notification.ticket_id)
+        .collect();
+    let rows: Vec<(Uuid, i64, String)> = sqlx::query_as(
+        "SELECT tickets.id, tickets.number, projects.name FROM tickets \
+         JOIN documents ON documents.id = tickets.document_id \
+         JOIN projects ON projects.id = documents.project_id WHERE tickets.id = ANY($1)",
+    )
+    .bind(tickets)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
         .into_iter()
-        .filter_map(|(id, actor, number, project, title, kind, text)| {
-            let item = Item {
-                kind: NotificationKind::parse(&kind)?,
-                actor,
-                number,
-                project,
-                path: String::new(),
-                quote: title,
-                excerpt: excerpt(&text),
-                task: true,
-                chat: false,
-            };
-            Some((id, item))
-        })
+        .map(|(ticket, number, project)| (ticket, TicketPlace { number, project }))
         .collect())
 }
 
+/// The IDs of all notifications that wait, and the lines for the first ones.
 async fn waiting(
     pool: &PgPool,
     user: Uuid,
     before: Timestamp,
 ) -> Result<(Vec<Uuid>, Vec<Item>), sqlx::Error> {
-    let ids: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT notifications.id {VISIBLE} {WAITING}"
-    )))
-    .bind(user)
-    .bind(SqlTimestamp::from(before))
-    .fetch_all(pool)
-    .await?;
-    let rows: Vec<ItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT notifications.kind, COALESCE(actor.name, ''), tickets.number, projects.name, \
-         documents.path, tickets.quote, COALESCE(ticket_comments.text, '') {VISIBLE} \
-         LEFT JOIN users actor ON actor.id = notifications.actor_id \
-         LEFT JOIN ticket_comments ON ticket_comments.id = notifications.comment_id \
-         {WAITING} ORDER BY notifications.created_at, notifications.id LIMIT $3"
-    )))
-    .bind(user)
-    .bind(SqlTimestamp::from(before))
-    .bind(MAX_ITEMS)
-    .fetch_all(pool)
-    .await?;
-    let mut items: Vec<Item> = rows
+    let mut found = notifications::waiting(pool, user, before).await?;
+    let ids = found.iter().map(|notification| notification.id).collect();
+    found.truncate(MAX_ITEMS);
+    let tickets = places(pool, &found).await?;
+    let items = found
         .into_iter()
-        .filter_map(|(kind, actor, number, project, path, quote, text)| {
-            Some(Item {
-                kind: NotificationKind::parse(&kind)?,
-                actor,
-                number,
-                project,
-                path,
-                quote,
-                excerpt: excerpt(&text),
-                task: false,
-                chat: false,
-            })
-        })
+        .filter_map(|notification| item(notification, &tickets))
         .collect();
-    let chat: Vec<(Uuid, String, String, String, String)> =
-        sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT notifications.id, COALESCE(actor.name, ''), \
-         CASE WHEN chat_channels.direct THEN COALESCE(actor.name, '') \
-         ELSE chat_channels.name END, chat_messages.text, notifications.kind \
-         FROM notifications \
-         JOIN chat_messages ON chat_messages.id = notifications.message_id \
-         JOIN chat_channels ON chat_channels.id = chat_messages.channel_id \
-         JOIN memberships ON memberships.organization_id = chat_channels.organization_id \
-         AND memberships.user_id = notifications.user_id \
-         LEFT JOIN users actor ON actor.id = notifications.actor_id \
-         {WAITING} AND (NOT (chat_channels.direct OR chat_channels.private) OR EXISTS (\
-             SELECT 1 FROM chat_channel_members \
-             WHERE chat_channel_members.channel_id = chat_channels.id \
-             AND chat_channel_members.user_id = notifications.user_id)) \
-         ORDER BY notifications.created_at, notifications.id"
-        )))
-        .bind(user)
-        .bind(SqlTimestamp::from(before))
-        .fetch_all(pool)
-        .await?;
-    let mut ids = ids;
-    for (id, item) in waiting_tasks(pool, user, before).await? {
-        ids.push(id);
-        items.push(item);
-    }
-    for (id, actor, channel, text, kind) in chat {
-        let Some(kind) = NotificationKind::parse(&kind) else {
-            continue;
-        };
-        ids.push(id);
-        items.push(Item {
-            kind,
-            actor,
-            number: 0,
-            project: String::new(),
-            path: channel,
-            quote: String::new(),
-            excerpt: excerpt(&text),
-            task: false,
-            chat: true,
-        });
-    }
-    items.truncate(usize::try_from(MAX_ITEMS).unwrap_or(usize::MAX));
     Ok((ids, items))
 }
 
@@ -329,7 +255,9 @@ pub(crate) fn start(pool: PgPool, mailer: Arc<dyn Mailer>, public_url: Option<St
 }
 #[cfg(test)]
 mod tests {
-    use presswork_api::{Anchor, NewTask, NewTicket, Role};
+    use presswork_api::{
+        Anchor, AnnotationNotice, ChatNotice, NewTask, NewTicket, ProofNotice, Role, TaskNotice,
+    };
 
     use super::*;
     use crate::accounts::{User, create_user};
@@ -346,18 +274,39 @@ mod tests {
         text.parse().unwrap()
     }
 
-    fn item(kind: NotificationKind, actor: &str, excerpt: &str) -> Item {
-        Item {
+    const QUERY: Uuid = Uuid::from_u128(12);
+
+    fn notice(kind: NotificationKind, actor: &str, excerpt: &str) -> Notification {
+        Notification {
+            id: Uuid::nil(),
             kind,
-            actor: actor.to_owned(),
-            number: 12,
-            project: "Field Notes".to_owned(),
+            ticket_id: QUERY,
+            document_id: Uuid::nil(),
+            project_id: Uuid::nil(),
             path: "chapters/one.typ".to_owned(),
             quote: "fourtwelve".to_owned(),
+            actor_id: None,
+            actor_name: actor.to_owned(),
             excerpt: excerpt.to_owned(),
-            task: false,
-            chat: false,
+            created_at: Timestamp::UNIX_EPOCH,
+            read: false,
+            chat: None,
+            task: None,
+            proof: None,
+            annotation: None,
         }
+    }
+
+    fn lines(notifications: impl IntoIterator<Item = Notification>) -> Vec<Item> {
+        let place = TicketPlace {
+            number: 12,
+            project: "Field Notes".to_owned(),
+        };
+        let tickets = HashMap::from([(QUERY, place)]);
+        notifications
+            .into_iter()
+            .map(|notification| item(notification, &tickets).unwrap())
+            .collect()
     }
 
     #[test]
@@ -390,11 +339,11 @@ mod tests {
 
     #[test]
     fn a_summary_lists_each_notification_with_its_ticket_and_file() {
-        let items = [
-            item(NotificationKind::Assigned, "Ann", ""),
-            item(NotificationKind::Mentioned, "Bob", "@Cleo which number?"),
-            item(NotificationKind::Replied, "Dev", "Twelve."),
-        ];
+        let items = lines([
+            notice(NotificationKind::Assigned, "Ann", ""),
+            notice(NotificationKind::Mentioned, "Bob", "@Cleo which number?"),
+            notice(NotificationKind::Replied, "Dev", "Twelve."),
+        ]);
 
         let mail = summary_mail(
             "cleo@example.com",
@@ -445,23 +394,23 @@ mod tests {
 
     #[test]
     fn a_chat_mention_and_a_chat_reply_tell_the_channel_and_the_message() {
-        let mention = Item {
-            kind: NotificationKind::ChatMentioned,
-            actor: "Ann".to_owned(),
-            number: 0,
-            project: String::new(),
-            path: "production".to_owned(),
-            quote: String::new(),
-            excerpt: "@Bob the proofs are ready.".to_owned(),
-            task: false,
-            chat: true,
+        let in_production = |kind: NotificationKind, words: &str| Notification {
+            chat: Some(ChatNotice {
+                organization: Uuid::nil(),
+                channel: Uuid::nil(),
+                channel_name: "production".to_owned(),
+                message: Uuid::nil(),
+                thread: None,
+            }),
+            ..notice(kind, "Ann", words)
         };
-        let reply = Item {
-            kind: NotificationKind::Replied,
-            excerpt: "The cream one.".to_owned(),
-            ..mention.clone()
-        };
-        let items = [mention, reply];
+        let items = lines([
+            in_production(
+                NotificationKind::ChatMentioned,
+                "@Bob the proofs are ready.",
+            ),
+            in_production(NotificationKind::Replied, "The cream one."),
+        ]);
 
         let mail = summary_mail("bob@example.com", &items, 2, SummaryEmail::Daily, None);
 
@@ -475,22 +424,21 @@ mod tests {
 
     #[test]
     fn a_task_tells_its_number_its_project_its_title_and_the_comment() {
-        let on_cover = |kind: NotificationKind, excerpt: &str| Item {
-            kind,
-            actor: "Ann".to_owned(),
-            number: 14,
-            project: "Field Notes".to_owned(),
-            path: String::new(),
-            quote: "Proof the cover".to_owned(),
-            excerpt: excerpt.to_owned(),
-            task: true,
-            chat: false,
+        let on_cover = |kind: NotificationKind, words: &str| Notification {
+            task: Some(TaskNotice {
+                organization: Uuid::nil(),
+                project_name: "Field Notes".to_owned(),
+                task: Uuid::nil(),
+                number: 14,
+                title: "Proof the cover".to_owned(),
+            }),
+            ..notice(kind, "Ann", words)
         };
-        let items = [
+        let items = lines([
             on_cover(NotificationKind::TaskAssigned, ""),
             on_cover(NotificationKind::Mentioned, "@Bob which width?"),
             on_cover(NotificationKind::Replied, "Nine."),
-        ];
+        ]);
 
         let mail = summary_mail("bob@example.com", &items, 3, SummaryEmail::Daily, None);
 
@@ -501,6 +449,48 @@ mod tests {
         ] {
             assert!(mail.body.contains(line), "{line} is not in {}", mail.body);
         }
+    }
+
+    #[test]
+    fn a_comment_on_a_proof_and_a_reply_to_a_note_tell_their_page() {
+        let on_proof = Notification {
+            proof: Some(ProofNotice {
+                project_name: "Field Notes".to_owned(),
+                proof: Uuid::nil(),
+                title: "First proofs".to_owned(),
+                page: 3,
+            }),
+            ..notice(NotificationKind::Replied, "Cleo", "The line is too long.")
+        };
+        let on_note = |kind: NotificationKind| Notification {
+            annotation: Some(AnnotationNotice {
+                organization: Uuid::nil(),
+                work: Uuid::nil(),
+                edition: Uuid::nil(),
+                annotation: Uuid::nil(),
+                title: "Atlas of Presses".to_owned(),
+                page: 87,
+            }),
+            ..notice(kind, "Dev", "The same grain.")
+        };
+
+        let lines: Vec<String> = lines([
+            on_proof,
+            on_note(NotificationKind::Replied),
+            on_note(NotificationKind::Mentioned),
+        ])
+        .into_iter()
+        .map(|item| item.line)
+        .collect();
+
+        assert_eq!(
+            lines,
+            [
+                "Cleo wrote a comment on a proof. Field Notes: \"First proofs\", page 3",
+                "Dev wrote a reply to a note in the library. \"Atlas of Presses\", page 87",
+                "Dev wrote your name in a note in the library. \"Atlas of Presses\", page 87",
+            ]
+        );
     }
 
     #[tokio::test]
@@ -553,7 +543,7 @@ mod tests {
 
     #[test]
     fn a_long_summary_tells_how_many_more_there_are() {
-        let items = [item(NotificationKind::Assigned, "Ann", "")];
+        let items = lines([notice(NotificationKind::Assigned, "Ann", "")]);
 
         let one = summary_mail("cleo@example.com", &items, 1, SummaryEmail::Weekly, None);
         let more = summary_mail("cleo@example.com", &items, 61, SummaryEmail::Weekly, None);

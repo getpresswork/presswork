@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use jiff::Timestamp;
 use jiff_sqlx::Timestamp as SqlTimestamp;
 use presswork_api::live::ChatMessage;
 use presswork_api::{
@@ -200,11 +201,11 @@ const CHAT_SELECT: &str = "SELECT notifications.id, notifications.actor_id, \
      JOIN chat_channels ON chat_channels.id = chat_messages.channel_id \
      JOIN memberships ON memberships.organization_id = chat_channels.organization_id \
      AND memberships.user_id = notifications.user_id \
-     LEFT JOIN users actor ON actor.id = notifications.actor_id \
-     WHERE (NOT (chat_channels.direct OR chat_channels.private) OR EXISTS (\
+     AND (NOT (chat_channels.direct OR chat_channels.private) OR EXISTS (\
          SELECT 1 FROM chat_channel_members \
          WHERE chat_channel_members.channel_id = chat_channels.id \
-         AND chat_channel_members.user_id = notifications.user_id))";
+         AND chat_channel_members.user_id = notifications.user_id)) \
+     LEFT JOIN users actor ON actor.id = notifications.actor_id";
 
 type ChatRow = (
     Uuid,
@@ -304,7 +305,7 @@ pub async fn notify_chat(
     transaction.commit().await?;
     let ids: Vec<Uuid> = users.keys().copied().collect();
     let rows: Vec<ChatRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{CHAT_SELECT} AND notifications.id = ANY($1) ORDER BY notifications.id"
+        "{CHAT_SELECT} WHERE notifications.id = ANY($1) ORDER BY notifications.id"
     )))
     .bind(&ids)
     .fetch_all(pool)
@@ -625,62 +626,86 @@ pub async fn inbox(
     user: Uuid,
     query: InboxQuery,
 ) -> Result<Vec<Notification>, sqlx::Error> {
-    let rows: Vec<NotificationRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{NOTIFICATION_SELECT} WHERE notifications.user_id = $1 \
-         ORDER BY notifications.created_at DESC, notifications.id DESC LIMIT $2"
-    )))
-    .bind(user)
-    .bind(INBOX)
-    .fetch_all(pool)
-    .await?;
-    let mut found: Vec<Notification> = rows.into_iter().filter_map(notification).collect();
+    let mut found = select(pool, user, query, None).await?;
+    found.truncate(usize::try_from(INBOX).unwrap_or(usize::MAX));
+    Ok(found)
+}
+
+/// The notifications before `before` that the person did not read, and that no email had.
+pub(crate) async fn waiting(
+    pool: &PgPool,
+    user: Uuid,
+    before: Timestamp,
+) -> Result<Vec<Notification>, sqlx::Error> {
+    let all = InboxQuery {
+        chat: true,
+        tasks: true,
+        proofs: true,
+        library: true,
+    };
+    let mut found = select(pool, user, all, Some(before)).await?;
+    found.reverse();
+    Ok(found)
+}
+
+/// The newest notification is first.
+async fn select(
+    pool: &PgPool,
+    user: Uuid,
+    query: InboxQuery,
+    waits_since: Option<Timestamp>,
+) -> Result<Vec<Notification>, sqlx::Error> {
+    let of = Of {
+        pool,
+        user,
+        waits_since,
+    };
+    let tickets = of.rows(NOTIFICATION_SELECT).await?;
+    let mut found: Vec<Notification> = tickets.into_iter().filter_map(notification).collect();
     if query.chat {
-        let rows: Vec<ChatRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "{CHAT_SELECT} AND notifications.user_id = $1 \
-             ORDER BY notifications.created_at DESC, notifications.id DESC LIMIT $2"
-        )))
-        .bind(user)
-        .bind(INBOX)
-        .fetch_all(pool)
-        .await?;
+        let rows = of.rows(CHAT_SELECT).await?;
         found.extend(rows.into_iter().filter_map(chat_notification));
     }
     if query.tasks {
-        let rows: Vec<TaskNoticeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "{TASK_SELECT} WHERE notifications.user_id = $1 \
-             ORDER BY notifications.created_at DESC, notifications.id DESC LIMIT $2"
-        )))
-        .bind(user)
-        .bind(INBOX)
-        .fetch_all(pool)
-        .await?;
+        let rows = of.rows(TASK_SELECT).await?;
         found.extend(rows.into_iter().filter_map(task_notification));
     }
     if query.proofs {
-        let rows: Vec<ProofNoticeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "{PROOF_SELECT} WHERE notifications.user_id = $1 \
-             ORDER BY notifications.created_at DESC, notifications.id DESC LIMIT $2"
-        )))
-        .bind(user)
-        .bind(INBOX)
-        .fetch_all(pool)
-        .await?;
+        let rows = of.rows(PROOF_SELECT).await?;
         found.extend(rows.into_iter().map(proof_notification));
     }
     if query.library {
-        let rows: Vec<AnnotationNoticeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "{ANNOTATION_SELECT} WHERE notifications.user_id = $1 \
-             ORDER BY notifications.created_at DESC, notifications.id DESC LIMIT $2"
-        )))
-        .bind(user)
-        .bind(INBOX)
-        .fetch_all(pool)
-        .await?;
+        let rows = of.rows(ANNOTATION_SELECT).await?;
         found.extend(rows.into_iter().filter_map(annotation_notification));
     }
     found.sort_by_key(|found| std::cmp::Reverse((found.created_at, found.id)));
-    found.truncate(usize::try_from(INBOX).unwrap_or(usize::MAX));
     Ok(found)
+}
+
+#[derive(Clone, Copy)]
+struct Of<'a> {
+    pool: &'a PgPool,
+    user: Uuid,
+    waits_since: Option<Timestamp>,
+}
+
+impl Of<'_> {
+    async fn rows<R>(self, select: &str) -> Result<Vec<R>, sqlx::Error>
+    where
+        R: for<'r> sqlx::FromRow<'r, sqlx::postgres::PgRow> + Send + Unpin,
+    {
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "{select} WHERE notifications.user_id = $1 \
+             AND ($3::timestamptz IS NULL OR (notifications.read_at IS NULL \
+             AND notifications.emailed_at IS NULL AND notifications.created_at <= $3)) \
+             ORDER BY notifications.created_at DESC, notifications.id DESC LIMIT $2"
+        )))
+        .bind(self.user)
+        .bind(self.waits_since.is_none().then_some(INBOX))
+        .bind(self.waits_since.map(SqlTimestamp::from))
+        .fetch_all(self.pool)
+        .await
+    }
 }
 
 pub async fn mark_read(pool: &PgPool, user: Uuid, ids: &[Uuid]) -> Result<(), sqlx::Error> {
@@ -697,7 +722,6 @@ pub async fn mark_read(pool: &PgPool, user: Uuid, ids: &[Uuid]) -> Result<(), sq
 
 #[cfg(test)]
 mod tests {
-    use jiff::Timestamp;
     use presswork_api::{
         Anchor, Comment, Member, NewTask, NewTicket, Patch, Role, TicketChange, TicketState,
     };
