@@ -5,6 +5,7 @@ use presswork_api::{Quotation, QuotationCheck, QuotationState};
 use presswork_library::{Piece, differences, page_citation};
 use presswork_typst::{QuotedText, SourceRange};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::line::line;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
 use presswork_ui::widget::{scrollable, small_button};
@@ -366,17 +367,11 @@ fn item_row<'a>(
     let look = look(item.check.state);
     let about = format!("{} · {}", localizer.text(look.title), item.citation_text());
     let words = column![
-        container(text(item.quotation.text.as_str()).wrapping(iced::widget::text::Wrapping::None))
-            .width(Fill)
-            .clip(true),
-        container(
-            text(about)
-                .size(font_size::SMALL)
-                .style(style::muted)
-                .wrapping(iced::widget::text::Wrapping::None)
-        )
-        .width(Fill)
-        .clip(true),
+        line(item.quotation.text.as_str()).width(Fill),
+        line(about)
+            .size(font_size::SMALL)
+            .style(style::muted)
+            .width(Fill),
     ]
     .spacing(gap::XXS);
     button(
@@ -541,6 +536,38 @@ mod tests {
         );
         assert!(shows(&quotations, "Different words · @field-notes[p. 2]"));
         assert!(shows(&quotations, "Not found · @field-notes"));
+    }
+
+    #[test]
+    fn resting_on_a_cut_quotation_shows_all_its_words() {
+        let mut quotations = checked();
+        let _ = quotations.update(Message::Select(0));
+        let localizer = Localizer::english();
+        let shows_more = |width: f32| {
+            let mut ui = iced_test::Simulator::with_size(
+                iced::Settings::default(),
+                (width, 300.0),
+                quotations.list(&localizer),
+            );
+            let words = ui.find("The ink should dry").unwrap().bounds();
+            let folder = tempfile::tempdir().unwrap();
+            let picture = folder.path().join("list");
+            let theme = presswork_ui::theme::light();
+            let _ = ui.snapshot(&theme).unwrap();
+            ui.snapshot(&theme).unwrap().matches_hash(&picture).unwrap();
+            let moved = iced::Event::Mouse(iced::mouse::Event::CursorMoved {
+                position: words.center(),
+            });
+
+            ui.point_at(words.center());
+            let _ = ui.simulate([moved.clone()]);
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            let _ = ui.simulate([moved]);
+            !ui.snapshot(&theme).unwrap().matches_hash(&picture).unwrap()
+        };
+
+        assert!(shows_more(120.0));
+        assert!(!shows_more(600.0));
     }
 
     #[test]
