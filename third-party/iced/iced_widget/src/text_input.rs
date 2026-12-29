@@ -1,3 +1,4 @@
+// Presswork changed this file. Refer to third-party/iced/README.md.
 //! Text inputs display fields that can be filled with text.
 //!
 //! # Example
@@ -903,6 +904,7 @@ where
                 text,
                 modified_key,
                 physical_key,
+                modifiers: pressed_modifiers,
                 ..
             }) => {
                 let state = state::<Renderer>(tree);
@@ -1020,7 +1022,7 @@ where
                         state.is_pasting = None;
 
                         if let Some(c) =
-                            text.chars().next().filter(|c| !c.is_control())
+                            typed_character(text, *pressed_modifiers)
                         {
                             let mut editor =
                                 Editor::new(&mut self.value, &mut state.cursor);
@@ -1811,5 +1813,61 @@ fn alignment_offset(
             }
             alignment::Horizontal::Right => text_bounds_width - text_min_width,
         }
+    }
+}
+
+/// Returns the character that a key press types into a [`TextInput`].
+///
+/// A shortcut types nothing. It has the command modifier or, on Windows and on
+/// Linux, the `Alt` modifier. `Ctrl` and `Alt` together are `AltGr` on Windows,
+/// which types a character.
+fn typed_character(text: &str, modifiers: keyboard::Modifiers) -> Option<char> {
+    let is_shortcut = if cfg!(target_os = "macos") {
+        modifiers.logo()
+    } else {
+        modifiers.control() != modifiers.alt()
+    };
+
+    if is_shortcut {
+        return None;
+    }
+
+    text.chars().next().filter(|c| !c.is_control())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use keyboard::Modifiers;
+
+    #[test]
+    fn a_key_types_its_character() {
+        assert_eq!(typed_character(",", Modifiers::empty()), Some(','));
+        assert_eq!(typed_character("A", Modifiers::SHIFT), Some('A'));
+        assert_eq!(typed_character("\u{8}", Modifiers::empty()), None);
+    }
+
+    #[test]
+    fn a_shortcut_types_nothing() {
+        assert_eq!(typed_character(",", Modifiers::COMMAND), None);
+    }
+
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn a_shortcut_with_alt_types_nothing() {
+        assert_eq!(typed_character("5", Modifiers::ALT), None);
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn option_types_its_character() {
+        assert_eq!(typed_character("∞", Modifiers::ALT), Some('∞'));
+    }
+
+    #[test]
+    fn alt_gr_types_its_character() {
+        let alt_gr = Modifiers::CTRL | Modifiers::ALT;
+
+        assert_eq!(typed_character("@", alt_gr), Some('@'));
     }
 }

@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Tue, 29 Dec 2026 05:23:37 +0000
+Subject: [PATCH] Type no character for a shortcut in a text field
+
+A key press with Ctrl or Alt also has a text, for example Ctrl+Comma or
+Alt+5. A text field put this text into its value and kept the event, so the
+shortcut of the application did not run.
+
+A text field now ignores the text of such a key press. AltGr, which arrives
+as Ctrl and Alt on Windows, still types its character, and so does Option on
+macOS.
+
+diff --git a/widget/src/text_input.rs b/widget/src/text_input.rs
+index 9c80dfd..9530e78 100644
+--- a/widget/src/text_input.rs
++++ b/widget/src/text_input.rs
+@@ -903,6 +903,7 @@ where
+                 text,
+                 modified_key,
+                 physical_key,
++                modifiers: pressed_modifiers,
+                 ..
+             }) => {
+                 let state = state::<Renderer>(tree);
+@@ -1020,7 +1021,7 @@ where
+                         state.is_pasting = None;
+ 
+                         if let Some(c) =
+-                            text.chars().next().filter(|c| !c.is_control())
++                            typed_character(text, *pressed_modifiers)
+                         {
+                             let mut editor =
+                                 Editor::new(&mut self.value, &mut state.cursor);
+@@ -1813,3 +1814,59 @@ fn alignment_offset(
+         }
+     }
+ }
++
++/// Returns the character that a key press types into a [`TextInput`].
++///
++/// A shortcut types nothing. It has the command modifier or, on Windows and on
++/// Linux, the `Alt` modifier. `Ctrl` and `Alt` together are `AltGr` on Windows,
++/// which types a character.
++fn typed_character(text: &str, modifiers: keyboard::Modifiers) -> Option<char> {
++    let is_shortcut = if cfg!(target_os = "macos") {
++        modifiers.logo()
++    } else {
++        modifiers.control() != modifiers.alt()
++    };
++
++    if is_shortcut {
++        return None;
++    }
++
++    text.chars().next().filter(|c| !c.is_control())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use keyboard::Modifiers;
++
++    #[test]
++    fn a_key_types_its_character() {
++        assert_eq!(typed_character(",", Modifiers::empty()), Some(','));
++        assert_eq!(typed_character("A", Modifiers::SHIFT), Some('A'));
++        assert_eq!(typed_character("\u{8}", Modifiers::empty()), None);
++    }
++
++    #[test]
++    fn a_shortcut_types_nothing() {
++        assert_eq!(typed_character(",", Modifiers::COMMAND), None);
++    }
++
++    #[test]
++    #[cfg(not(target_os = "macos"))]
++    fn a_shortcut_with_alt_types_nothing() {
++        assert_eq!(typed_character("5", Modifiers::ALT), None);
++    }
++
++    #[test]
++    #[cfg(target_os = "macos")]
++    fn option_types_its_character() {
++        assert_eq!(typed_character("∞", Modifiers::ALT), Some('∞'));
++    }
++
++    #[test]
++    fn alt_gr_types_its_character() {
++        let alt_gr = Modifiers::CTRL | Modifiers::ALT;
++
++        assert_eq!(typed_character("@", alt_gr), Some('@'));
++    }
++}

@@ -34,7 +34,6 @@ use presswork_typst::{
 use presswork_ui::entrance::{Ground, entrance, set_motion};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::island::island;
-use presswork_ui::pass_by::pass_by;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::theme::{self as ui_theme, Mode};
 use presswork_ui::widget::text;
@@ -6557,10 +6556,7 @@ impl App {
             layer(self.menu.map(|menu| self.menu_view(menu))),
             layer(self.dialog()),
         ];
-        chrome::window(
-            self.frame(self.main_window),
-            pass_by(layers, strip::is_jump),
-        )
+        chrome::window(self.frame(self.main_window), layers)
     }
 
     fn menu_item(&mut self, item: menu::Item) -> Task<Message> {

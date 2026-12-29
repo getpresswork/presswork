@@ -13,6 +13,7 @@ iced has the MIT License, and `LICENSE` contains its text. A changed file starts
 | Keep the theme of the system when a window opens | On a dark Linux desktop, Presswork starts with its dark colors. |
 | Compile without a warning | A build of Presswork shows no warning from iced. |
 | Keep the scroller large enough to grab | The handle of a scroll bar has a length of 24 pixels or more, also in a book of 1,000 pages. |
+| Type no character for a shortcut in a text field | Ctrl+Comma and Alt with a digit operate also from a text field, and the field gets no character. |
 
 ## Change a patch
 

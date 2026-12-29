@@ -85,6 +85,8 @@ pub fn scrollbar() -> Scrollbar {
 
 #[cfg(test)]
 mod tests {
+    use iced::Event;
+    use iced::keyboard::{self, Modifiers};
     use iced_test::selector::id;
     use iced_test::simulator;
 
@@ -160,5 +162,35 @@ mod tests {
 
             assert_eq!(ui.into_messages().collect::<Vec<_>>(), [Message::Pressed]);
         }
+    }
+
+    fn typed(character: &str, modifiers: Modifiers) -> Vec<String> {
+        let field = text_input("", "").id("field").on_input(|text| text);
+        let mut ui = iced_test::simulator(field);
+        ui.click(iced_test::selector::id("field")).unwrap();
+        let key = keyboard::Key::Character(character.into());
+        ui.simulate([Event::Keyboard(keyboard::Event::KeyPressed {
+            key: key.clone(),
+            modified_key: key,
+            physical_key: keyboard::key::Physical::Code(keyboard::key::Code::Comma),
+            location: keyboard::Location::Standard,
+            modifiers,
+            text: Some(character.into()),
+            repeat: false,
+        })]);
+        ui.into_messages().collect()
+    }
+
+    #[test]
+    fn a_shortcut_does_not_type_its_character() {
+        assert_eq!(typed(",", Modifiers::COMMAND), Vec::<String>::new());
+        assert_eq!(typed(",", Modifiers::empty()), [","]);
+        assert_eq!(typed("@", Modifiers::CTRL | Modifiers::ALT), ["@"]);
+    }
+
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn a_shortcut_with_alt_does_not_type_its_character() {
+        assert_eq!(typed("5", Modifiers::ALT), Vec::<String>::new());
     }
 }
