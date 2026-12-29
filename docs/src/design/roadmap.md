@@ -25,6 +25,8 @@ New functions:
 - Analytics for administrators: who is active, downloads and exports, and versions and errors. Each person must agree before the person joins a server (D470).
 - Rules of a server, which each person must accept before the person joins (D482).
 - Pages for readers who cannot download: only pictures, with the name of the reader on each page. On Windows, the window is empty in a screenshot. Administrators get a notification if a person gets too many pages (D481).
+- A notification about a screenshot on Linux while such a page is open (D483).
+- Limits for each server: a fixed list of the data that the application sends, a new question before a server gets more, and a page that shows what each server receives (D484).
 
 New patches for Typst:
 

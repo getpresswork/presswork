@@ -4834,7 +4834,9 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A person whose role does not permit downloads gets only pictures of the pages. The server does not send the PDF file, the source, or the text of a page.
   - The server puts the name of the reader across each page in a pale color before it sends the picture. The application cannot remove the name.
   - On Windows, the window with these pages is empty in a screenshot. Windows supplies this function, and Microsoft gives no guarantee for it.
-  - The server counts the pages that each reader gets. If a person gets many more pages than a person can read in that time, the administrators get a notification.
+  - During a fast scroll, the server sends small pictures of the pages, and a person cannot read their text. A page gets its sharp picture when the reader stops at it for about one second.
+  - The server counts only the sharp pictures that each reader gets. If a person gets many more of them than a person can read in that time, the administrators get a notification. Thus a fast scroll through a book does not count, but a copy of each page does.
+  - The notification does not stop the reader, because a person can also stop at many pages for a good reason, for example to examine the page numbers. An administrator can change the limit, for example 200 pages in 10 minutes, or turn it off.
 - **Reason:** Nobody can stop a person who sees a page from a copy of it, because a telephone can photograph each screen. But the name on the page shows from whom the copy came.
 - **Not in this version:** The same function on macOS and Linux. Apple does not use its function for new screenshot programs. On Linux, an application cannot hide its window.
 - **Other options:**
@@ -4851,3 +4853,31 @@ Do not change what an accepted decision says. You can correct its language. To c
   - If an administrator changes the rules, each person gets the question again at the next connection. A person who does not accept can read the rules and leave the server, and cannot open a project.
 - **Reason:** Presswork cannot stop each copy. A team can act against a copy only if the person knew the rule.
 - **Other options:** One text for all servers from Presswork. Each team has its own agreements with its authors, so Presswork cannot know the correct text.
+
+## D483. A notification about a screenshot on Linux
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (question about the traces of a screenshot). Default (the means). This adds to D481 and D482.
+- **Decision:**
+  - A server can ask for a notification when a person takes a screenshot while a page of D481 is open. This is one of the rules that each person accepts before the person joins (D482).
+  - On GNOME, KDE, and MATE, Presswork looks for a new entry in the list of recent files from the screenshot program. It looks only while such a page is on the screen. Cinnamon needs a test first.
+  - Presswork sends the time, the book, and the page number. It does not open the picture, and it does not send the name of the file.
+  - The notification says that the person took a screenshot while the page was open. It does not say that the page is in the picture, because Presswork cannot know this.
+- **Reason:** The screenshot programs of GNOME and KDE save a file and add it to the list of recent files. They write no message in the system log when a screenshot is successful. Thus the file is the only usable sign.
+- **Not in this version:** A sign for a picture that goes only to the clipboard, for a different screenshot program, for a recording, or for a telephone. A person who wants to hide a screenshot can do this easily, so the name on each page (D481) stays the primary means.
+- **Other options:**
+  - Read the system log. On KDE, it can show that the screenshot program started, but not that somebody took a screenshot.
+  - Listen to all messages between the programs of the person. This also shows the private messages of other programs.
+  - Read the clipboard. It can contain passwords and private pictures.
+
+## D484. Limits for a server
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (guards against a server that abuses its users). Default (the list).
+- **Decision:** A server is not a trusted program. The application applies these limits to each server, and an administrator cannot change them:
+  - The application sends only the data that the terms of the server show (D470, D482, D483). The list of possible data is part of the application. A server can select from the list, but it cannot add to it.
+  - If a server starts to collect more data, the application asks the person again before it sends the new data. A person who refuses can export their own text and leave the server.
+  - A page in the application shows what each server receives and when it received it last.
+  - A server cannot start a program, read a file outside its projects, read the clipboard, or open a web page without a click of the person.
+  - The names of files and packages from a server stay inside their folders. The application limits the size of each answer and the number of notifications.
+  - The simulation of D472 shows only what a role can see. It does not let an administrator act as a different person.
+- **Reason:** A person can join the server of a stranger with one link. This must not give the stranger access to the computer of the person.
+- **Tests:** A test server sends incorrect paths, very large answers, too many notifications, and unknown requests. The application must refuse each of them and continue to operate.
