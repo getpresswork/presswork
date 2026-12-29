@@ -1,5 +1,6 @@
 // Presswork changed this file. Refer to third-party/typst/README.md.
 use ecow::{EcoVec, eco_vec};
+use typst_library::diag::SourceResult;
 use typst_library::engine::check_stop;
 use typst_library::introspection::Tag;
 use typst_library::layout::{
@@ -458,9 +459,12 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
 
         let need = frame.height();
         let explained = !frame.region_ends().is_empty();
-        // A block that continues in the next region is already before its next
+        // A block that is too long for the next region is already before its next
         // part, so it must not move there.
-        let sticky = multi.sticky && !(spill.is_some() && self.composer.corrects());
+        let sticky = multi.sticky
+            && (spill.is_none()
+                || !self.composer.corrects()
+                || self.fits_next_region(multi)?);
         let kind = if multi.sticky { FrameKind::Sticky } else { FrameKind::Block };
         self.frame(frame, multi.align, kind, sticky, true, need, multi.span())?;
 
@@ -474,6 +478,17 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
         }
 
         Ok(())
+    }
+
+    /// Whether the full block fits in the next region.
+    fn fits_next_region(&mut self, multi: &MultiChild) -> SourceResult<bool> {
+        let mut regions = self.regions;
+        if !regions.may_progress() {
+            return Ok(false);
+        }
+        regions.next();
+        let (_, spill) = multi.layout(self.composer.engine, regions)?;
+        Ok(spill.is_none())
     }
 
     /// Processes spillover from a breakable block.

@@ -130,7 +130,7 @@ index 4fde947..056761d 100644
      // to happen before show rules.
      if visit_kind_rules(s, content, styles)? {
 diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
-index 2eaffb8..0406ac8 100644
+index 0c8bafc..aa8386e 100644
 --- a/tests/ref/pdf/hashes.txt
 +++ b/tests/ref/pdf/hashes.txt
 @@ -1426,6 +1426,7 @@ cf07bbe7c143f8f38fcffebb9a221013 outline-par
@@ -320,7 +320,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
-index 53aad83..beb8079 100644
+index b1f6924..60164dd 100644
 --- a/tests/ref/svg/hashes.txt
 +++ b/tests/ref/svg/hashes.txt
 @@ -1422,6 +1422,7 @@ b20c1323451166482ad0a5b3df771456 outline-indent-zero

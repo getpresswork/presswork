@@ -345,7 +345,7 @@ index 69dab79..9834fbe 100644
  }
  
 diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
-index 0406ac8..2e54062 100644
+index aa8386e..55a410c 100644
 --- a/tests/ref/pdf/hashes.txt
 +++ b/tests/ref/pdf/hashes.txt
 @@ -1509,6 +1509,7 @@ a1bdb99a562d2db97dace81f9b42c711 par-show-children
@@ -386,7 +386,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
-index beb8079..fecec2b 100644
+index 60164dd..42e12e4 100644
 --- a/tests/ref/svg/hashes.txt
 +++ b/tests/ref/svg/hashes.txt
 @@ -1504,6 +1504,7 @@ a57d370e15462359d602a9d2d4076492 par-leading-and-spacing

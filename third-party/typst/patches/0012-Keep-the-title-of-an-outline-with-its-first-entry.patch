@@ -8,10 +8,10 @@ frame with the area of the link stayed on the page. The title then stayed
 there alone (typst/typst#7063).
 
 diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
-index 51ff1c2..ac0a795 100644
+index 4e61a0c..d10ae6d 100644
 --- a/crates/typst-layout/src/flow/distribute.rs
 +++ b/crates/typst-layout/src/flow/distribute.rs
-@@ -133,6 +133,13 @@ impl Item<'_, '_> {
+@@ -134,6 +134,13 @@ impl Item<'_, '_> {
      }
  }
  
@@ -25,7 +25,7 @@ index 51ff1c2..ac0a795 100644
  impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
      /// Distributes content into the region.
      fn run(&mut self) -> FlowResult<()> {
-@@ -372,7 +379,9 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -373,7 +380,9 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
  
          // Lay out the block.
          let (frame, spill) = multi.layout(self.composer.engine, self.regions)?;
@@ -51,7 +51,7 @@ index e1a0d45..74889e2 100644
  
      /// The type of element to include in the outline.
 diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
-index 918ef55..e915242 100644
+index 438d711..11c726d 100644
 --- a/tests/ref/pdf/hashes.txt
 +++ b/tests/ref/pdf/hashes.txt
 @@ -1421,6 +1421,7 @@ f94d01d65bc8f98533ea181353234a45 outline-heading-start-of-page
@@ -196,7 +196,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
-index 4e98282..c4dfc1c 100644
+index 8d4e938..fa622c0 100644
 --- a/tests/ref/svg/hashes.txt
 +++ b/tests/ref/svg/hashes.txt
 @@ -1417,6 +1417,7 @@ b20c1323451166482ad0a5b3df771456 outline-indent-zero

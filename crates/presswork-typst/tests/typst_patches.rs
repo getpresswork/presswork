@@ -141,6 +141,19 @@ fn captioned_table(space: u32) -> String {
     )
 }
 
+/// A heading, the two lines of a title, and a list, below some free space.
+fn titled_list(space: u32) -> String {
+    format!(
+        "#set page(width: 200pt, height: 120pt, margin: 10pt)\n\
+         #set text(size: 10pt)\n\
+         #block(height: {space}pt)[Start]\n\
+         = Education\n\
+         #block(sticky: true)[University \\ Degree]\n\
+         - First\n\
+         - Second"
+    )
+}
+
 fn outline(space: u32) -> String {
     format!(
         "#set page(width: 200pt, height: 120pt, margin: 10pt)\n\
@@ -165,6 +178,18 @@ fn listed_pages(pages: &[String]) -> Vec<usize> {
 
 fn page_of(pages: &[String], word: &str) -> Option<usize> {
     pages.iter().position(|page| page.contains(word))
+}
+
+#[test]
+fn a_title_of_two_lines_stays_with_the_text_below_it() {
+    for space in 0..90 {
+        let pages = pages(&titled_list(space)).unwrap();
+
+        let first = page_of(&pages, "First");
+        for word in ["Education", "University", "Degree"] {
+            assert_eq!(page_of(&pages, word), first, "{word} at {space}");
+        }
+    }
 }
 
 #[test]

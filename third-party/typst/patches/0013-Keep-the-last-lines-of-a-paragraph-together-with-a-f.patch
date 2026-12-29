@@ -58,10 +58,10 @@ index 2fe0519..97a67f6 100644
  
  impl LineChild {
 diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
-index ac0a795..5f6bead 100644
+index d10ae6d..6c7f567 100644
 --- a/crates/typst-layout/src/flow/distribute.rs
 +++ b/crates/typst-layout/src/flow/distribute.rs
-@@ -339,7 +339,14 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -340,7 +340,14 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
          } else {
              height
          };
@@ -92,7 +92,7 @@ index 7246b2c..fe7538c 100644
      /// #set text(hyphenate: true, size: 11.4pt)
      /// #set par(justify: true)
 diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
-index e915242..81acd1b 100644
+index 11c726d..7a57a75 100644
 --- a/tests/ref/pdf/hashes.txt
 +++ b/tests/ref/pdf/hashes.txt
 @@ -263,6 +263,7 @@ d323e5c6fc0c7f7f156c382289ba853b footnote-entry
@@ -140,7 +140,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
-index c4dfc1c..7caa476 100644
+index fa622c0..8f2866a 100644
 --- a/tests/ref/svg/hashes.txt
 +++ b/tests/ref/svg/hashes.txt
 @@ -261,6 +261,7 @@ fd413b0f52bf8a8a603b19fc95320152 footnote-float-priority

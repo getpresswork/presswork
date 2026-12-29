@@ -9,24 +9,52 @@ now stays with the first row.
 
 A block that must stay with the content after it moved to the next page if
 it was longer than the page, and its heading stayed alone (typst/typst#8926).
-Such a block does not move now, because its next part follows it.
+Such a block does not move now, because its next part follows it. A
+block that fits on the next page still moves there as a whole.
 
 diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
-index 9e275be..51ff1c2 100644
+index 9e275be..4e61a0c 100644
 --- a/crates/typst-layout/src/flow/distribute.rs
 +++ b/crates/typst-layout/src/flow/distribute.rs
-@@ -384,7 +384,10 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -1,4 +1,5 @@
+ use ecow::{EcoVec, eco_vec};
++use typst_library::diag::SourceResult;
+ use typst_library::engine::check_stop;
+ use typst_library::introspection::Tag;
+ use typst_library::layout::{
+@@ -384,7 +385,13 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
  
          let need = frame.height();
          let explained = !frame.region_ends().is_empty();
 -        self.frame(frame, multi.align, multi.sticky, true, need, multi.span())?;
-+        // A block that continues in the next region is already before its next
++        // A block that is too long for the next region is already before its next
 +        // part, so it must not move there.
-+        let sticky = multi.sticky && !(spill.is_some() && self.composer.corrects());
++        let sticky = multi.sticky
++            && (spill.is_none()
++                || !self.composer.corrects()
++                || self.fits_next_region(multi)?);
 +        self.frame(frame, multi.align, sticky, true, need, multi.span())?;
  
          // If the block didn't fully fit into the current region, save it into
          // the `spill` and finish the region.
+@@ -398,6 +405,17 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+         Ok(())
+     }
+ 
++    /// Whether the full block fits in the next region.
++    fn fits_next_region(&mut self, multi: &MultiChild) -> SourceResult<bool> {
++        let mut regions = self.regions;
++        if !regions.may_progress() {
++            return Ok(false);
++        }
++        regions.next();
++        let (_, spill) = multi.layout(self.composer.engine, regions)?;
++        Ok(spill.is_none())
++    }
++
+     /// Processes spillover from a breakable block.
+     fn multi_spill(&mut self, spill: MultiSpill<'a, 'b>) -> FlowResult<()> {
+         // Skip directly if the region is already (over)full.
 diff --git a/crates/typst-layout/src/rules.rs b/crates/typst-layout/src/rules.rs
 index 60cf2d9..00adabd 100644
 --- a/crates/typst-layout/src/rules.rs
@@ -69,7 +97,7 @@ index f5d7a1d..bebf753 100644
      /// >>> #set page(height: 140pt)
      /// // Disable stickiness of headings.
 diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
-index 28b3f4b..918ef55 100644
+index 28b3f4b..438d711 100644
 --- a/tests/ref/pdf/hashes.txt
 +++ b/tests/ref/pdf/hashes.txt
 @@ -72,6 +72,8 @@ f136d9a1d3f51c3c8c0e8c9fe4c9d10e box-clip-radius-without-stroke
@@ -81,6 +109,16 @@ index 28b3f4b..918ef55 100644
  c2b68c3ee1b4855256637f94efdabfc8 cases-content-symbol
  db780c3eb06dace5b538c9b50bc2a909 cases-content-text
  208389915a75b50ea669d2e3fed6dd80 circle
+@@ -1793,6 +1795,9 @@ fd718e32ac291ad184331f695a811203 stack-rtl-align-and-fr
+ 579e48577d7cfcb6d852af1867759d62 state-multiple-calls-same-key
+ 8c1e1344ff660452012990027086f9bc state-nested
+ 5eb57dd7eb8532a8123af3a9d488eae3 std-math
++b9ae59039fd618eeb5f064484c4acbfd sticky-block-in-a-split-block-moves-whole
++fa647dc7c7c3c116054448ddf87be912 sticky-block-moves-if-it-fits-on-the-next-page
++c3c506b1f18adea501347022dc15ee5f sticky-block-with-a-caption-moves-with-its-figure
+ 03ad796170f4c335a55bc33e27a43092 strike-background
+ 180596491acbf78b5d13d63110b81bbd strike-with
+ 4b4d06e8468fc631148525688a758c7b stroke-composition
 diff --git a/tests/ref/render/caption-with-sticky-table-below.png b/tests/ref/render/caption-with-sticky-table-below.png
 new file mode 100644
 index 0000000000000000000000000000000000000000..9db308059abe4a1b6f2c6a56eb29a9fa1b0789b7
@@ -295,8 +333,103 @@ Q{QBFXqNJvnuYmCR2ci<JqyPW_
 literal 0
 HcmV?d00001
 
+diff --git a/tests/ref/render/sticky-block-in-a-split-block-moves-whole.png b/tests/ref/render/sticky-block-in-a-split-block-moves-whole.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..f9d9efcc51f42489bd3c3ace09b524968fedcd17
+GIT binary patch
+literal 1080
+zcmeAS@N?(olHy`uVBq!ia0vp^CxG}Q2Q!ciyw%Iez`*!8z$e7@|Ns9$k-A&|D$ak*
+z-Fv6{%J=H4KWcCMDLni*eA;^R`23n{zsk?PFFp09`1p&&<%je3-HVyOQ$H{+bn<Fx
+zeKY&K2A`H$9<`G~Caw(ZU7{Zp?^w`mkyu!E`fb{Vv&F}rizsX4?7o%0=|c9-8*Y`o
+z=^M|xly#Myc&X(X8a;1EV9#RTwmD{Txz=grL48ZZrmhoF){LCF**GHIDy39X+bCh_
+zL8s!j_@xJ87wk^kc+NCB%QC4*$=XH1!qFz9QcBlENI{iLP(;Tk!aOcd+1A}Yr%u_%
+z&97sgpq#R-k(H3VilU{HQCNzMp=I!d75V$`^N31B%-F~!B+4lul(gy?6DzArS*K%R
+zi?E`aXZ;jmCH3Uh#|sZXaVTiY+;$~p%}LATVitA|6?@Or^=I-AJa8@V_G+BwQ8Upf
+zJe84&NnBIE<m9W2Etd>}6Q%S_%g=rA?_5xM;j>w6j$vrBU;A92=9y8mx4KvNt2z2O
+zm$bXrOb}Doja#%gYx~ulT{m_8qE#KeZL_MCtX=t~<TP9ZsxE&kJM+#UC_yhE*15DJ
+zYR)!hR<_uMdkPLcsyP2CVcDU8u7$G3);d0saf|n5Y`&Pf?zC$~Pt~QbHCKOzO<7xe
+z{daKxa)<oJx|@GFc=;>NeW<_vzhd{YxeN?U0-i38Ar-gYUcDYR*^$9D(bviI#RP{J
+z9-$kO#5a7uSN;By%d93Y4bv%KScE>kt_->UiE&TbqknqO>efdZrwap92~P0f|3*vS
+zg2@aFOEe`r1d^R{>iK8?RP0>3z)0-S>SOI0zg!*I`A`0tusBv-hE=e3-JQ25tZQGs
+z+oE4;xa`-r$<KYbJwxT!?-smxW6kZw!LhR<FSHuJy7$^DKc+)1?`}`VgL$`?_WAkx
+zt=fF}-@>(K*EdW^iHM4e`gVWk+k3Z)es(QeR<g$F?qBBjJlr?0-cYfW)!HwWk(bfq
+z{`g~r&A(mG&;F2U_TW%#5paSM(k4%~JN}dWbXsALAWZDYjtOfV3JleGo!0ymt(|?+
+z&|YO@?4{pF9!LD!W*W)bdaUhD#$*$lA1@MDF82xL3!k`B(XM~V#OEg`@X2r7U4Be?
+zSzArH`qB@ZQ#^d%{<E4~zgB4a<}<60e9b=lyNa#7O_uGw$GRn3&#XDa<1MetHWBEU
+zn>Q4zqxRk_N|$QkNevGZ5nJx)vFuv#ss3wbS8mVqTe0g{+B@k;f6evv^{*psCD*R(
+zs>?LAbWvrmdY?XJ)%&T(?n%i`;$fBlA$HY#)knc#=V#CA)4c7Q{;i)@6)z@QZ)BQM
+trg~d%ZPX_3P1{loJ6Z&opmFG7UeDlj=b5ghdhTA3kf*Dk%Q~loCIIXE*YyAZ
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/ref/render/sticky-block-moves-if-it-fits-on-the-next-page.png b/tests/ref/render/sticky-block-moves-if-it-fits-on-the-next-page.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..e5b754e713746a7f32eef1e71cbe5df864e006b8
+GIT binary patch
+literal 1895
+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
+TDcFkq^Pompb4-)o-Nb(bx&B@Z
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/ref/render/sticky-block-with-a-caption-moves-with-its-figure.png b/tests/ref/render/sticky-block-with-a-caption-moves-with-its-figure.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..26127a4e3453cd42c7f570b59faec39c6c54605f
+GIT binary patch
+literal 675
+zcmeAS@N?(olHy`uVBq!ia0vp^CxG}P2asS`?Y3N<fq^N@)5S5Q;?~<+w%L;tCE6bT
+zV>V~Eei`D})V*s<wuA06mn)tZ9NBvlcp@?;ve`2=1<9C1ZRr(Uq@pPnB-*vLxp`N~
+z3Nyho)0Z4`nAPDm>(-XIOMj1^d|GFFzP{kV;bPtL=`lg#0tyZd42(=H9JFOfwC+%y
+zCkD0S$@{0@=kK|=y{b60FZayM#te;>t-so2qB-AhWZpR?!$w<vU8aqc=Mg<^lTf*e
+zD#!1SFW*{oUEs-|yMeN6&c=k#|K$GlK_B0q40X2j?K7K~e2Lz7Yq|4#r(ZQb{EI(b
+zEz#N<vXza~&*RgyP5!4YZI9#SKOKFg!a>wC>#Y&<N&dFkza)CD*Dm+p6QnaqZZ5yu
+zR<WJG+$Jr0p0@U_$BISQM9p~~otb&Of8XXekg(~nRycj~%;%RSOK(mLk@=A&K1oJ9
+zr`Fc&<E9n2gZ_)}o-lt>y07-vWBmS^cjK>Coz!r-)v{$zaO>RS{eP~yJ;>dk+OaNm
+zi~pza{Ma7(_d6Jc_N9OS9ecxQ<+q87Z+mqs)i&=o_FO%|DKGHtn?+h%)6CXC{mIwN
+z!NM`2p8e;By~ks$?^!z>N-uuK)nno4ma@)(KwSMXpHNcXzjIeGpTJX|W4c`UmB;Y?
+ZWDZ+<bVXm(!6s1Z^K|udS?83{1OVce{;mK3
+
+literal 0
+HcmV?d00001
+
 diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
-index 8a6162e..4e98282 100644
+index 8a6162e..8d4e938 100644
 --- a/tests/ref/svg/hashes.txt
 +++ b/tests/ref/svg/hashes.txt
 @@ -70,6 +70,8 @@ ee64bf3aa4adc633f4435cb2a142cc5d block-sticky-many
@@ -308,12 +441,22 @@ index 8a6162e..4e98282 100644
  67a6e9467b00342d23003a771bfd64a3 cases-content-symbol
  c749652f96c8c5b2f3af9673a216740a cases-content-text
  79e83c864b6ac5b9189eb89d4b715a29 circle
+@@ -1787,6 +1789,9 @@ b5f9c0d3c7124d192000bd2f61d1f14e stack-rtl-align-and-fr
+ 2a2d4a62e976ce50479844f17094b3e8 state-multiple-calls-same-key
+ edaab0fdf9b3e4d8c8f27e025fb967ac state-nested
+ dca3e4c71d7afa16da57538094dff458 std-math
++5ed9d59bea7d826bed97fc7532a588ac sticky-block-in-a-split-block-moves-whole
++780ccae97f095d6119bb10c2a0b5abf0 sticky-block-moves-if-it-fits-on-the-next-page
++fa38cef45a0459ff414f39cbf7cc6337 sticky-block-with-a-caption-moves-with-its-figure
+ 4397c0c0515b9af16d1ee64ec792ef73 strike-background
+ f0c8a319dd431178a0748fbc5f2e3119 strike-with
+ a1f8013fd7f6ed654e7123bc7f7706de stroke-composition
 diff --git a/tests/suite/presswork/caption-table.typ b/tests/suite/presswork/caption-table.typ
 new file mode 100644
-index 0000000..e014eff
+index 0000000..ab9dc4c
 --- /dev/null
 +++ b/tests/suite/presswork/caption-table.typ
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,53 @@
 +// A heading and a caption stay with the table below them.
 +
 +--- caption-with-table-below paged corrected ---
@@ -337,3 +480,33 @@ index 0000000..e014eff
 +  block(sticky: true, table(columns: 2, ..range(40).map(i => [cell #i]))),
 +  caption: [Caption],
 +)
++
++--- sticky-block-moves-if-it-fits-on-the-next-page paged corrected ---
++// The title, the two lines below it, and the list are together on the second
++// page.
++#set page(width: 200pt, height: 120pt, margin: 10pt)
++#v(60pt)
++= Education
++#block(sticky: true)[
++  #grid(columns: (1fr, auto))[University][City]
++  #grid(columns: (1fr, auto))[Degree][2014]
++]
++- First
++- Second
++
++--- sticky-block-with-a-caption-moves-with-its-figure paged corrected ---
++// The number, the title, and the picture are together on the second page.
++#set page(width: 200pt, height: 120pt, margin: 10pt)
++#set figure.caption(position: top, separator: parbreak())
++#show figure: set block(breakable: true, sticky: true)
++#v(75pt)
++#figure(rect(width: 100%, height: 40pt), caption: [Title])
++
++--- sticky-block-in-a-split-block-moves-whole paged corrected ---
++// The name and the line below it are together on the second page.
++#set page(width: 200pt, height: 100pt, margin: 10pt)
++#v(50pt)
++#block(fill: aqua, inset: 4pt, width: 100%)[
++  #block(sticky: true)[*Name* #v(4pt) #line(length: 100%)]
++  One \ Two
++]

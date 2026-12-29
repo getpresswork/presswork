@@ -428,7 +428,7 @@ index f65bae9..d0a87e2 100644
    does anyway, it will fail.
  
 diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
-index 9755705..0d62ebc 100644
+index f6e4a4f..be33fb9 100644
 --- a/tests/ref/pdf/hashes.txt
 +++ b/tests/ref/pdf/hashes.txt
 @@ -1624,6 +1624,8 @@ c0ce5fa148342e2b023544ffe3917be8 region-tells-its-free-space
@@ -501,7 +501,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
-index f9f31b1..29c2523 100644
+index 2521190..04aa60b 100644
 --- a/tests/ref/svg/hashes.txt
 +++ b/tests/ref/svg/hashes.txt
 @@ -1618,6 +1618,8 @@ a75c977caf33c9ebceee7f02d37b3179 repeat-no-justify

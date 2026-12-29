@@ -170,7 +170,7 @@ index 1aa313b..1aff360 100644
  }
  
 diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
-index 0d62ebc..67f3e83 100644
+index be33fb9..d606062 100644
 --- a/tests/ref/pdf/hashes.txt
 +++ b/tests/ref/pdf/hashes.txt
 @@ -608,7 +608,7 @@ bfac906e0fb86ffa78c8efd57d464c9a highlight-edges-bounds

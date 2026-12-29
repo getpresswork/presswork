@@ -145,7 +145,7 @@ index 6262efc..7479f9e 100644
      justify: bool,
      linebreaks: Smart<Linebreaks>,
 diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
-index 67f3e83..c14c374 100644
+index d606062..5aa6edc 100644
 --- a/tests/ref/pdf/hashes.txt
 +++ b/tests/ref/pdf/hashes.txt
 @@ -1510,6 +1510,7 @@ a1bdb99a562d2db97dace81f9b42c711 par-show-children
@@ -200,7 +200,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
-index 29c2523..8a9d957 100644
+index 04aa60b..f3fdb5e 100644
 --- a/tests/ref/svg/hashes.txt
 +++ b/tests/ref/svg/hashes.txt
 @@ -1505,6 +1505,7 @@ a57d370e15462359d602a9d2d4076492 par-leading-and-spacing

@@ -387,10 +387,10 @@ index a89a47b..ca4b433 100644
  struct Footnote {
      frame: Frame,
 diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
-index 5f6bead..6c3b8ac 100644
+index 6c7f567..b09cce2 100644
 --- a/crates/typst-layout/src/flow/distribute.rs
 +++ b/crates/typst-layout/src/flow/distribute.rs
-@@ -9,7 +9,7 @@ use typst_syntax::Span;
+@@ -10,7 +10,7 @@ use typst_syntax::Span;
  use typst_utils::Numeric;
  
  use super::{
@@ -399,7 +399,7 @@ index 5f6bead..6c3b8ac 100644
      PlacedChild, SingleChild, Stop, Work,
  };
  
-@@ -109,19 +109,67 @@ enum Item<'a, 'b> {
+@@ -110,19 +110,67 @@ enum Item<'a, 'b> {
      Abs(Abs, u8),
      /// Fractional spacing or a fractional block.
      Fr(Fr, u8, Option<&'b SingleChild<'a>>),
@@ -470,7 +470,7 @@ index 5f6bead..6c3b8ac 100644
                  frame.size().is_zero()
                      && frame.items().all(|(_, item)| {
                          matches!(item, FrameItem::Link(_, _) | FrameItem::Tag(_))
-@@ -346,7 +394,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -347,7 +395,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
              && line.group.is_some_and(|group| {
                  self.regions.iter().nth(1).is_some_and(|region| region.y.fits(group))
              });
@@ -480,7 +480,7 @@ index 5f6bead..6c3b8ac 100644
      }
  
      /// Processes an unbreakable block.
-@@ -373,7 +422,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -374,7 +423,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
          }
  
          let need = frame.height();
@@ -490,17 +490,17 @@ index 5f6bead..6c3b8ac 100644
      }
  
      /// Processes a breakable block.
-@@ -403,7 +453,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
-         // A block that continues in the next region is already before its next
-         // part, so it must not move there.
-         let sticky = multi.sticky && !(spill.is_some() && self.composer.corrects());
+@@ -407,7 +457,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+             && (spill.is_none()
+                 || !self.composer.corrects()
+                 || self.fits_next_region(multi)?);
 -        self.frame(frame, multi.align, sticky, true, need, multi.span())?;
 +        let kind = if multi.sticky { FrameKind::Sticky } else { FrameKind::Block };
 +        self.frame(frame, multi.align, kind, sticky, true, need, multi.span())?;
  
          // If the block didn't fully fit into the current region, save it into
          // the `spill` and finish the region.
-@@ -441,7 +492,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -456,7 +507,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
  
          let need = frame.height();
          let explained = !frame.region_ends().is_empty();
@@ -509,7 +509,7 @@ index 5f6bead..6c3b8ac 100644
  
          // If there's still more, save it into the `spill` and finish the
          // region.
-@@ -458,10 +509,12 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -473,10 +524,12 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
      ///
      /// The `need` is the height of the frame and of the content that must be in
      /// the same region.
@@ -522,7 +522,7 @@ index 5f6bead..6c3b8ac 100644
          sticky: bool,
          breakable: bool,
          need: Abs,
-@@ -520,7 +573,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -535,7 +588,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
          // Push an item for the frame.
          self.regions.size.y -= frame.height();
          self.flush_tags();
@@ -531,7 +531,7 @@ index 5f6bead..6c3b8ac 100644
          Ok(())
      }
  
-@@ -675,6 +728,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -690,6 +743,8 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
          let mut frs = Fr::zero();
          let mut used = Size::zero();
          let mut has_fr_child = false;
@@ -540,7 +540,7 @@ index 5f6bead..6c3b8ac 100644
  
          // Determine the amount of used space and the sum of fractionals.
          for item in &self.items {
-@@ -684,14 +739,28 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -699,14 +754,28 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
                      frs += *v;
                      has_fr_child |= child.is_some();
                  }
@@ -570,7 +570,7 @@ index 5f6bead..6c3b8ac 100644
          // When we have fractional spacing, occupy the remaining space with it.
          let mut fr_space = Abs::zero();
          if frs.get() > 0.0 && region.size.y.is_finite() {
-@@ -749,7 +818,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -764,7 +833,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
                      }
                      offset += length;
                  }
@@ -615,7 +615,7 @@ index 853967b..6d05e10 100644
  /// = Accessibility <accessibility>
  /// Footnotes will be read by Assistive Technology (AT) immediately after the
 diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
-index 81acd1b..2eaffb8 100644
+index 7a57a75..0c8bafc 100644
 --- a/tests/ref/pdf/hashes.txt
 +++ b/tests/ref/pdf/hashes.txt
 @@ -266,13 +266,16 @@ f23f7a0a0411586163a27c7aff1cb297 footnote-in-columns
@@ -1315,7 +1315,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
-index 7caa476..53aad83 100644
+index 8f2866a..b1f6924 100644
 --- a/tests/ref/svg/hashes.txt
 +++ b/tests/ref/svg/hashes.txt
 @@ -264,13 +264,16 @@ ed46f188227b16a71788155026f826b6 footnote-in-footnote-page-size

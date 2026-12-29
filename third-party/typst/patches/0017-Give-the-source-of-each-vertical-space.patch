@@ -156,10 +156,10 @@ index 97a67f6..bf7ec5f 100644
      Line(BumpBox<'a, LineChild>),
      /// An unbreakable block.
 diff --git a/crates/typst-layout/src/flow/distribute.rs b/crates/typst-layout/src/flow/distribute.rs
-index 6c3b8ac..bad2929 100644
+index b09cce2..3541442 100644
 --- a/crates/typst-layout/src/flow/distribute.rs
 +++ b/crates/typst-layout/src/flow/distribute.rs
-@@ -10,7 +10,7 @@ use typst_utils::Numeric;
+@@ -11,7 +11,7 @@ use typst_utils::Numeric;
  
  use super::{
      Child, ColumnText, Composer, FlowMode, FlowResult, LineChild, MultiChild, MultiSpill,
@@ -168,7 +168,7 @@ index 6c3b8ac..bad2929 100644
  };
  
  /// Distributes as many children as fit from `composer.work` into the first
-@@ -106,9 +106,9 @@ enum Item<'a, 'b> {
+@@ -107,9 +107,9 @@ enum Item<'a, 'b> {
      /// An introspection tag.
      Tag(&'a Tag),
      /// Absolute spacing and its weakness level.
@@ -180,7 +180,7 @@ index 6c3b8ac..bad2929 100644
      /// A frame for a laid out line or block, and what it is.
      Frame(Frame, Axes<FixedAlignment>, FrameKind),
      /// A frame for an absolutely (not floatingly) placed child.
-@@ -217,8 +217,10 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -218,8 +218,10 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
          check_stop();
          match child {
              Child::Tag(tag) => self.tag(tag),
@@ -193,7 +193,7 @@ index 6c3b8ac..bad2929 100644
              Child::Line(line) => self.line(line)?,
              Child::Single(single) => self.single(single)?,
              Child::Multi(multi) => self.multi(multi)?,
-@@ -244,19 +246,19 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -245,19 +247,19 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
      }
  
      /// Processes relative spacing.
@@ -218,7 +218,7 @@ index 6c3b8ac..bad2929 100644
              return;
          }
  
-@@ -264,33 +266,38 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -265,33 +267,38 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
          // spacing as no stronger fr spacing can exist.
          self.trim_spacing();
  
@@ -264,7 +264,7 @@ index 6c3b8ac..bad2929 100644
              }
          }
          false
-@@ -298,17 +305,17 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -299,17 +306,17 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
  
      /// Decides whether to keep weak fractional spacing based on previous items.
      /// If there is a preceding weak spacing, it might be patched in place.
@@ -285,7 +285,7 @@ index 6c3b8ac..bad2929 100644
                      }
                      return false;
                  }
-@@ -318,9 +325,9 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -319,9 +326,9 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
                  Item::Tag(_) | Item::Abs(..) | Item::Placed(..) => {}
                  // For weak + strong fr spacing, we keep both, same as for
                  // weak + strong rel spacing.
@@ -297,7 +297,7 @@ index 6c3b8ac..bad2929 100644
              }
          }
          false
-@@ -330,12 +337,12 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -331,12 +338,12 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
      fn trim_spacing(&mut self) {
          for (i, item) in self.items.iter().enumerate().rev() {
              match *item {
@@ -312,7 +312,7 @@ index 6c3b8ac..bad2929 100644
                      self.items.remove(i);
                      break;
                  }
-@@ -349,7 +356,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -350,7 +357,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
      fn weak_spacing(&mut self) -> Abs {
          for item in self.items.iter().rev() {
              match *item {
@@ -321,7 +321,7 @@ index 6c3b8ac..bad2929 100644
                  Item::Tag(_) | Item::Abs(..) | Item::Placed(..) => {}
                  Item::Frame(..) | Item::Fr(..) => break,
              }
-@@ -410,7 +417,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -411,7 +418,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
          if let Some(fr) = single.fr {
              self.footnotes(&frame, Abs::zero(), false, single.span())?;
              self.flush_tags();
@@ -330,7 +330,7 @@ index 6c3b8ac..bad2929 100644
              return Ok(());
          }
  
-@@ -734,10 +741,10 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -749,10 +756,10 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
          // Determine the amount of used space and the sum of fractionals.
          for item in &self.items {
              match item {
@@ -343,7 +343,7 @@ index 6c3b8ac..bad2929 100644
                  }
                  Item::Frame(frame, _, kind) => {
                      used.y += frame.height();
-@@ -772,7 +779,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -787,7 +794,7 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
          let mut fr_frames = vec![];
          if has_fr_child {
              for item in &self.items {
@@ -352,7 +352,7 @@ index 6c3b8ac..bad2929 100644
                  let length = v.share(frs, fr_space);
                  let pod = Region::new(Size::new(region.size.x, length), region.expand);
                  let frame = single.layout(self.composer.engine, pod)?;
-@@ -805,16 +812,26 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
+@@ -820,16 +827,26 @@ impl<'a, 'b> Distributor<'a, 'b, '_, '_, '_> {
                      let pos = Point::with_y(y);
                      output.push(pos, FrameItem::Tag(tag.clone()));
                  }
@@ -508,7 +508,7 @@ index 9834fbe..6894d6b 100644
  /// frames that differ only in them have the same hash.
  #[derive(Clone)]
 diff --git a/tests/ref/pdf/hashes.txt b/tests/ref/pdf/hashes.txt
-index 2e54062..9755705 100644
+index 55a410c..f6e4a4f 100644
 --- a/tests/ref/pdf/hashes.txt
 +++ b/tests/ref/pdf/hashes.txt
 @@ -245,6 +245,7 @@ f9d1863928378f0923b4608b2ad9e437 flow-first-region-placed
@@ -546,7 +546,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/tests/ref/svg/hashes.txt b/tests/ref/svg/hashes.txt
-index fecec2b..f9f31b1 100644
+index 42e12e4..2521190 100644
 --- a/tests/ref/svg/hashes.txt
 +++ b/tests/ref/svg/hashes.txt
 @@ -243,6 +243,7 @@ a0e3748bc060393912dfce0a270db848 flow-first-region-counter-update-placed-and-lin
