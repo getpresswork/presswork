@@ -119,8 +119,8 @@ fn work(target: &Target, build: Option<&Build>, console: &mut Console<'_>) -> Re
     )
     .with_page_layout(layout(manifest))
     .with_refinements(refinements(manifest))
-    .with_packages(packages::folders())
-    .with_downloader(Some(packages::downloader(access)));
+    .with_packages(packages::folders(&manifest.packages))
+    .with_downloader(Some(packages::downloader(access, &manifest.packages)));
     let output = analyze(&Mutex::new(world), &text);
     let places = Places {
         folder: &target.folder,

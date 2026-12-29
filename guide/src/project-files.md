@@ -42,6 +42,7 @@ output = "out/field-notes.pdf"
 | `[pages]` | `room-after-italics` | `true` adds room between an italic letter and an upright character that is too close. Refer to [Typesetting QA](typesetting-qa.md#room-after-italic-letters). |
 | `[typeset]` | | The limits of the typesetting QA report. Refer to [Typesetting QA](typesetting-qa.md#change-the-limits). |
 | `[tests]` | `before-export` | `true` runs the tests before each export. Refer to [Python tests](tests.md#run-the-tests). |
+| `[packages]` | The name of a package | The Git repository of the package, for example `letterhead = { git = "https://example.org/press/letterhead" }`. Refer to [Packages from a Git repository](docs-and-packages.md#packages-from-a-git-repository). |
 | `[publication]` | | The details of the book, for example `publisher` and `isbn`. Refer to [Details of the book](export.md#details-of-the-book). |
 | `[[export]]` | | One export profile. Refer to [Export and preflight](export.md#export-profiles). |
 

@@ -1,4 +1,4 @@
-//! The packages of the team, and the command that publishes one.
+//! Where a book gets its packages, and the command that publishes one for the team.
 
 use std::fmt::Display;
 use std::path::{Path, PathBuf};
@@ -6,7 +6,11 @@ use std::sync::Arc;
 
 use presswork_api::{Membership, Role};
 use presswork_client::{Api, ClientError};
-use presswork_toolchain::{PackageFolders, PackageSources, Packages, TeamPackages, block_on};
+use presswork_git::Git;
+use presswork_project::Repositories;
+use presswork_toolchain::{
+    GitPackages, PackageFolders, PackageSources, Packages, TeamPackages, block_on,
+};
 use presswork_typst::Downloader;
 
 use crate::cli::Publish;
@@ -47,19 +51,30 @@ impl Access {
 }
 
 /// The folders with the packages of the person, as in the desktop application, the ones of
-/// Typst, and the ones with the packages of the team that this computer has.
-pub(crate) fn folders() -> Vec<PathBuf> {
+/// Typst, and the ones with the packages from Git and of the team that this computer has.
+pub(crate) fn folders(repositories: &Repositories) -> Vec<PathBuf> {
     let mut folders = PackageFolders::load(data_folder(PackageFolders::FILE)).with_typst();
+    folders.extend(from_git(repositories).iter().flat_map(GitPackages::folders));
     if let Some(root) = data_folder(TeamPackages::FOLDER) {
         folders.extend(TeamPackages::kept(&root));
     }
     folders
 }
 
-/// Gets the packages that this computer does not have.
-pub(crate) fn downloader(access: Option<Access>) -> Arc<dyn Downloader> {
+fn from_git(repositories: &Repositories) -> Option<GitPackages> {
+    let root = data_folder(GitPackages::FOLDER).filter(|_| !repositories.is_empty())?;
+    Some(GitPackages::new(Git::default(), repositories, &root))
+}
+
+/// Gets the packages that this computer does not have. A person starts each build, so the
+/// repositories of the project need no question.
+pub(crate) fn downloader(
+    access: Option<Access>,
+    repositories: &Repositories,
+) -> Arc<dyn Downloader> {
     Arc::new(PackageSources {
         universe: Packages::in_typst_cache(USER_AGENT),
+        git: from_git(repositories),
         team: access
             .zip(data_folder(TeamPackages::FOLDER))
             .map(|(access, root)| TeamPackages::of_all(access.api, access.token, &root)),

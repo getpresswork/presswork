@@ -19,6 +19,8 @@ pub(super) fn package_folders_file() -> Option<PathBuf> {
 impl App {
     pub(super) fn open_packages(&mut self) -> Task<Message> {
         self.read_own_packages();
+        self.follow_repositories();
+        self.list_repositories();
         let universe = self
             .packages_view
             .open(self.packages.as_ref())
@@ -58,6 +60,7 @@ impl App {
             Request::TeamReadme(package) => self.team_readme(*package),
             Request::Publish(folder, organization) => self.publish_package(folder, organization),
             Request::DeleteVersion(version) => self.delete_team_package(version),
+            Request::Git(request) => self.git_request(request),
         }
     }
 
@@ -103,6 +106,9 @@ impl App {
     pub(super) fn show_own_package(&mut self, package: &PackageName) -> Task<Message> {
         self.read_own_packages();
         if self.packages_view.show_own(package) {
+            return self.show_pane(Pane::Packages);
+        }
+        if self.packages_view.show_git(&package.name) {
             return self.show_pane(Pane::Packages);
         }
         if let Some(request) = self.packages_view.show_team(package) {

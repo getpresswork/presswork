@@ -19,6 +19,8 @@ use presswork_api::{
 };
 use presswork_client::Api;
 use presswork_editor::{Action as EditorAction, Motion, VimKey};
+use presswork_git::Address;
+use presswork_git::testing::TestRepository;
 use presswork_i18n::Language;
 use presswork_language::{Dictionaries, Dictionary};
 use presswork_preview::Action as PreviewAction;
@@ -39,6 +41,7 @@ use crate::cover_dialog::Message as CoverMessage;
 use crate::design_dialog::Message as DesignMessage;
 use crate::docs_view::Message as DocsMessage;
 use crate::find_bar::Message as FindMessage;
+use crate::git_packages::GitMessage;
 use crate::history_view::Message as HistoryMessage;
 use crate::house_style_panel::Message as HouseStyleMessage;
 use crate::inbox_panel::Message as InboxMessage;
@@ -669,6 +672,28 @@ fn render_team_package(app: &mut App) {
     app.show_teams(Vec::new());
 }
 
+/// The form with an address, and the package that comes from it.
+fn render_git_package(app: &mut App) {
+    let address = "https://example.org/press/letterhead";
+    let repository = TestRepository::of_package("letterhead", &["1.1.0", "1.2.0"]).unwrap();
+    let data = tempfile::tempdir().unwrap();
+    app.use_repository(&Address::parse(address).unwrap(), &repository, data.path());
+    let git = |message| Message::Packages(PackagesMessage::Git(message));
+    send(app, git(GitMessage::OpenForm));
+    send(app, git(GitMessage::Address(address.to_owned())));
+    render(app, "packages-git-form");
+    let mut tasks = vec![app.update(git(GitMessage::Add))];
+    while let Some(task) = tasks.pop() {
+        for message in crate::testing::run_task(task) {
+            tasks.push(app.update(message));
+        }
+    }
+    // The project is on a server that does not exist.
+    send(app, Message::DismissNotice);
+    render(app, "packages-git");
+    send(app, git(GitMessage::Remove("letterhead".to_owned())));
+}
+
 fn render_own_package(app: &mut App) {
     let folder = std::env::temp_dir().join("Press").join("letterhead");
     std::fs::create_dir_all(&folder).unwrap();
@@ -745,6 +770,7 @@ fn render_packages(app: &mut App) {
     render(app, "packages");
     render_own_package(app);
     render_team_package(app);
+    render_git_package(app);
     send(app, Message::Pane(Pane::Docs));
     render(app, "docs-contents");
     send(app, Message::Docs(DocsMessage::Open("text".to_owned())));

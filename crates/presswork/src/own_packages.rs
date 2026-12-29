@@ -151,27 +151,16 @@ impl Own {
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center);
-        let mut facts = Vec::new();
-        let mut args = FluentArgs::new();
+        let mut known = Vec::new();
         let description: Option<Element<'a, Message>> = match &self.package {
             Ok(package) => {
                 title = title.push(text(&package.name.version).style(style::muted));
-                if !package.authors.is_empty() {
-                    args.set("authors", package.authors.join(", "));
-                    facts.push(localizer.format("packages-by", &args));
-                }
-                if let Some(license) = &package.license {
-                    args.set("license", license.clone());
-                    facts.push(localizer.format("packages-license", &args));
-                }
-                if let Some(compiler) = &package.compiler {
-                    args.set("version", compiler.clone());
-                    facts.push(localizer.format("packages-compiler", &args));
-                }
+                known = facts(package, localizer);
                 let words = package.description.as_deref();
                 words.map(|words| text(words).into())
             }
             Err(error) => {
+                let mut args = FluentArgs::new();
                 args.set("error", error.clone());
                 let words = localizer.format("packages-folder-broken", &args);
                 let row = row![warning(), text(words).size(font_size::SMALL)]
@@ -181,7 +170,7 @@ impl Own {
             }
         };
         let mut content = column![title].push(description).spacing(gap::S);
-        for fact in facts {
+        for fact in known {
             content = content.push(text(fact).size(font_size::SMALL).style(style::muted));
         }
         let place = button(text(files::folder_text(&self.folder)).size(font_size::SMALL))
@@ -229,6 +218,25 @@ impl Own {
             .spacing(gap::S)
             .into()
     }
+}
+
+/// The authors, the license, and the Typst version of a package, each on its own line.
+pub(crate) fn facts(package: &OwnPackage, localizer: &Localizer) -> Vec<String> {
+    let mut facts = Vec::new();
+    let mut args = FluentArgs::new();
+    if !package.authors.is_empty() {
+        args.set("authors", localizer.list(&package.authors));
+        facts.push(localizer.format("packages-by", &args));
+    }
+    if let Some(license) = &package.license {
+        args.set("license", license.clone());
+        facts.push(localizer.format("packages-license", &args));
+    }
+    if let Some(compiler) = &package.compiler {
+        args.set("version", compiler.clone());
+        facts.push(localizer.format("packages-compiler", &args));
+    }
+    facts
 }
 
 /// The folders that the person added come first, also the ones with a fault.

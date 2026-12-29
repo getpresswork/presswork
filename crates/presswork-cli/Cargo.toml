@@ -18,6 +18,7 @@ directories.workspace = true
 mimalloc.workspace = true
 presswork-api.workspace = true
 presswork-client.workspace = true
+presswork-git.workspace = true
 presswork-i18n.workspace = true
 presswork-language.workspace = true
 presswork-package.workspace = true

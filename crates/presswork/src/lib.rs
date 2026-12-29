@@ -45,6 +45,7 @@ mod film_stages;
 #[cfg(test)]
 mod film_team;
 mod find_bar;
+mod git_packages;
 mod history_view;
 mod home_view;
 mod house_style_panel;
@@ -55,6 +56,7 @@ mod inbox_panel;
 mod index_panel;
 mod instance;
 mod invite_link;
+mod known_repositories;
 mod library_details;
 mod library_forms;
 mod library_keys;

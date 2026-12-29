@@ -13,6 +13,7 @@ use presswork_typst::{DownloadError, Downloader, PackageName};
 use uuid::Uuid;
 
 use crate::digest::Digest;
+use crate::git_packages::GitPackages;
 use crate::packages::{Failures, Packages, UNIVERSE, latest_of, valid_name, valid_version};
 
 /// A book imports a package of a team in the same way as a package on this computer.
@@ -242,17 +243,29 @@ impl Downloader for TeamPackages {
     }
 }
 
-/// Asks Typst Universe for its packages, and the server of the team for the other packages.
+/// Asks Typst Universe for its packages. The other packages come from the Git repositories of
+/// the project, and then from the server of the team.
 #[derive(Debug, Clone, Default)]
 pub struct PackageSources {
     pub universe: Option<Packages>,
+    pub git: Option<GitPackages>,
     pub team: Option<TeamPackages>,
+}
+
+impl PackageSources {
+    fn git_source(&self, package: &PackageName) -> Option<&GitPackages> {
+        self.git
+            .as_ref()
+            .filter(|git| git.repository(&package.name).is_some())
+    }
 }
 
 impl Downloader for PackageSources {
     fn download(&self, package: &PackageName) -> Result<PathBuf, DownloadError> {
         let source: Option<&dyn Downloader> = if package.namespace == UNIVERSE {
             self.universe.as_ref().map(|source| source as _)
+        } else if let Some(git) = self.git_source(package) {
+            Some(git)
         } else {
             self.team.as_ref().map(|source| source as _)
         };
@@ -455,6 +468,7 @@ mod tests {
         let (paper, archive) = package(7, "paper", "1.0.0");
         let server = serve(|_| vec![list(PRESS, &[&paper]), file(&paper, &archive)]);
         let sources = PackageSources {
+            git: None,
             universe: None,
             team: Some(team(&server, &[PRESS], root.path())),
         };

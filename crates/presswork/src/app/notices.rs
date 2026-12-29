@@ -29,6 +29,8 @@ pub(super) enum NoticeAction {
     Reconnect,
     UpdateApp,
     HideBusy,
+    GetPackages,
+    GetPackagesAgain,
 }
 
 impl NoticeAction {
@@ -39,7 +41,8 @@ impl NoticeAction {
             Self::OpenManifest(_) => "project-open-manifest",
             Self::SupportBundle => "crash-support-bundle",
             Self::OpenPage(_) | Self::UpdateApp => "update-open-page",
-            Self::Reconnect => "server-try-again",
+            Self::Reconnect | Self::GetPackagesAgain => "server-try-again",
+            Self::GetPackages => "git-package-get",
             Self::UseSaved => "recovery-use-saved",
             Self::DeleteRecovered => "recovery-delete",
             Self::UseDisk => "outside-use-disk",
@@ -51,9 +54,11 @@ impl NoticeAction {
 
     fn tone(&self) -> Tone {
         match self {
-            Self::Adopt(_) | Self::MakeProject(_) | Self::OpenPage(_) | Self::HideBusy => {
-                Tone::Accent
-            }
+            Self::Adopt(_)
+            | Self::MakeProject(_)
+            | Self::OpenPage(_)
+            | Self::HideBusy
+            | Self::GetPackages => Tone::Accent,
             Self::OpenManifest(_)
             | Self::SupportBundle
             | Self::UseSaved
@@ -62,6 +67,7 @@ impl NoticeAction {
             | Self::UndoPages
             | Self::ShowPage(_)
             | Self::Reconnect
+            | Self::GetPackagesAgain
             | Self::UpdateApp => Tone::Warning,
         }
     }
@@ -75,6 +81,8 @@ impl NoticeAction {
             | Self::DeleteRecovered
             | Self::UseDisk
             | Self::UndoPages
+            | Self::GetPackages
+            | Self::GetPackagesAgain
             | Self::ShowPage(_) => true,
             Self::SupportBundle
             | Self::OpenPage(_)
@@ -107,6 +115,19 @@ impl App {
         });
         self.offers.push(Offer { text, action });
         self.notice = None;
+    }
+
+    /// Tells about the packages that do not come without the person.
+    pub(super) fn show_packages_offer(&mut self, notice: Option<(String, NoticeAction)>) {
+        self.offers.retain(|offer| {
+            !matches!(
+                offer.action,
+                NoticeAction::GetPackages | NoticeAction::GetPackagesAgain
+            )
+        });
+        if let Some((text, action)) = notice {
+            self.offer(text, action);
+        }
     }
 
     pub(super) fn load(&self) -> Subscription<Message> {
@@ -268,6 +289,9 @@ impl App {
             NoticeAction::ShowPage(page) => return self.show_page(page),
             NoticeAction::Reconnect => self.connect_again(),
             NoticeAction::HideBusy => self.set_busy_notice(false),
+            NoticeAction::GetPackages | NoticeAction::GetPackagesAgain => {
+                return self.get_offered();
+            }
             NoticeAction::UpdateApp => {
                 (self.opener.link)(RELEASES);
             }

@@ -10,7 +10,6 @@ The list below is closed (D464). A new idea goes to the list for the time after 
 
 New functions:
 
-- Typst packages from a Git repository.
 - Claude lifts a table from a book into Typst. An administrator selects who can use it, and sets a limit for the costs of a month.
 - The size of a picture, when you pull its corner on the page.
 - A menu for a right-click in all lists and text fields.

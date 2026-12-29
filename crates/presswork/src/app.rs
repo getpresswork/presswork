@@ -147,6 +147,7 @@ mod editor_menu;
 mod export_checks;
 mod focus;
 mod forms;
+mod git_packages;
 mod hints;
 mod images;
 #[cfg(test)]
@@ -549,6 +550,7 @@ pub(crate) enum Message {
     DoubleShift,
     Focused,
     LookForPackages,
+    /// A package came from its Git repository, or it did not.
     Panes(panes::Message),
     Busy(bool),
     DismissNotice,
@@ -653,6 +655,8 @@ impl App {
         app.beside.package_folders = PackageFolders::load(packages::package_folders_file());
         app.beside.team.root =
             team_packages::TeamSource::folder(packages::package_folders_file().as_deref());
+        app.beside.git =
+            git_packages::GitSource::beside(packages::package_folders_file().as_deref());
         app.use_package_folders();
         app
     }
@@ -5245,6 +5249,7 @@ impl App {
 
     #[cfg(test)]
     pub(crate) fn compile_now(&mut self) {
+        self.follow_repositories();
         let (sources, map, revision, files) = self.compile_sources();
         self.keep_compile_texts();
         let result = self.compiler.run_now(sources);
@@ -5801,7 +5806,10 @@ impl App {
                 output,
                 map,
                 files,
-            } => self.show_output(generation, revision, output, map, files),
+            } => {
+                let shown = self.show_output(generation, revision, output, map, files);
+                Task::batch([shown, self.get_missing()])
+            }
             Message::CompileFailed {
                 generation,
                 revision,

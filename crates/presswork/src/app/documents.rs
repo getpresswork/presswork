@@ -11,6 +11,7 @@ use presswork_typst::{Analysis, Jump, Output, PagePoint, SourceRange};
 
 use super::compiling::{first_error, lasting_problem, preview_words, problem_text};
 use super::editor_menu::TextMenu;
+use super::git_packages::GitSource;
 use super::quotations::QuoteSearch;
 use super::team_packages::TeamSource;
 use super::{App, Message, Pane, Positions};
@@ -56,6 +57,7 @@ pub(super) struct Beside {
     pub(super) trusted: TrustedProjects,
     /// The folders with packages that the person works on.
     pub(super) package_folders: PackageFolders,
+    pub(super) git: GitSource,
     pub(super) team: TeamSource,
     pub(super) waiting: WaitingExports,
     /// The notice about a save that failed.

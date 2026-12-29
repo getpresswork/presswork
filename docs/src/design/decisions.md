@@ -4934,3 +4934,19 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A team must use the same version of its house package on each computer. Until now, each person copied the package by hand.
 - **Not in this version:** Entries in the audit log, because an older desktop application cannot read a new type of entry. A package of the team that is not on this computer does not show in the suggestions of an import.
 - **Other options:** A namespace for each organization, for example `@field-press`. Then a package changes its name when it goes from the computer of a person to the server. A folder with packages in each project. Then each project has its own copy, and a correction must go into all of them.
+
+## D489. Packages from a Git repository
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (packages from a Git repository). Default (the details). This adds to D203, D466, and D488.
+- **Decision:**
+  - The file of a project can name the Git repository of a package: `letterhead = { git = "https://example.org/press/letterhead" }` in `[packages]`. The import stays `@local/letterhead:1.2.0`. The name and the version come from the import, and the version is the tag `v1.2.0` or `1.2.0` of the repository.
+  - Presswork uses the `git` program of the person. So the keys, the sign-ins, and the proxy of the person also apply here, and Presswork keeps no password.
+  - An address must start with `https://` or `ssh://`, or have the form `user@host:path`. Presswork refuses a folder, a different protocol, and an address with a password in it.
+  - A project can come from a different person. So Presswork asks before the first connection to a repository, and a notice shows its address. After that, the repository is known in all projects. The command-line tool does not ask, because a person starts each build.
+  - The download is not a part of the compilation. The window shows the error of the missing package, and the document compiles again when the package is there.
+  - Presswork gets one tag without its history. It then packs the files as for the server of a team (D488), with the same limits. It keeps only the package, and refuses a tag with a different name or version.
+  - Presswork looks in the folders of the person, in the folders of Typst, in the packages from Git, and then in the packages of the team.
+  - The Packages tab adds a package from its address. It gets the newest version, and writes the package into the file of the project.
+- **Reason:** Many teams already keep their house package in a Git repository. With the address in the project file, each member and each build server gets the same version, and nobody copies a folder.
+- **Not in this version:** A package in a folder of a larger repository. A branch or a commit as the version. A check that a tag did not change after the download.
+- **Other options:** A Git library in Presswork, for example gitoxide. It does not know all the ways in which a person can sign in to a Git server. Git submodules in the project. Many authors do not know them, and a project on a server is not a Git repository.

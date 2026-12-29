@@ -33,6 +33,7 @@ notes server-library-notes
 packages packages
 packages-own packages-own
 packages-team packages-team
+packages-git packages-git
 page-compare history-pages
 page-design page-design
 page-locks page-locks

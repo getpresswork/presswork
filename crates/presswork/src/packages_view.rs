@@ -6,7 +6,7 @@ use iced::widget::{Button, Column, button, column, container, markdown, row, rul
 use iced::{Element, Fill, Task, Theme};
 use presswork_api::TeamPackage;
 use presswork_toolchain::{
-    Compatibility, PackageEntry, PackageFolders, PackageIndex, PackageTests, Packages,
+    Compatibility, GitPackages, PackageEntry, PackageFolders, PackageIndex, PackageTests, Packages,
     readme_in_folder,
 };
 use presswork_typst::{PackageName, PageLayout};
@@ -21,6 +21,7 @@ use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap, style};
 use uuid::Uuid;
 
+use crate::git_packages::{GitMessage, GitRequest, Repositories};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::own_packages::{self, Own};
 use crate::right_click::entry as menu_entry;
@@ -30,6 +31,7 @@ use crate::tool_header;
 
 pub(crate) const SEARCH_INPUT: &str = "packages-search";
 pub(crate) const ADD_FOLDER: &str = "packages-add-folder";
+const ADD_REPOSITORY: &str = "packages-add-repository";
 const NAMESPACE: &str = "preview";
 const SHOWN: usize = 100;
 const LIST_WIDTH: f32 = 240.0;
@@ -64,6 +66,7 @@ pub(crate) enum Message {
     KeepVersion,
     DeleteVersion(Uuid),
     VersionDeleted(Uuid, Result<(), Problem>),
+    Git(GitMessage),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +82,7 @@ pub(crate) enum Request {
     TeamReadme(Box<TeamPackage>),
     Publish(PathBuf, Uuid),
     DeleteVersion(Uuid),
+    Git(GitRequest),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,6 +91,10 @@ enum Selected {
     Own(PathBuf),
     /// A version of a package of a team.
     Team(Uuid),
+    /// A package that the project gets from a Git repository.
+    Git(String),
+    /// The form for the address of a repository.
+    NewRepository,
 }
 
 #[derive(Debug, Default)]
@@ -94,6 +102,7 @@ pub(crate) struct PackagesView {
     index: Index,
     own: Vec<Own>,
     teams: Teams,
+    git: Repositories,
     query: String,
     selected: Option<Selected>,
     readme: Readme,
@@ -141,21 +150,28 @@ impl PackagesView {
     fn in_universe(&self) -> Option<&str> {
         match self.selected.as_ref()? {
             Selected::Universe(name) => Some(name),
-            Selected::Own(_) | Selected::Team(_) => None,
+            _ => None,
         }
     }
 
     fn of_team(&self) -> Option<Uuid> {
         match self.selected.as_ref()? {
             Selected::Team(id) => Some(*id),
-            Selected::Universe(_) | Selected::Own(_) => None,
+            _ => None,
+        }
+    }
+
+    fn git_name(&self) -> Option<&str> {
+        match self.selected.as_ref()? {
+            Selected::Git(name) => Some(name),
+            _ => None,
         }
     }
 
     fn own(&self) -> Option<&Own> {
         match self.selected.as_ref()? {
-            Selected::Universe(_) | Selected::Team(_) => None,
             Selected::Own(folder) => own_packages::find(&self.own, folder),
+            _ => None,
         }
     }
 
@@ -178,9 +194,10 @@ impl PackagesView {
     /// A package that is not in its list now is not selected.
     fn keep_selection(&mut self) {
         let is_there = match &self.selected {
-            None | Some(Selected::Universe(_)) => true,
+            None | Some(Selected::Universe(_) | Selected::NewRepository) => true,
             Some(Selected::Own(_)) => self.own().is_some(),
             Some(Selected::Team(id)) => self.teams.package(*id).is_some(),
+            Some(Selected::Git(name)) => self.git.has(name),
         };
         if !is_there {
             self.selected = None;
@@ -190,6 +207,73 @@ impl PackagesView {
     pub(crate) fn set_teams(&mut self, organizations: Vec<Organization>) {
         self.teams.set(organizations);
         self.keep_selection();
+    }
+
+    pub(crate) fn set_repositories(&mut self, has_project: bool, packages: Option<&GitPackages>) {
+        self.git.set(has_project, packages);
+        self.keep_selection();
+        if let Some(name) = self.git_name().map(ToOwned::to_owned) {
+            self.show_git(&name);
+        }
+    }
+
+    /// Selects a package that the project gets from Git, and shows its README.
+    pub(crate) fn show_git(&mut self, name: &str) -> bool {
+        if !self.git.has(name) {
+            return false;
+        }
+        self.selected = Some(Selected::Git(name.to_owned()));
+        self.readme = match self.git.folder(name) {
+            Some(folder) => local_readme(folder),
+            None => Readme::Empty,
+        };
+        true
+    }
+
+    /// The messages about the packages from Git.
+    fn update_git(&mut self, message: GitMessage) -> Option<GitRequest> {
+        match message {
+            GitMessage::OpenForm => {
+                self.git.forget_problem();
+                self.selected = Some(Selected::NewRepository);
+                self.readme = Readme::Empty;
+                return Some(GitRequest::Focus);
+            }
+            GitMessage::CloseForm => {
+                self.git.type_address(String::new());
+                self.selected = None;
+            }
+            GitMessage::Address(address) => self.git.type_address(address),
+            GitMessage::Add => return self.git.start_add().map(GitRequest::Add),
+            GitMessage::Added(address, Ok(package)) => {
+                self.git.done(None);
+                return Some(GitRequest::Write(package.name, address));
+            }
+            GitMessage::Added(_, Err(problem)) => self.git.done(Some(problem)),
+            GitMessage::Select(name) => {
+                self.git.forget_problem();
+                self.show_git(&name);
+            }
+            GitMessage::SelectVersion(name, version) => {
+                self.git.show_version(&name, &version);
+                self.show_git(&name);
+            }
+            GitMessage::GetNewest(name) => {
+                return self
+                    .git
+                    .start_newest()
+                    .then_some(GitRequest::GetNewest(name));
+            }
+            GitMessage::Newest(name, result) => {
+                self.git.done(result.err());
+                return Some(GitRequest::Came(name));
+            }
+            GitMessage::Remove(name) => return Some(GitRequest::Remove(name)),
+            GitMessage::Downloaded(package, result) => {
+                return Some(GitRequest::Downloaded(package, result));
+            }
+        }
+        None
     }
 
     #[cfg(test)]
@@ -270,15 +354,8 @@ impl PackagesView {
     }
 
     pub(crate) fn select_own(&mut self, folder: &Path) {
-        let key = folder.to_string_lossy().into_owned();
         self.selected = Some(Selected::Own(folder.to_path_buf()));
-        self.readme = match readme_in_folder(folder) {
-            Some(text) => Readme::Loaded {
-                key,
-                content: markdown::Content::parse(&text),
-            },
-            None => Readme::Missing(key),
-        };
+        self.readme = local_readme(folder);
     }
 
     pub(crate) fn open(&mut self, packages: Option<&Packages>) -> Task<Message> {
@@ -339,6 +416,9 @@ impl PackagesView {
             }
             Message::RemoveFolder(folder) => {
                 return (Task::none(), Some(Request::RemoveFolder(folder)));
+            }
+            Message::Git(message) => {
+                return (Task::none(), self.update_git(message).map(Request::Git));
             }
             message => return (Task::none(), self.update_team(message)),
         };
@@ -446,7 +526,15 @@ impl PackagesView {
             Message::AddFolder,
             ADD_FOLDER,
         );
-        let head = row![search, add].spacing(gap::XS).align_y(Vertical::Center);
+        let git = tool_header::action(
+            Icon::GitBranchPlus,
+            localizer.text("packages-add-git"),
+            Message::Git(GitMessage::OpenForm),
+            ADD_REPOSITORY,
+        );
+        let head = row![search, add, git]
+            .spacing(gap::XS)
+            .align_y(Vertical::Center);
         column![
             container(head).padding([gap::S, gap::M]),
             hairline(),
@@ -469,6 +557,11 @@ impl PackagesView {
             }
             list = list.push(container(hairline()).padding([gap::S, 0.0]));
         }
+        if let Some(group) = self.git.group(&self.query, self.git_name(), localizer) {
+            list = list
+                .push(group)
+                .push(container(hairline()).padding([gap::S, 0.0]));
+        }
         // The groups come together, so that no group moves when a different list arrives.
         list = if self.teams.is_loading() {
             list.push(waiting())
@@ -482,6 +575,8 @@ impl PackagesView {
                 .own()
                 .map(|own| own.details(localizer, self.teams.publish_row(own, localizer))),
             Some(Selected::Team(id)) => self.teams.details(*id, localizer),
+            Some(Selected::Git(name)) => self.git.details(name, localizer),
+            Some(Selected::NewRepository) => Some(self.git.form(localizer)),
             Some(Selected::Universe(_)) => {
                 self.selected_entry().map(|entry| details(entry, localizer))
             }
@@ -490,7 +585,10 @@ impl PackagesView {
         let Some(details) = details else {
             return scrollable(list).width(Fill).height(Fill).into();
         };
-        let details = column![details, hairline(), self.readme_view(localizer, theme)]
+        let has_readme = !matches!(self.readme, Readme::Empty);
+        let readme = has_readme.then(|| column![hairline(), self.readme_view(localizer, theme)]);
+        let details = column![details]
+            .push(readme.map(|readme| readme.spacing(gap::S)))
             .spacing(gap::S)
             .padding(gap::M);
         row![
@@ -567,6 +665,17 @@ impl PackagesView {
             }
             Readme::Empty => column![].into(),
         }
+    }
+}
+
+fn local_readme(folder: &Path) -> Readme {
+    let key = folder.to_string_lossy().into_owned();
+    match readme_in_folder(folder) {
+        Some(text) => Readme::Loaded {
+            key,
+            content: markdown::Content::parse(&text),
+        },
+        None => Readme::Missing(key),
     }
 }
 

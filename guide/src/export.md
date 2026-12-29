@@ -228,6 +228,10 @@ Each export writes a build report, `<profile name>.report.json`, next to the exp
 
 `check` fails when it finds a preflight problem, a misspelled word, or a house style problem. It lists the typesetting QA problems and the problems in the Typst source too, but they do not make it fail. It uses the word list of the project, but not your personal dictionary.
 
+### Packages from a Git repository
+
+If `presswork.toml` names the [Git repository of a package](docs-and-packages.md#packages-from-a-git-repository), `presswork-cli` downloads the version that the document imports. It does not ask first, so read the `[packages]` part of a project that you do not know. Git must be on the computer.
+
 ### Packages of your team
 
 A document can use the [packages of your team](docs-and-packages.md#packages-of-your-team) without the desktop application. Make an access token in [your account](connect.md), and set two environment variables:

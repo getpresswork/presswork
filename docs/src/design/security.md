@@ -91,6 +91,17 @@ The desktop does these jobs. A member can select one desktop to run the routines
 
 Before the first release with encrypted projects, an external security audit examines the encryption design and its code.
 
+## Packages from Git
+
+A project can name the Git repository of a package (D489). A repository, and the project that names it, can come from a person with bad intentions. So these rules apply:
+
+- Presswork connects to a repository only after the person permits its address. The address must start with `https://` or `ssh://`, or have the form `user@host:path`.
+- Git gets `GIT_ALLOW_PROTOCOL`, so a server cannot send it to a folder or to a program of the computer.
+- Git starts no hook and no file watcher, gets no submodule, and writes a link as a file with text.
+- Git does not ask for a password in a window that the person does not see. The download stops instead.
+- Presswork reads the files of the tag as a package, with the limits of a package, and keeps only these files. A package is Typst source, and Typst cannot start a program.
+- Git has ten minutes for each step. There is no limit for the size of the download itself, so a repository that the person permits can fill the disk until then.
+
 ## Downloads
 
 - The toolchain manager downloads only through secure HTTP (HTTPS).

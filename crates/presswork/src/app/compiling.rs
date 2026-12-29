@@ -103,6 +103,7 @@ impl App {
 
     pub(super) fn start_compile(&mut self) -> Task<Message> {
         self.use_teams();
+        self.follow_repositories();
         self.end_repair();
         let run = self.compiler.start();
         let (sources, map, revision, files) = self.compile_sources();

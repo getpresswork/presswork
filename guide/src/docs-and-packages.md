@@ -45,6 +45,35 @@ The import must have the version that is in `typst.toml`. If you change the vers
 
 A package that you put into the `local` folder of Typst also shows here. That folder is `~/.local/share/typst/packages/local` on Linux, `~/Library/Application Support/typst/packages/local` on macOS, and `%APPDATA%\typst\packages\local` on Windows.
 
+### Packages from a Git repository
+
+![The Packages tab with a package from Git](../images/packages-git.png)
+
+If a package is in a Git repository, your project can get it from there. Each person who opens the project then gets the same version. [Git](https://git-scm.com) must be on your computer.
+
+1. Open your project, and then the **Packages** tab.
+2. Click **Add a package from Git**, at the right of the search field.
+3. Type the address of the repository, for example `https://example.org/press/letterhead`, and click **Add**.
+
+Presswork gets the newest version, and writes the package into [`presswork.toml`](project-files.md):
+
+```toml
+[packages]
+letterhead = { git = "https://example.org/press/letterhead" }
+```
+
+Import the package with the namespace `@local`:
+
+```typ
+#import "@local/letterhead:1.2.0": letter
+```
+
+The version is a tag of the repository, `v1.2.0` or `1.2.0`. To use a newer version, select the package, click **Get the newest version**, and change the number in your import.
+
+If you open a project from a different person, Presswork shows the address of each repository first. It connects only after you click **Download**.
+
+For a private repository, use an address that already works with Git on your computer. An address such as `git@example.org:press/letterhead.git` uses your SSH key. If the key has a passphrase, unlock it first, because Presswork cannot ask for it.
+
 ### Packages of your team
 
 ![The Packages tab with a package of a team](../images/packages-team.png)

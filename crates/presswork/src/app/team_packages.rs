@@ -56,9 +56,10 @@ impl TeamSource {
 
 impl App {
     /// The next compilation looks for its packages in the folders of the person, in the
-    /// folders of Typst, and in the packages of the team.
+    /// folders of Typst, in the packages from Git, and in the packages of the team.
     pub(super) fn use_package_folders(&mut self) {
         let mut folders = self.beside.package_folders.with_typst();
+        folders.extend(self.beside.git.folders());
         folders.extend(self.beside.team.folders());
         self.compiler.set_packages(folders);
         self.compiler.set_downloader(Some(self.package_sources()));
@@ -67,6 +68,7 @@ impl App {
     pub(super) fn package_sources(&self) -> Arc<dyn Downloader> {
         Arc::new(PackageSources {
             universe: self.packages.clone(),
+            git: self.beside.git.packages().cloned(),
             team: self.beside.team.packages.clone(),
         })
     }

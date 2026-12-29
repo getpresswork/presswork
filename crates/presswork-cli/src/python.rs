@@ -2,7 +2,7 @@ use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use presswork_project::MANIFEST;
+use presswork_project::{MANIFEST, Project, Repositories};
 use presswork_python::{Runner, enter_sandbox, has_tests, serve};
 use presswork_toolchain::{Client, ToolchainError, Uv, block_on};
 
@@ -38,7 +38,7 @@ pub(crate) fn test(tests: &Tests, console: &mut Console<'_>) -> Result<(), Faile
     if !tests.set_up && !has_tests(&root) {
         return Err(shown("test-none", console));
     }
-    let runner = runner(tests.uv.as_deref(), console)
+    let runner = runner(&root, tests.uv.as_deref(), console)
         .and_then(|runner| runner.map_err(|error| stopped(console, &error)))?;
     let mut saves = false;
     if tests.set_up {
@@ -74,6 +74,7 @@ pub(crate) fn test(tests: &Tests, console: &mut Console<'_>) -> Result<(), Faile
 }
 
 fn runner(
+    root: &Path,
     uv: Option<&Path>,
     console: &mut Console<'_>,
 ) -> Result<Result<Runner, ToolchainError>, Failed> {
@@ -81,6 +82,11 @@ fn runner(
         return Err(console.fail("test-no-folder", &FluentArgs::new()));
     };
     let access = Access::of_environment(console)?;
+    // A folder with a package and its tests has no project file.
+    let repositories = Project::open(root).map_or_else(
+        |_| Repositories::default(),
+        |project| project.manifest().packages.clone(),
+    );
     let installed = uv.map_or_else(|| install(programs, console), |uv| Ok(uv.to_path_buf()));
     Ok(installed.and_then(|uv| {
         let program = std::env::current_exe()
@@ -91,8 +97,8 @@ fn runner(
             folder,
             engine: own("engine"),
             launcher: own("sandbox"),
-            packages: packages::folders(),
-            downloader: Some(packages::downloader(access)),
+            packages: packages::folders(&repositories),
+            downloader: Some(packages::downloader(access, &repositories)),
         })
     }))
 }
