@@ -20,7 +20,7 @@ New functions:
 - The Git bridge, in the two directions.
 - The termbase.
 - The translation workspace, translation memory, and XML Localization Interchange File Format (XLIFF).
-- Roles that an administrator makes, with a switch for each permission. A person can ask an administrator for a permission that the role does not give. The server typesets the book for a person who cannot have the source or the packages (D465).
+- Roles that an administrator makes, with a switch for each permission. A person can ask an administrator for a permission that the role does not give. The server typesets the book for a person who cannot have the source or the packages. An administrator can select the own computer or the server (D465).
 
 New patches for Typst:
 

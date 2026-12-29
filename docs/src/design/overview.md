@@ -42,7 +42,7 @@ Presswork has templates for four kinds of publication. All kinds use the same da
 These principles control all design decisions.
 
 1. **Typst first.** Presswork gives full access to Typst. It does not put a different language in front of Typst.
-2. **Local first.** The desktop application does all typesetting without a server. The server adds team functions. It typesets a book only for a person who cannot have the source or the packages (D465).
+2. **Local first.** The desktop application does all typesetting without a server. The server adds team functions. It typesets a book only for a person who cannot have the source or the packages, or if an administrator selects this (D465).
 3. **No lock-in.** A Presswork project is a normal Typst project. You can compile it with the Typst command-line tool.
 4. **One workbench.** Content, typesetting, review, and production management are in one application.
 5. **Simple by default.** Each role sees its own tools first. All other tools stay available.
