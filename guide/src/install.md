@@ -60,7 +60,7 @@ Then install Presswork:
 | AlmaLinux, Fedora Workstation, KDE, and the other editions with `dnf` | `sudo dnf install presswork` |
 | Fedora Silverblue, Kinoite, and the other atomic desktops | `rpm-ostree install presswork`, then start the computer again |
 
-At the first installation, `dnf` shows the key of the repository and asks you to accept it. After that, each new release comes with the updates of the system.
+At the first installation, `dnf` shows the key of the repository and asks you to accept it. The correct key has the fingerprint `E5F0 8AB9 64D4 5390 3E7B EF36 419B 8FA3 993C 0B2F`. After that, each new release comes with the updates of the system.
 
 ### Ubuntu and Linux Mint repository
 
