@@ -15,6 +15,7 @@ const NOTICE_HOVER_TINT: f32 = 0.2;
 const PRESSED_CLOSE: f32 = 0.9;
 const POPUP_SHADOW: f32 = 0.16;
 const SCRIM: f32 = 0.32;
+const FIELD_SELECTION: f32 = 0.28;
 const SCROLL_HANDLE: f32 = 0.22;
 const SCROLL_HANDLE_USED: f32 = 0.42;
 
@@ -442,7 +443,7 @@ pub fn field(theme: &Theme, status: text_input::Status) -> text_input::Style {
         icon: colors.ink_muted,
         placeholder: colors.placeholder,
         value: colors.ink,
-        selection: colors.accent_soft,
+        selection: mix(colors.raised, colors.accent, FIELD_SELECTION),
     }
 }
 
@@ -487,7 +488,7 @@ pub fn area_or_error(correct: bool) -> impl Fn(&Theme, text_editor::Status) -> t
             },
             placeholder: colors.placeholder,
             value: colors.ink,
-            selection: colors.accent_soft,
+            selection: mix(colors.raised, colors.accent, FIELD_SELECTION),
         }
     }
 }
@@ -724,6 +725,27 @@ mod tests {
         let style = field(&light(), text_input::Status::Focused { is_hovered: false });
 
         assert_eq!(style.border.color, LIGHT.accent);
+    }
+
+    #[test]
+    fn the_selected_text_of_a_field_stands_out_and_is_readable() {
+        let themes = Scheme::ALL
+            .into_iter()
+            .flat_map(|scheme| [Mode::Light, Mode::Dark].map(|mode| scheme.theme(mode)));
+        for theme in themes {
+            let raised = colors(&theme).raised;
+            let field = field(&theme, text_input::Status::Focused { is_hovered: false });
+            let area =
+                area_or_error(true)(&theme, text_editor::Status::Focused { is_hovered: false });
+
+            assert!(
+                contrast(field.selection, raised) >= 1.5,
+                "{theme}: {}",
+                contrast(field.selection, raised)
+            );
+            assert_readable(&format!("{theme} selection"), field.value, field.selection);
+            assert_eq!(area.selection, field.selection, "{theme}");
+        }
     }
 
     #[test]

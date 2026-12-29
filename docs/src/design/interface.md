@@ -182,7 +182,7 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 | Ink | Body text |
 | Muted ink | Labels, times, and secondary text |
 | Faint ink | Disabled items only |
-| Accent | Links, icons that need attention, and the focus |
+| Accent | Links, icons that need attention, and the focus. A tint of it is the background of the selected text in a field. |
 | Soft accent and accent line | The background of the selected tab or list item, and the line around the selected tab |
 | Accent fill | The background of the primary button, of badges, and of sliders |
 | Danger, warning, success, and info | Status only |
