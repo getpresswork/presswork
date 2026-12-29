@@ -452,7 +452,7 @@ When a server document is open, the Plan workspace shows the tasks of its projec
 
 Without a server document and without a server connection, the Plan workspace shows the chapters of the open project, with the words and the first page of each chapter (D364).
 
-**Your tasks** is a second list in the Plan workspace (D269). It shows the open tasks of the user from all projects. Each line shows the title, the project, the number, and the due date. A late task shows **Late**, and a task for today shows **Due today**. If the tasks come from more than one organization, each line also shows the organization.
+**Your tasks** is a second list in the Plan workspace (D269). It shows the open tasks of the user from all projects, and below them the open tickets that are assigned to the user (D480). Each line shows the title, the project, the number, and the due date. A late task shows **Late**, and a task for today shows **Due today**. If the tasks come from more than one organization, each line also shows the organization.
 
 - When no project list is open, the Plan workspace shows **Your tasks**. This applies when the user is connected to a server. When a project list is open, the buttons **Your tasks** and **Project tasks** change between the lists.
 - Click a line to open the task in the list of its project, with its details. The check box sets the task to done.

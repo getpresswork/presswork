@@ -3,6 +3,7 @@ mod admin_panel;
 mod app;
 mod appearance;
 mod assist;
+mod author;
 mod autosave;
 mod background;
 mod book_details;

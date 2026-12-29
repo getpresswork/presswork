@@ -2,6 +2,7 @@ use iced::alignment::Vertical;
 use iced::widget::{button, row, tooltip};
 use iced::{Background, Border, Color, Element};
 use presswork_editor::{Editor, RemoteCursor};
+use presswork_ui::avatar;
 use presswork_ui::color::{Colors, mix};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::widget::text;
@@ -171,9 +172,7 @@ impl People {
 }
 
 pub(crate) fn color_of(user: Uuid, colors: &Colors) -> Color {
-    let count = colors.people.len() as u128;
-    let index = usize::try_from(user.as_u128() % count).unwrap_or_default();
-    colors.people[index]
+    avatar::color_of(user.as_u128(), colors)
 }
 
 fn chip_style(

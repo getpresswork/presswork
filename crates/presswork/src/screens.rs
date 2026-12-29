@@ -824,9 +824,9 @@ fn tickets_of_the_project(
 fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
     let text = server.text();
     let stamp: Timestamp = "2026-12-21T08:30:00Z".parse().unwrap();
-    let comment = |name: &str, words: &str| presswork_api::Comment {
+    let comment = |id: u128, name: &str, words: &str| presswork_api::Comment {
         id: Uuid::nil(),
-        author_id: None,
+        author_id: Some(Uuid::from_u128(id)),
         author_name: name.to_owned(),
         text: words.to_owned(),
         created_at: stamp,
@@ -847,8 +847,8 @@ fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
         created_at: stamp,
         updated_at: stamp,
         comments: vec![
-            comment("Cleo", "Is this rate for one press or for the shop?"),
-            comment("Bob", "For one press."),
+            comment(72, "Cleo", "Is this rate for one press or for the shop?"),
+            comment(71, "Bob", "For one press."),
         ],
         assignee: Some(presswork_api::Member {
             id: Uuid::from_u128(71),
@@ -868,7 +868,7 @@ fn render_tickets(app: &mut App, id: Uuid, server: &TextDocument) {
         app,
         Message::Tickets(TicketMessage::MembersLoaded(Ok(members))),
     );
-    let question = comment("Dev", "Is this the second edition?");
+    let question = comment(73, "Dev", "Is this the second edition?");
     send(app, tickets_of_the_project(&ticket, question));
     send(
         app,
@@ -2590,6 +2590,42 @@ fn render_tasks(app: &mut App) {
     render_your_tasks(app);
 }
 
+fn assigned_ticket() -> presswork_api::AssignedTicket {
+    let ann = Uuid::from_u128(11);
+    presswork_api::AssignedTicket {
+        organization_id: Uuid::from_u128(1),
+        organization_name: "Field Press".to_owned(),
+        project_id: Uuid::from_u128(2),
+        project_name: "Field Notes".to_owned(),
+        path: "chapters/paper.typ".to_owned(),
+        ticket: presswork_api::Ticket {
+            id: Uuid::from_u128(50),
+            document_id: Uuid::from_u128(3),
+            anchor: presswork_api::Anchor {
+                start: Vec::new(),
+                end: Vec::new(),
+                quote: "in an hour".to_owned(),
+            },
+            state: presswork_api::TicketState::Open,
+            created_by: Some(ann),
+            created_at: Timestamp::UNIX_EPOCH,
+            updated_at: Timestamp::UNIX_EPOCH,
+            comments: vec![presswork_api::Comment {
+                id: Uuid::nil(),
+                author_id: Some(ann),
+                author_name: "Ann".to_owned(),
+                text: "Is this rate for one press or for the shop?".to_owned(),
+                created_at: Timestamp::UNIX_EPOCH,
+            }],
+            assignee: Some(presswork_api::Member {
+                id: ann,
+                name: "Ann".to_owned(),
+            }),
+            number: 12,
+        },
+    }
+}
+
 fn render_your_tasks(app: &mut App) {
     let assigned = |id: u128, project: &str, title: &str, state: TaskState, due: Option<Date>| {
         presswork_api::AssignedTask {
@@ -2647,7 +2683,10 @@ fn render_your_tasks(app: &mut App) {
         app,
         Message::YourTasks(crate::your_tasks::Message::Loaded(
             date(2026, 11, 23),
-            Ok(tasks),
+            Ok(crate::your_tasks::Assigned {
+                tasks,
+                tickets: vec![assigned_ticket()],
+            }),
         )),
     );
     render(app, "your-tasks");

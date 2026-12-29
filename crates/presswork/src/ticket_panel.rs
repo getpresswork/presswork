@@ -2,22 +2,25 @@ use std::collections::HashMap;
 use std::fmt;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, row};
+use iced::widget::{button, column, container, row, tooltip};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{
     Anchor, Backlink, Comment, Member, NewTicket, Patch, Ticket, TicketChange, TicketState,
 };
+use presswork_ui::avatar::avatar;
 use presswork_ui::context_menu::context_menu;
-use presswork_ui::icon::Icon;
+use presswork_ui::icon::{Icon, icon};
+use presswork_ui::line::line;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
-use presswork_ui::widget::{checkbox, scrollable};
+use presswork_ui::widget::{checkbox, scrollable, small_button};
 use presswork_ui::widget::{pick_list, text, text_input};
-use presswork_ui::{font, font_size, line_height, space as gap};
+use presswork_ui::{font, font_size, size, space as gap};
 use uuid::Uuid;
 
-use crate::dates;
+use crate::author::author;
+use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
@@ -30,9 +33,12 @@ pub(crate) const DRAFT_INPUT: &str = "ticket-draft";
 const ADD: &str = "tickets-add-button";
 
 const QUOTE_CHARACTERS: usize = 80;
+/// The first line of a ticket has the same height with and without a sign at its end.
+const HEADING: f32 = size::AVATAR;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 18] = [
+pub(crate) const TEXT_IDS: [&str; 19] = [
+    "tickets-resolved",
     "tickets-elsewhere",
     "tickets-mentioned-in",
     "tickets-assignee",
@@ -554,7 +560,7 @@ impl TicketPanel {
         };
         let list = column![tool_header::inset(list.spacing(gap::S))]
             .push(elsewhere_list(elsewhere, localizer))
-            .spacing(gap::S);
+            .spacing(gap::M);
         content = content
             .push(scrollable(list).height(Fill))
             .push(tool_header::inset(
@@ -573,7 +579,7 @@ impl TicketPanel {
 
     fn new_ticket<'a>(&'a self, anchor: &'a Anchor, localizer: &Localizer) -> Element<'a, Message> {
         let ready = !self.draft.trim().is_empty();
-        column![
+        let new = column![
             quote(&anchor.quote, false, localizer),
             text_input(&localizer.text("tickets-placeholder"), &self.draft)
                 .id(DRAFT_INPUT)
@@ -584,19 +590,19 @@ impl TicketPanel {
                 .style(style::field),
             self.suggestion_list(&self.draft, Field::Draft),
             row![
-                button(text(localizer.text("tickets-send")).size(font_size::SMALL))
-                    .padding([gap::XXS, gap::S])
-                    .style(style::primary)
+                small_button(localizer.text("tickets-send"), style::primary)
                     .on_press_maybe(ready.then_some(Message::Submit)),
-                button(text(localizer.text("tickets-cancel")).size(font_size::SMALL))
-                    .padding([gap::XXS, gap::S])
-                    .style(style::ghost)
+                small_button(localizer.text("tickets-cancel"), style::ghost)
                     .on_press(Message::Cancel),
             ]
             .spacing(gap::XS),
         ]
-        .spacing(gap::XS)
-        .into()
+        .spacing(gap::S);
+        container(new)
+            .padding(gap::S)
+            .width(Fill)
+            .style(style::card)
+            .into()
     }
 
     fn suggestion_list<'a>(&'a self, typed: &str, field: Field) -> Element<'a, Message> {
@@ -612,28 +618,27 @@ impl TicketPanel {
         localizer: &Localizer,
     ) -> Element<'a, Message> {
         let selected = self.selected == Some(ticket.id);
-        let (label, state) = match ticket.state {
-            TicketState::Open => ("tickets-resolve", TicketState::Resolved),
-            TicketState::Resolved => ("tickets-reopen", TicketState::Open),
+        let next = next_state(ticket.state);
+        let end = if selected {
+            tool_header::action(
+                next.icon,
+                localizer.text(next.words),
+                Message::SetState(ticket.id, next.state),
+                state_button(ticket.id),
+            )
+        } else {
+            signs(ticket, localizer)
         };
-        let mut thread = column![heading(ticket, detached, localizer)].spacing(gap::XS);
-        if let Some(assignee) = &ticket.assignee {
-            let mut args = FluentArgs::new();
-            args.set("name", assignee.name.clone());
-            thread = thread.push(
-                text(localizer.format("tickets-assignee", &args))
-                    .size(font_size::SMALL)
-                    .font(font::UI_MEDIUM),
-            );
-        }
+        let mut thread = column![heading(ticket, detached, end, localizer)].spacing(gap::S);
         let (now, zone) = (jiff::Timestamp::now(), TimeZone::system());
-        for comment in &ticket.comments {
-            let time = dates::day_and_time(comment.created_at, now, &zone);
-            thread = thread.push(written(comment, time, selected));
-        }
+        let comments = ticket
+            .comments
+            .iter()
+            .map(|comment| written(comment, now, &zone, selected));
+        thread = thread.push(column(comments).spacing(gap::M));
         if !selected {
             let row = button(thread)
-                .padding([gap::XS, gap::S])
+                .padding(gap::S)
                 .width(Fill)
                 .style(style::list_item(false))
                 .on_press(Message::Select(ticket.id));
@@ -647,70 +652,131 @@ impl TicketPanel {
                         "tickets-reply",
                         Message::Select(id),
                     ),
-                    command(Icon::Check, label, Message::SetState(id, state)),
+                    command(next.icon, next.words, Message::SetState(id, next.state)),
                 ]
             })
             .into();
         }
-        let ready = !self.reply().trim().is_empty();
         thread = thread
-            .push(
-                text_input(&localizer.text("tickets-reply-placeholder"), self.reply())
-                    .on_input(Message::ReplyDraft)
-                    .on_submit(Message::Enter(Field::Reply))
-                    .size(font_size::SMALL)
-                    .padding([gap::XS, gap::S])
-                    .style(style::field),
-            )
-            .push(self.suggestion_list(self.reply(), Field::Reply))
-            .push(
-                row![
-                    button(text(localizer.text("tickets-reply")).size(font_size::SMALL))
-                        .padding([gap::XXS, gap::S])
-                        .style(style::primary)
-                        .on_press_maybe(ready.then_some(Message::Reply)),
-                    button(text(localizer.text(label)).size(font_size::SMALL))
-                        .padding([gap::XXS, gap::S])
-                        .style(style::link)
-                        .on_press(Message::SetState(ticket.id, state)),
-                ]
-                .spacing(gap::XS),
-            );
-        if !self.members.is_empty() {
-            let choices = self.choices(localizer);
-            let current = ticket.assignee.as_ref().and_then(|person| {
-                choices
-                    .iter()
-                    .find(|choice| choice.id == Some(person.id))
-                    .cloned()
-            });
-            let id = ticket.id;
-            thread = thread.push(
-                row![
-                    text(localizer.text("tickets-assign"))
-                        .size(font_size::SMALL)
-                        .style(style::muted),
-                    pick_list(choices, current, move |choice: Choice| {
-                        Message::Assign(id, choice.id)
-                    })
-                    .placeholder(localizer.text("tickets-nobody"))
-                    .text_size(font_size::SMALL)
-                    .padding([gap::XXS, gap::S])
-                    .width(Fill)
-                    .style(style::choice)
-                    .menu_style(style::choices),
-                ]
-                .spacing(gap::S)
-                .align_y(Vertical::Center),
-            );
-        }
-        thread = thread.push(self.backlink_list(ticket.id, localizer));
+            .push(self.reply_field(localizer))
+            .push(self.assignee_field(ticket, localizer))
+            .push(self.backlink_list(ticket.id, localizer));
         container(thread)
-            .padding([gap::XS, gap::S])
+            .padding(gap::S)
             .width(Fill)
             .style(style::card)
             .into()
     }
+
+    fn reply_field<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+        let ready = !self.reply().trim().is_empty();
+        let field = row![
+            text_input(&localizer.text("tickets-reply-placeholder"), self.reply())
+                .on_input(Message::ReplyDraft)
+                .on_submit(Message::Enter(Field::Reply))
+                .size(font_size::SMALL)
+                .padding([gap::XS, gap::S])
+                .style(style::field),
+            small_button(localizer.text("tickets-reply"), style::primary)
+                .on_press_maybe(ready.then_some(Message::Reply)),
+        ]
+        .spacing(gap::XS)
+        .align_y(Vertical::Center);
+        column![field, self.suggestion_list(self.reply(), Field::Reply)].into()
+    }
+
+    fn assignee_field<'a>(
+        &'a self,
+        ticket: &'a Ticket,
+        localizer: &Localizer,
+    ) -> Option<Element<'a, Message>> {
+        if self.members.is_empty() {
+            return None;
+        }
+        let choices = self.choices(localizer);
+        let current = ticket.assignee.as_ref().and_then(|person| {
+            choices
+                .iter()
+                .find(|choice| choice.id == Some(person.id))
+                .cloned()
+        });
+        let id = ticket.id;
+        let choice = pick_list(choices, current, move |choice: Choice| {
+            Message::Assign(id, choice.id)
+        })
+        .placeholder(localizer.text("tickets-nobody"))
+        .text_size(font_size::SMALL)
+        .padding([gap::XXS, gap::S])
+        .width(Fill)
+        .style(style::choice)
+        .menu_style(style::choices);
+        Some(
+            row![
+                text(localizer.text("tickets-assign"))
+                    .size(font_size::SMALL)
+                    .style(style::muted),
+                choice,
+            ]
+            .spacing(gap::S)
+            .align_y(Vertical::Center)
+            .into(),
+        )
+    }
+}
+
+/// The state that a ticket gets from its button, with the look of the button.
+#[derive(Clone, Copy)]
+struct Next {
+    icon: Icon,
+    words: &'static str,
+    state: TicketState,
+}
+
+fn next_state(state: TicketState) -> Next {
+    match state {
+        TicketState::Open => Next {
+            icon: Icon::Check,
+            words: "tickets-resolve",
+            state: TicketState::Resolved,
+        },
+        TicketState::Resolved => Next {
+            icon: Icon::Undo2,
+            words: "tickets-reopen",
+            state: TicketState::Open,
+        },
+    }
+}
+
+fn state_button(ticket: Uuid) -> String {
+    format!("ticket-state-{ticket}")
+}
+
+/// Who must answer the ticket, and a sign on a resolved ticket.
+fn signs<'a>(ticket: &Ticket, localizer: &Localizer) -> Element<'a, Message> {
+    let resolved = (ticket.state == TicketState::Resolved).then(|| {
+        chrome::tip(
+            icon(Icon::Check)
+                .size(size::ICON_SMALL)
+                .style(style::tone(Tone::Success)),
+            localizer.text("tickets-resolved"),
+            tooltip::Position::Bottom,
+        )
+    });
+    let assignee = ticket.assignee.as_ref().map(|person| {
+        let mut args = FluentArgs::new();
+        args.set("name", person.name.clone());
+        chrome::tip(
+            avatar(&person.name, Some(person.id.as_u128())),
+            localizer.format("tickets-assignee", &args),
+            tooltip::Position::Bottom,
+        )
+    });
+    row![]
+        .push(resolved)
+        .push(assignee)
+        .spacing(gap::XS)
+        .align_y(Vertical::Center)
+        .into()
 }
 
 impl TicketPanel {
@@ -725,7 +791,7 @@ impl TicketPanel {
         let mut list = column![
             text(localizer.text("tickets-mentioned-in"))
                 .size(font_size::SMALL)
-                .font(font::UI_SEMIBOLD)
+                .style(style::muted)
         ]
         .spacing(gap::XXS);
         for link in backlinks {
@@ -771,11 +837,11 @@ fn elsewhere_list<'a>(
         let words = ticket.comments.first().map(|comment| short(&comment.text));
         list = list.push(
             button(
-                column![heading(ticket, false, localizer)]
+                column![heading(ticket, false, signs(ticket, localizer), localizer)]
                     .push(words.map(|words| text(words).size(font_size::SMALL)))
                     .spacing(gap::XXS),
             )
-            .padding([gap::XS, gap::S])
+            .padding(gap::S)
             .width(Fill)
             .style(style::list_item(false))
             .on_press(Message::OpenElsewhere(ticket.document_id, ticket.id)),
@@ -792,40 +858,67 @@ fn short(words: &str) -> String {
     short
 }
 
-/// The author, the time, and the words of a comment.
-fn written(comment: &Comment, time: String, links: bool) -> Element<'_, Message> {
+fn written<'a>(
+    comment: &'a Comment,
+    now: jiff::Timestamp,
+    zone: &TimeZone,
+    links: bool,
+) -> Element<'a, Message> {
     let words = if links {
         linked_text(&comment.text, font_size::SMALL, Message::Link)
     } else {
         text(comment.text.as_str()).size(font_size::SMALL).into()
     };
-    let author = row![
-        text(comment.author_name.as_str())
-            .font(font::UI_SEMIBOLD)
-            .size(font_size::SMALL),
-        text(time)
-            .size(font_size::CAPTION)
-            .line_height(line_height::CAPTION)
-            .style(style::muted),
-    ]
-    .spacing(gap::S)
-    .align_y(Vertical::Center);
-    column![author, words].spacing(gap::XXS).into()
+    let about = author(
+        comment.author_id,
+        &comment.author_name,
+        comment.created_at,
+        now,
+        zone,
+    );
+    column![about, words].spacing(gap::XS).into()
 }
 
-fn heading<'a>(ticket: &Ticket, detached: bool, localizer: &Localizer) -> Element<'a, Message> {
-    let mut heading = row![].spacing(gap::XS).align_y(Vertical::Center);
-    if ticket.number > 0 {
-        heading = heading.push(
-            text(format!("#{}", ticket.number))
-                .size(font_size::SMALL)
-                .font(font::UI_SEMIBOLD)
-                .style(style::muted),
-        );
-    }
-    heading
-        .push(quote(&ticket.anchor.quote, detached, localizer))
+/// The number and the words of the ticket on one line, with `end` at the right edge.
+fn heading<'a>(
+    ticket: &Ticket,
+    detached: bool,
+    end: Element<'a, Message>,
+    localizer: &Localizer,
+) -> Element<'a, Message> {
+    let number = (ticket.number > 0).then(|| {
+        text(format!("#{}", ticket.number))
+            .size(font_size::SMALL)
+            .font(font::UI_SEMIBOLD)
+            .style(style::muted)
+    });
+    let words: Element<'a, Message> = if detached {
+        container(quote(&ticket.anchor.quote, detached, localizer))
+            .width(Fill)
+            .into()
+    } else {
+        line(quoted(&ticket.anchor.quote))
+            .size(font_size::SMALL)
+            .style(style::muted)
+            .width(Fill)
+            .into()
+    };
+    row![]
+        .push(number)
+        .push(words)
+        .push(end)
+        .spacing(gap::XS)
+        .align_y(Vertical::Center)
+        .height(if detached {
+            iced::Shrink
+        } else {
+            HEADING.into()
+        })
         .into()
+}
+
+fn quoted(quote: &str) -> String {
+    format!("“{}”", short(quote))
 }
 
 fn quote<'a>(quote: &str, detached: bool, localizer: &Localizer) -> Element<'a, Message> {
@@ -835,7 +928,7 @@ fn quote<'a>(quote: &str, detached: bool, localizer: &Localizer) -> Element<'a, 
         args.set("quote", short);
         localizer.format("tickets-detached", &args)
     } else {
-        format!("“{short}”")
+        quoted(quote)
     };
     text(words)
         .size(font_size::SMALL)
@@ -1041,8 +1134,11 @@ mod tests {
 
         let _ = panel.update(Message::Select(QUERY), &connection());
         assert!(clicks(&panel, "Reply").is_empty());
+        let mut ui = simulator(panel.view(&Localizer::english(), &[], Vec::new()));
+        ui.click(iced_test::selector::id(state_button(QUERY)))
+            .unwrap();
         assert!(matches!(
-            clicks(&panel, "Resolve").as_slice(),
+            ui.into_messages().collect::<Vec<_>>().as_slice(),
             [Message::SetState(QUERY, TicketState::Resolved)]
         ));
         let _ = panel.update(Message::ReplyDraft("Twelve.".to_owned()), &connection());
@@ -1119,9 +1215,20 @@ mod tests {
             )
         });
 
-        assert!(shows(&panel, "Assigned to Bob", &[]));
+        assert!(!shows(&panel, "Nobody", &[]));
         let _ = panel.update(Message::Select(FIXED), &connection());
-        assert!(shows(&panel, "Assigned to Bob", &[]));
+        assert!(shows(&panel, "B", &[]));
+    }
+
+    #[test]
+    fn only_a_resolved_ticket_has_a_sign() {
+        let mut panel = loaded();
+        let sign = Icon::Check.unicode().to_string();
+        assert!(!shows(&panel, &sign, &[]));
+
+        let _ = panel.update(Message::ShowResolved(true), &connection());
+
+        assert!(shows(&panel, &sign, &[]));
     }
 
     #[test]

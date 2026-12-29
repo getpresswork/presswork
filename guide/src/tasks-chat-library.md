@@ -43,13 +43,14 @@ Use comments to ask a question about a task or to tell how the work goes.
 
 ![The list of your tasks from all projects](../images/your-tasks.png)
 
-**Your tasks** shows the open tasks that persons gave to you, from all your projects. Connect to a server and open the **Plan** workspace. You do not have to open a document. When a server document is open, click **Your tasks** or **Project tasks** at the top to change between the two lists.
+**Your tasks** shows the open tasks and the open tickets that are for you, from all your projects. Connect to a server and open the **Plan** workspace. You do not have to open a document. When a server document is open, click **Your tasks** or **Project tasks** at the top to change between the two lists.
 
 - The task with the earliest due date is first. Tasks without a due date are last.
 - A task with a due date before today shows **Late**. A task for today shows **Due today**.
 - Click a task to open it in the list of its project. There you can change its person, state, and due date.
 - Click the check box of a task to set it to done. The task stays in the list until the list loads again, so you can click again to set it back.
-- The server must have a Presswork version after 0.4.2. With an older server, a message asks for an update.
+- The tickets are below the tasks. Each ticket shows its first words, its project, its file, and its number. Click a ticket to open its file with the ticket. Click the check box to resolve it.
+- The server must have a Presswork version after 0.4.2. With an older server, a message asks for an update. The tickets show only if the server has a version after 1.0.0-alpha.3.
 
 ### Books
 

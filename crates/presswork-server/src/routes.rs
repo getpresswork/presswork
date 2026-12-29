@@ -11,13 +11,13 @@ use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use presswork_api::live::{ChatFile, ChatMessage, ServerMessage};
 use presswork_api::{
-    AcceptInvite, AccessToken, Anchor, ApiError, AssignedTask, Comment, CreatedAccessToken,
-    CreatedInvite, Document, EditStep, EditText, Edition, FileState, Health, Joined, LabelStyle,
-    LibraryFile, Membership, NewAccessToken, NewComment, NewDocument, NewEdition, NewInvite,
-    NewPassword, NewProject, NewRevision, NewTask, NewTicket, NewWork, PageMap, PageRange,
-    PasswordChange, Project, ProjectChange, ProjectStage, ResetRequest, Revision, RevisionText,
-    Role, SearchHit, Session, SignIn, SignedIn, Stage, StageChange, Status, Task, TaskChange,
-    TaskState, Ticket, TicketChange, TicketState, Work,
+    AcceptInvite, AccessToken, Anchor, ApiError, AssignedTask, AssignedTicket, Comment,
+    CreatedAccessToken, CreatedInvite, Document, EditStep, EditText, Edition, FileState, Health,
+    Joined, LabelStyle, LibraryFile, Membership, NewAccessToken, NewComment, NewDocument,
+    NewEdition, NewInvite, NewPassword, NewProject, NewRevision, NewTask, NewTicket, NewWork,
+    PageMap, PageRange, PasswordChange, Project, ProjectChange, ProjectStage, ResetRequest,
+    Revision, RevisionText, Role, SearchHit, Session, SignIn, SignedIn, Stage, StageChange, Status,
+    Task, TaskChange, TaskState, Ticket, TicketChange, TicketState, Work,
 };
 use presswork_api::{Annotation, AnnotationChange, AnnotationReply, NewAnnotation, PageArea};
 use presswork_api::{
@@ -140,6 +140,7 @@ const MAX_READ: usize = 200;
         edit_text,
         list_tickets,
         list_project_tickets,
+        list_assigned_tickets,
         create_ticket,
         add_ticket_comment,
         change_ticket,
@@ -501,6 +502,7 @@ fn routes() -> Router<AppState> {
             get(list_tickets).post(create_ticket),
         )
         .route("/api/v1/projects/{id}/tickets", get(list_project_tickets))
+        .route("/api/v1/tickets", get(list_assigned_tickets))
         .route(
             "/api/v1/projects/{id}/revisions",
             get(list_revisions).post(create_revision),
@@ -1415,6 +1417,24 @@ async fn list_project_tickets(
     let organization = project_organization(&state, id).await?;
     authorize(&state, organization, signed.user_id, Action::ReadProjects).await?;
     Ok(Json(tickets::open_tickets(&state.database, id).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/tickets",
+    tag = "tickets",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "The open tickets that are assigned to the user, in all projects, with their comments.", body = [AssignedTicket])
+    )
+)]
+async fn list_assigned_tickets(
+    State(state): State<AppState>,
+    Caller(signed): Caller,
+) -> Result<Json<Vec<AssignedTicket>>, HttpError> {
+    Ok(Json(
+        tickets::assigned_tickets(&state.database, signed.user_id).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -4995,6 +5015,65 @@ mod tests {
         assert_eq!(words, ["Which ink?", "Which paper?"]);
         let (status, _) = send(app(pool), "GET", &path, Some(&team.outsider), None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn a_person_gets_the_open_tickets_that_are_for_them() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let (_, main) = document(pool, &project, &team.member, "main.typ").await;
+        let tickets = format!("/api/v1/documents/{}/tickets", main["id"].as_str().unwrap());
+        let (_, me) = send(app(pool), "GET", "/api/v1/me", Some(&team.member), None).await;
+        let mut made = Vec::new();
+        for words in ["Which width?", "Which height?", "Which color?"] {
+            let new =
+                json!({ "anchor": { "start": [1], "end": [2], "quote": "148 mm" }, "text": words });
+            let (_, ticket) =
+                send(app(pool), "POST", &tickets, Some(&team.member), Some(new)).await;
+            made.push(format!(
+                "/api/v1/tickets/{}",
+                ticket["id"].as_str().unwrap()
+            ));
+        }
+        for (ticket, change) in [
+            (&made[0], json!({ "assignee_id": me["id"] })),
+            (
+                &made[1],
+                json!({ "assignee_id": me["id"], "state": "resolved" }),
+            ),
+        ] {
+            let (status, _) =
+                send(app(pool), "PATCH", ticket, Some(&team.member), Some(change)).await;
+            assert_eq!(status, StatusCode::OK);
+        }
+
+        let (status, mine) = send(
+            app(pool),
+            "GET",
+            "/api/v1/tickets",
+            Some(&team.member),
+            None,
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(mine.as_array().unwrap().len(), 1);
+        assert_eq!(mine[0]["path"], "main.typ");
+        assert_eq!(mine[0]["project_id"], project);
+        assert_eq!(mine[0]["ticket"]["comments"][0]["text"], "Which width?");
+        let (_, others) = send(
+            app(pool),
+            "GET",
+            "/api/v1/tickets",
+            Some(&team.administrator),
+            None,
+        )
+        .await;
+        assert_eq!(others, json!([]));
     }
 
     #[tokio::test]

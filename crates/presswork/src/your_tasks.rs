@@ -1,8 +1,12 @@
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space};
-use iced::{Element, Fill, Task};
+use iced::{Element, Fill, Padding, Task};
 use jiff::civil::Date;
-use presswork_api::{AssignedTask, Task as ProjectTask, TaskChange, TaskState};
+use presswork_api::{
+    AssignedTask, AssignedTicket, Task as ProjectTask, TaskChange, TaskState, Ticket, TicketChange,
+    TicketState,
+};
+use presswork_ui::line::line;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
@@ -17,7 +21,8 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 use crate::task_list::LIST_WIDTH;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 7] = [
+pub(crate) const TEXT_IDS: [&str; 8] = [
+    "your-tasks-tickets",
     "your-tasks-title",
     "your-tasks-project",
     "your-tasks-empty",
@@ -29,16 +34,31 @@ pub(crate) const TEXT_IDS: [&str; 7] = [
 
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
-    Loaded(Date, Result<Vec<AssignedTask>, Problem>),
+    Loaded(Date, Result<Assigned, Problem>),
     Toggle(Uuid),
     Open(Uuid),
     Changed(Uuid, TaskState, Result<ProjectTask, Problem>),
+    ToggleTicket(Uuid),
+    OpenTicket(Uuid),
+    TicketChanged(Uuid, TicketState, Result<Ticket, Problem>),
     Queued(Unsent),
+}
+
+/// The open work of a person: tasks of the plan, and tickets in the text.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Assigned {
+    pub(crate) tasks: Vec<AssignedTask>,
+    pub(crate) tickets: Vec<AssignedTicket>,
+}
+
+pub(crate) enum Opened {
+    Task(AssignedTask),
+    Ticket(AssignedTicket),
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct YourTasks {
-    tasks: Option<Vec<AssignedTask>>,
+    assigned: Option<Assigned>,
     today: Date,
     problem: Option<Problem>,
 }
@@ -47,7 +67,15 @@ impl YourTasks {
     pub(crate) fn load(connection: &Connection) -> Task<Message> {
         let Connection { api, token, .. } = connection.clone();
         Task::perform(
-            async move { api.assigned_tasks(&token).await.map_err(problem) },
+            async move {
+                let tasks = api.assigned_tasks(&token).await.map_err(problem)?;
+                let tickets = match api.assigned_tickets(&token).await.map_err(problem) {
+                    // An older server has no list of the tickets.
+                    Err(Problem::Status(404 | 405)) => Vec::new(),
+                    tickets => tickets?,
+                };
+                Ok(Assigned { tasks, tickets })
+            },
             |result| Message::Loaded(jiff::ZonedDateTime::now().date(), result),
         )
     }
@@ -56,20 +84,34 @@ impl YourTasks {
         &mut self,
         message: Message,
         connection: &Connection,
-    ) -> (Task<Message>, Option<AssignedTask>) {
+    ) -> (Task<Message>, Option<Opened>) {
         match message {
-            Message::Loaded(today, Ok(tasks)) => {
+            Message::Loaded(today, Ok(assigned)) => {
                 self.today = today;
-                self.tasks = Some(tasks);
+                self.assigned = Some(assigned);
                 self.problem = None;
             }
             Message::Loaded(_, Err(problem)) => self.problem = Some(problem),
             Message::Toggle(id) => return (self.toggle(id, connection), None),
-            Message::Open(id) => return (Task::none(), self.find(id).cloned()),
+            Message::Open(id) => {
+                return (Task::none(), self.find(id).cloned().map(Opened::Task));
+            }
             Message::Changed(_, _, Ok(task)) => self.changed(&task),
             Message::Changed(id, previous, Err(problem)) => {
                 if let Some(assigned) = self.find_mut(id) {
                     assigned.task.state = previous;
+                }
+                self.problem = Some(problem);
+            }
+            Message::ToggleTicket(id) => return (self.toggle_ticket(id, connection), None),
+            Message::OpenTicket(id) => {
+                let ticket = self.ticket_mut(id).cloned();
+                return (Task::none(), ticket.map(Opened::Ticket));
+            }
+            Message::TicketChanged(_, _, Ok(ticket)) => self.ticket_changed(&ticket),
+            Message::TicketChanged(id, previous, Err(problem)) => {
+                if let Some(assigned) = self.ticket_mut(id) {
+                    assigned.ticket.state = previous;
                 }
                 self.problem = Some(problem);
             }
@@ -79,17 +121,24 @@ impl YourTasks {
     }
 
     fn find(&self, id: Uuid) -> Option<&AssignedTask> {
-        self.tasks
+        self.assigned
             .iter()
-            .flatten()
+            .flat_map(|assigned| &assigned.tasks)
             .find(|assigned| assigned.task.id == id)
     }
 
     fn find_mut(&mut self, id: Uuid) -> Option<&mut AssignedTask> {
-        self.tasks
+        self.assigned
             .iter_mut()
-            .flatten()
+            .flat_map(|assigned| &mut assigned.tasks)
             .find(|assigned| assigned.task.id == id)
+    }
+
+    fn ticket_mut(&mut self, id: Uuid) -> Option<&mut AssignedTicket> {
+        self.assigned
+            .iter_mut()
+            .flat_map(|assigned| &mut assigned.tickets)
+            .find(|assigned| assigned.ticket.id == id)
     }
 
     fn toggle(&mut self, id: Uuid, connection: &Connection) -> Task<Message> {
@@ -116,8 +165,48 @@ impl YourTasks {
         )
     }
 
+    fn toggle_ticket(&mut self, id: Uuid, connection: &Connection) -> Task<Message> {
+        let Some(assigned) = self.ticket_mut(id) else {
+            return Task::none();
+        };
+        let previous = assigned.ticket.state;
+        let state = match previous {
+            TicketState::Open => TicketState::Resolved,
+            TicketState::Resolved => TicketState::Open,
+        };
+        assigned.ticket.state = state;
+        self.problem = None;
+        let change = TicketChange {
+            state: Some(state),
+            ..TicketChange::default()
+        };
+        offline_queue::request(
+            connection,
+            Change::EditTicket { ticket: id, change },
+            move |result| Message::TicketChanged(id, previous, Sent::ticket(result)),
+            Message::Queued,
+        )
+    }
+
+    /// Follows a change of a ticket. A ticket for a different person leaves the list.
+    pub(crate) fn ticket_changed(&mut self, ticket: &Ticket) {
+        let Some(Assigned { tickets, .. }) = &mut self.assigned else {
+            return;
+        };
+        let person = |ticket: &Ticket| ticket.assignee.as_ref().map(|person| person.id);
+        tickets.retain(|known| {
+            known.ticket.id != ticket.id || person(&known.ticket) == person(ticket)
+        });
+        if let Some(known) = tickets
+            .iter_mut()
+            .find(|known| known.ticket.id == ticket.id)
+        {
+            known.ticket = ticket.clone();
+        }
+    }
+
     pub(crate) fn changed(&mut self, task: &ProjectTask) {
-        let Some(tasks) = &mut self.tasks else {
+        let Some(Assigned { tasks, .. }) = &mut self.assigned else {
             return;
         };
         tasks
@@ -128,17 +217,19 @@ impl YourTasks {
     }
 
     pub(crate) fn removed(&mut self, task: Uuid) {
-        if let Some(tasks) = &mut self.tasks {
+        if let Some(Assigned { tasks, .. }) = &mut self.assigned {
             tasks.retain(|known| known.task.id != task);
         }
     }
 
     fn several_organizations(&self) -> bool {
-        let mut organizations = self
-            .tasks
+        let Some(Assigned { tasks, tickets }) = &self.assigned else {
+            return false;
+        };
+        let mut organizations = tasks
             .iter()
-            .flatten()
-            .map(|assigned| assigned.organization_id);
+            .map(|assigned| assigned.organization_id)
+            .chain(tickets.iter().map(|assigned| assigned.organization_id));
         organizations
             .next()
             .is_some_and(|first| organizations.any(|other| other != first))
@@ -163,7 +254,7 @@ impl YourTasks {
                     .style(style::tone(Tone::Danger)),
             );
         }
-        match &self.tasks {
+        match &self.assigned {
             None if self.problem.is_some() => {}
             None => {
                 let rows = skeleton(6)
@@ -172,16 +263,32 @@ impl YourTasks {
                     .gap(gap::XXS);
                 content = content.push(rows.view());
             }
-            Some(tasks) if tasks.is_empty() => {
+            Some(Assigned { tasks, tickets }) if tasks.is_empty() && tickets.is_empty() => {
                 content =
                     content.push(text(localizer.text("your-tasks-empty")).style(style::muted));
             }
-            Some(tasks) => {
+            Some(Assigned { tasks, tickets }) => {
                 let several = self.several_organizations();
-                let entries = tasks
-                    .iter()
-                    .map(|assigned| self.entry(assigned, several, localizer));
-                content = content.push(scrollable(column(entries).spacing(gap::XXS)).height(Fill));
+                let mut list = column(
+                    tasks
+                        .iter()
+                        .map(|assigned| self.entry(assigned, several, localizer)),
+                )
+                .spacing(gap::XXS);
+                if !tickets.is_empty() {
+                    let title = text(localizer.text("your-tasks-tickets")).font(font::UI_SEMIBOLD);
+                    let above = if tasks.is_empty() { 0.0 } else { gap::M };
+                    list = list
+                        .push(
+                            container(title).padding(Padding::default().top(above).bottom(gap::XS)),
+                        )
+                        .extend(
+                            tickets
+                                .iter()
+                                .map(|assigned| ticket_entry(assigned, several)),
+                        );
+                }
+                content = content.push(scrollable(list).height(Fill));
             }
         }
         container(content.width(LIST_WIDTH))
@@ -242,6 +349,47 @@ impl YourTasks {
     }
 }
 
+fn ticket_entry(assigned: &AssignedTicket, several: bool) -> Element<'_, Message> {
+    let ticket = &assigned.ticket;
+    let id = ticket.id;
+    let mut place = format!("{} · {}", assigned.project_name, assigned.path);
+    if several {
+        place = format!("{} · {place}", assigned.organization_name);
+    }
+    if ticket.number > 0 {
+        place = format!("{place} · #{}", ticket.number);
+    }
+    let words = ticket
+        .comments
+        .first()
+        .map_or(ticket.anchor.quote.as_str(), |comment| {
+            comment.text.as_str()
+        });
+    let first_line = words.lines().next().unwrap_or_default();
+    row![
+        checkbox(ticket.state == TicketState::Resolved)
+            .on_toggle(move |_| Message::ToggleTicket(id)),
+        button(
+            column![
+                line(first_line).width(Fill),
+                line(place)
+                    .size(font_size::SMALL)
+                    .style(style::muted)
+                    .width(Fill),
+            ]
+            .spacing(gap::XXS),
+        )
+        .padding([gap::XS, gap::S])
+        .width(Fill)
+        .style(style::list_item(false))
+        .on_press(Message::OpenTicket(id)),
+        space::horizontal().width(gap::S),
+    ]
+    .spacing(gap::XS)
+    .align_y(Vertical::Center)
+    .into()
+}
+
 pub(crate) fn due_text(
     task: &ProjectTask,
     today: Date,
@@ -273,6 +421,7 @@ mod tests {
     const COVER: Uuid = Uuid::from_u128(5);
     const SHEETS: Uuid = Uuid::from_u128(6);
     const TITLE: Uuid = Uuid::from_u128(7);
+    const QUERY: Uuid = Uuid::from_u128(8);
     const ANN: Uuid = Uuid::from_u128(11);
 
     fn connection_to(server: &str) -> Connection {
@@ -327,10 +476,162 @@ mod tests {
         ]
     }
 
+    fn only_tasks(tasks: Vec<AssignedTask>) -> Assigned {
+        Assigned {
+            tasks,
+            tickets: Vec::new(),
+        }
+    }
+
     fn loaded(today: Date) -> YourTasks {
         let mut list = YourTasks::default();
-        let _ = list.update(Message::Loaded(today, Ok(sample())), &connection());
+        let _ = list.update(
+            Message::Loaded(today, Ok(only_tasks(sample()))),
+            &connection(),
+        );
         list
+    }
+
+    fn query() -> AssignedTicket {
+        let words = "Which width?\nAsk the printer.";
+        AssignedTicket {
+            organization_id: Uuid::from_u128(1),
+            organization_name: "Field Press".to_owned(),
+            project_id: Uuid::from_u128(2),
+            project_name: "Field Notes".to_owned(),
+            path: "chapters/paper.typ".to_owned(),
+            ticket: Ticket {
+                id: QUERY,
+                document_id: Uuid::from_u128(3),
+                anchor: presswork_api::Anchor {
+                    start: vec![1],
+                    end: vec![2],
+                    quote: "148 mm".to_owned(),
+                },
+                state: TicketState::Open,
+                created_by: Some(ANN),
+                created_at: Timestamp::UNIX_EPOCH,
+                updated_at: Timestamp::UNIX_EPOCH,
+                comments: vec![presswork_api::Comment {
+                    id: Uuid::nil(),
+                    author_id: Some(ANN),
+                    author_name: "Ann".to_owned(),
+                    text: words.to_owned(),
+                    created_at: Timestamp::UNIX_EPOCH,
+                }],
+                assignee: Some(presswork_api::Member {
+                    id: ANN,
+                    name: "Ann".to_owned(),
+                }),
+                number: 5,
+            },
+        }
+    }
+
+    fn with_a_ticket(tasks: Vec<AssignedTask>) -> YourTasks {
+        let assigned = Assigned {
+            tasks,
+            tickets: vec![query()],
+        };
+        let mut list = YourTasks::default();
+        let _ = list.update(
+            Message::Loaded(date(2026, 12, 1), Ok(assigned)),
+            &connection(),
+        );
+        list
+    }
+
+    #[test]
+    fn a_ticket_for_the_person_is_in_the_list_with_its_file() {
+        for tasks in [sample(), Vec::new()] {
+            let list = with_a_ticket(tasks);
+
+            for words in [
+                "Tickets",
+                "Which width?",
+                "Field Notes · chapters/paper.typ · #5",
+            ] {
+                assert!(shows(&list, words), "{words} is not in the list");
+            }
+        }
+    }
+
+    #[test]
+    fn a_click_on_a_ticket_opens_it() {
+        let mut list = with_a_ticket(sample());
+        let localizer = Localizer::english();
+        let mut ui = simulator(list.view(&localizer));
+        ui.click("Which width?").unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert!(
+            matches!(messages.as_slice(), [Message::OpenTicket(QUERY)]),
+            "{messages:?}"
+        );
+
+        let (_, opened) = list.update(Message::OpenTicket(QUERY), &connection());
+
+        assert!(matches!(opened, Some(Opened::Ticket(ticket)) if ticket == query()));
+    }
+
+    #[test]
+    fn a_refused_change_opens_the_ticket_again() {
+        const REFUSED: &str = "You do not have the permission for this function.";
+        let server = serve(vec![
+            Route::json(
+                &format!("PATCH /api/v1/tickets/{QUERY}"),
+                &serde_json::json!({ "code": "forbidden", "message": REFUSED }),
+            )
+            .status(403),
+        ]);
+        let mut list = with_a_ticket(sample());
+
+        let (task, _) = list.update(Message::ToggleTicket(QUERY), &connection_to(&server));
+        assert_eq!(
+            list.ticket_mut(QUERY).unwrap().ticket.state,
+            TicketState::Resolved
+        );
+        for message in run_task(task) {
+            let _ = list.update(message, &connection());
+        }
+
+        assert_eq!(
+            list.ticket_mut(QUERY).unwrap().ticket.state,
+            TicketState::Open
+        );
+        assert!(shows(&list, REFUSED));
+    }
+
+    #[test]
+    fn a_ticket_for_a_different_person_leaves_the_list() {
+        let mut list = with_a_ticket(sample());
+        let mut ticket = query().ticket;
+        ticket.comments[0].text = "Which height?".to_owned();
+        list.ticket_changed(&ticket);
+        assert!(shows(&list, "Which height?"));
+
+        ticket.assignee = None;
+        list.ticket_changed(&ticket);
+
+        assert!(!shows(&list, "Which height?"));
+        assert!(shows(&list, "Sew the sheets"));
+    }
+
+    #[test]
+    fn the_tickets_come_from_the_server() {
+        let server = serve(vec![
+            Route::json("GET /api/v1/tasks", &serde_json::json!([])),
+            Route::json(
+                "GET /api/v1/tickets",
+                &serde_json::to_value([query()]).unwrap(),
+            ),
+        ]);
+        let mut list = YourTasks::default();
+
+        for message in run_task(YourTasks::load(&connection_to(&server))) {
+            let _ = list.update(message, &connection());
+        }
+
+        assert!(shows(&list, "Which width?"));
     }
 
     fn shows(list: &YourTasks, words: &str) -> bool {
@@ -398,7 +699,9 @@ mod tests {
 
         let (_, opened) = list.update(Message::Open(SHEETS), &connection());
 
-        assert_eq!(opened.unwrap().project_name, "Spring List");
+        assert!(
+            matches!(opened, Some(Opened::Task(assigned)) if assigned.project_name == "Spring List")
+        );
     }
 
     #[test]
@@ -409,7 +712,10 @@ mod tests {
         tasks[1].organization_id = Uuid::from_u128(99);
         tasks[1].organization_name = "Binders Guild".to_owned();
 
-        let _ = list.update(Message::Loaded(date(2026, 12, 1), Ok(tasks)), &connection());
+        let _ = list.update(
+            Message::Loaded(date(2026, 12, 1), Ok(only_tasks(tasks))),
+            &connection(),
+        );
 
         assert!(shows(&list, "Field Press · Field Notes · #7"));
         assert!(shows(&list, "Binders Guild · Spring List · #7"));
@@ -436,11 +742,11 @@ mod tests {
         assert!(waits(list.view(&Localizer::english())));
 
         let _ = list.update(
-            Message::Loaded(date(2026, 12, 1), Ok(Vec::new())),
+            Message::Loaded(date(2026, 12, 1), Ok(Assigned::default())),
             &connection(),
         );
 
-        assert!(shows(&list, "You have no open tasks."));
+        assert!(shows(&list, "You have no open tasks or tickets."));
     }
 
     #[test]
@@ -482,6 +788,7 @@ mod tests {
         assert!(!waits(list.view(&Localizer::english())));
     }
 
+    /// This server has no list of the tickets.
     #[test]
     fn the_tasks_come_from_the_server() {
         let server = serve(vec![Route::json(

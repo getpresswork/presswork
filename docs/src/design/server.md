@@ -149,6 +149,7 @@ A ticket attaches to a text range of a document (D222). Its text is its first co
 
 | Route | Function | Permission |
 | --- | --- | --- |
+| `GET /api/v1/tickets` | List the open tickets of all projects that are assigned to the user, with their comments and their files (D480). | Session |
 | `GET /api/v1/documents/{id}/tickets` | List the tickets of a document, with their comments. | Member |
 | `POST /api/v1/documents/{id}/tickets` | Make a ticket with an anchor and a text. Its state is `open`. | Member |
 | `POST /api/v1/tickets/{id}/comments` | Add a comment to a ticket. | Member |

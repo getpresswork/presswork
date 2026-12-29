@@ -72,6 +72,17 @@ pub struct Member {
     pub name: String,
 }
 
+/// A ticket for a person, with the place of its document.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct AssignedTicket {
+    pub organization_id: Uuid,
+    pub organization_name: String,
+    pub project_id: Uuid,
+    pub project_name: String,
+    pub path: String,
+    pub ticket: Ticket,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct NewTicket {
     pub anchor: Anchor,

@@ -14,7 +14,7 @@ use iced::{
     window,
 };
 use presswork_api::live::ServerMessage;
-use presswork_api::{Document, HouseStyleText};
+use presswork_api::{Document, HouseStyleText, NotificationKind};
 use presswork_editor::{
     CompletionEvent, CompletionItem, CompletionList, Editor, Emphasis, Mark, MarkKind, Vim,
     VimEffect, VimKey, VimMode,
@@ -4825,15 +4825,21 @@ impl App {
         };
         let (task, opened) = self.your_tasks.update(message, live.connection());
         let task = task.map(Message::YourTasks);
-        let Some(opened) = opened else {
-            return task;
+        let open = match opened {
+            None => return task,
+            Some(your_tasks::Opened::Task(opened)) => self.open_task(
+                opened.task.project_id,
+                opened.project_name,
+                Some(opened.organization_id),
+                opened.task.id,
+            ),
+            Some(your_tasks::Opened::Ticket(opened)) => self.open_ticket(
+                opened.ticket.document_id,
+                opened.project_id,
+                opened.path,
+                opened.ticket.id,
+            ),
         };
-        let open = self.open_task(
-            opened.task.project_id,
-            opened.project_name,
-            Some(opened.organization_id),
-            opened.task.id,
-        );
         Task::batch([task, open])
     }
 
@@ -4916,6 +4922,7 @@ impl App {
             return self.server(server_dialog::Message::Loaded(expired));
         }
         if let live_session::Event::Received(ServerMessage::TicketChanged { ticket }) = event {
+            self.your_tasks.ticket_changed(&ticket);
             self.tickets.changed(*ticket);
             return Task::none();
         }
@@ -4932,7 +4939,11 @@ impl App {
         }
         if let live_session::Event::Received(ServerMessage::Notified { notification }) = event {
             let task = notification.task.as_ref().map(|notice| notice.task);
+            let is_assigned = notification.kind == NotificationKind::Assigned;
             self.inbox.arrived(*notification);
+            if is_assigned && self.workspace == Workspace::Plan && self.shows_your_tasks() {
+                return self.load_plan();
+            }
             return task.map_or_else(Task::none, |task| self.refresh_task(task));
         }
         let inbox = match (&event, &self.live) {
@@ -14902,7 +14913,10 @@ mod tests {
             app,
             Message::YourTasks(your_tasks::Message::Loaded(
                 jiff::civil::date(2026, 12, 1),
-                Ok(vec![cover_for_ann()]),
+                Ok(your_tasks::Assigned {
+                    tasks: vec![cover_for_ann()],
+                    tickets: Vec::new(),
+                }),
             )),
         );
     }
@@ -14988,6 +15002,53 @@ mod tests {
         );
 
         assert!(simulator(app.view()).find("Assign to").is_ok());
+    }
+
+    #[test]
+    fn a_ticket_of_your_tasks_opens_beside_its_text() {
+        let mut app = app();
+        let _receiver = open_with_chat(&mut app);
+        let server = server_with("The press prints four sheets.\n");
+        subscribed(&mut app, &server);
+        let anchor = presswork_api::Anchor {
+            start: server.cursor(Position::new(17)).unwrap(),
+            end: server.end_cursor(Position::new(21)).unwrap(),
+            quote: "four".to_owned(),
+        };
+        let ticket = ticket_with(anchor, "Which?");
+        send(
+            &mut app,
+            Message::Tickets(ticket_panel::Message::Loaded(Ok(vec![ticket.clone()]))),
+        );
+        send(&mut app, Message::SelectWorkspace(Workspace::Plan));
+        send(&mut app, Message::ShowPlan(PlanList::Yours));
+        let assigned = your_tasks::Assigned {
+            tasks: Vec::new(),
+            tickets: vec![presswork_api::AssignedTicket {
+                organization_id: uuid::Uuid::from_u128(1),
+                organization_name: "Field Press".to_owned(),
+                project_id: uuid::Uuid::from_u128(2),
+                project_name: "Field Notes".to_owned(),
+                path: "main.typ".to_owned(),
+                ticket: ticket.clone(),
+            }],
+        };
+        send(
+            &mut app,
+            Message::YourTasks(your_tasks::Message::Loaded(
+                jiff::civil::date(2026, 12, 1),
+                Ok(assigned),
+            )),
+        );
+
+        send(
+            &mut app,
+            Message::YourTasks(your_tasks::Message::OpenTicket(ticket.id)),
+        );
+
+        assert_eq!(app.workspace, Workspace::Write);
+        assert!(app.tickets.is_open());
+        assert!(simulator(app.view()).find("Reply").is_ok());
     }
 
     #[test]

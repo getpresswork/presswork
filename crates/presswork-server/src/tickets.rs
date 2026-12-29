@@ -1,8 +1,10 @@
 use std::collections::HashMap;
 
 use jiff_sqlx::Timestamp as SqlTimestamp;
-use presswork_api::{Anchor, Comment, Member, NewTicket, Patch, Ticket, TicketChange, TicketState};
-use sqlx::PgPool;
+use presswork_api::{
+    Anchor, AssignedTicket, Comment, Member, NewTicket, Patch, Ticket, TicketChange, TicketState,
+};
+use sqlx::{FromRow as _, PgPool, Row as _};
 use uuid::Uuid;
 
 use crate::references;
@@ -10,11 +12,12 @@ use crate::references;
 const MAX_TEXT_CHARACTERS: usize = 10_000;
 const MAX_QUOTE_CHARACTERS: usize = 2000;
 const MAX_CURSOR_BYTES: usize = 256;
-const TICKET_SELECT: &str = "SELECT tickets.id, tickets.document_id, tickets.anchor_start, \
-                             tickets.anchor_end, tickets.quote, tickets.state, \
-                             tickets.created_by, tickets.created_at, tickets.updated_at, \
-                             tickets.assignee_id, assignee.name, tickets.number FROM tickets \
-                             LEFT JOIN users assignee ON assignee.id = tickets.assignee_id";
+const TICKET_COLUMNS: &str = "tickets.id, tickets.document_id, tickets.anchor_start, \
+                              tickets.anchor_end, tickets.quote, tickets.state, \
+                              tickets.created_by, tickets.created_at, tickets.updated_at, \
+                              tickets.assignee_id, assignee.name, tickets.number";
+const TICKET_FROM: &str = "FROM tickets \
+                           LEFT JOIN users assignee ON assignee.id = tickets.assignee_id";
 
 #[derive(Debug, thiserror::Error)]
 pub enum TicketError {
@@ -193,7 +196,7 @@ pub async fn ticket_by_number(
 
 pub async fn find(pool: &PgPool, ticket_id: Uuid) -> Result<Option<Ticket>, TicketError> {
     let row: Option<TicketRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{TICKET_SELECT} WHERE tickets.id = $1"
+        "SELECT {TICKET_COLUMNS} {TICKET_FROM} WHERE tickets.id = $1"
     )))
     .bind(ticket_id)
     .fetch_optional(pool)
@@ -216,7 +219,7 @@ pub async fn find(pool: &PgPool, ticket_id: Uuid) -> Result<Option<Ticket>, Tick
 
 pub async fn open_tickets(pool: &PgPool, project_id: Uuid) -> Result<Vec<Ticket>, TicketError> {
     let rows: Vec<TicketRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{TICKET_SELECT} JOIN documents ON documents.id = tickets.document_id \
+        "SELECT {TICKET_COLUMNS} {TICKET_FROM} JOIN documents ON documents.id = tickets.document_id \
          WHERE documents.project_id = $1 AND documents.deleted_at IS NULL \
          AND tickets.state = $2 ORDER BY documents.path, tickets.number, tickets.id"
     )))
@@ -224,6 +227,52 @@ pub async fn open_tickets(pool: &PgPool, project_id: Uuid) -> Result<Vec<Ticket>
     .bind(TicketState::Open.as_str())
     .fetch_all(pool)
     .await?;
+    with_their_comments(pool, rows).await
+}
+
+/// The open tickets for a person, in all projects of the organizations of this person.
+pub async fn assigned_tickets(
+    pool: &PgPool,
+    user_id: Uuid,
+) -> Result<Vec<AssignedTicket>, TicketError> {
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT {TICKET_COLUMNS}, organizations.id, organizations.name, projects.id, \
+         projects.name, documents.path {TICKET_FROM} \
+         JOIN documents ON documents.id = tickets.document_id \
+         JOIN projects ON projects.id = documents.project_id \
+         JOIN organizations ON organizations.id = projects.organization_id \
+         JOIN memberships ON memberships.organization_id = organizations.id \
+         AND memberships.user_id = tickets.assignee_id \
+         WHERE tickets.assignee_id = $1 AND documents.deleted_at IS NULL AND tickets.state = $2 \
+         ORDER BY projects.name, documents.path, tickets.number, tickets.id"
+    )))
+    .bind(user_id)
+    .bind(TicketState::Open.as_str())
+    .fetch_all(pool)
+    .await?;
+    let tickets = rows
+        .iter()
+        .map(TicketRow::from_row)
+        .collect::<Result<Vec<_>, _>>()?;
+    rows.iter()
+        .zip(with_their_comments(pool, tickets).await?)
+        .map(|(row, ticket)| {
+            Ok(AssignedTicket {
+                organization_id: row.try_get(12)?,
+                organization_name: row.try_get(13)?,
+                project_id: row.try_get(14)?,
+                project_name: row.try_get(15)?,
+                path: row.try_get(16)?,
+                ticket,
+            })
+        })
+        .collect()
+}
+
+async fn with_their_comments(
+    pool: &PgPool,
+    rows: Vec<TicketRow>,
+) -> Result<Vec<Ticket>, TicketError> {
     let ids: Vec<Uuid> = rows.iter().map(|row| row.0).collect();
     let comments: Vec<CommentRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{COMMENT_SELECT} WHERE ticket_comments.ticket_id = ANY($1) \
@@ -250,7 +299,7 @@ fn with_comments(rows: Vec<TicketRow>, comments: Vec<CommentRow>) -> Vec<Ticket>
 
 pub async fn tickets(pool: &PgPool, document_id: Uuid) -> Result<Vec<Ticket>, TicketError> {
     let rows: Vec<TicketRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{TICKET_SELECT} WHERE tickets.document_id = $1 ORDER BY tickets.created_at, tickets.id"
+        "SELECT {TICKET_COLUMNS} {TICKET_FROM} WHERE tickets.document_id = $1 ORDER BY tickets.created_at, tickets.id"
     )))
     .bind(document_id)
     .fetch_all(pool)

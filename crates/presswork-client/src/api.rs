@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use presswork_api::{
-    AcceptInvite, AssignedTask, AuditEvent, Comment, Joined, NewPassword, ResetRequest, Session,
+    AcceptInvite, AssignedTask, AssignedTicket, AuditEvent, Comment, Joined, NewPassword,
+    ResetRequest, Session,
 };
 use presswork_api::{AccessToken, CreatedAccessToken, NewAccessToken, PasswordChange};
 use presswork_api::{Annotation, AnnotationChange, NewAnnotation};
@@ -726,6 +727,15 @@ impl Api {
     ) -> Result<Vec<Ticket>, ClientError> {
         let path = format!("/api/v1/projects/{project}/tickets");
         answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn assigned_tickets(&self, token: &str) -> Result<Vec<AssignedTicket>, ClientError> {
+        answer(
+            self.http
+                .get(self.url("/api/v1/tickets"))
+                .bearer_auth(token),
+        )
+        .await
     }
 
     pub async fn create_ticket(
@@ -1911,6 +1921,22 @@ mod tests {
                 }),
             )
             .route(
+                "/api/v1/tickets",
+                get(|headers: HeaderMap| async move {
+                    if !signed_in(&headers) {
+                        return Err(refused());
+                    }
+                    Ok(Json(vec![AssignedTicket {
+                        organization_id: Uuid::from_u128(1),
+                        organization_name: "Field Press".to_owned(),
+                        project_id: NOTES,
+                        project_name: "Field Notes".to_owned(),
+                        path: "main.typ".to_owned(),
+                        ticket: ticket(QUERY, MAIN, &["Which?"], TicketState::Open),
+                    }]))
+                }),
+            )
+            .route(
                 "/api/v1/documents/{id}/tickets",
                 get(|headers: HeaderMap, Path(document): Path<Uuid>| async move {
                     if !signed_in(&headers) {
@@ -2635,6 +2661,9 @@ mod tests {
         let open = api.project_tickets("pws_ann", NOTES).await.unwrap();
         assert_eq!(open[0].comments[0].text, "Which?");
         assert!(api.project_tickets("pws_bob", NOTES).await.is_err());
+        let mine = api.assigned_tickets("pws_ann").await.unwrap();
+        assert_eq!(mine[0].path, "main.typ");
+        assert_eq!(mine[0].ticket.comments[0].text, "Which?");
     }
 
     fn revision(id: Uuid, project: Uuid, message: &str) -> Revision {

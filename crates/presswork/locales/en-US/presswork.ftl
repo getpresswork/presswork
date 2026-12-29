@@ -412,7 +412,8 @@ server-problem-status = The server answered with the status { $status }.
 
 your-tasks-title = Your tasks
 your-tasks-project = Project tasks
-your-tasks-empty = You have no open tasks.
+your-tasks-empty = You have no open tasks or tickets.
+your-tasks-tickets = Tickets
 your-tasks-late = Late · { $date }
 your-tasks-today = Due today
 your-tasks-due = Due { $date }
@@ -773,6 +774,7 @@ tickets-cancel = Cancel
 tickets-reply-placeholder = Write a reply.
 tickets-reply = Reply
 tickets-resolve = Resolve
+tickets-resolved = Resolved
 tickets-reopen = Open again
 tickets-show-resolved = Show the resolved tickets
 tickets-detached = The text of this ticket was deleted: “{ $quote }”

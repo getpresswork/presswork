@@ -1,3 +1,4 @@
+pub mod avatar;
 pub mod color;
 pub mod confirm;
 pub mod context_menu;

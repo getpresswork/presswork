@@ -32,8 +32,8 @@ The text of each open ticket has a tint in the editor. The ticket stays on its t
 
 - Click a ticket to select its text in the editor.
 - Write a reply and click **Reply**.
-- Click **Resolve** when the ticket is done. **Open again** opens a resolved ticket again.
-- **Show the resolved tickets** shows the resolved tickets too.
+- Click **Resolve** (the check mark at the right of the ticket) when the ticket is done. In a resolved ticket, the same place has the button **Open again**.
+- **Show the resolved tickets** shows the resolved tickets too. They have a check mark.
 
 The tickets of the other persons appear at once.
 
@@ -41,7 +41,9 @@ Below the tickets of the open file, **In the other files** shows the open ticket
 
 ### Give a ticket to a member
 
-Click a ticket, and select a member in **Assign to**. Select **Nobody** to remove the assignee. The ticket shows "Assigned to" and the name.
+Click a ticket, and select a member in **Assign to**. Select **Nobody** to remove the assignee. The ticket shows the initials of this member at the right. Point at the initials to see the full name.
+
+The tickets that are for you, from all your projects, are also in the list [Your tasks](tasks-chat-library.md#your-tasks).
 
 ### Tell a member
 

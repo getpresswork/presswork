@@ -4815,3 +4815,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** If Presswork cannot read one of its own files, for example the recent projects or the changes that wait for the server, it gives the file the end `.bad` and starts with an empty one. If only one entry of a list has an error, Presswork keeps the other entries, and a copy of the full file with the end `.bad`. The Logs panel shows a warning with the path.
 - **Reason:** Before this, a file with an error looked like a file that is not there. The next save then wrote over it. For the changes that wait for the server, this was a loss of text without a message.
 - **Other options:** Stop with a message. The person then cannot work until they correct a file that they do not know.
+
+## D480. Your tasks also shows the tickets of the user
+
+- **Status:** Accepted, 2026-12-29. **Origin:** The user gave a ticket to themself and did not find it in a list. The details are Default. This adds to D269.
+- **Decision:**
+  - `GET /api/v1/tickets` gives the open tickets that have the user as assignee, from all projects of the organizations of the user. Each entry has the ticket, its file, the name of its project, and its organization. The sequence is by project, then by file, then by number.
+  - **Your tasks** shows these tickets below the tasks. A click opens the file with the ticket. The check box resolves the ticket, and it uses the offline queue (D232).
+  - If the server does not have the route, the list shows only the tasks, without a message.
+  - The card of a ticket shows its number and its text on one line. At the right it has the initials of the assignee, or the button that resolves it when the card is open. Each comment has the initials of its author, in the color of this person in the editor.
+- **Reason:** A ticket for a person was only in the inbox and in the panel of its file. A person who read the notification had no list with the work that was left.
+- **Other options:** One list with tasks and tickets in one sequence. A ticket has no due date, so its place in the list has no clear reason. A list of the tickets in the tickets panel, which shows only the open project.
