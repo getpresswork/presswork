@@ -274,7 +274,6 @@ impl Compiler {
         self.run
     }
 
-    #[cfg(test)]
     pub(crate) fn is_running(&self) -> bool {
         self.scheduler.is_running()
     }

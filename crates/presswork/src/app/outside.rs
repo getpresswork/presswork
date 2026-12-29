@@ -1,7 +1,8 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use iced::Task;
+use iced::{Subscription, Task};
 use presswork_editor::Editor;
 use presswork_project::MANIFEST;
 use presswork_text::{ChangeSet, Edit, Position, SuggestionKind, line_replacements};
@@ -12,6 +13,8 @@ use super::{App, Message, SaveError, removed, write_file};
 use crate::autosave::{Autosave, Disk};
 use crate::i18n::FluentArgs;
 use crate::{files, sidecar, versions};
+
+const LOOK_AGAIN: Duration = Duration::from_secs(2);
 
 impl App {
     fn local_root(&self) -> Option<PathBuf> {
@@ -40,7 +43,7 @@ impl App {
 
     pub(super) fn focused(&mut self) -> Task<Message> {
         if self.local_root().is_none() {
-            return Task::none();
+            return self.compile_if_old();
         }
         let has_new_text = self.follow_disk();
         if has_new_text {
@@ -52,6 +55,35 @@ impl App {
             return manifest;
         }
         Task::batch([manifest, self.request_compile()])
+    }
+
+    /// Compiles again if another program changed a file that the last compilation read,
+    /// or if a package that it did not find is there now.
+    pub(super) fn compile_if_old(&mut self) -> Task<Message> {
+        if self.has_old_pages() {
+            self.request_compile()
+        } else {
+            Task::none()
+        }
+    }
+
+    /// Looks for a missing package from time to time, because its installation does not
+    /// change the text or the focus of the window.
+    pub(super) fn missing_packages(&self) -> Subscription<Message> {
+        if self.waits_for_package() {
+            iced::time::every(LOOK_AGAIN).map(|_| Message::LookForPackages)
+        } else {
+            Subscription::none()
+        }
+    }
+
+    fn waits_for_package(&self) -> bool {
+        let misses = self
+            .compiled
+            .as_ref()
+            .and_then(|output| output.analysis.as_ref())
+            .is_some_and(Analysis::misses_packages);
+        misses && !self.compiler.is_running()
     }
 
     /// Whether another program changed a file that the last compilation read.
@@ -266,7 +298,7 @@ mod tests {
     use iced_test::simulator;
     use presswork_editor::Action;
 
-    use super::super::send;
+    use super::super::{send, server_projects};
     use super::*;
     use crate::menu;
     use crate::{autosave, file_panel, project_search};
@@ -422,6 +454,41 @@ mod tests {
         send(&mut app, Message::Focused);
 
         assert!(app.compiler.is_running());
+    }
+
+    #[test]
+    fn a_project_of_a_server_follows_the_files_of_other_programs_at_the_focus() {
+        let (mut app, _receiver) = server_projects::tests::opened();
+        server_projects::tests::all_arrive(&mut app);
+        let words = app.project.as_ref().unwrap().root().join("words.txt");
+        fs::write(&words, "Ink.").unwrap();
+        insert(&mut app, "#read(\"words.txt\") ");
+        while app.compiler.is_running() {
+            app.compile_now();
+        }
+        send(&mut app, Message::Focused);
+        assert!(!app.compiler.is_running());
+
+        fs::write(&words, "Black ink.").unwrap();
+        send(&mut app, Message::Focused);
+
+        assert!(app.compiler.is_running());
+    }
+
+    #[test]
+    fn the_app_looks_for_a_missing_package_only_between_compilations() {
+        let folder = book();
+        let mut app = compiled_book(&folder);
+        assert!(!app.waits_for_package());
+
+        insert(&mut app, "#import \"@local/not-installed:1.0.0\"\n");
+        app.compile_now();
+        assert!(app.waits_for_package());
+        send(&mut app, Message::LookForPackages);
+        assert!(app.waits_for_package());
+
+        insert(&mut app, "Text. ");
+        assert!(!app.waits_for_package());
     }
 
     #[test]

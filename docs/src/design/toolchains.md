@@ -146,6 +146,7 @@ In milestone 1, the toolchain manager does these things:
 ## Typst packages
 
 - Presswork uses the standard Typst package folders. So the Typst command-line tool and other tools use the same packages.
+- If a person installs a missing package while the project is open, the preview finds it after some seconds (D453).
 - Before you go offline, the manager can download all packages of a project. It finds the imports with the Typst parser.
 - A team can publish private packages to its Presswork server. The manager installs them into the local package folder under the namespace of the organization, for example `@acme/letterhead:1.0.0`.
 - The package panel shows the packages in the cache. It can remove old versions.

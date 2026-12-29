@@ -219,6 +219,10 @@ impl World {
         self.files.are_old()
     }
 
+    pub(crate) fn misses_packages(&self) -> bool {
+        self.files.has_missing_folders()
+    }
+
     pub(crate) fn read_files_again(&mut self) {
         self.files = self.files.read_again();
     }
@@ -267,6 +271,14 @@ impl World {
         {
             return Ok(folder);
         }
+        self.download(spec).inspect_err(|_| {
+            for folder in &self.packages {
+                self.files.did_not_find(folder.join(&relative));
+            }
+        })
+    }
+
+    fn download(&self, spec: &PackageSpec) -> FileResult<PathBuf> {
         let Some(downloader) = self
             .downloader
             .as_ref()

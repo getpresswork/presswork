@@ -73,6 +73,13 @@ impl Analysis {
         self.world.has_old_files()
     }
 
+    /// Whether the compilation did not find a package. A person can install it while
+    /// the text does not change.
+    #[must_use]
+    pub fn misses_packages(&self) -> bool {
+        self.world.misses_packages()
+    }
+
     #[must_use]
     pub fn shared_document(&self) -> Option<&Arc<PagedDocument>> {
         self.document.as_ref()

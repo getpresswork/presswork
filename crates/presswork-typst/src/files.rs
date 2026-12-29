@@ -18,6 +18,7 @@ struct Snapshot {
     known: HashMap<FileId, Known>,
     slots: Mutex<HashMap<FileId, Arc<Slot>>>,
     states: Mutex<HashMap<PathBuf, State>>,
+    missing: Mutex<Vec<PathBuf>>,
 }
 
 /// The length and the time of a file on the disk, or `None` if there is no file.
@@ -88,10 +89,32 @@ impl Files {
             .or_insert_with(|| state_of(path));
     }
 
-    /// Whether a file that the compilation read is different on the disk now.
+    /// Keeps that the compilation looked for a folder and did not find it.
+    pub(crate) fn did_not_find(&self, folder: PathBuf) {
+        let mut missing = self.missing();
+        if !missing.contains(&folder) {
+            missing.push(folder);
+        }
+    }
+
+    /// Whether the compilation did not find a folder.
+    pub(crate) fn has_missing_folders(&self) -> bool {
+        !self.missing().is_empty()
+    }
+
+    fn missing(&self) -> std::sync::MutexGuard<'_, Vec<PathBuf>> {
+        self.0
+            .missing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether a file that the compilation read is different on the disk now, or a
+    /// folder that it did not find is there now.
     pub(crate) fn are_old(&self) -> bool {
         let states = self.0.states.lock().unwrap_or_else(PoisonError::into_inner);
         states.iter().any(|(path, state)| state_of(path) != *state)
+            || self.missing().iter().any(|folder| folder.is_dir())
     }
 
     pub(crate) fn read_again(&self) -> Self {
@@ -133,6 +156,7 @@ impl Files {
             known,
             slots: Mutex::default(),
             states: Mutex::default(),
+            missing: Mutex::default(),
         }))
     }
 

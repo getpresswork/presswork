@@ -4482,3 +4482,10 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Presswork does not ask Loro for the place of a cursor if its text did not arrive.
 - **Reason:** One missing operation wrote an error for each picture of the window, and each error made a new picture. The panel filled without an end. The five tabs for the levels seemed to do nothing, because each showed its level and all worse levels, and the log usually does not contain the two lowest levels. A person could not send the entries to a different person.
 - **Other options:** A filter that hides the errors of Loro. It also hides real problems.
+
+## D453. Presswork finds a package that you install while it is open
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (a package was found only after a restart). Default (the details).
+- **Decision:** If the document imports a package that is not on the computer, Presswork remembers the folders where it looked. Between two compilations, it looks again every 2 seconds, and also when its window gets the focus. When one of the folders is there, it compiles again. This is the same for a project on a server.
+- **Reason:** A person installs a local package from a terminal while the project is open. The error stayed until the next edit, and in a project on a server it stayed until the restart.
+- **Other options:** Watch the package folders for changes. The folders often do not exist before the first package, so the program must then watch the folder above them.

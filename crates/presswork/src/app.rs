@@ -522,6 +522,7 @@ pub(crate) enum Message {
     Key(keyboard::Event),
     DoubleShift,
     Focused,
+    LookForPackages,
     DismissNotice,
     NoticeEnds(u64),
     NoticeAction,
@@ -5822,6 +5823,7 @@ impl App {
             Message::DoubleShift if self.has_dialog() && self.search.is_none() => {}
             Message::DoubleShift => return self.open_search(),
             Message::Focused => return self.focused(),
+            Message::LookForPackages => return self.compile_if_old(),
             Message::NewProjectPicked(Some(root)) => return self.make_project(root),
             Message::FolderPicked(None) | Message::NewProjectPicked(None) => {}
             Message::OpenRecent(folder) => return self.open_recent(folder),
@@ -5903,6 +5905,7 @@ impl App {
             unsaved,
             self.notice_time(),
             self.kept_places(),
+            self.missing_packages(),
         ])
     }
 

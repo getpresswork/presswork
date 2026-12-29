@@ -341,6 +341,38 @@ mod tests {
     }
 
     #[test]
+    fn a_package_that_a_person_installs_later_makes_the_analysis_old() {
+        let packages = tempfile::tempdir().unwrap();
+        let world = world()
+            .into_inner()
+            .unwrap()
+            .with_packages(vec![packages.path().to_path_buf()]);
+        let world = Mutex::new(world);
+        let text = "#import \"@local/ink:1.0.0\": color\n#color";
+        let missing = analyze(&world, text);
+        let analysis = missing.analysis.as_ref().unwrap();
+        assert!(!missing.has_pages());
+        assert!(analysis.misses_packages());
+        assert!(!analysis.has_old_files());
+
+        let folder = packages.path().join("local/ink/1.0.0");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("lib.typ"), "#let color = [Black]").unwrap();
+        std::fs::write(
+            folder.join("typst.toml"),
+            "[package]\nname = \"ink\"\nversion = \"1.0.0\"\nentrypoint = \"lib.typ\"\n",
+        )
+        .unwrap();
+        assert!(analysis.has_old_files());
+
+        let found = analyze(&world, text);
+        let analysis = found.analysis.as_ref().unwrap();
+        assert!(found.has_pages());
+        assert!(!analysis.misses_packages());
+        assert!(!analysis.has_old_files());
+    }
+
+    #[test]
     fn a_source_analysis_completes_without_pages() {
         let analysis = source_analysis(&world(), "#tex");
 
