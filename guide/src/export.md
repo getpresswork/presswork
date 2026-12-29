@@ -227,3 +227,21 @@ Each export writes a build report, `<profile name>.report.json`, next to the exp
 | `presswork-cli test --set-up` | Writes the first tests, and the files that they need. |
 
 `check` fails when it finds a preflight problem, a misspelled word, or a house style problem. It lists the typesetting QA problems and the problems in the Typst source too, but they do not make it fail. It uses the word list of the project, but not your personal dictionary.
+
+### Packages of your team
+
+A document can use the [packages of your team](docs-and-packages.md#packages-of-your-team) without the desktop application. Make an access token in [your account](connect.md), and set two environment variables:
+
+| Variable | Value |
+| --- | --- |
+| `PRESSWORK_SERVER` | The address of the server, for example `https://presswork.example.com`. |
+| `PRESSWORK_TOKEN` | The access token. |
+
+`presswork-cli` then downloads the packages that the computer does not have.
+
+An administrator can also publish a package:
+
+| Command | Result |
+| --- | --- |
+| `presswork-cli publish-package letterhead` | Publishes the package in the folder `letterhead`. |
+| `presswork-cli publish-package --organization "Field Press"` | Publishes the package in the current folder for this organization. The option is necessary if you are an administrator of more than one. |

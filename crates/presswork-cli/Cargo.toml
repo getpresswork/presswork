@@ -16,8 +16,11 @@ workspace = true
 clap.workspace = true
 directories.workspace = true
 mimalloc.workspace = true
+presswork-api.workspace = true
+presswork-client.workspace = true
 presswork-i18n.workspace = true
 presswork-language.workspace = true
+presswork-package.workspace = true
 presswork-project.workspace = true
 presswork-python.workspace = true
 presswork-toolchain.workspace = true
@@ -25,4 +28,6 @@ presswork-typst.workspace = true
 
 [dev-dependencies]
 presswork-toolchain = { workspace = true, features = ["testing"] }
+serde_json.workspace = true
 tempfile.workspace = true
+uuid.workspace = true

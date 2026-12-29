@@ -4917,3 +4917,20 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Each whole number between the limits is possible. The buttons and the keys go on from there to the next step.
   - In a row of tools, the field looks like text until the pointer or the focus is on it.
 - **Reason:** The steps of the buttons have no 105% or 137%, and four clicks for one size are slow.
+
+## D488. Packages on the server of a team
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (packages from the server of a team). Default (the details). This adds to D203, D208, and D466.
+- **Decision:**
+  - An organization keeps Typst packages on its server. An administrator publishes a package from the Packages tab, or with `presswork-cli publish-package`. All members can use the packages.
+  - A document imports a package of the team as `@local/name:version`. So a person can publish a package that the books already use, and no book changes.
+  - Presswork looks for a package in the folders of the person first, then in the folders of Typst, and then in the packages of the team. So a server cannot replace a package that is on the computer.
+  - Presswork downloads a package when a document needs it. It compares the digest, the name, and the version with the list of the server, and keeps the package in its data folder. After that, the document needs no server, also after the person signs out.
+  - A document on this computer can use the packages of all organizations of the person. A project on a server can use only the packages of its organization. So all members get the same pages.
+  - The files of a published version do not change. The same version with different files gives an error, and the person must give it a new number. The number of a deleted version stays used.
+  - After an administrator deletes a version, the server does not give it to a computer that does not have it. The copies on other computers stay, because a book of last year must still compile.
+  - An archive has 64 MB or less, and its package has 10,000 files or fewer and 256 MB or less. The server and the desktop application both check these limits and each path in the archive.
+  - `PRESSWORK_SERVER` and `PRESSWORK_TOKEN` give the command-line tool the server and an access token (D149). There is no option for the token, because other programs on the computer can read the options of a command.
+- **Reason:** A team must use the same version of its house package on each computer. Until now, each person copied the package by hand.
+- **Not in this version:** Entries in the audit log, because an older desktop application cannot read a new type of entry. A package of the team that is not on this computer does not show in the suggestions of an import.
+- **Other options:** A namespace for each organization, for example `@field-press`. Then a package changes its name when it goes from the computer of a person to the server. A folder with packages in each project. Then each project has its own copy, and a correction must go into all of them.

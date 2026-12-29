@@ -83,10 +83,11 @@ All crates are in the `crates` folder. Each crate has one purpose. This table sh
 | `presswork-ai` | Adapter | The AI gateway and the adapters for the Anthropic API and for local model servers. |
 | `presswork-mcp` | Adapter | The desktop Model Context Protocol (MCP) server and the team MCP endpoint. |
 | `presswork-lift` | Adapter | The lift from PDF: charts, tables, and equations. |
-| `presswork-toolchain` | Service | Installs and selects Typst, Pandoc, veraPDF, EPUBCheck, Java, and dictionaries. Controls packages and fonts. |
+| `presswork-toolchain` | Service | Installs and selects Typst, Pandoc, veraPDF, EPUBCheck, Java, and dictionaries. Controls packages, also the ones from the server of a team, and fonts. |
 | `presswork-sync` | Service | Connects the text model to Loro documents and sends updates. |
 | `presswork-crypto` | Service | The keys and the encryption of encrypted projects. |
 | `presswork-update` | Service | The updater of the desktop application. It checks digital signatures. |
+| `presswork-package` | Domain | Packs a Typst package into one archive, and unpacks it safely. It checks the manifest and the limits. |
 | `presswork-text` | Domain | Text buffer, positions, edits, selections, marks, and history. |
 | `presswork-data` | Domain | Reads TOML and YAML with errors in them, for the colors, the checks, and the completion in the editor. |
 | `presswork-project` | Domain | The project manifest and the project file tree. |

@@ -10,7 +10,7 @@ The list below is closed (D464). A new idea goes to the list for the time after 
 
 New functions:
 
-- Packages that are not on Typst Universe: from a folder, from the server of a team, and from a Git repository.
+- Typst packages from a Git repository.
 - Claude lifts a table from a book into Typst. An administrator selects who can use it, and sets a limit for the costs of a month.
 - The size of a picture, when you pull its corner on the page.
 - A menu for a right-click in all lists and text fields.
@@ -108,6 +108,7 @@ Milestone 1 made a small version of each part, from end to end. The goal was to 
 - Python files in the editor with colors, completion, hints, problems, and a format, as for Typst files.
 - Python tests of a book or a package, with help for their setup. They run in a sandbox on the computer of the person, also for a project on a server.
 - The elements of Typst and the functions of a package as Python names, for the tests.
+- Typst packages from a folder, and packages on the server of a team.
 - The splash screen.
 
 ## After 1.0

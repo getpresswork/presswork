@@ -4,11 +4,12 @@ use std::path::{Path, PathBuf};
 
 use presswork_project::MANIFEST;
 use presswork_python::{Runner, enter_sandbox, has_tests, serve};
-use presswork_toolchain::{Client, Packages, ToolchainError, Uv, block_on};
+use presswork_toolchain::{Client, ToolchainError, Uv, block_on};
 
 use crate::cli::Tests;
 use crate::i18n::FluentArgs;
-use crate::run::{Console, Failed, USER_AGENT, data_folder, package_folders};
+use crate::packages::{self, Access};
+use crate::run::{Console, Failed, USER_AGENT, data_folder};
 
 const PACKAGE: &str = "typst.toml";
 /// The option of the plugin that saves the measurements.
@@ -79,6 +80,7 @@ fn runner(
     let (Some(folder), Some(programs)) = (data_folder("python"), data_folder("uv")) else {
         return Err(console.fail("test-no-folder", &FluentArgs::new()));
     };
+    let access = Access::of_environment(console)?;
     let installed = uv.map_or_else(|| install(programs, console), |uv| Ok(uv.to_path_buf()));
     Ok(installed.and_then(|uv| {
         let program = std::env::current_exe()
@@ -89,8 +91,8 @@ fn runner(
             folder,
             engine: own("engine"),
             launcher: own("sandbox"),
-            packages: package_folders(),
-            downloader: Packages::downloader(USER_AGENT),
+            packages: packages::folders(),
+            downloader: Some(packages::downloader(access)),
         })
     }))
 }

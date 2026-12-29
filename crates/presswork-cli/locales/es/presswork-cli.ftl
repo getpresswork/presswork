@@ -101,3 +101,14 @@ test-no-project = La carpeta { $folder } no tiene un archivo presswork.toml ni t
 test-none = La carpeta { $folder } no tiene pruebas de Python. Para añadirlas, use --set-up.
 test-no-folder = Presswork no encontró una carpeta para Python y uv.
 test-stopped = Las pruebas de Python se detuvieron. { $error }
+
+team-no-token = PRESSWORK_SERVER tiene un valor, pero PRESSWORK_TOKEN no. Debe ser un token de acceso para el servidor.
+team-no-server = PRESSWORK_TOKEN tiene un valor, pero PRESSWORK_SERVER no. Debe ser la dirección del servidor.
+team-address = PRESSWORK_SERVER no es una dirección correcta. Debe empezar por https:// o http://.
+
+publish-no-server = Asigne a PRESSWORK_SERVER la dirección del servidor y a PRESSWORK_TOKEN un token de acceso.
+publish-no-organization = Usted no es administrador de ninguna organización en este servidor.
+publish-unknown-organization = Usted no es administrador de { $names }.
+publish-more-organizations = Usted es administrador de { $names }. Elija una con --organization.
+publish-failed = No se pudo publicar el paquete. { $error }
+publish-done = { $organization } ya tiene { $package }.

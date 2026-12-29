@@ -26,6 +26,11 @@ pub(crate) enum Command {
         about = "Run the Python tests of the project. The first run downloads uv and Python."
     )]
     Test(Tests),
+    #[command(
+        about = "Publish a Typst package for an organization on a Presswork server.",
+        long_about = "Publish a Typst package for an organization on a Presswork server. PRESSWORK_SERVER is the address of the server, and PRESSWORK_TOKEN is an access token of an administrator."
+    )]
+    PublishPackage(Publish),
     /// The Python tests start this command to typeset their documents.
     #[command(hide = true)]
     Engine { packages: Vec<PathBuf> },
@@ -58,6 +63,22 @@ pub(crate) struct Tests {
     pub(crate) folder: PathBuf,
     #[arg(last = true, value_name = "OPTION", help = "Options for pytest.")]
     pub(crate) pytest: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Args)]
+pub(crate) struct Publish {
+    #[arg(
+        long,
+        value_name = "NAME",
+        help = "The organization that gets the package. This is necessary only for an administrator of more than one."
+    )]
+    pub(crate) organization: Option<String>,
+    #[arg(
+        value_name = "FOLDER",
+        default_value = ".",
+        help = "The folder with the typst.toml file of the package."
+    )]
+    pub(crate) folder: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Args)]

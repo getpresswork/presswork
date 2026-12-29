@@ -9,7 +9,7 @@ use presswork_project::{
     Colors, ExportProfile, HOUSE_STYLE, LengthUnit, Manifest, Project, ProjectError, WORD_LIST,
     write_whole,
 };
-use presswork_toolchain::{Engine, PackageFolders, Packages, Version, choose, parse_pin};
+use presswork_toolchain::{Engine, Version, choose, parse_pin};
 use presswork_typst::{
     Analysis, Diagnostic, Fonts, Misspelling, Output, PageLayout, Problem, ProblemKind,
     ProfileError, Severity, SourceProblem, SourceRange, StyleProblem, World, analyze, formatted,
@@ -19,6 +19,7 @@ use presswork_typst::{
 use crate::cli::{Build, Cli, Command, Files, Target};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::location::line_column;
+use crate::packages::{self, Access};
 use crate::python;
 use crate::verify::Verifier;
 
@@ -31,15 +32,12 @@ pub(crate) const USER_AGENT: &str = concat!(
 );
 
 pub(crate) fn run(cli: &Cli, localizer: Localizer, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut console = Console {
-        localizer,
-        out,
-        err,
-    };
+    let mut console = Console::new(localizer, out, err);
     let done = match &cli.command {
         Command::Build(build) => work(&build.target, Some(build), &mut console),
         Command::Check(target) => work(target, None, &mut console),
         Command::Format(files) => format(files, &mut console),
+        Command::PublishPackage(options) => packages::publish(options, &mut console),
         Command::Test(tests) => python::test(tests, &mut console),
         Command::Engine { packages } => python::engine(packages, &mut console),
         Command::Sandbox { arguments } => python::sandbox(arguments, &mut console),
@@ -112,6 +110,7 @@ fn work(target: &Target, build: Option<&Build>, console: &mut Console<'_>) -> Re
         args.set("error", error.to_string());
         console.fail("project-read", &args)
     })?;
+    let access = Access::of_environment(console)?;
     let world = World::open(
         Arc::new(Fonts::embedded()),
         today(),
@@ -120,8 +119,8 @@ fn work(target: &Target, build: Option<&Build>, console: &mut Console<'_>) -> Re
     )
     .with_page_layout(layout(manifest))
     .with_refinements(refinements(manifest))
-    .with_packages(package_folders())
-    .with_downloader(Packages::downloader(USER_AGENT));
+    .with_packages(packages::folders())
+    .with_downloader(Some(packages::downloader(access)));
     let output = analyze(&Mutex::new(world), &text);
     let places = Places {
         folder: &target.folder,
@@ -274,12 +273,6 @@ fn check_style(
     !problems.is_empty()
 }
 
-/// The folders with the packages of the person, as in the desktop application, and the
-/// ones of Typst.
-pub(crate) fn package_folders() -> Vec<PathBuf> {
-    PackageFolders::load(data_folder(PackageFolders::FILE)).with_typst()
-}
-
 /// A folder with the downloads of the desktop application.
 pub(crate) fn data_folder(name: &str) -> Option<PathBuf> {
     directories::ProjectDirs::from("io.github", "getpresswork", "Presswork")
@@ -389,7 +382,19 @@ pub(crate) struct Console<'a> {
     err: &'a mut dyn Write,
 }
 
-impl Console<'_> {
+impl<'a> Console<'a> {
+    pub(crate) fn new(
+        localizer: Localizer,
+        out: &'a mut dyn Write,
+        err: &'a mut dyn Write,
+    ) -> Self {
+        Self {
+            localizer,
+            out,
+            err,
+        }
+    }
+
     /// Writes a line that is not a problem.
     pub(crate) fn tell(&mut self, id: &str, args: &FluentArgs<'_>) {
         let _ = writeln!(self.err, "{}", self.localizer.format(id, args));

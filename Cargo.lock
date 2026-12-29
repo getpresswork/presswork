@@ -5947,13 +5947,18 @@ dependencies = [
  "clap",
  "directories",
  "mimalloc",
+ "presswork-api",
+ "presswork-client",
  "presswork-i18n",
  "presswork-language",
+ "presswork-package",
  "presswork-project",
  "presswork-python",
  "presswork-toolchain",
  "presswork-typst",
+ "serde_json",
  "tempfile",
+ "uuid",
 ]
 
 [[package]]

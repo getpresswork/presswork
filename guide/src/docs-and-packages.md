@@ -44,3 +44,23 @@ The import must have the version that is in `typst.toml`. If you change the vers
 **Remove from the list** does not delete the folder. Right-click a package to see its commands.
 
 A package that you put into the `local` folder of Typst also shows here. That folder is `~/.local/share/typst/packages/local` on Linux, `~/Library/Application Support/typst/packages/local` on macOS, and `%APPDATA%\typst\packages\local` on Windows.
+
+### Packages of your team
+
+![The Packages tab with a package of a team](../images/packages-team.png)
+
+When you are signed in to a [server](connect.md), the Packages tab also shows the packages of each of your organizations. You use them in the same way as your own packages, with the namespace `@local`.
+
+Presswork downloads a package when a document needs it, and keeps it on your computer. After that, the document also compiles without the server. A project on the server uses only the packages of its organization, so each member gets the same pages.
+
+If the same version is in **Your packages** too, your documents use that one.
+
+Administrators publish and delete packages:
+
+1. Add the folder of the package, as in [Your own packages](#your-own-packages).
+2. Select the package and click **Publish to** with the name of the organization.
+3. For the next change, give the package a new version in `typst.toml`, and publish it again.
+
+The files of a published version cannot change. To delete a version, select it and click **Delete**. The documents of persons who already have that version still compile.
+
+To publish from a script, or to use the packages of your team in one, refer to [The command-line tool](export.md#packages-of-your-team).
