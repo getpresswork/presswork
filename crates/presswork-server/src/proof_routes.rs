@@ -7,7 +7,7 @@ use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
-use presswork_api::live::{PROOF_PROTOCOL, ServerMessage};
+use presswork_api::live::{PROOF_LIST_PROTOCOL, PROOF_PROTOCOL, ServerMessage};
 use presswork_api::{ApiError, CreatedProof, NewProof, Proof, ProofComment};
 use presswork_domain::Action;
 use serde::Deserialize;
@@ -60,6 +60,21 @@ async fn style() -> impl IntoResponse {
 
 async fn script() -> impl IntoResponse {
     asset("text/javascript; charset=utf-8", proof_page::SCRIPT)
+}
+
+/// Tells the members that the list of proofs or the comments of a proof changed.
+async fn tell_proof(state: &AppState, proof: &Proof) -> Result<(), HttpError> {
+    let project = proof.project_id;
+    let organization = project_organization(state, project).await?;
+    let message = ServerMessage::ProofChanged {
+        project,
+        proof: proof.id,
+    };
+    state
+        .hub
+        .tell_since(organization, PROOF_LIST_PROTOCOL, &message)
+        .await;
+    Ok(())
 }
 
 async fn may(
@@ -127,6 +142,7 @@ pub(crate) async fn create_proof(
     )
     .await?;
     tracing::info!(user = %signed.user_id, proof = %created.proof.id, "Proof link made");
+    tell_proof(&state, &created.proof).await?;
     Ok((StatusCode::CREATED, Json(created)))
 }
 
@@ -177,9 +193,10 @@ pub(crate) async fn close_proof(
     Caller(signed): Caller,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, HttpError> {
-    may(&state, id, signed.user_id, Action::EditDocuments).await?;
+    let proof = may(&state, id, signed.user_id, Action::EditDocuments).await?;
     proofs::close(&state.database, &state.library, id).await?;
     tracing::info!(user = %signed.user_id, proof = %id, "Proof link closed");
+    tell_proof(&state, &proof).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -314,6 +331,17 @@ async fn tell_maker(state: &AppState, comment: Uuid) {
     }
 }
 
+async fn tell_members(state: &AppState, proof: Uuid) {
+    let told = match proofs::find(&state.database, proof).await {
+        Ok(Some(proof)) => tell_proof(state, &proof).await,
+        Ok(None) => Ok(()),
+        Err(error) => Err(error.into()),
+    };
+    if let Err(error) = told {
+        tracing::error!(?error, "The members did not hear of a new comment");
+    }
+}
+
 async fn comment(
     State(state): State<AppState>,
     ClientAddress(address): ClientAddress,
@@ -335,7 +363,8 @@ async fn comment(
     let comment = ReaderComment::from(form);
     match proofs::add_comment(&state.database, &token, &comment).await {
         Ok(new) => {
-            tell_maker(&state, new).await;
+            tell_maker(&state, new.id).await;
+            tell_members(&state, new.proof).await;
             Redirect::to(&format!("/proofs/{token}#page-{}", comment.page)).into_response()
         }
         Err(error) => refused(&error),

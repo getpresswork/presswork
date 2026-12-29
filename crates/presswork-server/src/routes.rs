@@ -4339,6 +4339,57 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_members_hear_of_a_new_proof_a_comment_and_a_closed_link() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let project = project(pool, &team).await;
+        let state = AppState::new(pool.clone(), Library::in_memory().unwrap());
+        let (outbox, mut inbox) = tokio::sync::mpsc::unbounded_channel();
+        let general = Uuid::now_v7();
+        state
+            .hub
+            .greet(general, 1, presswork_api::live::PROTOCOL, outbox.clone())
+            .await;
+        let organization = team.organization.to_string().parse().unwrap();
+        state
+            .hub
+            .join(organization, general, 1, outbox, || async {
+                Ok::<_, crate::chat::ChatError>((Vec::new(), 0))
+            })
+            .await
+            .unwrap();
+        while inbox.try_recv().is_ok() {}
+        let app = || router(state.clone());
+        let proofs = format!("/api/v1/projects/{project}/proofs");
+        let new = json!({ "title": "First proof", "pages": [""] });
+
+        let (_, made) = send(app(), "POST", &proofs, Some(&team.member), Some(new)).await;
+        let id = made["proof"]["id"].as_str().unwrap().to_owned();
+        let page = put_page(&id, 1, &team.member, crate::proofs::tiny_png());
+        assert_eq!(open_page(app(), page).await.0, StatusCode::NO_CONTENT);
+        let link = format!("/proofs/{}", made["token"].as_str().unwrap());
+        let form = comment_form(&link, "page=1&name=Cleo&text=Good.");
+        assert_eq!(open_page(app(), form).await.0, StatusCode::SEE_OTHER);
+        let path = format!("/api/v1/proofs/{id}");
+        send(app(), "DELETE", &path, Some(&team.member), None).await;
+
+        let told = presswork_api::live::ServerMessage::ProofChanged {
+            project: project.parse().unwrap(),
+            proof: id.parse().unwrap(),
+        };
+        for step in ["made", "comment", "closed"] {
+            let sent = inbox.try_recv();
+            assert!(
+                matches!(&sent, Ok(crate::hub::Outgoing::Message(message)) if *message == told),
+                "{step}"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn a_closed_or_old_proof_does_not_open_and_keeps_its_comments() {
         let Some(database) = test_database().await else {
             return;

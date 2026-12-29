@@ -337,11 +337,17 @@ pub(crate) async fn comments(pool: &PgPool, id: Uuid) -> Result<Vec<ProofComment
         .collect())
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NewComment {
+    pub(crate) id: Uuid,
+    pub(crate) proof: Uuid,
+}
+
 pub(crate) async fn add_comment(
     pool: &PgPool,
     token: &str,
     comment: &ReaderComment,
-) -> Result<Uuid, ProofError> {
+) -> Result<NewComment, ProofError> {
     let (name, text) = (comment.name.trim(), comment.text.trim());
     if !(1..=MAX_NAME_CHARACTERS).contains(&name.chars().count()) || name.contains(char::is_control)
     {
@@ -379,7 +385,7 @@ pub(crate) async fn add_comment(
     if added.rows_affected() == 0 {
         return Err(ProofError::NotFound);
     }
-    Ok(new)
+    Ok(NewComment { id: new, proof: id })
 }
 
 fn png_size(image: &[u8]) -> Option<(i32, i32)> {

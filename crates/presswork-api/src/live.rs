@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::{Channel, Notification, Ticket, Work};
 
-pub const PROTOCOL: u32 = 9;
+pub const PROTOCOL: u32 = 10;
 const OLDEST_PROTOCOL: u32 = 2;
 const PRESENCE_PROTOCOL: u32 = 3;
 pub const INBOX_PROTOCOL: u32 = 4;
@@ -16,6 +16,7 @@ const REPLY_PROTOCOL: u32 = 6;
 pub const TASK_PROTOCOL: u32 = 7;
 pub const PROOF_PROTOCOL: u32 = 8;
 pub const FILES_PROTOCOL: u32 = 9;
+pub const PROOF_LIST_PROTOCOL: u32 = 10;
 
 #[must_use]
 pub fn supported(protocol: u32) -> bool {
@@ -209,6 +210,10 @@ pub enum ServerMessage {
     FilesChanged {
         project: Uuid,
     },
+    ProofChanged {
+        project: Uuid,
+        proof: Uuid,
+    },
 }
 
 pub type EncodeError = rmp_serde::encode::Error;
@@ -300,6 +305,10 @@ impl fmt::Debug for Characters {
     }
 }
 
+fn one_id(formatter: &mut fmt::Formatter<'_>, message: &str, name: &str, id: &Uuid) -> fmt::Result {
+    formatter.debug_struct(message).field(name, id).finish()
+}
+
 impl fmt::Debug for ServerMessage {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -344,19 +353,13 @@ impl fmt::Debug for ServerMessage {
                 .field("messages", &messages.len())
                 .field("unread", unread)
                 .finish(),
-            Self::Said { message } => formatter
-                .debug_struct("Said")
-                .field("message", &message.id)
-                .finish(),
+            Self::Said { message } => one_id(formatter, "Said", "message", &message.id),
             Self::Thread { message, replies } => formatter
                 .debug_struct("Thread")
                 .field("message", message)
                 .field("replies", &replies.len())
                 .finish(),
-            Self::WorkChanged { work } => formatter
-                .debug_struct("WorkChanged")
-                .field("work", &work.id)
-                .finish(),
+            Self::WorkChanged { work } => one_id(formatter, "WorkChanged", "work", &work.id),
             Self::Presence {
                 document,
                 peer,
@@ -375,18 +378,15 @@ impl fmt::Debug for ServerMessage {
                 .field("document", document)
                 .field("connection", connection)
                 .finish(),
-            Self::TicketChanged { ticket } => formatter
-                .debug_struct("TicketChanged")
-                .field("ticket", &ticket.id)
-                .finish(),
-            Self::Notified { notification } => formatter
-                .debug_struct("Notified")
-                .field("notification", &notification.id)
-                .finish(),
-            Self::ChannelAdded { channel } => formatter
-                .debug_struct("ChannelAdded")
-                .field("channel", &channel.id)
-                .finish(),
+            Self::TicketChanged { ticket } => {
+                one_id(formatter, "TicketChanged", "ticket", &ticket.id)
+            }
+            Self::Notified { notification } => {
+                one_id(formatter, "Notified", "notification", &notification.id)
+            }
+            Self::ChannelAdded { channel } => {
+                one_id(formatter, "ChannelAdded", "channel", &channel.id)
+            }
             Self::ChannelRemoved {
                 organization,
                 channel,
@@ -395,10 +395,12 @@ impl fmt::Debug for ServerMessage {
                 .field("organization", organization)
                 .field("channel", channel)
                 .finish(),
-            Self::FilesChanged { project } => formatter
-                .debug_struct("FilesChanged")
+            Self::ProofChanged { project, proof } => formatter
+                .debug_struct("ProofChanged")
                 .field("project", project)
+                .field("proof", proof)
                 .finish(),
+            Self::FilesChanged { project } => one_id(formatter, "FilesChanged", "project", project),
         }
     }
 }
@@ -620,7 +622,7 @@ mod tests {
 
     #[test]
     fn the_server_accepts_the_protocols_from_2() {
-        assert_eq!(PROTOCOL, 9);
+        assert_eq!(PROTOCOL, 10);
         assert!(supported(2));
         assert!(supported(3));
         assert!(supported(4));
@@ -630,7 +632,8 @@ mod tests {
         assert!(supported(7));
         assert!(supported(8));
         assert!(supported(9));
-        assert!(!supported(10));
+        assert!(supported(10));
+        assert!(!supported(11));
         assert!(!reply_protocol(5));
         assert!(reply_protocol(6));
         assert!(!presence_protocol(2));
@@ -683,7 +686,7 @@ mod tests {
         ]
     }
 
-    fn server_messages() -> [ServerMessage; 11] {
+    fn server_messages() -> [ServerMessage; 12] {
         [
             ServerMessage::Welcome {
                 user: document(),
@@ -725,6 +728,10 @@ mod tests {
             },
             ServerMessage::FilesChanged {
                 project: Uuid::from_u128(13),
+            },
+            ServerMessage::ProofChanged {
+                project: Uuid::from_u128(13),
+                proof: Uuid::from_u128(14),
             },
             ServerMessage::WorkChanged {
                 work: Box::new(crate::Work {
@@ -830,6 +837,11 @@ mod tests {
                     Uuid::from_u128(12)
                 ),
                 format!("FilesChanged {{ project: {} }}", Uuid::from_u128(13)),
+                format!(
+                    "ProofChanged {{ project: {}, proof: {} }}",
+                    Uuid::from_u128(13),
+                    Uuid::from_u128(14)
+                ),
                 format!("WorkChanged {{ work: {} }}", Uuid::from_u128(10)),
             ]
         );
