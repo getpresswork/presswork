@@ -217,16 +217,22 @@ pub(crate) fn window<'a>(
     wheel(framed(frame, OUTLINE, content.into()))
 }
 
+/// A maximized window has the same widgets around its content, but they do not show.
+/// With other widgets, iced would forget the state of the full window, for example the
+/// rows of a long text, the scroll positions, and the focus.
 fn framed<'a>(frame: Frame, outline: bool, content: Element<'a, Message>) -> Element<'a, Message> {
-    if frame.controls == Controls::Native || frame.maximized {
+    if frame.controls == Controls::Native {
         return content;
     }
-    let content: Element<'a, Message> = if outline {
+    let content: Element<'a, Message> = if outline && frame.maximized {
+        container(content).into()
+    } else if outline {
         container(content).padding(1).style(style::outline).into()
     } else {
         content
     };
-    stack![content, edges(frame.id)].into()
+    let edges = (!frame.maximized).then(|| edges(frame.id));
+    stack![content].push(edges).into()
 }
 
 fn window_buttons<'a>(frame: Frame, localizer: &Localizer) -> Element<'a, Message> {
@@ -324,12 +330,19 @@ pub(crate) fn fits_smallest_window<Message>(view: Element<'_, Message>, words: &
 
 #[cfg(test)]
 mod tests {
+    use iced::advanced::widget::operation::Outcome;
+    use iced::advanced::widget::operation::focusable::{find_focused, focus};
+    use iced::advanced::widget::{Id, Operation};
+    use iced::futures::executor::block_on;
     use iced::widget::{container, space};
-    use iced::{Element, Fill, Point, Settings, Size, mouse, window};
+    use iced::{Element, Fill, Pixels, Point, Settings, Size, mouse, window};
+    use iced_test::core::renderer::Headless;
+    use iced_test::core::widget::operation::black_box;
+    use iced_test::runtime::user_interface::{Cache, UserInterface};
     use iced_test::simulator::{self, simulator};
     use iced_test::{Simulator, selector};
     use presswork_ui::icon::Icon;
-    use presswork_ui::widget::text;
+    use presswork_ui::widget::{text, text_input};
 
     use super::*;
     use crate::app::Message;
@@ -536,6 +549,33 @@ mod tests {
         );
         let plain = content(false);
         assert_eq!((plain.x, plain.y), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_change_to_maximized_and_back_keeps_the_state_of_the_content() {
+        let view = |maximized| {
+            let field = text_input("", "").id("field").on_input(|_| Message::Save);
+            framed(frame(Controls::Custom, maximized), true, field.into())
+        };
+        let mut renderer = block_on(<iced::Renderer as Headless>::new(
+            iced::Font::DEFAULT,
+            Pixels(14.0),
+            Some("tiny-skia"),
+        ))
+        .unwrap();
+        let mut ui =
+            UserInterface::build(view(false), AREA.into(), Cache::default(), &mut renderer);
+        ui.operate(&renderer, &mut focus::<()>(Id::new("field")));
+
+        for maximized in [true, false] {
+            ui = UserInterface::build(view(maximized), AREA.into(), ui.into_cache(), &mut renderer);
+
+            let mut found = find_focused();
+            ui.operate(&renderer, &mut black_box(&mut found));
+            assert!(
+                matches!(Operation::finish(&found), Outcome::Some(id) if id == Id::new("field"))
+            );
+        }
     }
 
     #[test]
