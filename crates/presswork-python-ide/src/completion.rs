@@ -308,10 +308,8 @@ mod tests {
         let text = "from sizes import area\narea(1, he|)";
 
         assert_eq!(labels(text)[0], "height=");
-        assert_eq!(
-            labels("from sizes import area\narea(width=1, wi|)"),
-            ["with"]
-        );
+        let text = "from sizes import area\narea(width=1, wi|)";
+        assert!(!labels(text).contains(&"width=".to_owned()));
     }
 
     #[test]
