@@ -27,7 +27,7 @@ use presswork_api::{
     TwoFactorCode, TwoFactorSetup,
 };
 use presswork_api::{HouseStyleChange, HouseStyleText, Quotation, QuotationCheck};
-use presswork_api::{IDEMPOTENCY_KEY, ProjectStage, StageChange};
+use presswork_api::{IDEMPOTENCY_KEY, ProjectStage, StageChange, TeamPackage};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{IntoUrl, RequestBuilder, Url};
 use serde::de::DeserializeOwned;
@@ -474,6 +474,44 @@ impl Api {
                 .json(quotations),
         )
         .await
+    }
+
+    pub async fn packages(
+        &self,
+        token: &str,
+        organization: Uuid,
+    ) -> Result<Vec<TeamPackage>, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/packages");
+        answer(self.http.get(self.url(&path)).bearer_auth(token)).await
+    }
+
+    pub async fn publish_package(
+        &self,
+        token: &str,
+        organization: Uuid,
+        archive: Vec<u8>,
+    ) -> Result<TeamPackage, ClientError> {
+        let path = format!("/api/v1/organizations/{organization}/packages");
+        let request = self
+            .uploads
+            .post(self.url(&path))
+            .bearer_auth(token)
+            .header(CONTENT_TYPE, "application/gzip");
+        upload(request, archive, answer).await
+    }
+
+    pub async fn package_archive(
+        &self,
+        token: &str,
+        package: Uuid,
+    ) -> Result<Vec<u8>, ClientError> {
+        self.download(token, &format!("/api/v1/packages/{package}"))
+            .await
+    }
+
+    pub async fn delete_package(&self, token: &str, package: Uuid) -> Result<(), ClientError> {
+        let address = self.url(&format!("/api/v1/packages/{package}"));
+        nothing(self.http.delete(address).bearer_auth(token)).await
     }
 
     pub async fn house_style(
@@ -3644,6 +3682,55 @@ mod tests {
         assert_eq!(renamed.path, "one.typ");
         assert!(api.delete_project_file(token, NOTES).await.is_ok());
         assert!(api.delete_document(token, NOTES).await.is_ok());
+    }
+
+    fn letterhead() -> TeamPackage {
+        TeamPackage {
+            id: NOTES,
+            organization_id: PRESS,
+            name: "letterhead".to_owned(),
+            version: "1.0.0".to_owned(),
+            description: None,
+            authors: vec!["Ann".to_owned()],
+            license: None,
+            repository: None,
+            compiler: None,
+            size: 7,
+            sha256: "00".to_owned(),
+            published_by_name: Some("Ann".to_owned()),
+            published_at: Timestamp::UNIX_EPOCH,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_package_goes_to_the_organization_and_comes_back() {
+        let packages = Router::new()
+            .route(
+                "/api/v1/organizations/{id}/packages",
+                get(|| async { Json([letterhead()]) }).post(
+                    |headers: HeaderMap, archive: Bytes| async move {
+                        assert_eq!(headers["content-type"], "application/gzip");
+                        assert_eq!(archive.as_ref(), b"archive");
+                        Json(letterhead())
+                    },
+                ),
+            )
+            .route(
+                "/api/v1/packages/{id}",
+                get(|| async { "archive" }).delete(|| async { StatusCode::NO_CONTENT }),
+            );
+        let api = Api::new(&serve(packages).await).unwrap();
+        let token = "pws_ann";
+
+        let sent = api
+            .publish_package(token, PRESS, b"archive".to_vec())
+            .await
+            .unwrap();
+
+        assert_eq!(sent, letterhead());
+        assert_eq!(api.packages(token, PRESS).await.unwrap(), [sent]);
+        assert_eq!(api.package_archive(token, NOTES).await.unwrap(), b"archive");
+        assert!(api.delete_package(token, NOTES).await.is_ok());
     }
 
     #[tokio::test]

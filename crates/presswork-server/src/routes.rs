@@ -30,7 +30,7 @@ use presswork_api::{
 };
 use presswork_api::{
     CreatedProof, HouseStyleChange, HouseStyleText, NewProof, PathChange, ProjectFile, Proof,
-    ProofComment, RecoveryCodes, TwoFactorCode, TwoFactorSetup,
+    ProofComment, RecoveryCodes, TeamPackage, TwoFactorCode, TwoFactorSetup,
 };
 use presswork_api::{Quotation, QuotationCheck, QuotationState};
 use serde::Deserialize;
@@ -54,6 +54,7 @@ use crate::links::Joiner;
 use crate::live::Rhythm;
 use crate::mail::{Mail, Mailer, invite_mail, reset_mail};
 use crate::notifications::InboxQuery;
+use crate::packages;
 use crate::project_file_routes;
 use crate::proof_routes;
 use crate::quotations;
@@ -133,6 +134,10 @@ const MAX_READ: usize = 200;
         quotations::check_quotations,
         house_styles::read_house_style,
         house_styles::write_house_style,
+        packages::list_packages,
+        packages::publish_package,
+        packages::download_package,
+        packages::delete_package,
         list_revisions,
         create_revision,
         revision_text,
@@ -233,6 +238,7 @@ const MAX_READ: usize = 200;
         ProofComment,
         HouseStyleText,
         HouseStyleChange,
+        TeamPackage,
         Annotation,
         AnnotationChange,
         AnnotationReply,
@@ -422,6 +428,7 @@ fn library_routes() -> Router<AppState> {
         .merge(house_styles::routes())
         .merge(quotations::routes())
         .merge(annotations::routes())
+        .merge(packages::routes())
 }
 
 fn task_routes() -> Router<AppState> {
@@ -5920,6 +5927,62 @@ mod tests {
             .unwrap();
         let (status, _, bytes) = open_page(router, request).await;
         (status, serde_json::from_slice(&bytes).unwrap_or_default())
+    }
+
+    #[tokio::test]
+    async fn an_administrator_publishes_a_package_for_the_members() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let pool = &database.pool;
+        let team = team(pool).await;
+        let library = Library::in_memory().unwrap();
+        let app = || router(AppState::new(pool.clone(), library.clone()));
+        let packages = format!("/api/v1/organizations/{}/packages", team.organization);
+        let archive = {
+            let folder = tempfile::tempdir().unwrap();
+            let manifest =
+                "[package]\nname = \"paper\"\nversion = \"1.0.0\"\nentrypoint = \"lib.typ\"\n";
+            std::fs::write(folder.path().join("typst.toml"), manifest).unwrap();
+            std::fs::write(folder.path().join("lib.typ"), "").unwrap();
+            Bytes::from(presswork_package::pack(folder.path()).unwrap().1)
+        };
+        let request = |method: &str, path: &str, token: &str, body: Bytes| {
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("authorization", format!("Bearer {token}"))
+                .body(Body::from(body))
+                .unwrap()
+        };
+        let publish = |token: &str| request("POST", &packages, token, archive.clone());
+
+        let (status, _, _) = open_page(app(), publish(&team.member)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _, _) = open_page(app(), publish(&team.outsider)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _, body) = open_page(app(), publish(&team.administrator)).await;
+        assert_eq!(status, StatusCode::CREATED);
+        let package: Value = serde_json::from_slice(&body).unwrap();
+
+        let (status, listed) = send(app(), "GET", &packages, Some(&team.member), None).await;
+        assert_eq!((status, listed), (StatusCode::OK, json!([package])));
+        let (status, _) = send(app(), "GET", &packages, Some(&team.outsider), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let one = format!("/api/v1/packages/{}", package["id"].as_str().unwrap());
+        let get = |token: &str| request("GET", &one, token, Bytes::new());
+        let (status, _, bytes) = open_page(app(), get(&team.member)).await;
+        assert_eq!((status, bytes), (StatusCode::OK, archive.clone()));
+        let (status, _, _) = open_page(app(), get(&team.outsider)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let (status, _) = send(app(), "DELETE", &one, Some(&team.member), None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _) = send(app(), "DELETE", &one, Some(&team.administrator), None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, _, _) = open_page(app(), get(&team.member)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

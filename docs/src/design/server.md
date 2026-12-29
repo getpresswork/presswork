@@ -62,6 +62,10 @@ The API has these operations for accounts:
 | `DELETE /api/v1/organizations/{id}/invites/{invite}` | Revoke an invite. | Administrator |
 | `GET /api/v1/organizations/{id}/house-style` | The house style rules of the organization (D318). | Member |
 | `PUT /api/v1/organizations/{id}/house-style` | Change the house style rules. | Administrator |
+| `GET /api/v1/organizations/{id}/packages` | The Typst packages of the organization, in the sequence of their names, with the newest version first (D488). | Member |
+| `POST /api/v1/organizations/{id}/packages` | Publish a package. The body is a `.tar.gz` archive. | Administrator |
+| `GET /api/v1/packages/{id}` | The archive of a package. | Member |
+| `DELETE /api/v1/packages/{id}` | Delete a version of a package. Its number stays used. | Administrator |
 | `GET /api/v1/organizations/{id}/memberships` | List the members with their email addresses, roles, and join times. | Administrator |
 | `PATCH /api/v1/organizations/{id}/memberships/{user}` | Change the role of a member. | Administrator |
 | `DELETE /api/v1/organizations/{id}/memberships/{user}` | Remove a member, and close the live connections of that person. | Administrator |

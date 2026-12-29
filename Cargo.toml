@@ -24,6 +24,7 @@ presswork-language = { path = "crates/presswork-language" }
 presswork-library = { path = "crates/presswork-library" }
 presswork-log = { path = "crates/presswork-log" }
 presswork-ocr = { path = "crates/presswork-ocr", default-features = false }
+presswork-package = { path = "crates/presswork-package" }
 presswork-preview = { path = "crates/presswork-preview" }
 presswork-project = { path = "crates/presswork-project" }
 presswork-python = { path = "crates/presswork-python" }
@@ -58,6 +59,7 @@ http-body-util = "0.1.5"
 iced = "0.14.0"
 iced_runtime = "0.14.0"
 iced_test = "0.14.0"
+ignore = "0.4.35"
 jiff = "1.0.0"
 jiff-sqlx = { version = "1.0.0", features = ["postgres"] }
 keyring-core = "1.1.0"

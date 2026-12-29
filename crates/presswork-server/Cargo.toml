@@ -30,6 +30,7 @@ presswork-domain.workspace = true
 presswork-language.workspace = true
 presswork-library.workspace = true
 presswork-ocr.workspace = true
+presswork-package.workspace = true
 presswork-search.workspace = true
 presswork-sync.workspace = true
 serde.workspace = true

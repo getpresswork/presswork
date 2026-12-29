@@ -13,6 +13,8 @@ pub enum Action {
     ReadLibrary,
     AddToLibrary,
     WriteTickets,
+    UsePackages,
+    ManagePackages,
 }
 
 #[must_use]
@@ -27,12 +29,17 @@ pub fn allowed(role: Role, action: Action) -> bool {
             | Action::UseChat
             | Action::ReadLibrary
             | Action::AddToLibrary
-            | Action::WriteTickets,
+            | Action::WriteTickets
+            | Action::UsePackages,
         ) => true,
         (Role::Member, Action::DeleteTask { own }) => own,
-        (Role::Member, Action::ManageProjects | Action::InvitePeople | Action::ManageMembers) => {
-            false
-        }
+        (
+            Role::Member,
+            Action::ManageProjects
+            | Action::InvitePeople
+            | Action::ManageMembers
+            | Action::ManagePackages,
+        ) => false,
     }
 }
 
@@ -55,6 +62,8 @@ mod tests {
             Action::ReadLibrary,
             Action::AddToLibrary,
             Action::WriteTickets,
+            Action::UsePackages,
+            Action::ManagePackages,
         ] {
             assert!(allowed(Role::Administrator, action), "{action:?}");
         }
@@ -70,6 +79,7 @@ mod tests {
         assert!(allowed(Role::Member, Action::ReadLibrary));
         assert!(allowed(Role::Member, Action::AddToLibrary));
         assert!(allowed(Role::Member, Action::WriteTickets));
+        assert!(allowed(Role::Member, Action::UsePackages));
     }
 
     #[test]
@@ -77,6 +87,7 @@ mod tests {
         assert!(!allowed(Role::Member, Action::ManageProjects));
         assert!(!allowed(Role::Member, Action::InvitePeople));
         assert!(!allowed(Role::Member, Action::ManageMembers));
+        assert!(!allowed(Role::Member, Action::ManagePackages));
         assert!(!allowed(Role::Member, Action::DeleteTask { own: false }));
     }
 }
