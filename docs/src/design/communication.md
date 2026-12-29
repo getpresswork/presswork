@@ -96,7 +96,7 @@ The first part of the inbox is for tickets (D225). The server makes a notificati
 
 In the desktop application, the **Inbox** icon at the right edge of the window has a mark when there are unread notifications. It opens the inbox panel at the bottom of the window:
 
-- Each notification shows who did what, the file, the quoted text, the time, and the start of the comment. Unread notifications have a tint.
+- Each notification shows who did what, the file, the quoted text, the time, and the start of the comment. An unread notification has a bold title and a mark.
 - Click a notification to open its document in the Write workspace. The Tickets panel opens and selects the ticket. The notification becomes read.
 - A chat notification shows the channel name in place of the file. Click it to open the chat panel at the channel. If the message is a reply, its thread opens.
 - A task notification shows the project, the number, and the title of the task, and the start of the comment. Click it to open the details of the task in the Plan workspace.

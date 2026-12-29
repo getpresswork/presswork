@@ -88,6 +88,13 @@ pub(crate) fn mark_id(id: &str) -> String {
     format!("{id}-unread")
 }
 
+pub(crate) fn unread_mark<'a, M: 'a>(id: &str) -> Element<'a, M> {
+    container(space().width(MARK).height(MARK))
+        .id(Id::from(mark_id(id)))
+        .style(style::mark)
+        .into()
+}
+
 pub(crate) fn view<'a>(side: Side, top: Vec<Tool>, bottom: Vec<Tool>) -> Element<'a, Message> {
     if top.is_empty() && bottom.is_empty() {
         return space().width(size::ISLAND_GAP).into();
@@ -137,11 +144,8 @@ fn tool_button<'a>(side: Side, tool: Tool) -> Element<'a, Message> {
         .on_press(tool.message);
     let mut layers = stack![control];
     if tool.unread > 0 && !tool.open {
-        let mark = container(space().width(MARK).height(MARK))
-            .id(Id::from(mark_id(tool.id)))
-            .style(style::mark);
         layers = layers.push(
-            container(mark)
+            container(unread_mark(tool.id))
                 .width(size::STRIP_BUTTON)
                 .height(size::STRIP_BUTTON)
                 .padding(gap::XS)
