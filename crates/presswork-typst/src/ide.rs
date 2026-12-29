@@ -191,8 +191,9 @@ struct Glyph {
 }
 
 /// The page of the heading or the figure around a text. The same text can also
-/// be in a table of contents or in a page header.
-fn element_page(document: &PagedDocument, text: &LinkedNode<'_>) -> Option<usize> {
+/// be in a table of contents or in a page header. A template makes many figures at one place,
+/// and then no page is the page of this text.
+pub(crate) fn element_page(document: &PagedDocument, text: &LinkedNode<'_>) -> Option<usize> {
     let introspector = document.introspector();
     let elements: Vec<Content> = [HeadingElem::ELEM, FigureElem::ELEM]
         .iter()
@@ -201,15 +202,17 @@ fn element_page(document: &PagedDocument, text: &LinkedNode<'_>) -> Option<usize
     std::iter::successors(Some(text), |node| node.parent())
         .filter(|node| !node.span().is_detached())
         .find_map(|node| {
-            elements
+            let mut here = elements
                 .iter()
-                .find(|element| element.span() == node.span())
+                .filter(|element| element.span() == node.span());
+            here.next().map(|first| (first, here.next()))
         })
+        .and_then(|(first, second)| second.is_none().then_some(first))
         .and_then(|element| point_of(document, element))
         .map(|point| point.page)
 }
 
-fn is_text(node: &LinkedNode<'_>) -> bool {
+pub(crate) fn is_text(node: &LinkedNode<'_>) -> bool {
     matches!(node.kind(), SyntaxKind::Text | SyntaxKind::MathText)
 }
 
