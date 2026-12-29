@@ -1406,34 +1406,15 @@ impl App {
     fn install_project(&mut self, project: Project, editor: Editor) -> Option<String> {
         let root = project.root().to_path_buf();
         let main = project.manifest().main.clone();
-        self.keep_place();
-        self.server_project = None;
-        self.reopening = reopening::Reopening::default();
-        self.beside.source = None;
-        self.beside.picture = None;
-        self.editor = editor;
+        self.close_project(editor);
         self.file = Some(main.clone());
-        self.others.clear();
-        self.tabs.clear();
-        self.removed_files.clear();
-        self.file_panel.cancel();
-        self.file_panel.unselect();
         self.file_panel.set_folds(self.places.folds(&root));
-        self.apply_suggesting();
-        self.saved = self.editor.revision();
-        self.proofreader.close_project();
         let style_error = self.proofreader.read_project(&root);
         self.project = Some(project);
         let backend = self.backend();
         self.compiler.open(&root, &main, backend);
         self.load_approved_pages(&root);
-        self.clear_pages();
-        self.publish.clear();
-        self.beside.waiting = page_tests::WaitingExports::default();
-        self.beside.tests.close_project();
-        self.logs.close_project();
         self.find_tests();
-        self.workspace = Workspace::Write;
         style_error.map(|error| proofreading::style_error_text(&self.localizer, &error))
     }
 
@@ -1771,24 +1752,40 @@ impl App {
     }
 
     fn leave_project(&mut self, editor: Editor) {
+        self.close_project(editor);
+        self.compiler.scratch();
+        self.leave_offers();
+        self.numbers.set_organization(None);
+    }
+
+    /// Removes everything that belongs to the open project, before a different project or the
+    /// scratchpad opens.
+    fn close_project(&mut self, editor: Editor) {
         self.keep_place();
+        self.project = None;
+        self.server_project = None;
         self.editor = editor;
         self.file = None;
         self.others.clear();
+        self.tabs.clear();
         self.removed_files.clear();
         self.file_panel.cancel();
         self.file_panel.unselect();
         self.apply_suggesting();
         self.saved = self.editor.revision();
-        self.project = None;
-        self.server_project = None;
+        self.reopening = reopening::Reopening::default();
         self.proofreader.close_project();
-        self.compiler.scratch();
+        self.approved = page_locks::ApprovedPages::default();
+        self.gap_source = None;
         self.clear_pages();
+        self.publish.clear();
+        self.beside.source = None;
+        self.beside.picture = None;
+        self.beside.waiting = page_tests::WaitingExports::default();
+        self.beside.tests.close_project();
+        self.logs.close_project();
         self.notice = None;
-        self.leave_offers();
         self.workspace = Workspace::Write;
-        self.numbers.set_organization(None);
     }
 
     fn file_message(&mut self, message: file_panel::Message) -> Task<Message> {
@@ -10743,6 +10740,25 @@ mod tests {
         assert!(app.project.is_none());
         assert_eq!(editor_text(&app), "= Idea");
         assert_eq!(app.workspace, Workspace::Write);
+    }
+
+    #[test]
+    fn the_scratchpad_shows_nothing_of_the_project_before_it() {
+        let data = tempfile::tempdir().unwrap();
+        let folder = chaptered();
+        let mut app = app();
+        with_scratchpad(&mut app, &data, "= Idea");
+        open(&mut app, &folder);
+        app.beside.source = Some(pdf_view::PdfView::local("scan.pdf".to_owned()));
+        app.beside.tests.set_ready(true);
+        assert!(app.open_file(Path::new("chapters/one.typ")));
+        assert!(!app.others.is_empty());
+
+        send(&mut app, Message::OpenScratchpad);
+
+        assert!(app.beside.source.is_none());
+        assert!(!app.beside.tests.is_ready());
+        assert!(app.others.is_empty());
     }
 
     #[test]
