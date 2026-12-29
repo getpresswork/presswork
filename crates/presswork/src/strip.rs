@@ -58,11 +58,11 @@ pub(crate) fn jumps(modifiers: keyboard::Modifiers) -> bool {
 fn shortcut(id: &str) -> Option<String> {
     let is_mac = cfg!(target_os = "macos");
     if id == SETTINGS {
-        return Some(if is_mac { "⌘," } else { "Ctrl+," }.to_owned());
+        return Some(if is_mac { "Cmd+," } else { "Ctrl+," }.to_owned());
     }
     let (_, key) = KEYS.into_iter().find(|(tool, _)| *tool == id)?;
     Some(if is_mac {
-        format!("⌘{key}")
+        format!("Cmd+{key}")
     } else {
         format!("Alt+{key}")
     })
@@ -211,7 +211,7 @@ mod tests {
     #[test]
     fn each_shortcut_names_its_key() {
         let expected = if cfg!(target_os = "macos") {
-            "⌘0"
+            "Cmd+0"
         } else {
             "Alt+0"
         };

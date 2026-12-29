@@ -8,7 +8,7 @@ A book index lists the important terms of a book with their pages. You mark the 
 
 1. Open a project and a Typst file.
 2. Select the words, or put the cursor in a word.
-3. Push Alt+Shift+X (Cmd+Shift+X on macOS).
+3. Push Alt+Shift+X (Shift+Cmd+X on macOS).
 
 Presswork puts a mark after the words, for example `paper#index("paper")`. The mark does not show on the page. If you mark words in a heading, the mark goes below the heading, so that the table of contents does not repeat it.
 
