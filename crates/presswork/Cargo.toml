@@ -47,6 +47,7 @@ serde_json.workspace = true
 sha2.workspace = true
 skrifa.workspace = true
 softbuffer.workspace = true
+sysinfo.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt", "time"] }
 tracing.workspace = true
 trash.workspace = true

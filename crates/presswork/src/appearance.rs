@@ -79,6 +79,12 @@ impl Scale {
     }
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct Notices {
+    #[serde(default = "on")]
+    busy_notice: bool,
+}
+
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct Appearance {
     file: Option<PathBuf>,
@@ -87,6 +93,7 @@ pub(crate) struct Appearance {
     vim: bool,
     motion: bool,
     autosave: bool,
+    notices: Notices,
     scale: Scale,
 }
 
@@ -101,6 +108,8 @@ struct Saved {
     motion: bool,
     #[serde(default = "on")]
     autosave: bool,
+    #[serde(flatten)]
+    notices: Notices,
     #[serde(default)]
     scale: Option<u16>,
 }
@@ -118,6 +127,9 @@ impl Appearance {
         let vim = saved.as_ref().is_some_and(|saved| saved.vim);
         let motion = saved.as_ref().is_none_or(|saved| saved.motion);
         let autosave = saved.as_ref().is_none_or(|saved| saved.autosave);
+        let notices = saved
+            .as_ref()
+            .map_or(Notices { busy_notice: true }, |saved| saved.notices);
         let scale = saved
             .as_ref()
             .and_then(|saved| saved.scale)
@@ -144,6 +156,7 @@ impl Appearance {
             vim,
             motion,
             autosave,
+            notices,
             scale,
         }
     }
@@ -202,6 +215,15 @@ impl Appearance {
         self.save();
     }
 
+    pub(crate) fn busy_notice(&self) -> bool {
+        self.notices.busy_notice
+    }
+
+    pub(crate) fn set_busy_notice(&mut self, busy_notice: bool) {
+        self.notices.busy_notice = busy_notice;
+        self.save();
+    }
+
     fn save(&self) {
         let Some(file) = &self.file else {
             return;
@@ -212,6 +234,7 @@ impl Appearance {
             vim: self.vim,
             motion: self.motion,
             autosave: self.autosave,
+            notices: self.notices,
             scale: Some(self.scale.percent()),
         };
         let written = file
@@ -281,6 +304,20 @@ mod tests {
         let loaded = Appearance::load(Some(file)).brightness();
         assert_eq!(loaded, Brightness::Dark);
         assert_eq!(loaded.mode(Mode::Light), Mode::Dark);
+    }
+
+    #[test]
+    fn the_notice_about_a_busy_computer_shows_until_a_person_stops_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join(FILE);
+        assert!(Appearance::load(Some(file.clone())).busy_notice());
+        fs::write(&file, r#"{"scheme":"Adwaita"}"#).unwrap();
+        let mut appearance = Appearance::load(Some(file.clone()));
+        assert!(appearance.busy_notice());
+
+        appearance.set_busy_notice(false);
+
+        assert!(!Appearance::load(Some(file)).busy_notice());
     }
 
     #[test]

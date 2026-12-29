@@ -1,15 +1,18 @@
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use iced::{Element, Subscription, Task};
 use presswork_ui::style::Tone;
 
 use super::server_age::RELEASES;
 use super::{App, Message, notice_bar};
+use crate::busy;
 use crate::new_project::NewProject;
 use crate::notifications;
 
 const CARD_TIME: Duration = Duration::from_secs(8);
+/// After a person closed the notice about a busy computer, it does not come again for this time.
+const BUSY_REST: Duration = Duration::from_hours(1);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum NoticeAction {
@@ -25,6 +28,7 @@ pub(super) enum NoticeAction {
     ShowPage(usize),
     Reconnect,
     UpdateApp,
+    HideBusy,
 }
 
 impl NoticeAction {
@@ -41,12 +45,15 @@ impl NoticeAction {
             Self::UseDisk => "outside-use-disk",
             Self::UndoPages => "lock-undo",
             Self::ShowPage(_) => "lock-show",
+            Self::HideBusy => "busy-hide",
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            Self::Adopt(_) | Self::MakeProject(_) | Self::OpenPage(_) => Tone::Accent,
+            Self::Adopt(_) | Self::MakeProject(_) | Self::OpenPage(_) | Self::HideBusy => {
+                Tone::Accent
+            }
             Self::OpenManifest(_)
             | Self::SupportBundle
             | Self::UseSaved
@@ -69,7 +76,11 @@ impl NoticeAction {
             | Self::UseDisk
             | Self::UndoPages
             | Self::ShowPage(_) => true,
-            Self::SupportBundle | Self::OpenPage(_) | Self::Reconnect | Self::UpdateApp => false,
+            Self::SupportBundle
+            | Self::OpenPage(_)
+            | Self::Reconnect
+            | Self::UpdateApp
+            | Self::HideBusy => false,
         }
     }
 }
@@ -96,6 +107,42 @@ impl App {
         });
         self.offers.push(Offer { text, action });
         self.notice = None;
+    }
+
+    pub(super) fn load(&self) -> Subscription<Message> {
+        if self.appearance.busy_notice() {
+            busy::changes().map(Message::Busy)
+        } else {
+            Subscription::none()
+        }
+    }
+
+    /// Tells that other programs keep the computer busy. All other offers show first.
+    pub(super) fn tell_busy(&mut self, is_busy: bool, now: Instant) {
+        self.offers
+            .retain(|offer| offer.action != NoticeAction::HideBusy);
+        let closed = self.beside.busy_closed;
+        let rests = closed.is_some_and(|closed| now.saturating_duration_since(closed) < BUSY_REST);
+        if is_busy && !rests && self.appearance.busy_notice() {
+            let offer = Offer {
+                text: self.localizer.text("busy-computer"),
+                action: NoticeAction::HideBusy,
+            };
+            self.offers.insert(0, offer);
+        }
+    }
+
+    pub(super) fn switch_busy_notice(&mut self) -> Task<Message> {
+        self.set_busy_notice(!self.appearance.busy_notice());
+        Task::none()
+    }
+
+    pub(super) fn set_busy_notice(&mut self, shows: bool) {
+        self.appearance.set_busy_notice(shows);
+        self.beside.busy_closed = None;
+        if !shows {
+            self.tell_busy(false, Instant::now());
+        }
     }
 
     /// Shows a notice about something that went well.
@@ -179,8 +226,11 @@ impl App {
     }
 
     pub(super) fn dismiss_notice(&mut self) {
-        if self.notice.take().is_none() {
-            self.offers.pop();
+        if self.notice.take().is_none()
+            && let Some(offer) = self.offers.pop()
+            && offer.action == NoticeAction::HideBusy
+        {
+            self.beside.busy_closed = Some(Instant::now());
         }
         self.notifications.mark_read();
     }
@@ -217,6 +267,7 @@ impl App {
             NoticeAction::UndoPages => return self.undo_to_locked_pages(),
             NoticeAction::ShowPage(page) => return self.show_page(page),
             NoticeAction::Reconnect => self.connect_again(),
+            NoticeAction::HideBusy => self.set_busy_notice(false),
             NoticeAction::UpdateApp => {
                 (self.opener.link)(RELEASES);
             }
@@ -275,6 +326,63 @@ mod tests {
         send(&mut app, Message::NoticeEnds(number));
         assert!(!shows(&app, "The folder did not open."));
         assert!(app.notifications.unread() > 0);
+    }
+
+    const BUSY: &str = "Do not show this again";
+
+    fn busy_app() -> App {
+        let mut app = app();
+        app.set_busy_notice(true);
+        send(&mut app, Message::Busy(true));
+        assert!(shows(&app, BUSY));
+        app
+    }
+
+    #[test]
+    fn the_notice_about_a_busy_computer_goes_away_with_the_load() {
+        let mut app = busy_app();
+
+        send(&mut app, Message::Busy(false));
+
+        assert!(!shows(&app, BUSY));
+    }
+
+    #[test]
+    fn a_closed_notice_about_a_busy_computer_comes_again_after_an_hour() {
+        let mut app = busy_app();
+        send(&mut app, Message::DismissNotice);
+        assert!(!shows(&app, BUSY));
+
+        app.tell_busy(true, Instant::now() + BUSY_REST / 2);
+        assert!(!shows(&app, BUSY));
+
+        app.tell_busy(true, Instant::now() + BUSY_REST);
+        assert!(shows(&app, BUSY));
+    }
+
+    #[test]
+    fn a_person_can_stop_the_notice_about_a_busy_computer_for_good() {
+        let mut app = busy_app();
+
+        send(&mut app, Message::NoticeAction);
+        app.tell_busy(true, Instant::now() + 2 * BUSY_REST);
+
+        assert!(!shows(&app, BUSY));
+        assert!(!app.appearance.busy_notice());
+    }
+
+    #[test]
+    fn a_different_offer_shows_before_the_notice_about_a_busy_computer() {
+        let mut app = app();
+        app.offer(
+            "A release is available.".to_owned(),
+            NoticeAction::OpenPage(String::new()),
+        );
+        app.set_busy_notice(true);
+
+        send(&mut app, Message::Busy(true));
+
+        assert!(shows(&app, PAGE));
     }
 
     #[test]

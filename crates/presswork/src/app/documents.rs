@@ -48,6 +48,8 @@ pub(super) struct Beside {
     /// The notice about a save that failed.
     pub(super) save_problem: Option<String>,
     pub(super) panes: Panes,
+    /// The time at which a person closed the notice about a busy computer.
+    pub(super) busy_closed: Option<Instant>,
 }
 
 #[derive(Debug, Default)]

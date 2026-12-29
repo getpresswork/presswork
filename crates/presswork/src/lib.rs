@@ -6,6 +6,7 @@ mod assist;
 mod autosave;
 mod book_details;
 mod books;
+mod busy;
 mod chat_files;
 mod chat_panel;
 mod chrome;

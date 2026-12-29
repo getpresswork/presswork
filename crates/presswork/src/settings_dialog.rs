@@ -62,7 +62,8 @@ impl Section {
                 .map(Item::Scheme)
                 .into_iter()
                 .chain(Brightness::ALL.map(Item::Brightness))
-                .chain([Item::Motion, Item::Larger, Item::Smaller, Item::UsualSize])
+                .chain([Item::Motion, Item::BusyNotice])
+                .chain([Item::Larger, Item::Smaller, Item::UsualSize])
                 .collect(),
             Self::Editor => vec![Item::Autosave, Item::Vim],
             Self::Spelling => vec![Item::PersonalWords],
@@ -233,6 +234,10 @@ fn page<'a>(
                     size_row(localizer, appearance),
                 ),
                 line(String::new(), check(Item::Motion, appearance.motion())),
+                line(
+                    String::new(),
+                    check(Item::BusyNotice, appearance.busy_notice()),
+                ),
             ]
         }
         Section::Editor => vec![

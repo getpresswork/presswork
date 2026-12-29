@@ -527,6 +527,7 @@ pub(crate) enum Message {
     Focused,
     LookForPackages,
     Panes(panes::Message),
+    Busy(bool),
     DismissNotice,
     NoticeEnds(u64),
     NoticeAction,
@@ -5830,6 +5831,7 @@ impl App {
             Message::Focused => return self.focused(),
             Message::LookForPackages => return self.compile_if_old(),
             Message::Panes(message) => self.beside.panes.update(message),
+            Message::Busy(is_busy) => self.tell_busy(is_busy, Instant::now()),
             Message::NewProjectPicked(Some(root)) => return self.make_project(root),
             Message::FolderPicked(None) | Message::NewProjectPicked(None) => {}
             Message::OpenRecent(folder) => return self.open_recent(folder),
@@ -5912,6 +5914,7 @@ impl App {
             self.notice_time(),
             self.kept_places(),
             self.missing_packages(),
+            self.load(),
         ])
     }
 
@@ -6439,6 +6442,7 @@ impl App {
                 self.appearance.set_motion(!self.appearance.motion());
                 Task::none()
             }
+            menu::Item::BusyNotice => self.switch_busy_notice(),
             menu::Item::Larger => self.change_scale(Scale::larger),
             menu::Item::Smaller => self.change_scale(Scale::smaller),
             menu::Item::UsualSize => self.change_scale(|_| Scale::default()),

@@ -4519,3 +4519,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** If the text is higher than the editor, a scroll bar shows at the right edge, all the time. It looks the same as the scroll bars of the panels. A person can drag it, or click the space above or below it. The handle has a height of 24 pixels or more, so a person can also grab it in a long text. A patch to `iced` gives all other scroll bars the same limit.
 - **Reason:** The editor draws its text without the `scrollable` of `iced`, so it did not have the bar that all other panes have. In a book of 785 pages, the handle of the preview had a height of 2 pixels.
 - **Other options:** A bar that shows only while the text scrolls. It hides the position in the text, and a person must find it first.
+
+## D457. Presswork tells when other programs keep the computer busy
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (the notice, and the two ways to close it). Default (the details).
+- **Decision:**
+  - If other programs use 70% or more of all processors for 20 seconds, a notice tells that projects and tools can be slower. When they use less than 50% for 10 seconds, the notice goes away.
+  - The X closes the notice. It does not come again in the next hour. **Do not show this again** stops it for good. A box in **Settings** starts it again.
+  - Presswork does not count its own windows and the programs that it started, for example the tests.
+  - All other notices with a button show before this one.
+- **Reason:** A book needs two or three times as long while a large program builds on the same computer. A person then thinks that Presswork is slow.
+- **Other options:** Show the load in the status bar all the time. This is not necessary for most people. Read the load from the files of each system without the library `sysinfo`. This needs code without the checks of Rust on macOS and Windows.

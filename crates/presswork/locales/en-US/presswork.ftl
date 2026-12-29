@@ -236,6 +236,7 @@ settings-dark = Dark
 settings-editor = Editor
 settings-vim = Use Vim keys
 settings-motion = Animate panels and dialogs
+settings-busy = Tell me when other programs keep the computer busy
 settings-autosave = Save text automatically
 settings-personal-words = Open personal dictionary
 settings-close = Close
@@ -851,6 +852,9 @@ save-error-other = Presswork cannot save { $file }: { $reason }
 outside-files-changed = Another program changed { $files }. Your text is not saved now. To replace the text on the disk with your text, save it. Presswork keeps the text of the other program as an earlier version.
 outside-file-gone = Another program removed { $file } or gave it a different name. Your text is not saved now. To write the file again, save it.
 outside-use-disk = Use the text on the disk
+
+busy-computer = Other programs keep your computer busy. Your projects and the tools can be slower.
+busy-hide = Do not show this again
 suggestions-moved = The suggestions of { $file } do not agree with the file, because the file changed outside Presswork. Presswork moved them to { $path }.
 suggestions-read-error = Presswork cannot read the suggestions of { $file }. { $error }
 suggest-toggle = Suggest

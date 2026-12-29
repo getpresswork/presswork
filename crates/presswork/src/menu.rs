@@ -60,6 +60,7 @@ pub(crate) enum Item {
     Brightness(Brightness),
     Vim,
     Motion,
+    BusyNotice,
     Autosave,
     Larger,
     Smaller,
@@ -109,6 +110,7 @@ impl Item {
             Self::Brightness(Brightness::Dark) => "settings-dark",
             Self::Vim => "settings-vim",
             Self::Motion => "settings-motion",
+            Self::BusyNotice => "settings-busy",
             Self::Autosave => "settings-autosave",
             Self::Larger => "menu-larger",
             Self::Smaller => "menu-smaller",
@@ -156,6 +158,7 @@ impl Item {
             Self::Brightness(Brightness::Dark) => Icon::Moon,
             Self::Vim => Icon::Keyboard,
             Self::Motion => Icon::Sparkles,
+            Self::BusyNotice => Icon::Bell,
             Self::Larger => Icon::ZoomIn,
             Self::Smaller => Icon::ZoomOut,
             Self::UsualSize => Icon::Scaling,
@@ -209,6 +212,7 @@ impl Item {
             | Self::Brightness(_)
             | Self::Vim
             | Self::Motion
+            | Self::BusyNotice
             | Self::Autosave
             | Self::Logs
             | Self::SupportBundle => None,

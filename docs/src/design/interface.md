@@ -234,6 +234,8 @@ A strip of icons at each edge of the window opens and closes the panels (D275). 
 
 A notice, for example about a new release or a crash, shows in a small card at the bottom right of the window (D313). The card has a button for the action of the notice, if there is one, and an X to close it. It does not move the workspace. A card without a button closes after 8 seconds (D383).
 
+A notice also tells when other programs keep the computer busy (D457).
+
 Each notice also goes to the top of the **Notifications** tool window, with the time. While this tool window is open, a notice shows only there. The tool window keeps the last 100 notices until Presswork closes. **Clear** (the trash icon in the header) removes them.
 - If the window is narrower than 1000 pixels, the right pane or the side panels show next to the editor, but not both (D284). The side panels hide first. Click an icon on the left strip to see them, and click an icon on the right strip to see the right pane again. In a wider window, all of them show again.
 - Drag the edge between two panes to change their sizes. Double-click it to get the usual sizes (D455).
