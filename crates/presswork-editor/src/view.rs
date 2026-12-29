@@ -60,6 +60,10 @@ const TOOLTIP_WIDTH: f32 = 420.0;
 const HINT_WIDTH: f32 = 560.0;
 const HINT_MARK: f32 = 2.0;
 const MOST_COLUMNS: usize = 200;
+const MOST_EARLIER: usize = 4;
+/// The bytes of the text in the earlier files together. The glyphs need much more memory
+/// than the text.
+const MOST_EARLIER_TEXT: usize = 500_000;
 const TOOLTIP_PADDING: f32 = 8.0;
 const TOOLTIP_GAP: f32 = 4.0;
 const TOOLTIP_TEXT_SIZE: f32 = 13.0;
@@ -1719,11 +1723,22 @@ struct Moved {
     recent: bool,
 }
 
+/// The layout of a file that is not in the editor now. With it, the file shows again at
+/// once.
+#[derive(Debug)]
+struct Earlier {
+    editor: u64,
+    layout: Layout,
+    highlighter: Highlighter,
+}
+
 #[derive(Debug, Default)]
 struct State {
     moved: Vec<Moved>,
     layout: Layout,
     highlighter: Highlighter,
+    /// The files that were in the editor before, the last one first.
+    earlier: Vec<Earlier>,
     scroll: f32,
     gutter: f32,
     gutter_digits: usize,
@@ -1745,6 +1760,31 @@ struct State {
 }
 
 impl State {
+    fn change_file(&mut self, editor: u64) {
+        let known = self.earlier.iter().position(|file| file.editor == editor);
+        let next = known.map(|index| self.earlier.remove(index));
+        let (layout, highlighter) =
+            next.map_or_else(Default::default, |file| (file.layout, file.highlighter));
+        let layout = std::mem::replace(&mut self.layout, layout);
+        let highlighter = std::mem::replace(&mut self.highlighter, highlighter);
+        if let Some(editor) = self.editor {
+            self.earlier.insert(
+                0,
+                Earlier {
+                    editor,
+                    layout,
+                    highlighter,
+                },
+            );
+        }
+        let mut text = 0;
+        self.earlier.truncate(MOST_EARLIER);
+        self.earlier.retain(|file| {
+            text += file.layout.text_len();
+            text <= MOST_EARLIER_TEXT
+        });
+    }
+
     fn note_moves(&mut self, cursors: &[RemoteCursor], now: Instant) -> Option<Instant> {
         self.moved = cursors
             .iter()
@@ -1836,9 +1876,23 @@ impl State {
         }
     }
 
-    fn lay_out(&mut self, editor: &Editor, colors: &Colors, width: f32) {
+    fn lay_out(
+        &mut self,
+        editor: &Editor,
+        language: Option<Language>,
+        colors: &Colors,
+        width: f32,
+    ) {
         let id = Some(editor.id());
-        let place = if self.editor != id {
+        let is_other = self.editor != id;
+        if is_other {
+            self.change_file(editor.id());
+        }
+        if self.highlighter.language() != language {
+            self.highlighter.set_language(language);
+            self.regions_of = None;
+        }
+        let place = if is_other {
             self.editor = id;
             self.scroll = 0.0;
             let place = editor.place();
@@ -2099,11 +2153,7 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
         state.viewport = size;
         state.update_gutter(self.editor.document().buffer().line_count());
         let width = (size.width - state.gutter - PADDING_RIGHT).max(MIN_TEXT_WIDTH);
-        if state.highlighter.language() != self.language {
-            state.highlighter.set_language(self.language);
-            state.regions_of = None;
-        }
-        state.lay_out(self.editor, self.colors, width);
+        state.lay_out(self.editor, self.language, self.colors, width);
         let version = Some((self.editor.id(), self.editor.revision()));
         if state.regions_of != version {
             state.regions = state.highlighter.regions();
@@ -2384,11 +2434,11 @@ mod tests {
     use iced::keyboard::key::Code;
     use iced::keyboard::{Location, Modifiers};
     use iced_test::{Simulator, simulator};
-    use presswork_ui::color::LIGHT;
+    use presswork_ui::color::{DARK, LIGHT};
 
     use super::*;
     use crate::hint::HintPart;
-    use crate::layout::tests::load_fonts;
+    use crate::layout::tests::{SHAPED, load_fonts};
 
     fn actions(text: &str, interact: impl FnOnce(&mut Simulator<'_, Action>)) -> Vec<Action> {
         load_fonts();
@@ -2426,6 +2476,55 @@ mod tests {
             text: None,
             repeat: false,
         })
+    }
+
+    #[test]
+    fn a_return_to_an_earlier_file_shapes_no_text() {
+        load_fonts();
+        let (one, other) = (Editor::new("= One\n\nInk."), Editor::new("= Two\n\nPaper."));
+        let mut state = State::default();
+        for editor in [&one, &other] {
+            state.lay_out(editor, None, &LIGHT, 300.0);
+        }
+        let shaped = SHAPED.get();
+
+        state.lay_out(&one, None, &LIGHT, 300.0);
+
+        assert_eq!(SHAPED.get(), shaped);
+        assert_eq!(state.layout.text_len(), one.document().buffer().len());
+    }
+
+    #[test]
+    fn an_earlier_file_follows_the_changes_that_came_after_it() {
+        load_fonts();
+        let mut one = Editor::new("Ink");
+        let mut state = State::default();
+        state.lay_out(&one, None, &LIGHT, 300.0);
+        state.lay_out(&Editor::new("{}"), Some(Language::Python), &LIGHT, 300.0);
+        let more = Action::Insert("Black ".to_owned());
+        one.perform(more, Instant::now()).unwrap();
+
+        state.lay_out(&one, None, &DARK, 40.0);
+
+        assert_eq!(state.layout.text_len(), "Black Ink".len());
+        assert_eq!(state.highlighter.language(), None);
+        assert_eq!(state.layout.lines().len(), 1);
+        assert!(state.layout.height() > row_height());
+    }
+
+    #[test]
+    fn the_editor_keeps_only_a_few_earlier_files() {
+        load_fonts();
+        let mut state = State::default();
+        let editors: Vec<Editor> = (0..MOST_EARLIER + 2).map(|_| Editor::new("Ink")).collect();
+        for editor in &editors {
+            state.lay_out(editor, None, &LIGHT, 300.0);
+        }
+
+        let earlier: Vec<u64> = state.earlier.iter().map(|file| file.editor).collect();
+
+        let expected: Vec<u64> = editors.iter().rev().skip(1).map(Editor::id).collect();
+        assert_eq!(earlier, expected[..MOST_EARLIER]);
     }
 
     #[test]
@@ -4148,11 +4247,11 @@ mod tests {
             viewport: Size::new(400.0, 300.0),
             ..State::default()
         };
-        state.lay_out(&editor, &LIGHT, 600.0);
+        state.lay_out(&editor, None, &LIGHT, 600.0);
         state.scroll_to_line(120);
         let rows = state.layout.height();
 
-        state.lay_out(&editor, &LIGHT, 120.0);
+        state.lay_out(&editor, None, &LIGHT, 120.0);
 
         assert!(state.layout.height() > 1.5 * rows);
         assert_eq!(state.top_line(), 120);
@@ -4167,7 +4266,7 @@ mod tests {
                 viewport: Size::new(400.0, 300.0),
                 ..State::default()
             };
-            state.lay_out(editor, &LIGHT, 300.0);
+            state.lay_out(editor, None, &LIGHT, 300.0);
             state
         };
         let mut first = state(&editor);
@@ -4189,7 +4288,8 @@ mod tests {
             viewport: Size::new(400.0, 300.0),
             ..State::default()
         };
-        let layout = |state: &mut State, editor: &Editor| state.lay_out(editor, &LIGHT, 300.0);
+        let layout =
+            |state: &mut State, editor: &Editor| state.lay_out(editor, None, &LIGHT, 300.0);
         layout(&mut state, &editor);
         state.scroll_by(1000.0);
 

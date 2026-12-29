@@ -69,11 +69,10 @@ impl Layout {
         if self.key == Some(key) {
             return;
         }
-        if self
-            .key
-            .is_none_or(|old| old.width != key.width || old.colors != *colors)
-        {
+        if self.key.is_none_or(|old| old.colors != *colors) {
             self.cache.clear();
+        } else if self.key.is_some_and(|old| old.width != key.width) {
+            self.wrap_again(width);
         }
         highlighter.sync(editor);
         let buffer = editor.document().buffer();
@@ -118,8 +117,23 @@ impl Layout {
         self.key = Some(key);
     }
 
+    /// To find the glyphs of a long text takes much more time than to put them in rows.
+    /// Thus a new width keeps the glyphs.
+    fn wrap_again(&mut self, width: f32) {
+        // A text that a line also holds would be copied.
+        self.lines.clear();
+        self.cache.retain(|_, paragraph| {
+            paragraph.resize(Size::new(width, f32::INFINITY));
+            paragraph.wrapping() != text::Wrapping::Glyph && !starts_with_empty_row(paragraph)
+        });
+    }
+
     pub(crate) fn lines(&self) -> &[Line] {
         &self.lines
+    }
+
+    pub(crate) fn text_len(&self) -> usize {
+        self.lines.last().map_or(0, |line| line.start + line.len)
     }
 
     pub(crate) fn height(&self) -> f32 {
@@ -299,6 +313,8 @@ fn hash_line(text: &str, pieces: &[(Range<usize>, Style)]) -> u64 {
 }
 
 fn shape(text: &str, pieces: &[(Range<usize>, Style)], colors: &Colors, width: f32) -> Paragraph {
+    #[cfg(test)]
+    tests::SHAPED.set(tests::SHAPED.get() + 1);
     let spans: Vec<Span<'_, ()>> = pieces
         .iter()
         .map(|(range, style)| {
@@ -321,7 +337,7 @@ fn shape(text: &str, pieces: &[(Range<usize>, Style)], colors: &Colors, width: f
         })
     };
     let by_words = paragraph(text::Wrapping::WordOrGlyph);
-    if starts_with_empty_row(&by_words, text) {
+    if starts_with_empty_row(&by_words) {
         paragraph(text::Wrapping::Glyph)
     } else {
         by_words
@@ -330,11 +346,11 @@ fn shape(text: &str, pieces: &[(Range<usize>, Style)], colors: &Colors, width: f
 
 /// A word that is too long for the first row goes below the indentation as a
 /// whole. Then only the number of the line stands in the first row.
-fn starts_with_empty_row(paragraph: &Paragraph, text: &str) -> bool {
+fn starts_with_empty_row(paragraph: &Paragraph) -> bool {
     let mut rows = paragraph.buffer().layout_runs();
     let is_empty = rows.next().is_some_and(|row| {
         let mut glyphs = row.glyphs.iter();
-        glyphs.all(|glyph| text[glyph.start..glyph.end].trim().is_empty())
+        glyphs.all(|glyph| row.text[glyph.start..glyph.end].trim().is_empty())
     });
     is_empty && rows.next().is_some()
 }
@@ -354,7 +370,7 @@ pub(crate) fn color(colors: &Colors, role: Option<Role>) -> Color {
     }
 }
 
-fn font_of(style: Style) -> Font {
+pub(crate) fn font_of(style: Style) -> Font {
     Font {
         weight: if style.bold {
             Weight::Bold
@@ -394,11 +410,17 @@ fn caret_x(run: &LayoutRun<'_>, column: usize) -> f32 {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::cell::Cell;
     use std::sync::Once;
 
     use presswork_ui::color::LIGHT;
 
     use super::*;
+
+    thread_local! {
+        /// How many lines of text this test shaped.
+        pub(crate) static SHAPED: Cell<usize> = const { Cell::new(0) };
+    }
 
     pub(crate) fn load_fonts() {
         static FONTS: Once = Once::new();
@@ -622,5 +644,44 @@ pub(crate) mod tests {
         let layout = layout(text, 200.0);
 
         assert!(layout.caret(Position::new(9)).y > layout.caret(Position::new(0)).y);
+    }
+
+    /// The place and the size of each caret, and the height.
+    fn places(layout: &Layout, text: &str) -> (Vec<Rectangle>, f32) {
+        let carets = positions(text).into_iter();
+        (
+            carets.map(|position| layout.caret(position)).collect(),
+            layout.height(),
+        )
+    }
+
+    #[test]
+    fn a_new_width_puts_the_text_in_the_same_rows_as_a_new_layout() {
+        load_fonts();
+        let text = "= A title\n\nWords that need more than one row, \u{65e5}\u{672c} too.\n    \
+            a_name_that_is_too_long_for_one_row_of_the_editor\n#let x = 1";
+        let editor = Editor::new(text);
+        let mut highlighter = Highlighter::default();
+        let mut resized = Layout::default();
+
+        for width in [500.0, 200.0, 90.0, 320.0, 800.0] {
+            resized.update(&editor, &mut highlighter, &LIGHT, width);
+
+            assert_eq!(places(&resized, text), places(&layout(text, width), text));
+        }
+    }
+
+    #[test]
+    fn a_new_width_keeps_the_glyphs_of_the_text() {
+        load_fonts();
+        let editor = Editor::new("Words that need more than one row.\n\n#let x = 1");
+        let mut highlighter = Highlighter::default();
+        let mut layout = Layout::default();
+        layout.update(&editor, &mut highlighter, &LIGHT, 500.0);
+        let shaped = SHAPED.get();
+
+        layout.update(&editor, &mut highlighter, &LIGHT, 120.0);
+
+        assert_eq!(SHAPED.get(), shaped);
     }
 }
