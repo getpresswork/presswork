@@ -171,6 +171,10 @@ pub(super) fn preview_words(localizer: &Localizer, empty: String) -> Words {
         fit_width: text("preview-fit-width"),
         detach: text("preview-detach"),
         attach: text("preview-attach"),
+        go_to_source: text("preview-menu-source"),
+        comment_here: text("preview-menu-comment"),
+        lock_page: text("preview-menu-lock"),
+        unlock_page: text("preview-menu-unlock"),
     }
 }
 

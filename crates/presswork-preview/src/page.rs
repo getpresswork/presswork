@@ -18,6 +18,7 @@ const GRID_ALPHA: f32 = 0.45;
 pub(crate) struct PageArea<'a, Message> {
     content: Element<'a, Message>,
     on_click: Box<dyn Fn(Point) -> Message + 'a>,
+    on_right_click: Option<Box<dyn Fn(Point) -> Message + 'a>>,
     mark: Option<(Point, Instant)>,
     trim: Option<Rectangle>,
     text_area: Option<Rectangle>,
@@ -31,6 +32,7 @@ pub(crate) fn page_area<'a, Message>(
     PageArea {
         content: content.into(),
         on_click: Box::new(on_click),
+        on_right_click: None,
         mark: None,
         trim: None,
         text_area: None,
@@ -38,7 +40,12 @@ pub(crate) fn page_area<'a, Message>(
     }
 }
 
-impl<Message> PageArea<'_, Message> {
+impl<'a, Message> PageArea<'a, Message> {
+    pub(crate) fn on_right_click(mut self, message: impl Fn(Point) -> Message + 'a) -> Self {
+        self.on_right_click = Some(Box::new(message));
+        self
+    }
+
     pub(crate) fn mark(mut self, mark: Option<(Point, Instant)>) -> Self {
         self.mark = mark;
         self
@@ -129,6 +136,14 @@ impl<Message> Widget<Message, Theme, Renderer> for PageArea<'_, Message> {
                 if let Some(position) = cursor.position_in(layout.bounds()) {
                     shell.publish((self.on_click)(position));
                     shell.capture_event();
+                }
+            }
+            // The event stays free, because the widget around the page opens the menu.
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)) => {
+                if let Some(on_right_click) = &self.on_right_click
+                    && let Some(position) = cursor.position_in(layout.bounds())
+                {
+                    shell.publish(on_right_click(position));
                 }
             }
             Event::Window(window::Event::RedrawRequested(now)) => {

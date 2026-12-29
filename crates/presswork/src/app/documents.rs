@@ -198,7 +198,7 @@ impl App {
 
     fn document_action(&mut self, action: Action) -> Task<Message> {
         match action {
-            Action::Click(point) => self.go_to_document_source(point),
+            Action::Click(point) | Action::GoToSource(point) => self.go_to_document_source(point),
             Action::ShowProblem => {
                 let problem = self.beside.document.problem.clone();
                 self.show_source(problem, Positions::Preview)

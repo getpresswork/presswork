@@ -2658,7 +2658,13 @@ impl App {
             presswork_preview::Action::Click(point) if self.preview.is_commenting() => {
                 return self.comment_on_page(point);
             }
-            presswork_preview::Action::Click(point) => self.jump_to_source(point),
+            presswork_preview::Action::Click(point)
+            | presswork_preview::Action::GoToSource(point) => self.jump_to_source(point),
+            presswork_preview::Action::CommentAt(point) => return self.comment_on_page(point),
+            presswork_preview::Action::LockPage(page) => {
+                self.lock_or_unlock(page);
+                return Task::none();
+            }
             presswork_preview::Action::OpenComment(id) => {
                 self.open_page_comment(uuid::Uuid::from_u128(id))
             }

@@ -258,6 +258,20 @@ impl App {
         Task::none()
     }
 
+    pub(super) fn lock_or_unlock(&mut self, page: usize) {
+        if self.project.is_none() {
+            self.notice = Some(self.localizer.text("lock-needs-project"));
+            return;
+        }
+        let texts = self.approved.compiled.clone();
+        if self.approved.locks.locked().contains(&page) {
+            self.approved.locks.unlock(&[page], texts);
+        } else {
+            self.approved.locks.lock(&[page], texts);
+        }
+        self.locks_changed();
+    }
+
     fn locks_changed(&mut self) {
         if let Some(project) = &self.project
             && let Err(error) = self.approved.locks.save(project.root())
@@ -372,6 +386,21 @@ mod tests {
         open_file(&mut app, "two.typ");
         type_at_start(&mut app, "The ");
         assert_eq!(app.shown_notice(), Some(NOTICE));
+    }
+
+    #[test]
+    fn the_menu_of_a_page_locks_it_and_unlocks_it() {
+        let (mut app, folder) = opened();
+        let lock_page = || Message::Preview(presswork_preview::Action::LockPage(1));
+
+        send(&mut app, lock_page());
+        assert_eq!(open(folder.path()).approved.locks.locked(), [1]);
+
+        send(&mut app, lock_page());
+        assert_eq!(
+            open(folder.path()).approved.locks.locked(),
+            Vec::<usize>::new()
+        );
     }
 
     #[test]

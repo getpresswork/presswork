@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -16,6 +17,7 @@ use presswork_typst::{
     page_sizes, render_page,
 };
 use presswork_ui::color::LIGHT;
+use presswork_ui::context_menu::{Entry, context_menu};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, scrollbar, small_button, text};
@@ -137,6 +139,11 @@ pub enum Action {
     Detach,
     Attach,
     Click(PagePoint),
+    /// The menu opens for this point of a page.
+    Menu(PagePoint),
+    GoToSource(PagePoint),
+    CommentAt(PagePoint),
+    LockPage(usize),
     Scrolled(Viewport),
     ThumbnailsScrolled(f32),
 }
@@ -155,6 +162,10 @@ pub struct Words {
     pub fit_width: String,
     pub detach: String,
     pub attach: String,
+    pub go_to_source: String,
+    pub comment_here: String,
+    pub lock_page: String,
+    pub unlock_page: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -276,6 +287,7 @@ pub struct Preview {
     comment_tool: Option<String>,
     pointer: Pointer,
     comment_marks: Vec<CommentMark>,
+    menu: Option<PagePoint>,
     anchor: Option<Anchor>,
     layout: Layout,
     baseline_grid: Option<Grid>,
@@ -1125,7 +1137,14 @@ impl Preview {
                 };
                 return;
             }
+            Action::Menu(point) => {
+                self.menu = Some(point);
+                return;
+            }
             Action::GoToPage(_)
+            | Action::GoToSource(_)
+            | Action::CommentAt(_)
+            | Action::LockPage(_)
             | Action::OpenComment(_)
             | Action::ShowProblem
             | Action::ShowGapSource
@@ -1398,13 +1417,14 @@ impl Preview {
         words: &Words,
         on_action: impl Fn(Action) -> Message + Copy + 'a,
     ) -> Element<'a, Message> {
+        let words = Rc::new(words.clone());
         let strip = if self.thumbnails {
             THUMBNAIL_STRIP + 1.0
         } else {
             0.0
         };
         let Frame { scale, width } = self.frame(size.width - strip);
-        let toolbar = self.toolbar(size.width, scale, words, on_action);
+        let toolbar = self.toolbar(size.width, scale, &words, on_action);
         let slot = self.pages.iter().map(|page| page.width).fold(0.0, f32::max) * PX_PER_PT * scale;
         let rows = self.rows();
         let heights = self.heights(&rows, scale);
@@ -1421,11 +1441,11 @@ impl Preview {
         let shown = rows[near.clone()]
             .iter()
             .map(|shown| match self.arrangement {
-                Arrangement::Pages => self.page_view(shown.start, scale, on_action),
+                Arrangement::Pages => self.page_view(shown.start, scale, &words, on_action),
                 Arrangement::Spreads => {
                     let half = |index: Option<usize>, align: Horizontal| -> Element<'a, Message> {
                         let content = match index {
-                            Some(index) => self.page_view(index, scale, on_action),
+                            Some(index) => self.page_view(index, scale, &words, on_action),
                             None => space().into(),
                         };
                         container(content).width(slot).align_x(align).into()
@@ -1458,7 +1478,7 @@ impl Preview {
         let pages = stack![pages].push(problem);
         let (strip, line): (Element<'a, Message>, Element<'a, Message>) = if self.thumbnails {
             (
-                self.thumbnails_view(size.height, on_action),
+                self.thumbnails_view(size.height, &words, on_action),
                 rule::vertical(1).style(style::hairline).into(),
             )
         } else {
@@ -1469,9 +1489,48 @@ impl Preview {
         column![toolbar, row![strip, line, pages]].into()
     }
 
+    fn lock_entry<Message>(
+        &self,
+        page: usize,
+        words: &Words,
+        on_action: impl Fn(Action) -> Message,
+    ) -> Entry<Message> {
+        let (symbol, text) = if self.page_marks.locked.contains(&page) {
+            (Icon::LockOpen, &words.unlock_page)
+        } else {
+            (Icon::Lock, &words.lock_page)
+        };
+        Entry::new(symbol, text.clone(), on_action(Action::LockPage(page)))
+    }
+
+    fn page_entries<Message>(
+        &self,
+        page: usize,
+        words: &Words,
+        on_action: impl Fn(Action) -> Message + Copy,
+    ) -> Vec<Entry<Message>> {
+        let Some(point) = self.menu.filter(|point| point.page == page) else {
+            return Vec::new();
+        };
+        let source = on_action(Action::GoToSource(point));
+        let mut entries = vec![Entry::new(
+            Icon::CornerDownLeft,
+            words.go_to_source.clone(),
+            source,
+        )];
+        if self.has_comment_tool() {
+            let comment = on_action(Action::CommentAt(point));
+            let words = words.comment_here.clone();
+            entries.push(Entry::new(Icon::MessageSquarePlus, words, comment));
+        }
+        entries.push(self.lock_entry(page, words, on_action).group());
+        entries
+    }
+
     fn thumbnails_view<'a, Message: Clone + 'a>(
         &'a self,
         view: f32,
+        words: &Rc<Words>,
         on_action: impl Fn(Action) -> Message + Copy + 'a,
     ) -> Element<'a, Message> {
         let current = self.current_page();
@@ -1486,18 +1545,19 @@ impl Preview {
                 .line_height(line_height::CAPTION)
                 .font(font::MONO)
                 .height(THUMBNAIL_NUMBER);
-            container(
-                button(
-                    column![picture, self.page_number(index, number.into())]
-                        .spacing(gap::XS)
-                        .align_x(Horizontal::Center),
-                )
-                .padding(gap::XS)
-                .style(style::tab(current == Some(index)))
-                .on_press(on_action(Action::GoToPage(index))),
+            let thumbnail = button(
+                column![picture, self.page_number(index, number.into())]
+                    .spacing(gap::XS)
+                    .align_x(Horizontal::Center),
             )
-            .id(format!("thumbnail-{index}"))
-            .into()
+            .padding(gap::XS)
+            .style(style::tab(current == Some(index)))
+            .on_press(on_action(Action::GoToPage(index)));
+            let words = Rc::clone(words);
+            let entries = move || vec![self.lock_entry(index, &words, on_action)];
+            container(context_menu(thumbnail, ("thumbnail", index), entries))
+                .id(format!("thumbnail-{index}"))
+                .into()
         });
         container(
             scrollable(
@@ -1568,6 +1628,7 @@ impl Preview {
         &'a self,
         index: usize,
         scale: f32,
+        words: &Rc<Words>,
         on_action: impl Fn(Action) -> Message + Copy + 'a,
     ) -> Element<'a, Message> {
         let page = &self.pages[index];
@@ -1603,18 +1664,24 @@ impl Preview {
             },
         );
         let content = content.push(self.note_on(index, scale, on_action));
-        page_area(content, move |point| {
-            on_action(Action::Click(PagePoint {
-                page: index,
-                x: f64::from(point.x / (PX_PER_PT * scale) - page.bleed.left),
-                y: f64::from(point.y / (PX_PER_PT * scale) - page.bleed.top),
-            }))
+        let on_page = move |point: Point| PagePoint {
+            page: index,
+            x: f64::from(point.x / (PX_PER_PT * scale) - page.bleed.left),
+            y: f64::from(point.y / (PX_PER_PT * scale) - page.bleed.top),
+        };
+        let area = page_area(content, move |point| {
+            on_action(Action::Click(on_page(point)))
         })
+        .on_right_click(move |point| on_action(Action::Menu(on_page(point))))
         .mark(self.mark_on(index, scale))
         .trim(self.trim_on(index, scale))
         .text_area(self.text_area_on(index, scale))
-        .grid(self.grid_on(index, scale))
-        .into()
+        .grid(self.grid_on(index, scale));
+        let words = Rc::clone(words);
+        let entries = move || self.page_entries(index, &words, on_action);
+        context_menu(area, ("page", index), entries)
+            .without_mark()
+            .into()
     }
 }
 
@@ -1864,6 +1931,62 @@ mod tests {
             guides: "Show the guides".to_owned(),
             ..Words::default()
         }
+    }
+
+    #[test]
+    fn a_right_click_on_a_page_opens_the_commands_for_its_point() {
+        let mut preview = Preview::default();
+        preview.show(&a5_page(), 2.0);
+        let page = iced::widget::Id::from("page-0".to_owned());
+        let mut ui = simulator(preview.view(words(), |action| action));
+        let place = ui.find(page).unwrap().bounds().center();
+        ui.point_at(place);
+        ui.simulate([iced::Event::Mouse(iced::mouse::Event::ButtonPressed(
+            iced::mouse::Button::Right,
+        ))]);
+        let Some(Action::Menu(point)) = ui.into_messages().next() else {
+            panic!("no menu");
+        };
+
+        preview.perform(Action::Menu(point));
+
+        let commands = |preview: &Preview| -> Vec<Action> {
+            let entries = preview.page_entries(0, &words(), |action| action);
+            entries
+                .iter()
+                .filter_map(|entry| entry.message().copied())
+                .collect()
+        };
+        let source = Action::GoToSource(point);
+        assert_eq!(commands(&preview), [source, Action::LockPage(0)]);
+        preview.set_comment_tool(Some("Comment".to_owned()));
+        assert_eq!(
+            commands(&preview),
+            [source, Action::CommentAt(point), Action::LockPage(0)]
+        );
+        assert!(
+            preview
+                .page_entries(1, &words(), |action| action)
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn the_menu_of_a_locked_page_unlocks_it() {
+        let mut preview = Preview::default();
+        preview.show(&a5_page(), 2.0);
+        let mut words = words();
+        words.lock_page = "Lock".to_owned();
+        words.unlock_page = "Unlock".to_owned();
+        let text = |preview: &Preview| {
+            let entry = preview.lock_entry(0, &words, |action| action);
+            entry.words().to_owned()
+        };
+        assert_eq!(text(&preview), "Lock");
+
+        preview.set_page_marks(vec![0], Vec::new(), Vec::new());
+
+        assert_eq!(text(&preview), "Unlock");
     }
 
     fn set_lasting_problem(preview: &mut Preview, problem: &str) {
