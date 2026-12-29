@@ -19,6 +19,7 @@ use presswork_typst::{
 use presswork_ui::color::LIGHT;
 use presswork_ui::context_menu::{Entry, context_menu};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::number_field::number_field;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{scrollable, scrollbar, small_button, text};
 use presswork_ui::{font, font_size, line_height, size, space as gap};
@@ -123,6 +124,8 @@ enum Visibility {
 pub enum Action {
     ZoomIn,
     ZoomOut,
+    /// A percentage of the full size.
+    ZoomTo(u16),
     FitWidth,
     Spreads,
     Guides,
@@ -1085,6 +1088,7 @@ impl Preview {
         let is_same = |step: u16| (f32::from(step) - current).abs() < 0.5;
         let zoom = match action {
             Action::FitWidth => Zoom::FitWidth,
+            Action::ZoomTo(percent) => Zoom::Percent(percent),
             Action::ZoomIn => STEPS
                 .into_iter()
                 .find(|&step| f32::from(step) > current && !is_same(step))
@@ -1309,7 +1313,7 @@ impl Preview {
         width: f32,
         scale: f32,
         words: &Words,
-        on_action: impl Fn(Action) -> Message,
+        on_action: impl Fn(Action) -> Message + Copy + 'a,
     ) -> Element<'a, Message> {
         let current = self.current_page();
         let thumbnails = tool(
@@ -1355,7 +1359,7 @@ impl Preview {
                 on_action(Action::Comments),
             ));
         }
-        let zoom = self.zoom_tools(scale, words, &on_action);
+        let zoom = self.zoom_tools(scale, words, on_action);
         let first = row![thumbnails, space().width(Fill), marks].align_y(Vertical::Center);
         if width < one_row {
             let second = row![space().width(Fill), zoom];
@@ -1376,7 +1380,7 @@ impl Preview {
         &self,
         scale: f32,
         words: &Words,
-        on_action: &impl Fn(Action) -> Message,
+        on_action: impl Fn(Action) -> Message + Copy + 'a,
     ) -> Element<'a, Message> {
         let window = if self.detached {
             tool(
@@ -1401,12 +1405,13 @@ impl Preview {
                 &words.smaller,
                 on_action(Action::ZoomOut)
             ),
-            text(format!("{percent:.0}{}", words.percent))
-                .size(font_size::SMALL)
-                .font(font::MONO)
-                .style(style::muted)
-                .width(PERCENT_WIDTH)
-                .align_x(Horizontal::Center),
+            number_field(
+                format!("{percent:.0}{}", words.percent),
+                STEPS[0]..=STEPS[STEPS.len() - 1],
+                PERCENT_WIDTH,
+                style::quiet_field,
+                move |percent| on_action(Action::ZoomTo(percent)),
+            ),
             tool(
                 Icon::ZoomIn,
                 false,
@@ -2211,6 +2216,10 @@ mod tests {
         assert_eq!(preview.zoom(), Zoom::FitWidth);
         preview.perform(Action::ZoomOut);
         assert_eq!(preview.zoom(), Zoom::Percent(90));
+        preview.perform(Action::ZoomTo(137));
+        assert_eq!(preview.zoom(), Zoom::Percent(137));
+        preview.perform(Action::ZoomIn);
+        assert_eq!(preview.zoom(), Zoom::Percent(150));
     }
 
     #[test]

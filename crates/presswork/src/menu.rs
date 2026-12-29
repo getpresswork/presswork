@@ -66,6 +66,7 @@ pub(crate) enum Item {
     Larger,
     Smaller,
     UsualSize,
+    Size(u16),
     Logs,
     SupportBundle,
     Search,
@@ -120,6 +121,7 @@ impl Item {
             Self::Larger => "menu-larger",
             Self::Smaller => "menu-smaller",
             Self::UsualSize => "menu-usual-size",
+            Self::Size(_) => "settings-scale",
             Self::Logs => "menu-logs",
             Self::SupportBundle => "menu-support-bundle",
             Self::Search => "search-everywhere",
@@ -167,7 +169,7 @@ impl Item {
             Self::BusyNotice => Icon::Bell,
             Self::Larger => Icon::ZoomIn,
             Self::Smaller => Icon::ZoomOut,
-            Self::UsualSize => Icon::Scaling,
+            Self::UsualSize | Self::Size(_) => Icon::Scaling,
             Self::Logs => Icon::ScrollText,
             Self::SupportBundle => Icon::LifeBuoy,
             Self::Search => Icon::Search,
@@ -200,6 +202,7 @@ impl Item {
             }
             Self::Index => Some("Alt+Shift+X".to_owned()),
             Self::UsualSize
+            | Self::Size(_)
             | Self::NewProject
             | Self::Share
             | Self::Connect

@@ -246,7 +246,7 @@ In milestone 1, the preview does these things:
 
 - The Write workspace shows the editor on the left and the preview on the right.
 - After each change to the text, the engine compiles the text again. The status bar shows the duration of the last compilation. If the last compilation has errors, it shows the number of errors in place of the duration (D377).
-- By default, the pages fill the width of the preview. The zoom buttons change the zoom from 25% to 400%, and they start from the size that the pages have. If the pages are wider than the preview, you can scroll to the left and to the right.
+- By default, the pages fill the width of the preview. The zoom buttons change the zoom from 25% to 400%, and they start from the size that the pages have. A person can also type the number between the buttons (D487). If the pages are wider than the preview, you can scroll to the left and to the right.
 - If the text has errors, the preview continues to show the last pages without errors. A bar above the pages shows the first error, its file, and its line. The bar tells that the pages are from the last correct text (D377).
 - A button in the toolbar of the preview opens the preview in its own window, for example on a second screen. The editor then uses the full width of the main window. To show the preview beside the editor again, close the preview window or click its button. If you close the main window, Presswork closes.
 

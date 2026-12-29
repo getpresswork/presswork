@@ -6506,6 +6506,7 @@ impl App {
             menu::Item::Larger => self.change_scale(Scale::larger),
             menu::Item::Smaller => self.change_scale(Scale::smaller),
             menu::Item::UsualSize => self.change_scale(|_| Scale::default()),
+            menu::Item::Size(percent) => self.change_scale(|_| Scale::of(percent)),
             menu::Item::Vim => {
                 self.vim = self.vim.is_none().then(Vim::default);
                 self.appearance.set_vim(self.vim.is_some());

@@ -21,6 +21,7 @@ use presswork_ui::confirm::confirms;
 use presswork_ui::context_menu::{Entry, context_menu};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
+use presswork_ui::number_field::number_field;
 use presswork_ui::scale::scale;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
@@ -154,6 +155,7 @@ pub(crate) enum Message {
     Density(f32),
     ZoomIn,
     ZoomOut,
+    ZoomTo(u16),
     FitWidth,
     FitPage,
     PageInput(String),
@@ -563,7 +565,7 @@ impl PdfView {
                 self.density = density.clamp(SMALLEST_DENSITY, LARGEST_DENSITY);
                 Task::none()
             }
-            Message::ZoomIn | Message::ZoomOut | Message::FitWidth => {
+            Message::ZoomIn | Message::ZoomOut | Message::ZoomTo(_) | Message::FitWidth => {
                 self.set_zoom(&message);
                 self.return_to_place().unwrap_or_else(Task::none)
             }
@@ -1040,6 +1042,7 @@ impl PdfView {
                     .find(|step| f32::from(*step) < current - SAME)
                     .unwrap_or(STEPS[0]),
             ),
+            Message::ZoomTo(percent) => Zoom::Percent(*percent),
             _ => Zoom::FitWidth,
         };
     }
@@ -1573,12 +1576,13 @@ impl PdfView {
                 Some(Message::ZoomOut),
                 localizer.text("reader-zoom-out")
             ),
-            text(numbers::percent(localizer, format!("{percent:.0}")))
-                .size(font_size::SMALL)
-                .font(font::MONO)
-                .style(style::muted)
-                .width(PERCENT_WIDTH)
-                .align_x(Horizontal::Center),
+            number_field(
+                numbers::percent(localizer, format!("{percent:.0}")),
+                STEPS[0]..=STEPS[STEPS.len() - 1],
+                PERCENT_WIDTH,
+                style::quiet_field,
+                Message::ZoomTo,
+            ),
             tool(
                 Icon::ZoomIn,
                 false,
@@ -2423,6 +2427,8 @@ mod tests {
         assert!(view.known_scale() < fitted);
         settle(&mut view, Message::FitWidth);
         assert!((view.known_scale() - fitted).abs() < f32::EPSILON);
+        settle(&mut view, Message::ZoomTo(137));
+        assert!((view.known_scale() - 1.37 * PX_PER_PT).abs() < 0.001);
     }
 
     #[test]

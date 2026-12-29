@@ -4,6 +4,7 @@ use iced::{Center, Element, Fill};
 use presswork_i18n::{fold, numbers};
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::icon::icon;
+use presswork_ui::number_field::number_field;
 use presswork_ui::theme::Scheme;
 use presswork_ui::widget::{checkbox, dialog_button, small_button};
 use presswork_ui::widget::{text, text_input};
@@ -20,6 +21,7 @@ const LABEL_WIDTH: f32 = 120.0;
 const TREE_WIDTH: f32 = 150.0;
 const WIDTH: f32 = 640.0;
 const PAGE_HEIGHT: f32 = 260.0;
+const SIZE_WIDTH: f32 = 64.0;
 pub(crate) const SEARCH: &str = "settings-search";
 
 const LANGUAGES: [Option<Language>; 3] = [None, Some(Language::English), Some(Language::Spanish)];
@@ -323,7 +325,13 @@ fn size_row<'a>(localizer: &Localizer, appearance: &Appearance) -> Element<'a, A
     let back = (appearance.scale() != Scale::default()).then(|| step(Item::UsualSize));
     row![
         step(Item::Smaller),
-        text(numbers::percent(localizer, percent)).size(font_size::SMALL),
+        number_field(
+            numbers::percent(localizer, percent),
+            Scale::LIMITS,
+            SIZE_WIDTH,
+            style::field,
+            |percent| AppMessage::MenuItem(Item::Size(percent)),
+        ),
         step(Item::Larger),
     ]
     .push(back)
@@ -371,6 +379,24 @@ mod tests {
             let mut ui = simulator(dialog.view(&localizer, &appearance, &[]));
             assert!(ui.find(percent).is_ok(), "{percent}");
         }
+    }
+
+    #[test]
+    fn a_person_can_type_the_size_of_the_interface() {
+        let localizer = Localizer::english();
+        let appearance = Appearance::default();
+        let dialog = dialog(Section::Appearance, "");
+        let mut ui = simulator(dialog.view(&localizer, &appearance, &[]));
+
+        ui.click("100%").unwrap();
+        ui.typewrite("137");
+        ui.tap_key(iced::keyboard::key::Named::Enter);
+
+        let messages: Vec<AppMessage> = ui.into_messages().collect();
+        assert!(
+            matches!(messages[..], [AppMessage::MenuItem(Item::Size(137))]),
+            "{messages:?}"
+        );
     }
 
     #[test]

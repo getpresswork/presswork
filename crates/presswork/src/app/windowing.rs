@@ -121,7 +121,7 @@ impl App {
         self.appearance.scale().factor()
     }
 
-    pub(super) fn change_scale(&mut self, change: fn(Scale) -> Scale) -> Task<Message> {
+    pub(super) fn change_scale(&mut self, change: impl FnOnce(Scale) -> Scale) -> Task<Message> {
         self.appearance.set_scale(change(self.appearance.scale()));
         self.scaled()
     }
@@ -288,6 +288,11 @@ mod tests {
         for (key, percent) in [("=", 110), ("+", 125), ("-", 110)] {
             send(&mut app, press(key));
             assert_eq!(app.appearance.scale().percent(), percent, "{key}");
+            assert!((presswork_ui::scale::scale() - app.scale()).abs() < f32::EPSILON);
+        }
+        for (typed, percent) in [(137, 137), (20, 75), (900, 200)] {
+            send(&mut app, Message::MenuItem(Item::Size(typed)));
+            assert_eq!(app.appearance.scale().percent(), percent);
             assert!((presswork_ui::scale::scale() - app.scale()).abs() < f32::EPSILON);
         }
         send(&mut app, Message::MenuItem(Item::UsualSize));

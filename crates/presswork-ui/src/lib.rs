@@ -13,6 +13,7 @@ pub mod island;
 pub mod line;
 pub mod line_height;
 pub mod movable;
+pub mod number_field;
 pub mod radius;
 pub mod reveal;
 pub mod rows;

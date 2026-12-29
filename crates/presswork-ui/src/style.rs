@@ -446,6 +446,18 @@ pub fn field(theme: &Theme, status: text_input::Status) -> text_input::Style {
     }
 }
 
+/// A field in a row of tools. It looks like text until the pointer or the focus is on it.
+#[must_use]
+pub fn quiet_field(theme: &Theme, status: text_input::Status) -> text_input::Style {
+    let mut style = field(theme, status);
+    if matches!(status, text_input::Status::Active) {
+        style.background = Color::TRANSPARENT.into();
+        style.border.color = Color::TRANSPARENT;
+        style.value = colors(theme).ink_muted;
+    }
+    style
+}
+
 pub fn field_or_error(correct: bool) -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
     move |theme, status| {
         let mut style = field(theme, status);
@@ -1001,6 +1013,20 @@ mod tests {
             Some(Tone::Danger.color(&LIGHT))
         );
         assert_eq!(tone(Tone::Accent)(&theme).color, Some(LIGHT.accent));
+    }
+
+    #[test]
+    fn a_quiet_field_shows_its_border_only_for_the_pointer_and_the_focus() {
+        let theme = light();
+        let border = |status| quiet_field(&theme, status).border.color;
+
+        assert_eq!(border(text_input::Status::Active), Color::TRANSPARENT);
+        for status in [
+            text_input::Status::Hovered,
+            text_input::Status::Focused { is_hovered: false },
+        ] {
+            assert_eq!(border(status), field(&theme, status).border.color);
+        }
     }
 
     #[test]

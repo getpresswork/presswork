@@ -1,3 +1,4 @@
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 use presswork_i18n::Language;
@@ -50,12 +51,18 @@ impl Default for Scale {
 }
 
 impl Scale {
+    pub(crate) const LIMITS: RangeInclusive<u16> = SCALES[0]..=SCALES[SCALES.len() - 1];
+
     fn saved(percent: u16) -> Self {
-        if SCALES.contains(&percent) {
+        if Self::LIMITS.contains(&percent) {
             Self(percent)
         } else {
             Self::default()
         }
+    }
+
+    pub(crate) fn of(percent: u16) -> Self {
+        Self(percent.clamp(*Self::LIMITS.start(), *Self::LIMITS.end()))
     }
 
     pub(crate) fn percent(self) -> u16 {

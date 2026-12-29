@@ -4907,3 +4907,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - Each copy has a number, and an old copy cannot replace a newer one. It also cannot come back after a save.
 - **Reason:** In a chapter of 1.2 MB, one letter read all 1,176 lines, copied the text about 12 times, and wrote the recovery copy in the thread that draws the window.
 - **Other options:** A recovery copy only each 3 seconds in a long file, as before. A crash then loses the last sentences.
+
+## D487. A person can type a size
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner: "set size by typing number".
+- **Decision:**
+  - The size of the interface in the settings, the zoom of the preview, and the zoom of the PDF reader are fields between the two zoom buttons. A click selects the number, and Enter or a click somewhere else sets the new one.
+  - A number outside the limits becomes the nearest limit. Escape, or text without a number, gives the number from before.
+  - Each whole number between the limits is possible. The buttons and the keys go on from there to the next step.
+  - In a row of tools, the field looks like text until the pointer or the focus is on it.
+- **Reason:** The steps of the buttons have no 105% or 137%, and four clicks for one size are slow.
