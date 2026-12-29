@@ -164,28 +164,31 @@ impl Desk {
         Ok(self.folder.path().canonicalize()?.join(name))
     }
 
-    /// Runs the actions, and gives the answer to each of them.
-    fn run(&self, launcher: &str) -> io::Result<(BTreeMap<String, String>, String)> {
+    /// The command for a program in the sandbox. It starts in the folder of the book.
+    fn command(&self, launcher: &str, program: &Path) -> io::Result<Command> {
         let own = std::env::current_exe()?;
-        let scratch = self.path("scratch")?;
         let access = Access {
             read: vec![own.clone(), self.path("book")?],
             write: vec![self.path("cache")?],
-            home: scratch.clone(),
+            home: self.path("scratch")?,
         };
-        let sandbox = Sandbox::new(
-            [own.clone().into_os_string()]
-                .into_iter()
-                .chain(only(launcher)),
-        );
-        let output = sandbox
-            .command(&access, &own)
-            .map_err(io::Error::other)?
+        let launcher = [own.into_os_string()].into_iter().chain(only(launcher));
+        let mut command = Sandbox::new(launcher)
+            .command(&access, program)
+            .map_err(io::Error::other)?;
+        command.current_dir(self.path("book")?);
+        Ok(command)
+    }
+
+    /// Runs the actions, and gives the answer to each of them.
+    fn run(&self, launcher: &str) -> io::Result<(BTreeMap<String, String>, String)> {
+        let scratch = self.path("scratch")?;
+        let output = self
+            .command(launcher, &std::env::current_exe()?)?
             .args(only("tests::program"))
             .args([&scratch, &self.path("book")?, &self.path("private/key")?])
             .arg(self.listener.local_addr()?.to_string())
             .arg(self.mail.local_addr()?.to_string())
-            .current_dir(self.path("book")?)
             .output()?;
         let status = output.status.to_string().into_bytes();
         let words = [output.stdout, output.stderr, status].concat();
@@ -234,21 +237,36 @@ fn a_program_reaches_only_its_own_files() {
     assert_limits("tests::launcher");
 }
 
+/// A program of the system that finds words in a file.
+fn finder() -> PathBuf {
+    if cfg!(windows) {
+        let system = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+        Path::new(&system).join(r"System32\findstr.exe")
+    } else {
+        "/usr/bin/grep".into()
+    }
+}
+
+#[test]
+fn the_output_and_the_exit_code_of_a_program_come_back() {
+    let desk = Desk::new().unwrap();
+    let find = |word: &str| {
+        let mut command = desk.command("tests::launcher", &finder()).unwrap();
+        let output = command.args([word, "main.typ"]).output().unwrap();
+        let words = String::from_utf8_lossy(&output.stdout).into_owned();
+        (words.contains("= Ink"), output.status.code())
+    };
+
+    assert_eq!(find("Ink"), (true, Some(0)));
+    assert_eq!(find("Water"), (false, Some(1)));
+}
+
 #[test]
 fn a_program_that_is_not_there_does_not_start() {
     let desk = Desk::new().unwrap();
-    let own = std::env::current_exe().unwrap();
-    let access = Access {
-        read: vec![own.clone()],
-        write: Vec::new(),
-        home: desk.path("scratch").unwrap(),
-    };
-    let launcher = [own.into_os_string()]
-        .into_iter()
-        .chain(only("tests::launcher"));
 
-    let output = Sandbox::new(launcher)
-        .command(&access, &desk.path("missing").unwrap())
+    let output = desk
+        .command("tests::launcher", &desk.path("missing").unwrap())
         .unwrap()
         .output()
         .unwrap();
