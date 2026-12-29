@@ -520,7 +520,7 @@ impl Editor {
     }
 
     fn places_of(&self, range: SelectionRange, whole_word: bool) -> Vec<Range<usize>> {
-        let text = self.document.buffer().to_string();
+        let text = self.document.buffer().text();
         let query = Query {
             text: text[range.start().offset()..range.end().offset()].to_owned(),
             match_case: true,

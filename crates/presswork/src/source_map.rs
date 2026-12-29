@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::sync::Arc;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct SourceMap {
@@ -22,7 +23,10 @@ impl SourceMap {
         Self { removed }
     }
 
-    pub(crate) fn text(&self, editor_text: &str) -> String {
+    pub(crate) fn text(&self, editor_text: Arc<str>) -> Arc<str> {
+        if self.removed.is_empty() {
+            return editor_text;
+        }
         let mut text = String::with_capacity(editor_text.len());
         let mut at = 0;
         for range in &self.removed {
@@ -30,7 +34,7 @@ impl SourceMap {
             at = range.end.min(editor_text.len());
         }
         text.push_str(&editor_text[at..]);
-        text
+        text.into()
     }
 
     pub(crate) fn to_compiled(&self, offset: usize) -> usize {
@@ -74,9 +78,11 @@ mod tests {
 
     #[test]
     fn the_compiled_text_has_no_removed_text() {
-        assert_eq!(without_big().text(EDITOR), "The cat sat.");
-        assert_eq!(SourceMap::removing([12..16, 0..4]).text(EDITOR), "big cat ");
-        assert_eq!(SourceMap::default().text(EDITOR), EDITOR);
+        let text = |map: SourceMap| map.text(EDITOR.into()).to_string();
+
+        assert_eq!(text(without_big()), "The cat sat.");
+        assert_eq!(text(SourceMap::removing([12..16, 0..4])), "big cat ");
+        assert_eq!(text(SourceMap::default()), EDITOR);
     }
 
     #[test]

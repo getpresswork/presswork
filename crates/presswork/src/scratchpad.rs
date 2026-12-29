@@ -46,7 +46,7 @@ impl Scratchpad {
             return;
         }
         self.kept = Some(mark);
-        let text = editor.document().buffer().to_string();
+        let text = editor.document().buffer().text();
         if let Err(error) = write_kept_text(file, &text) {
             tracing::warn!(%error, path = %file.display(), "The scratchpad was not saved");
         }

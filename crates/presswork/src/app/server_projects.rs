@@ -260,8 +260,8 @@ impl App {
         } else {
             return;
         };
-        let before = editor.document().buffer().to_string();
-        if before == text {
+        let before = editor.document().buffer().text();
+        if *before == *text {
             return;
         }
         let author = editor.suggesting().map(str::to_owned);
@@ -462,11 +462,11 @@ impl App {
         } else {
             return;
         };
-        let text = editor.document().buffer().to_string();
+        let text = editor.document().buffer().text();
         if text.is_empty() {
             return;
         }
-        match ChangeSet::new(0, [Edit::insert(Position::new(0), text)]) {
+        match ChangeSet::new(0, [Edit::insert(Position::new(0), &*text)]) {
             Ok(changes) => self.share_in(path, &changes),
             Err(error) => {
                 tracing::error!(%error, "The text of a new file did not go to the server");
@@ -853,7 +853,7 @@ impl App {
     pub(super) fn show_library_text(&mut self, text: &str) {
         let path = Path::new(BIBLIOGRAPHY_FILE);
         if self.file.as_deref() == Some(path) {
-            if self.editor.document().buffer().to_string() != text {
+            if *self.editor.document().buffer().text() != *text {
                 self.editor = Editor::new(text);
                 self.saved = self.editor.revision();
                 self.apply_suggesting();

@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use futures::channel::oneshot;
 use presswork_typst::{Analysis, Completions, Definition, Signature, Tooltip};
@@ -6,7 +7,7 @@ use presswork_typst::{Analysis, Completions, Definition, Signature, Tooltip};
 pub(crate) fn definition(
     analysis: Analysis,
     file: Option<PathBuf>,
-    text: String,
+    text: Arc<str>,
     offset: usize,
 ) -> impl Future<Output = Option<Definition>> + Send + 'static {
     run(move || analysis.definition(file.as_deref(), &text, offset))
@@ -15,7 +16,7 @@ pub(crate) fn definition(
 pub(crate) fn tooltip(
     analysis: Analysis,
     file: Option<PathBuf>,
-    text: String,
+    text: Arc<str>,
     offset: usize,
 ) -> impl Future<Output = Option<Tooltip>> + Send + 'static {
     run(move || analysis.tooltip(file.as_deref(), &text, offset))
@@ -24,7 +25,7 @@ pub(crate) fn tooltip(
 pub(crate) fn completions(
     analysis: Analysis,
     file: Option<PathBuf>,
-    text: String,
+    text: Arc<str>,
     offset: usize,
     explicit: bool,
 ) -> impl Future<Output = Option<Completions>> + Send + 'static {
@@ -34,7 +35,7 @@ pub(crate) fn completions(
 pub(crate) fn signature(
     analysis: Analysis,
     file: Option<PathBuf>,
-    text: String,
+    text: Arc<str>,
     offset: usize,
 ) -> impl Future<Output = Option<Signature>> + Send + 'static {
     run(move || analysis.signature(file.as_deref(), &text, offset))
@@ -86,7 +87,7 @@ mod tests {
         let tooltip = futures::executor::block_on(tooltip(
             analysis(text),
             None,
-            text.to_owned(),
+            text.into(),
             text.find("10pt").unwrap() + 1,
         ));
 
@@ -103,7 +104,7 @@ mod tests {
         let definition = futures::executor::block_on(definition(
             analysis(text),
             None,
-            text.to_owned(),
+            text.into(),
             text.rfind("gap").unwrap() + 1,
         ));
 
@@ -117,7 +118,7 @@ mod tests {
         let completions = futures::executor::block_on(completions(
             analysis(text),
             None,
-            text.to_owned(),
+            text.into(),
             text.len(),
             false,
         ));

@@ -186,7 +186,7 @@ impl App {
             let Some(editor) = self.editor_of(&old.file) else {
                 continue;
             };
-            let (now, before) = (editor.document().buffer().to_string(), old.text.to_string());
+            let (now, before) = (editor.document().buffer().text(), old.text.to_string());
             let edits: Vec<_> = line_replacements(&now, &before)
                 .into_iter()
                 .filter_map(|(lines, new)| {

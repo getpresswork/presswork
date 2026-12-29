@@ -4896,3 +4896,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The messages were already in Fluent files, so a second language needs no new structure.
 - **Not in this version:** Spanish text in the log, in the answers of the server that name a special fault, in the emails of the server, in the page of a proof for a person without Presswork, in the help of the command-line tool, in the user guide, and on the website. The messages of Typst, Python, and the system stay in their own language.
 - **Other options:** The ICU data for dates and numbers. It adds some megabytes to the program for two languages with simple rules.
+
+## D486. A key press reads only the lines that it changes
+
+- **Status:** Accepted, 2026-12-29. This changes the last rule of D357. **Origin:** Project owner: "typing feels better but not perfect".
+- **Decision:**
+  - After an edit, the editor finds the colors and the glyphs again only for the changed lines and one line on each side. The other lines only move. If a change can reach all lines, for example the start of a comment without an end, the editor reads all lines again.
+  - All parts of the application read one shared copy of the text of a file. An edit makes this copy one time.
+  - A thread of its own writes the recovery copy of D289 after each change to the text. If the disk is slower than the edits, the thread writes only the newest text. A save waits until the disk has the copy.
+  - Each copy has a number, and an old copy cannot replace a newer one. It also cannot come back after a save.
+- **Reason:** In a chapter of 1.2 MB, one letter read all 1,176 lines, copied the text about 12 times, and wrote the recovery copy in the thread that draws the window.
+- **Other options:** A recovery copy only each 3 seconds in a long file, as before. A crash then loses the last sentences.

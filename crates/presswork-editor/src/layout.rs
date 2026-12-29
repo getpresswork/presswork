@@ -93,46 +93,124 @@ impl Layout {
         if self.key.is_none_or(|old| old.colors != *colors) {
             self.cache.clear();
         }
-        highlighter.sync(editor);
-        let buffer = editor.document().buffer();
-        let spans = highlighter.spans(0..buffer.len());
-        let mut previous = std::mem::take(&mut self.cache);
-        let mut lines = Vec::with_capacity(buffer.line_count());
-        let mut top = 0.0;
-        let mut next_span = 0;
-        for index in 0..buffer.line_count() {
-            let start = buffer.line_start(index).offset();
-            let end = buffer.line_end(index).offset();
-            let text = buffer.line(index).unwrap_or_default();
-            let pieces = pieces(&spans, &mut next_span, start..end);
-            let hash = hash_line(&text, &pieces);
-            let paragraph = self
-                .cache
-                .get(&hash)
-                .cloned()
-                .or_else(|| previous.remove(&hash))
-                .unwrap_or_else(|| shape(&text, &pieces, colors, width));
-            self.cache.insert(hash, paragraph.clone());
-            let hidden = editor
+        let is_same_look = self.key.is_some_and(|old| {
+            highlighter.version() == Some((old.editor, old.revision))
+                && Key {
+                    revision: key.revision,
+                    folds: key.folds,
+                    ..old
+                } == key
+        });
+        let changed = highlighter.sync(editor);
+        let new_len = editor.document().buffer().len();
+        self.key = Some(key);
+        if is_same_look && changed != (0..new_len) {
+            self.shape_lines(editor, highlighter, colors, changed);
+        } else {
+            self.shape_all(editor, highlighter, colors);
+        }
+        for line in &mut self.lines {
+            let is_hidden = editor
                 .folds()
                 .iter()
-                .any(|fold| fold.start.offset() <= start && start < fold.end.offset());
-            let height = height(&paragraph, hidden);
-            lines.push(Line {
-                start,
-                len: end - start,
-                top,
-                height,
-                hidden,
-                paragraph,
-                hash,
-            });
-            top += height;
+                .any(|fold| fold.start.offset() <= line.start && line.start < fold.end.offset());
+            if line.hidden != is_hidden {
+                line.hidden = is_hidden;
+                line.height = height(&line.paragraph, is_hidden);
+            }
         }
-        self.lines = lines;
-        self.key = Some(key);
-        self.unwrapped = 0;
         self.wrap_part(editor, highlighter, colors);
+    }
+
+    fn shape_all(&mut self, editor: &Editor, highlighter: &Highlighter, colors: &Colors) {
+        let lines = 0..editor.document().buffer().line_count();
+        let earlier = std::mem::take(&mut self.cache);
+        self.lines = self.shaped(editor, highlighter, colors, lines, earlier);
+        self.unwrapped = 0;
+    }
+
+    /// Shapes only the lines of an edit. The text before and after the changed range is the
+    /// same as before, so the other lines only move.
+    fn shape_lines(
+        &mut self,
+        editor: &Editor,
+        highlighter: &Highlighter,
+        colors: &Colors,
+        changed: Range<usize>,
+    ) {
+        let buffer = editor.document().buffer();
+        let line_of = |offset| buffer.line_of(Position::new(offset));
+        // A line break of two characters can be half in the range. Thus one more line on each
+        // side is new.
+        let first = line_of(changed.start).saturating_sub(1);
+        let last = (line_of(changed.end) + 1).min(buffer.line_count() - 1);
+        let after = buffer.line_count() - 1 - last;
+        let old = first..self.lines.len() - after;
+        let (old_len, new_len) = (self.text_len(), buffer.len());
+
+        let new = self.shaped(editor, highlighter, colors, first..last + 1, HashMap::new());
+        let end = first + new.len();
+        if self.unwrapped >= old.end {
+            self.unwrapped = self.unwrapped - old.end + end;
+        } else {
+            self.unwrapped = self.unwrapped.min(first);
+        }
+        let gone: Vec<u64> = self.lines.splice(old, new).map(|line| line.hash).collect();
+        for line in &mut self.lines[end..] {
+            line.start = line.start + new_len - old_len;
+        }
+        for hash in gone {
+            if self.lines.iter().all(|line| line.hash != hash) {
+                self.cache.remove(&hash);
+            }
+        }
+        for index in first..end {
+            self.wrap(editor, highlighter, colors, index);
+        }
+    }
+
+    /// The paragraphs of some lines. A line with the text and the colors of an earlier line
+    /// takes its paragraph.
+    fn shaped(
+        &mut self,
+        editor: &Editor,
+        highlighter: &Highlighter,
+        colors: &Colors,
+        lines: Range<usize>,
+        mut earlier: HashMap<u64, Paragraph>,
+    ) -> Vec<Line> {
+        let buffer = editor.document().buffer();
+        let width = self.key.map_or(0.0, |key| f32::from_bits(key.width));
+        let text = buffer.line_start(lines.start).offset()..buffer.line_end(lines.end - 1).offset();
+        let spans = highlighter.spans(text);
+        let mut next_span = 0;
+        #[cfg(test)]
+        tests::READ.set(tests::READ.get() + lines.len());
+        lines
+            .map(|index| {
+                let start = buffer.line_start(index).offset();
+                let end = buffer.line_end(index).offset();
+                let text = buffer.line(index).unwrap_or_default();
+                let pieces = pieces(&spans, &mut next_span, start..end);
+                let hash = hash_line(&text, &pieces);
+                let paragraph = self
+                    .cache
+                    .get(&hash)
+                    .cloned()
+                    .or_else(|| earlier.remove(&hash))
+                    .unwrap_or_else(|| shape(&text, &pieces, colors, width));
+                self.cache.insert(hash, paragraph.clone());
+                Line {
+                    start,
+                    len: end - start,
+                    top: 0.0,
+                    height: height(&paragraph, false),
+                    hidden: false,
+                    paragraph,
+                    hash,
+                }
+            })
+            .collect()
     }
 
     /// Whether each line has the rows of the current width.
@@ -528,6 +606,7 @@ pub(crate) mod tests {
     thread_local! {
         /// How many lines of text this test shaped.
         pub(crate) static SHAPED: Cell<usize> = const { Cell::new(0) };
+        pub(crate) static READ: Cell<usize> = const { Cell::new(0) };
     }
 
     pub(crate) fn load_fonts() {
@@ -838,6 +917,82 @@ pub(crate) mod tests {
         assert_eq!(SHAPED.get(), shaped + 1);
         let is_wrapped = |line: &Line| line.paragraph.bounds().width.to_bits() == 300_f32.to_bits();
         assert!(layout.lines().iter().all(is_wrapped));
+    }
+
+    /// What a person sees of each line, and the place of the line in the text.
+    fn seen(layout: &Layout) -> Vec<(usize, usize, u64, u32, u32, bool)> {
+        layout
+            .lines()
+            .iter()
+            .map(|line| {
+                let (top, height) = (line.top.to_bits(), line.height.to_bits());
+                (line.start, line.len, line.hash, top, height, line.hidden)
+            })
+            .collect()
+    }
+
+    fn whole(editor: &Editor, width: f32) -> Layout {
+        let mut layout = Layout::default();
+        layout.update(editor, &mut Highlighter::default(), &LIGHT, width);
+        layout
+    }
+
+    #[test]
+    fn an_edit_gives_the_same_lines_as_a_new_layout() {
+        const PIECES: [&str; 14] = [
+            "ink", "\n", "\r\n", "\r", "*", "_", "$", "/*", "*/", "```", "#[", "]", "= é\n", "",
+        ];
+        load_fonts();
+        let text = "= Ink\n\nThe *old* press // of oak\n#let a = [One\ntwo]\r\n/* gone\n*/ $x$\n";
+        let mut editor = Editor::new(&text.repeat(4));
+        let mut highlighter = Highlighter::default();
+        let mut layout = Layout::default();
+        layout.update(&editor, &mut highlighter, &LIGHT, 200.0);
+        let mut random = 7_usize;
+        let mut next = |end: usize| {
+            random = random.wrapping_mul(1_103_515_245).wrapping_add(12_345) % (1 << 31);
+            (random >> 8) % end
+        };
+
+        for step in 0..400 {
+            let places = positions(&editor.document().buffer().text());
+            let start = next(places.len());
+            let end = (start + next(6)).min(places.len() - 1);
+            for (position, extend) in [(places[start], false), (places[end], true)] {
+                let goal = None;
+                let select = crate::Action::MoveTo {
+                    position,
+                    extend,
+                    goal,
+                };
+                editor.perform(select, std::time::Instant::now()).unwrap();
+            }
+            let piece = crate::Action::Insert(PIECES[next(PIECES.len())].to_owned());
+            editor.perform(piece, std::time::Instant::now()).unwrap();
+            layout.update(&editor, &mut highlighter, &LIGHT, 200.0);
+
+            assert_eq!(seen(&layout), seen(&whole(&editor, 200.0)), "step {step}");
+            assert_eq!(layout.text_len(), editor.document().buffer().len());
+        }
+        let used: std::collections::HashSet<u64> =
+            layout.lines().iter().map(|line| line.hash).collect();
+        assert_eq!(layout.cache.len(), used.len());
+    }
+
+    #[test]
+    fn an_edit_reads_only_the_lines_near_it() {
+        load_fonts();
+        let mut editor = Editor::new(&long_text());
+        let mut highlighter = Highlighter::default();
+        let mut layout = Layout::default();
+        layout.update(&editor, &mut highlighter, &LIGHT, 300.0);
+        let read = READ.get();
+
+        let word = crate::Action::Insert("x".to_owned());
+        editor.perform(word, std::time::Instant::now()).unwrap();
+        layout.update(&editor, &mut highlighter, &LIGHT, 300.0);
+
+        assert!(READ.get() - read < 5, "{} lines", READ.get() - read);
     }
 
     #[test]

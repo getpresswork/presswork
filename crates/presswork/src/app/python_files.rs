@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use iced::Task;
@@ -62,17 +63,17 @@ impl App {
 
     pub(super) fn set_python_indent(&mut self) {
         if self.edits_python() {
-            let text = self.editor.document().buffer().to_string();
+            let text = self.editor.document().buffer().text();
             self.editor.set_indent(presswork_python_text::step(&text));
         }
     }
 
     /// The text of each open Python file, because the files on the disk can be older.
-    fn python_texts(&self, file: &Path, text: String) -> Vec<(PathBuf, String)> {
+    fn python_texts(&self, file: &Path, text: Arc<str>) -> Vec<(PathBuf, Arc<str>)> {
         self.others
             .iter()
             .filter(|(path, _)| is_python(path))
-            .map(|(path, open)| (path.clone(), open.editor.document().buffer().to_string()))
+            .map(|(path, open)| (path.clone(), open.editor.document().buffer().text()))
             .chain([(file.to_path_buf(), text)])
             .collect()
     }
@@ -181,7 +182,7 @@ impl App {
         }) else {
             return Task::none();
         };
-        let text = self.editor.document().buffer().to_string();
+        let text = self.editor.document().buffer().text();
         self.beside.data.start(version, &text);
         let check = async {
             tokio::time::sleep(PAUSE).await;
@@ -297,7 +298,7 @@ impl App {
     /// The spaces before a new line at the end of a line of Python.
     pub(super) fn python_newline(&self) -> Option<Action> {
         self.python_file()?;
-        let text = self.editor.document().buffer().to_string();
+        let text = self.editor.document().buffer().text();
         let spaces = presswork_python_text::indent_after(&text, self.cursor().offset())?;
         Some(Action::Insert(format!("\n{spaces}")))
     }

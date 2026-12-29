@@ -64,7 +64,7 @@ pub use book_index::{
     index_import, index_mark, index_marks, renamed_index_terms,
 };
 pub use clock::today;
-pub use comments::{citation_keys, comment_ranges};
+pub use comments::{Comments, citation_keys};
 pub use compile::{Compilation, Diagnostic, Severity, compile};
 pub use cover::{COVER_FILE, Cover, CoverField, cover_picture};
 pub use docs::{

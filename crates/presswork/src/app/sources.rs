@@ -143,7 +143,7 @@ impl App {
         if !self.edits_typst() {
             return self.tell("design-needs-typst");
         }
-        let text = self.editor.document().buffer().to_string();
+        let text = self.editor.document().buffer().text();
         let cursor = self
             .editor
             .document()
@@ -419,7 +419,9 @@ mod tests {
              #set text(lang: \"en\", hyphenate: true, size: 10pt)\n{}",
             PARAGRAPHS.join("\n\n")
         );
-        let output = crate::compiler::Compiler::new().run_now(source).unwrap();
+        let output = crate::compiler::Compiler::new()
+            .run_now(source.as_str())
+            .unwrap();
         let file = output
             .analysis
             .unwrap()

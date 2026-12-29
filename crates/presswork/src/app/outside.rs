@@ -257,7 +257,7 @@ pub(super) fn save_over(
 
 fn take_text(root: &Path, file: &Path, editor: &mut Editor, text: &str) -> bool {
     let suggestions = editor.document().suggestions();
-    let current = sidecar::file_text(&editor.document().buffer().to_string(), suggestions);
+    let current = sidecar::file_text(&editor.document().buffer().text(), suggestions);
     let map = removed(editor, SuggestionKind::Insertion);
     let edits = line_replacements(&current, text)
         .into_iter()
@@ -267,7 +267,7 @@ fn take_text(root: &Path, file: &Path, editor: &mut Editor, text: &str) -> bool 
         return false;
     }
     let document = editor.document();
-    let whole = document.buffer().to_string();
+    let whole = document.buffer().text();
     if let Err(error) = sidecar::save(root, file, &whole, document.suggestions()) {
         tracing::warn!(%error, "The suggestions were not saved");
     }

@@ -184,7 +184,7 @@ impl ProjectSearch {
             return;
         }
         self.current = Some(current);
-        self.set_text(path, &editor.document().buffer().to_string());
+        self.set_text(path, &editor.document().buffer().text());
     }
 
     pub(crate) fn found_files(&self) -> Vec<PathBuf> {

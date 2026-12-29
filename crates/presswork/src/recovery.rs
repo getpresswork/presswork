@@ -1,7 +1,10 @@
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::Duration;
 
 use presswork_editor::Editor;
 use presswork_project::{read_kept_list, write_kept};
@@ -12,20 +15,45 @@ use crate::sidecar::Sidecar;
 
 const FILE: &str = ".presswork/recovery.json";
 pub(crate) const PAUSE: Duration = Duration::from_secs(3);
-const QUICK: Duration = Duration::from_millis(5);
 
 #[derive(Debug, Default)]
 pub(crate) struct Recovery {
     kept: Vec<(PathBuf, u64, u64)>,
     problem: Option<io::ErrorKind>,
-    spent: Duration,
     edit: (u64, u64),
+    disk: Arc<Disk>,
+}
+
+/// The recovery file, for the window and for the thread that writes after an edit.
+///
+/// Each copy of the texts has a number. A copy goes to the disk only while its number is the
+/// newest one, so an old copy cannot replace a new one or come back after a save.
+#[derive(Debug, Default)]
+struct Disk {
+    newest: AtomicU64,
+    /// The number of the copy that is in the file. The lock lets only one copy go to the disk
+    /// at a time.
+    written: Mutex<u64>,
+    waits: Mutex<Waits>,
+}
+
+#[derive(Debug, Default)]
+struct Waits {
+    copy: Option<Copy>,
+    has_writer: bool,
+}
+
+#[derive(Debug)]
+struct Copy {
+    number: u64,
+    root: PathBuf,
+    files: Vec<Unsaved>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Unsaved {
     pub(crate) file: PathBuf,
-    pub(crate) text: String,
+    pub(crate) text: Arc<str>,
     pub(crate) suggestions: Vec<Suggestion>,
 }
 
@@ -45,29 +73,34 @@ impl Recovery {
         std::mem::replace(&mut self.edit, edit) != edit
     }
 
-    pub(crate) fn is_quick(&self) -> bool {
-        self.spent <= QUICK
+    /// Keeps the texts without a wait for the disk. If the disk is slower than the edits, it
+    /// gets only the newest texts.
+    pub(crate) fn keep_soon(&mut self, root: &Path, files: &[(&Path, &Editor)]) {
+        self.kept = marks(files);
+        self.problem = None;
+        Disk::write_soon(
+            &self.disk,
+            Copy {
+                number: self.disk.next(),
+                root: root.to_path_buf(),
+                files: unsaved(files),
+            },
+        );
     }
 
+    /// Keeps the texts now. Gives `true` if they are on the disk.
     pub(crate) fn keep(&mut self, root: &Path, files: &[(&Path, &Editor)]) -> bool {
-        let marks: Vec<_> = files
-            .iter()
-            .map(|(file, editor)| (file.to_path_buf(), editor.id(), editor.revision()))
-            .collect();
-        if self.kept == marks && self.problem.is_none() {
+        let marks = marks(files);
+        if self.kept == marks && self.problem.is_none() && self.disk.is_written() {
             return true;
         }
         self.kept = marks;
-        let start = Instant::now();
-        let written = if files.is_empty() {
-            remove(root)
-        } else {
-            write(root, files)
+        let copy = Copy {
+            number: self.disk.next(),
+            root: root.to_path_buf(),
+            files: unsaved(files),
         };
-        if let Err(error) = &written {
-            tracing::warn!(%error, "The unsaved text was not kept for a recovery");
-        }
-        self.spent = start.elapsed();
+        let written = self.disk.write(&copy);
         self.problem = written.err().map(|error| error.kind());
         self.problem.is_none()
     }
@@ -77,11 +110,97 @@ impl Recovery {
     }
 
     pub(crate) fn forget(&mut self, root: &Path) {
-        self.kept.clear();
-        if let Err(error) = remove(root) {
-            tracing::warn!(%error, "The recovery file was not deleted");
+        self.keep(root, &[]);
+    }
+}
+
+#[cfg(test)]
+impl Recovery {
+    /// Waits for the thread that writes.
+    pub(crate) fn settle(&self) {
+        while lock(&self.disk.waits).has_writer {
+            thread::sleep(Duration::from_millis(1));
         }
     }
+}
+
+impl Disk {
+    fn next(&self) -> u64 {
+        self.newest.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    fn is_written(&self) -> bool {
+        *lock(&self.written) == self.newest.load(Ordering::SeqCst)
+    }
+
+    fn write(&self, copy: &Copy) -> io::Result<()> {
+        let mut written = lock(&self.written);
+        if copy.number != self.newest.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        let result = if copy.files.is_empty() {
+            remove(&copy.root)
+        } else {
+            write(&copy.root, &copy.files)
+        };
+        match &result {
+            Ok(()) => *written = copy.number,
+            Err(error) => {
+                tracing::warn!(%error, "The unsaved text was not kept for a recovery");
+            }
+        }
+        result
+    }
+
+    fn write_soon(disk: &Arc<Self>, copy: Copy) {
+        let mut waits = lock(&disk.waits);
+        waits.copy = Some(copy);
+        if waits.has_writer {
+            return;
+        }
+        let writer = Arc::clone(disk);
+        let started = thread::Builder::new()
+            .name("recovery".to_owned())
+            .spawn(move || {
+                while let Some(copy) = writer.next_copy() {
+                    // The next tick of the window writes the text again after an error.
+                    let _ = writer.write(&copy);
+                }
+            });
+        match started {
+            Ok(_) => waits.has_writer = true,
+            Err(error) => tracing::error!(%error, "The thread for the recovery did not start"),
+        }
+    }
+
+    fn next_copy(&self) -> Option<Copy> {
+        let mut waits = lock(&self.waits);
+        let copy = waits.copy.take();
+        waits.has_writer = copy.is_some();
+        copy
+    }
+}
+
+fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
+    value.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn marks(files: &[(&Path, &Editor)]) -> Vec<(PathBuf, u64, u64)> {
+    files
+        .iter()
+        .map(|(file, editor)| (file.to_path_buf(), editor.id(), editor.revision()))
+        .collect()
+}
+
+fn unsaved(files: &[(&Path, &Editor)]) -> Vec<Unsaved> {
+    files
+        .iter()
+        .map(|(file, editor)| Unsaved {
+            file: file.to_path_buf(),
+            text: editor.document().buffer().text(),
+            suggestions: editor.document().suggestions().to_vec(),
+        })
+        .collect()
 }
 
 pub(crate) fn load(root: &Path) -> Vec<Unsaved> {
@@ -92,7 +211,7 @@ pub(crate) fn load(root: &Path) -> Vec<Unsaved> {
             let (text, suggestions) = record.content.open()?;
             Some(Unsaved {
                 file: record.file,
-                text,
+                text: text.into(),
                 suggestions,
             })
         })
@@ -104,18 +223,23 @@ fn is_inside(file: &Path) -> bool {
         .all(|part| matches!(part, Component::Normal(_)))
 }
 
-fn write(root: &Path, files: &[(&Path, &Editor)]) -> io::Result<()> {
+fn write(root: &Path, files: &[Unsaved]) -> io::Result<()> {
     let records: Vec<Record> = files
         .iter()
-        .map(|(file, editor)| {
-            let document = editor.document();
-            Record {
-                file: file.to_path_buf(),
-                content: Sidecar::new(&document.buffer().to_string(), document.suggestions()),
-            }
+        .map(|unsaved| Record {
+            file: unsaved.file.clone(),
+            content: Sidecar::new(&unsaved.text, &unsaved.suggestions),
         })
         .collect();
-    write_kept(&root.join(FILE), &records)
+    let file = root.join(FILE);
+    // A copy that comes late must not make the folder of a deleted project again.
+    if let Some(folder) = file.parent()
+        && let Err(error) = fs::create_dir(folder)
+        && error.kind() != io::ErrorKind::AlreadyExists
+    {
+        return Err(error);
+    }
+    write_kept(&file, &records)
 }
 
 fn remove(root: &Path) -> io::Result<()> {
@@ -134,7 +258,7 @@ mod tests {
     fn unsaved(file: &str, text: &str) -> Unsaved {
         Unsaved {
             file: PathBuf::from(file),
-            text: text.to_owned(),
+            text: text.into(),
             suggestions: Vec::new(),
         }
     }
@@ -171,15 +295,82 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_slow_disk_gets_the_text_only_at_the_ticks() {
-        let recovery = |milliseconds| Recovery {
-            spent: Duration::from_millis(milliseconds),
-            ..Recovery::default()
-        };
+    fn insert(editor: &mut Editor, text: &str) {
+        editor
+            .perform(
+                presswork_editor::Action::Insert(text.to_owned()),
+                std::time::Instant::now(),
+            )
+            .unwrap();
+    }
 
-        assert!(recovery(1).is_quick());
-        assert!(!recovery(40).is_quick());
+    #[test]
+    fn the_newest_text_of_quick_edits_goes_to_the_disk() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut editor = Editor::new("");
+        let mut recovery = Recovery::default();
+
+        for _ in 0..50 {
+            insert(&mut editor, "ink ");
+            recovery.keep_soon(folder.path(), &[(Path::new("main.typ"), &editor)]);
+        }
+
+        recovery.settle();
+        assert_eq!(
+            load(folder.path()),
+            [unsaved("main.typ", &"ink ".repeat(50))]
+        );
+    }
+
+    #[test]
+    fn a_copy_that_comes_late_does_not_come_back_after_a_save() {
+        let folder = tempfile::tempdir().unwrap();
+        let editor = Editor::new("= Book");
+        let files = [(Path::new("main.typ"), &editor)];
+        let mut recovery = Recovery::default();
+        let late = Copy {
+            number: recovery.disk.next(),
+            root: folder.path().to_path_buf(),
+            files: super::unsaved(&files),
+        };
+        recovery.forget(folder.path());
+
+        recovery.disk.write(&late).unwrap();
+
+        assert_eq!(load(folder.path()), []);
+        assert!(recovery.is_empty());
+    }
+
+    #[test]
+    fn a_save_waits_for_the_copy_that_the_disk_does_not_have() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join(".presswork"), "").unwrap();
+        let editor = Editor::new("= Book");
+        let files = [(Path::new("main.typ"), &editor)];
+        let mut recovery = Recovery::default();
+
+        recovery.keep_soon(folder.path(), &files);
+
+        assert!(!recovery.keep(folder.path(), &files));
+        fs::remove_file(folder.path().join(".presswork")).unwrap();
+        assert!(recovery.keep(folder.path(), &files));
+        assert_eq!(load(folder.path()), [unsaved("main.typ", "= Book")]);
+    }
+
+    #[test]
+    fn a_late_copy_does_not_make_the_folder_of_a_deleted_project_again() {
+        let place = tempfile::tempdir().unwrap();
+        let root = place.path().join("book");
+        fs::create_dir(&root).unwrap();
+        let mut editor = Editor::new("= Book");
+        let mut recovery = Recovery::default();
+        assert!(recovery.keep(&root, &[(Path::new("main.typ"), &editor)]));
+        fs::remove_dir_all(&root).unwrap();
+        insert(&mut editor, "Paper");
+
+        assert!(!recovery.keep(&root, &[(Path::new("main.typ"), &editor)]));
+
+        assert!(!root.exists());
     }
 
     #[test]

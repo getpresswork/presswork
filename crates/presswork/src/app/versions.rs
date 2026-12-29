@@ -150,13 +150,13 @@ mod tests {
         let (mut app, folder) = opened("#set page(width: 60mm)\n#include \"one.typ\"");
         fs::write(folder.path().join("one.typ"), "New.").unwrap();
 
-        assert_eq!(app.sources_with("Old.").main, "Old.");
+        assert_eq!(&*app.sources_with("Old.").main, "Old.");
         app.open_file(Path::new("one.typ"));
         insert(&mut app, "Very ");
         let sources = app.sources_with("Old.");
 
         assert!(sources.main.starts_with("#set page(width: 60mm)"));
-        assert_eq!(sources.files, [("one.typ".into(), "Old.".to_owned())]);
+        assert_eq!(sources.files, [("one.typ".into(), "Old.".into())]);
     }
 
     #[test]

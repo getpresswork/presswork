@@ -121,7 +121,7 @@ impl RelatedPanel {
             return;
         }
         self.version = version;
-        let text = editor.document().buffer().to_string();
+        let text = editor.document().buffer().text();
         self.length = text.len();
         self.headings = headings(&text);
         self.citations = citation_keys(&text);

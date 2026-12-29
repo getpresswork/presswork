@@ -126,7 +126,7 @@ impl FindBar {
         }
         self.searched = Some(key);
         self.matches = match &self.search {
-            Some(search) => search.find(&editor.document().buffer().to_string()),
+            Some(search) => search.find(&editor.document().buffer().text()),
             None => Vec::new(),
         };
     }
@@ -137,7 +137,7 @@ impl FindBar {
         from: usize,
         forward: bool,
     ) -> Option<Range<usize>> {
-        let text = editor.document().buffer().to_string();
+        let text = editor.document().buffer().text();
         let found = self.search.as_ref()?.find(&text);
         let next = if forward {
             found.iter().find(|found| found.start > from)

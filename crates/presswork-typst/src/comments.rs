@@ -1,24 +1,35 @@
 use std::ops::Range;
 
-use typst::syntax::{LinkedNode, SyntaxKind, parse};
+use typst::syntax::{LinkedNode, Side, Source, SyntaxKind, parse};
 
-#[must_use]
-pub fn comment_ranges(text: &str) -> Vec<Range<usize>> {
-    let root = parse(text);
-    let mut found = Vec::new();
-    let mut pending = vec![LinkedNode::new(&root)];
-    while let Some(node) = pending.pop() {
-        if matches!(
-            node.kind(),
-            SyntaxKind::LineComment | SyntaxKind::BlockComment
-        ) {
-            found.push(node.range());
-        } else {
-            pending.extend(node.children());
-        }
+/// Tells which places of a text are in a comment.
+///
+/// It keeps the text and parses only the part that an edit changed.
+#[derive(Debug)]
+pub struct Comments(Source);
+
+impl Default for Comments {
+    fn default() -> Self {
+        Self(Source::detached(""))
     }
-    found.sort_by_key(|range| range.start);
-    found
+}
+
+impl Comments {
+    pub fn read(&mut self, text: &str) {
+        self.0.replace(text);
+    }
+
+    #[must_use]
+    pub fn contains(&self, offset: usize) -> bool {
+        LinkedNode::new(self.0.root())
+            .leaf_at(offset, Side::After)
+            .is_some_and(|leaf| {
+                matches!(
+                    leaf.kind(),
+                    SyntaxKind::LineComment | SyntaxKind::BlockComment
+                )
+            })
+    }
 }
 
 #[must_use]
@@ -67,19 +78,33 @@ mod tests {
     fn line_and_block_comments_are_found_in_markup_and_code() {
         let text = "Text // #12 here\n#let x = 1 /* #7 */\nhttps://example.com\n";
 
-        let ranges: Vec<&str> = comment_ranges(text)
-            .into_iter()
-            .map(|range| &text[range])
+        let mut comments = Comments::default();
+        comments.read(text);
+
+        let found: String = (0..text.len())
+            .filter(|offset| comments.contains(*offset))
+            .map(|offset| &text[offset..=offset])
             .collect();
 
-        assert_eq!(ranges, ["// #12 here", "/* #7 */"]);
+        assert_eq!(found, "// #12 here/* #7 */");
     }
 
     #[test]
     fn text_in_a_string_is_not_a_comment() {
-        assert_eq!(
-            comment_ranges("#let x = \"// #3\""),
-            Vec::<Range<usize>>::new()
-        );
+        let mut comments = Comments::default();
+        comments.read("#let x = \"// #3\"");
+
+        assert!((0..16).all(|offset| !comments.contains(offset)));
+    }
+
+    #[test]
+    fn a_change_moves_the_comments() {
+        let mut comments = Comments::default();
+        comments.read("Text // one\n");
+
+        comments.read("Text one\n/* two */");
+
+        assert!(!comments.contains(5));
+        assert!(comments.contains(9));
     }
 }

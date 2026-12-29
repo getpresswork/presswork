@@ -906,14 +906,14 @@ impl App {
     ) -> (Sources, SourceMap, u64, Vec<FileSnapshot>) {
         let main = self.main_editor();
         let map = removed(main, kind);
-        let mut sources = Sources::from(map.text(&main.document().buffer().to_string()));
+        let mut sources = Sources::from(map.text(main.document().buffer().text()));
         sources.removed.clone_from(&self.removed_files);
         let mut snapshots = Vec::new();
         for (path, editor) in self.open_files() {
             let file_map = removed(editor, kind);
             sources.files.push((
                 path.clone(),
-                file_map.text(&editor.document().buffer().to_string()),
+                file_map.text(editor.document().buffer().text()),
             ));
             snapshots.push(FileSnapshot {
                 path: path.clone(),
@@ -929,9 +929,9 @@ impl App {
     }
 
     /// The text of an open file for the pages.
-    fn pages_text(editor: &Editor) -> String {
+    fn pages_text(editor: &Editor) -> Arc<str> {
         let map = removed(editor, presswork_text::SuggestionKind::Deletion);
-        map.text(&editor.document().buffer().to_string())
+        map.text(editor.document().buffer().text())
     }
 
     fn preview_map(&self) -> SourceMap {
@@ -942,9 +942,9 @@ impl App {
         self.suggestion_map(presswork_text::SuggestionKind::Insertion)
     }
 
-    fn compile_text(&self) -> (String, SourceMap) {
+    fn compile_text(&self) -> (Arc<str>, SourceMap) {
         let map = self.preview_map();
-        (map.text(&self.editor.document().buffer().to_string()), map)
+        (map.text(self.editor.document().buffer().text()), map)
     }
 
     fn mapped_mark(map: &SourceMap, mark: &Mark) -> Mark {
@@ -1052,10 +1052,10 @@ impl App {
     pub(crate) fn sources_with(&self, text: &str) -> Sources {
         let mut sources = self.compile_sources().0;
         match self.active_file() {
-            None => text.clone_into(&mut sources.main),
+            None => sources.main = text.into(),
             Some(file) => {
                 sources.files.retain(|(path, _)| path != file);
-                sources.files.push((file.to_path_buf(), text.to_owned()));
+                sources.files.push((file.to_path_buf(), text.into()));
             }
         }
         sources
@@ -1484,7 +1484,7 @@ impl App {
         for unsaved in recovery::load(root) {
             let is_saved = unsaved.suggestions.is_empty()
                 && files::read_text(&root.join(&unsaved.file))
-                    .is_ok_and(|text| text == unsaved.text);
+                    .is_ok_and(|text| *text == *unsaved.text);
             if is_saved {
                 continue;
             }
@@ -1516,9 +1516,14 @@ impl App {
             self.keep_server_files();
             return true;
         }
-        let Some(project) = &self.project else {
-            return true;
-        };
+        self.with_unsaved(Recovery::keep).unwrap_or(true)
+    }
+
+    fn with_unsaved<T>(
+        &mut self,
+        keep: impl FnOnce(&mut Recovery, &Path, &[(&Path, &Editor)]) -> T,
+    ) -> Option<T> {
+        let project = self.project.as_ref()?;
         let mut files: Vec<(&Path, &Editor)> = self
             .others
             .iter()
@@ -1533,13 +1538,13 @@ impl App {
         for (file, editor) in &files {
             self.autosave.meet(editor, &project.root().join(file));
         }
-        self.recovery.keep(project.root(), &files)
+        Some(keep(&mut self.recovery, project.root(), &files))
     }
 
     fn keep_edit(&mut self) {
         let edited = self.recovery.sees_edit(&self.editor);
-        if edited && self.server_project.is_none() && self.recovery.is_quick() {
-            self.keep_unsaved();
+        if edited && self.server_project.is_none() {
+            self.with_unsaved(Recovery::keep_soon);
         }
     }
 
@@ -2444,7 +2449,7 @@ impl App {
         let file = Path::new(BIBLIOGRAPHY_FILE);
         let is_new = !root.join(file).exists();
         let text = if is_new {
-            String::new()
+            Arc::default()
         } else {
             self.project_text(root, file)
                 .ok_or_else(|| self.localizer.text("library-cite-unreadable"))?
@@ -2453,7 +2458,7 @@ impl App {
             tracing::warn!(%error, "The work did not go into the bibliography of the project");
             self.localizer.text("library-cite-unreadable")
         })?;
-        if !is_new && merged == text {
+        if !is_new && *merged == *text {
             return Ok(());
         }
         if !is_new {
@@ -2513,15 +2518,15 @@ impl App {
         })
     }
 
-    fn project_text(&self, root: &Path, file: &Path) -> Option<String> {
+    fn project_text(&self, root: &Path, file: &Path) -> Option<Arc<str>> {
         if self.file.as_deref() == Some(file) {
-            return Some(self.editor.document().buffer().to_string());
+            return Some(self.editor.document().buffer().text());
         }
         if let Some(open) = self.others.get(file) {
-            return Some(open.editor.document().buffer().to_string());
+            return Some(open.editor.document().buffer().text());
         }
         let text = files::read_text(&root.join(file)).ok()?;
-        Some(sidecar::whole_text(root, file, text))
+        Some(sidecar::whole_text(root, file, text).into())
     }
 
     fn edit_project_file(
@@ -2847,9 +2852,9 @@ impl App {
         };
         for path in paths {
             let text = if self.file.as_ref() == Some(&path) {
-                self.editor.document().buffer().to_string()
+                self.editor.document().buffer().text()
             } else if let Some(open) = self.others.get(&path) {
-                open.editor.document().buffer().to_string()
+                open.editor.document().buffer().text()
             } else {
                 let Ok(text) = files::read_text(&root.join(&path)) else {
                     continue;
@@ -2857,9 +2862,9 @@ impl App {
                 if sidecar::path(&root, &path).is_file() {
                     let (editor, notice) = self.restored_editor(&root, &path, &text);
                     self.notice = notice.or(self.notice.take());
-                    editor.document().buffer().to_string()
+                    editor.document().buffer().text()
                 } else {
-                    text
+                    text.into()
                 }
             };
             self.project_search.set_text(&path, &text);
@@ -2942,7 +2947,7 @@ impl App {
             };
             (&mut open.editor, &mut open.saved)
         };
-        let text = editor.document().buffer().to_string();
+        let text = editor.document().buffer().text();
         let replacements = self.project_search.replacements(&text);
         let count = replacements.len();
         editor.set_suggesting(author);
@@ -3025,7 +3030,7 @@ impl App {
         if self.find.index_of(&(start..end)).is_none() {
             return self.find_next();
         }
-        let text = self.editor.document().buffer().to_string();
+        let text = self.editor.document().buffer().text();
         let replacement = self.find.replacement_for(&text, start..end);
         let length = replacement.len();
         let replaced = self.edit(presswork_editor::Action::Replace {
@@ -3038,7 +3043,7 @@ impl App {
     }
 
     fn replace_matches(&mut self) -> Task<Message> {
-        let text = self.editor.document().buffer().to_string();
+        let text = self.editor.document().buffer().text();
         let replacements: Vec<_> = self
             .find
             .replacements(&text)
@@ -6232,7 +6237,7 @@ impl App {
         };
         let edited = match message {
             math_builder::Message::Save => {
-                let text = self.editor.document().buffer().to_string();
+                let text = self.editor.document().buffer().text();
                 let cursor = self.editor.document().selection().primary().head.offset();
                 match math.outcome(&text, cursor) {
                     math_builder::Outcome::Same => Task::none(),
@@ -6271,7 +6276,7 @@ impl App {
                 return forms::show_problem();
             }
             design_dialog::Message::Save | design_dialog::Message::Apply => {
-                let text = self.editor.document().buffer().to_string();
+                let text = self.editor.document().buffer().text();
                 match design.change(&text) {
                     Some((range, text)) => {
                         let length = text.len();
@@ -6291,7 +6296,7 @@ impl App {
             }
         };
         if applies {
-            let text = self.editor.document().buffer().to_string();
+            let text = self.editor.document().buffer().text();
             self.dialogs.design = Some(DesignDialog::open(&text, compiler::font_families()));
             return edited;
         }
@@ -6385,7 +6390,7 @@ impl App {
 
     fn open_table(&mut self) -> Task<Message> {
         let workspace = self.select_workspace(Workspace::Write);
-        let text = self.editor.document().buffer().to_string();
+        let text = self.editor.document().buffer().text();
         self.dialogs.table = TableBuilder::open(&text, self.cursor().offset());
         if self.dialogs.table.is_none() {
             self.notice = Some(self.localizer.text("table-not-editable"));
@@ -6400,7 +6405,7 @@ impl App {
         };
         let edited = match message {
             table_builder::Message::Save => {
-                let text = self.editor.document().buffer().to_string();
+                let text = self.editor.document().buffer().text();
                 let cursor = self.editor.document().selection().primary().head.offset();
                 match table.outcome(&text, cursor) {
                     table_builder::Outcome::Same => Task::none(),
@@ -6459,7 +6464,7 @@ impl App {
             menu::Item::Image => self.pick_image(),
             menu::Item::Table => self.open_table(),
             menu::Item::Math => {
-                let text = self.editor.document().buffer().to_string();
+                let text = self.editor.document().buffer().text();
                 let (math, drawn) = MathBuilder::open(&text, self.cursor().offset());
                 self.dialogs.math = Some(math);
                 let workspace = self.select_workspace(Workspace::Write);
@@ -6473,7 +6478,7 @@ impl App {
             menu::Item::Cover => self.open_cover(),
             menu::Item::Focus => self.toggle_focus(),
             menu::Item::Design => {
-                let text = self.editor.document().buffer().to_string();
+                let text = self.editor.document().buffer().text();
                 self.dialogs.design = Some(DesignDialog::open(&text, compiler::font_families()));
                 self.select_workspace(Workspace::Write)
             }
@@ -7554,7 +7559,7 @@ fn change_editor_paths(
     saved: &mut u64,
     localizer: &Localizer,
 ) -> Replaced {
-    let text = editor.document().buffer().to_string();
+    let text = editor.document().buffer().text();
     let edits = presswork_typst::renamed_paths(&text, change.before, change.old, change.new);
     if edits.is_empty() {
         return Replaced::default();
@@ -7635,7 +7640,7 @@ fn replace_in_editor(
 
 fn write_file(root: &Path, file: &Path, editor: &Editor) -> Result<(), SaveError> {
     let path = root.join(file);
-    let text = editor.document().buffer().to_string();
+    let text = editor.document().buffer().text();
     let suggestions = editor.document().suggestions();
     let on_disk = sidecar::file_text(&text, suggestions);
     if let Err(error) = crate::versions::keep(root, file, &on_disk) {
@@ -10120,9 +10125,10 @@ mod tests {
 
         send(&mut app, insert("Late. "));
 
+        app.recovery.settle();
         let kept = recovery::load(folder.path());
         assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].text, format!("Late. {CHAPTERED_MAIN}"));
+        assert_eq!(*kept[0].text, *format!("Late. {CHAPTERED_MAIN}"));
     }
 
     #[test]
@@ -10179,6 +10185,7 @@ mod tests {
         let now = Instant::now();
         app.unsaved_tick(now);
         app.unsaved_tick(now + autosave::PAUSE);
+        app.recovery.settle();
     }
 
     fn disk_text(folder: &tempfile::TempDir, path: &str) -> String {
@@ -11739,7 +11746,7 @@ mod tests {
 
         let (_, sources, _) = suggested.start_export(0).unwrap();
 
-        assert_eq!(sources.main, "= Book");
+        assert_eq!(&*sources.main, "= Book");
     }
 
     fn suggestion_key() -> Message {
@@ -16175,6 +16182,7 @@ mod tests {
         let mut app = app();
         let folder = changed_book(&mut app);
         close_main(&mut app);
+        app.recovery.settle();
         fs::remove_dir_all(folder.path()).unwrap();
 
         send(&mut app, Message::Unsaved(unsaved::Answer::Save));

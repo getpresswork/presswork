@@ -109,7 +109,7 @@ impl App {
         } else {
             Task::none()
         };
-        let text = self.editor.document().buffer().to_string();
+        let text = self.editor.document().buffer().text();
         let cursor = self.cursor();
         let code = image.source(&text, &open, cursor.offset());
         let end = code.trim_end().len();

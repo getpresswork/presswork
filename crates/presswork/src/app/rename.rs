@@ -19,7 +19,7 @@ impl App {
             self.notice = Some(self.localizer.text("design-needs-typst"));
             return Task::none();
         }
-        let text = self.editor.document().buffer().to_string();
+        let text = self.editor.document().buffer().text();
         let cursor = self.cursor().offset();
         let Some(name) = label_at(&text, cursor) else {
             self.notice = Some(self.localizer.text("rename-needs-label"));
@@ -112,7 +112,7 @@ impl App {
 
     fn labels_of_all_files(&self) -> Vec<(Option<PathBuf>, Vec<LabelPlace>)> {
         let Some(project) = &self.project else {
-            let text = self.editor.document().buffer().to_string();
+            let text = self.editor.document().buffer().text();
             return vec![(None, label_places(&text))];
         };
         project
@@ -200,7 +200,8 @@ mod tests {
             "= Paper <stock>\n#include \"two.typ\"\nSee @stock and @moxon.\n"
         );
         assert_eq!(
-            app.project_text(folder.path(), Path::new("two.typ"))
+            &*app
+                .project_text(folder.path(), Path::new("two.typ"))
                 .unwrap(),
             "== Ink <ink>\nAs @stock[Chapter] tells, #ref(<stock>).\n"
         );

@@ -82,10 +82,10 @@ impl Engine {
     }
 
     /// Gives the engine the texts of all open files. A path starts at the root.
-    pub fn set_texts(&mut self, texts: &[(PathBuf, String)]) {
+    pub fn set_texts(&mut self, texts: &[(PathBuf, impl AsRef<str>)]) {
         let texts: Vec<(SystemPathBuf, &str)> = texts
             .iter()
-            .filter_map(|(path, text)| Some((self.path(path)?, text.as_str())))
+            .filter_map(|(path, text)| Some((self.path(path)?, text.as_ref())))
             .collect();
         let closed = self.db.disk.open_files().into_iter();
         let closed: Vec<SystemPathBuf> = closed
@@ -134,7 +134,7 @@ impl Service {
     pub fn ask<T>(
         &self,
         project: Project,
-        texts: &[(PathBuf, String)],
+        texts: &[(PathBuf, impl AsRef<str>)],
         question: impl FnOnce(&mut Engine) -> T,
     ) -> Result<T, EngineError> {
         let mut place = self.0.lock().unwrap_or_else(PoisonError::into_inner);
@@ -201,7 +201,9 @@ mod tests {
         let (service, project, _folder) = service();
 
         let fault = catch_unwind(AssertUnwindSafe(|| {
-            let _ = service.ask(project.clone(), &[], |_| panic!("A fault"));
+            let _ = service.ask(project.clone(), &[] as &[(PathBuf, String)], |_| {
+                panic!("A fault")
+            });
         }));
 
         assert!(fault.is_err());

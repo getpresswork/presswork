@@ -23,7 +23,7 @@ impl App {
             self.notice = Some(self.localizer.text("format-suggestions"));
             return Task::none();
         }
-        let text = document.buffer().to_string();
+        let text = document.buffer().text();
         let formatted = if self.edits_python() {
             self.formatted_python(&text)
         } else {

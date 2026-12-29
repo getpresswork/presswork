@@ -20,7 +20,7 @@ impl App {
         };
         let original = self.project_text(&root, &file);
         let book = self.book_for_cover();
-        let Some(mut dialog) = CoverDialog::open(root, file, original, book) else {
+        let Some(mut dialog) = CoverDialog::open(root, file, original.as_deref(), book) else {
             return self.tell("cover-file-taken");
         };
         let drawn = dialog.draw().map(Message::Cover);

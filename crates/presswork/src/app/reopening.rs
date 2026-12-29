@@ -263,6 +263,7 @@ mod tests {
         let mut last = used(folder.path());
         let typed = Action::Insert("new ".to_owned());
         send(&mut last, Message::Editor(typed));
+        last.recovery.settle();
 
         let mut app = app();
         let _ = app.reopen(last.open_window());

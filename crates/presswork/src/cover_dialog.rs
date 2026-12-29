@@ -127,10 +127,10 @@ impl CoverDialog {
     pub(crate) fn open(
         root: PathBuf,
         file: PathBuf,
-        original: Option<String>,
+        original: Option<&str>,
         book: Cover,
     ) -> Option<Self> {
-        let cover = match &original {
+        let cover = match original {
             Some(text) => Cover {
                 pages: book.pages,
                 ..Cover::read(text)?
@@ -140,7 +140,7 @@ impl CoverDialog {
         Some(Self {
             root,
             file,
-            original,
+            original: original.map(str::to_owned),
             blurb: Content::with_text(&cover.blurb),
             cover,
             tried: false,
@@ -540,7 +540,7 @@ mod tests {
         CoverDialog::open(
             PathBuf::from("."),
             PathBuf::from("cover.typ"),
-            original.map(str::to_owned),
+            original,
             book(),
         )
     }

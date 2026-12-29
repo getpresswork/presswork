@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::fmt;
 use std::ops::Range;
+use std::sync::{Arc, OnceLock};
 
 use ropey::Rope;
 
@@ -9,10 +10,20 @@ use crate::error::TextError;
 use crate::position::{LineColumn, Position, Unit};
 use crate::selection::Selection;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct Buffer {
     rope: Rope,
+    /// The text in one piece, from the first call that needs it until the next change.
+    text: OnceLock<Arc<str>>,
 }
+
+impl PartialEq for Buffer {
+    fn eq(&self, other: &Self) -> bool {
+        self.rope == other.rope
+    }
+}
+
+impl Eq for Buffer {}
 
 impl Buffer {
     #[must_use]
@@ -25,6 +36,13 @@ impl Buffer {
         self.len() == 0
     }
 
+    /// The full text. A second call without a change between them copies nothing.
+    #[must_use]
+    pub fn text(&self) -> Arc<str> {
+        let text = || String::from(&self.rope).into();
+        Arc::clone(self.text.get_or_init(text))
+    }
+
     #[must_use]
     pub fn line_count(&self) -> usize {
         self.rope.len_lines()
@@ -32,6 +50,7 @@ impl Buffer {
 
     pub fn apply(&mut self, changes: &ChangeSet) -> Result<(), TextError> {
         self.check(changes)?;
+        self.text.take();
         let replacements: Vec<_> = changes.replacements().collect();
         for (range, _, text) in replacements.into_iter().rev() {
             let start = self.rope.byte_to_char(range.start);
@@ -204,6 +223,7 @@ impl From<&str> for Buffer {
     fn from(text: &str) -> Self {
         Self {
             rope: Rope::from_str(text),
+            text: OnceLock::new(),
         }
     }
 }
@@ -243,6 +263,20 @@ mod tests {
         assert_eq!(buffer.to_string(), "Presswork\n");
         assert_eq!(buffer.len(), 10);
         assert!(!buffer.is_empty());
+    }
+
+    #[test]
+    fn the_full_text_is_copied_only_after_a_change() {
+        let mut buffer = Buffer::from("Ink");
+        let first = buffer.text();
+        assert!(Arc::ptr_eq(&first, &buffer.text()));
+
+        let edit = Edit::insert(Position::new(3), "s");
+        buffer.apply(&ChangeSet::new(3, [edit]).unwrap()).unwrap();
+
+        assert_eq!(&*buffer.text(), "Inks");
+        assert_eq!(&*first, "Ink");
+        assert_eq!(buffer, Buffer::from("Inks"));
     }
 
     #[test]

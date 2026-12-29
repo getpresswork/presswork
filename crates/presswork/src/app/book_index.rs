@@ -59,7 +59,7 @@ impl App {
         let Some((root, index)) = self.index_place() else {
             return self.tell("index-needs-project");
         };
-        let text = self.editor.document().buffer().to_string();
+        let text = self.editor.document().buffer().text();
         let Some((words, place)) = self.words_for_index(&text) else {
             return self.tell("index-needs-words");
         };
@@ -101,7 +101,7 @@ impl App {
     }
 
     pub(super) fn has_words_for_index(&self) -> bool {
-        let text = self.editor.document().buffer().to_string();
+        let text = self.editor.document().buffer().text();
         self.words_for_index(&text).is_some()
     }
 
@@ -164,7 +164,7 @@ impl App {
         if !self.open_file(&main) {
             return made;
         }
-        let text = self.editor.document().buffer().to_string();
+        let text = self.editor.document().buffer().text();
         let import = index_import(&text, &main, &index, IndexFunction::Print);
         let moved = import.as_ref().map_or(0, |(_, words)| words.len());
         let imported = import.map_or_else(Task::none, |(at, words)| self.put(at, &words));

@@ -8,7 +8,7 @@ use presswork_client::ClientError;
 use presswork_editor::{Editor, Mark, MarkKind};
 use presswork_i18n::dates;
 use presswork_text::Position;
-use presswork_typst::comment_ranges;
+use presswork_typst::Comments;
 use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
@@ -39,22 +39,20 @@ pub(crate) enum Card {
 pub(crate) struct NumberLinks {
     version: Option<(u64, u64)>,
     found: Vec<(Range<Position>, i64)>,
+    comments: Comments,
     organization: Option<Uuid>,
     cards: HashMap<i64, Card>,
     asked: HashSet<i64>,
 }
 
-pub(crate) fn comment_numbers(text: &str) -> Vec<(Range<usize>, i64)> {
-    comment_ranges(text)
-        .into_iter()
-        .flat_map(|range| {
-            numbers_in(&text[range.clone()])
-                .into_iter()
-                .map(move |(found, number)| {
-                    (range.start + found.start..range.start + found.end, number)
-                })
-        })
-        .collect()
+/// Finds the numbers in the comments. A text without a number is not parsed.
+fn comment_numbers(comments: &mut Comments, text: &str) -> Vec<(Range<usize>, i64)> {
+    let mut numbers = numbers_in(text);
+    if !numbers.is_empty() {
+        comments.read(text);
+        numbers.retain(|(range, _)| comments.contains(range.start));
+    }
+    numbers
 }
 
 impl NumberLinks {
@@ -81,8 +79,8 @@ impl NumberLinks {
             return;
         }
         self.version = version;
-        let text = editor.document().buffer().to_string();
-        self.found = comment_numbers(&text)
+        let text = editor.document().buffer().text();
+        self.found = comment_numbers(&mut self.comments, &text)
             .into_iter()
             .map(|(range, number)| (Position::new(range.start)..Position::new(range.end), number))
             .collect();
@@ -294,7 +292,7 @@ mod tests {
     fn only_numbers_in_typst_comments_are_links() {
         let text = "#set page(width: 10cm) // #12\nText #4 and \"#5\"\n/* see #7 */";
 
-        let found: Vec<(&str, i64)> = comment_numbers(text)
+        let found: Vec<(&str, i64)> = comment_numbers(&mut Comments::default(), text)
             .into_iter()
             .map(|(range, number)| (&text[range], number))
             .collect();

@@ -142,19 +142,27 @@ impl Highlighter {
         self.other.as_ref().map(|other| other.language)
     }
 
-    pub fn sync(&mut self, editor: &Editor) {
+    /// The editor and its revision whose text has these colors.
+    pub(crate) fn version(&self) -> Option<(u64, u64)> {
+        self.version
+    }
+
+    /// Reads the text of the editor. Gives the range of the new text that can have other
+    /// colors than before. This is the full text if the text before was not the same file.
+    pub fn sync(&mut self, editor: &Editor) -> Range<usize> {
         let version = Some((editor.id(), editor.revision()));
         if self.version == version {
-            return;
+            return 0..0;
         }
-        let text = editor.document().buffer().to_string();
-        match &mut self.other {
-            Some(other) => *other = Other::new(other.language, &text),
-            None => {
-                self.source.replace(&text);
-            }
-        }
+        let is_same_file = self.version.is_some_and(|(id, _)| id == editor.id());
+        let text = editor.document().buffer().text();
         self.version = version;
+        if let Some(other) = &mut self.other {
+            *other = Other::new(other.language, &text);
+            return 0..text.len();
+        }
+        let changed = self.source.replace(&text);
+        if is_same_file { changed } else { 0..text.len() }
     }
 
     pub(crate) fn regions(&self) -> Vec<Region> {

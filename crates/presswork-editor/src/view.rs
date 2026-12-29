@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::time::{Duration, Instant};
 
 use iced::advanced::graphics::text::Paragraph;
@@ -829,7 +830,7 @@ impl<'a, Message> EditorView<'a, Message> {
         let head = self.editor.document().selection().primary().head;
         let folds = self.editor.folds();
         if folding {
-            return fold::innermost(&state.regions, buffer, head.offset(), folds)
+            return fold::innermost(state.regions(), buffer, head.offset(), folds)
                 .map(|region| Action::Fold(region.positions()));
         }
         let line = buffer.line_of(head);
@@ -860,7 +861,7 @@ impl<'a, Message> EditorView<'a, Message> {
         {
             return Some(Action::Unfold(fold.clone()));
         }
-        fold::region_at(&state.regions, line).map(|region| Action::Fold(region.positions()))
+        fold::region_at(state.regions(), line).map(|region| Action::Fold(region.positions()))
     }
 
     fn draw_line_numbers(
@@ -909,8 +910,8 @@ impl<'a, Message> EditorView<'a, Message> {
             .collect();
         for (index, line) in state.layout.visible(visible.clone()) {
             let is_folded = folded.contains(&index);
-            let foldable = fold::region_at(&state.regions, index).is_some();
-            let shown = is_folded || (foldable && state.gutter_hover);
+            let foldable = || fold::region_at(state.regions(), index).is_some();
+            let shown = is_folded || (state.gutter_hover && foldable());
             if !shown {
                 continue;
             }
@@ -1790,7 +1791,9 @@ struct State {
     editor: Option<u64>,
     width: f32,
     hover: Option<Hover>,
-    regions: Vec<fold::Region>,
+    /// The parts that a person can fold. The search for them goes through the full text, so
+    /// it waits until something needs them.
+    regions: OnceCell<Vec<fold::Region>>,
     regions_of: Option<(u64, u64)>,
     gutter_hover: bool,
     grip: Grip,
@@ -1799,6 +1802,10 @@ struct State {
 }
 
 impl State {
+    fn regions(&self) -> &[fold::Region] {
+        self.regions.get_or_init(|| self.highlighter.regions())
+    }
+
     fn change_file(&mut self, editor: u64) {
         let known = self.earlier.iter().position(|file| file.editor == editor);
         let next = known.map(|index| self.earlier.remove(index));
@@ -2253,7 +2260,7 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
         state.lay_out(self.editor, self.language, self.colors, width);
         let version = Some((self.editor.id(), self.editor.revision()));
         if state.regions_of != version {
-            state.regions = state.highlighter.regions();
+            state.regions = OnceCell::new();
             state.regions_of = version;
         }
         if let Some((request, line)) = self.scroll_to

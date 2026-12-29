@@ -74,7 +74,7 @@ impl App {
         let map = self.positions_map(Positions::Preview, remark.file.is_none());
         let range = if remark.range.is_empty() {
             let offset = map.to_editor(remark.range.start, true);
-            let text = self.editor.document().buffer().to_string();
+            let text = self.editor.document().buffer().text();
             page_comments::words_at(&text, self.snapped(offset).offset())
         } else {
             map.range_to_editor(remark.range)

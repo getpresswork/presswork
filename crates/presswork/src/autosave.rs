@@ -80,7 +80,7 @@ impl Autosave {
 
     pub(crate) fn wrote(&mut self, editor: &Editor) {
         let document = editor.document();
-        let text = sidecar::file_text(&document.buffer().to_string(), document.suggestions());
+        let text = sidecar::file_text(&document.buffer().text(), document.suggestions());
         self.read(editor, &text);
         self.held.remove(&editor.id());
     }

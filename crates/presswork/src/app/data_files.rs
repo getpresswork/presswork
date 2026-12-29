@@ -27,7 +27,7 @@ impl App {
             return Task::none();
         }
         let path = path.to_path_buf();
-        let text = self.editor.document().buffer().to_string();
+        let text = self.editor.document().buffer().text();
         self.beside.data.start(version, &text);
         Task::perform(
             assist::run(move || Some(DataFile::read(&path, &text)?.problems(&text))),
@@ -45,14 +45,14 @@ impl App {
             .data
             .text_at(offset, &self.localizer)
             .or_else(|| {
-                let text = self.editor.document().buffer().to_string();
+                let text = self.editor.document().buffer().text();
                 let id = DataFile::read(path, &text)?.text_at(offset)?;
                 Some(self.localizer.text(id))
             })
     }
 
     pub(super) fn suggest_data(&mut self, is_explicit: bool) {
-        let text = self.editor.document().buffer().to_string();
+        let text = self.editor.document().buffer().text();
         let offset = self.cursor().offset();
         self.help.completions = self
             .active_file()
@@ -75,7 +75,7 @@ impl App {
         let Some(format) = self.data_format() else {
             return action;
         };
-        let text = self.editor.document().buffer().to_string();
+        let text = self.editor.document().buffer().text();
         match indent_after(format, &text, self.cursor().offset()) {
             Some(spaces) => Action::Insert(format!("\n{spaces}")),
             None => action,

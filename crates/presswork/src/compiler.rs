@@ -42,15 +42,15 @@ pub(crate) enum ExportFailure {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Sources {
-    pub(crate) main: String,
-    pub(crate) files: Vec<(PathBuf, String)>,
+    pub(crate) main: Arc<str>,
+    pub(crate) files: Vec<(PathBuf, Arc<str>)>,
     pub(crate) removed: Vec<PathBuf>,
     pub(crate) pages: Option<usize>,
 }
 
 impl Sources {
     pub(crate) fn main(text: &str) -> Self {
-        Self::from(text.to_owned())
+        Self::from(Arc::from(text))
     }
 }
 
@@ -60,8 +60,8 @@ impl From<&str> for Sources {
     }
 }
 
-impl From<String> for Sources {
-    fn from(main: String) -> Self {
+impl From<Arc<str>> for Sources {
+    fn from(main: Arc<str>) -> Self {
         Self {
             main,
             ..Self::default()
@@ -528,8 +528,8 @@ mod tests {
         let (compiler, folder) = project_compiler();
         std::fs::write(folder.path().join("chapter.typ"), "= Saved").unwrap();
         let sources = Sources {
-            main: "#include \"chapter.typ\"".to_owned(),
-            files: vec![(PathBuf::from("chapter.typ"), "= Unsaved".to_owned())],
+            main: "#include \"chapter.typ\"".into(),
+            files: vec![(PathBuf::from("chapter.typ"), "= Unsaved".into())],
             ..Sources::default()
         };
 
@@ -548,8 +548,8 @@ mod tests {
         let (compiler, _folder) = project_compiler();
         let title_of = |number: usize| {
             let sources = Sources {
-                main: "#include \"chapter.typ\"".to_owned(),
-                files: vec![(PathBuf::from("chapter.typ"), format!("= {number}"))],
+                main: "#include \"chapter.typ\"".into(),
+                files: vec![(PathBuf::from("chapter.typ"), format!("= {number}").into())],
                 ..Sources::default()
             };
             let job = compiler.job(sources);
@@ -613,10 +613,10 @@ mod tests {
     #[test]
     fn a_removed_file_no_longer_uses_its_unsaved_text() {
         let (compiler, _folder) = project_compiler();
-        let main = "#include \"gone.typ\"".to_owned();
+        let main: Arc<str> = "#include \"gone.typ\"".into();
         let open = Sources {
-            main: main.clone(),
-            files: vec![(PathBuf::from("gone.typ"), "Unsaved.".to_owned())],
+            main: Arc::clone(&main),
+            files: vec![(PathBuf::from("gone.typ"), "Unsaved.".into())],
             ..Sources::default()
         };
         assert_eq!(error_count(&compiler.run_now(open).unwrap()), 0);
@@ -635,8 +635,8 @@ mod tests {
     fn a_removed_file_that_is_open_again_keeps_its_text() {
         let (compiler, _folder) = project_compiler();
         let sources = Sources {
-            main: "#include \"back.typ\"".to_owned(),
-            files: vec![(PathBuf::from("back.typ"), "Unsaved.".to_owned())],
+            main: "#include \"back.typ\"".into(),
+            files: vec![(PathBuf::from("back.typ"), "Unsaved.".into())],
             removed: vec![PathBuf::from("back.typ")],
             pages: None,
         };
@@ -654,7 +654,7 @@ mod tests {
     #[test]
     fn an_export_job_writes_the_files_when_it_runs() {
         let (compiler, folder) = project_compiler();
-        let job = compiler.export_job("Hello.".to_owned(), profile(ExportFormat::Pdf, None), None);
+        let job = compiler.export_job("Hello.", profile(ExportFormat::Pdf, None), None);
 
         let report = futures::executor::block_on(job).unwrap();
 

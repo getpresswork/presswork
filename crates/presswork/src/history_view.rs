@@ -606,9 +606,9 @@ pub(crate) fn compared_with_editor(old: &str, editor: &Editor) -> Vec<ComparedLi
     compare_lines(old, &text_now(editor))
 }
 
-pub(crate) fn text_now(editor: &Editor) -> String {
+pub(crate) fn text_now(editor: &Editor) -> Arc<str> {
     let kept = crate::app::removed(editor, SuggestionKind::Deletion);
-    kept.text(&editor.document().buffer().to_string())
+    kept.text(editor.document().buffer().text())
 }
 
 pub(crate) fn has_changes(lines: &[ComparedLine]) -> bool {
