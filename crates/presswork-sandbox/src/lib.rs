@@ -93,7 +93,8 @@ impl Sandbox {
 
 /// Starts the program in the arguments with only the rights that the arguments name.
 /// This process becomes the program or ends with it. The function returns only if the
-/// program did not start.
+/// program did not start. On Windows, other threads write the words of the program, so
+/// the caller must not lock the output.
 #[must_use]
 pub fn enter(arguments: impl IntoIterator<Item = OsString>) -> SandboxError {
     match access::parse(arguments) {

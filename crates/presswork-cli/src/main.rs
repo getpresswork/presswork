@@ -15,9 +15,7 @@ static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
     let cli = cli::Cli::parse();
-    ExitCode::from(run::run(
-        &cli,
-        &mut io::stdout().lock(),
-        &mut io::stderr().lock(),
-    ))
+    // The sandbox of Windows writes from other threads, so this thread does not lock the
+    // output.
+    ExitCode::from(run::run(&cli, &mut io::stdout(), &mut io::stderr()))
 }
