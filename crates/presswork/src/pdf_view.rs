@@ -20,6 +20,7 @@ use presswork_ui::color::LIGHT;
 use presswork_ui::confirm::confirms;
 use presswork_ui::context_menu::{Entry, context_menu};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::line::line;
 use presswork_ui::scale::scale;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
@@ -59,6 +60,8 @@ const SAME: f32 = 0.5;
 const PAGE_INPUT_WIDTH: f32 = 64.0;
 const PERCENT_WIDTH: f32 = 48.0;
 const FIND_WIDTH: f32 = 220.0;
+/// The width that all tools need in one row.
+const ONE_ROW: f32 = 880.0;
 const FIND_INPUT: &str = "reader-find-input";
 const LINE: f32 = 48.0;
 /// The part of the window that a key for a page moves the text. The last lines stay in view.
@@ -1324,12 +1327,12 @@ impl PdfView {
     }
 
     pub(crate) fn view<'a>(&'a self, localizer: &'a Localizer) -> Element<'a, Message> {
-        let tools = matches!(self.state, State::Ready(_)).then(|| self.tools(localizer));
-        let content = self.framed(
-            column![self.header(localizer)].push(tools),
-            false,
-            localizer,
-        );
+        let content = responsive(move |size| {
+            let tools =
+                matches!(self.state, State::Ready(_)).then(|| self.tools(size.width, localizer));
+            let top = column![self.header(localizer)].push(tools);
+            self.framed(top, false, localizer)
+        });
         reader_keys(content, true, Message::Key)
     }
 
@@ -1415,13 +1418,9 @@ impl PdfView {
         .padding([gap::XS, gap::S])
         .style(style::ghost)
         .on_press(Message::Close);
-        let title = container(
-            text(self.title.as_str())
-                .font(font::UI_SEMIBOLD)
-                .wrapping(iced::widget::text::Wrapping::None),
-        )
-        .width(Fill)
-        .clip(true);
+        let title = line(self.title.as_str())
+            .font(font::UI_SEMIBOLD)
+            .width(Fill);
         let mut header = row![back, title]
             .spacing(gap::S)
             .padding([gap::S, gap::M])
@@ -1618,26 +1617,31 @@ impl PdfView {
         )
     }
 
-    fn tools<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+    fn tools<'a>(&'a self, width: f32, localizer: &Localizer) -> Element<'a, Message> {
         let beside = tool(
             Icon::PanelRight,
             false,
             Some(Message::Beside),
             localizer.text("reader-beside"),
         );
-        row![
+        let is_wide = width >= ONE_ROW;
+        let first = row![
             self.place_tools(localizer),
             self.page_tools(localizer),
             self.zoom_tools(localizer),
             space::horizontal(),
-            self.find_tools(localizer),
-            self.notes_tool(localizer),
-            beside,
         ]
+        .push(is_wide.then(|| self.find_tools(localizer)))
+        .push(self.notes_tool(localizer))
+        .push(beside)
         .spacing(gap::L)
-        .padding([gap::XS, gap::M])
-        .align_y(Vertical::Center)
-        .into()
+        .align_y(Vertical::Center);
+        let second = (!is_wide).then(|| row![space::horizontal(), self.find_tools(localizer)]);
+        column![first]
+            .push(second)
+            .spacing(gap::XS)
+            .padding([gap::XS, gap::M])
+            .into()
     }
 
     fn find_tools<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
@@ -2066,7 +2070,7 @@ fn tool<'a>(
 
 #[cfg(test)]
 mod tests {
-    use iced_test::simulator;
+    use iced_test::{Simulator, simulator};
     use presswork_api::{Annotation, LabelStyle};
     use presswork_client::Api;
     use presswork_ocr::testing::{TestPage, lines, pdf, pdf_of};
@@ -2163,6 +2167,29 @@ mod tests {
         assert!(shows(&view, "(1 of 3)"));
         assert!(shows(&view, "Cite this page"));
         assert_eq!(view.citation().as_deref(), Some("@field-notes[p. iii]"));
+    }
+
+    #[test]
+    fn a_narrow_reader_has_the_search_below_the_other_tools() {
+        let view = reading();
+        let localizer = Localizer::english();
+        let rows = |width: f32| {
+            let area = Size::new(width, 600.0);
+            let mut ui =
+                Simulator::with_size(iced::Settings::default(), area, view.view(&localizer));
+            let mut bounds = |icon: Icon| {
+                let sign = ui.find(icon.unicode().to_string()).unwrap();
+                sign.visible_bounds().unwrap()
+            };
+            let (zoom, next) = (bounds(Icon::ZoomIn), bounds(Icon::ChevronDown));
+            assert!(bounds(Icon::PanelRight).width > 0.0);
+            (zoom.center_y(), next.center_y())
+        };
+
+        let (zoom, next) = rows(1000.0);
+        assert_eq!(zoom, next);
+        let (zoom, next) = rows(680.0);
+        assert!(next > zoom);
     }
 
     #[test]
