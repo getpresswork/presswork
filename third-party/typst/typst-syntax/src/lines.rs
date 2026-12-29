@@ -1,9 +1,13 @@
+// Presswork changed this file. Refer to third-party/typst/README.md.
 use std::hash::{Hash, Hasher};
 use std::iter::zip;
 use std::ops::Range;
 use std::sync::Arc;
 
 use crate::is_newline;
+
+/// The number of bytes that a comparison of two texts reads at a time.
+const BLOCK: usize = 64;
 
 /// A text buffer and metadata about lines.
 ///
@@ -172,8 +176,7 @@ impl Lines<String> {
     pub fn replacement_range(&self, new: &str) -> Option<(usize, usize)> {
         let old = self.text();
 
-        let mut prefix =
-            zip(old.bytes(), new.bytes()).take_while(|(x, y)| x == y).count();
+        let mut prefix = common_prefix(old.as_bytes(), new.as_bytes());
 
         if prefix == old.len() && prefix == new.len() {
             return None;
@@ -183,14 +186,13 @@ impl Lines<String> {
             prefix -= 1;
         }
 
-        let mut suffix = zip(old[prefix..].bytes().rev(), new[prefix..].bytes().rev())
-            .take_while(|(x, y)| x == y)
-            .count();
+        let mut suffix =
+            common_suffix(&old.as_bytes()[prefix..], &new.as_bytes()[prefix..]);
 
         while !old.is_char_boundary(old.len() - suffix)
             || !new.is_char_boundary(new.len() - suffix)
         {
-            suffix += 1;
+            suffix -= 1;
         }
 
         Some((prefix, suffix))
@@ -203,29 +205,41 @@ impl Lines<String> {
     /// The method panics if the `replace` range is out of bounds.
     #[track_caller]
     pub fn edit(&mut self, replace: Range<usize>, with: &str) {
-        let start_byte = replace.start;
-        let start_utf16 = self.byte_to_utf16(start_byte).unwrap();
-        let line = self.byte_to_line(start_byte).unwrap();
+        // The edit can join or split a \r and a \n. Thus, the line of the
+        // character before the edit is the first one to read again.
+        let first = self.byte_to_line(replace.start.saturating_sub(1)).unwrap();
 
         let inner = Arc::make_mut(&mut self.0);
+        let start = inner.lines[first];
+
+        // The first line start after the edit. This line and all later ones only
+        // move, so that a small edit in a long text does not read the full rest.
+        let later = inner.lines.partition_point(|line| line.byte_idx <= replace.end);
+        let moved = inner.lines.get(later).copied();
 
         // Update the text itself.
         inner.text.replace_range(replace.clone(), with);
+        let end_byte = moved.map_or(inner.text.len(), |line| {
+            line.byte_idx - replace.end + replace.start + with.len()
+        });
 
-        // Remove invalidated line starts.
-        inner.lines.truncate(line + 1);
+        // Recalculate the line starts up to the first one that only moves.
+        let changed: Vec<_> = lines_from(
+            start.byte_idx,
+            start.utf16_idx,
+            &inner.text[start.byte_idx..end_byte],
+        )
+        .collect();
 
-        // Handle adjoining of \r and \n.
-        if inner.text[..start_byte].ends_with('\r') && with.starts_with('\n') {
-            inner.lines.pop();
+        if let (Some(from), Some(to)) = (moved, changed.last()) {
+            for line in &mut inner.lines[later + 1..] {
+                line.byte_idx = line.byte_idx - from.byte_idx + to.byte_idx;
+                line.utf16_idx = line.utf16_idx - from.utf16_idx + to.utf16_idx;
+            }
+            inner.lines.splice(first + 1..=later, changed);
+        } else {
+            inner.lines.splice(first + 1.., changed);
         }
-
-        // Recalculate the line starts after the edit.
-        inner.lines.extend(lines_from(
-            start_byte,
-            start_utf16,
-            &inner.text[start_byte..],
-        ));
     }
 }
 
@@ -239,6 +253,29 @@ impl<S: AsRef<str>> AsRef<str> for Lines<S> {
     fn as_ref(&self) -> &str {
         self.0.text.as_ref()
     }
+}
+
+/// The number of equal bytes at the start. Compares blocks first, which is much
+/// faster for long texts.
+fn common_prefix(a: &[u8], b: &[u8]) -> usize {
+    let equal = BLOCK
+        * zip(a.chunks_exact(BLOCK), b.chunks_exact(BLOCK))
+            .take_while(|(x, y)| x == y)
+            .count();
+    equal + zip(&a[equal..], &b[equal..]).take_while(|(x, y)| x == y).count()
+}
+
+/// The number of equal bytes at the end.
+fn common_suffix(a: &[u8], b: &[u8]) -> usize {
+    let equal = BLOCK
+        * zip(a.rchunks_exact(BLOCK), b.rchunks_exact(BLOCK))
+            .take_while(|(x, y)| x == y)
+            .count();
+    let (a, b) = (&a[..a.len() - equal], &b[..b.len() - equal]);
+    equal
+        + zip(a.iter().rev(), b.iter().rev())
+            .take_while(|(x, y)| x == y)
+            .count()
 }
 
 /// Create a line vector.
@@ -284,6 +321,7 @@ fn len_utf16(string: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Source;
 
     const TEST: &str = "ä\tcde\nf💛g\r\nhi\rjkl";
 
@@ -400,7 +438,80 @@ mod tests {
         // Test appending with adjoining \r and \n.
         test("abc\ndef\r", 8..8, "\nghi", "abc\ndef\r\nghi");
 
+        // Test removing the text between \r and \n.
+        test("abc\rdef\nghi", 4..7, "", "abc\r\nghi");
+
+        // Test inserting text between \r and \n.
+        test("abc\r\nghi", 4..4, "def", "abc\rdef\nghi");
+
         // Test removing everything.
         test(TEST, 0..21, "", "");
+    }
+
+    /// The edits come from a fixed sequence of numbers.
+    #[test]
+    fn test_source_file_many_edits() {
+        const PARTS: [&str; 11] =
+            ["", "a", "word", "\n", "\r", "\r\n", "\u{2028}", "é", "💛", "\n\nb", " "];
+        let mut state = 7u64;
+        let mut below = |limit: usize| {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (state >> 33) as usize % limit
+        };
+
+        let mut edited = Lines::new(TEST.repeat(20));
+        let mut replaced = edited.clone();
+        for _ in 0..2000 {
+            let text = edited.text();
+            let boundary = |mut at: usize| {
+                while !text.is_char_boundary(at) {
+                    at -= 1;
+                }
+                at
+            };
+            let start = boundary(below(text.len() + 1));
+            let end = boundary((start + below(12)).min(text.len())).max(start);
+            let with = PARTS[below(PARTS.len())].repeat(1 + below(3));
+
+            edited.edit(start..end, &with);
+            replaced.replace(edited.text());
+
+            let reference = Lines::new(edited.text());
+            assert_eq!(edited.0.lines, reference.0.lines);
+            assert_eq!(replaced.text(), edited.text());
+            assert_eq!(replaced.0.lines, reference.0.lines);
+        }
+    }
+
+    #[test]
+    fn test_common_prefix_and_suffix() {
+        for len in [0, 1, 63, 64, 65, 200] {
+            for at in [0, 1, 62, 63, 64, 130, 199] {
+                let text = vec![b'a'; len];
+                let mut other = text.clone();
+                if let Some(byte) = other.get_mut(at) {
+                    *byte = b'b';
+                }
+                assert_eq!(common_prefix(&text, &other), at.min(len));
+                let after = if at < len { len - at - 1 } else { len };
+                assert_eq!(common_suffix(&text, &other), after);
+            }
+        }
+    }
+
+    /// The two letters end with the same byte, but no part of a letter is a common end.
+    #[test]
+    fn test_source_file_replace_letters_with_an_equal_last_byte() {
+        for (prev, next) in [("é", "©"), ("©", "₩"), ("aéb", "aũb"), ("‘", "☘")]
+        {
+            let mut source = Source::detached(prev);
+
+            source.replace(next);
+
+            assert_eq!(source.text(), next);
+            assert!(source.root().spanless_eq(Source::detached(next).root()));
+        }
     }
 }

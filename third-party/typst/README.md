@@ -53,6 +53,8 @@ Typst has the Apache License 2.0, the same as Presswork. A changed file starts w
 | Find the source of a letter without a search | A paragraph of thousands of lines needs much less time. | No |
 | Limit the length of a chain of operations | A sum with thousands of terms gives an error, and it does not close the program. | No |
 | Limit the number of rules at one place | A file with thousands of `#set` or `#show` rules gives an error, and it does not close the program. | No |
+| Keep a changed letter that ends with the same byte | If one accented letter changes to a different one in one step, the pages show the new letter ([typst/typst#9112](https://github.com/typst/typst/pull/9112)). | No |
+| Read only the changed lines after an edit | One letter in a chapter of 1 MB needs less time. A line start is not lost if an edit is between the two characters of a Windows line end. | No |
 
 ## Rules
 

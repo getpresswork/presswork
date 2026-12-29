@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Tue, 29 Dec 2026 22:06:25 +0000
+Subject: [PATCH] Keep a changed letter that ends with the same byte
+
+`Source::replace` finds the common end of the old text and the new text by byte.
+If the end is in the middle of a letter, it must become shorter. It became
+longer, so the full letter was a part of the common end, and Typst kept the old
+letter. An example is an "e" with an acute accent that changes to a "u" with a
+tilde in one step.
+
+This is typst/typst#9112 by cassian-goode, which is newer than 0.15.1. Remove
+this patch when Typst has the change. The test here is our own.
+
+diff --git a/crates/typst-syntax/src/lines.rs b/crates/typst-syntax/src/lines.rs
+index aadfb9a..ee860c9 100644
+--- a/crates/typst-syntax/src/lines.rs
++++ b/crates/typst-syntax/src/lines.rs
+@@ -190,7 +190,7 @@ impl Lines<String> {
+         while !old.is_char_boundary(old.len() - suffix)
+             || !new.is_char_boundary(new.len() - suffix)
+         {
+-            suffix += 1;
++            suffix -= 1;
+         }
+ 
+         Some((prefix, suffix))
+@@ -284,6 +284,7 @@ fn len_utf16(string: &str) -> usize {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    use crate::Source;
+ 
+     const TEST: &str = "ä\tcde\nf💛g\r\nhi\rjkl";
+ 
+@@ -403,4 +404,18 @@ mod tests {
+         // Test removing everything.
+         test(TEST, 0..21, "", "");
+     }
++
++    /// The two letters end with the same byte, but no part of a letter is a common end.
++    #[test]
++    fn test_source_file_replace_letters_with_an_equal_last_byte() {
++        for (prev, next) in [("é", "©"), ("©", "₩"), ("aéb", "aũb"), ("‘", "☘")]
++        {
++            let mut source = Source::detached(prev);
++
++            source.replace(next);
++
++            assert_eq!(source.text(), next);
++            assert!(source.root().spanless_eq(Source::detached(next).root()));
++        }
++    }
+ }
