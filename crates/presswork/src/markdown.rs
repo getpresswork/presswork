@@ -53,7 +53,7 @@ fn settings(theme: &Theme) -> Settings {
             background: colors.chrome.into(),
             border: border::rounded(3),
         },
-        inline_code_padding: padding::left(2).right(2),
+        inline_code_padding: padding::left(1).right(1),
         inline_code_color: colors.ink,
         inline_code_font: font::MONO,
         code_block_font: font::MONO,
@@ -129,5 +129,34 @@ impl<'a> markdown::Viewer<'a, Uri> for Viewer<'a> {
                 .into(),
             _ => block.into(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use iced_test::simulator;
+    use presswork_ui::theme::light;
+    use presswork_ui::widget::text;
+
+    use super::*;
+
+    #[test]
+    fn the_box_of_inline_code_keeps_the_space_next_to_it_clear() {
+        let style = settings(&light()).style;
+        let width = |words: &'static str| {
+            let mut screen = simulator::<Uri, _, _>(text(words));
+            screen.find(words).unwrap().bounds().width
+        };
+
+        let space = width("a b") - width("ab");
+
+        assert!(
+            style.inline_code_padding.right <= space / 4.0,
+            "the space has {space} pixels"
+        );
+        assert_eq!(
+            style.inline_code_padding.left,
+            style.inline_code_padding.right
+        );
     }
 }
