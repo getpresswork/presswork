@@ -4489,3 +4489,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** If the document imports a package that is not on the computer, Presswork remembers the folders where it looked. Between two compilations, it looks again every 2 seconds, and also when its window gets the focus. When one of the folders is there, it compiles again. This is the same for a project on a server.
 - **Reason:** A person installs a local package from a terminal while the project is open. The error stayed until the next edit, and in a project on a server it stayed until the restart.
 - **Other options:** Watch the package folders for changes. The folders often do not exist before the first package, so the program must then watch the folder above them.
+
+## D454. A scroll moves without a jerk and stays with its pane
+
+- **Status:** Accepted, 2026-12-29. This adds to D423. **Origin:** Project owner (sluggish and uneven scrolls, and a scroll that went to a different pane). Default (the details).
+- **Decision:**
+  - The content follows the wheel as a weight on a spring does. A step starts slowly, ends slowly, and takes about 0.15 seconds. Steps that come soon after each other become one movement with an equal speed.
+  - A step in the other direction starts at once.
+  - The content moves in whole pixels of the display.
+  - A scroll belongs to the pane where it started. It stays there until it comes to rest, also when the pointer moves to a different pane. The next scroll belongs to the pane below the pointer.
+- **Reason:** The measurements showed that the program needs 3.5 milliseconds for each step in a text of 1.5 MB, so it is not slow. The movement was the cause: the first picture moved the content by a third of a step, and the content almost stopped before the next step. Text at a place between two pixels also seemed to shake.
+- **Other options:** Longer steps with the movement of D423. They make the start of each step more sudden.

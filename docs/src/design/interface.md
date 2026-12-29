@@ -198,7 +198,7 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 - The buttons of a dialog are always in view, also in the smallest window. The form above them scrolls (D402).
 - A person can drag a dialog, the page design form, and the search at each part without a control. The card stays in the window, and it opens at its usual place the next time. Use `widget::dialog()`, or put `movable()` around the card (D450).
 - A button that copies shows a check mark in place of its content for 1.5 seconds. The size of the button does not change. Put `confirms()` around each button that copies (D451).
-- The wheel and the touchpad move the content as far as in GTK applications. The content glides, and it moves on after a swipe (D423).
+- The wheel and the touchpad move the content as far as in GTK applications. The content glides, and it moves on after a swipe (D423). A scroll stays with the pane where it started (D454).
 - A form does not move while you type (D435). The problem of a field takes the place of its hint, or stands at the side of a short field.
 - Show one dialog at a time. A question hides an open form, and the form comes back after the answer (D411).
 - While data loads, show the skeleton: grey bars with the height of the rows that come. Do not show a sentence. The items next to it do not move when the data comes (D411).

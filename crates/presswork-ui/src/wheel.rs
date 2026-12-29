@@ -5,7 +5,9 @@ use iced::advanced::renderer;
 use iced::advanced::widget::{Operation, Tree, Widget, tree};
 use iced::advanced::{Clipboard, Shell, mouse, overlay};
 use iced::mouse::ScrollDelta;
-use iced::{Element, Event, Length, Rectangle, Renderer, Size, Theme, Vector, keyboard, window};
+use iced::{
+    Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector, keyboard, window,
+};
 
 use crate::entrance::motion;
 use crate::keys::without_shortcut_text;
@@ -17,9 +19,15 @@ pub const TOUCHPAD: f32 = if cfg!(target_os = "linux") { 2.5 } else { 1.0 };
 const FRICTION: f32 = 4.0;
 /// Only the movement of this time before the end of a swipe gives its speed.
 const SWIPE: Duration = Duration::from_millis(150);
-/// The time in which about two thirds of a step pass.
-const GLIDE: f32 = 0.04;
+/// The stiffness of the spring that pulls the content to the end of a step. The
+/// content gets there in about 0.15 seconds, without a jerk at the start.
+const SPRING: f32 = 36.0;
 const FRAME: Duration = Duration::from_millis(16);
+/// The time of a frame is not exact. A difference up to this part of the usual
+/// time does not change the movement.
+const JITTER: f32 = 0.35;
+/// A scroll ends when no event of the wheel comes for this time.
+const REST: Duration = Duration::from_millis(200);
 const LEAST_DISTANCE: f32 = 0.5;
 const LEAST_SPEED: f32 = 30.0;
 
@@ -48,12 +56,19 @@ fn length(vector: Vector) -> f32 {
     vector.x.hypot(vector.y)
 }
 
+fn is_opposite(one: Vector, other: Vector) -> bool {
+    one.x * other.x + one.y * other.y < 0.0
+}
+
 #[derive(Debug, Default)]
 struct Roll {
+    /// The rest of the steps of the wheel.
     left: Vector,
     speed: Vector,
     swipe: Vec<(Instant, Vector)>,
     seen: Option<Instant>,
+    /// The usual time between two frames, in seconds.
+    frame: f32,
 }
 
 impl Roll {
@@ -62,8 +77,11 @@ impl Roll {
     }
 
     fn turn(&mut self, distance: Vector) {
-        self.speed = Vector::ZERO;
         self.swipe.clear();
+        if self.left == Vector::ZERO || is_opposite(self.left, distance) {
+            self.left = Vector::ZERO;
+            self.speed = Vector::ZERO;
+        }
         self.left += distance;
     }
 
@@ -97,27 +115,55 @@ impl Roll {
             .retain(|(time, _)| now.saturating_duration_since(*time) <= SWIPE);
     }
 
-    fn advance(&mut self, now: Instant) -> Vector {
-        let passed = self
-            .seen
-            .map_or(FRAME, |seen| now.saturating_duration_since(seen))
-            .as_secs_f32();
-        self.seen = Some(now);
-        let mut moved = self.left * (1.0 - (-passed / GLIDE).exp());
-        self.left -= moved;
-        if length(self.left) < LEAST_DISTANCE {
-            moved += self.left;
-            self.left = Vector::ZERO;
+    /// The time since the last frame. The frames come at a regular rate, but the
+    /// program sees them a little early or late.
+    fn passed(&mut self, now: Instant) -> f32 {
+        let Some(seen) = self.seen.replace(now) else {
+            if self.frame == 0.0 {
+                self.frame = FRAME.as_secs_f32();
+            }
+            return self.frame;
+        };
+        let passed = now.saturating_duration_since(seen).as_secs_f32();
+        if (passed - self.frame).abs() > self.frame * JITTER {
+            self.frame = passed.min(0.05);
+            return passed;
         }
-        let kept = (-FRICTION * passed).exp();
-        moved += self.speed * ((1.0 - kept) / FRICTION);
-        self.speed *= kept;
+        self.frame += (passed - self.frame) * 0.1;
+        self.frame
+    }
+
+    fn advance(&mut self, now: Instant) -> Vector {
+        let passed = self.passed(now);
+        let moved = if self.left == Vector::ZERO {
+            let kept = (-FRICTION * passed).exp();
+            let moved = self.speed * ((1.0 - kept) / FRICTION);
+            self.speed *= kept;
+            moved
+        } else {
+            self.follow_spring(passed)
+        };
         self.rest();
         moved
     }
 
+    /// The movement of a spring that does not swing. Its speed changes without a
+    /// jump, also when the next step comes before the end of this one.
+    fn follow_spring(&mut self, passed: f32) -> Vector {
+        let before = self.left;
+        let kept = (-SPRING * passed).exp();
+        let pull = self.speed - before * SPRING;
+        self.left = (before - pull * passed) * kept;
+        self.speed = (self.speed - pull * (SPRING * passed)) * kept;
+        if length(self.left) < LEAST_DISTANCE && length(self.speed) < LEAST_SPEED {
+            self.left = Vector::ZERO;
+            self.speed = Vector::ZERO;
+        }
+        before - self.left
+    }
+
     fn rest(&mut self) {
-        if length(self.speed) < LEAST_SPEED {
+        if self.left == Vector::ZERO && length(self.speed) < LEAST_SPEED {
             self.speed = Vector::ZERO;
         }
         if !self.is_moving() {
@@ -126,13 +172,72 @@ impl Roll {
     }
 }
 
+/// The place where a scroll started. It stays with this place until it ends,
+/// also when the pointer moves to a different pane.
+#[derive(Debug, Clone, Copy)]
+struct Hold {
+    place: Point,
+    last: Instant,
+    lifted: bool,
+}
+
 struct State {
     roll: Roll,
+    hold: Option<Hold>,
+    /// The part of a pixel that the content did not move yet.
+    rest: Vector,
     scale: f32,
     shift: bool,
 }
 
 impl State {
+    fn new() -> Self {
+        Self {
+            roll: Roll::default(),
+            hold: None,
+            rest: Vector::ZERO,
+            scale: 1.0,
+            shift: false,
+        }
+    }
+
+    /// The place that gets this event of the wheel.
+    fn place(&mut self, pointer: Point, delta: ScrollDelta, now: Instant) -> Point {
+        let lifted = matches!(delta, ScrollDelta::Pixels { x: 0.0, y: 0.0 });
+        let place = match self.hold {
+            Some(hold)
+                if lifted || !hold.lifted && now.saturating_duration_since(hold.last) <= REST =>
+            {
+                hold.place
+            }
+            Some(hold) if hold.place != pointer => {
+                self.stop();
+                pointer
+            }
+            _ => pointer,
+        };
+        self.hold = Some(Hold {
+            place,
+            last: now,
+            lifted,
+        });
+        place
+    }
+
+    fn stop(&mut self) {
+        self.roll = Roll::default();
+        self.hold = None;
+    }
+
+    /// The event for this distance in whole pixels of the screen. Text and pages
+    /// between two pixels are not sharp and seem to shake.
+    fn scrolled(&mut self, distance: Vector) -> Option<Event> {
+        let all = (distance + self.rest) * self.scale;
+        let whole = Vector::new(all.x.round(), all.y.round()) * (1.0 / self.scale);
+        self.rest = distance + self.rest - whole;
+        (whole != Vector::ZERO).then(|| scrolled(whole))
+    }
+
     /// The distance for a step of the wheel. With Shift, the content moves to
     /// the side. macOS changes the direction itself.
     fn distance(&self, x: f32, y: f32, height: f32) -> Vector {
@@ -145,7 +250,13 @@ impl State {
     }
 
     /// The events that the content gets for this event.
-    fn events(&mut self, event: &Event, wheel: (bool, bool), height: f32) -> [Option<Event>; 2] {
+    fn events(
+        &mut self,
+        event: &Event,
+        wheel: (bool, bool),
+        height: f32,
+        now: Instant,
+    ) -> [Option<Event>; 2] {
         let (motion, lifts) = wheel;
         match event {
             Event::Mouse(mouse::Event::WheelScrolled {
@@ -153,7 +264,7 @@ impl State {
             }) => {
                 let distance = self.distance(*x, *y, height);
                 if !motion {
-                    return [Some(scrolled(distance)), None];
+                    return [self.scrolled(distance), None];
                 }
                 self.roll.turn(distance);
                 [None, None]
@@ -161,7 +272,6 @@ impl State {
             Event::Mouse(mouse::Event::WheelScrolled {
                 delta: ScrollDelta::Pixels { x, y },
             }) if lifts => {
-                let now = Instant::now();
                 if *x == 0.0 && *y == 0.0 {
                     if motion {
                         self.roll.lift(now);
@@ -170,11 +280,11 @@ impl State {
                 }
                 let distance = Vector::new(*x, *y) * (TOUCHPAD / self.scale);
                 self.roll.pull(distance, now);
-                [Some(scrolled(distance)), None]
+                [self.scrolled(distance), None]
             }
             Event::Window(window::Event::RedrawRequested(now)) if self.roll.is_moving() => {
                 let moved = self.roll.advance(*now);
-                [Some(scrolled(moved)), Some(event.clone())]
+                [self.scrolled(moved), Some(event.clone())]
             }
             Event::Window(window::Event::Rescaled(scale)) => {
                 self.scale = scale.max(0.1);
@@ -188,7 +298,7 @@ impl State {
             | Event::Keyboard(keyboard::Event::KeyPressed { .. })
             | Event::Touch(_)
             | Event::Window(window::Event::Unfocused) => {
-                self.roll = Roll::default();
+                self.stop();
                 [Some(event.clone()), None]
             }
             _ => [Some(event.clone()), None],
@@ -211,11 +321,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Wheel<'_, Message> {
     }
 
     fn state(&self) -> tree::State {
-        tree::State::new(State {
-            roll: Roll::default(),
-            scale: 1.0,
-            shift: false,
-        })
+        tree::State::new(State::new())
     }
 
     fn children(&self) -> Vec<Tree> {
@@ -269,19 +375,36 @@ impl<Message> Widget<Message, Theme, Renderer> for Wheel<'_, Message> {
         viewport: &Rectangle,
     ) {
         let state = tree.state.downcast_mut::<State>();
-        let is_behind_a_menu = cursor.position().is_none()
-            && matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. }));
+        let now = Instant::now();
+        let mut is_behind_a_menu = false;
+        if let Event::Mouse(mouse::Event::WheelScrolled { delta }) = event {
+            match cursor.position() {
+                Some(pointer) => {
+                    state.place(pointer, *delta, now);
+                }
+                None => is_behind_a_menu = true,
+            }
+        }
         let events = if let Some(key) = without_shortcut_text(event) {
             [Some(key), None]
         } else if is_behind_a_menu {
             [Some(event.clone()), None]
         } else {
-            state.events(event, (self.motion, self.lifts), layout.bounds().height)
+            let height = layout.bounds().height;
+            state.events(event, (self.motion, self.lifts), height, now)
         };
+        let held = state
+            .hold
+            .filter(|_| cursor.position().is_some())
+            .map_or(cursor, |hold| mouse::Cursor::Available(hold.place));
         if state.roll.is_moving() {
             shell.request_redraw();
         }
         for event in events.iter().flatten() {
+            let cursor = match event {
+                Event::Mouse(mouse::Event::WheelScrolled { .. }) => held,
+                _ => cursor,
+            };
             // A widget ignores an event that comes after a captured event in
             // the same shell. Then the buttons do not get the event for the
             // frame, and they look disabled.
@@ -361,9 +484,9 @@ impl<Message> Widget<Message, Theme, Renderer> for Wheel<'_, Message> {
 mod tests {
     use std::cell::Cell;
 
+    use iced::Settings;
     use iced::keyboard::Modifiers;
-    use iced::widget::{button, column, scrollable, space};
-    use iced::{Point, Settings};
+    use iced::widget::{button, column, row, scrollable, space};
     use iced_test::Simulator;
 
     use super::*;
@@ -371,11 +494,7 @@ mod tests {
     const HEIGHT: f32 = 1000.0;
 
     fn state() -> State {
-        State {
-            roll: Roll::default(),
-            scale: 1.0,
-            shift: false,
-        }
+        State::new()
     }
 
     fn wheel_event(delta: ScrollDelta) -> Event {
@@ -403,7 +522,7 @@ mod tests {
     fn a_step_moves_the_content_as_far_as_in_gtk() {
         let down = wheel_event(ScrollDelta::Lines { x: 0.0, y: -1.0 });
 
-        let events = state().events(&down, (false, false), HEIGHT);
+        let events = state().events(&down, (false, false), HEIGHT, Instant::now());
 
         assert_eq!(moved(&events), Some((0.0, -100.0)));
     }
@@ -412,14 +531,14 @@ mod tests {
     fn a_step_with_shift_moves_the_content_to_the_side() {
         let mut state = state();
         let shift = Event::Keyboard(keyboard::Event::ModifiersChanged(Modifiers::SHIFT));
-        let _ = state.events(&shift, (false, false), HEIGHT);
+        let _ = state.events(&shift, (false, false), HEIGHT, Instant::now());
         let turn = if cfg!(target_os = "macos") {
             ScrollDelta::Lines { x: -1.0, y: 0.0 }
         } else {
             ScrollDelta::Lines { x: 0.0, y: -1.0 }
         };
 
-        let events = state.events(&wheel_event(turn), (false, false), HEIGHT);
+        let events = state.events(&wheel_event(turn), (false, false), HEIGHT, Instant::now());
 
         assert_eq!(moved(&events), Some((-100.0, 0.0)));
     }
@@ -436,9 +555,151 @@ mod tests {
             all += roll.advance(after(start, frame * 16));
         }
 
-        assert_eq!(whole(first), (0.0, -33.0));
+        assert_eq!(whole(first), (0.0, -11.0));
         assert_eq!(whole(all), (0.0, -100.0));
         assert!(!roll.is_moving());
+    }
+
+    /// The movement in each frame, with a step of the wheel each `every` frames.
+    fn frames(steps: usize, every: usize, time: impl Fn(u64) -> u64) -> Vec<f32> {
+        let mut roll = Roll::default();
+        let start = Instant::now();
+        (0..steps * every + 20)
+            .map(|frame| {
+                if frame % every == 0 && frame < steps * every {
+                    roll.turn(Vector::new(0.0, -100.0));
+                }
+                if !roll.is_moving() {
+                    return 0.0;
+                }
+                -roll.advance(after(start, time(frame as u64))).y
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_step_starts_and_ends_without_a_jerk() {
+        let moved = frames(1, 1, |frame| frame * 16);
+
+        let jerk = moved
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]).abs())
+            .fold(moved[0], f32::max);
+
+        assert!(jerk < 12.0, "{moved:?}");
+    }
+
+    #[test]
+    fn steps_that_come_soon_after_each_other_become_one_movement() {
+        let moved = frames(6, 6, |frame| frame * 16);
+
+        let least = moved[6..36].iter().copied().fold(f32::MAX, f32::min);
+
+        assert!(least > 5.0, "{moved:?}");
+    }
+
+    #[test]
+    fn frames_that_come_early_or_late_do_not_change_the_movement() {
+        let even = frames(1, 1, |frame| frame * 16);
+        let shaky = frames(1, 1, |frame| {
+            frame * 16
+                + match frame % 4 {
+                    1 => 4,
+                    2 => 1,
+                    3 => 3,
+                    _ => 0,
+                }
+        });
+
+        for (even, shaky) in even.iter().zip(&shaky) {
+            assert!((even - shaky).abs() < 1.5, "{even} {shaky}");
+        }
+    }
+
+    #[test]
+    fn a_step_in_the_other_direction_starts_at_once() {
+        let mut roll = Roll::default();
+        let start = Instant::now();
+        roll.turn(Vector::new(0.0, -100.0));
+        let _ = roll.advance(start);
+
+        roll.turn(Vector::new(0.0, 100.0));
+
+        assert!(roll.advance(after(start, 16)).y > 0.0);
+    }
+
+    #[test]
+    fn the_content_moves_in_whole_pixels_and_loses_no_part() {
+        let mut state = state();
+        state.scale = 2.0;
+
+        let moved: Vec<_> = (0..4)
+            .map(|_| state.scrolled(Vector::new(0.0, 0.3)))
+            .collect();
+
+        let half = Some(scrolled(Vector::new(0.0, 0.5)));
+        assert_eq!(moved, [half.clone(), None, half, None]);
+    }
+
+    #[test]
+    fn a_scroll_belongs_to_the_place_where_it_started_until_it_ends() {
+        let mut state = state();
+        let (text, page) = (Point::new(50.0, 50.0), Point::new(150.0, 50.0));
+        let start = Instant::now();
+        let step = ScrollDelta::Lines { x: 0.0, y: -1.0 };
+        let _ = state.place(text, step, start);
+
+        assert_eq!(state.place(page, step, after(start, 150)), text);
+        assert_eq!(state.place(page, step, after(start, 300)), text);
+        assert_eq!(state.place(page, step, after(start, 600)), page);
+    }
+
+    #[test]
+    fn a_new_swipe_in_a_different_place_stops_the_first_one() {
+        let mut state = state();
+        let (text, page) = (Point::new(50.0, 50.0), Point::new(150.0, 50.0));
+        let start = Instant::now();
+        let swipe = ScrollDelta::Pixels { x: 0.0, y: -10.0 };
+        let lift = ScrollDelta::Pixels { x: 0.0, y: 0.0 };
+        let _ = state.place(text, swipe, start);
+        assert_eq!(state.place(page, lift, after(start, 10)), text);
+        state.roll.speed = Vector::new(0.0, -900.0);
+
+        assert_eq!(state.place(page, swipe, after(start, 50)), page);
+
+        assert!(!state.roll.is_moving());
+    }
+
+    #[test]
+    fn the_glide_stays_in_its_list_when_the_pointer_moves_to_the_next_list() {
+        let list = |name: &'static str| {
+            scrollable(space().width(100.0).height(5000.0))
+                .height(500.0)
+                .on_scroll(move |viewport| (name, viewport.absolute_offset().y > 0.0))
+        };
+        let content = Element::new(Wheel {
+            content: row![list("text"), list("pages")].into(),
+            motion: true,
+            lifts: false,
+        });
+        let size = Size::new(400.0, HEIGHT);
+        let mut ui = Simulator::with_size(Settings::default(), size, content);
+        ui.point_at(Point::new(50.0, 50.0));
+        let _ = ui.simulate([wheel_event(ScrollDelta::Lines { x: 0.0, y: -2.0 })]);
+
+        ui.point_at(Point::new(150.0, 50.0));
+        let start = Instant::now();
+        let _ =
+            ui.simulate((0..5).map(|frame| {
+                Event::Window(window::Event::RedrawRequested(after(start, frame * 16)))
+            }));
+
+        let moved: Vec<_> = ui
+            .into_messages()
+            .filter_map(|(name, is_away)| is_away.then_some(name))
+            .collect();
+        assert!(moved.len() > 1);
+        assert!(moved.iter().all(|name| *name == "text"), "{moved:?}");
     }
 
     #[test]
@@ -459,10 +720,10 @@ mod tests {
         let mut plain = state();
         let mut fine = state();
         let rescaled = Event::Window(window::Event::Rescaled(2.0));
-        let _ = fine.events(&rescaled, (false, true), HEIGHT);
+        let _ = fine.events(&rescaled, (false, true), HEIGHT, Instant::now());
 
-        let events = plain.events(&swipe, (false, true), HEIGHT);
-        let fine = fine.events(&swipe, (false, true), HEIGHT);
+        let events = plain.events(&swipe, (false, true), HEIGHT, Instant::now());
+        let fine = fine.events(&swipe, (false, true), HEIGHT, Instant::now());
 
         assert_eq!(moved(&events), Some((0.0, (-10.0 * TOUCHPAD).round())));
         assert_eq!(moved(&fine), Some((0.0, (-5.0 * TOUCHPAD).round())));
@@ -504,7 +765,7 @@ mod tests {
         state.roll.turn(Vector::new(0.0, -100.0));
         let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
 
-        let events = state.events(&press, (true, true), HEIGHT);
+        let events = state.events(&press, (true, true), HEIGHT, Instant::now());
 
         assert!(!state.roll.is_moving());
         assert_eq!(events, [Some(press), None]);
