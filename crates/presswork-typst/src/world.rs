@@ -196,6 +196,11 @@ impl World {
         self
     }
 
+    #[must_use]
+    pub fn packages(&self) -> &[PathBuf] {
+        &self.packages
+    }
+
     pub fn set_packages(&mut self, packages: Vec<PathBuf>) {
         self.suggested = own_packages(&packages)
             .into_iter()

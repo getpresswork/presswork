@@ -43,21 +43,22 @@ pub(crate) fn signature(
 pub(crate) fn run<T: Send + 'static>(
     job: impl FnOnce() -> Option<T> + Send + 'static,
 ) -> impl Future<Output = Option<T>> + Send + 'static {
-    run_on(std::thread::Builder::new(), job)
+    run_on(presswork_typst::thread("editor-help"), job)
 }
 
-pub(crate) fn run_on<T: Send + 'static>(
+/// The thread starts at the first poll, so a job that nobody waits for does not run.
+pub(crate) async fn run_on<T: Send + 'static>(
     thread: std::thread::Builder,
     job: impl FnOnce() -> Option<T> + Send + 'static,
-) -> impl Future<Output = Option<T>> + Send + 'static {
+) -> Option<T> {
     let (sender, receiver) = oneshot::channel();
-    let spawned = thread.name("editor-help".to_owned()).spawn(move || {
+    let spawned = thread.spawn(move || {
         let _ = sender.send(job());
     });
     if let Err(error) = spawned {
         tracing::error!(%error, "The editor help thread did not start");
     }
-    async move { receiver.await.ok().flatten() }
+    receiver.await.ok().flatten()
 }
 
 #[cfg(test)]
@@ -67,6 +68,15 @@ mod tests {
 
     fn analysis(text: &str) -> Analysis {
         Compiler::new().run_now(text).unwrap().analysis.unwrap()
+    }
+
+    #[test]
+    fn a_job_that_nobody_waits_for_does_not_run() {
+        let (sender, receiver) = std::sync::mpsc::channel();
+
+        drop(run(move || sender.send(()).ok()));
+
+        assert!(receiver.recv().is_err());
     }
 
     #[test]

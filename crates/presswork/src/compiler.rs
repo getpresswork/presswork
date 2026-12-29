@@ -17,6 +17,7 @@ const PATIENCE: Duration = Duration::from_secs(10);
 const FIRST_PATIENCE: Duration = Duration::from_mins(5);
 const TIMES_LONGER: u32 = 4;
 const MOST_LEFT_BEHIND: usize = 3;
+const NO_ANSWER: &str = "the compile thread stopped";
 
 static FONTS: LazyLock<Arc<Fonts>> = LazyLock::new(|| Arc::new(Fonts::embedded()));
 
@@ -96,10 +97,17 @@ pub(crate) enum Progress {
     Slow,
 }
 
-pub(crate) struct Compiler {
-    engine: Arc<Mutex<World>>,
+/// What the next job gives to the engine. The window never waits for the engine,
+/// because a compilation keeps it until its end.
+#[derive(Clone, Default)]
+struct Given {
+    texts: Vec<(PathBuf, String)>,
     packages: Vec<PathBuf>,
     downloader: Option<Arc<dyn Downloader>>,
+}
+
+pub(crate) struct Compiler {
+    engine: Arc<Mutex<World>>,
     root: Option<PathBuf>,
     main: PathBuf,
     backend: Backend,
@@ -111,15 +119,13 @@ pub(crate) struct Compiler {
     left_behind: Vec<Weak<Mutex<World>>>,
     longest: Option<Duration>,
     pub(crate) compiled_in: Option<Duration>,
-    given: Vec<(PathBuf, String)>,
+    given: Given,
 }
 
 impl Compiler {
     pub(crate) fn new() -> Self {
         Self {
             engine: Arc::new(Mutex::new(World::new(Arc::clone(&FONTS), today()))),
-            packages: package_folders(),
-            downloader: None,
             root: None,
             main: PathBuf::from("main.typ"),
             backend: Backend::Embedded(PageLayout::default(), Refinements::default()),
@@ -131,7 +137,10 @@ impl Compiler {
             left_behind: Vec::new(),
             longest: None,
             compiled_in: None,
-            given: Vec::new(),
+            given: Given {
+                packages: package_folders(),
+                ..Given::default()
+            },
         }
     }
 
@@ -139,7 +148,7 @@ impl Compiler {
         self.root = Some(root.to_path_buf());
         self.main = main.to_path_buf();
         self.longest = None;
-        self.given.clear();
+        self.given.texts.clear();
         self.backend = backend;
         self.engine = self.new_engine();
         self.restart();
@@ -148,7 +157,7 @@ impl Compiler {
     pub(crate) fn scratch(&mut self) {
         self.root = None;
         self.longest = None;
-        self.given.clear();
+        self.given.texts.clear();
         self.backend = Backend::Embedded(PageLayout::default(), Refinements::default());
         self.engine = self.new_engine();
         self.restart();
@@ -164,8 +173,8 @@ impl Compiler {
         let world = world
             .with_page_layout(layout)
             .with_refinements(refinements)
-            .with_packages(self.packages.clone())
-            .with_downloader(self.downloader.clone());
+            .with_packages(self.given.packages.clone())
+            .with_downloader(self.given.downloader.clone());
         Arc::new(Mutex::new(world))
     }
 
@@ -175,28 +184,20 @@ impl Compiler {
 
     /// The next compilation looks for its packages in these folders.
     pub(crate) fn set_packages(&mut self, packages: Vec<PathBuf>) {
-        self.engine
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .set_packages(packages.clone());
-        self.packages = packages;
+        self.given.packages = packages;
     }
 
     pub(crate) fn packages(&self) -> &[PathBuf] {
-        &self.packages
+        &self.given.packages
     }
 
     pub(crate) fn set_downloader(&mut self, downloader: Option<Arc<dyn Downloader>>) {
-        self.engine
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .set_downloader(downloader.clone());
-        self.downloader = downloader;
+        self.given.downloader = downloader;
     }
 
     pub(crate) fn set_file(&mut self, path: &Path, text: &str) {
-        self.given.retain(|(given, _)| given != path);
-        self.given.push((path.to_path_buf(), text.to_owned()));
+        self.given.texts.retain(|(given, _)| given != path);
+        self.given.texts.push((path.to_path_buf(), text.to_owned()));
     }
 
     pub(crate) fn set_backend(&mut self, backend: Backend) -> bool {
@@ -305,10 +306,11 @@ impl Compiler {
             compile(&sources, |output| {
                 let _ = sender.send(output);
             });
+        });
         if let Err(error) = spawned {
             tracing::error!(%error, "The compile thread did not start");
         }
-        async move { receiver.await.unwrap_or_else(|_| Ok(Output::default())) }
+        async move { receiver.await.unwrap_or_else(|_| Err(NO_ANSWER.to_owned())) }
     }
 
     #[cfg(test)]
@@ -438,11 +440,15 @@ impl Drop for Compiler {
 /// of this job before or while they compile.
 fn world_with<'a>(
     engine: &'a Mutex<World>,
-    given: &[(PathBuf, String)],
+    given: &Given,
     sources: &Sources,
 ) -> MutexGuard<'a, World> {
     let mut world = engine.lock().unwrap_or_else(PoisonError::into_inner);
-    for (path, text) in given {
+    if world.packages() != given.packages {
+        world.set_packages(given.packages.clone());
+    }
+    world.set_downloader(given.downloader.clone());
+    for (path, text) in &given.texts {
         world.set_text(path, text);
     }
     for path in &sources.removed {
@@ -576,14 +582,18 @@ mod tests {
         fn download(&self, package: &PackageName) -> Result<PathBuf, DownloadError> {
             let folder = self.0.path().join(&package.name);
             std::fs::create_dir_all(&folder).unwrap();
-            std::fs::write(
-                folder.join("typst.toml"),
-                "[package]\nname = \"greeting\"\nversion = \"0.1.0\"\nentrypoint = \"lib.typ\"\n",
-            )
-            .unwrap();
-            std::fs::write(folder.join("lib.typ"), "#let greet = [Hello]").unwrap();
+            write_greeting(&folder);
             Ok(folder)
         }
+    }
+
+    fn write_greeting(folder: &Path) {
+        std::fs::write(
+            folder.join("typst.toml"),
+            "[package]\nname = \"greeting\"\nversion = \"0.1.0\"\nentrypoint = \"lib.typ\"\n",
+        )
+        .unwrap();
+        std::fs::write(folder.join("lib.typ"), "#let greet = [Hello]").unwrap();
     }
 
     #[test]
@@ -924,6 +934,46 @@ mod tests {
 
         let output = compiler.run_now("#include \"list.typ\"").unwrap();
         assert_eq!(error_count(&output), 0);
+    }
+
+    #[test]
+    fn new_package_folders_wait_for_the_next_compilation_and_not_for_the_engine() {
+        let (mut compiler, _folder) = project_compiler();
+        let packages = tempfile::tempdir().unwrap();
+        let greeting = packages.path().join("local/greeting/0.1.0");
+        std::fs::create_dir_all(&greeting).unwrap();
+        write_greeting(&greeting);
+        let engine = Arc::clone(&compiler.engine);
+        let busy = engine.lock().unwrap();
+
+        compiler.set_packages(vec![packages.path().to_path_buf()]);
+        compiler.set_downloader(None);
+        drop(busy);
+
+        let import = "#import \"@local/greeting:0.1.0\": greet\n#greet";
+        assert_eq!(error_count(&compiler.run_now(import).unwrap()), 0);
+    }
+
+    #[derive(Debug)]
+    struct Broken;
+
+    impl Downloader for Broken {
+        fn download(&self, _: &PackageName) -> Result<PathBuf, DownloadError> {
+            panic!("the test stops the thread");
+        }
+    }
+
+    #[test]
+    fn a_compile_thread_that_stops_is_an_error_and_not_an_empty_book() {
+        let mut compiler = Compiler::new();
+        compiler.set_downloader(Some(Arc::new(Broken)));
+        let job = compiler.job("#import \"@preview/greeting:0.1.0\": greet");
+
+        let output = futures::executor::block_on(job);
+
+        assert_eq!(output.unwrap_err(), NO_ANSWER);
+        compiler.set_downloader(None);
+        assert!(compiler.run_now("Hello.").unwrap().has_pages());
     }
 
     #[test]
