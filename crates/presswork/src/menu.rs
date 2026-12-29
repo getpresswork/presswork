@@ -189,7 +189,9 @@ impl Item {
             Self::RenameLabel => Some("Shift+F6".to_owned()),
             Self::Format if cfg!(target_os = "macos") => Some("Option+Shift+F".to_owned()),
             Self::Format => Some("Alt+Shift+F".to_owned()),
-            Self::Index if cfg!(target_os = "macos") => Some("Cmd+Shift+X".to_owned()),
+            Self::Index if cfg!(target_os = "macos") => {
+                Some(chrome::shift_shortcut(localizer, 'X'))
+            }
             Self::Index => Some("Alt+Shift+X".to_owned()),
             Self::UsualSize
             | Self::NewProject
@@ -427,6 +429,19 @@ mod tests {
             let keys = format!("{modifier}+{letter}");
             assert!(ui.find(keys.as_str()).is_ok(), "{keys} is not in the menu");
         }
+    }
+
+    #[test]
+    fn the_book_index_has_its_keys_in_the_usual_form() {
+        let expected = if cfg!(target_os = "macos") {
+            "Shift+Cmd+X"
+        } else {
+            "Alt+Shift+X"
+        };
+
+        let keys = Item::Index.keys(&Localizer::english());
+
+        assert_eq!(keys.as_deref(), Some(expected));
     }
 
     #[test]

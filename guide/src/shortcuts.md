@@ -117,5 +117,5 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Cmd+Option+[ and Cmd+Option+] | Fold or unfold. |
 | Shift+Cmd+E | Start or stop suggestion mode. |
 | Cmd+Option+M | Add a ticket. |
-| Cmd+Shift+X | Mark the selected words for the book index. |
+| Shift+Cmd+X | Mark the selected words for the book index. |
 | Cmd+1 to Cmd+0 | Open or close a tool window, in place of Alt+1 to Alt+0. |
