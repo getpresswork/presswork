@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
-use crate::{right_click, tool_header};
+use crate::{right_click, strip, tool_header};
 
 const QUOTE_CHARACTERS: usize = 80;
 const READ_ALL: &str = "inbox-read-all-button";
@@ -245,21 +245,23 @@ impl InboxPanel {
             } else {
                 font::UI_SEMIBOLD
             });
+        let mark = (!notification.read).then(|| strip::unread_mark(&notification.id.to_string()));
         let mut short: String = notification.quote.chars().take(QUOTE_CHARACTERS).collect();
         if notification.quote.chars().count() > QUOTE_CHARACTERS {
             short.push('…');
         }
         let mut lines = column![
-            row![
-                headline,
-                space::horizontal(),
-                text(self.time(notification.created_at, localizer))
-                    .size(font_size::CAPTION)
-                    .line_height(line_height::CAPTION)
-                    .style(style::muted),
-            ]
-            .spacing(gap::S)
-            .align_y(Vertical::Center),
+            row![headline]
+                .push(mark)
+                .push(space::horizontal())
+                .push(
+                    text(self.time(notification.created_at, localizer))
+                        .size(font_size::CAPTION)
+                        .line_height(line_height::CAPTION)
+                        .style(style::muted),
+                )
+                .spacing(gap::S)
+                .align_y(Vertical::Center),
             text(match (&notification.chat, &notification.task) {
                 _ if notification.proof.is_some() => proof_place(notification, localizer),
                 _ if notification.annotation.is_some() => note_place(notification, &short),
@@ -279,7 +281,7 @@ impl InboxPanel {
         let row = button(lines)
             .padding([gap::XS, gap::S])
             .width(Fill)
-            .style(style::list_item(!notification.read))
+            .style(style::list_item(false))
             .on_press(Message::Open(notification.id));
         right_click::row_menu(row, notification.id, localizer, move |localizer| {
             let words = notification.excerpt.clone();
@@ -566,6 +568,24 @@ mod tests {
 
         assert!(shows(&panel, "You have no notifications."));
         assert!(!shows_read_all(&panel));
+    }
+
+    #[test]
+    fn only_an_unread_notification_has_a_mark() {
+        let mut panel = loaded();
+        let has_mark = |panel: &InboxPanel, id: u128| {
+            let localizer = Localizer::english();
+            simulator(panel.view(&localizer))
+                .find(selector::id(strip::mark_id(
+                    &Uuid::from_u128(id).to_string(),
+                )))
+                .is_ok()
+        };
+
+        let _ = panel.update(Message::Open(Uuid::from_u128(2)), &connection());
+
+        assert!(!has_mark(&panel, 2));
+        assert!(has_mark(&panel, 1));
     }
 
     #[test]
