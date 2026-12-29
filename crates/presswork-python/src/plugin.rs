@@ -25,15 +25,24 @@ pub fn write(root: &Path) -> io::Result<PathBuf> {
     fs::create_dir_all(&package)?;
     for (name, text) in FILES {
         let path = package.join(name);
-        if fs::read_to_string(&path).is_ok_and(|current| current == text) {
+        if has_text(&path, text) {
             continue;
         }
-        // Two programs can write the file at the same time.
+        // Two programs can write the file at the same time. Windows then refuses the
+        // second one, but the file has the correct text.
         let file = tempfile::NamedTempFile::new_in(&package)?;
         fs::write(file.path(), text)?;
-        file.persist(&path).map_err(|error| error.error)?;
+        if let Err(error) = file.persist(&path)
+            && !has_text(&path, text)
+        {
+            return Err(error.error);
+        }
     }
     Ok(search)
+}
+
+fn has_text(path: &Path, text: &str) -> bool {
+    fs::read_to_string(path).is_ok_and(|current| current == text)
 }
 
 #[cfg(test)]
@@ -53,6 +62,25 @@ mod tests {
             fs::read_to_string(file).unwrap(),
             include_str!("../python/presswork/layout.py")
         );
+    }
+
+    #[test]
+    fn programs_can_write_the_package_at_the_same_time() {
+        for _ in 0..20 {
+            let folder = tempfile::tempdir().unwrap();
+            let start = std::sync::Barrier::new(8);
+
+            let written = std::thread::scope(|scope| {
+                let one = || {
+                    start.wait();
+                    write(folder.path())
+                };
+                let programs: Vec<_> = (0..8).map(|_| scope.spawn(one)).collect();
+                programs.into_iter().all(|one| one.join().unwrap().is_ok())
+            });
+
+            assert!(written);
+        }
     }
 
     #[test]
