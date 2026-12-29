@@ -90,27 +90,52 @@ impl Store {
             .map_err(|error| io_error(&self.root, error))
     }
 
-    /// Puts a prepared folder in its place, and removes the older versions.
+    /// Puts a prepared folder in its place, and removes the older versions. If a
+    /// second Presswork was faster, its folder stays.
     pub(crate) fn keep(&self, folder: &Path, download: &Download) -> Result<(), ToolchainError> {
-        let name = download.folder();
-        let target = self.root.join(&name);
-        self.remove_all(&download.name)?;
-        fs::rename(folder, &target).map_err(|error| io_error(&target, error))
+        let target = self.place(download);
+        if fs::rename(folder, &target).is_err() && !has_files_of(&target, folder) {
+            if target.exists() {
+                fs::remove_dir_all(&target).map_err(|error| io_error(&target, error))?;
+            }
+            fs::rename(folder, &target).map_err(|error| io_error(&target, error))?;
+        }
+        self.remove_except(&download.name, Some(&target))
     }
 
     pub(crate) fn remove_all(&self, name: &str) -> Result<(), ToolchainError> {
+        self.remove_except(name, None)
+    }
+
+    fn remove_except(&self, name: &str, kept: Option<&Path>) -> Result<(), ToolchainError> {
         let Ok(entries) = fs::read_dir(&self.root) else {
             return Ok(());
         };
         let prefix = format!("{name}-");
         for entry in entries.flatten() {
-            if entry.file_name().to_string_lossy().starts_with(&prefix) {
+            let is_kept = kept.is_some_and(|kept| kept == entry.path());
+            if !is_kept && entry.file_name().to_string_lossy().starts_with(&prefix) {
                 let path = entry.path();
                 fs::remove_dir_all(&path).map_err(|error| io_error(&path, error))?;
             }
         }
         Ok(())
     }
+}
+
+/// Tells if a folder has all files of a different folder.
+fn has_files_of(folder: &Path, other: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(other) else {
+        return false;
+    };
+    entries.flatten().all(|entry| {
+        let own = folder.join(entry.file_name());
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            has_files_of(&own, &entry.path())
+        } else {
+            own.is_file()
+        }
+    })
 }
 
 pub(crate) async fn fetch(
@@ -204,5 +229,50 @@ pub(crate) mod tests {
             routes.collect()
         });
         downloads
+    }
+
+    fn prepared(root: &Path, name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let folder = root.join(name);
+        for (path, text) in files {
+            let file = folder.join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        }
+        folder
+    }
+
+    fn store(root: &Path) -> (Store, Download) {
+        let program = download("http://example.com", "uv.whl", b"uv");
+        let store = Store::new(root, vec![program.clone()], Platform::current());
+        (store, program)
+    }
+
+    #[test]
+    fn the_faster_one_of_two_installations_stays() {
+        let root = tempfile::tempdir().unwrap();
+        let (store, program) = store(root.path());
+        let first = prepared(root.path(), ".first", &[("bin/uv", "first")]);
+        let second = prepared(root.path(), ".second", &[("bin/uv", "second")]);
+
+        store.keep(&first, &program).unwrap();
+        store.keep(&second, &program).unwrap();
+
+        let kept = store.place(&program).join("bin/uv");
+        assert_eq!(fs::read_to_string(kept).unwrap(), "first");
+    }
+
+    #[test]
+    fn a_folder_with_missing_files_gets_a_new_installation() {
+        let root = tempfile::tempdir().unwrap();
+        let (store, program) = store(root.path());
+        prepared(root.path(), "uv-9", &[("bin/other", "")]);
+        prepared(root.path(), "uv-8", &[("bin/uv", "old")]);
+        let new = prepared(root.path(), ".new", &[("bin/uv", "new")]);
+
+        store.keep(&new, &program).unwrap();
+
+        let kept = store.place(&program).join("bin/uv");
+        assert_eq!(fs::read_to_string(kept).unwrap(), "new");
+        assert!(!root.path().join("uv-8").exists());
     }
 }
