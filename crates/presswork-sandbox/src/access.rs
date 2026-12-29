@@ -97,13 +97,18 @@ pub(crate) fn environment(home: &Path) -> Vec<(OsString, OsString)> {
 
 #[cfg(unix)]
 const SYSTEM: [&str; 0] = [];
+/// Windows 11 does not start a program in a container without `windir`.
 #[cfg(windows)]
-const SYSTEM: [&str; 5] = [
+const SYSTEM: [&str; 9] = [
     "ComSpec",
     "NUMBER_OF_PROCESSORS",
+    "OS",
     "PATHEXT",
+    "PROCESSOR_ARCHITECTURE",
+    "ProgramData",
     "SystemDrive",
     "SystemRoot",
+    "windir",
 ];
 
 #[cfg(unix)]
