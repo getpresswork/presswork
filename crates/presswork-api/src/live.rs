@@ -9,6 +9,8 @@ use crate::{Channel, Notification, Ticket, Work};
 
 pub const PROTOCOL: u32 = 10;
 const OLDEST_PROTOCOL: u32 = 2;
+/// The desktop application uses all messages of the client up to this version.
+const OLDEST_SERVER_PROTOCOL: u32 = 9;
 const PRESENCE_PROTOCOL: u32 = 3;
 pub const INBOX_PROTOCOL: u32 = 4;
 const CHANNEL_PROTOCOL: u32 = 5;
@@ -18,9 +20,27 @@ pub const PROOF_PROTOCOL: u32 = 8;
 pub const FILES_PROTOCOL: u32 = 9;
 pub const PROOF_LIST_PROTOCOL: u32 = 10;
 
+pub const UNSUPPORTED_PROTOCOL: &str = "unsupported_protocol";
+pub const OUTDATED_CLIENT: &str = "outdated_client";
+
 #[must_use]
 pub fn supported(protocol: u32) -> bool {
     (OLDEST_PROTOCOL..=PROTOCOL).contains(&protocol)
+}
+
+/// The code of the refusal of a protocol that the server does not support.
+#[must_use]
+pub fn refusal(protocol: u32) -> &'static str {
+    if protocol < OLDEST_PROTOCOL {
+        OUTDATED_CLIENT
+    } else {
+        UNSUPPORTED_PROTOCOL
+    }
+}
+
+/// The versions that a client can use with a server, with the newest version first.
+pub fn client_protocols() -> impl Iterator<Item = u32> {
+    (OLDEST_SERVER_PROTOCOL..=PROTOCOL).rev()
 }
 
 #[must_use]
@@ -642,6 +662,17 @@ mod tests {
         assert!(inbox_protocol(4));
         assert!(!channel_protocol(4));
         assert!(channel_protocol(5));
+    }
+
+    #[test]
+    fn a_refusal_tells_which_side_is_too_old() {
+        assert_eq!(refusal(1), OUTDATED_CLIENT);
+        assert_eq!(refusal(PROTOCOL + 1), UNSUPPORTED_PROTOCOL);
+    }
+
+    #[test]
+    fn a_client_starts_with_its_newest_version() {
+        assert_eq!(client_protocols().collect::<Vec<_>>(), [10, 9]);
     }
 
     fn client_messages() -> [ClientMessage; 8] {

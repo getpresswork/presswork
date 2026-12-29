@@ -107,7 +107,9 @@ The left end of the status bar always shows the server connection, also on the H
 | **Not connected** and a gray cloud with a line | You are not signed in to a server. |
 | Green cloud, the server and your name, for example **press.example.com · Ann** | You are signed in, and the connection is live. |
 | Yellow arrows, **Connecting** | Presswork connects to the server. |
+| Yellow cloud, the server and your name | The connection is live, but the server has an older version of Presswork. Some functions do not work until its administrator updates it. |
 | Red cloud with a line, **Offline** | You are signed in, but Presswork cannot connect to the server. Presswork tries again. |
+| Red cloud with a mark, **Not compatible** | The server and your Presswork have versions that do not work together. A note tells which of them needs an update. Your changes stay on your computer until then. |
 
 Without a connection, select it to sign in. With a connection, select it to open your account. In a narrow window, only the symbol shows. Move the pointer onto it to see the server and your name.
 

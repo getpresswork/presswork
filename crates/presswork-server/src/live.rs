@@ -118,7 +118,7 @@ async fn hello(socket: &mut WebSocket, state: &AppState, connection: u64) -> Opt
         refuse(
             socket,
             error(
-                "unsupported_protocol",
+                live::refusal(protocol),
                 "The server uses a different version of the live protocol.",
             ),
         )

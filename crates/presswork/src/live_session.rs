@@ -8,7 +8,7 @@ use iced::Subscription;
 use iced::futures::Stream;
 use presswork_api::live::{ChatMessage, ClientMessage, Peer, Presence, Selection, ServerMessage};
 use presswork_api::{Anchor, Channel, Document};
-use presswork_client::Live;
+use presswork_client::{ClientError, Live, Outdated};
 use presswork_sync::{SyncError, TextDocument};
 use presswork_text::{ChangeSet, Position, Suggestion};
 use uuid::Uuid;
@@ -16,6 +16,8 @@ use uuid::Uuid;
 use crate::server_dialog::Connection;
 
 const RETRY: Duration = Duration::from_secs(3);
+/// An update of the server takes some minutes.
+const RETRY_AFTER_REFUSAL: Duration = Duration::from_secs(60);
 const MAX_QUOTE_CHARACTERS: usize = 2000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,14 +25,17 @@ pub(crate) enum State {
     Connecting,
     Live,
     Offline,
+    Incompatible(Outdated),
 }
 
 #[derive(Debug, Clone)]
 pub(crate) enum Event {
     Ready(mpsc::UnboundedSender<ClientMessage>),
     Connected(u64),
+    ServerIsOlder(bool),
     Received(ServerMessage),
     Disconnected,
+    Refused(Outdated),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -320,6 +325,9 @@ pub(crate) struct LiveSession {
     connection_id: Option<u64>,
     connected: bool,
     offline: bool,
+    outdated: Option<Outdated>,
+    has_older_server: bool,
+    attempt: u32,
     documents: BTreeMap<Uuid, LiveDocument>,
     shown: Option<Uuid>,
     chat: Option<Chat>,
@@ -334,6 +342,9 @@ impl LiveSession {
             connection_id: None,
             connected: false,
             offline: false,
+            outdated: None,
+            has_older_server: false,
+            attempt: 0,
             documents: BTreeMap::new(),
             shown: None,
             chat: None,
@@ -365,13 +376,28 @@ impl LiveSession {
     }
 
     pub(crate) fn link(&self) -> State {
-        if self.offline {
+        if let Some(outdated) = self.outdated {
+            State::Incompatible(outdated)
+        } else if self.offline {
             State::Offline
         } else if self.connected {
             State::Live
         } else {
             State::Connecting
         }
+    }
+
+    /// Tells if the server works with this Presswork, but does not know its
+    /// newest messages. The answer stays the same during a lost connection.
+    pub(crate) fn has_older_server(&self) -> bool {
+        self.has_older_server
+    }
+
+    /// Connects now. The usual time between two attempts is longer.
+    pub(crate) fn connect_again(&mut self) {
+        self.attempt = self.attempt.wrapping_add(1);
+        self.outdated = None;
+        self.offline = false;
     }
 
     pub(crate) fn chat(&self) -> Option<&Chat> {
@@ -770,6 +796,7 @@ impl LiveSession {
                 self.connection_id = Some(id);
                 self.connected = true;
                 self.offline = false;
+                self.outdated = None;
                 self.subscribe();
                 if let Some(chat) = &mut self.chat {
                     chat.joined.clear();
@@ -792,16 +819,26 @@ impl LiveSession {
                     });
                 }
             }
+            Event::ServerIsOlder(is_older) => self.has_older_server = is_older,
             Event::Received(message) => return self.receive(message),
             Event::Disconnected => {
-                self.connected = false;
-                self.offline = true;
-                for live in self.documents.values_mut() {
-                    live.end_subscription();
-                }
+                self.outdated = None;
+                self.end_connection();
+            }
+            Event::Refused(outdated) => {
+                self.outdated = Some(outdated);
+                self.end_connection();
             }
         }
         Ok(None)
+    }
+
+    fn end_connection(&mut self) {
+        self.connected = false;
+        self.offline = true;
+        for live in self.documents.values_mut() {
+            live.end_subscription();
+        }
     }
 
     pub(crate) fn subscription(&self) -> Subscription<Event> {
@@ -809,6 +846,7 @@ impl LiveSession {
             Key {
                 server: self.connection.api.server().to_owned(),
                 token: self.connection.token.clone(),
+                attempt: self.attempt,
             },
             connect,
         )
@@ -957,6 +995,21 @@ impl LiveSession {
 struct Key {
     server: String,
     token: String,
+    attempt: u32,
+}
+
+/// Writes a problem to the logs only when it is new. The attempts continue for
+/// as long as the problem does.
+#[derive(Debug, Default)]
+struct LastProblem(Option<String>);
+
+impl LastProblem {
+    fn is_new(&mut self, error: &ClientError) -> bool {
+        let words = error.to_string();
+        let is_new = self.0.as_ref() != Some(&words);
+        self.0 = Some(words);
+        is_new
+    }
 }
 
 fn connect(key: &Key) -> impl Stream<Item = Event> + use<> {
@@ -966,15 +1019,23 @@ fn connect(key: &Key) -> impl Stream<Item = Event> + use<> {
         if output.send(Event::Ready(outbox)).await.is_err() {
             return;
         }
+        let mut problem = LastProblem::default();
         loop {
+            let mut end = Event::Disconnected;
             match Live::connect(&key.server, &key.token).await {
                 Ok(mut live) => {
+                    problem = LastProblem::default();
+                    let is_older = live.has_older_server();
+                    tracing::info!(server_is_older = is_older, "The live connection started");
                     while inbox.try_recv().is_ok() {}
                     if output
                         .send(Event::Connected(live.connection()))
                         .await
                         .is_err()
                     {
+                        return;
+                    }
+                    if output.send(Event::ServerIsOlder(is_older)).await.is_err() {
                         return;
                     }
                     loop {
@@ -998,12 +1059,23 @@ fn connect(key: &Key) -> impl Stream<Item = Event> + use<> {
                         }
                     }
                 }
-                Err(error) => tracing::warn!(%error, "The live connection did not start"),
+                Err(error) => {
+                    if problem.is_new(&error) {
+                        tracing::warn!(%error, "The live connection did not start");
+                    }
+                    if let Some(outdated) = error.outdated() {
+                        end = Event::Refused(outdated);
+                    }
+                }
             }
-            if output.send(Event::Disconnected).await.is_err() {
+            let pause = match end {
+                Event::Refused(_) => RETRY_AFTER_REFUSAL,
+                _ => RETRY,
+            };
+            if output.send(end).await.is_err() {
                 return;
             }
-            tokio::time::sleep(RETRY).await;
+            tokio::time::sleep(pause).await;
         }
     })
 }
@@ -1385,6 +1457,43 @@ pub(crate) mod tests {
             [ClientMessage::Subscribe { document: MAIN, .. }]
         ));
         assert_eq!(session.state(), Some(State::Connecting));
+    }
+
+    #[test]
+    fn a_refused_connection_tells_the_side_that_is_too_old() {
+        let (mut session, _receiver) = session();
+        session.open_document(document());
+
+        session.event(Event::Refused(Outdated::Server)).unwrap();
+        assert_eq!(session.link(), State::Incompatible(Outdated::Server));
+        assert_eq!(session.state(), Some(State::Offline));
+
+        session.connect_again();
+        assert_eq!(session.link(), State::Connecting);
+
+        session.event(Event::Refused(Outdated::Client)).unwrap();
+        session.event(Event::Connected(7)).unwrap();
+        assert_eq!(session.link(), State::Live);
+    }
+
+    #[test]
+    fn a_lost_network_is_not_an_old_server() {
+        let (mut session, _receiver) = session();
+        session.event(Event::Refused(Outdated::Server)).unwrap();
+
+        session.event(Event::Disconnected).unwrap();
+
+        assert_eq!(session.link(), State::Offline);
+    }
+
+    #[test]
+    fn the_logs_get_a_problem_only_when_it_is_new() {
+        let mut problem = LastProblem::default();
+
+        assert!(problem.is_new(&ClientError::TimedOut));
+        assert!(!problem.is_new(&ClientError::TimedOut));
+        assert!(problem.is_new(&ClientError::Closed));
+        assert!(problem.is_new(&ClientError::TimedOut));
     }
 
     #[test]

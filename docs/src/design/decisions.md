@@ -4421,3 +4421,14 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Many people on macOS install their programs with Homebrew, and one command then installs all updates. A release cannot write to a different repository without a key that a maintainer must make and replace. The quarantine mark is a protection of the person, so only the person can remove it.
 - **Not in this version:** The official repositories of Homebrew. They accept only a cask that has a signature from Apple.
 - **Other options:** A formula that compiles Presswork on the computer. It needs Rust and a long time. The tap in the repository of Presswork. Homebrew then clones the complete repository.
+
+## D448. Presswork works with an older server, and it tells when it cannot
+
+- **Status:** Accepted, 2026-12-29. This adds to D128. **Origin:** Project owner (the window must show an incompatible server, not only the logs). Default (the details).
+- **Decision:**
+  - The desktop application tries its newest version of the live protocol first, and then each older version down to 9.
+  - If the server has an older version, one notice tells it. The cloud in the status bar is then yellow.
+  - If no version works for the two sides, the status bar shows **Not compatible**. A notice stays until the problem ends, and it tells which side is too old. For an old server, its button connects again. For an old Presswork, its button opens the release page.
+  - After such an answer, Presswork connects again each 60 seconds and not each 3 seconds. The logs get a problem of the connection only when it is new.
+- **Reason:** A new Presswork refused to work with each server that did not have the same update. The person saw only **Offline**, and the logs got a line each 3 seconds. The person who writes a book usually cannot update the server.
+- **Other options:** A server that accepts newer clients. The servers that run now cannot learn it. A dialog in the middle of the window. It stops the work on the text, and the text does not need the server.

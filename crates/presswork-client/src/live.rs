@@ -3,7 +3,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures::{SinkExt, StreamExt};
-use presswork_api::live::{self, ClientMessage, DecodeError, EncodeError, PROTOCOL, ServerMessage};
+use presswork_api::live::{
+    self, ClientMessage, DecodeError, EncodeError, OUTDATED_CLIENT, PROTOCOL, ServerMessage,
+    UNSUPPORTED_PROTOCOL,
+};
 use rustls::ClientConfig;
 use rustls_platform_verifier::BuilderVerifierExt;
 use tokio::net::TcpStream;
@@ -46,14 +49,45 @@ pub enum ClientError {
     Decode(#[from] DecodeError),
 }
 
+/// The side that needs an update, because the client and the server have no protocol in common.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outdated {
+    Client,
+    Server,
+}
+
+impl ClientError {
+    #[must_use]
+    pub fn outdated(&self) -> Option<Outdated> {
+        match self {
+            Self::Refused { code, .. } if code == UNSUPPORTED_PROTOCOL => Some(Outdated::Server),
+            Self::Refused { code, .. } if code == OUTDATED_CLIENT => Some(Outdated::Client),
+            _ => None,
+        }
+    }
+}
+
 pub struct Live {
     socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
     user: Uuid,
     connection: u64,
+    protocol: u32,
 }
 
 impl Live {
+    /// Connects with the newest protocol that the server supports.
     pub async fn connect(server: &str, token: &str) -> Result<Self, ClientError> {
+        let mut refusal = ClientError::Unexpected;
+        for protocol in live::client_protocols() {
+            match Self::connect_with(server, token, protocol).await {
+                Err(error) if error.outdated() == Some(Outdated::Server) => refusal = error,
+                answer => return answer,
+            }
+        }
+        Err(refusal)
+    }
+
+    async fn connect_with(server: &str, token: &str, protocol: u32) -> Result<Self, ClientError> {
         let url = live_url(server)?;
         let connector = Connector::Rustls(Arc::new(tls()?));
         let (socket, _) = timeout(
@@ -66,9 +100,10 @@ impl Live {
             socket,
             user: Uuid::nil(),
             connection: 0,
+            protocol,
         };
         live.send(&ClientMessage::Hello {
-            protocol: PROTOCOL,
+            protocol,
             token: token.to_owned(),
         })
         .await?;
@@ -97,6 +132,12 @@ impl Live {
     #[must_use]
     pub fn connection(&self) -> u64 {
         self.connection
+    }
+
+    /// Tells that the server does not know the newest messages.
+    #[must_use]
+    pub fn has_older_server(&self) -> bool {
+        self.protocol < PROTOCOL
     }
 
     pub async fn send(&mut self, message: &ClientMessage) -> Result<(), ClientError> {
@@ -160,6 +201,9 @@ mod tests {
     use std::future::Future;
 
     use futures::{SinkExt, StreamExt};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
     use presswork_api::live::{self, ClientMessage, PROTOCOL, ServerMessage};
     use tokio::net::{TcpListener, TcpStream};
     use tokio_tungstenite::WebSocketStream;
@@ -274,6 +318,77 @@ mod tests {
             matches!(&refused, Err(ClientError::Refused { code, .. }) if code == "unauthenticated"),
             "{refused:?}"
         );
+    }
+
+    /// A server that refuses each protocol except one, and counts the connections.
+    async fn server_of(protocol: u32, code: &'static str) -> (String, Arc<AtomicU32>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let count = Arc::new(AtomicU32::new(0));
+        let counter = Arc::clone(&count);
+        tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                counter.fetch_add(1, Ordering::SeqCst);
+                let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+                let ClientMessage::Hello { protocol: used, .. } = read(&mut socket).await else {
+                    panic!("the first message is not Hello");
+                };
+                let answer = if used == protocol {
+                    ServerMessage::Welcome {
+                        user: ANN,
+                        connection: 12,
+                    }
+                } else {
+                    ServerMessage::Error {
+                        code: code.to_owned(),
+                        message: "The server uses a different version.".to_owned(),
+                    }
+                };
+                write(&mut socket, &answer).await;
+            }
+        });
+        (format!("http://{address}"), count)
+    }
+
+    #[tokio::test]
+    async fn the_client_uses_the_protocol_of_an_older_server() {
+        let (address, count) = server_of(9, UNSUPPORTED_PROTOCOL).await;
+
+        let live = Live::connect(&address, "pws_ann").await.unwrap();
+
+        assert_eq!(live.connection(), 12);
+        assert!(live.has_older_server());
+        assert_eq!(count.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn a_server_of_the_same_version_gets_one_connection() {
+        let (address, count) = server_of(PROTOCOL, UNSUPPORTED_PROTOCOL).await;
+
+        let live = Live::connect(&address, "pws_ann").await.unwrap();
+
+        assert!(!live.has_older_server());
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn a_server_that_is_too_old_needs_an_update() {
+        let (address, _) = server_of(8, UNSUPPORTED_PROTOCOL).await;
+
+        let error = Live::connect(&address, "pws_ann").await.unwrap_err();
+
+        assert_eq!(error.outdated(), Some(Outdated::Server));
+    }
+
+    #[tokio::test]
+    async fn a_client_that_is_too_old_tries_only_one_time() {
+        let (address, count) = server_of(20, OUTDATED_CLIENT).await;
+
+        let error = Live::connect(&address, "pws_ann").await.unwrap_err();
+
+        assert_eq!(error.outdated(), Some(Outdated::Client));
+        assert_eq!(count.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test]

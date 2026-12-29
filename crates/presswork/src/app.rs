@@ -159,6 +159,7 @@ mod rename;
 mod reopening;
 mod repairs;
 mod search;
+mod server_age;
 mod server_projects;
 mod source_checks;
 mod sources;
@@ -4172,6 +4173,7 @@ impl App {
             Task::none()
         };
         self.live = None;
+        self.settle_offers();
         self.admin = None;
         self.tasks = None;
         self.proofs = None;
@@ -4187,6 +4189,7 @@ impl App {
             && self.server_dialog.is_open()
         {
             self.live = Some(LiveSession::new(connection.clone()));
+            self.settle_offers();
             self.your_tasks = YourTasks::default();
             self.apply_suggesting();
             let saved = SavedSession {
@@ -4899,7 +4902,10 @@ impl App {
         } else {
             Task::none()
         };
-        Task::batch([inbox, flush, self.share_live_event(event)])
+        let before = self.server_age();
+        let shared = self.share_live_event(event);
+        self.tell_server_age(before);
+        Task::batch([inbox, flush, shared])
     }
 
     fn share_live_event(&mut self, event: live_session::Event) -> Task<Message> {
@@ -7170,7 +7176,9 @@ impl App {
             let id = match state {
                 live_session::State::Connecting => "status-live-connecting",
                 live_session::State::Live => "status-live",
-                live_session::State::Offline => "status-live-offline",
+                live_session::State::Offline | live_session::State::Incompatible(_) => {
+                    "status-live-offline"
+                }
             };
             return self.localizer.format(id, &args);
         }
@@ -7263,39 +7271,12 @@ impl App {
 
     fn server_button(&self, compact: bool) -> Element<'_, Message> {
         let mut args = FluentArgs::new();
-        let (glyph, tone, id, tip) = match &self.live {
-            None => (
-                Icon::CloudOff,
-                None,
-                "status-server-none",
-                "status-server-tip-none",
-            ),
-            Some(live) => {
-                let connection = live.connection();
-                args.set("server", server_host(connection.api.server()).to_owned());
-                args.set("user", connection.user_name.clone());
-                match live.link() {
-                    live_session::State::Live => (
-                        Icon::Cloud,
-                        Some(Tone::Success),
-                        "status-server-live",
-                        "status-server-tip-live",
-                    ),
-                    live_session::State::Connecting => (
-                        Icon::RefreshCw,
-                        Some(Tone::Warning),
-                        "status-server-connecting",
-                        "status-server-tip-connecting",
-                    ),
-                    live_session::State::Offline => (
-                        Icon::CloudOff,
-                        Some(Tone::Danger),
-                        "status-server-offline",
-                        "status-server-tip-offline",
-                    ),
-                }
-            }
-        };
+        if let Some(live) = &self.live {
+            let connection = live.connection();
+            args.set("server", server_host(connection.api.server()).to_owned());
+            args.set("user", connection.user_name.clone());
+        }
+        let (glyph, tone, id, tip) = self.server_state();
         let mut symbol = icon(glyph).size(size::ICON_SMALL);
         symbol = match tone {
             Some(tone) => symbol.style(style::tone(tone)),
@@ -12814,7 +12795,7 @@ mod tests {
     fn each_server_status_text_is_in_the_english_messages() {
         let localizer = Localizer::english();
 
-        for state in ["none", "live", "connecting", "offline"] {
+        for state in ["none", "live", "connecting", "offline", "incompatible"] {
             for id in [
                 format!("status-server-{state}"),
                 format!("status-server-tip-{state}"),
@@ -13201,7 +13182,7 @@ mod tests {
 
     const SERVER_DOCUMENT: uuid::Uuid = uuid::Uuid::from_u128(4);
 
-    fn signed_in(app: &mut App) {
+    pub(super) fn signed_in(app: &mut App) {
         send(app, Message::MenuItem(menu::Item::Connect));
         let connection = server_dialog::Connection {
             api: presswork_client::Api::new("https://press.example.com").unwrap(),

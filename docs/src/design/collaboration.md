@@ -42,7 +42,7 @@ The client and the server send messages through one WebSocket at `/api/v1/live`.
 3. The server answers `Subscribed`. It contains all changes that the client does not have, and the version vector of the server. The client then sends `Updates` with the changes that the server does not have, for example the changes that it made offline.
 4. After this, each side sends `Updates` for its new changes. The server sends each update to the other subscribers of the document.
 5. The server sends `Ack` with the ID of an update when it has stored the update. The client keeps each change until it gets the `Ack` for it.
-6. If the server cannot do a request, it sends `Error` with a code and a message. The codes are the codes of the HTTP API, and `unsupported_protocol`.
+6. If the server cannot do a request, it sends `Error` with a code and a message. The codes are the codes of the HTTP API, and also `unsupported_protocol` and `outdated_client`.
 
 The protocol version is 10. Each version added messages:
 
@@ -58,7 +58,9 @@ The protocol version is 10. Each version added messages:
 | 9 | `FilesChanged`. The server tells each connection of an organization when a file or a document of a project is new, changed, renamed, or deleted (D304). |
 | 10 | `ProofChanged`. The server tells each connection of an organization when a proof link is new or closed, and when a reader sends a comment (D445). |
 
-The server also accepts versions 2 to 9. A client of version 2 gets no presence. A client of version 3 or earlier gets no notifications. A client of version 4 or earlier gets no `ChannelAdded`, and a client of version 5 or earlier gets no replies. A client of version 6 or earlier gets no task notifications. A client of version 7 or earlier gets no proof notifications. A client of version 8 or earlier gets no `FilesChanged`, and a client of version 9 gets no `ProofChanged`. A server refuses a version that is newer than its own, so update the server before the desktop application.
+The server also accepts versions 2 to 9. A client of version 2 gets no presence. A client of version 3 or earlier gets no notifications. A client of version 4 or earlier gets no `ChannelAdded`, and a client of version 5 or earlier gets no replies. A client of version 6 or earlier gets no task notifications. A client of version 7 or earlier gets no proof notifications. A client of version 8 or earlier gets no `FilesChanged`, and a client of version 9 gets no `ProofChanged`.
+
+A server refuses a version that is newer than its own with the code `unsupported_protocol`. The desktop application tries its newest version first, and then each older version down to 9 (D448). So it works with an older server, but without the messages that this server does not know. A server refuses a client that is too old with the code `outdated_client`.
 
 A version vector tells which changes a peer has. So the protocol sends each change only one time. This is also true after a long time offline.
 

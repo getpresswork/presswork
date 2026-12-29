@@ -4,6 +4,7 @@ use std::time::Duration;
 use iced::{Element, Subscription, Task};
 use presswork_ui::style::Tone;
 
+use super::server_age::RELEASES;
 use super::{App, Message, notice_bar};
 use crate::new_project::NewProject;
 use crate::notifications;
@@ -22,6 +23,8 @@ pub(super) enum NoticeAction {
     UseDisk,
     UndoPages,
     ShowPage(usize),
+    Reconnect,
+    UpdateApp,
 }
 
 impl NoticeAction {
@@ -31,7 +34,8 @@ impl NoticeAction {
             Self::MakeProject(_) => "project-make-here",
             Self::OpenManifest(_) => "project-open-manifest",
             Self::SupportBundle => "crash-support-bundle",
-            Self::OpenPage(_) => "update-open-page",
+            Self::OpenPage(_) | Self::UpdateApp => "update-open-page",
+            Self::Reconnect => "server-try-again",
             Self::UseSaved => "recovery-use-saved",
             Self::DeleteRecovered => "recovery-delete",
             Self::UseDisk => "outside-use-disk",
@@ -49,7 +53,9 @@ impl NoticeAction {
             | Self::DeleteRecovered
             | Self::UseDisk
             | Self::UndoPages
-            | Self::ShowPage(_) => Tone::Warning,
+            | Self::ShowPage(_)
+            | Self::Reconnect
+            | Self::UpdateApp => Tone::Warning,
         }
     }
 
@@ -63,7 +69,7 @@ impl NoticeAction {
             | Self::UseDisk
             | Self::UndoPages
             | Self::ShowPage(_) => true,
-            Self::SupportBundle | Self::OpenPage(_) => false,
+            Self::SupportBundle | Self::OpenPage(_) | Self::Reconnect | Self::UpdateApp => false,
         }
     }
 }
@@ -160,12 +166,14 @@ impl App {
     pub(super) fn settle_offers(&mut self) {
         let recovered = self.has_recovered_text();
         let outside = self.outside_notice();
+        let refused = self.server_age().is_refused();
         self.offers.retain_mut(|offer| match offer.action {
             NoticeAction::UseSaved | NoticeAction::DeleteRecovered => recovered,
             NoticeAction::UseDisk => outside.as_ref().is_some_and(|text| {
                 offer.text.clone_from(text);
                 true
             }),
+            NoticeAction::Reconnect | NoticeAction::UpdateApp => refused,
             _ => true,
         });
     }
@@ -208,6 +216,10 @@ impl App {
             NoticeAction::SupportBundle => self.open_support(),
             NoticeAction::UndoPages => return self.undo_to_locked_pages(),
             NoticeAction::ShowPage(page) => return self.show_page(page),
+            NoticeAction::Reconnect => self.connect_again(),
+            NoticeAction::UpdateApp => {
+                (self.opener.link)(RELEASES);
+            }
             NoticeAction::UseSaved | NoticeAction::DeleteRecovered | NoticeAction::UseDisk => {}
         }
         Task::none()

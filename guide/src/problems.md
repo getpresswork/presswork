@@ -24,6 +24,7 @@ To get more details, start Presswork with the environment variable `PRESSWORK_LO
 | No words have a spelling mark. | Download the dictionary for the language of the text, and set `lang` in the document. |
 | A package does not download. | Make sure that the computer can connect to `packages.typst.org`. |
 | The server document shows **Offline**. | Presswork tries again every 3 seconds. Your changes stay, and go to the server when the connection is live again. |
+| The status bar shows **Not compatible**. | One side has a version of Presswork that is too old. The note tells which side. Ask the administrator to update the server, or install the new version of Presswork. Your changes stay on your computer, and go to the server after the update. |
 | **To send** shows in red in the status bar. | The server refused a change that waited offline. Click **To send** to see the reason, then send it again or discard it. |
 | You forgot your password. | Ask your administrator for a reset token, then select **Use a reset token** in the server dialog. |
 | You must sign in again after each start. | Presswork cannot use the credential store of the system. On Linux, install and start a Secret Service, for example KWallet or the keyring of your desktop. The log tells the cause. |
