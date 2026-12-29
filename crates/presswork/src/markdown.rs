@@ -1,6 +1,6 @@
-use iced::widget::markdown::{self, Highlight, Item, Settings, Style, Text, Uri};
+use iced::widget::markdown::{self, HeadingLevel, Highlight, Item, Settings, Style, Text, Uri};
 use iced::widget::{Id, column, container, image, rich_text};
-use iced::{Element, Fill, Theme, border, padding};
+use iced::{Element, Fill, Font, Theme, border, padding};
 use presswork_editor::example_spans;
 use presswork_typst::example_id;
 use presswork_ui::color::Colors;
@@ -45,10 +45,9 @@ pub(crate) fn example_widget(id: u128) -> Id {
     Id::from(format!("docs-example-{id:032x}"))
 }
 
-fn settings(theme: &Theme) -> Settings {
-    let colors = ui_theme::colors(theme);
-    let style = Style {
-        font: font::UI,
+fn text_style(font: Font, colors: &Colors) -> Style {
+    Style {
+        font,
         inline_code_highlight: Highlight {
             background: colors.chrome.into(),
             border: border::rounded(3),
@@ -58,10 +57,15 @@ fn settings(theme: &Theme) -> Settings {
         inline_code_font: font::MONO,
         code_block_font: font::MONO,
         link_color: colors.accent,
-    };
+    }
+}
+
+fn settings(theme: &Theme) -> Settings {
+    let style = text_style(font::UI, ui_theme::colors(theme));
     Settings {
-        h1_size: font_size::DISPLAY.into(),
-        h2_size: font_size::TITLE.into(),
+        // The page around the text has its own title of this size.
+        h1_size: font_size::TITLE.into(),
+        h2_size: font_size::LARGE.into(),
         h3_size: font_size::LARGE.into(),
         h4_size: font_size::BODY.into(),
         h5_size: font_size::BODY.into(),
@@ -90,6 +94,25 @@ fn example_view<'a>(id: u128, pages: &[ExamplePage]) -> Element<'a, Uri> {
 impl<'a> markdown::Viewer<'a, Uri> for Viewer<'a> {
     fn on_link_click(url: Uri) -> Uri {
         url
+    }
+
+    fn heading(
+        &self,
+        settings: Settings,
+        level: &'a HeadingLevel,
+        text: &'a Text,
+        index: usize,
+    ) -> Element<'a, Uri> {
+        markdown::heading(
+            Settings {
+                style: text_style(font::UI_SEMIBOLD, self.colors),
+                ..settings
+            },
+            level,
+            text,
+            index,
+            Self::on_link_click,
+        )
     }
 
     fn image(
@@ -129,5 +152,59 @@ impl<'a> markdown::Viewer<'a, Uri> for Viewer<'a> {
                 .into(),
             _ => block.into(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use iced::widget::column;
+    use iced::widget::markdown::Viewer as _;
+    use iced_test::{selector, simulator};
+    use presswork_ui::theme::{dark, light};
+
+    use super::*;
+
+    #[test]
+    fn a_heading_is_wider_than_the_same_words_in_a_paragraph() {
+        let settings = settings(&light());
+        let viewer = Viewer {
+            examples: None,
+            colors: ui_theme::colors(&light()),
+        };
+        let items: Vec<_> = markdown::parse("###### Paper weight\n\nPaper weight").collect();
+        let [Item::Heading(level, title), Item::Paragraph(words)] = items.as_slice() else {
+            panic!("the text has other items: {items:?}");
+        };
+        let mut screen = simulator(column![
+            container(viewer.heading(settings, level, title, 0)).id("heading"),
+            container(viewer.paragraph(settings, words)).id("paragraph"),
+        ]);
+
+        let [heading, paragraph] =
+            ["heading", "paragraph"].map(|id| screen.find(selector::id(id)).unwrap().bounds());
+
+        assert_eq!(heading.height, paragraph.height);
+        assert!(heading.width > paragraph.width);
+    }
+
+    #[test]
+    fn no_heading_is_larger_than_the_title_of_its_page() {
+        let settings = settings(&dark());
+
+        let sizes = [
+            settings.h1_size,
+            settings.h2_size,
+            settings.h3_size,
+            settings.h4_size,
+            settings.h5_size,
+            settings.h6_size,
+        ];
+
+        assert_eq!(sizes[0], font_size::TITLE.into());
+        assert!(
+            sizes.is_sorted_by(|above, below| above >= below),
+            "{sizes:?}"
+        );
+        assert!(sizes.iter().all(|size| *size >= settings.text_size));
     }
 }
