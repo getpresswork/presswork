@@ -377,7 +377,11 @@ impl CoverDialog {
         let trouble = is_wrong.then(|| danger(localizer.text(problem)));
         // The problem takes the place of the hint, or it is at the side of a
         // short field. So the fields below stay where they are.
-        let control: Element<'a, Message> = if hint.is_none() && field != CoverField::Title {
+        let is_short = matches!(
+            field,
+            CoverField::Width | CoverField::Height | CoverField::Bleed
+        );
+        let control: Element<'a, Message> = if is_short {
             row![input.width(VALUE_WIDTH)]
                 .push(trouble)
                 .spacing(gap::S)
@@ -716,6 +720,25 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn only_the_lengths_have_short_fields() {
+        let localizer = Localizer::english();
+        let mut dialog = dialog(None).unwrap();
+        set(&mut dialog, CoverField::Subtitle, "A Small Handbook");
+        set(&mut dialog, CoverField::Width, "150mm");
+        let mut ui = simulator(dialog.view(&localizer));
+        let mut width = |value: &str| ui.find(value).unwrap().bounds().width;
+
+        let title = width("Paper and Ink");
+
+        assert!(title > VALUE_WIDTH);
+        for value in ["A Small Handbook", "Ann Field"] {
+            assert!((width(value) - title).abs() < 0.1, "{value}");
+        }
+        assert!((width("150mm") - VALUE_WIDTH).abs() < 0.1);
+    }
+
     #[test]
     fn a_wrong_value_does_not_move_the_fields_below() {
         let localizer = Localizer::english();
