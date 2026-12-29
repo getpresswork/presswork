@@ -62,6 +62,12 @@ pub enum Event {
     Problem {
         id: String,
         message: String,
+        /// The file of the project with the error. It can be a different file.
+        file: Option<PathBuf>,
+        line: Option<usize>,
+    },
+    Started {
+        id: String,
     },
     Finished {
         id: String,
@@ -86,14 +92,17 @@ impl Event {
     fn checked(mut self) -> Self {
         match &mut self {
             Self::Collected { tests } => tests.retain(|test| records::is_inside(&test.file)),
-            Self::Problem { id, message } => {
+            Self::Problem {
+                id, message, file, ..
+            } => {
                 if !records::is_inside(Path::new(id)) {
                     id.clear();
                 }
+                *file = file.take().filter(|file| records::is_inside(file));
                 shorten(message);
             }
             Self::Finished { message, .. } => shorten(message),
-            Self::End { .. } => {}
+            Self::Started { .. } | Self::End { .. } => {}
         }
         self
     }
@@ -692,13 +701,19 @@ echo '{"event":"end","status":0,"seconds":0.1}' >&2
         let problem = Event::Problem {
             id: "../key".to_owned(),
             message: "é".repeat(LONGEST_MESSAGE),
+            file: Some("/key".into()),
+            line: Some(9),
         };
 
         let expected = vec![test("tests/test_a.py")];
         assert_eq!(collected.checked(), Event::Collected { tests: expected });
-        let Event::Problem { id, message } = problem.checked() else {
+        let Event::Problem {
+            id, message, file, ..
+        } = problem.checked()
+        else {
             panic!("a different event");
         };
+        assert_eq!(file, None);
         assert_eq!((id.as_str(), message.len()), ("", LONGEST_MESSAGE));
     }
 }

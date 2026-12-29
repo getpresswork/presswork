@@ -5,6 +5,7 @@ import os
 import tempfile
 import textwrap
 import time
+import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast, final
 
@@ -205,7 +206,10 @@ def recorded(request: pytest.FixtureRequest) -> Recorded:
                 records.write(test, name, now)
         elif found != []:
             node.user_properties.append(DIFFERS)
-            message = f"{name} has no saved measurement. The option --record saves it."
+            message = f"{name} has no saved measurement."
+            # The application has a button for this.
+            if not os.environ.get(EVENTS):
+                message += " The option --record saves it."
             pytest.fail("\n".join(["MOVED", *found]) if found else message, pytrace=False)
 
     return recorded
@@ -234,14 +238,24 @@ class Events:
             tests.append({"id": item.nodeid, "file": file, "line": (line or 0) + 1})
         self._write("collected", tests=tests)
 
-    def pytest_collectreport(self, report: pytest.CollectReport) -> None:
+    def pytest_exception_interact(
+        self,
+        node: pytest.Item | pytest.Collector,
+        call: pytest.CallInfo[object],
+        report: pytest.CollectReport | pytest.TestReport,
+    ) -> None:
         """Tell about a test file that Python cannot read."""
-        if report.failed:
-            self._write("problem", id=report.nodeid, message=report.longreprtext)
+        if isinstance(report, pytest.CollectReport) and call.excinfo is not None:
+            facts = _fault(call.excinfo.value, node.config.rootpath)
+            self._write("problem", id=report.nodeid, **facts)
 
     def pytest_internalerror(self, excrepr: object) -> None:
         """Tell about a fault of pytest or of a plugin."""
         self._write("problem", id="pytest", message=str(excrepr))
+
+    def pytest_runtest_logstart(self, nodeid: str) -> None:
+        """Tell which test runs now."""
+        self._write("started", id=nodeid)
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         """Tell the result of a test."""
@@ -264,6 +278,28 @@ class Events:
         self._write("end", status=int(exitstatus), seconds=seconds)
 
 
+def _fault(error: BaseException, root: Path) -> dict[str, object]:
+    """Give the reason why Python cannot read a file, in one line, and its place."""
+    # Pytest writes a long report into an error of its own.
+    is_report = isinstance(error, pytest.Collector.CollectError)
+    cause = error.__cause__ if is_report and error.__cause__ else error
+    if isinstance(cause, SyntaxError) and cause.filename:
+        return {"message": cause.msg, "file": _inside(root, cause.filename), "line": cause.lineno}
+    reason = str(cause).strip().splitlines()
+    words = [] if cause is error and is_report else [type(cause).__name__]
+    facts: dict[str, object] = {"message": ": ".join(words + reason[:1])}
+    for frame in reversed(traceback.extract_tb(cause.__traceback__)):
+        if file := _inside(root, frame.filename):
+            return {**facts, "file": file, "line": frame.lineno}
+    return facts
+
+
+def _inside(root: Path, file: str) -> str | None:
+    """Give the path of a file of the project from its folder."""
+    path = Path(file)
+    return path.relative_to(root).as_posix() if path.is_relative_to(root) else None
+
+
 def _failure(report: pytest.TestReport) -> tuple[str, int | None]:
     """Give the reason of a result, and the line of the test that stopped it."""
     reason = report.longrepr
@@ -272,7 +308,8 @@ def _failure(report: pytest.TestReport) -> tuple[str, int | None]:
     if reason is None or isinstance(reason, str):
         return report.longreprtext, None
     crash = getattr(reason, "reprcrash", None)
-    message = str(getattr(crash, "message", report.longreprtext)).removeprefix("Failed: ")
+    message = str(getattr(crash, "message", report.longreprtext))
+    message = message.removeprefix("Failed: ").removeprefix("AssertionError: ")
     entries = cast(
         "list[object]", getattr(getattr(reason, "reprtraceback", None), "reprentries", [])
     )

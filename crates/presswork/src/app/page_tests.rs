@@ -68,6 +68,10 @@ impl App {
             }
             TestMessage::Open(index) => return self.open_test(index),
             TestMessage::Unfold(index) => self.beside.tests.unfold(index),
+            TestMessage::Select(index, action) => self.beside.tests.select(index, action),
+            TestMessage::SelectProblem(action) => self.beside.tests.select_problem(action),
+            TestMessage::Copy(index) => return copy(self.beside.tests.copied(index)),
+            TestMessage::CopyProblem => return copy(self.beside.tests.copied_problem()),
             TestMessage::BeforeExport(on) => return self.test_before_export(on),
             TestMessage::ExportAnyway => return self.export_waiting(),
             TestMessage::Step(run, step) => return self.test_step(run, step),
@@ -153,7 +157,7 @@ impl App {
 
     fn test_step(&mut self, run: u64, step: Step) -> Task<Message> {
         let wrote = matches!(step, Step::Written);
-        let end = self.beside.tests.step(run, step);
+        let end = self.beside.tests.step(run, step, &self.localizer);
         let shared = if wrote || end.is_some() {
             self.refresh_files();
             self.share_test_files()
@@ -271,6 +275,10 @@ impl App {
                 .into(),
         )
     }
+}
+
+fn copy(words: Option<String>) -> Task<Message> {
+    words.map_or_else(Task::none, iced::clipboard::write)
 }
 
 #[cfg(unix)]

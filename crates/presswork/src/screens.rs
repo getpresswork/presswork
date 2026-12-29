@@ -351,30 +351,41 @@ fn render_python_tests() {
         file: "tests/test_book.py".into(),
         line: 4,
     });
-    let mut step = |event| app.test_panel().step(run, Step::Event(event));
-    step(Event::Collected {
+    let localizer = crate::Localizer::english();
+    let collected = Event::Collected {
         tests: tests.to_vec(),
-    });
+    };
+    app.test_panel()
+        .step(run, Step::Event(collected), &localizer);
     for name in names {
         let differs = name.contains("headings");
-        step(Event::Finished {
-            id: id(name),
-            outcome: if differs {
-                Outcome::Failed
-            } else {
-                Outcome::Passed
-            },
-            seconds: 0.2,
-            message: if differs {
-                "MOVED\nheadings, Paper: 47 -> 49\nheadings, Presses: 70 -> 72".to_owned()
-            } else {
-                String::new()
-            },
-            line: differs.then_some(28),
-            differs,
-        });
+        let started = Event::Started { id: id(name) };
+        app.test_panel().step(run, Step::Event(started), &localizer);
+        if differs {
+            render(&mut app, "python-tests-running");
+        }
+        app.test_panel().step(
+            run,
+            Step::Event(Event::Finished {
+                id: id(name),
+                outcome: if differs {
+                    Outcome::Failed
+                } else {
+                    Outcome::Passed
+                },
+                seconds: 0.2,
+                message: if differs {
+                    "MOVED\nheadings, Paper: 47 -> 49\nheadings, Presses: 70 -> 72".to_owned()
+                } else {
+                    String::new()
+                },
+                line: differs.then_some(28),
+                differs,
+            }),
+            &localizer,
+        );
     }
-    app.test_panel().step(run, Step::Ended(Ok(())));
+    app.test_panel().step(run, Step::Ended(Ok(())), &localizer);
     render(&mut app, "python-tests");
 
     app.test_panel().ask(Wish::All);

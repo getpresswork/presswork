@@ -1853,6 +1853,13 @@ tests-trust = The tests of this project are programs. They can read the files of
 tests-run = Run the tests
 tests-stop = Stop the tests
 tests-running = The tests run…
+tests-running-one = { $number } of { $count }: { $name }
+tests-line = Line { $line }: { $message }
+tests-other-line = { $file }, line { $line }: { $message }
+tests-moved = These measurements changed:
+tests-stopped = The tests stopped before their end.
+tests-copy = Copy the message
+tests-open = Open the test
 tests-loading = Download of uv: { $percent }%
 tests-passed = { $count ->
     [one] 1 test passed.

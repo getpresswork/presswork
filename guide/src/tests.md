@@ -26,7 +26,11 @@ Keep these files in the project, also in version control. Presswork installs the
 
 Click the triangle at the top of the panel. Presswork first saves all open files. Alt+2 opens and closes the panel of a project that has tests.
 
+While the tests run, the list marks the test that runs now. The line above the list tells its name and its number.
+
 Click a test to open its file. If the test failed, the cursor goes to the line that stopped it.
+
+Below a test that failed, the panel shows the reason. To copy the reason, click the copy button of the test. You can also select a part of the text and push Ctrl+C (Command+C on macOS). If Python cannot read a test file, the panel shows the line with the error, for example `Line 9: invalid syntax`.
 
 Presswork asks you once for each project, before the first run. Refer to [What a test can do](#what-a-test-can-do).
 
@@ -171,7 +175,7 @@ def test_the_headings_stay_on_their_pages(book: Layout, recorded: Recorded) -> N
 A later run compares the values with the saved values. If they are different, the test fails and shows each change:
 
 ```text
-MOVED
+These measurements changed:
 headings, Presses: 70 -> 72
 ```
 

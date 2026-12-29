@@ -163,18 +163,23 @@ def test_the_application_gets_an_event_for_each_test(
     lines = run(project).stderr.lines
     events = [cast("dict[str, object]", json.loads(line)) for line in lines if line.startswith("{")]
 
-    assert [event["event"] for event in events] == ["collected", *["finished"] * 3, "end"]
+    each = ["started", "finished"]
+    assert [event["event"] for event in events] == ["collected", *each * 3, "end"]
+    assert [event["id"] for event in events[1::2] if "id" in event] == [
+        event["id"] for event in events[2::2]
+    ]
+    finished = events[2::2]
     file = "test_the_application_gets_an_event_for_each_test.py"
     assert events[0]["tests"] == [
         {"id": f"{file}::test_a", "file": file, "line": 3},
         {"id": f"{file}::test_b", "file": file, "line": 6},
         {"id": f"{file}::test_c", "file": file, "line": 10},
     ]
-    results = [(event["outcome"], event["line"]) for event in events[1:4]]
+    results = [(event["outcome"], event["line"]) for event in finished]
     assert results == [("passed", None), ("failed", 8), ("skipped", None)]
-    assert str(events[2]["message"]).startswith("assert 1 == 2")
-    assert events[3]["message"] == "Skipped: later"
-    assert [event["differs"] for event in events[1:4]] == [False, False, False]
+    assert str(finished[1]["message"]).startswith("assert 1 == 2")
+    assert finished[2]["message"] == "Skipped: later"
+    assert [event["differs"] for event in finished] == [False, False, False]
 
 
 def test_the_application_knows_that_a_measurement_differs(
@@ -186,18 +191,55 @@ def test_the_application_knows_that_a_measurement_differs(
     lines = run(project).stderr.lines
     events = [cast("dict[str, object]", json.loads(line)) for line in lines if line.startswith("{")]
 
-    assert events[1]["differs"] is True
-    message = "gap has no saved measurement. The option --record saves it."
-    assert events[1]["message"] == message
+    assert events[2]["differs"] is True
+    assert events[2]["message"] == "gap has no saved measurement."
 
 
-def test_a_file_that_python_cannot_read_is_a_problem(
+def problem(project: pytest.Pytester, text: str) -> dict[str, object]:
+    """Give the first problem of a test file with this text."""
+    _ = project.makepyfile(test_book=text)
+    lines = run(project).stderr.lines
+    events = [cast("dict[str, object]", json.loads(line)) for line in lines if line.startswith("{")]
+    return next(event for event in events if event["event"] == "problem")
+
+
+def test_a_file_that_python_cannot_read_is_a_problem_with_its_line(
     project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("PRESSWORK_TEST_EVENTS", "1")
-    _ = project.makepyfile("def test_a(:\n")
 
-    run(project).stderr.fnmatch_lines(['{"event": "problem"*SyntaxError*'])
+    assert problem(project, "import json\n.\n") == {
+        "event": "problem",
+        "id": "test_book.py",
+        "message": "invalid syntax",
+        "file": "test_book.py",
+        "line": 2,
+    }
+
+
+def test_a_file_that_stops_has_the_name_of_its_error(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRESSWORK_TEST_EVENTS", "1")
+
+    missing = problem(project, "import json\nimport no_such_ink\n")
+    assert missing["message"] == "ModuleNotFoundError: No module named 'no_such_ink'"
+    assert (missing["file"], missing["line"]) == ("test_book.py", 2)
+    unknown = problem(project, "import json\nink\n")
+    assert unknown["message"] == "NameError: name 'ink' is not defined"
+    assert (unknown["file"], unknown["line"]) == ("test_book.py", 2)
+
+
+def test_an_error_in_a_file_of_the_project_has_the_place_in_that_file(
+    project: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRESSWORK_TEST_EVENTS", "1")
+    _ = project.makepyfile(sizes="A4 = (210\n")
+
+    found = problem(project, "import sizes\n")
+
+    assert (found["message"], found["file"]) == ("'(' was never closed", "sizes.py")
+    assert found["line"] == 1
 
 
 def test_a_run_without_presswork_tells_how_to_start(
