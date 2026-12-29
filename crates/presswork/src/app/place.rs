@@ -2,12 +2,12 @@ use iced::Element;
 use iced::alignment::Vertical;
 use iced::widget::{button, container, row, tooltip};
 use presswork_ui::icon::{Icon, icon};
-use presswork_ui::line::line;
+use presswork_ui::line::{line, width_of};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, size, space as gap};
 
-use super::{App, Message, label_width};
+use super::{App, Message};
 use crate::chrome;
 use crate::i18n::FluentArgs;
 use crate::live_session::State;
@@ -93,8 +93,9 @@ impl App {
             return 0.0;
         };
         let words = self.localizer.text(place.text_id());
-        label_width(self.project_name().unwrap_or_default(), font_size::BODY).min(NAME_WIDTH)
-            + label_width(&words, font_size::SMALL)
+        let name = self.project_name().unwrap_or_default();
+        width_of(name, font_size::BODY, font::UI_MEDIUM).min(NAME_WIDTH)
+            + width_of(&words, font_size::SMALL, font::UI)
             + size::ICON_SMALL
             + 2.0 * gap::S
             + gap::XS
@@ -155,11 +156,13 @@ impl App {
 #[cfg(test)]
 mod tests {
     use iced_test::Simulator;
+    use presswork_i18n::Language;
 
     use super::super::send;
     use super::super::server_projects::tests::{administers, all_arrive, opened};
     use super::super::tests::{app, chaptered, open, signed_in};
     use super::*;
+    use crate::i18n::Localizer;
     use crate::live_session;
 
     fn shows(app: &App, width: f32, words: &str) -> bool {
@@ -201,6 +204,15 @@ mod tests {
 
         assert_eq!(app.place(), Some(Place::Offline));
         assert!(shows(&app, 1280.0, "Offline"));
+    }
+
+    #[test]
+    fn the_place_keeps_its_words_beside_longer_names_of_the_tabs() {
+        let mut app = app();
+        open(&mut app, &chaptered());
+        app.localizer = Localizer::new(Language::Spanish);
+
+        assert!(shows(&app, 1280.0, "En este equipo"));
     }
 
     #[test]

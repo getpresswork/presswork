@@ -1,5 +1,6 @@
 use std::borrow::Cow;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -16,6 +17,7 @@ use crate::{font_size, line_height, space, style};
 const TIP_DELAY: Duration = Duration::from_millis(500);
 const SIGN: char = '…';
 const TOLERANCE: f32 = 0.5;
+const MOST_KNOWN: usize = 256;
 
 type Paragraph = <Renderer as text::Renderer>::Paragraph;
 type Look<'a> = Box<dyn Fn(&Theme) -> iced::widget::text::Style + 'a>;
@@ -112,6 +114,24 @@ fn paragraph(words: &str, size: f32, font: Font) -> Paragraph {
         align_y: iced::alignment::Vertical::Top,
         shaping: Shaping::Auto,
         wrapping: Wrapping::None,
+    })
+}
+
+/// The width of a short text in one line. The first call for a text measures it, and later calls
+/// use the result, because a bar asks for the same labels at each layout.
+#[must_use]
+pub fn width_of(words: &str, size: f32, font: Font) -> f32 {
+    thread_local! {
+        static KNOWN: RefCell<HashMap<(String, u32, Font), f32>> = RefCell::default();
+    }
+    let key = (words.to_owned(), size.to_bits(), font);
+    KNOWN.with_borrow_mut(|known| {
+        if known.len() >= MOST_KNOWN && !known.contains_key(&key) {
+            known.clear();
+        }
+        *known
+            .entry(key)
+            .or_insert_with(|| paragraph(words, size, font).min_width())
     })
 }
 
@@ -304,7 +324,7 @@ mod tests {
         assert_eq!(cut("ae\u{301}\u{302}xyz", at_most(4)), "a…");
     }
 
-    fn width_of(words: &str, room: f32) -> (f32, bool) {
+    fn width_in(words: &str, room: f32) -> (f32, bool) {
         let line = line(words.to_owned());
         let is_cut = Rc::clone(&line.is_cut);
         let mut ui = simulator::<(), Theme, Renderer>(container(line).max_width(room));
@@ -316,11 +336,24 @@ mod tests {
     fn only_a_text_that_is_too_long_is_cut() {
         let words = "The tympan and the frisket of a hand press";
 
-        let (whole, is_cut) = width_of(words, 1000.0);
+        let (whole, is_cut) = width_in(words, 1000.0);
         assert!(!is_cut);
 
-        let (short, is_cut) = width_of(words, 90.0);
+        let (short, is_cut) = width_in(words, 90.0);
         assert!(is_cut);
         assert!(whole > 150.0 && short <= 90.5, "{whole} {short}");
+    }
+
+    #[test]
+    fn a_text_has_the_width_that_its_label_gets() {
+        let words = "Illustration";
+
+        let label = container(line(words).font(crate::font::UI));
+        let mut ui = simulator::<(), Theme, Renderer>(label);
+        let shown = ui.find(words).unwrap().bounds().width;
+
+        let measured = width_of(words, font_size::BODY, crate::font::UI);
+        assert!((measured - shown).abs() < 1.0, "{measured} {shown}");
+        assert!(width_of(words, font_size::SMALL, crate::font::UI) < measured);
     }
 }

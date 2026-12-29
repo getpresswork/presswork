@@ -37,6 +37,7 @@ use presswork_typst::{
 use presswork_ui::entrance::{Ground, entrance, set_motion};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::island::island;
+use presswork_ui::line::width_of;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::theme::{self as ui_theme, Mode};
 use presswork_ui::widget::text;
@@ -189,7 +190,6 @@ const MARK_SIZE: f32 = 16.0;
 const BRAND: &str = "presswork-menu";
 const EDITOR: &str = "editor";
 const PANE: &str = "pane";
-const LABEL_ADVANCE: f32 = 0.58;
 const DRAG_SPACE: f32 = 48.0;
 const DESCRIPTION_WIDTH: f32 = 380.0;
 const MAIN_WINDOW: Size = Size::new(1280.0, 800.0);
@@ -6793,16 +6793,16 @@ impl App {
     }
 
     fn bar_width(&self, compact: bool) -> f32 {
-        let label = |words: &str, size: f32| {
+        let label = |id: &str, size: f32, font: iced::Font| {
             if compact {
                 0.0
             } else {
-                label_width(words, size)
+                width_of(&self.localizer.text(id), size, font)
             }
         };
         let brand = 2.0 * gap::S
             + MARK_SIZE
-            + label_width(&self.title(), font_size::BODY)
+            + width_of(&self.title(), font_size::BODY, font::UI_SEMIBOLD)
             + size::ICON_SMALL
             + 2.0 * (gap::XS + gap::XXS);
         let tabs: f32 = Workspace::shown()
@@ -6811,13 +6811,13 @@ impl App {
                     + size::ICON
                     + gap::XS
                     + 2.0 * gap::XXS
-                    + label(&self.localizer.text(workspace.text_id()), font_size::BODY)
+                    + label(workspace.text_id(), font_size::BODY, font::UI_MEDIUM)
             })
             .sum();
         let open = 2.0 * gap::S
             + size::ICON_SMALL
             + gap::XS
-            + label(&self.localizer.text("open-folder"), font_size::SMALL);
+            + label("open-folder", font_size::SMALL, font::UI);
         let search = 2.0 * gap::S + size::ICON_SMALL;
         brand + tabs + open + search + 5.0 * gap::S + gap::XS + DRAG_SPACE
     }
@@ -7724,11 +7724,6 @@ fn label_kind_id(kind: LabelKind) -> &'static str {
         LabelKind::Equation => "label-kind-equation",
         LabelKind::Other => "label-kind-other",
     }
-}
-
-fn label_width(words: &str, size: f32) -> f32 {
-    let characters = u16::try_from(words.chars().count()).unwrap_or(u16::MAX);
-    f32::from(characters) * LABEL_ADVANCE * size
 }
 
 fn direct_channel(live: &LiveSession, person: uuid::Uuid) -> Task<Message> {
