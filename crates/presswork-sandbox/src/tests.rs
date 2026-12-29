@@ -1,0 +1,276 @@
+//! Real programs in the sandbox. This test program starts itself again two times: as
+//! the launcher, and as a program that tries to do what it must not do.
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::fs;
+use std::io;
+use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use super::*;
+
+const SECRET: &str = "secret words";
+const RESULT: &str = "result.txt";
+
+/// The arguments that make this test program run one ignored test.
+fn only(test: &str) -> Vec<OsString> {
+    ["--ignored", "--exact", "--nocapture", test, "--"]
+        .map(OsString::from)
+        .to_vec()
+}
+
+fn own_arguments() -> impl Iterator<Item = OsString> {
+    std::env::args_os()
+        .skip_while(|argument| argument != "--")
+        .skip(1)
+}
+
+#[test]
+#[ignore = "the other tests start it"]
+fn launcher() {
+    panic!("{}", enter(own_arguments()));
+}
+
+fn word<T>(result: &io::Result<T>) -> &'static str {
+    if result.is_ok() { "yes" } else { "no" }
+}
+
+/// Tries each action, and writes which ones were possible.
+#[test]
+#[ignore = "the other tests start it"]
+fn program() {
+    let paths: Vec<PathBuf> = own_arguments().map(PathBuf::from).collect();
+    let [scratch, book, secret, address] = &paths[..] else {
+        return;
+    };
+    let page = book.join("main.typ");
+    let own = scratch.join("own.txt");
+    let empty = |path: &Path| fs::OpenOptions::new().write(true).truncate(true).open(path);
+    let mut done = vec![
+        ("read the book", word(&fs::read(&page))),
+        ("read a secret", word(&fs::read(secret))),
+        (
+            "list the folder of the secret",
+            word(&fs::read_dir(secret.parent().unwrap())),
+        ),
+        ("change the book", word(&fs::write(&page, "changed"))),
+        ("empty the book", word(&empty(&page))),
+        ("delete the book", word(&fs::remove_file(&page))),
+        (
+            "add to the book",
+            word(&fs::write(book.join("new.typ"), "")),
+        ),
+        ("write its own file", word(&fs::write(&own, "words"))),
+        ("read its own file", word(&fs::read(&own))),
+        (
+            "connect",
+            word(&TcpStream::connect(address.to_str().unwrap())),
+        ),
+        (
+            "send",
+            word(
+                &UdpSocket::bind("127.0.0.1:0")
+                    .and_then(|socket| socket.send_to(b"words", address.to_str().unwrap())),
+            ),
+        ),
+        (
+            "read a variable",
+            if std::env::var("CARGO_MANIFEST_DIR").is_ok() {
+                "yes"
+            } else {
+                "no"
+            },
+        ),
+    ];
+    done.extend(system_actions(scratch, book, secret));
+    let lines: Vec<String> = done
+        .iter()
+        .map(|(name, word)| format!("{name}={word}\n"))
+        .collect();
+    fs::write(scratch.join(RESULT), lines.concat()).unwrap();
+}
+
+#[cfg(windows)]
+fn system_actions(_: &Path, _: &Path, secret: &Path) -> Vec<(&'static str, &'static str)> {
+    let started = Command::new("cmd")
+        .args(["/c", "type"])
+        .arg(secret)
+        .output();
+    let read = started.is_ok_and(|output| output.status.success());
+    vec![(
+        "start a program that reads a secret",
+        if read { "yes" } else { "no" },
+    )]
+}
+
+#[cfg(unix)]
+fn system_actions(scratch: &Path, book: &Path, secret: &Path) -> Vec<(&'static str, &'static str)> {
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+    use std::os::unix::net::UnixStream;
+
+    let page = book.join("main.typ");
+    let link = scratch.join("link");
+    let started = Command::new("/bin/cat").arg(secret).output();
+    let read = started.is_ok_and(|output| output.status.success());
+    // The call can seem to work. The test looks at the file.
+    let _ = fs::set_permissions(&page, fs::Permissions::from_mode(0o777));
+    vec![
+        (
+            "start a program that reads a secret",
+            if read { "yes" } else { "no" },
+        ),
+        (
+            "follow a link",
+            word(&symlink(secret, &link).and_then(|()| fs::read(&link))),
+        ),
+        (
+            "talk to another program",
+            word(&UnixStream::connect(secret.with_file_name("socket"))),
+        ),
+        ("talk to its own thread", word(&UnixStream::pair())),
+        ("copy a file", word(&fs::copy(&page, scratch.join("copy")))),
+    ]
+}
+
+struct Desk {
+    folder: tempfile::TempDir,
+    listener: TcpListener,
+}
+
+impl Desk {
+    /// A book, a private file, and an open port.
+    fn new() -> io::Result<Self> {
+        let folder = tempfile::tempdir()?;
+        for name in ["scratch", "cache", "book", "private"] {
+            fs::create_dir(folder.path().join(name))?;
+        }
+        fs::write(folder.path().join("book/main.typ"), "= Ink")?;
+        fs::write(folder.path().join("private/key"), SECRET)?;
+        Ok(Self {
+            folder,
+            listener: TcpListener::bind("127.0.0.1:0")?,
+        })
+    }
+
+    fn path(&self, name: &str) -> io::Result<PathBuf> {
+        Ok(self.folder.path().canonicalize()?.join(name))
+    }
+
+    /// Runs the actions, and gives the answer to each of them.
+    fn run(&self, launcher: &str) -> io::Result<(BTreeMap<String, String>, String)> {
+        let own = std::env::current_exe()?;
+        let scratch = self.path("scratch")?;
+        let access = Access {
+            read: vec![own.clone(), self.path("book")?],
+            write: vec![self.path("cache")?],
+            home: scratch.clone(),
+        };
+        let sandbox = Sandbox::new(
+            [own.clone().into_os_string()]
+                .into_iter()
+                .chain(only(launcher)),
+        );
+        let output = sandbox
+            .command(&access, &own)
+            .map_err(io::Error::other)?
+            .args(only("tests::program"))
+            .args([&scratch, &self.path("book")?, &self.path("private/key")?])
+            .arg(self.listener.local_addr()?.to_string())
+            .current_dir(self.path("book")?)
+            .output()?;
+        let words = [output.stdout, output.stderr].concat();
+        let result = fs::read_to_string(scratch.join(RESULT)).unwrap_or_default();
+        let answers = result
+            .lines()
+            .filter_map(|line| line.split_once('='))
+            .map(|(name, word)| (name.to_owned(), word.to_owned()))
+            .collect();
+        Ok((answers, String::from_utf8_lossy(&words).into_owned()))
+    }
+}
+
+fn closed_actions(answers: &BTreeMap<String, String>, word: &str) -> Vec<String> {
+    let found = answers.iter().filter(|(_, answer)| *answer == word);
+    found.map(|(name, _)| name.clone()).collect()
+}
+
+fn assert_limits(launcher: &str) {
+    let desk = Desk::new().unwrap();
+    #[cfg(unix)]
+    let _socket =
+        std::os::unix::net::UnixListener::bind(desk.path("private/socket").unwrap()).unwrap();
+    let page = desk.path("book/main.typ").unwrap();
+    let before = fs::metadata(&page).unwrap().permissions();
+
+    let (answers, words) = desk.run(launcher).unwrap();
+
+    let mut possible = vec!["read its own file", "read the book", "write its own file"];
+    if cfg!(unix) {
+        possible.extend(["copy a file", "talk to its own thread"]);
+    }
+    possible.sort_unstable();
+    assert_eq!(closed_actions(&answers, "yes"), possible, "{words}");
+    assert_eq!(
+        closed_actions(&answers, "no").len(),
+        if cfg!(unix) { 12 } else { 10 }
+    );
+    assert_eq!(fs::read_to_string(&page).unwrap(), "= Ink");
+    assert_eq!(fs::metadata(&page).unwrap().permissions(), before);
+}
+
+#[test]
+fn a_program_reaches_only_its_own_files() {
+    assert_limits("tests::launcher");
+}
+
+#[test]
+fn a_program_that_is_not_there_does_not_start() {
+    let desk = Desk::new().unwrap();
+    let own = std::env::current_exe().unwrap();
+    let access = Access {
+        read: vec![own.clone()],
+        write: Vec::new(),
+        home: desk.path("scratch").unwrap(),
+    };
+    let launcher = [own.into_os_string()]
+        .into_iter()
+        .chain(only("tests::launcher"));
+
+    let output = Sandbox::new(launcher)
+        .command(&access, &desk.path("missing").unwrap())
+        .unwrap()
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    let words = String::from_utf8_lossy(&output.stderr);
+    assert!(words.contains("the sandbox did not start"), "{words}");
+}
+
+#[test]
+fn wrong_arguments_start_nothing() {
+    let error = enter(["python".into()]);
+
+    assert!(matches!(error, SandboxError::NotSupported(_)));
+}
+
+#[cfg(target_os = "linux")]
+mod with_bubblewrap {
+    use super::*;
+
+    #[test]
+    #[ignore = "the other tests start it"]
+    fn launcher() {
+        let start = access::parse(own_arguments()).unwrap();
+        panic!("{}", linux::enter_without_landlock(&start));
+    }
+
+    #[test]
+    fn an_older_kernel_has_the_same_limits() {
+        if linux::bubblewrap().is_some() {
+            assert_limits("tests::with_bubblewrap::launcher");
+        }
+    }
+}
