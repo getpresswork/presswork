@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use axum::body::Bytes;
 use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
@@ -12,7 +13,7 @@ use presswork_api::live::{self, ClientMessage, Peer, Presence, ServerMessage};
 use presswork_domain::{Action, allowed};
 use presswork_sync::SyncError;
 use tokio::sync::mpsc;
-use tokio::time::timeout;
+use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout};
 use uuid::Uuid;
 
 use crate::chat::{self, ChatError};
@@ -31,6 +32,22 @@ pub(crate) async fn upgrade(State(state): State<AppState>, upgrade: WebSocketUpg
     upgrade
         .max_message_size(MAX_MESSAGE_BYTES)
         .on_upgrade(move |socket| session(socket, state))
+}
+
+/// The times that show a lost connection.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Rhythm {
+    pub(crate) ping: Duration,
+    pub(crate) silence: Duration,
+}
+
+impl Default for Rhythm {
+    fn default() -> Self {
+        Self {
+            ping: live::PING_INTERVAL,
+            silence: live::SILENCE_LIMIT,
+        }
+    }
 }
 
 struct Connection {
@@ -80,27 +97,42 @@ async fn session(mut socket: WebSocket, state: AppState) {
         state.hub.forget(connection.user, id).await;
         return;
     }
+    let Rhythm { ping, silence } = state.rhythm;
+    let mut pings = interval_at(Instant::now() + ping, ping);
+    pings.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut heard = Instant::now();
     loop {
-        tokio::select! {
-            incoming = socket.recv() => match incoming {
-                Some(Ok(Message::Binary(bytes))) => {
-                    if let Err(answer) = connection.handle(&state, &bytes).await
-                        && send(&mut socket, &answer).await.is_err()
-                    {
-                        break;
+        let message = tokio::select! {
+            incoming = socket.recv() => {
+                heard = Instant::now();
+                match incoming {
+                    Some(Ok(Message::Binary(bytes))) => {
+                        match connection.handle(&state, &bytes).await {
+                            Ok(()) => continue,
+                            Err(answer) => encoded(&answer),
+                        }
                     }
+                    Some(Ok(Message::Close(_)) | Err(_)) | None => break,
+                    Some(Ok(_)) => continue,
                 }
-                Some(Ok(Message::Close(_)) | Err(_)) | None => break,
-                Some(Ok(_)) => {}
-            },
+            }
             outgoing = inbox.recv() => match outgoing {
-                Some(Outgoing::Message(message)) => {
-                    if send(&mut socket, &message).await.is_err() {
-                        break;
-                    }
-                }
+                Some(Outgoing::Message(message)) => encoded(&message),
                 Some(Outgoing::Close) | None => break,
             },
+            _ = pings.tick() => {
+                if heard.elapsed() >= silence {
+                    break;
+                }
+                Ok(Message::Ping(Bytes::new()))
+            }
+        };
+        // A client that does not read cannot keep the messages of the others in the memory.
+        let Ok(message) = message else {
+            break;
+        };
+        if !matches!(timeout(silence, socket.send(message)).await, Ok(Ok(()))) {
+            break;
         }
     }
     for document in connection.subscriptions.keys() {
@@ -502,8 +534,12 @@ fn error(code: &str, message: &str) -> ServerMessage {
 }
 
 async fn send(socket: &mut WebSocket, message: &ServerMessage) -> Result<(), axum::Error> {
+    socket.send(encoded(message)?).await
+}
+
+fn encoded(message: &ServerMessage) -> Result<Message, axum::Error> {
     let bytes = live::encode(message).map_err(axum::Error::new)?;
-    socket.send(Message::Binary(bytes.into())).await
+    Ok(Message::Binary(bytes.into()))
 }
 
 async fn refuse(socket: &mut WebSocket, message: ServerMessage) {
@@ -521,16 +557,17 @@ mod tests {
     use presswork_sync::TextDocument;
     use presswork_text::{ChangeSet, Edit, Position};
     use sqlx::PgPool;
-    use tokio::net::TcpListener;
+    use tokio::time::timeout;
     use uuid::Uuid;
 
+    use super::Rhythm;
     use crate::accounts::create_user;
     use crate::chat;
     use crate::documents::{self, create_document};
     use crate::links::create_organization;
     use crate::routes::{AppState, router};
     use crate::sessions;
-    use crate::testing::test_database;
+    use crate::testing::{serve, test_database};
     use crate::work::create_project;
 
     const ANSWER_TIME: Duration = Duration::from_secs(10);
@@ -577,16 +614,10 @@ mod tests {
         let document = create_document(pool, project.id, users[0], "main.typ")
             .await
             .unwrap();
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let app = router(AppState::new(
-            pool.clone(),
-            crate::library::Library::in_memory().unwrap(),
-        ));
-        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let state = AppState::new(pool.clone(), crate::library::Library::in_memory().unwrap());
         let [ann, bob, eve] = <[String; 3]>::try_from(tokens).unwrap();
         Press {
-            server: format!("http://{address}"),
+            server: serve(router(state)).await,
             organization,
             ann,
             bob,
@@ -1447,5 +1478,65 @@ mod tests {
                 .unwrap(),
             Vec::<Vec<u8>>::new()
         );
+    }
+
+    #[tokio::test]
+    async fn a_client_without_an_answer_to_a_ping_is_lost() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let press = press(&database.pool).await;
+        let ann = sessions::identify(&database.pool, &press.ann)
+            .await
+            .unwrap()
+            .unwrap()
+            .user_id;
+        let mut state = AppState::new(
+            database.pool.clone(),
+            crate::library::Library::in_memory().unwrap(),
+        );
+        state.rhythm = Rhythm {
+            ping: Duration::from_millis(20),
+            silence: Duration::from_millis(200),
+        };
+        let server = serve(router(state.clone())).await;
+
+        // The client answers pings only while it reads.
+        let _silent = Live::connect(&server, &press.ann).await.unwrap();
+
+        let forgotten = async {
+            while state.hub.is_connected(ann).await {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        assert!(timeout(ANSWER_TIME, forgotten).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_quiet_client_that_reads_stays_connected() {
+        let Some(database) = test_database().await else {
+            return;
+        };
+        let press = press(&database.pool).await;
+        let ann = sessions::identify(&database.pool, &press.ann)
+            .await
+            .unwrap()
+            .unwrap()
+            .user_id;
+        let mut state = AppState::new(
+            database.pool.clone(),
+            crate::library::Library::in_memory().unwrap(),
+        );
+        let quiet = Duration::from_millis(1500);
+        state.rhythm = Rhythm {
+            ping: Duration::from_millis(20),
+            silence: quiet / 2,
+        };
+        let server = serve(router(state.clone())).await;
+        let mut live = Live::connect(&server, &press.ann).await.unwrap();
+
+        assert!(timeout(quiet, live.receive()).await.is_err());
+
+        assert!(state.hub.is_connected(ann).await);
     }
 }

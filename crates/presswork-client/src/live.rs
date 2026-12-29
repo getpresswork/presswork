@@ -4,14 +4,14 @@ use std::time::Duration;
 
 use futures::{SinkExt, StreamExt};
 use presswork_api::live::{
-    self, ClientMessage, DecodeError, EncodeError, OUTDATED_CLIENT, PROTOCOL, ServerMessage,
-    UNSUPPORTED_PROTOCOL,
+    self, ClientMessage, DecodeError, EncodeError, OUTDATED_CLIENT, PING_INTERVAL, PROTOCOL,
+    SILENCE_LIMIT, ServerMessage, UNSUPPORTED_PROTOCOL,
 };
 use rustls::ClientConfig;
 use rustls_platform_verifier::BuilderVerifierExt;
 use tokio::net::TcpStream;
-use tokio::time::timeout;
-use tokio_tungstenite::tungstenite::{self, Message};
+use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at, timeout};
+use tokio_tungstenite::tungstenite::{self, Bytes, Message};
 use tokio_tungstenite::{
     Connector, MaybeTlsStream, WebSocketStream, connect_async_tls_with_config,
 };
@@ -79,6 +79,16 @@ pub struct Live {
     user: Uuid,
     connection: u64,
     protocol: u32,
+    pings: Interval,
+    heard: Instant,
+    silence: Duration,
+}
+
+/// The time between two pings.
+fn pings(time: Duration) -> Interval {
+    let mut pings = interval_at(Instant::now() + time, time);
+    pings.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    pings
 }
 
 impl Live {
@@ -108,6 +118,9 @@ impl Live {
             user: Uuid::nil(),
             connection: 0,
             protocol,
+            pings: pings(PING_INTERVAL),
+            heard: Instant::now(),
+            silence: SILENCE_LIMIT,
         };
         live.send(&ClientMessage::Hello {
             protocol,
@@ -149,19 +162,42 @@ impl Live {
 
     pub async fn send(&mut self, message: &ClientMessage) -> Result<(), ClientError> {
         let bytes = live::encode(message)?;
-        self.socket.send(Message::Binary(bytes.into())).await?;
+        self.write(Message::Binary(bytes.into())).await
+    }
+
+    async fn write(&mut self, message: Message) -> Result<(), ClientError> {
+        timeout(self.silence, self.socket.send(message))
+            .await
+            .map_err(|_| ClientError::TimedOut)??;
         Ok(())
     }
 
+    /// Waits for the next message. A server that also does not answer a ping is lost.
     pub async fn receive(&mut self) -> Result<Option<ServerMessage>, ClientError> {
-        while let Some(message) = self.socket.next().await {
-            match message? {
-                Message::Binary(bytes) => return Ok(Some(live::decode(&bytes)?)),
-                Message::Close(_) => return Ok(None),
-                Message::Text(_) | Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => {}
+        loop {
+            tokio::select! {
+                message = self.socket.next() => {
+                    let Some(message) = message else {
+                        return Ok(None);
+                    };
+                    self.heard = Instant::now();
+                    match message? {
+                        Message::Binary(bytes) => return Ok(Some(live::decode(&bytes)?)),
+                        Message::Close(_) => return Ok(None),
+                        Message::Text(_)
+                        | Message::Ping(_)
+                        | Message::Pong(_)
+                        | Message::Frame(_) => {}
+                    }
+                }
+                _ = self.pings.tick() => {
+                    if self.heard.elapsed() >= self.silence {
+                        return Err(ClientError::TimedOut);
+                    }
+                    self.write(Message::Ping(Bytes::new())).await?;
+                }
             }
         }
-        Ok(None)
     }
 }
 
@@ -324,6 +360,51 @@ mod tests {
         assert!(
             refused.as_ref().is_err_and(ClientError::needs_sign_in),
             "{refused:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_server_without_an_answer_to_a_ping_is_lost() {
+        let address = server(|mut socket| async move {
+            welcome(&mut socket).await;
+            std::future::pending::<()>().await;
+        })
+        .await;
+        let mut live = Live::connect(&address, "pws_ann").await.unwrap();
+        live.pings = pings(Duration::from_millis(20));
+        live.silence = Duration::from_millis(200);
+
+        let lost = live.receive().await;
+
+        assert!(matches!(lost, Err(ClientError::TimedOut)), "{lost:?}");
+    }
+
+    #[tokio::test]
+    async fn a_quiet_server_that_answers_pings_stays_connected() {
+        let quiet = Duration::from_millis(1500);
+        let address = server(move |mut socket| async move {
+            welcome(&mut socket).await;
+            let start = Instant::now();
+            while start.elapsed() < quiet {
+                socket.next().await.unwrap().unwrap();
+            }
+            write(
+                &mut socket,
+                &ServerMessage::FilesChanged { project: DOCUMENT },
+            )
+            .await;
+            std::future::pending::<()>().await;
+        })
+        .await;
+        let mut live = Live::connect(&address, "pws_ann").await.unwrap();
+        live.pings = pings(Duration::from_millis(20));
+        live.silence = quiet / 2;
+
+        let received = live.receive().await.unwrap();
+
+        assert_eq!(
+            received,
+            Some(ServerMessage::FilesChanged { project: DOCUMENT })
         );
     }
 

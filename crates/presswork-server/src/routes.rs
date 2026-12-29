@@ -49,6 +49,7 @@ use crate::jobs::Jobs;
 use crate::library::{self, Library};
 use crate::limits::{CommentLimits, SignInLimits};
 use crate::links::Joiner;
+use crate::live::Rhythm;
 use crate::mail::{Mail, Mailer, invite_mail, reset_mail};
 use crate::notifications::InboxQuery;
 use crate::project_file_routes;
@@ -308,6 +309,7 @@ pub struct AppState {
     pub(crate) public_url: Option<String>,
     pub(crate) reset_limits: Arc<SignInLimits>,
     pub(crate) comment_limits: Arc<CommentLimits>,
+    pub(crate) rhythm: Rhythm,
 }
 
 impl AppState {
@@ -326,6 +328,7 @@ impl AppState {
             public_url: None,
             reset_limits: Arc::default(),
             comment_limits: Arc::default(),
+            rhythm: Rhythm::default(),
         }
     }
 

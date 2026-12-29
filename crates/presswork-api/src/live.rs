@@ -1,4 +1,5 @@
 use std::fmt;
+use std::time::Duration;
 
 use jiff::Timestamp;
 use serde::de::DeserializeOwned;
@@ -20,6 +21,11 @@ pub const PROOF_PROTOCOL: u32 = 8;
 pub const FILES_PROTOCOL: u32 = 9;
 pub const PROOF_LIST_PROTOCOL: u32 = 10;
 pub const ANNOTATION_PROTOCOL: u32 = 11;
+
+/// Each side sends a ping after this time, because a lost network gives no sign of its own.
+pub const PING_INTERVAL: Duration = Duration::from_secs(20);
+/// A connection is lost if the other side sends nothing for this time.
+pub const SILENCE_LIMIT: Duration = Duration::from_secs(60);
 
 pub const UNSUPPORTED_PROTOCOL: &str = "unsupported_protocol";
 pub const OUTDATED_CLIENT: &str = "outdated_client";

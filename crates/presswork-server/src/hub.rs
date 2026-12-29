@@ -77,6 +77,11 @@ impl Hub {
             );
     }
 
+    #[cfg(test)]
+    pub(crate) async fn is_connected(&self, user: Uuid) -> bool {
+        self.users.lock().await.contains_key(&user)
+    }
+
     pub(crate) async fn forget(&self, user: Uuid, connection: u64) {
         let mut users = self.users.lock().await;
         if let Some(connections) = users.get_mut(&user) {

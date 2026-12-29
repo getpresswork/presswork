@@ -144,6 +144,14 @@ async fn answer(
     }
 }
 
+/// Serves the routes on a free port, and gives the address.
+pub(crate) async fn serve(router: axum::Router) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    format!("http://{address}")
+}
+
 /// A database for one test. It goes away with this value, also when the test fails.
 pub(crate) struct TestDatabase {
     pub(crate) pool: PgPool,
