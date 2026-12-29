@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Tue, 29 Dec 2026 03:22:25 +0000
+Subject: [PATCH] Compile without a warning
+
+Newer versions of the library "futures" replace "try_next" with "try_recv". Each program that compiles iced from a folder shows the warning.
+
+diff --git a/winit/src/lib.rs b/winit/src/lib.rs
+index 94b76d1..2a5ac4f 100644
+--- a/winit/src/lib.rs
++++ b/winit/src/lib.rs
+@@ -278,6 +278,8 @@ where
+                 let poll = self.instance.as_mut().poll(&mut self.context);
+ 
+                 match poll {
++                    // Only the newest versions of `futures` have `try_recv`.
++                    #[allow(deprecated)]
+                     task::Poll::Pending => match self.receiver.try_next() {
+                         Ok(Some(control)) => match control {
+                             Control::ChangeFlow(flow) => {
+@@ -559,6 +561,8 @@ async fn run_instance<P>(
+ 
+     'next_event: loop {
+         // Empty the queue if possible
++        // Only the newest versions of `futures` have `try_recv`.
++        #[allow(deprecated)]
+         let event = if let Ok(event) = event_receiver.try_next() {
+             event
+         } else {

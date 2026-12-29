@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Tue, 29 Dec 2026 03:11:28 +0000
+Subject: [PATCH] Keep the theme of the system when a window opens
+
+On Linux, the desktop gives the light or dark mode, and a window does not know it. iced took the missing answer of a new window as the mode of the system. An application then started light on a dark desktop.
+
+diff --git a/winit/src/lib.rs b/winit/src/lib.rs
+index fe3269c..94b76d1 100644
+--- a/winit/src/lib.rs
++++ b/winit/src/lib.rs
+@@ -643,12 +643,9 @@ async fn run_instance<P>(
+                     }
+                 }
+ 
+-                let window_theme = window
+-                    .theme()
+-                    .map(conversion::theme_mode)
+-                    .unwrap_or_default();
+-
+-                if system_theme != window_theme {
++                if let Some(window_theme) =
++                    new_system_theme(system_theme, window.theme())
++                {
+                     system_theme = window_theme;
+ 
+                     runtime.broadcast(subscription::Event::SystemThemeChanged(
+@@ -1276,6 +1273,20 @@ async fn run_instance<P>(
+     let _ = ManuallyDrop::into_inner(user_interfaces);
+ }
+ 
++/// Returns the theme mode of the system that a new window reports, if it is
++/// different from the known one.
++///
++/// A window on Linux does not know the theme of the system. The known mode, which
++/// the desktop gave, then stays.
++fn new_system_theme(
++    known: theme::Mode,
++    window: Option<winit::window::Theme>,
++) -> Option<theme::Mode> {
++    window
++        .map(conversion::theme_mode)
++        .filter(|mode| *mode != known)
++}
++
+ /// Builds a window's [`UserInterface`] for the [`Program`].
+ fn build_user_interface<'a, P: Program>(
+     program: &'a program::Instance<P>,
+@@ -1906,3 +1917,27 @@ fn system_information(
+         graphics_backend: graphics.backend,
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    use winit::window::Theme;
++
++    #[test]
++    fn a_window_that_does_not_know_the_theme_keeps_the_theme_of_the_system() {
++        assert_eq!(new_system_theme(theme::Mode::Dark, None), None);
++    }
++
++    #[test]
++    fn a_window_that_knows_a_different_theme_changes_it() {
++        assert_eq!(
++            new_system_theme(theme::Mode::None, Some(Theme::Dark)),
++            Some(theme::Mode::Dark)
++        );
++        assert_eq!(
++            new_system_theme(theme::Mode::Dark, Some(Theme::Dark)),
++            None
++        );
++    }
++}

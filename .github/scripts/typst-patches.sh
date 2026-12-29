@@ -13,7 +13,7 @@ Usage: typst-patches.sh COMMAND
   check                Make sure that the crates and the README agree with the patches.
   open PROJECT FOLDER  Clone PROJECT into FOLDER, with one commit for each patch.
   save PROJECT FOLDER  Write the patches from the commits in FOLDER, then build.
-PROJECT is typst, krilla, or comemo.
+PROJECT is typst, krilla, comemo, or iced.
 EOF
   exit 1
 }
@@ -24,6 +24,7 @@ use() {
     typst) upstream="https://github.com/typst/typst" prefix="v" ;;
     krilla) upstream="https://github.com/LaurenzV/krilla" prefix="krilla-v" ;;
     comemo) upstream="https://github.com/typst/comemo" prefix="v" ;;
+    iced) upstream="https://github.com/iced-rs/iced" prefix="" ;;
     *) usage ;;
   esac
   folder="${root}/third-party/$1"
@@ -47,11 +48,14 @@ names() {
 }
 
 # The files that the patches change, each with the name of its crate and its path in the crate.
-# The crate comemo is at the top of its repository, and its macros are in a folder.
+# The crate comemo is at the top of its repository, and its macros are in a folder. The crate iced
+# is also at the top, and the crate iced_winit is in the folder winit.
 changed_files() {
   local rules='s|^+++ b/crates/||p'
   if [[ "${folder}" == */comemo ]]; then
     rules='s|^+++ b/macros/|comemo-macros/|p; t; s|^+++ b/|comemo/|p'
+  elif [[ "${folder}" == */iced ]]; then
+    rules='s|^+++ b/src/|iced/src/|p; t; s|^+++ b/\([^/]*\)/|iced_\1/|p'
   fi
   cat /dev/null "${folder}"/patches/*.patch | sed -n "${rules}" | sort -u
 }
@@ -61,7 +65,8 @@ write_crates() {
   local includes=()
   local place=(-p2)
   [[ "${folder}" != */comemo ]] || place=(-p1 --directory=comemo)
-  local name version digest file patch
+  [[ "${folder}" != */iced ]] || place=(-p1 --directory=iced)
+  local name version digest file patch crate
   while read -r name version digest; do
     [[ "${name}" == "#" ]] && continue
     file="${work}/${name}.crate"
@@ -70,9 +75,12 @@ write_crates() {
       fail "The digest of ${name} ${version} is not the digest in crates.txt."
     fi
     tar -xzf "${file}" -C "${work}"
-    mv "${work}/${name}-${version}" "${work}/${name}"
-    rm -f "${file}" "${work}/${name}"/{.cargo-ok,.cargo_vcs_info.json,Cargo.lock,Cargo.toml.orig,README.md}
-    includes+=("--include=${name}/*")
+    # While Git applies the patches, the crate iced_winit is in the folder iced/winit.
+    crate="${name/#iced_/iced/}"
+    mkdir -p "$(dirname "${work}/${crate}")"
+    mv "${work}/${name}-${version}" "${work}/${crate}"
+    rm -f "${file}" "${work}/${crate}"/{.cargo-ok,.cargo_vcs_info.json,Cargo.lock,Cargo.toml.orig,README.md}
+    includes+=("--include=${crate}/*")
   done < "${crates}"
 
   changed_files | cut -d / -f 1 | sort -u | while read -r name; do
@@ -83,6 +91,9 @@ write_crates() {
   for patch in "${folder}"/patches/*.patch; do
     (cd "${work}" && GIT_CEILING_DIRECTORIES="$(dirname "${work}")" \
       git apply "${place[@]}" --whitespace=nowarn "${includes[@]}" "${patch}")
+  done
+  for name in $(names); do
+    [[ -d "${work}/${name}" ]] || mv "${work}/${name/#iced_/iced/}" "${work}/${name}"
   done
   changed_files | while read -r file; do
     [[ -f "${work}/${file}" ]] || continue
@@ -123,19 +134,36 @@ check() {
   done
 }
 
+# If a release has no tag in its repository, crates.txt has the line "# commit COMMIT TAG".
+# The clone then gets this tag.
 open() {
-  git -c advice.detachedHead=false clone --quiet --depth 1 --branch "${prefix}$(release)" "${upstream}" "$1"
+  local commit tag
+  read -r commit tag < <(sed -n 's/^# commit //p' "${crates}") || tag="${prefix}$(release)"
+  if [[ -n "${commit}" ]]; then
+    git init --quiet "$1"
+    git -C "$1" remote add origin "${upstream}"
+    git -C "$1" fetch --quiet --depth 1 origin "${commit}"
+    git -C "$1" tag "${tag}" "${commit}"
+  else
+    git -c advice.detachedHead=false clone --quiet --depth 1 --branch "${tag}" "${upstream}" "$1"
+  fi
   git -C "$1" config user.name "The Presswork Authors"
   git -C "$1" config user.email "presswork@localhost"
-  git -C "$1" switch --quiet --create presswork
+  git -C "$1" switch --quiet --create presswork "${tag}"
   git -C "$1" am --quiet "${folder}"/patches/*.patch
 }
 
 save() {
-  local tag version name digest
+  local tag version name digest line
   tag="$(git -C "$1" describe --tags --abbrev=0 --match "${prefix}*")"
   version="${tag#"${prefix}"}"
-  if [[ "${version}" != "$(release)" ]]; then
+  if grep -q '^# commit ' "${crates}"; then
+    # The crates of such a release can have different versions, so a person writes them.
+    line="# commit $(git -C "$1" rev-parse "${tag}^{commit}") ${tag}"
+    if ! grep -qxF "${line}" "${crates}"; then
+      fail "Write the new release into ${crates#"${root}/"} first. It needs the line \"${line}\"."
+    fi
+  elif [[ "${version}" != "$(release)" ]]; then
     for name in $(names); do
       digest="$(curl -fsSL "https://index.crates.io/${name:0:2}/${name:2:2}/${name}" \
         | grep -F "\"vers\":\"${version}\"" | sed 's/.*"cksum":"\([0-9a-f]*\)".*/\1/')"

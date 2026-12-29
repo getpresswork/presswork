@@ -1,0 +1,5 @@
+# The iced crates that Presswork changes, and the SHA-256 digests of the official files on crates.io.
+# iced has no tag for this release. The next line has its commit, and the tag that a clone gets.
+# commit 38237dd294da3256c2ac4d3f8288fc73956c91e0 iced_winit-0.14.1
+# crate version sha256
+iced_winit 0.14.1 7589888c8e951899cc688247a69933bb7a0511f0b4b2e122ac3fcd5dacb37f72

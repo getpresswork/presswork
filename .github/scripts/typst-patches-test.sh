@@ -193,6 +193,84 @@ printf '\n[[package]]\nname = "comemo-macros"\nversion = "1.0.0"\n' >> "${root}/
 if bash "${script}" save comemo "${work}/top" 2> /dev/null; then
   fail "a changed crate that is not in the list is an error"
 fi
+rm -r "${top}"
+lock ""
+
+# The fourth project has no tags. Its crates have different versions, and their folders have short names.
+iced="${work}/iced"
+git init --quiet "${iced}"
+echo 'one' > "${iced}/CHANGELOG.md"
+publish_iced() {
+  local name="$1"
+  local version="$2"
+  mkdir -p "${iced}/${name}/src" "${work}/iced_${name}-${version}"
+  printf '%s\ntwo\nthree\n' "${version}" > "${iced}/${name}/src/lib.rs"
+  cp -R "${iced}/${name}/src" "${work}/iced_${name}-${version}/src"
+  echo "[package]" > "${work}/iced_${name}-${version}/Cargo.toml"
+  tar -czf "${work}/files/iced_${name}-${version}.crate" -C "${work}" "iced_${name}-${version}"
+}
+list_iced() {
+  local crate
+  echo "# commit $(git -C "${iced}" rev-parse HEAD) $1"
+  for crate in "${@:2}"; do
+    echo "iced_${crate/-/ } $(sha256sum "${work}/files/iced_${crate}.crate" | cut -d ' ' -f 1)"
+  done
+}
+publish_iced tiny_skia 1.0.0
+publish_iced widget 1.0.0
+publish_iced winit 1.0.1
+git -C "${iced}" add --all
+git -C "${iced}" commit --quiet --message "Release iced_winit 1.0.1"
+export GIT_CONFIG_COUNT=4
+export GIT_CONFIG_KEY_3="url.file://${iced}.insteadOf"
+export GIT_CONFIG_VALUE_3="https://github.com/iced-rs/iced"
+fourth="${root}/third-party/iced"
+mkdir -p "${fourth}/patches"
+list_iced iced_winit-1.0.1 tiny_skia-1.0.0 winit-1.0.1 > "${fourth}/crates.txt"
+echo "| Change three crates | The effect. |" > "${fourth}/README.md"
+git clone --quiet "${iced}" "${work}/change"
+echo 'changed' | tee "${work}/change/CHANGELOG.md" >> "${work}/change/winit/src/lib.rs"
+echo 'changed' | tee -a "${work}/change/tiny_skia/src/lib.rs" >> "${work}/change/widget/src/lib.rs"
+git -C "${work}/change" commit --quiet --all --message "Change three crates"
+git -C "${work}/change" format-patch --quiet --output-directory "${fourth}/patches" HEAD~1
+
+bash "${script}" build
+for crate in tiny_skia-1.0.0 winit-1.0.1; do
+  [[ "$(cat "${fourth}/iced_${crate%-*}/src/lib.rs")" \
+    == "$(printf '%s\n%s\ntwo\nthree\nchanged' "${notice/typst/iced}" "${crate#*-}")" ]] \
+    || fail "the crate iced_${crate%-*} gets the patch of the folder ${crate%-*}"
+done
+[[ "$(find "${fourth}" -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 3 ]] \
+  || fail "files outside of the crates in the list are not in the repository"
+
+bash "${script}" open iced "${work}/fourth"
+[[ "$(git -C "${work}/fourth" log --format=%s iced_winit-1.0.1..HEAD)" == "Change three crates" ]] \
+  || fail "a clone of a release without a tag gets the tag in the list"
+[[ "$(cat "${work}/fourth/CHANGELOG.md")" == "changed" ]] || fail "a clone has the changes outside of the crates"
+{ cat "${iced}/winit/src/lib.rs"; echo 'changed again'; } > "${work}/fourth/winit/src/lib.rs"
+git -C "${work}/fourth" commit --quiet --all --amend --no-edit
+bash "${script}" save iced "${work}/fourth"
+[[ "$(tail -n 1 "${fourth}/iced_winit/src/lib.rs")" == "changed again" ]] || fail "a saved patch is in the crate"
+bash "${script}" check > /dev/null || fail "a crate in a folder with a short name agrees with its patch"
+
+# A new release of only one crate.
+publish_iced winit 1.0.2
+git -C "${iced}" commit --quiet --all --message "Release iced_winit 1.0.2"
+git -C "${work}/fourth" fetch --quiet --depth 1 origin "$(git -C "${iced}" rev-parse HEAD)"
+git -C "${work}/fourth" tag iced_winit-1.0.2 FETCH_HEAD
+git -C "${work}/fourth" rebase --quiet --onto iced_winit-1.0.2 iced_winit-1.0.1
+list_iced iced_winit-1.0.2 tiny_skia-1.0.0 winit-1.0.2 > "${work}/crates.txt"
+if bash "${script}" save iced "${work}/fourth" 2> "${work}/error"; then
+  fail "a new release that is not in the list is an error"
+fi
+grep -qF "$(head -n 1 "${work}/crates.txt")" "${work}/error" || fail "the error gives the line for the list"
+cp "${work}/crates.txt" "${fourth}/crates.txt"
+bash "${script}" save iced "${work}/fourth"
+[[ "$(sed -n 2p "${fourth}/iced_winit/src/lib.rs")" == "1.0.2" ]] || fail "a new release without a tag has the patch"
+bash "${script}" check > /dev/null || fail "the crates of a release can have different versions"
+
+printf '\n[[package]]\nname = "iced_widget"\nversion = "1.0.0"\n' >> "${root}/Cargo.lock"
+if bash "${script}" build 2> /dev/null; then fail "a changed crate of iced that is not in the list is an error"; fi
 
 if bash "${script}" 2> /dev/null; then fail "the script needs a command"; fi
 if bash "${script}" open typst 2> /dev/null; then fail "the command needs a folder"; fi

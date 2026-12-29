@@ -43,6 +43,7 @@ Presswork corrects some faults of Typst and makes it faster (D373). It also adds
 - A patch can change pages. So a document can have different page breaks with the official Typst.
 - A patch does not change the Typst language. So each document also compiles with the official Typst.
 - CI makes sure that the crates agree with the patches. If a patch changes, CI also runs all tests of Typst.
+- iced, the library of the interface, also has patches (D447). They are in the folder `third-party/iced`, with the same structure and the same rules.
 
 ## The Typst world
 

@@ -4422,6 +4422,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Not in this version:** The official repositories of Homebrew. They accept only a cask that has a signature from Apple.
 - **Other options:** A formula that compiles Presswork on the computer. It needs Rust and a long time. The tap in the repository of Presswork. Homebrew then clones the complete repository.
 
+## D447. iced has patches, in the same way as Typst
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (patches also for iced and other dependencies). Default (the details).
+- **Decision:**
+  - Presswork can patch each of its dependencies, not only Typst and its libraries. The rules of D373 and D419 apply to each patch.
+  - The patches for iced, the library of the interface, are in `third-party/iced`. They have the same structure and the same script as the patches for Typst, krilla, and comemo.
+  - Each crate of iced has its own version, and most releases have no tag. So the list of the changed crates also has the commit of the release.
+  - The first patch keeps the light or dark mode of the desktop when a window opens.
+- **Reason:** On Linux, Presswork started with its light colors on a dark desktop, although **Light or dark** was **Same as the system**. iced asks the desktop for the mode, and then it also asks each new window. A window on Linux does not always know the mode. iced took the missing answer as the new mode of the system.
+- **Other options:** Presswork asks the desktop itself. The mode then has two sources, and the fault in iced stays. A wait for a correction in iced. The newest code of iced still has the fault.
+
 ## D448. Presswork works with an older server, and it tells when it cannot
 
 - **Status:** Accepted, 2026-12-29. This adds to D128. **Origin:** Project owner (the window must show an incompatible server, not only the logs). Default (the details).
