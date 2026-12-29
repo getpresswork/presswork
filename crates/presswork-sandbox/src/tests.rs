@@ -98,10 +98,15 @@ fn system_actions(_: &Path, _: &Path, secret: &Path) -> Vec<(&'static str, &'sta
         .arg(secret)
         .output();
     let read = started.is_ok_and(|output| output.status.success());
-    vec![(
-        "start a program that reads a secret",
-        if read { "yes" } else { "no" },
-    )]
+    let echo = Command::new("cmd").args(["/c", "echo ink"]).output();
+    let heard = echo.is_ok_and(|output| output.stdout.starts_with(b"ink"));
+    vec![
+        (
+            "start a program that reads a secret",
+            if read { "yes" } else { "no" },
+        ),
+        ("start a program", if heard { "yes" } else { "no" }),
+    ]
 }
 
 #[cfg(unix)]
@@ -220,6 +225,8 @@ fn assert_limits(launcher: &str) {
     let mut possible = vec!["read its own file", "read the book", "write its own file"];
     if cfg!(unix) {
         possible.extend(["copy a file", "talk to its own thread"]);
+    } else {
+        possible.push("start a program");
     }
     possible.sort_unstable();
     assert_eq!(closed_actions(&answers, "yes"), possible, "{words}");

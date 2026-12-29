@@ -1,11 +1,16 @@
 use std::fs;
-use std::io;
+use std::io::{self, Read as _, Seek as _};
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
 const BOOK: &str = "#set page(width: 100mm, height: 140mm, numbering: \"1\")\n\
                     = Ink\nThe first words.\n#pagebreak(weak: true)\n= Paper\nThe last words.\n";
+
+/// The first run downloads Python. A run that needs more time does not end.
+const LONGEST: Duration = Duration::from_mins(10);
 
 struct Ran {
     is_correct: bool,
@@ -13,23 +18,54 @@ struct Ran {
 }
 
 fn test(folder: &Path, options: &[&str]) -> Ran {
-    let output = Command::new(env!("CARGO_BIN_EXE_presswork-cli"))
+    run(folder, options).unwrap_or_else(|error| Ran {
+        is_correct: false,
+        text: error.to_string(),
+    })
+}
+
+fn run(folder: &Path, options: &[&str]) -> io::Result<Ran> {
+    let mut output = tempfile::tempfile()?;
+    let mut program = Command::new(env!("CARGO_BIN_EXE_presswork-cli"))
         .arg("test")
         .args(options)
         .arg(folder)
         .env("PRESSWORK_PASSWORD", "a secret word")
-        .output();
-    match output {
-        Ok(output) => Ran {
-            is_correct: output.status.success(),
-            text: [output.stdout, output.stderr]
-                .map(|text| String::from_utf8_lossy(&text).into_owned())
-                .concat(),
-        },
-        Err(error) => Ran {
-            is_correct: false,
-            text: error.to_string(),
-        },
+        .stdin(Stdio::null())
+        .stdout(output.try_clone()?)
+        .stderr(output.try_clone()?)
+        .spawn()?;
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = program.try_wait()? {
+            break status;
+        }
+        if start.elapsed() > LONGEST {
+            show_programs();
+            program.kill()?;
+        }
+        thread::sleep(Duration::from_millis(50));
+    };
+    let mut text = Vec::new();
+    output.rewind()?;
+    output.read_to_end(&mut text)?;
+    Ok(Ran {
+        is_correct: status.success(),
+        text: format!("{}{status}", String::from_utf8_lossy(&text)),
+    })
+}
+
+/// Tells which programs still run, and what Python does.
+fn show_programs() {
+    if cfg!(windows) {
+        let script = "Get-CimInstance Win32_Process | Where-Object CommandLine -match \
+                      'python|presswork|uv.exe' | Format-List ProcessId, ParentProcessId, \
+                      UserModeTime, CommandLine | Out-String -Width 400; \
+                      Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | \
+                      ForEach-Object { pipx run py-spy dump --pid $_.ProcessId }";
+        let _ = Command::new("pwsh")
+            .args(["-NoProfile", "-Command", script])
+            .status();
     }
 }
 
