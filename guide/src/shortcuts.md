@@ -110,6 +110,7 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | --- | --- |
 | Option+Left and Option+Right | Move to the previous or the next word. |
 | Cmd+Left and Cmd+Right | Move to the start or the end of the line. |
+| Cmd+Backspace and Cmd+Delete | Delete the text to the start or the end of the line. |
 | Ctrl+Space | Show the completions. Cmd+Space opens Spotlight. |
 | Cmd+Option+F | Open the replace row. Cmd+H hides the application. |
 | Cmd+Option+Up and Cmd+Option+Down | Add a cursor above or below. |

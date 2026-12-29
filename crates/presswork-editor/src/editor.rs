@@ -790,6 +790,15 @@ fn deletion_range(
         Deletion::Forward => head..boundary::next_grapheme(buffer, head),
         Deletion::WordBackward => boundary::previous_word(buffer, head)..head,
         Deletion::WordForward => head..boundary::next_word(buffer, head),
+        // If there is no text to delete on the line, the line break goes.
+        Deletion::LineBackward => {
+            let start = buffer.line_start(buffer.line_of(head));
+            start.min(boundary::previous_grapheme(buffer, head))..head
+        }
+        Deletion::LineForward => {
+            let end = buffer.line_end(buffer.line_of(head));
+            head..end.max(boundary::next_grapheme(buffer, head))
+        }
     }
 }
 
@@ -1199,6 +1208,26 @@ mod tests {
             after("|hello world", &[Action::Delete(Deletion::WordForward)]),
             "| world"
         );
+    }
+
+    #[test]
+    fn line_deletion_removes_text_to_the_end_of_the_line() {
+        let back = [Action::Delete(Deletion::LineBackward)];
+        let forward = [Action::Delete(Deletion::LineForward)];
+
+        assert_eq!(after("one\n  two| three", &back), "one\n| three");
+        assert_eq!(after("one |two\nthree", &forward), "one |\nthree");
+    }
+
+    #[test]
+    fn line_deletion_without_text_on_that_side_removes_the_line_break() {
+        let back = [Action::Delete(Deletion::LineBackward)];
+        let forward = [Action::Delete(Deletion::LineForward)];
+
+        assert_eq!(after("one\n|two", &back), "one|two");
+        assert_eq!(after("one|\r\ntwo", &forward), "one|two");
+        assert_eq!(after("|one", &back), "|one");
+        assert_eq!(after("one|", &forward), "one|");
     }
 
     #[test]
