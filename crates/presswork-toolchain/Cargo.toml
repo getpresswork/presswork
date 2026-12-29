@@ -16,6 +16,7 @@ workspace = true
 testing = []
 
 [dependencies]
+dunce.workspace = true
 flate2.workspace = true
 lzma-rust2.workspace = true
 presswork-project.workspace = true

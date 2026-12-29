@@ -144,6 +144,7 @@ impl App {
             package: self.python_package_folder()?,
             engine: own(ENGINE_ARGUMENT),
             launcher: own(SANDBOX_ARGUMENT),
+            packages: self.compiler.packages().to_vec(),
             downloader: packages.map(|packages| Arc::new(packages) as Arc<dyn Downloader>),
             root: self.project.as_ref()?.root().to_path_buf(),
             wish,

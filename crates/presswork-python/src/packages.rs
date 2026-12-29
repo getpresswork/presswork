@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use presswork_typst::{Downloader, PackageName, package_folders};
+use presswork_typst::{Downloader, PackageName, find_package};
 
 const DEPTH: usize = 12;
 const LARGEST: u64 = 16 * 1024 * 1024;
@@ -11,7 +11,7 @@ const DOWNLOADED: &str = "preview";
 /// Downloads the Typst packages that the files of a project name, and the packages that
 /// these packages use. The tests run without the network, so they cannot do this. If a
 /// download fails, the test that needs the package tells the person.
-pub(crate) fn download(root: &Path, downloader: &dyn Downloader) {
+pub(crate) fn download(root: &Path, installed: &[PathBuf], downloader: &dyn Downloader) {
     let mut known = BTreeSet::new();
     let mut folders = vec![root.to_path_buf()];
     while let Some(folder) = folders.pop() {
@@ -20,20 +20,18 @@ pub(crate) fn download(root: &Path, downloader: &dyn Downloader) {
         for name in names.difference(&known.clone()) {
             known.insert(name.clone());
             if let Some(package) = package(name) {
-                folders.extend(place(&package, downloader));
+                folders.extend(place(&package, installed, downloader));
             }
         }
     }
 }
 
-fn place(package: &PackageName, downloader: &dyn Downloader) -> Option<PathBuf> {
-    let relative = Path::new(&package.namespace)
-        .join(&package.name)
-        .join(&package.version);
-    package_folders()
-        .into_iter()
-        .map(|folder| folder.join(&relative))
-        .find(|folder| folder.is_dir())
+fn place(
+    package: &PackageName,
+    installed: &[PathBuf],
+    downloader: &dyn Downloader,
+) -> Option<PathBuf> {
+    find_package(installed, package)
         .or_else(|| (package.namespace == DOWNLOADED).then(|| downloader.download(package).ok())?)
 }
 
@@ -135,7 +133,7 @@ mod tests {
             asked: Mutex::default(),
         };
 
-        download(&folder.path().join("book"), &server);
+        download(&folder.path().join("book"), &[], &server);
 
         let asked = server.asked.into_inner().unwrap();
         assert_eq!(asked, ["@preview/zz-ink:1.0.0", "@preview/zz-paper:2.1.0"]);

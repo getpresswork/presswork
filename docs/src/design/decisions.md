@@ -4649,6 +4649,21 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Not in this version:** Protection against pictures of the screen. A person who can edit a text can also copy it.
 - **Other options:** Only finished pages, without edits and without live pages. It needs a smaller server, but a person who edits then always gets the packages. Only hidden commands. Then a person does not know that a function exists, and cannot ask for it. Fixed roles.
 
+## D466. Package folders of the person
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (packages from a folder). Default (the details). This adds to D203 and D208.
+- **Decision:**
+  - A person adds the folder of a package in the Packages tab. A document imports it as `@local/name:version`, with the name and the version of its `typst.toml` file. Presswork reads the files from that folder, and does not make a copy.
+  - The folders of the person come before the folders of Typst in the search. So a package that the person works on comes before an older copy with the same version.
+  - If a document imports a different version, the error tells the version in the folder.
+  - The preview notices each change of a file in the folder, also a new version in `typst.toml`.
+  - The list is for the person and not for the project. A project does not name a folder, because the folder is on one computer only.
+  - The Packages tab shows the own packages above Typst Universe. This also includes the packages that a person or a tool put into the folders of Typst.
+  - The suggestions after an `@` in an import have the own packages.
+- **Reason:** A person who works on a package wants to see each change in a book at once. With the folders of Typst, the person must copy the package after each change, or make a link by hand.
+- **Not in this version:** Editing a file of the package from an error message in the preview.
+- **Other options:** A path in the manifest of the project. A link in the package folder of Typst. Windows needs a special permission for links.
+
 ## D467. The splash screen marks a pre-release
 
 - **Status:** Accepted, 2026-12-29. **Origin:** Project owner (a clear mark for a pre-release). Default (the look). This adds to D438 and D444.

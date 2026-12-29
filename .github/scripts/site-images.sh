@@ -31,6 +31,7 @@ live presence
 members admin-members
 notes server-library-notes
 packages packages
+packages-own packages-own
 page-compare history-pages
 page-design page-design
 page-locks page-locks

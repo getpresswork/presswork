@@ -6,6 +6,7 @@ use iced::task::Handle;
 use iced::{Element, Task};
 use presswork_preview::{Action, Preview, Rendered};
 use presswork_python_ide::Service;
+use presswork_toolchain::PackageFolders;
 use presswork_typst::{Analysis, Jump, Output, PagePoint, SourceRange};
 
 use super::compiling::{first_error, lasting_problem, preview_words, problem_text};
@@ -51,6 +52,8 @@ pub(super) struct Beside {
     pub(super) python_check: Option<Handle>,
     pub(super) tests: TestPanel,
     pub(super) trusted: TrustedProjects,
+    /// The folders with packages that the person works on.
+    pub(super) package_folders: PackageFolders,
     pub(super) waiting: WaitingExports,
     /// The notice about a save that failed.
     pub(super) save_problem: Option<String>,

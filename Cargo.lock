@@ -6245,6 +6245,7 @@ dependencies = [
 name = "presswork-toolchain"
 version = "1.0.0-alpha.3"
 dependencies = [
+ "dunce",
  "flate2",
  "lzma-rust2",
  "presswork-project",

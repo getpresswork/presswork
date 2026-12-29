@@ -328,7 +328,9 @@ fn is_readme(name: &str) -> bool {
     name.eq_ignore_ascii_case(README)
 }
 
-fn readme_in_folder(folder: &Path) -> Option<String> {
+/// The text of the README of a package on this computer.
+#[must_use]
+pub fn readme_in_folder(folder: &Path) -> Option<String> {
     let entry = fs::read_dir(folder)
         .ok()?
         .filter_map(Result::ok)

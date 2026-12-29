@@ -108,6 +108,7 @@ pub(crate) struct Job {
     pub(crate) package: PathBuf,
     pub(crate) engine: Vec<String>,
     pub(crate) launcher: Vec<String>,
+    pub(crate) packages: Vec<PathBuf>,
     pub(crate) downloader: Option<Arc<dyn Downloader>>,
     pub(crate) root: PathBuf,
     pub(crate) wish: Wish,
@@ -154,6 +155,7 @@ async fn work(
         folder: job.package,
         engine: job.engine,
         launcher: job.launcher,
+        packages: job.packages,
         downloader: job.downloader,
     };
     let note = |note: &str| tell(Step::Note(note.to_owned()));

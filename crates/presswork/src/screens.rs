@@ -584,6 +584,34 @@ fn package(name: &str, version: &str, description: &str) -> PackageInfo {
     }
 }
 
+fn render_own_package(app: &mut App) {
+    let folder = std::env::temp_dir().join("Press").join("letterhead");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("typst.toml"),
+        "[package]\nname = \"letterhead\"\nversion = \"1.2.0\"\nentrypoint = \"lib.typ\"\n\
+         description = \"The letters and the invoices of the press.\"\nauthors = [\"Ann Lee\"]\n",
+    )
+    .unwrap();
+    std::fs::write(
+        folder.join("README.md"),
+        "# Letterhead\n\nPut your text into `letter`:\n\n\
+         ```typ\n#show: letter.with(to: \"The binder\")\n```\n",
+    )
+    .unwrap();
+    send(
+        app,
+        Message::Packages(PackagesMessage::Query(String::new())),
+    );
+    send(
+        app,
+        Message::Packages(PackagesMessage::FolderPicked(Some(folder.clone()))),
+    );
+    render(app, "packages-own");
+    let added = app.first_package_folder();
+    send(app, Message::Packages(PackagesMessage::RemoveFolder(added)));
+}
+
 fn render_packages(app: &mut App) {
     send(app, Message::SelectWorkspace(Workspace::Write));
     send(app, Message::Pane(Pane::Packages));
@@ -630,6 +658,7 @@ fn render_packages(app: &mut App) {
         }),
     );
     render(app, "packages");
+    render_own_package(app);
     send(app, Message::Pane(Pane::Docs));
     render(app, "docs-contents");
     send(app, Message::Docs(DocsMessage::Open("text".to_owned())));

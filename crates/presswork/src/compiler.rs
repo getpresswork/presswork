@@ -7,7 +7,7 @@ use presswork_project::ExportProfile;
 pub(crate) use presswork_typst::Export;
 use presswork_typst::{
     Downloader, ExportError, Fonts, Output, PageLayout, ProfileError, Program, Refinements,
-    Scheduler, Stop, World, analyze_then, source_analysis, today,
+    Scheduler, Stop, World, analyze_then, package_folders, source_analysis, today,
 };
 
 pub(crate) const SCALE: f32 = 2.0;
@@ -98,6 +98,7 @@ pub(crate) enum Progress {
 
 pub(crate) struct Compiler {
     engine: Arc<Mutex<World>>,
+    packages: Vec<PathBuf>,
     downloader: Option<Arc<dyn Downloader>>,
     root: Option<PathBuf>,
     main: PathBuf,
@@ -117,6 +118,7 @@ impl Compiler {
     pub(crate) fn new() -> Self {
         Self {
             engine: Arc::new(Mutex::new(World::new(Arc::clone(&FONTS), today()))),
+            packages: package_folders(),
             downloader: None,
             root: None,
             main: PathBuf::from("main.typ"),
@@ -162,12 +164,26 @@ impl Compiler {
         let world = world
             .with_page_layout(layout)
             .with_refinements(refinements)
+            .with_packages(self.packages.clone())
             .with_downloader(self.downloader.clone());
         Arc::new(Mutex::new(world))
     }
 
     pub(crate) fn backend(&self) -> &Backend {
         &self.backend
+    }
+
+    /// The next compilation looks for its packages in these folders.
+    pub(crate) fn set_packages(&mut self, packages: Vec<PathBuf>) {
+        self.engine
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .set_packages(packages.clone());
+        self.packages = packages;
+    }
+
+    pub(crate) fn packages(&self) -> &[PathBuf] {
+        &self.packages
     }
 
     pub(crate) fn set_downloader(&mut self, downloader: Option<Arc<dyn Downloader>>) {

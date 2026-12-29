@@ -93,9 +93,13 @@ impl App {
         let Some(root) = self.place_folder() else {
             return;
         };
-        if !(self.opener.folder)(&root.join(path)) {
+        self.show_place(&root.join(path), files::display_path(path));
+    }
+
+    pub(super) fn show_place(&mut self, place: &Path, name: String) {
+        if !(self.opener.folder)(place) {
             let mut args = FluentArgs::new();
-            args.set("file", files::display_path(path));
+            args.set("file", name);
             self.notice = Some(self.localizer.format("publish-open-failed", &args));
         }
     }

@@ -26,7 +26,9 @@ use presswork_project::{
     write_whole,
 };
 use presswork_text::{ChangeSet, Position, Unit, line_replacements};
-use presswork_toolchain::{Engine, Packages, Uv, Version, VersionReq, choose, parse_pin};
+use presswork_toolchain::{
+    Engine, PackageFolders, Packages, Uv, Version, VersionReq, choose, parse_pin,
+};
 use presswork_typst::{
     Analysis, Diagnostic, Downloader, Jump, LabelKind, LabelTarget, Output, PageLayout, PagePoint,
     Problem, Program, Refinements, Severity, SourceCheck, SourceRange,
@@ -148,6 +150,7 @@ mod keyboard_tests;
 mod notices;
 mod organizations;
 mod outside;
+mod packages;
 mod page_gaps;
 mod page_locks;
 mod page_tests;
@@ -638,6 +641,8 @@ impl App {
         app.proofreader
             .set_personal_list(proofreading::personal_word_list());
         app.packages = Packages::in_typst_cache(&toolchain_panel::user_agent());
+        app.beside.package_folders = PackageFolders::load(packages::package_folders_file());
+        app.use_package_folders();
         app.compiler.set_downloader(
             app.packages
                 .clone()
@@ -1861,10 +1866,7 @@ impl App {
         let workspace = self.select_workspace(Workspace::Write);
         let shown = match pane {
             Pane::Preview | Pane::Docs | Pane::History | Pane::Source => Task::none(),
-            Pane::Packages => self
-                .packages_view
-                .open(self.packages.as_ref())
-                .map(Message::Packages),
+            Pane::Packages => self.open_packages(),
         };
         Task::batch([workspace, shown])
     }
@@ -1923,20 +1925,6 @@ impl App {
             links::open(&url);
         }
         self.docs_view.render().map(Message::Docs)
-    }
-
-    fn packages_message(&mut self, message: packages_view::Message) -> Task<Message> {
-        let (task, request) = self.packages_view.update(message, self.packages.as_ref());
-        let done = match request {
-            None => Task::none(),
-            Some(packages_view::Request::Insert(line)) => self.insert_line(&line),
-            Some(packages_view::Request::Copy(line)) => iced::clipboard::write(line),
-            Some(packages_view::Request::Open(url)) => {
-                links::open(&url);
-                Task::none()
-            }
-        };
-        Task::batch([task.map(Message::Packages), done])
     }
 
     fn insert_line(&mut self, line: &str) -> Task<Message> {
@@ -3506,10 +3494,7 @@ impl App {
             }
             Some(presswork_typst::Definition::Package(package)) => {
                 if package.namespace != "preview" {
-                    let mut args = FluentArgs::new();
-                    args.set("package", package.to_string());
-                    self.notice = Some(self.localizer.format("definition-local-package", &args));
-                    return Task::none();
+                    return self.show_own_package(&package);
                 }
                 let pane = self.show_pane(Pane::Packages);
                 let shown = self
@@ -5377,6 +5362,9 @@ impl App {
         } else {
             Task::none()
         };
+        if self.pane == Pane::Packages {
+            self.read_own_packages();
+        }
         let again = if self.compiler.finish(duration) {
             self.start_compile()
         } else if self.compiled_analysis().is_some() {
@@ -9794,6 +9782,7 @@ mod tests {
     fn insert_import_puts_the_import_line_above_the_line_of_the_cursor() {
         let mut app = app();
         app.editor = Editor::new("Hello.\nWorld.");
+        send(&mut app, Message::Pane(Pane::Packages));
         send(&mut app, move_to(9));
         send(
             &mut app,
@@ -9804,7 +9793,7 @@ mod tests {
             packages(packages_view::Message::Select("cetz".to_owned())),
         );
 
-        send(&mut app, packages(packages_view::Message::Insert));
+        click_in(&mut app, "Insert import");
 
         assert_eq!(
             editor_text(&app),

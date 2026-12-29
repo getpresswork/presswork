@@ -26,6 +26,7 @@ Presswork keeps its data in these folders:
 | uv, which installs Python for the tests | `uv` |
 | The Python package of Presswork for the tests, and the Python packages of each project | `python` |
 | The projects whose tests you trust | `trusted-projects.json` |
+| The folders with your own packages | `package-folders.json` |
 | The log files | `logs` |
 
 Your server session is not in these folders. Presswork keeps it in the credential store of the system, with the name `io.github.getpresswork.Presswork`. Refer to [Connect to a server](connect.md#sign-in).

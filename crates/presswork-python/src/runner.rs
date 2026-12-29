@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use presswork_sandbox::{Access, Sandbox, SandboxError, stop_group};
-use presswork_typst::{Downloader, package_folders};
+use presswork_typst::Downloader;
 use serde::Deserialize;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt as _, BufReader};
 use tokio::process::Command;
@@ -132,6 +132,8 @@ pub struct Runner {
     pub engine: Vec<String>,
     /// The command that starts a program in the sandbox.
     pub launcher: Vec<String>,
+    /// The folders with the Typst packages, in the sequence of the search.
+    pub packages: Vec<PathBuf>,
     /// Gets the Typst packages of the project before the tests.
     pub downloader: Option<Arc<dyn Downloader>>,
 }
@@ -230,7 +232,7 @@ impl Runner {
             search.to_path_buf(),
         ];
         read.extend(place.installation());
-        read.extend(package_folders());
+        read.extend(self.packages.iter().cloned());
         read.extend(self.engine.first().map(PathBuf::from));
         Ok(Access {
             read,
@@ -242,8 +244,8 @@ impl Runner {
     /// The command of the engine, with the folders of the Typst packages. The engine runs
     /// in the sandbox too, where the person has no home folder.
     fn engine(&self) -> Result<OsString, TestError> {
-        let folders = package_folders();
-        let folders = folders
+        let folders = self
+            .packages
             .iter()
             .map(|folder| folder.to_string_lossy().into_owned());
         let command: Vec<String> = self.engine.iter().cloned().chain(folders).collect();
@@ -256,8 +258,8 @@ impl Runner {
         let Some(downloader) = self.downloader.clone() else {
             return;
         };
-        let root = root.to_path_buf();
-        let work = move || packages::download(&root, downloader.as_ref());
+        let (root, installed) = (root.to_path_buf(), self.packages.clone());
+        let work = move || packages::download(&root, &installed, downloader.as_ref());
         if let Err(error) = tokio::task::spawn_blocking(work).await {
             tracing::warn!(%error, "The packages of the tests were not downloaded");
         }
@@ -497,6 +499,7 @@ exec "$@"
             folder: folder.path().join("python"),
             engine: vec!["/presswork".to_owned(), "engine".to_owned()],
             launcher: vec![folder.path().join("launcher").display().to_string()],
+            packages: vec![folder.path().join("typst-packages")],
             downloader: None,
         };
         (folder, runner)

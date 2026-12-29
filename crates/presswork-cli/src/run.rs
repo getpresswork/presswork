@@ -8,7 +8,7 @@ use presswork_project::{
     Colors, ExportProfile, HOUSE_STYLE, LengthUnit, Manifest, Project, ProjectError, WORD_LIST,
     write_whole,
 };
-use presswork_toolchain::{Engine, Packages, Version, choose, parse_pin};
+use presswork_toolchain::{Engine, PackageFolders, Packages, Version, choose, parse_pin};
 use presswork_typst::{
     Analysis, Diagnostic, Fonts, Misspelling, Output, PageLayout, Problem, ProblemKind,
     ProfileError, Severity, SourceProblem, SourceRange, StyleProblem, World, analyze, formatted,
@@ -119,6 +119,7 @@ fn work(target: &Target, build: Option<&Build>, console: &mut Console<'_>) -> Re
     )
     .with_page_layout(layout(manifest))
     .with_refinements(refinements(manifest))
+    .with_packages(package_folders())
     .with_downloader(Packages::downloader(USER_AGENT));
     let output = analyze(&Mutex::new(world), &text);
     let places = Places {
@@ -270,6 +271,12 @@ fn check_style(
         console.style_problem(places, &style, problem);
     }
     !problems.is_empty()
+}
+
+/// The folders with the packages of the person, as in the desktop application, and the
+/// ones of Typst.
+pub(crate) fn package_folders() -> Vec<PathBuf> {
+    PackageFolders::load(data_folder(PackageFolders::FILE)).with_typst()
 }
 
 /// A folder with the downloads of the desktop application.

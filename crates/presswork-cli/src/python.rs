@@ -8,7 +8,7 @@ use presswork_toolchain::{Client, Packages, ToolchainError, Uv, block_on};
 
 use crate::cli::Tests;
 use crate::i18n::FluentArgs;
-use crate::run::{Console, Failed, USER_AGENT, data_folder};
+use crate::run::{Console, Failed, USER_AGENT, data_folder, package_folders};
 
 const PACKAGE: &str = "typst.toml";
 /// The option of the plugin that saves the measurements.
@@ -89,6 +89,7 @@ fn runner(
             folder,
             engine: own("engine"),
             launcher: own("sandbox"),
+            packages: package_folders(),
             downloader: Packages::downloader(USER_AGENT),
         })
     }))

@@ -85,7 +85,10 @@ pub use layout::{
 };
 pub use lint::{SourceCheck, SourceProblem};
 pub use outline::{Figure, Heading, LabelKind, LabelTarget, SourceRange};
-pub use package::{DownloadError, Downloader, PackageName, package_cache};
+pub use package::{
+    DownloadError, Downloader, LOCAL_NAMESPACE, OwnPackage, PackageName, find_package,
+    own_packages, package_cache,
+};
 pub use page_compare::{PageChange, PageDifference, compare_pages, mark_differences};
 pub use page_design::{DesignField, DesignValue, RUNNING_HEADS, page_design, with_page_design};
 pub use page_names::PageNames;

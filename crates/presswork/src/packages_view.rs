@@ -1,11 +1,16 @@
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::alignment::Vertical;
-use iced::widget::{button, column, container, markdown, row, rule};
+use iced::widget::{Column, button, column, container, markdown, row, rule};
 use iced::{Element, Fill, Task, Theme};
-use presswork_toolchain::{Compatibility, PackageEntry, PackageIndex, PackageTests, Packages};
-use presswork_typst::PageLayout;
+use presswork_toolchain::{
+    Compatibility, PackageEntry, PackageFolders, PackageIndex, PackageTests, Packages,
+    readme_in_folder,
+};
+use presswork_typst::{PackageName, PageLayout};
 use presswork_ui::confirm::confirms;
+use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::Tone;
@@ -14,9 +19,12 @@ use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap, style};
 
 use crate::i18n::{FluentArgs, Localizer};
+use crate::own_packages::{self, Own};
+use crate::right_click::entry as menu_entry;
 use crate::tool_header;
 
 pub(crate) const SEARCH_INPUT: &str = "packages-search";
+pub(crate) const ADD_FOLDER: &str = "packages-add-folder";
 const NAMESPACE: &str = "preview";
 const SHOWN: usize = 100;
 const LIST_WIDTH: f32 = 240.0;
@@ -32,9 +40,14 @@ pub(crate) enum Message {
         version: String,
         result: Result<Option<String>, String>,
     },
-    Insert,
-    Copy,
+    Insert(String),
+    Copy(String),
     Link(markdown::Uri),
+    AddFolder,
+    FolderPicked(Option<PathBuf>),
+    SelectOwn(PathBuf),
+    ShowFolder(PathBuf),
+    RemoveFolder(PathBuf),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,13 +55,24 @@ pub(crate) enum Request {
     Insert(String),
     Copy(String),
     Open(String),
+    PickFolder,
+    AddFolder(PathBuf),
+    ShowFolder(PathBuf),
+    RemoveFolder(PathBuf),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Selected {
+    Universe(String),
+    Own(PathBuf),
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct PackagesView {
     index: Index,
+    own: Vec<Own>,
     query: String,
-    selected: Option<String>,
+    selected: Option<Selected>,
     readme: Readme,
 }
 
@@ -91,9 +115,59 @@ impl Readme {
 }
 
 impl PackagesView {
+    fn in_universe(&self) -> Option<&str> {
+        match self.selected.as_ref()? {
+            Selected::Universe(name) => Some(name),
+            Selected::Own(_) => None,
+        }
+    }
+
+    fn own(&self) -> Option<&Own> {
+        match self.selected.as_ref()? {
+            Selected::Universe(_) => None,
+            Selected::Own(folder) => own_packages::find(&self.own, folder),
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn selected(&self) -> Option<&str> {
-        self.selected.as_deref()
+        self.in_universe()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn own_folder(&self) -> Option<&Path> {
+        self.own().map(|own| own.folder.as_path())
+    }
+
+    /// Reads the packages on this computer again.
+    pub(crate) fn read_own(&mut self, added: &PackageFolders, folders: &[PathBuf]) {
+        self.own = own_packages::list(added, folders);
+        if self.own().is_none() && self.in_universe().is_none() {
+            self.selected = None;
+        }
+    }
+
+    /// Selects a package on this computer, if there is one with this name.
+    pub(crate) fn show_own(&mut self, package: &PackageName) -> bool {
+        let Some(own) = self.own.iter().find(|own| own.is(package)) else {
+            return false;
+        };
+        let folder = own.folder.clone();
+        self.query.clear();
+        self.select_own(&folder);
+        true
+    }
+
+    pub(crate) fn select_own(&mut self, folder: &Path) {
+        let key = folder.to_string_lossy().into_owned();
+        self.selected = Some(Selected::Own(folder.to_path_buf()));
+        self.readme = match readme_in_folder(folder) {
+            Some(text) => Readme::Loaded {
+                key,
+                content: markdown::Content::parse(&text),
+            },
+            None => Readme::Missing(key),
+        };
     }
 
     pub(crate) fn open(&mut self, packages: Option<&Packages>) -> Task<Message> {
@@ -137,9 +211,24 @@ impl PackagesView {
                 self.readme_found(format!("{name}:{version}"), result);
                 Task::none()
             }
-            Message::Insert => return (Task::none(), self.import_line().map(Request::Insert)),
-            Message::Copy => return (Task::none(), self.import_line().map(Request::Copy)),
+            Message::SelectOwn(folder) => {
+                self.select_own(&folder);
+                Task::none()
+            }
+            Message::FolderPicked(None) => Task::none(),
+            Message::Insert(line) => return (Task::none(), Some(Request::Insert(line))),
+            Message::Copy(line) => return (Task::none(), Some(Request::Copy(line))),
             Message::Link(url) => return (Task::none(), Some(Request::Open(url))),
+            Message::AddFolder => return (Task::none(), Some(Request::PickFolder)),
+            Message::FolderPicked(Some(folder)) => {
+                return (Task::none(), Some(Request::AddFolder(folder)));
+            }
+            Message::ShowFolder(folder) => {
+                return (Task::none(), Some(Request::ShowFolder(folder)));
+            }
+            Message::RemoveFolder(folder) => {
+                return (Task::none(), Some(Request::RemoveFolder(folder)));
+            }
         };
         (task, None)
     }
@@ -165,7 +254,7 @@ impl PackagesView {
     }
 
     fn select(&mut self, name: String, packages: Option<&Packages>) -> Task<Message> {
-        self.selected = Some(name);
+        self.selected = Some(Selected::Universe(name));
         self.readme_task(packages)
     }
 
@@ -173,7 +262,7 @@ impl PackagesView {
         let Index::Loaded(index) = &self.index else {
             return None;
         };
-        index.entry(self.selected.as_deref()?)
+        index.entry(self.in_universe()?)
     }
 
     fn selected_key(&self) -> Option<String> {
@@ -225,166 +314,101 @@ impl PackagesView {
         };
     }
 
-    fn import_line(&self) -> Option<String> {
-        self.selected_entry().map(|entry| {
-            format!(
-                "#import \"@{NAMESPACE}/{}:{}\"",
-                entry.info.name, entry.info.version
-            )
-        })
-    }
-
-    pub(crate) fn view<'a>(&'a self, localizer: &Localizer, theme: &Theme) -> Element<'a, Message> {
+    pub(crate) fn view<'a>(
+        &'a self,
+        localizer: &'a Localizer,
+        theme: &Theme,
+    ) -> Element<'a, Message> {
         let search = text_input(&localizer.text("packages-search"), &self.query)
             .id(SEARCH_INPUT)
             .on_input(Message::Query)
             .size(font_size::SMALL)
             .padding([gap::XS, gap::S])
             .style(style::field);
-        let body = match &self.index {
-            Index::Empty | Index::Loading => container(
-                skeleton(8)
-                    .lines(2)
-                    .padding([gap::XS, gap::S])
-                    .gap(gap::XXS)
-                    .view(),
-            )
-            .padding(tool_header::AROUND_LISTS)
-            .into(),
-            Index::Unavailable => note(localizer.text("packages-unavailable")),
-            Index::Failed(error) => {
-                let mut args = FluentArgs::new();
-                args.set("error", error.clone());
-                column![
-                    note(localizer.format("packages-failed", &args)),
-                    container(
-                        button(text(localizer.text("packages-retry")))
-                            .style(style::secondary)
-                            .on_press(Message::Retry)
-                    )
-                    .padding([0.0, gap::M])
-                ]
-                .into()
-            }
-            Index::Loaded(index) => self.browser(index, localizer, theme),
-        };
+        let add = tool_header::action(
+            Icon::FolderPlus,
+            localizer.text("packages-add-folder"),
+            Message::AddFolder,
+            ADD_FOLDER,
+        );
+        let head = row![search, add].spacing(gap::XS).align_y(Vertical::Center);
         column![
-            container(search).padding([gap::S, gap::M]),
+            container(head).padding([gap::S, gap::M]),
             hairline(),
-            body
+            self.browser(localizer, theme)
         ]
         .height(Fill)
         .into()
     }
 
-    fn browser<'a>(
-        &'a self,
-        index: &'a PackageIndex,
-        localizer: &Localizer,
-        theme: &Theme,
-    ) -> Element<'a, Message> {
+    fn browser<'a>(&'a self, localizer: &'a Localizer, theme: &Theme) -> Element<'a, Message> {
+        let mut list = Column::new()
+            .spacing(gap::XXS)
+            .padding(tool_header::AROUND_LISTS);
+        if !self.own.is_empty() {
+            list = list.push(section(localizer.text("packages-own")));
+            for own in own_packages::search(&self.own, &self.query) {
+                let selected = self.selected == Some(Selected::Own(own.folder.clone()));
+                list = list.push(own.row(localizer, selected));
+            }
+            list = list.push(section("Typst Universe".to_owned()));
+        }
+        list = list.push(self.universe(localizer));
+        let details = match (self.own(), self.selected_entry()) {
+            (Some(own), _) => own.details(localizer),
+            (None, Some(entry)) => details(entry, localizer),
+            (None, None) => return scrollable(list).width(Fill).height(Fill).into(),
+        };
+        let details = column![details, hairline(), self.readme_view(localizer, theme)]
+            .spacing(gap::S)
+            .padding(gap::M);
+        row![
+            scrollable(list).width(LIST_WIDTH).height(Fill),
+            rule::vertical(1).style(style::hairline),
+            scrollable(details).width(Fill).height(Fill),
+        ]
+        .into()
+    }
+
+    fn universe<'a>(&'a self, localizer: &'a Localizer) -> Element<'a, Message> {
+        let index = match &self.index {
+            Index::Empty | Index::Loading => {
+                return skeleton(8)
+                    .lines(2)
+                    .padding([gap::XS, gap::S])
+                    .gap(gap::XXS)
+                    .view();
+            }
+            Index::Unavailable => return line(localizer.text("packages-unavailable")),
+            Index::Failed(error) => {
+                let mut args = FluentArgs::new();
+                args.set("error", error.clone());
+                let again = button(text(localizer.text("packages-retry")))
+                    .style(style::secondary)
+                    .on_press(Message::Retry);
+                return column![
+                    line(localizer.format("packages-failed", &args)),
+                    tool_header::inset(again)
+                ]
+                .spacing(gap::S)
+                .into();
+            }
+            Index::Loaded(index) => index,
+        };
         let found = index.search(&self.query);
         let mut args = FluentArgs::new();
         args.set("found", found.len());
         args.set("total", index.len());
         args.set("shown", SHOWN);
-        let mut list = column![tool_header::inset(
-            text(localizer.format("packages-count", &args))
-                .size(font_size::SMALL)
-                .style(style::muted)
-        )]
-        .spacing(gap::XXS)
-        .padding(tool_header::AROUND_LISTS);
+        let mut list = column![line(localizer.format("packages-count", &args))].spacing(gap::XXS);
         if found.len() > SHOWN {
-            list = list.push(tool_header::inset(
-                text(localizer.format("packages-more", &args))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
-            ));
+            list = list.push(line(localizer.format("packages-more", &args)));
         }
         for entry in found.into_iter().take(SHOWN) {
-            let selected = self.selected.as_deref() == Some(entry.info.name.as_str());
-            list = list.push(package_row(entry, selected));
+            let selected = self.in_universe() == Some(entry.info.name.as_str());
+            list = list.push(package_row(entry, localizer, selected));
         }
-        let Some(entry) = self.selected_entry() else {
-            return scrollable(list).width(Fill).height(Fill).into();
-        };
-        let details = self.details(entry, localizer, theme);
-        row![
-            scrollable(list).width(LIST_WIDTH).height(Fill),
-            rule::vertical(1).style(style::hairline),
-            scrollable(container(details).padding(gap::M).width(Fill))
-                .width(Fill)
-                .height(Fill),
-        ]
-        .into()
-    }
-
-    fn details<'a>(
-        &'a self,
-        entry: &'a PackageEntry,
-        localizer: &Localizer,
-        theme: &Theme,
-    ) -> Element<'a, Message> {
-        let info = &entry.info;
-        let mut content = column![
-            row![
-                text(&info.name)
-                    .font(font::UI_SEMIBOLD)
-                    .size(font_size::TITLE)
-                    .line_height(line_height::TITLE),
-                text(&info.version).style(style::muted)
-            ]
-            .spacing(gap::S)
-            .align_y(Vertical::Center)
-        ]
-        .spacing(gap::S);
-        if let Some(description) = &info.description {
-            content = content.push(text(description));
-        }
-        content = content.push(compatibility(entry.compatibility, localizer));
-        let mut args = FluentArgs::new();
-        let mut facts = Vec::new();
-        if !info.authors.is_empty() {
-            args.set("authors", info.authors.join(", "));
-            facts.push(localizer.format("packages-by", &args));
-        }
-        if let Some(license) = &info.license {
-            args.set("license", license.clone());
-            facts.push(localizer.format("packages-license", &args));
-        }
-        if let Some(compiler) = &info.compiler {
-            args.set("version", compiler.clone());
-            facts.push(localizer.format("packages-compiler", &args));
-        }
-        args.set("versions", entry.versions.join(", "));
-        facts.push(localizer.format("packages-versions", &args));
-        for fact in facts {
-            content = content.push(text(fact).size(font_size::SMALL).style(style::muted));
-        }
-        let mut actions = row![
-            button(text(localizer.text("packages-insert")))
-                .style(style::primary)
-                .on_press(Message::Insert),
-            confirms(
-                button(text(localizer.text("packages-copy")))
-                    .style(style::secondary)
-                    .on_press(Message::Copy)
-            ),
-        ]
-        .spacing(gap::S);
-        if let Some(url) = info.repository.as_ref().or(info.homepage.as_ref()) {
-            actions = actions.push(
-                button(text(localizer.text("packages-repository")))
-                    .style(style::link)
-                    .on_press(Message::Link(url.clone())),
-            );
-        }
-        content
-            .push(actions.wrap().vertical_spacing(gap::S))
-            .push(hairline())
-            .push(self.readme_view(localizer, theme))
-            .into()
+        list.into()
     }
 
     fn readme_view<'a>(&'a self, localizer: &Localizer, theme: &Theme) -> Element<'a, Message> {
@@ -406,7 +430,85 @@ impl PackagesView {
     }
 }
 
-fn package_row(entry: &PackageEntry, selected: bool) -> Element<'_, Message> {
+fn details<'a>(entry: &'a PackageEntry, localizer: &Localizer) -> Element<'a, Message> {
+    let info = &entry.info;
+    let mut content = column![
+        row![
+            text(&info.name)
+                .font(font::UI_SEMIBOLD)
+                .size(font_size::TITLE)
+                .line_height(line_height::TITLE),
+            text(&info.version).style(style::muted)
+        ]
+        .spacing(gap::S)
+        .align_y(Vertical::Center)
+    ]
+    .spacing(gap::S);
+    if let Some(description) = &info.description {
+        content = content.push(text(description));
+    }
+    content = content.push(compatibility(entry.compatibility, localizer));
+    let mut args = FluentArgs::new();
+    let mut facts = Vec::new();
+    if !info.authors.is_empty() {
+        args.set("authors", info.authors.join(", "));
+        facts.push(localizer.format("packages-by", &args));
+    }
+    if let Some(license) = &info.license {
+        args.set("license", license.clone());
+        facts.push(localizer.format("packages-license", &args));
+    }
+    if let Some(compiler) = &info.compiler {
+        args.set("version", compiler.clone());
+        facts.push(localizer.format("packages-compiler", &args));
+    }
+    args.set("versions", entry.versions.join(", "));
+    facts.push(localizer.format("packages-versions", &args));
+    for fact in facts {
+        content = content.push(text(fact).size(font_size::SMALL).style(style::muted));
+    }
+    let mut actions = row![
+        button(text(localizer.text("packages-insert")))
+            .style(style::primary)
+            .on_press(Message::Insert(import_line(entry))),
+        confirms(
+            button(text(localizer.text("packages-copy")))
+                .style(style::secondary)
+                .on_press(Message::Copy(import_line(entry)))
+        ),
+    ]
+    .spacing(gap::S);
+    if let Some(url) = info.repository.as_ref().or(info.homepage.as_ref()) {
+        actions = actions.push(
+            button(text(localizer.text("packages-repository")))
+                .style(style::link)
+                .on_press(Message::Link(url.clone())),
+        );
+    }
+    content.push(actions.wrap().vertical_spacing(gap::S)).into()
+}
+
+fn import_line(entry: &PackageEntry) -> String {
+    let info = &entry.info;
+    format!("#import \"@{NAMESPACE}/{}:{}\"", info.name, info.version)
+}
+
+fn section<'a>(title: String) -> Element<'a, Message> {
+    container(text(title).font(font::UI_SEMIBOLD).size(font_size::SMALL))
+        .padding([gap::XS, gap::S])
+        .into()
+}
+
+/// A line in the list. It starts at the same place as the text of the rows.
+fn line<'a>(words: String) -> Element<'a, Message> {
+    tool_header::inset(text(words).size(font_size::SMALL).style(style::muted))
+}
+
+fn package_row<'a>(
+    entry: &'a PackageEntry,
+    localizer: &'a Localizer,
+    selected: bool,
+) -> Element<'a, Message> {
     let info = &entry.info;
     let mut title = row![
         text(&info.name)
@@ -425,12 +527,27 @@ fn package_row(entry: &PackageEntry, selected: bool) -> Element<'_, Message> {
     if let Some(description) = &info.description {
         content = content.push(text(description).size(font_size::SMALL).style(style::muted));
     }
-    button(content)
+    let row = button(content)
         .width(Fill)
         .padding([gap::XS, gap::S])
         .style(style::list_item(selected))
-        .on_press(Message::Select(info.name.clone()))
-        .into()
+        .on_press(Message::Select(info.name.clone()));
+    context_menu(row, info.name.as_str(), move || {
+        let line = import_line(entry);
+        let insert = Message::Insert(line.clone());
+        let mut entries = vec![
+            menu_entry(localizer, Icon::TextCursorInput, "packages-insert", insert),
+            menu_entry(localizer, Icon::Copy, "packages-copy", Message::Copy(line)),
+        ];
+        if let Some(url) = info.repository.as_ref().or(info.homepage.as_ref()) {
+            let open = Message::Link(url.clone());
+            entries.push(
+                menu_entry(localizer, Icon::ExternalLink, "packages-repository", open).group(),
+            );
+        }
+        entries
+    })
+    .into()
 }
 
 fn compatibility<'a>(result: Option<Compatibility>, localizer: &Localizer) -> Element<'a, Message> {
@@ -456,7 +573,7 @@ fn compatibility<'a>(result: Option<Compatibility>, localizer: &Localizer) -> El
     }
 }
 
-fn warning<'a>() -> Element<'a, Message> {
+pub(crate) fn warning<'a>() -> Element<'a, Message> {
     icon(Icon::TriangleAlert)
         .size(size::ICON_SMALL)
         .style(style::tone(Tone::Warning))
@@ -529,8 +646,12 @@ mod tests {
         view
     }
 
+    fn english() -> &'static Localizer {
+        Box::leak(Box::new(Localizer::english()))
+    }
+
     fn simulate(view: &PackagesView) -> Simulator<'_, Message> {
-        simulator::simulator(view.view(&Localizer::english(), &ui_theme::light()))
+        simulator::simulator(view.view(english(), &ui_theme::light()))
     }
 
     fn messages(ui: Simulator<'_, Message>) -> Vec<Message> {
@@ -669,17 +790,15 @@ mod tests {
         let mut view = selected("cetz");
         let line = "#import \"@preview/cetz:0.3.4\"".to_owned();
 
-        assert_eq!(
-            view.update(Message::Insert, None).1,
-            Some(Request::Insert(line.clone()))
-        );
-        assert_eq!(
-            view.update(Message::Copy, None).1,
-            Some(Request::Copy(line))
-        );
-        let mut ui = simulate(&view);
-        ui.click("Insert import").unwrap();
-        assert!(matches!(messages(ui).as_slice(), [Message::Insert]));
+        for (words, request) in [
+            ("Insert import", Request::Insert(line.clone())),
+            ("Copy import", Request::Copy(line)),
+        ] {
+            let mut ui = simulate(&view);
+            ui.click(words).unwrap();
+            let [message] = <[Message; 1]>::try_from(messages(ui)).unwrap();
+            assert_eq!(view.update(message, None).1, Some(request));
+        }
     }
 
     #[test]
@@ -712,7 +831,7 @@ mod tests {
 
         let _ = view.show("cetz-plot", None);
 
-        assert_eq!(view.selected.as_deref(), Some("cetz-plot"));
+        assert_eq!(view.selected(), Some("cetz-plot"));
         assert_eq!(view.query, "cetz-plot");
     }
 
@@ -776,7 +895,7 @@ mod tests {
         let _ = view.update(loaded, Some(&packages));
 
         let (task, _) = view.update(Message::Select("plain".to_owned()), Some(&packages));
-        assert!(waits(view.view(&Localizer::english(), &ui_theme::light())));
+        assert!(waits(view.view(english(), &ui_theme::light())));
         let found = run_task(task);
 
         assert!(
@@ -829,7 +948,7 @@ mod tests {
         let (task, _) = view.update(Message::Retry, Some(&packages));
 
         assert!(task.units() > 0);
-        assert!(waits(view.view(&Localizer::english(), &ui_theme::light())));
+        assert!(waits(view.view(english(), &ui_theme::light())));
     }
 
     #[test]
@@ -865,5 +984,40 @@ mod tests {
                 .find("The list shows the first 100. Type more words to find a package.")
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn the_own_packages_come_before_typst_universe_and_the_search_finds_both() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(
+            folder.path().join("typst.toml"),
+            "[package]\nname = \"cetz-press\"\nversion = \"1.0.0\"\nentrypoint = \"lib.typ\"\n",
+        )
+        .unwrap();
+        let mut folders = PackageFolders::default();
+        folders.add(folder.path()).unwrap();
+        let mut view = loaded();
+        view.read_own(&folders, folders.folders());
+
+        let mut ui = simulate(&view);
+        let own = ui.find("cetz-press").unwrap().bounds().y;
+        let universe = ui.find("Typst Universe").unwrap().bounds().y;
+        assert!(own < universe);
+        drop(ui);
+        let _ = view.update(Message::Query("table".to_owned()), None);
+
+        let mut ui = simulate(&view);
+        assert!(ui.find("cetz-press").is_err());
+        assert!(ui.find("tablex").is_ok());
+    }
+
+    #[test]
+    fn the_button_by_the_search_asks_for_a_folder() {
+        let mut view = loaded();
+        let mut ui = simulate(&view);
+        ui.click(iced_test::selector::id(ADD_FOLDER)).unwrap();
+        let [message] = <[Message; 1]>::try_from(messages(ui)).unwrap();
+
+        assert_eq!(view.update(message, None).1, Some(Request::PickFolder));
     }
 }

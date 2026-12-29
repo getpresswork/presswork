@@ -3,7 +3,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use typst::diag::{FileError, FileResult, PackageError};
+use typst::diag::{EcoString, FileError, FileResult, PackageError};
 use typst::foundations::{Bytes, Datetime, Dict, Duration, IntoValue as _};
 use typst::syntax::package::PackageSpec;
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
@@ -16,7 +16,10 @@ use presswork_project::Manifest;
 
 use crate::files::Files;
 use crate::fonts::Fonts;
-use crate::package::{DownloadError, Downloader, PackageName, package_cache};
+use crate::package::{
+    DownloadError, Downloader, LOCAL_NAMESPACE, PACKAGE_MANIFEST, PackageName, own_packages,
+    package_cache, package_in,
+};
 
 /// The two editions of the built-in Typst. They have the same version and the
 /// same language.
@@ -91,13 +94,13 @@ pub struct World {
     files: Files,
     today: Option<Datetime>,
     packages: Vec<PathBuf>,
+    /// The own packages with their descriptions, for the suggestions after an `@`.
+    suggested: Vec<(PackageSpec, Option<EcoString>)>,
     /// The name, the version, and the folder of the package that the project is.
     own_package: Option<(String, String, PathBuf)>,
     downloader: Option<Arc<dyn Downloader>>,
     earlier: Option<PagedDocument>,
 }
-
-const PACKAGE_MANIFEST: &str = "typst.toml";
 
 impl World {
     #[must_use]
@@ -122,6 +125,7 @@ impl World {
             files: Files::default(),
             today,
             packages: package_folders(),
+            suggested: Vec::new(),
             own_package: None,
             downloader: None,
             earlier: None,
@@ -183,9 +187,24 @@ impl World {
         self.layout
     }
 
+    /// The folders for the packages, in the sequence of the search. A folder is a
+    /// package itself if it has a `typst.toml`. Then it has the namespace `local`.
+    /// Other folders have a package at `namespace/name/version`.
     #[must_use]
-    pub fn with_packages(self, packages: Vec<PathBuf>) -> Self {
-        Self { packages, ..self }
+    pub fn with_packages(mut self, packages: Vec<PathBuf>) -> Self {
+        self.set_packages(packages);
+        self
+    }
+
+    pub fn set_packages(&mut self, packages: Vec<PathBuf>) {
+        self.suggested = own_packages(&packages)
+            .into_iter()
+            .filter_map(|package| {
+                let spec = package.name.to_string().parse().ok()?;
+                Some((spec, package.description.map(Into::into)))
+            })
+            .collect();
+        self.packages = packages;
     }
 
     /// If the folder is a package, each import of its name and version reads the
@@ -193,17 +212,13 @@ impl World {
     /// copy.
     #[must_use]
     pub fn with_own_package(mut self, folder: &Path) -> Self {
-        self.own_package = std::fs::read_to_string(folder.join(PACKAGE_MANIFEST))
-            .ok()
-            .and_then(|text| toml::from_str::<typst::syntax::package::PackageManifest>(&text).ok())
-            .map(|manifest| {
-                let package = manifest.package;
-                (
-                    package.name.to_string(),
-                    package.version.to_string(),
-                    folder.to_path_buf(),
-                )
-            });
+        self.own_package = package_in(folder).map(|package| {
+            (
+                package.name.to_string(),
+                package.version.to_string(),
+                folder.to_path_buf(),
+            )
+        });
         self
     }
 
@@ -325,19 +340,34 @@ impl World {
         let relative = Path::new(spec.namespace.as_str())
             .join(spec.name.as_str())
             .join(spec.version.to_string());
-        if let Some(folder) = self
-            .packages
-            .iter()
-            .map(|folder| folder.join(&relative))
-            .find(|folder| folder.is_dir())
-        {
-            return Ok(folder);
-        }
-        self.download(spec).inspect_err(|_| {
-            for folder in &self.packages {
-                self.files.did_not_find(folder.join(&relative));
+        let mut other_version = None;
+        for folder in &self.packages {
+            let manifest = folder.join(PACKAGE_MANIFEST);
+            if manifest.is_file() {
+                self.files.will_read(&manifest);
+                match package_in(folder) {
+                    Some(package)
+                        if spec.namespace != LOCAL_NAMESPACE || package.name != spec.name => {}
+                    Some(package) if package.version == spec.version => return Ok(folder.clone()),
+                    Some(package) => other_version = Some(package.version),
+                    None => {}
+                }
+            } else if folder.join(&relative).is_dir() {
+                return Ok(folder.join(&relative));
             }
-        })
+        }
+        self.download(spec)
+            .inspect_err(|_| {
+                for folder in &self.packages {
+                    self.files.did_not_find(folder.join(&relative));
+                }
+            })
+            .map_err(|error| match (error, other_version) {
+                (FileError::Package(PackageError::NotFound(spec)), Some(version)) => {
+                    FileError::Package(PackageError::VersionNotFound(spec, version))
+                }
+                (error, _) => error,
+            })
     }
 
     fn download(&self, spec: &PackageSpec) -> FileResult<PathBuf> {
@@ -450,6 +480,10 @@ impl typst::World for World {
 }
 
 impl typst_ide::IdeWorld for World {
+    fn packages(&self) -> &[(PackageSpec, Option<EcoString>)] {
+        &self.suggested
+    }
+
     fn upcast(&self) -> &dyn typst::World {
         self
     }
@@ -463,7 +497,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::compile::{Severity, compile};
+    use crate::compile::{Severity, compile, compile_current};
 
     #[test]
     fn only_the_version_with_the_corrections_has_a_suffix() {
@@ -644,6 +678,58 @@ mod tests {
         ]);
 
         assert_eq!(errors(&world), Vec::<String>::new());
+    }
+
+    fn own_package(version: &str) -> TempDir {
+        folder(&[
+            (
+                "typst.toml",
+                &format!(
+                    "[package]\nname = \"paper\"\nversion = \"{version}\"\nentrypoint = \"lib.typ\"\n"
+                ),
+            ),
+            ("lib.typ", "#let sheet = [Laid paper]"),
+        ])
+    }
+
+    #[test]
+    fn a_folder_that_is_a_package_is_ready_for_an_import() {
+        let (package, empty) = (own_package("1.2.0"), tempfile::tempdir().unwrap());
+        let folder = folder(&[("main.typ", "#import \"@local/paper:1.2.0\": sheet\n#sheet")]);
+
+        let world = project(folder.path()).with_packages(vec![
+            empty.path().to_path_buf(),
+            package.path().to_path_buf(),
+        ]);
+
+        assert_eq!(errors(&world), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_folder_with_a_different_version_of_the_package_tells_its_version() {
+        let package = own_package("1.3.0");
+        let folder = folder(&[("main.typ", "#import \"@local/paper:1.2.0\": *")]);
+
+        let world = project(folder.path()).with_packages(vec![package.path().to_path_buf()]);
+
+        let errors = errors(&world);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].contains("1.3.0"), "{errors:?}");
+    }
+
+    #[test]
+    fn a_new_version_in_the_package_folder_makes_the_pages_old() {
+        let package = own_package("1.2.0");
+        let folder = folder(&[("main.typ", "#import \"@local/paper:1.2.0\": *")]);
+        let world = project(folder.path()).with_packages(vec![package.path().to_path_buf()]);
+        assert!(compile_current(&world).document.is_some());
+        assert!(!world.has_old_files());
+
+        let manifest = package.path().join("typst.toml");
+        let text = fs::read_to_string(&manifest).unwrap();
+        fs::write(&manifest, format!("{text}description = \"Paper\"\n")).unwrap();
+
+        assert!(world.has_old_files());
     }
 
     #[test]

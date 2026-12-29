@@ -154,6 +154,12 @@ In milestone 1, the toolchain manager does these things:
 - A team can publish private packages to its Presswork server. The manager installs them into the local package folder under the namespace of the organization, for example `@acme/letterhead:1.0.0`.
 - The package panel shows the packages in the cache. It can remove old versions.
 
+### Packages of the person
+
+A person can add a folder with a package that they work on (D466). The file `package-folders.json` in the data folder has the list. The application, the export, the Python tests, and the command-line tool use it. The engine gets one list of folders for the search. A folder with a `typst.toml` file is a package itself, with the namespace `local`. Each other folder has its packages at `namespace/name/version`.
+
+### Packages from Typst Universe
+
 In milestone 2, the manager downloads each `@preview` package that a document imports and that is not on this computer (D206). The Packages tab finds packages in the package index (D208).
 
 ### Tests of the packages
