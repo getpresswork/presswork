@@ -193,6 +193,7 @@ impl Item {
             Self::Smaller => key('-'),
             Self::UsualSize if !cfg!(target_os = "macos") => key('0'),
             Self::Documentation => Some("F1".to_owned()),
+            Self::Focus if cfg!(target_os = "macos") => Some("Ctrl+Cmd+F".to_owned()),
             Self::Focus => Some("F11".to_owned()),
             Self::RenameLabel => Some("Shift+F6".to_owned()),
             Self::Format if cfg!(target_os = "macos") => Some("Option+Shift+F".to_owned()),

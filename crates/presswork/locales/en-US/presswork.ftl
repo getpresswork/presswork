@@ -1184,7 +1184,7 @@ docs-category-png = PNG
 docs-category-bundle = Bundle
 
 menu-focus = Focus mode
-focus-leave = Push F11 to leave focus mode.
+focus-leave = Push { $shortcut } to leave focus mode.
 menu-rename-label = Rename the label…
 menu-format = Format the file
 menu-lock-pages = Lock pages…

@@ -89,7 +89,7 @@ Until the project model is ready, the Write workspace shows a scratch document. 
 
 On macOS, Cmd replaces Ctrl in shortcuts, and Alt replaces Ctrl for word movement and word deletion. Cmd+Left and Cmd+Right move to the start or the end of the line. Cmd+Backspace and Cmd+Delete delete the text to the start or the end of the line.
 
-Ctrl+Space stays Ctrl+Space, because Cmd+Space opens Spotlight. Cmd+Option+F opens the replace row, because Cmd+H hides the application. Cmd+Option+Up and Cmd+Option+Down add cursors. Ctrl+G replaces Alt+J. Cmd+Option+[ and Cmd+Option+] fold and unfold. Shift+Cmd+E starts or stops suggestion mode.
+Ctrl+Space stays Ctrl+Space, because Cmd+Space opens Spotlight. Cmd+Option+F opens the replace row, because Cmd+H hides the application. Ctrl+Cmd+F starts or stops focus mode, because macOS uses F11 to show the desktop. Cmd+Option+Up and Cmd+Option+Down add cursors. Ctrl+G replaces Alt+J. Cmd+Option+[ and Cmd+Option+] fold and unfold. Shift+Cmd+E starts or stops suggestion mode.
 
 The Ctrl keys of the macOS text fields also operate in the editor: Ctrl+A and Ctrl+E go to the start and the end of the line, Ctrl+B and Ctrl+F move by one character, and Ctrl+H and Ctrl+D delete one character. In the Vim mode, they operate only in the Insert mode.
 
