@@ -640,6 +640,14 @@ mod tests {
     }
 
     #[test]
+    fn two_cells_that_touch_have_a_line_each() {
+        let layout = layout("#table(columns: (50%, 50%), inset: 0pt)[Paper][Weight]");
+
+        assert_near(line(&layout, "Paper").runs[0].x, 20.0);
+        assert_near(line(&layout, "Weight").runs[0].x, 100.0);
+    }
+
+    #[test]
     fn a_run_has_its_font() {
         let layout = layout("Ink and #text(size: 7pt, fill: rgb(\"#aa0000\"))[*_paint_*]");
 
