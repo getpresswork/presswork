@@ -4,17 +4,19 @@ use std::fmt;
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row};
 use iced::{Element, Fill, Task};
+use jiff::tz::TimeZone;
 use presswork_api::{
-    Anchor, Backlink, Member, NewTicket, Patch, Ticket, TicketChange, TicketState,
+    Anchor, Backlink, Comment, Member, NewTicket, Patch, Ticket, TicketChange, TicketState,
 };
 use presswork_ui::icon::Icon;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, scrollable};
 use presswork_ui::widget::{pick_list, text, text_input};
-use presswork_ui::{font, font_size, size, space as gap};
+use presswork_ui::{font, font_size, line_height, size, space as gap};
 use uuid::Uuid;
 
+use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
@@ -68,6 +70,7 @@ pub(crate) enum Message {
     ShowResolved(bool),
     MembersLoaded(Result<Vec<Member>, Problem>),
     Mention(Field, Uuid),
+    Enter(Field),
     BacklinksLoaded(Uuid, Result<Vec<Backlink>, Problem>),
     OpenBacklink(Backlink),
     Link(TextLink),
@@ -94,17 +97,24 @@ impl fmt::Display for Choice {
     }
 }
 
+/// A ticket that waits for its text.
+#[derive(Debug, Clone)]
+struct NewComment {
+    document: Uuid,
+    anchor: Anchor,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct TicketPanel {
     document: Option<Uuid>,
     open: bool,
     tickets: Option<Vec<Ticket>>,
     members: Vec<Member>,
-    pending: Option<Anchor>,
+    pending: Option<NewComment>,
     draft: String,
     selected: Option<Uuid>,
     wanted: Option<(Uuid, Uuid)>,
-    reply: String,
+    replies: HashMap<Uuid, String>,
     show_resolved: bool,
     problem: Option<Problem>,
     organization: Option<Uuid>,
@@ -124,6 +134,9 @@ impl TicketPanel {
             organization: self.organization,
             project: self.project.take(),
             wanted,
+            pending: self.pending.take(),
+            draft: std::mem::take(&mut self.draft),
+            replies: std::mem::take(&mut self.replies),
             ..Self::default()
         };
     }
@@ -154,7 +167,6 @@ impl TicketPanel {
             }
             self.selected = Some(ticket);
             self.revealed = Some(ticket);
-            self.reply.clear();
         }
     }
 
@@ -204,6 +216,9 @@ impl TicketPanel {
     pub(crate) fn close_document(&mut self) {
         self.open_document(Uuid::nil());
         self.document = None;
+        self.pending = None;
+        self.draft.clear();
+        self.replies.clear();
     }
 
     pub(crate) fn document(&self) -> Option<Uuid> {
@@ -222,11 +237,29 @@ impl TicketPanel {
         self.open = true;
     }
 
+    /// Starts a ticket, or moves the ticket that waits for its text to a different place.
     pub(crate) fn begin(&mut self, anchor: Anchor) {
+        let Some(document) = self.document else {
+            return;
+        };
         self.open = true;
-        self.pending = Some(anchor);
-        self.draft.clear();
+        self.pending = Some(NewComment { document, anchor });
         self.problem = None;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn waiting(&self) -> Option<(Uuid, &Anchor)> {
+        self.pending.as_ref().map(|new| (new.document, &new.anchor))
+    }
+
+    fn reply(&self) -> &str {
+        self.selected
+            .and_then(|ticket| self.replies.get(&ticket))
+            .map_or("", String::as_str)
+    }
+
+    fn reply_mut(&mut self) -> Option<&mut String> {
+        Some(self.replies.entry(self.selected?).or_default())
     }
 
     pub(crate) fn tickets(&self) -> &[Ticket] {
@@ -293,13 +326,23 @@ impl TicketPanel {
             }
             Message::MembersLoaded(Ok(members)) => self.members = members,
             Message::Mention(field, id) => {
-                if let Some(member) = self.members.iter().find(|member| member.id == id) {
-                    let text = match field {
-                        Field::Draft => &mut self.draft,
-                        Field::Reply => &mut self.reply,
-                    };
-                    mentions::complete(text, member);
+                if let Some(member) = self.members.iter().find(|member| member.id == id).cloned()
+                    && let Some(text) = self.field(field)
+                {
+                    mentions::complete(text, &member);
                 }
+            }
+            Message::Enter(field) => {
+                let members = std::mem::take(&mut self.members);
+                let completed = self
+                    .field(field)
+                    .is_some_and(|text| mentions::complete_first(text, &members));
+                self.members = members;
+                return match field {
+                    _ if completed => Task::none(),
+                    Field::Draft => self.submit(connection),
+                    Field::Reply => self.send_reply(connection),
+                };
             }
             Message::Loaded(Err(problem))
             | Message::Created(Err(problem))
@@ -307,7 +350,9 @@ impl TicketPanel {
             | Message::Changed(Err(problem))
             | Message::MembersLoaded(Err(problem))
             | Message::BacklinksLoaded(_, Err(problem)) => self.problem = Some(problem),
-            Message::Queued(Change::Comment { .. }) => self.reply.clear(),
+            Message::Queued(Change::Comment { ticket, .. }) => {
+                self.replies.remove(&ticket);
+            }
             Message::Draft(draft) => self.draft = draft,
             Message::Submit => return self.submit(connection),
             Message::Cancel | Message::Queued(Change::NewTicket { .. }) => {
@@ -317,23 +362,26 @@ impl TicketPanel {
             Message::Created(Ok(ticket)) => {
                 self.pending = None;
                 self.draft.clear();
-                self.selected = Some(ticket.id);
+                if Some(ticket.document_id) == self.document {
+                    self.selected = Some(ticket.id);
+                }
                 self.changed(ticket);
             }
             Message::Select(id) => {
-                if self.selected != Some(id) {
-                    self.reply.clear();
-                }
                 self.selected = Some(id);
                 return self.load_backlinks(id, connection);
             }
             Message::BacklinksLoaded(id, Ok(backlinks)) => {
                 self.backlinks.insert(id, backlinks);
             }
-            Message::ReplyDraft(reply) => self.reply = reply,
+            Message::ReplyDraft(reply) => {
+                if let Some(text) = self.reply_mut() {
+                    *text = reply;
+                }
+            }
             Message::Reply => return self.send_reply(connection),
             Message::Replied(Ok(ticket)) => {
-                self.reply.clear();
+                self.replies.remove(&ticket.id);
                 self.changed(ticket);
             }
             Message::SetState(id, state) => {
@@ -361,6 +409,13 @@ impl TicketPanel {
         Task::none()
     }
 
+    fn field(&mut self, field: Field) -> Option<&mut String> {
+        match field {
+            Field::Draft => Some(&mut self.draft),
+            Field::Reply => self.reply_mut(),
+        }
+    }
+
     fn load_backlinks(&self, id: Uuid, connection: &Connection) -> Task<Message> {
         let (Some(organization), Some(number)) = (
             self.organization,
@@ -383,7 +438,7 @@ impl TicketPanel {
     }
 
     fn submit(&mut self, connection: &Connection) -> Task<Message> {
-        let (Some(document), Some(anchor)) = (self.document, self.pending.clone()) else {
+        let Some(NewComment { document, anchor }) = self.pending.clone() else {
             return Task::none();
         };
         let text = self.draft.trim().to_owned();
@@ -407,7 +462,7 @@ impl TicketPanel {
         let Some(ticket) = self.selected else {
             return Task::none();
         };
-        let text = self.reply.trim().to_owned();
+        let text = self.reply().trim().to_owned();
         if text.is_empty() {
             return Task::none();
         }
@@ -461,8 +516,8 @@ impl TicketPanel {
             Message::Toggle,
         );
         let mut content = column![tool_header::inset(header)].spacing(gap::S);
-        if let Some(anchor) = &self.pending {
-            content = content.push(tool_header::inset(self.new_ticket(anchor, localizer)));
+        if let Some(new) = &self.pending {
+            content = content.push(tool_header::inset(self.new_ticket(&new.anchor, localizer)));
         }
         if let Some(problem) = &self.problem {
             content = content.push(tool_header::inset(
@@ -480,7 +535,10 @@ impl TicketPanel {
         let list = match &self.tickets {
             None if self.problem.is_some() => column![],
             None => column![skeleton(3).lines(2).view()],
-            Some(_) if shown.is_empty() => column![note(localizer.text("tickets-empty"))],
+            Some(_) if shown.is_empty() => {
+                let empty = self.pending.is_none() && elsewhere.is_empty();
+                column![empty.then(|| note(localizer.text("tickets-empty")))]
+            }
             Some(_) => column(
                 shown
                     .into_iter()
@@ -513,7 +571,7 @@ impl TicketPanel {
             text_input(&localizer.text("tickets-placeholder"), &self.draft)
                 .id(DRAFT_INPUT)
                 .on_input(Message::Draft)
-                .on_submit(Message::Submit)
+                .on_submit(Message::Enter(Field::Draft))
                 .size(font_size::SMALL)
                 .padding([gap::XS, gap::S])
                 .style(style::field),
@@ -557,21 +615,10 @@ impl TicketPanel {
                     .font(font::UI_MEDIUM),
             );
         }
+        let (now, zone) = (jiff::Timestamp::now(), TimeZone::system());
         for comment in &ticket.comments {
-            let words = if selected {
-                linked_text(&comment.text, font_size::SMALL, Message::Link)
-            } else {
-                text(comment.text.as_str()).size(font_size::SMALL).into()
-            };
-            thread = thread.push(
-                column![
-                    text(comment.author_name.as_str())
-                        .font(font::UI_SEMIBOLD)
-                        .size(font_size::SMALL),
-                    words,
-                ]
-                .spacing(gap::XXS),
-            );
+            let time = dates::day_and_time(comment.created_at, now, &zone);
+            thread = thread.push(written(comment, time, selected));
         }
         if !selected {
             return button(thread)
@@ -581,21 +628,21 @@ impl TicketPanel {
                 .on_press(Message::Select(ticket.id))
                 .into();
         }
-        let ready = !self.reply.trim().is_empty();
+        let ready = !self.reply().trim().is_empty();
         let (label, state) = match ticket.state {
             TicketState::Open => ("tickets-resolve", TicketState::Resolved),
             TicketState::Resolved => ("tickets-reopen", TicketState::Open),
         };
         thread = thread
             .push(
-                text_input(&localizer.text("tickets-reply-placeholder"), &self.reply)
+                text_input(&localizer.text("tickets-reply-placeholder"), self.reply())
                     .on_input(Message::ReplyDraft)
-                    .on_submit(Message::Reply)
+                    .on_submit(Message::Enter(Field::Reply))
                     .size(font_size::SMALL)
                     .padding([gap::XS, gap::S])
                     .style(style::field),
             )
-            .push(self.suggestion_list(&self.reply, Field::Reply))
+            .push(self.suggestion_list(self.reply(), Field::Reply))
             .push(
                 row![
                     button(text(localizer.text("tickets-reply")).size(font_size::SMALL))
@@ -723,6 +770,27 @@ fn short(words: &str) -> String {
         short.push('…');
     }
     short
+}
+
+/// The author, the time, and the words of a comment.
+fn written(comment: &Comment, time: String, links: bool) -> Element<'_, Message> {
+    let words = if links {
+        linked_text(&comment.text, font_size::SMALL, Message::Link)
+    } else {
+        text(comment.text.as_str()).size(font_size::SMALL).into()
+    };
+    let author = row![
+        text(comment.author_name.as_str())
+            .font(font::UI_SEMIBOLD)
+            .size(font_size::SMALL),
+        text(time)
+            .size(font_size::CAPTION)
+            .line_height(line_height::CAPTION)
+            .style(style::muted),
+    ]
+    .spacing(gap::S)
+    .align_y(Vertical::Center);
+    column![author, words].spacing(gap::XXS).into()
 }
 
 fn heading<'a>(ticket: &Ticket, detached: bool, localizer: &Localizer) -> Element<'a, Message> {
@@ -957,7 +1025,7 @@ mod tests {
         );
 
         assert!(shows(&panel, "Twelve.", &[]));
-        assert_eq!(panel.reply, "");
+        assert_eq!(panel.reply(), "");
     }
 
     #[test]
@@ -1080,12 +1148,12 @@ mod tests {
             Message::Mention(Field::Reply, Uuid::from_u128(2)),
             &connection(),
         );
-        assert_eq!(panel.reply, "@Bob ");
+        assert_eq!(panel.reply(), "@Bob ");
         let _ = panel.update(
             Message::Mention(Field::Reply, Uuid::from_u128(99)),
             &connection(),
         );
-        assert_eq!(panel.reply, "@Bob ");
+        assert_eq!(panel.reply(), "@Bob ");
     }
 
     #[test]
@@ -1118,6 +1186,66 @@ mod tests {
     }
 
     #[test]
+    fn words_that_are_not_sent_stay_when_a_different_place_or_file_opens() {
+        let mut panel = loaded();
+        panel.begin(anchor("sheets"));
+        let _ = panel.update(Message::Draft("Plural?".to_owned()), &connection());
+
+        panel.begin(anchor("paper"));
+        assert!(shows(&panel, "“paper”", &[]));
+        assert_eq!(panel.draft, "Plural?");
+        panel.open_document(Uuid::from_u128(4));
+
+        assert_eq!(panel.waiting(), Some((MAIN, &anchor("paper"))));
+        assert_eq!(panel.draft, "Plural?");
+        let _ = panel.update(Message::Cancel, &connection());
+        assert_eq!((panel.waiting(), panel.draft.as_str()), (None, ""));
+    }
+
+    #[test]
+    fn each_ticket_keeps_its_own_reply_until_it_is_sent() {
+        let mut panel = loaded();
+        for (ticket, words) in [(QUERY, "Twelve."), (FIXED, "Thanks.")] {
+            let _ = panel.update(Message::Select(ticket), &connection());
+            let _ = panel.update(Message::ReplyDraft(words.to_owned()), &connection());
+        }
+
+        let _ = panel.update(Message::Select(QUERY), &connection());
+        assert_eq!(panel.reply(), "Twelve.");
+        let sent = ticket(QUERY, "fourtwelve", &[], TicketState::Open);
+        let _ = panel.update(Message::Replied(Ok(sent)), &connection());
+
+        assert_eq!(panel.reply(), "");
+        let _ = panel.update(Message::Select(FIXED), &connection());
+        assert_eq!(panel.reply(), "Thanks.");
+    }
+
+    #[test]
+    fn enter_completes_a_name_and_does_not_send_half_of_it() {
+        let mut panel = loaded();
+        let _ = panel.update(Message::MembersLoaded(Ok(people())), &connection());
+        panel.begin(anchor("sheets"));
+        let _ = panel.update(Message::Draft("Ask @an".to_owned()), &connection());
+
+        let task = panel.update(Message::Enter(Field::Draft), &connection());
+
+        assert_eq!((task.units(), panel.draft.as_str()), (0, "Ask @Ann Lee "));
+        let task = panel.update(Message::Enter(Field::Draft), &connection());
+        assert_ne!(task.units(), 0);
+    }
+
+    #[test]
+    fn the_panel_does_not_say_that_it_is_empty_while_a_person_writes_a_ticket() {
+        let mut panel = loaded();
+        let _ = panel.update(Message::Loaded(Ok(Vec::new())), &connection());
+        assert!(shows(&panel, "This file has no open tickets.", &[]));
+
+        panel.begin(anchor("sheets"));
+
+        assert!(!shows(&panel, "This file has no open tickets.", &[]));
+    }
+
+    #[test]
     fn a_queued_ticket_or_reply_clears_its_field() {
         let mut panel = loaded();
         panel.begin(anchor("sheets"));
@@ -1143,7 +1271,7 @@ mod tests {
             }),
             &connection(),
         );
-        assert_eq!(panel.reply, "");
+        assert_eq!(panel.reply(), "");
     }
 
     #[test]

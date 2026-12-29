@@ -938,7 +938,7 @@ pub(super) mod tests {
         messages
     }
 
-    fn server_text(text: &str) -> TextDocument {
+    pub(in crate::app) fn server_text(text: &str) -> TextDocument {
         let mut server = TextDocument::new();
         server
             .apply(
@@ -949,7 +949,7 @@ pub(super) mod tests {
         server
     }
 
-    fn arrives(app: &mut App, document: Uuid, server: &TextDocument) {
+    pub(in crate::app) fn arrives(app: &mut App, document: Uuid, server: &TextDocument) {
         send(
             app,
             Message::Live(live_session::Event::Received(ServerMessage::Subscribed {

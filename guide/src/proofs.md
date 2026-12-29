@@ -23,7 +23,7 @@ The proof shows the pages at the time that you made the link. Later changes in t
 
 ## The page of the reader
 
-The reader sees all pages, with a form next to each page. To comment on a place, the reader clicks it on the page, types a name and a comment, and clicks **Send comment**. A comment without a place is for the full page.
+The reader sees all pages, with a form next to each page. To comment on a place, the reader clicks it on the page, types a name and a comment, and clicks **Send comment**. A comment without a place is for the full page. If the reader wrote words on more than one page, the page keeps them until the reader sends them or closes the tab.
 
 **Text of page** opens the text of the page for screen readers and for copies.
 
@@ -33,7 +33,9 @@ Each person with the link can read the pages and all comments. Do not send a lin
 
 When a reader comments on your proof, you get a notification in the **Inbox**. Click it to open the comments. If the proof is from a different project, the name of that project shows above the links.
 
-The **Publish** workspace lists the proof links of the project. Click a proof to open its comments. Click a comment to go to its page in the **Typeset** workspace.
+The **Publish** workspace lists the proof links of the project. Click a proof to open its comments. New comments appear at once.
+
+Click a comment to go to its page in the **Typeset** workspace. A note shows the comment at the place that the reader selected. The place is from the pages of the proof, so after changes in the text it can be near the correct place.
 
 ## Close a link
 

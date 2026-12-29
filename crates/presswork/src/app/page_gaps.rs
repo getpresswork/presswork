@@ -1,18 +1,21 @@
 use iced::Task;
-use presswork_preview::GapNote;
-use presswork_typst::{Gap, GapCause, GapContent, PagePoint};
+use presswork_preview::PageNote;
+use presswork_typst::{Area, Gap, GapCause, GapContent, PagePoint};
 
 use super::{App, Message, Positions};
 use crate::i18n::{FluentArgs, Localizer};
 
 const MM_PER_PT: f64 = 25.4 / 72.0;
+/// The free space starts at the baseline of the last line. The box starts below
+/// the parts of letters that go under it. The length is in points.
+const DROP: f64 = 6.0;
 
 impl App {
     /// Shows why the free space at the point is there. A second click on the same
     /// free space closes the note.
     pub(super) fn explains_gap(&mut self, point: PagePoint) -> bool {
-        let open = self.preview.gap_note().map(|note| (note.page, note.area));
-        self.preview.set_gap_note(None);
+        let open = self.preview.note().map(|note| (note.page, note.area));
+        self.preview.set_note(None);
         let found = self
             .pages_analysis
             .as_ref()
@@ -21,12 +24,13 @@ impl App {
         let Some(gap) = found else {
             return false;
         };
-        if open == Some((gap.page, gap.area)) {
+        let area = below_letters(gap.area);
+        if open == Some((gap.page, area)) {
             return true;
         }
-        self.preview.set_gap_note(Some(GapNote {
+        self.preview.set_note(Some(PageNote {
             page: gap.page,
-            area: gap.area,
+            area,
             text: explanation(&gap, &self.localizer),
             show: gap
                 .source
@@ -38,9 +42,18 @@ impl App {
     }
 
     pub(super) fn show_gap_source(&mut self) -> Task<Message> {
-        self.preview.set_gap_note(None);
+        self.preview.set_note(None);
         let source = self.gap_source.take();
         self.show_source(source, Positions::Preview)
+    }
+}
+
+fn below_letters(area: Area) -> Area {
+    let drop = DROP.min(area.height / 2.0);
+    Area {
+        y: area.y + drop,
+        height: area.height - drop,
+        ..area
     }
 }
 
@@ -122,7 +135,7 @@ mod tests {
     }
 
     fn note(app: &App) -> Option<&str> {
-        app.preview.gap_note().map(|note| note.text.as_str())
+        app.preview.note().map(|note| note.text.as_str())
     }
 
     fn gap(cause: GapCause, need: Option<f64>, heading: Option<&str>) -> String {
@@ -139,6 +152,21 @@ mod tests {
             source: None,
         };
         explanation(&gap, &Localizer::english())
+    }
+
+    #[test]
+    fn the_box_of_a_free_space_starts_below_the_letters_and_ends_at_the_same_place() {
+        for (height, top) in [(60.0, 206.0), (8.0, 204.0)] {
+            let shown = below_letters(Area {
+                x: 40.0,
+                y: 200.0,
+                width: 300.0,
+                height,
+            });
+
+            assert_eq!(shown.y, top);
+            assert_eq!(shown.y + shown.height, 200.0 + height);
+        }
     }
 
     #[test]
@@ -170,7 +198,7 @@ mod tests {
     fn the_note_closes_with_its_button_with_other_clicks_and_with_new_pages() {
         let mut app = app();
         click(&mut app, 170.0);
-        send(&mut app, Message::Preview(Action::CloseGapNote));
+        send(&mut app, Message::Preview(Action::CloseNote));
         assert_eq!(note(&app), None);
 
         click(&mut app, 170.0);

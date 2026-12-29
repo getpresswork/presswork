@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use iced::advanced::widget::{Id, operate};
 use iced::alignment::Vertical;
 use iced::futures::channel::oneshot;
 use iced::widget::{button, column, container, row, rule};
@@ -8,6 +9,7 @@ use jiff::tz::TimeZone;
 use presswork_api::{NewProof, PROOF_DAYS, Proof, ProofComment};
 use presswork_client::Api;
 use presswork_typst::{PagedDocument, ProofPage, proof_pages};
+use presswork_ui::reveal::reveal;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
@@ -19,6 +21,7 @@ use crate::admin_panel::{Choice, choose};
 use crate::confirm::{self, Asked};
 use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
+use crate::publish_view;
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 
 const DAYS: [i32; 4] = [7, 14, PROOF_DAYS, 90];
@@ -61,7 +64,7 @@ pub(crate) enum Message {
     Closed(Result<(), Problem>),
     Open(Uuid),
     CommentsLoaded(Uuid, Result<Vec<ProofComment>, Problem>),
-    ShowPage(usize),
+    Show(Uuid),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,6 +102,9 @@ pub(crate) struct ProofsView {
     copied: bool,
     open: Option<Uuid>,
     comments: Vec<ProofComment>,
+    /// The proof and the page of a new comment, until the comment is in view.
+    wanted: Option<(Uuid, i32)>,
+    selected: Option<Uuid>,
     trouble: Option<Trouble>,
     asked: Asked,
     zone: TimeZone,
@@ -117,6 +123,8 @@ impl ProofsView {
             copied: false,
             open: None,
             comments: Vec::new(),
+            wanted: None,
+            selected: None,
             trouble: None,
             asked: Asked::default(),
             zone: TimeZone::system(),
@@ -127,9 +135,50 @@ impl ProofsView {
         self.project
     }
 
-    pub(crate) fn reveal(&mut self, proof: Uuid, connection: &Connection) -> Task<Message> {
+    pub(crate) fn comment(&self, id: Uuid) -> Option<&ProofComment> {
+        self.comments.iter().find(|comment| comment.id == id)
+    }
+
+    /// Opens the comments of a proof, and brings the newest comment on a page into view.
+    pub(crate) fn reveal(
+        &mut self,
+        proof: Uuid,
+        page: i32,
+        connection: &Connection,
+    ) -> Task<Message> {
         self.open = None;
+        self.wanted = Some((proof, page));
         Task::batch([self.load(connection), self.open(proof, connection)])
+    }
+
+    pub(crate) fn refresh(&self, proof: Uuid, connection: &Connection) -> Task<Message> {
+        let comments = if self.open == Some(proof) {
+            load_comments(proof, connection)
+        } else {
+            Task::none()
+        };
+        Task::batch([self.load(connection), comments])
+    }
+
+    fn show_wanted(&mut self) -> Task<Message> {
+        let Some((proof, page)) = self.wanted else {
+            return Task::none();
+        };
+        if self.open != Some(proof) || self.proofs.is_none() {
+            return Task::none();
+        }
+        let newest = self
+            .comments
+            .iter()
+            .filter(|comment| comment.page == page)
+            .max_by_key(|comment| comment.created_at);
+        let Some(comment) = newest else {
+            return Task::none();
+        };
+        let row = row_id(comment.id);
+        self.selected = Some(comment.id);
+        self.wanted = None;
+        operate(reveal(Id::new(publish_view::PAGE), row))
     }
 
     pub(crate) fn load(&self, connection: &Connection) -> Task<Message> {
@@ -148,7 +197,10 @@ impl ProofsView {
         document: Option<Arc<PagedDocument>>,
     ) -> Task<Message> {
         match message {
-            Message::Loaded(Ok(proofs)) => self.proofs = Some(proofs),
+            Message::Loaded(Ok(proofs)) => {
+                self.proofs = Some(proofs);
+                return self.show_wanted();
+            }
             Message::Loaded(Err(problem)) | Message::Closed(Err(problem)) => {
                 self.trouble = Some(problem.into());
             }
@@ -180,12 +232,15 @@ impl ProofsView {
             Message::CommentsLoaded(proof, result) => {
                 if self.open == Some(proof) {
                     match result {
-                        Ok(comments) => self.comments = comments,
+                        Ok(comments) => {
+                            self.comments = comments;
+                            return self.show_wanted();
+                        }
                         Err(problem) => self.trouble = Some(problem.into()),
                     }
                 }
             }
-            Message::ShowPage(_) => {}
+            Message::Show(comment) => self.selected = Some(comment),
         }
         Task::none()
     }
@@ -234,11 +289,7 @@ impl ProofsView {
             return Task::none();
         }
         self.open = Some(proof);
-        let Connection { api, token, .. } = connection.clone();
-        Task::perform(
-            async move { api.proof_comments(&token, proof).await.map_err(problem) },
-            move |result| Message::CommentsLoaded(proof, result),
-        )
+        load_comments(proof, connection)
     }
 
     pub(crate) fn view<'a>(
@@ -422,46 +473,65 @@ impl ProofsView {
         let list = self
             .comments
             .iter()
-            .map(|comment| comment_row(comment, localizer, in_preview));
+            .map(|comment| self.comment_row(comment, localizer, in_preview));
         column![heading, column(list).spacing(gap::XXS)]
             .spacing(gap::XS)
             .into()
     }
-}
 
-fn comment_row<'a>(
-    comment: &'a ProofComment,
-    localizer: &Localizer,
-    in_preview: bool,
-) -> Element<'a, Message> {
-    let mut args = FluentArgs::new();
-    args.set("page", comment.page);
-    let page = usize::try_from(comment.page).unwrap_or(1).saturating_sub(1);
-    let words = column![
-        row![
-            text(comment.author_name.as_str())
-                .font(font::UI_SEMIBOLD)
-                .size(font_size::SMALL),
-            text(localizer.format("proofs-page", &args))
-                .size(font_size::SMALL)
-                .style(style::muted),
+    fn comment_row<'a>(
+        &self,
+        comment: &'a ProofComment,
+        localizer: &Localizer,
+        in_preview: bool,
+    ) -> Element<'a, Message> {
+        let mut args = FluentArgs::new();
+        args.set("page", comment.page);
+        let time = dates::day_and_time(comment.created_at, jiff::Timestamp::now(), &self.zone);
+        let words = column![
+            row![
+                text(comment.author_name.as_str())
+                    .font(font::UI_SEMIBOLD)
+                    .size(font_size::SMALL),
+                text(localizer.format("proofs-page", &args))
+                    .size(font_size::SMALL)
+                    .style(style::muted),
+                text(time)
+                    .size(font_size::CAPTION)
+                    .line_height(line_height::CAPTION)
+                    .style(style::muted),
+            ]
+            .spacing(gap::S)
+            .align_y(Vertical::Center),
+            text(comment.text.as_str()).size(font_size::SMALL),
         ]
-        .spacing(gap::S),
-        text(comment.text.as_str()).size(font_size::SMALL),
-    ]
-    .spacing(gap::XXS);
-    if !in_preview {
-        return container(words)
+        .spacing(gap::XXS);
+        if !in_preview {
+            return container(words)
+                .padding([gap::XS, gap::S])
+                .width(Fill)
+                .id(row_id(comment.id))
+                .into();
+        }
+        let row = button(words)
             .padding([gap::XS, gap::S])
             .width(Fill)
-            .into();
+            .style(style::list_item(self.selected == Some(comment.id)))
+            .on_press(Message::Show(comment.id));
+        container(row).id(row_id(comment.id)).into()
     }
-    button(words)
-        .padding([gap::XS, gap::S])
-        .width(Fill)
-        .style(style::list_item(false))
-        .on_press(Message::ShowPage(page))
-        .into()
+}
+
+fn row_id(comment: Uuid) -> Id {
+    Id::from(format!("proof-comment-{comment}"))
+}
+
+fn load_comments(proof: Uuid, connection: &Connection) -> Task<Message> {
+    let Connection { api, token, .. } = connection.clone();
+    Task::perform(
+        async move { api.proof_comments(&token, proof).await.map_err(problem) },
+        move |result| Message::CommentsLoaded(proof, result),
+    )
 }
 
 fn trouble_text(trouble: &Trouble, localizer: &Localizer) -> String {
@@ -572,6 +642,19 @@ mod tests {
         }
     }
 
+    /// A higher number is a later comment.
+    fn comment(id: u32, page: i32, words: &str) -> ProofComment {
+        ProofComment {
+            id: Uuid::from_u128(id.into()),
+            page,
+            x: None,
+            y: None,
+            author_name: "Cleo".to_owned(),
+            text: words.to_owned(),
+            created_at: Timestamp::from_second(id.into()).unwrap(),
+        }
+    }
+
     fn view() -> ProofsView {
         let mut view = ProofsView::new(PROJECT, "Field Notes".to_owned());
         view.zone = TimeZone::UTC;
@@ -673,16 +756,7 @@ mod tests {
         assert!(shows(&view, "Ann · 2 pages · Open until 20 January 2027"));
 
         let _ = view.update(Message::Open(PROOF), &connection(), None);
-        let comment = ProofComment {
-            id: Uuid::from_u128(71),
-            page: 2,
-            x: None,
-            y: None,
-            author_name: "Cleo".to_owned(),
-            text: "A wide space.".to_owned(),
-            created_at: Timestamp::UNIX_EPOCH,
-        };
-        let loaded = Message::CommentsLoaded(PROOF, Ok(vec![comment]));
+        let loaded = Message::CommentsLoaded(PROOF, Ok(vec![comment(71, 2, "A wide space.")]));
         let _ = view.update(loaded, &connection(), None);
 
         assert!(shows(&view, "Cleo"));
@@ -692,9 +766,58 @@ mod tests {
         ui.click("A wide space.").unwrap();
         let messages: Vec<Message> = ui.into_messages().collect();
         assert!(
-            matches!(messages.as_slice(), [Message::ShowPage(1)]),
+            matches!(messages.as_slice(), [Message::Show(id)] if *id == Uuid::from_u128(71)),
             "{messages:?}"
         );
+    }
+
+    #[test]
+    fn a_new_comment_from_the_inbox_is_selected_when_the_proofs_and_the_comments_are_there() {
+        let comments = || {
+            let comments = [
+                comment(71, 1, "Paper?"),
+                comment(73, 2, "A new one."),
+                comment(72, 2, "An old one."),
+            ];
+            Message::CommentsLoaded(PROOF, Ok(comments.into()))
+        };
+        let proofs = || Message::Loaded(Ok(vec![proof(true)]));
+        for messages in [[proofs(), comments()], [comments(), proofs()]] {
+            let mut view = view();
+            let _ = view.reveal(PROOF, 2, &connection());
+            assert_eq!(view.selected, None);
+
+            for message in messages {
+                let _ = view.update(message, &connection(), None);
+            }
+
+            assert_eq!(view.selected, Some(Uuid::from_u128(73)));
+            assert_eq!(view.wanted, None);
+        }
+    }
+
+    #[test]
+    fn a_refresh_gets_the_new_comments_of_the_open_proof() {
+        let server = serve(vec![
+            Route::json(
+                &format!("GET /api/v1/projects/{PROJECT}/proofs"),
+                &serde_json::to_value(vec![proof(true)]).unwrap(),
+            ),
+            Route::json(
+                &format!("GET /api/v1/proofs/{PROOF}/comments"),
+                &serde_json::to_value(vec![comment(71, 2, "A wide space.")]).unwrap(),
+            ),
+        ]);
+        let mut view = view();
+        let _ = view.update(Message::Loaded(Ok(Vec::new())), &connection(), None);
+        let _ = view.update(Message::Open(PROOF), &connection(), None);
+
+        for message in run_task(view.refresh(PROOF, &connection_to(&server))) {
+            let _ = view.update(message, &connection(), None);
+        }
+
+        assert!(shows(&view, "First proof"));
+        assert!(shows(&view, "A wide space."));
     }
 
     #[test]

@@ -427,7 +427,11 @@ impl LiveSession {
     }
 
     pub(crate) fn place(&self, anchor: &Anchor) -> Option<Range<Position>> {
-        let live = self.shown_document()?;
+        self.place_in(self.shown?, anchor)
+    }
+
+    pub(crate) fn place_in(&self, document: Uuid, anchor: &Anchor) -> Option<Range<Position>> {
+        let live = self.documents.get(&document)?;
         let start = live.text.position(&anchor.start)?;
         let end = live.text.position(&anchor.end)?;
         Some(start..end.max(start))

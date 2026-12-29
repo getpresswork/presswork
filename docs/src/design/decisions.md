@@ -4394,3 +4394,18 @@ Do not change what an accepted decision says. You can correct its language. To c
   - A line below the name of the release shows what Presswork loads: the fonts, the settings, the name of each project, the dictionaries, and the pages. Each name stays for 0.3 seconds or more. The splash screen leaves out a name that its font cannot write.
 - **Reason:** The start takes approximately 0.4 seconds, so the picture showed only as a flash. Most parts load in some milliseconds, and a person cannot read a line in this time. On Wayland, a program cannot keep a window behind a different window, so Presswork opens the window only after the two seconds.
 - **Other options:** A setting for the time. Presswork can get it if a person asks for it. A bar for the progress. The parts are too short for it.
+
+## D445. A comment on a page finds its text, and its words are safe
+
+- **Status:** Accepted, 2026-12-29. This adds to D222, D293, D296, and D304. **Origin:** Project owner (the comments did not work correctly). Default (the details).
+- **Decision:**
+  - A click on the page finds the nearest text or picture that has one place in the source. A template or a value can make the same text many times, and such text does not have one place. The ticket then belongs to the nearest text that has one, and its quote is the text that the person clicked.
+  - Presswork opens the file of the text first, and then it makes the anchor. The pages do not move.
+  - The pages show the open tickets of all files of the project.
+  - The words of a ticket stay when the person selects a different place, file, or ticket. Only **Send** and **Cancel** remove them. Each ticket has its own reply. The page of a proof keeps the words of each page in the tab of the browser.
+  - Enter completes a name after `@`. It sends the ticket only if no name waits.
+  - A comment from a proof link shows as a note at its place on the page. The place is a part of the width and the height of the page.
+  - The live message `ProofChanged` tells all members of the organization about a new link, a closed link, and a new comment. It is in version 10 of the protocol.
+- **Reason:** A click on a text from a different file made an anchor in the file that was open before, or it lost the ticket. A click on a caption from a template opened the template. A click on a picture or a value did nothing. The page of a proof loads again after each comment, and it lost the words on the other pages.
+- **Not in this version:** A change or a delete of a comment after a person sends it. Tickets on a local project.
+- **Other options:** An anchor to the coordinates of the page. After each change of the text, the ticket is then at the wrong place.

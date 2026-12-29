@@ -54,6 +54,24 @@ pub(crate) fn complete(text: &mut String, member: &Member) {
     }
 }
 
+/// Completes the name with the first suggestion. A name that is complete stays as it is.
+pub(crate) fn complete_first(text: &mut String, members: &[Member]) -> bool {
+    let Some((_, fragment)) = query(text) else {
+        return false;
+    };
+    let found = suggestions(fragment, members);
+    let whole = found
+        .iter()
+        .any(|member| member.name.to_lowercase() == fragment.to_lowercase());
+    match found.first() {
+        Some(member) if !whole => {
+            complete(text, member);
+            true
+        }
+        _ => false,
+    }
+}
+
 pub(crate) fn list<'a, Message: Clone + 'a>(
     typed: &str,
     members: &'a [Member],
@@ -94,6 +112,32 @@ mod tests {
         assert_eq!(query("No sign"), None);
         assert_eq!(query("@Bob\nnext"), None);
         assert_eq!(query(&format!("@{}", "x".repeat(41))), None);
+    }
+
+    #[test]
+    fn enter_completes_a_name_that_is_not_complete() {
+        let members: Vec<Member> = ["Bob", "Bob Lee", "Ann Lee"]
+            .into_iter()
+            .zip(2..)
+            .map(|(name, id)| Member {
+                id: Uuid::from_u128(id),
+                name: name.to_owned(),
+            })
+            .collect();
+        for (typed, completed) in [
+            ("Ask @an", Some("Ask @Ann Lee ")),
+            ("@", Some("@Bob ")),
+            ("Ask @bob", None),
+            ("Ask @Ann Lee", None),
+            ("Ask @Ann Lee now", None),
+            ("Ask @nobody", None),
+            ("No name", None),
+        ] {
+            let mut text = typed.to_owned();
+
+            assert_eq!(complete_first(&mut text, &members), completed.is_some());
+            assert_eq!(text, completed.unwrap_or(typed));
+        }
     }
 
     #[test]

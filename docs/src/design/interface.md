@@ -373,7 +373,7 @@ For a document on a server, the Publish workspace shows the proof links of the p
 2. Click **Make a link**. Presswork sends an image of each page to the server.
 3. Click **Copy the link**. Presswork shows the link only one time.
 
-The list below shows each link with its state. The number of comments opens the comments of the readers, and a click on a comment opens its page in the Typeset workspace. **Close the link** deletes the page images and keeps the comments.
+The list below shows each link with its state. The number of comments opens the comments of the readers, and a click on a comment opens its page in the Typeset workspace. A note shows the comment at its place. The list shows new comments at once (D445). **Close the link** deletes the page images and keeps the comments.
 
 ## Server projects
 

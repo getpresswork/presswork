@@ -6,6 +6,6 @@ mod testing;
 
 pub use loading::loaded;
 pub use preview::{
-    Action, Arrangement, CommentMark, GapNote, PROBLEM_WAIT, Preview, ProblemMark, Rendered,
+    Action, Arrangement, CommentMark, PROBLEM_WAIT, PageNote, Preview, ProblemMark, Rendered,
     Viewport, Words, Zoom,
 };

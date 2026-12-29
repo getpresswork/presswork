@@ -60,12 +60,9 @@ const KEPT_AROUND: usize = 8;
 const KEPT_THUMBNAILS: usize = 128;
 const THUMBNAILS_AT_ONCE: usize = 8;
 const THUMBNAIL_SCALE: f32 = 2.0;
-const GAP_NOTE_WIDTH: f32 = 300.0;
+const NOTE_WIDTH: f32 = 300.0;
 /// A lower free space has its note above it.
-const GAP_NOTE_HEIGHT: f32 = 110.0;
-/// The free space starts at the baseline of the last line. The box starts below
-/// the parts of letters that go under it. The length is in points.
-const GAP_DROP: f32 = 6.0;
+const NOTE_HEIGHT: f32 = 110.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProblemMark {
@@ -77,7 +74,7 @@ pub struct ProblemMark {
 
 /// The free space that a person clicked, and why it is there.
 #[derive(Debug, Clone, PartialEq)]
-pub struct GapNote {
+pub struct PageNote {
     pub page: usize,
     pub area: presswork_typst::Area,
     pub text: String,
@@ -135,7 +132,7 @@ pub enum Action {
     Comments,
     OpenComment(u128),
     ShowGapSource,
-    CloseGapNote,
+    CloseNote,
     Locks,
     Detach,
     Attach,
@@ -284,7 +281,7 @@ pub struct Preview {
     baseline_grid: Option<Grid>,
     page_marks: PageMarks,
     page_names: PageNames,
-    gap_note: Option<GapNote>,
+    note: Option<PageNote>,
 }
 
 /// Pages with a mark in the page list. The numbers are the indexes of the pages.
@@ -298,13 +295,13 @@ struct PageMarks {
 }
 
 impl Preview {
-    pub fn set_gap_note(&mut self, note: Option<GapNote>) {
-        self.gap_note = note;
+    pub fn set_note(&mut self, note: Option<PageNote>) {
+        self.note = note;
     }
 
     #[must_use]
-    pub fn gap_note(&self) -> Option<&GapNote> {
-        self.gap_note.as_ref()
+    pub fn note(&self) -> Option<&PageNote> {
+        self.note.as_ref()
     }
 
     pub fn set_page_marks(&mut self, locked: Vec<usize>, changed: Vec<usize>, edited: Vec<usize>) {
@@ -526,28 +523,30 @@ impl Preview {
             .collect()
     }
 
-    fn gap_note_on<'a, Message: Clone + 'a>(
+    fn note_on<'a, Message: Clone + 'a>(
         &'a self,
         page: usize,
         scale: f32,
         on_action: impl Fn(Action) -> Message,
     ) -> Option<Element<'a, Message>> {
-        let note = self.gap_note.as_ref().filter(|note| note.page == page)?;
+        let note = self.note.as_ref().filter(|note| note.page == page)?;
         let shown = self.pages.get(page)?;
         let ratio = PX_PER_PT * scale;
-        let free = below_letters(note.area);
         let area = Rectangle::new(
             Point::new(
-                (free.x + shown.bleed.left) * ratio,
-                (free.y + shown.bleed.top) * ratio,
+                (to_f32(note.area.x) + shown.bleed.left) * ratio,
+                (to_f32(note.area.y) + shown.bleed.top) * ratio,
             ),
-            Size::new(free.width * ratio, free.height * ratio),
+            Size::new(
+                to_f32(note.area.width) * ratio,
+                to_f32(note.area.height) * ratio,
+            ),
         );
         let space = container(space())
             .width(area.width)
             .height(area.height)
             .style(|_| marked_area(LIGHT.accent));
-        let close = tool_button(Icon::X).on_press(on_action(Action::CloseGapNote));
+        let close = tool_button(Icon::X).on_press(on_action(Action::CloseNote));
         let words = text(note.text.as_str()).size(font_size::SMALL);
         let show = note.show.as_ref().map(|words| {
             small_button(words.clone(), style::secondary).on_press(on_action(Action::ShowGapSource))
@@ -555,14 +554,17 @@ impl Preview {
         let card = container(
             row![column![words].push(show).spacing(gap::S).width(Fill), close].spacing(gap::S),
         )
-        .max_width(GAP_NOTE_WIDTH)
+        .max_width(NOTE_WIDTH)
         .padding(gap::S)
         .style(style::popup);
         let width = shown.width * ratio;
-        let (top, bottom, side) = if area.height < GAP_NOTE_HEIGHT {
+        let (top, bottom, side) = if area.height >= NOTE_HEIGHT {
+            (area.y, area.y + area.height, Vertical::Center)
+        } else if area.y >= NOTE_HEIGHT {
             (0.0, area.y - gap::XS, Vertical::Bottom)
         } else {
-            (area.y, area.y + area.height, Vertical::Center)
+            let top = area.y + area.height + gap::XS;
+            (top, shown.height * ratio, Vertical::Top)
         };
         let reach = area.height;
         let card = float(opaque(card))
@@ -613,7 +615,7 @@ impl Preview {
 
     pub fn show(&mut self, output: &Output, pixel_per_pt: f32) {
         self.pixel_per_pt = pixel_per_pt;
-        self.gap_note = None;
+        self.note = None;
         if output.has_pages() {
             self.page_names = output
                 .analysis
@@ -1127,7 +1129,7 @@ impl Preview {
             | Action::OpenComment(_)
             | Action::ShowProblem
             | Action::ShowGapSource
-            | Action::CloseGapNote
+            | Action::CloseNote
             | Action::Locks
             | Action::Detach
             | Action::Attach
@@ -1162,6 +1164,18 @@ impl Preview {
         let middle = gap::S + above + heights[page] / 2.0;
         let end = height_of(&heights, gap::S) + 2.0 * gap::S - viewport.height;
         (middle - viewport.height / 2.0).min(end).max(0.0)
+    }
+
+    /// Returns the point at a part of the width and the height of a page.
+    #[must_use]
+    pub fn point_at(&self, page: usize, across: f64, down: f64) -> Option<PagePoint> {
+        let shown = self.pages.get(page)?;
+        let bleed = shown.bleed;
+        Some(PagePoint {
+            page,
+            x: f64::from(shown.width - bleed.left - bleed.right) * across,
+            y: f64::from(shown.height - bleed.top - bleed.bottom) * down,
+        })
     }
 
     pub fn go_to_page<T>(&mut self, page: usize) -> Task<T> {
@@ -1588,7 +1602,7 @@ impl Preview {
                 )
             },
         );
-        let content = content.push(self.gap_note_on(index, scale, on_action));
+        let content = content.push(self.note_on(index, scale, on_action));
         page_area(content, move |point| {
             on_action(Action::Click(PagePoint {
                 page: index,
@@ -1731,15 +1745,6 @@ fn shift_into(note: Rectangle, visible: Rectangle, reach: f32) -> f32 {
 }
 
 /// A small free space keeps at least half of its height.
-fn below_letters(area: presswork_typst::Area) -> Rectangle {
-    let height = to_f32(area.height);
-    let drop = GAP_DROP.min(height / 2.0);
-    Rectangle::new(
-        Point::new(to_f32(area.x), to_f32(area.y) + drop),
-        Size::new(to_f32(area.width), height - drop),
-    )
-}
-
 fn marked_area(color: Color) -> container::Style {
     container::Style {
         background: Some(
@@ -2929,7 +2934,7 @@ mod tests {
         for height in [40.0, 120.0] {
             let mut preview = Preview::default();
             preview.show(&a5_pages(1), 2.0);
-            preview.set_gap_note(Some(GapNote {
+            preview.set_note(Some(PageNote {
                 page: 0,
                 area: presswork_typst::Area {
                     x: 40.0,
@@ -2941,7 +2946,7 @@ mod tests {
                 show: Some("Show it in the source".to_owned()),
             }));
 
-            assert_eq!(clicked(&preview, Icon::X), [Action::CloseGapNote]);
+            assert_eq!(clicked(&preview, Icon::X), [Action::CloseNote]);
             let mut ui = simulator(preview.view(words(), |action| action));
             assert!(
                 ui.find("The next line needs 5 mm, and 4 mm are free.")
@@ -2954,22 +2959,7 @@ mod tests {
             );
 
             preview.show(&a5_pages(1), 2.0);
-            assert_eq!(preview.gap_note(), None);
-        }
-    }
-
-    #[test]
-    fn the_box_of_a_free_space_starts_below_the_letters_and_ends_at_the_same_place() {
-        for (height, top) in [(60.0, 206.0), (8.0, 204.0)] {
-            let shown = below_letters(presswork_typst::Area {
-                x: 40.0,
-                y: 200.0,
-                width: 300.0,
-                height,
-            });
-
-            assert!((shown.y - top).abs() < 0.01, "{shown:?}");
-            assert!((shown.y + shown.height - 200.0 - to_f32(height)).abs() < 0.01);
+            assert_eq!(preview.note(), None);
         }
     }
 

@@ -61,9 +61,7 @@ impl App {
             .zip(self.live.as_ref())
             .and_then(|(ticket, live)| live.place(&ticket.anchor))
             .filter(|range| !range.is_empty());
-        range.map_or_else(Task::none, |range| {
-            self.select_range(range.start.offset(), range.end.offset())
-        })
+        range.map_or_else(Task::none, |range| self.show_commented(&range))
     }
 
     pub(super) fn load_project_tickets(&mut self) -> Task<Message> {

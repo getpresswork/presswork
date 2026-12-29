@@ -708,7 +708,7 @@ people-follows-you = { $name } follows your view.
 tickets-toggle = Tickets
 tickets-title = Tickets
 tickets-add = Add a ticket
-tickets-empty = This document has no open tickets. To add a ticket, select text and click +.
+tickets-empty = This file has no open tickets.
 tickets-placeholder = Write the problem or the question.
 tickets-send = Send
 tickets-cancel = Cancel
@@ -719,6 +719,7 @@ tickets-reopen = Open again
 tickets-show-resolved = Show the resolved tickets
 tickets-detached = The text of this ticket was deleted: “{ $quote }”
 tickets-select-text = Select the text for the ticket first.
+tickets-click-page = Click a place on the page.
 tickets-assignee = Assigned to { $name }
 tickets-assign = Assign to
 tickets-nobody = Nobody
@@ -1758,6 +1759,8 @@ file-list-more = { $files } and { $count ->
 }
 
 preview-comment = Comment on the page
+preview-comment-picture = Picture
+preview-comment-no-text = This page has no text or picture from your files.
 
 search-everywhere = Search everywhere
 search-everywhere-tip = Search everywhere (Shift two times or { $shortcut })

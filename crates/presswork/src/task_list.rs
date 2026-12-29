@@ -95,6 +95,7 @@ pub(crate) enum Message {
     CommentDraft(String),
     Mention(Uuid),
     SendComment,
+    EnterComment,
     Commented(Uuid, Result<Comment, Problem>),
     Link(TextLink),
     Show(Layout),
@@ -308,12 +309,9 @@ impl TaskList {
             Message::ConfirmDelete(id) => return self.delete(id, connection),
             Message::CommentsLoaded(id, result) => self.comments_loaded(id, result),
             Message::CommentDraft(draft) => self.comment_draft = draft,
-            Message::Mention(person) => {
-                if let Some(member) = self.members.iter().find(|member| member.id == person) {
-                    mentions::complete(&mut self.comment_draft, member);
-                }
-            }
+            Message::Mention(person) => self.mention(person),
             Message::SendComment => return self.send_comment(connection),
+            Message::EnterComment => return self.enter_comment(connection),
             Message::Show(_)
             | Message::Month(_)
             | Message::Grab(_)
@@ -449,6 +447,19 @@ impl TaskList {
         } else if let Some(task) = self.tasks.iter_mut().flatten().find(|task| task.id == id) {
             task.comment_count += 1;
         }
+    }
+
+    fn mention(&mut self, person: Uuid) {
+        if let Some(member) = self.members.iter().find(|member| member.id == person) {
+            mentions::complete(&mut self.comment_draft, member);
+        }
+    }
+
+    fn enter_comment(&mut self, connection: &Connection) -> Task<Message> {
+        if mentions::complete_first(&mut self.comment_draft, &self.members) {
+            return Task::none();
+        }
+        self.send_comment(connection)
     }
 
     fn send_comment(&mut self, connection: &Connection) -> Task<Message> {
@@ -893,7 +904,7 @@ impl TaskList {
                         &self.comment_draft
                     )
                     .on_input(Message::CommentDraft)
-                    .on_submit(Message::SendComment)
+                    .on_submit(Message::EnterComment)
                     .size(font_size::SMALL)
                     .padding([gap::XS, gap::S])
                     .style(style::field),

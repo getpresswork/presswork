@@ -20,7 +20,7 @@ use presswork_editor::{
     VimEffect, VimKey, VimMode,
 };
 use presswork_log::{Level, LogStore};
-use presswork_preview::{CommentMark, Preview, ProblemMark};
+use presswork_preview::{Preview, ProblemMark};
 use presswork_project::{
     ExportFormat, ExportProfile, PageSettings, Project, ProjectError, Template, TypesetSettings,
     write_whole,
@@ -84,7 +84,6 @@ use crate::number_links::{self, NumberLinks};
 use crate::offline_queue::{self, OfflineQueue};
 use crate::outline_panel::{self, OutlinePanel};
 use crate::packages_view::{self, PackagesView};
-use crate::page_comments;
 use crate::page_compare_view;
 use crate::page_lock::OpenText;
 use crate::pdf_notes;
@@ -153,6 +152,7 @@ mod page_locks;
 mod page_tests;
 mod places;
 mod project_tickets;
+mod proofs;
 mod quotations;
 mod readiness;
 mod rename;
@@ -163,6 +163,7 @@ mod server_projects;
 mod source_checks;
 mod sources;
 mod tabs;
+mod ticket_places;
 mod tool_windows;
 mod versions;
 mod windowing;
@@ -1117,89 +1118,9 @@ impl App {
             return Task::batch([task, self.show_ticket_text()]);
         }
         match select {
-            Some(range) => Task::batch([
-                task,
-                self.select_range(range.start.offset(), range.end.offset()),
-            ]),
+            Some(range) => Task::batch([task, self.show_commented(&range)]),
             None => task,
         }
-    }
-
-    fn start_ticket(&mut self) -> Task<Message> {
-        let selection = self.editor.document().selection().primary();
-        let range = selection.start()..selection.end();
-        if range.is_empty() {
-            self.notice = Some(self.localizer.text("tickets-select-text"));
-            return Task::none();
-        }
-        let quote = self.editor.document().buffer().slice(range.clone());
-        if let Some(anchor) = self
-            .live
-            .as_ref()
-            .and_then(|live| live.anchor(range, &quote))
-        {
-            self.tickets.begin(anchor);
-        }
-        operation::focus(ticket_panel::DRAFT_INPUT)
-    }
-
-    fn comment_on_page(&mut self, point: PagePoint) -> Task<Message> {
-        let offset = match self.source_at(point) {
-            Ok(offset) => offset,
-            Err(task) => return task,
-        };
-        let text = self.editor.document().buffer().to_string();
-        let range = page_comments::words_at(&text, self.snapped(offset).offset());
-        let select = self.select_range(range.start, range.end);
-        self.side_toggles(false);
-        Task::batch([select, self.start_ticket()])
-    }
-
-    fn refresh_page_comments(&mut self) {
-        let available = self.tickets.document().is_some();
-        if available != self.preview.has_comment_tool() {
-            let words = available.then(|| self.localizer.text("preview-comment"));
-            self.preview.set_comment_tool(words);
-            self.page_comments = None;
-        }
-        if !self.preview.is_commenting() {
-            return;
-        }
-        let open: Vec<uuid::Uuid> = self
-            .tickets
-            .open_tickets()
-            .map(|ticket| ticket.id)
-            .collect();
-        if self.page_comments.as_ref() != Some(&open) {
-            self.preview.set_comment_marks(self.comment_marks());
-            self.page_comments = Some(open);
-        }
-    }
-
-    fn comment_marks(&self) -> Vec<CommentMark> {
-        let (Some(analysis), Some(live)) = (&self.pages_analysis, &self.live) else {
-            return Vec::new();
-        };
-        let map = self.pages_map_of_active();
-        self.tickets
-            .open_tickets()
-            .filter_map(|ticket| {
-                let range = live
-                    .place(&ticket.anchor)
-                    .filter(|range| !range.is_empty())?;
-                let first = ticket.anchor.quote.chars().next().map_or(0, char::len_utf8);
-                let offset = map.to_compiled(range.start.offset() + first);
-                let point = analysis
-                    .jump_from_cursor(self.active_file(), offset)
-                    .first()
-                    .copied()?;
-                Some(CommentMark {
-                    id: ticket.id.as_u128(),
-                    point,
-                    text: page_comments::summary(ticket),
-                })
-            })
-            .collect()
     }
 
     fn diagnostic_marks(&self) -> Vec<Mark> {
@@ -2726,17 +2647,14 @@ impl App {
             }
             presswork_preview::Action::Click(point) => self.jump_to_source(point),
             presswork_preview::Action::OpenComment(id) => {
-                self.tickets.show();
-                self.side_toggles(false);
-                let select = ticket_panel::Message::Select(uuid::Uuid::from_u128(id));
-                self.ticket_message(select)
+                self.open_page_comment(uuid::Uuid::from_u128(id))
             }
             presswork_preview::Action::GoToPage(page) => self.preview.go_to_page(page),
             presswork_preview::Action::Thumbnails => self.preview.show_or_hide_thumbnails(),
             presswork_preview::Action::Locks => return self.open_page_locks(),
             presswork_preview::Action::ShowGapSource => return self.show_gap_source(),
-            presswork_preview::Action::CloseGapNote => {
-                self.preview.set_gap_note(None);
+            presswork_preview::Action::CloseNote => {
+                self.preview.set_note(None);
                 return Task::none();
             }
             presswork_preview::Action::Scrolled(viewport) => self.preview.scrolled(viewport),
@@ -3122,29 +3040,6 @@ impl App {
                 self.outline.scrolled(top);
                 Task::none()
             }
-        }
-    }
-
-    fn proofs_message(&mut self, message: proofs_view::Message) -> Task<Message> {
-        if let proofs_view::Message::ShowPage(page) = message {
-            let open = self.select_workspace(Workspace::Typeset);
-            return Task::batch([open, self.preview.go_to_page(page)]);
-        }
-        let document = matches!(message, proofs_view::Message::Make)
-            .then(|| self.typeset_document())
-            .flatten();
-        match (&mut self.proofs, &self.live) {
-            (Some(proofs), Some(live)) => proofs
-                .update(message, live.connection(), document)
-                .map(Message::Proofs),
-            _ => Task::none(),
-        }
-    }
-
-    fn load_proofs(&self) -> Task<Message> {
-        match (&self.proofs, &self.live) {
-            (Some(proofs), Some(live)) => proofs.load(live.connection()).map(Message::Proofs),
-            _ => Task::none(),
         }
     }
 
@@ -4206,9 +4101,14 @@ impl App {
     }
 
     fn move_cursor(&mut self, offset: usize) {
+        self.set_cursor(self.snapped(offset), false);
+    }
+
+    /// Moves the cursor. The pages stay where they are.
+    fn set_cursor(&mut self, position: Position, extend: bool) {
         let action = presswork_editor::Action::MoveTo {
-            position: self.snapped(offset),
-            extend: false,
+            position,
+            extend,
             goal: None,
         };
         if let Err(error) = self.editor.perform(action, Instant::now()) {
@@ -4756,47 +4656,6 @@ impl App {
         )
     }
 
-    fn open_proof(
-        &mut self,
-        project: uuid::Uuid,
-        notice: &presswork_api::ProofNotice,
-    ) -> Task<Message> {
-        let mut proofs = self
-            .proofs
-            .take()
-            .filter(|proofs| proofs.project() == project)
-            .unwrap_or_else(|| ProofsView::new(project, notice.project_name.clone()));
-        let load = self.live.as_ref().map_or_else(Task::none, |live| {
-            proofs
-                .reveal(notice.proof, live.connection())
-                .map(Message::Proofs)
-        });
-        self.proofs = Some(proofs);
-        self.admin = None;
-        self.show_workspace(Workspace::Publish);
-        load
-    }
-
-    fn show_own_proofs(&mut self) {
-        self.publish.forget_trouble();
-        if let Some(server) = &self.server_project {
-            if !self.can_make_proofs() {
-                let project = server.id();
-                let name = self.server_dialog.project_name(project).unwrap_or_default();
-                self.proofs = Some(ProofsView::new(project, name));
-            }
-        } else if self.project.is_some() {
-            self.proofs = None;
-        }
-    }
-
-    fn can_make_proofs(&self) -> bool {
-        let shown = self.proofs.as_ref().map(ProofsView::project);
-        self.server_project
-            .as_ref()
-            .is_some_and(|server| shown == Some(server.id()))
-    }
-
     fn open_task(
         &mut self,
         project: uuid::Uuid,
@@ -4822,7 +4681,16 @@ impl App {
         path: String,
         ticket_id: uuid::Uuid,
     ) -> Task<Message> {
-        self.show_workspace(Workspace::Write);
+        // The tickets are beside the pages while a person comments on them.
+        let own_path = self
+            .server_project
+            .as_ref()
+            .filter(|_| self.workspace == Workspace::Typeset && self.preview.is_commenting())
+            .and_then(|server| server.path_of(document_id))
+            .map(Path::to_path_buf);
+        if own_path.is_none() {
+            self.show_workspace(Workspace::Write);
+        }
         self.side_toggles(true);
         self.tickets.reveal(document_id, ticket_id);
         let open = self
@@ -4832,6 +4700,10 @@ impl App {
             .is_some_and(|document| document.id == document_id);
         if open {
             return self.show_ticket_text();
+        }
+        if let Some(path) = own_path {
+            self.open_file(&path);
+            return Task::none();
         }
         let document = Document {
             id: document_id,
@@ -5005,6 +4877,10 @@ impl App {
         }
         if let live_session::Event::Received(ServerMessage::FilesChanged { project }) = event {
             return self.list_server_project(Some(project));
+        }
+        if let live_session::Event::Received(ServerMessage::ProofChanged { project, proof }) = event
+        {
+            return self.refresh_proof(project, proof);
         }
         if let live_session::Event::Received(ServerMessage::Notified { notification }) = event {
             let task = notification.task.as_ref().map(|notice| notice.task);
@@ -15566,8 +15442,6 @@ mod tests {
         send(&mut app, Message::SelectWorkspace(Workspace::Publish));
         assert!(simulator(app.view()).find("Make a link").is_ok());
 
-        send(&mut app, Message::Proofs(proofs_view::Message::ShowPage(0)));
-        assert_eq!(app.workspace, Workspace::Typeset);
         let folder = book();
         open(&mut app, &folder);
         assert!(app.proofs.is_none());
