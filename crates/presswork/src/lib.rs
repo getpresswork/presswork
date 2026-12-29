@@ -139,8 +139,10 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use app::App;
+use i18n::Localizer;
 use presswork_log::LogStore;
 use presswork_ui::{font, font_size};
+use splash::Splash;
 use test_panel::ENGINE_ARGUMENT;
 use toolchain_panel::user_agent;
 use windows::Windows;
@@ -188,7 +190,13 @@ pub fn run() -> iced::Result {
             return Ok(());
         }
     }
-    let splash = Mutex::new(splash::start());
+    let mut splash = Splash::start();
+    let texts = Localizer::english();
+    if let Some(splash) = &mut splash {
+        splash.say(&texts.text("splash-fonts"));
+    }
+    compiler::fonts();
+    let splash = Mutex::new(splash);
     let logging = logging::start();
     crash::install(logging::log_directory());
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "Presswork started");
@@ -203,12 +211,16 @@ pub fn run() -> iced::Result {
     }));
     let start = path.map(|path| start::target(&path, Path::new("")));
     let boot = move || {
+        let mut splash = splash.lock().ok().and_then(|mut splash| splash.take());
+        if let Some(splash) = &mut splash {
+            splash.say(&texts.text("splash-settings"));
+        }
         let app = App::new(store.clone());
         let mut windows = Windows::new(app, store.clone(), App::another);
-        windows.keep_splash(splash.lock().ok().and_then(|mut splash| splash.take()));
+        windows.keep_splash(splash);
         let opened = windows.start(start.clone(), open_windows::open_windows_file());
+        let window = windows.open_first_window();
         let app = windows.first();
-        let window = app.open_main_window();
         let linked = link
             .as_deref()
             .map_or_else(iced::Task::none, |link| app.open_link(link));
@@ -223,8 +235,9 @@ pub fn run() -> iced::Result {
             .map_or_else(iced::Task::none, |requests| {
                 iced::Task::run(requests, windows::Message::Instance)
             });
-        let first = iced::Task::batch([window, theme, dictionaries, update, session, linked]);
-        let tasks = iced::Task::batch([opened, Windows::wrap(0, first), others]);
+        let first = iced::Task::batch([theme, dictionaries, update, session, linked]);
+        let tasks = iced::Task::batch([opened, window, Windows::wrap(0, first), others]);
+        windows.tell_splash();
         (windows, tasks)
     };
     iced::daemon(boot, Windows::update, Windows::view)

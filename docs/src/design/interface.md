@@ -538,7 +538,7 @@ The installers offer Presswork for Typst files and project folders (D220):
 
 ## Splash screen
 
-A splash screen shows while Presswork starts (D438). It has the sign of Presswork with a typesetter at work in it, the name, and the first two numbers of the version with the name of the release. It closes when the first window has its first picture. There is no splash screen when Presswork already runs.
+A splash screen shows while Presswork starts (D438). It has the sign of Presswork with a typesetter at work in it, the name, and the first two numbers of the version with the name of the release. Below them, a line shows what Presswork loads, for example the fonts or the name of the project. The splash screen stays for two seconds or more, and the first window opens after this time (D444). There is no splash screen when Presswork already runs.
 
 The background is in `crates/presswork/splash`. `uv run draw.py` in this folder draws it from the plate. A new major release can have a new plate that agrees with its name.
 

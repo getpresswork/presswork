@@ -1,5 +1,10 @@
 app-title = Presswork
 
+splash-fonts = Fonts
+splash-settings = Settings
+splash-dictionaries = Dictionaries
+splash-pages = Pages
+
 window-minimize = Minimize
 window-maximize = Maximize
 window-restore = Restore

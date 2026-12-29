@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::process::ChildStdin;
 
 use iced::widget::space;
 use iced::{Element, Subscription, Task, Theme, window};
@@ -7,8 +6,10 @@ use presswork_log::LogStore;
 
 use crate::app::{self, App};
 use crate::files;
+use crate::i18n::Localizer;
 use crate::instance;
 use crate::open_windows::{OpenWindow, OpenWindows, Shown};
+use crate::splash::Splash;
 use crate::start::{self, Start};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,7 +56,7 @@ pub(crate) struct Windows {
     store: LogStore,
     make: fn(LogStore) -> App,
     open: OpenWindows,
-    splash: Option<ChildStdin>,
+    splash: Option<Splash>,
 }
 
 impl Windows {
@@ -72,8 +73,42 @@ impl Windows {
     }
 
     /// The splash screen closes after the first window of the app is on the screen.
-    pub(crate) fn keep_splash(&mut self, splash: Option<ChildStdin>) {
+    pub(crate) fn keep_splash(&mut self, splash: Option<Splash>) {
         self.splash = splash;
+    }
+
+    /// Shows the names of the things that load after the start of the windows.
+    pub(crate) fn tell_splash(&mut self) {
+        let Some(splash) = &mut self.splash else {
+            return;
+        };
+        let texts = Localizer::english();
+        let projects: Vec<&str> = self
+            .slots
+            .iter()
+            .filter_map(|slot| slot.app.project_name())
+            .collect();
+        for name in &projects {
+            splash.say(name);
+        }
+        splash.say(&texts.text("splash-dictionaries"));
+        if !projects.is_empty() {
+            splash.say(&texts.text("splash-pages"));
+        }
+    }
+
+    pub(crate) fn open_first_window(&mut self) -> Task<Message> {
+        self.open_main_window(0)
+    }
+
+    /// A window can cover the splash screen, so it waits until the splash screen was there
+    /// long enough. Everything else loads in the meantime.
+    fn open_main_window(&mut self, key: u32) -> Task<Message> {
+        let opened = self.call(key, App::open_main_window);
+        match &self.splash {
+            Some(splash) => Task::future(splash.held()).discard().chain(opened),
+            None => opened,
+        }
     }
 
     pub(crate) fn start(&mut self, start: Option<Start>, file: Option<PathBuf>) -> Task<Message> {
@@ -339,7 +374,8 @@ impl Windows {
             self.call(key, |app| app.reopen(window))
         });
         let started = self.call(key, App::start_window);
-        Task::batch([opened, started])
+        let shown = self.open_main_window(key);
+        Task::batch([opened, started, shown])
     }
 
     fn close(&mut self, key: u32) -> Task<Message> {

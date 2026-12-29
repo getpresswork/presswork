@@ -27,12 +27,16 @@ impl App {
 
     pub(crate) fn start_window(&mut self) -> Task<Message> {
         Task::batch([
-            self.open_main_window(),
             iced::system::theme().map(Message::SystemTheme),
             self.request_compile(),
             self.load_dictionaries(),
             self.resume_session(),
         ])
+    }
+
+    pub(crate) fn project_name(&self) -> Option<&str> {
+        let project = self.project.as_ref()?;
+        Some(&project.manifest().name)
     }
 
     pub(crate) fn main_window(&self) -> window::Id {

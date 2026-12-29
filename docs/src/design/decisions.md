@@ -4384,3 +4384,13 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The dialog for a project folder starts at the folder that contains the open project. Without an open project, it starts beside the newest project. On a new computer, it starts at the documents of the person.
 - **Reason:** Without a parent, Linux Mint showed the dialog as a second program in the taskbar, and a dialog without a parent can go behind the window. The dialog of Linux Mint started with the recent folders, which is an empty list for many people.
 - **Other options:** On macOS, a dialog with a parent slides out of the title bar. Presswork draws its own bar at that position.
+
+## D444. The splash screen stays for two seconds and shows what loads
+
+- **Status:** Accepted, 2026-12-29. This adds to D438 and changes its rule that the app does not wait. **Origin:** Project owner (two seconds or more, and what Presswork loads). Default (the details).
+- **Decision:**
+  - The splash screen stays for two seconds or more. The time starts when a person can see the picture. The process tells this to Presswork.
+  - Presswork loads all its parts in this time. The first window opens after it. If the picture does not show in three seconds, or if its process stops, the window does not wait.
+  - A line below the name of the release shows what Presswork loads: the fonts, the settings, the name of each project, the dictionaries, and the pages. Each name stays for 0.3 seconds or more. The splash screen leaves out a name that its font cannot write.
+- **Reason:** The start takes approximately 0.4 seconds, so the picture showed only as a flash. Most parts load in some milliseconds, and a person cannot read a line in this time. On Wayland, a program cannot keep a window behind a different window, so Presswork opens the window only after the two seconds.
+- **Other options:** A setting for the time. Presswork can get it if a person asks for it. A bar for the progress. The parts are too short for it.
