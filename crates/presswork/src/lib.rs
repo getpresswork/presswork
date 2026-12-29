@@ -4,6 +4,7 @@ mod app;
 mod appearance;
 mod assist;
 mod autosave;
+mod background;
 mod book_details;
 mod books;
 mod busy;

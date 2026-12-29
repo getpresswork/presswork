@@ -404,8 +404,11 @@ impl App {
             self.keep_server_files();
         }
         let complete = self.live.as_ref().is_some_and(LiveSession::is_complete);
-        if complete && (changed || waited) {
+        if complete && waited {
             return self.request_compile();
+        }
+        if complete && changed {
+            return self.compile_after_change(Some(&path));
         }
         Task::none()
     }

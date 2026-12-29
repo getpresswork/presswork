@@ -415,6 +415,16 @@ pub(crate) struct FileSnapshot {
     map: SourceMap,
 }
 
+impl FileSnapshot {
+    fn of(path: &Path, editor: &Editor) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            revision: editor.revision(),
+            map: removed(editor, presswork_text::SuggestionKind::Deletion),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WordTarget {
     Project,
@@ -500,6 +510,7 @@ pub(crate) enum Message {
         run: u64,
         checks: Option<Checks>,
     },
+    QuotesFound(quotations::Found),
     Outline(outline_panel::Message),
     Index(index_panel::Message),
     Tests(test_panel::Message),
@@ -850,15 +861,8 @@ impl App {
         }
     }
 
-    fn sources(
-        &self,
-        kind: presswork_text::SuggestionKind,
-    ) -> (Sources, SourceMap, u64, Vec<FileSnapshot>) {
-        let main = self.main_editor();
-        let map = removed(main, kind);
-        let mut sources = Sources::from(map.text(&main.document().buffer().to_string()));
-        sources.removed.clone_from(&self.removed_files);
-        let mut snapshots = Vec::new();
+    /// The open files, without the main file.
+    fn open_files(&self) -> impl Iterator<Item = (&PathBuf, &Editor)> {
         let main_path = self
             .project
             .as_ref()
@@ -871,9 +875,28 @@ impl App {
         let others = self
             .others
             .iter()
-            .filter(|(path, _)| Some(*path) != main_path)
+            .filter(move |(path, _)| Some(*path) != main_path)
             .map(|(path, open)| (path, &open.editor));
-        for (path, editor) in active.into_iter().chain(others) {
+        active.into_iter().chain(others)
+    }
+
+    /// The state in which the last compilation read an open file.
+    fn compiled_state(&self, file: &Path) -> Option<&FileSnapshot> {
+        self.compiled_files
+            .iter()
+            .find(|snapshot| snapshot.path == file)
+    }
+
+    fn sources(
+        &self,
+        kind: presswork_text::SuggestionKind,
+    ) -> (Sources, SourceMap, u64, Vec<FileSnapshot>) {
+        let main = self.main_editor();
+        let map = removed(main, kind);
+        let mut sources = Sources::from(map.text(&main.document().buffer().to_string()));
+        sources.removed.clone_from(&self.removed_files);
+        let mut snapshots = Vec::new();
+        for (path, editor) in self.open_files() {
             let file_map = removed(editor, kind);
             sources.files.push((
                 path.clone(),
@@ -890,6 +913,12 @@ impl App {
 
     fn compile_sources(&self) -> (Sources, SourceMap, u64, Vec<FileSnapshot>) {
         self.sources(presswork_text::SuggestionKind::Deletion)
+    }
+
+    /// The text of an open file for the pages.
+    fn pages_text(editor: &Editor) -> String {
+        let map = removed(editor, presswork_text::SuggestionKind::Deletion);
+        map.text(&editor.document().buffer().to_string())
     }
 
     fn preview_map(&self) -> SourceMap {
@@ -1144,9 +1173,9 @@ impl App {
             (self.compiled_revision, &self.compiled_map)
         } else {
             match self
-                .compiled_files
-                .iter()
-                .find(|snapshot| self.file.as_ref() == Some(&snapshot.path))
+                .file
+                .as_deref()
+                .and_then(|file| self.compiled_state(file))
             {
                 Some(snapshot) => (Some(snapshot.revision), &snapshot.map),
                 None => return Vec::new(),
@@ -1287,7 +1316,7 @@ impl App {
     fn show_file(&mut self, file: &Path) -> Task<Message> {
         let shown = self.select_workspace(Workspace::Write);
         if self.open_file(file) {
-            Task::batch([shown, self.request_compile(), operation::focus(EDITOR)])
+            Task::batch([shown, self.compile_opened(), operation::focus(EDITOR)])
         } else {
             shown
         }
@@ -1775,7 +1804,8 @@ impl App {
                     } else {
                         self.show_file_in_preview()
                     };
-                    return Task::batch([operation::focus(EDITOR), place]);
+                    let compile = self.compile_opened();
+                    return Task::batch([compile, operation::focus(EDITOR), place]);
                 }
             }
             file_panel::Message::Fold(folder) => self.fold(&folder),
@@ -2621,7 +2651,9 @@ impl App {
             {
                 self.help.completions = None;
             }
-            let compile = Task::batch([self.share_manifest(), self.request_compile()]);
+            let file = self.file.clone();
+            let compile = self.compile_after_change(file.as_deref());
+            let compile = Task::batch([self.share_manifest(), compile]);
             let hint = if typed || self.help.hint.is_some() || starts_call {
                 self.request_hint()
             } else {
@@ -2787,7 +2819,8 @@ impl App {
                 }
                 let workspace = self.select_workspace(Workspace::Write);
                 let select = self.select_range(range.start, range.end);
-                return Task::batch([workspace, select, operation::focus(EDITOR)]);
+                let compile = self.compile_opened();
+                return Task::batch([workspace, compile, select, operation::focus(EDITOR)]);
             }
             project_search::Message::ReplaceAll => return self.replace_in_project(),
             message => self.project_search.update(message),
@@ -3368,7 +3401,7 @@ impl App {
             .positions_map(Positions::Preview, file.is_none())
             .to_editor(start, true);
         self.move_cursor(start);
-        Task::batch([operation::focus(EDITOR), preview])
+        Task::batch([self.compile_opened(), operation::focus(EDITOR), preview])
     }
 
     fn assist_message(&mut self, message: Message) -> Task<Message> {
@@ -3505,7 +3538,7 @@ impl App {
         }
         let range = self.preview_map().range_to_editor(range);
         let select = self.select_range(range.start, range.end);
-        Task::batch([select, operation::focus(EDITOR)])
+        Task::batch([self.compile_opened(), select, operation::focus(EDITOR)])
     }
 
     fn complete(&mut self, event: CompletionEvent) -> Task<Message> {
@@ -5237,6 +5270,7 @@ impl App {
             let checks = run_checks(&output, &settings, &profiles);
             self.apply_checks(self.checks_run, Some(checks));
         }
+        self.find_quotes_now();
         self.preview.render_now();
     }
 
@@ -5343,11 +5377,14 @@ impl App {
         } else {
             Task::none()
         };
-        if self.compiler.finish(duration) {
-            let again = self.start_compile();
-            return Task::batch([pages, checks, proofread, compare, problem, again]);
-        }
-        Task::batch([pages, checks, proofread, compare, problem])
+        let again = if self.compiler.finish(duration) {
+            self.start_compile()
+        } else if self.compiled_analysis().is_some() {
+            self.compile_opened()
+        } else {
+            Task::none()
+        };
+        Task::batch([pages, checks, proofread, compare, problem, again])
     }
 
     fn check_inputs(&self) -> (TypesetSettings, Vec<ExportProfile>) {
@@ -5826,6 +5863,7 @@ impl App {
             Message::Preview(action) => return self.preview_action(action),
             Message::PagesRendered(rendered) => return self.pages_rendered(rendered),
             Message::Checked { run, checks } => self.apply_checks(run, checks),
+            Message::QuotesFound(found) => return self.quotes_found(found),
             Message::CompileRuns(run) => return self.compile_runs(run),
             Message::Outline(message) => return self.outline_message(message),
             Message::Index(message) => return self.index_message(message),
@@ -9891,7 +9929,7 @@ mod tests {
         ])
     }
 
-    fn open(app: &mut App, folder: &tempfile::TempDir) {
+    pub(super) fn open(app: &mut App, folder: &tempfile::TempDir) {
         send(
             app,
             Message::FolderPicked(Some(folder.path().to_path_buf())),
@@ -9901,7 +9939,7 @@ mod tests {
     const CHAPTERED_MAIN: &str = "= Book\n#include \"chapters/one.typ\"\n";
     const CHAPTER: &str = "= One\nThe press stopped.\n";
 
-    fn chaptered() -> tempfile::TempDir {
+    pub(super) fn chaptered() -> tempfile::TempDir {
         let folder = project_folder(&[
             ("presswork.toml", "[project]\nname = \"Field Notes\"\n"),
             ("main.typ", CHAPTERED_MAIN),
@@ -12135,7 +12173,7 @@ mod tests {
         assert_eq!(app.preview.page_count(), 1);
     }
 
-    fn app() -> App {
+    pub(super) fn app() -> App {
         App::with_toolchains(LogStore::with_capacity(10), None)
     }
 

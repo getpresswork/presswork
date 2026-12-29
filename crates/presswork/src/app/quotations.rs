@@ -4,13 +4,28 @@ use std::path::PathBuf;
 use iced::Task;
 use presswork_editor::{Mark, MarkKind};
 use presswork_text::Position;
-use presswork_typst::{Analysis, SourceRange};
+use presswork_typst::{Analysis, QuotedText, SourceRange};
 
 use super::{App, Message};
+use crate::background::background;
 use crate::library_view::{self, LibraryView};
-use crate::proofreading::Correction;
+use crate::proofreading::{Correction, Revisions};
 use crate::quotation_view;
 use crate::workspace::Workspace;
+
+#[derive(Debug, Default)]
+pub(super) struct QuoteSearch {
+    runs: bool,
+    has_newer_pages: bool,
+}
+
+/// The quotations in the pages of one compilation.
+#[derive(Debug, Clone)]
+pub(crate) struct Found {
+    generation: u64,
+    revisions: Revisions,
+    quotations: Vec<QuotedText>,
+}
 
 impl App {
     pub(super) fn quotation_message(&mut self, message: quotation_view::Message) -> Task<Message> {
@@ -69,19 +84,62 @@ impl App {
         }
     }
 
+    /// Finds the quotations in the pages. In a long book this takes longer than a person
+    /// needs to type the next letter.
     pub(super) fn follow_quotes(&mut self) -> Task<Message> {
-        let (Some(analysis), Some(revisions)) = (self.pages_analysis.as_ref(), self.revisions())
+        let (Some(analysis), Some(revisions)) = (self.pages_analysis.clone(), self.revisions())
         else {
             return Task::none();
         };
         let Some(library) = self.library.as_mut().filter(|_| self.live.is_some()) else {
             return Task::none();
         };
-        library.place_quotes(analysis.quotations(), revisions);
-        if self.server_project.is_some() {
+        if !library.has_works() {
+            library.place_quotes(Vec::new(), revisions);
+            return Task::none();
+        }
+        let search = &mut self.beside.quote_search;
+        if search.runs {
+            search.has_newer_pages = true;
+            return Task::none();
+        }
+        search.runs = true;
+        let generation = self.compiler.generation();
+        Task::perform(
+            background("quotations", move || analysis.quotations()),
+            move |quotations| {
+                Message::QuotesFound(Found {
+                    generation,
+                    revisions: revisions.clone(),
+                    quotations: quotations.unwrap_or_default(),
+                })
+            },
+        )
+    }
+
+    pub(super) fn quotes_found(&mut self, found: Found) -> Task<Message> {
+        self.beside.quote_search.runs = false;
+        let is_current = found.generation == self.compiler.generation();
+        if let Some(library) = self.library.as_mut().filter(|_| is_current) {
+            library.place_quotes(found.quotations, found.revisions);
+        }
+        let asked = if self.server_project.is_some() {
             self.ask_quotes()
         } else {
             Task::none()
+        };
+        if std::mem::take(&mut self.beside.quote_search.has_newer_pages) {
+            Task::batch([asked, self.follow_quotes()])
+        } else {
+            asked
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn find_quotes_now(&mut self) {
+        self.beside.quote_search = QuoteSearch::default();
+        for message in crate::testing::run_task(self.follow_quotes()) {
+            let _ = self.update(message);
         }
     }
 
@@ -132,7 +190,7 @@ impl App {
     }
 
     #[cfg(test)]
-    pub(crate) fn ask_quotations(&mut self, quotations: Vec<presswork_typst::QuotedText>) -> u64 {
+    pub(crate) fn ask_quotations(&mut self, quotations: Vec<QuotedText>) -> u64 {
         let (Some(library), Some(live)) = (&mut self.library, &self.live) else {
             return 0;
         };
@@ -276,6 +334,17 @@ mod tests {
         );
     }
 
+    /// Ends the search for quotations, and gives the messages of the task after it.
+    fn found(app: &mut App, search: Task<Message>) -> Vec<Message> {
+        let mut next = Vec::new();
+        for message in run_task(search) {
+            if let Message::QuotesFound(found) = message {
+                next.extend(run_task(app.quotes_found(found)));
+            }
+        }
+        next
+    }
+
     fn text(app: &App) -> String {
         app.editor.document().buffer().to_string()
     }
@@ -299,8 +368,8 @@ mod tests {
         let (mut app, _folder) = opened();
         send(&mut app, Message::SelectWorkspace(Workspace::Write));
 
-        assert_eq!(run_task(app.follow_quotes()).len(), 0);
-        assert_eq!(run_task(app.follow_new_quotes()).len(), 0);
+        let task = app.follow_new_quotes();
+        assert_eq!(found(&mut app, task).len(), 0);
 
         assert_eq!(app.library.as_ref().unwrap().quotes().unknown().len(), 1);
         assert_eq!(run_task(app.ask_quotes()).len(), 1);
@@ -313,7 +382,43 @@ mod tests {
         app.server_project = team.server_project.take();
         assert!(app.server_project.is_some());
 
-        assert_eq!(run_task(app.follow_quotes()).len(), 1);
+        let task = app.follow_quotes();
+        assert_eq!(found(&mut app, task).len(), 1);
+    }
+
+    #[test]
+    fn the_newest_pages_wait_for_the_search_that_runs() {
+        let (mut app, _folder) = opened();
+        let first = app.follow_quotes();
+
+        assert_eq!(run_task(app.follow_quotes()).len(), 0);
+        assert_eq!(run_task(app.follow_quotes()).len(), 0);
+
+        let next = found(&mut app, first);
+        assert!(matches!(next.as_slice(), [Message::QuotesFound(_)]));
+    }
+
+    #[test]
+    fn the_quotations_of_a_closed_project_do_not_show() {
+        let (mut app, _folder) = opened();
+        let task = app.follow_new_quotes();
+        app.compiler.scratch();
+        app.library
+            .as_mut()
+            .unwrap()
+            .place_quotes(Vec::new(), Revisions::default());
+
+        found(&mut app, task);
+
+        assert_eq!(app.library.as_ref().unwrap().quotes().unknown().len(), 0);
+    }
+
+    #[test]
+    fn a_library_without_works_needs_no_search() {
+        let (mut app, _folder) = opened();
+        app.library = Some(LibraryView::new(PRESS, "Field Press".to_owned()));
+
+        assert_eq!(run_task(app.follow_quotes()).len(), 0);
     }
 
     #[test]

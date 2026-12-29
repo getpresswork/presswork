@@ -81,6 +81,16 @@ impl Files {
             .clone()
     }
 
+    pub(crate) fn used(&self) -> Vec<FileId> {
+        self.slots().keys().copied().collect()
+    }
+
+    pub(crate) fn has_read(&self, id: FileId, text: &str) -> bool {
+        self.slots().get(&id).is_some_and(|slot| {
+            matches!(slot.bytes.get(), Some(Ok(bytes)) if bytes.as_slice() == text.as_bytes())
+        })
+    }
+
     /// Keeps the state of a file directly before the compilation reads it.
     pub(crate) fn will_read(&self, path: &Path) {
         let mut states = self.0.states.lock().unwrap_or_else(PoisonError::into_inner);

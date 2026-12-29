@@ -387,6 +387,10 @@ impl LibraryView {
         self.works.as_deref().unwrap_or_default()
     }
 
+    pub(crate) fn has_works(&self) -> bool {
+        !self.known_works().is_empty()
+    }
+
     /// Tells if the library has works, or can still get them.
     fn can_have_works(&self) -> bool {
         self.works

@@ -10,6 +10,7 @@ use presswork_typst::{Analysis, Jump, Output, PagePoint, SourceRange};
 
 use super::compiling::{first_error, lasting_problem, preview_words, problem_text};
 use super::editor_menu::TextMenu;
+use super::quotations::QuoteSearch;
 use super::{App, Message, Pane, Positions};
 use crate::compiler;
 use crate::data_file::Checks;
@@ -57,6 +58,7 @@ pub(super) struct Beside {
     pub(super) text_menu: TextMenu,
     /// The time at which a person closed the notice about a busy computer.
     pub(super) busy_closed: Option<Instant>,
+    pub(super) quote_search: QuoteSearch,
 }
 
 #[derive(Debug, Default)]

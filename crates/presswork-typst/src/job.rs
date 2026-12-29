@@ -49,13 +49,16 @@ fn compile_into(world: &mut World, text: &str, deliver: impl FnOnce(Output)) {
     world.read_files_again();
     let compilation = compile_current(world);
     let continued = compilation.layouts.is_some();
+    let used = world.used_files();
     if !compilation.settled {
         world.set_earlier(None);
     } else if let Some(document) = &compilation.document {
         world.set_earlier(Some(document.clone()));
     }
     let has_document = compilation.document.is_some();
-    let analysis = Analysis::new(world.clone(), compilation.document).continued(continued);
+    let analysis = Analysis::new(world.clone(), compilation.document)
+        .continued(continued)
+        .using(used);
     deliver(Output {
         pages: None,
         diagnostics: compilation.diagnostics,

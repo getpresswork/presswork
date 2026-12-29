@@ -1,6 +1,7 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use typst::diag::{FileError, FileResult, PackageError};
 use typst::foundations::{Bytes, Datetime, Dict, Duration, IntoValue as _};
@@ -56,6 +57,28 @@ pub fn refinements(manifest: &Manifest) -> Refinements {
     }
 }
 
+/// The text of an open file.
+#[derive(Debug, Clone)]
+struct Overlay {
+    source: Source,
+    /// Whether the compilation read the text.
+    is_used: Arc<AtomicBool>,
+}
+
+impl Overlay {
+    fn new(source: Source) -> Self {
+        Self {
+            source,
+            is_used: Arc::default(),
+        }
+    }
+
+    fn read(&self) -> &Source {
+        self.is_used.store(true, Ordering::Relaxed);
+        &self.source
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct World {
     library: LazyHash<Library>,
@@ -64,7 +87,7 @@ pub struct World {
     fonts: Arc<Fonts>,
     root: Option<PathBuf>,
     main: FileId,
-    overlays: HashMap<FileId, Source>,
+    overlays: HashMap<FileId, Overlay>,
     files: Files,
     today: Option<Datetime>,
     packages: Vec<PathBuf>,
@@ -247,6 +270,24 @@ impl World {
 
     pub(crate) fn read_files_again(&mut self) {
         self.files = self.files.read_again();
+        for overlay in self.overlays.values_mut() {
+            overlay.is_used = Arc::default();
+        }
+    }
+
+    /// The files that the compilation asked for, also the ones that are not there.
+    pub(crate) fn used_files(&self) -> HashSet<FileId> {
+        let overlays = self.overlays.iter();
+        let open = overlays.filter(|(_, overlay)| overlay.is_used.load(Ordering::Relaxed));
+        open.map(|(&id, _)| id).chain(self.files.used()).collect()
+    }
+
+    /// Whether the compilation read this text in the file.
+    pub(crate) fn has_read(&self, id: FileId, text: &str) -> bool {
+        match self.overlays.get(&id) {
+            Some(overlay) => overlay.source.text() == text,
+            None => self.files.has_read(id, text),
+        }
     }
 
     pub fn set_text(&mut self, path: &Path, text: &str) {
@@ -325,23 +366,22 @@ impl World {
 
     #[must_use]
     pub fn main_text(&self) -> &str {
-        self.overlays.get(&self.main).map_or("", Source::text)
+        self.overlays
+            .get(&self.main)
+            .map_or("", |overlay| overlay.source.text())
     }
 
     pub(crate) fn set_source(&mut self, source: Source) {
-        self.overlays.insert(source.id(), source);
+        self.overlays.insert(source.id(), Overlay::new(source));
     }
 
     fn set_overlay(&mut self, id: FileId, text: &str) {
-        match self.overlays.get_mut(&id) {
-            Some(source) => {
-                if source.text() != text {
-                    source.replace(text);
-                }
-            }
-            None => {
-                self.overlays.insert(id, Source::new(id, text.to_owned()));
-            }
+        let Some(Overlay { source, .. }) = self.overlays.get_mut(&id) else {
+            self.set_source(Source::new(id, text.to_owned()));
+            return;
+        };
+        if source.text() != text {
+            source.replace(text);
         }
     }
 }
@@ -386,15 +426,15 @@ impl typst::World for World {
     }
 
     fn source(&self, id: FileId) -> FileResult<Source> {
-        if let Some(source) = self.overlays.get(&id) {
-            return Ok(source.clone());
+        if let Some(overlay) = self.overlays.get(&id) {
+            return Ok(overlay.read().clone());
         }
         self.files.source(id, || self.read(id))
     }
 
     fn file(&self, id: FileId) -> FileResult<Bytes> {
-        if let Some(source) = self.overlays.get(&id) {
-            return Ok(Bytes::new(source.text().as_bytes().to_vec()));
+        if let Some(overlay) = self.overlays.get(&id) {
+            return Ok(Bytes::new(overlay.read().text().as_bytes().to_vec()));
         }
         self.files.bytes(id, || self.read(id))
     }
@@ -467,6 +507,74 @@ mod tests {
         ]);
 
         assert_eq!(errors(&project(folder.path())), Vec::<String>::new());
+    }
+
+    fn analysis(world: &Mutex<World>) -> crate::Analysis {
+        let main = world.lock().unwrap().root.clone().unwrap().join("main.typ");
+        let text = fs::read_to_string(main).unwrap();
+        crate::job::analyze(world, &text).analysis.unwrap()
+    }
+
+    #[test]
+    fn a_compilation_knows_the_files_that_it_used() {
+        let folder = folder(&[
+            ("main.typ", "#read(\"data.txt\") #include \"one.typ\""),
+            ("one.typ", "One."),
+            ("data.txt", "Text."),
+            ("script.py", "print()"),
+        ]);
+        let mut world = project(folder.path());
+        world.set_text(Path::new("one.typ"), "One.");
+        world.set_text(Path::new("script.py"), "print(1)");
+        let world = Mutex::new(world);
+
+        for analysis in [analysis(&world), analysis(&world)] {
+            for (file, is_used) in [
+                ("main.typ", true),
+                ("one.typ", true),
+                ("data.txt", true),
+                ("script.py", false),
+            ] {
+                assert_eq!(analysis.uses(Path::new(file)), is_used, "{file}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_that_a_compilation_did_not_find_counts_as_used() {
+        let folder = folder(&[("main.typ", "#read(\"data.txt\")")]);
+        let world = Mutex::new(project(folder.path()));
+
+        assert!(analysis(&world).uses(Path::new("data.txt")));
+    }
+
+    #[test]
+    fn the_help_for_a_text_adds_no_used_files() {
+        let folder = folder(&[("main.typ", "Text."), ("notes.typ", "Notes.")]);
+        let analysis = analysis(&Mutex::new(project(folder.path())));
+
+        let notes = Path::new("notes.typ");
+        let _ = analysis.completions(Some(notes), "#re", 3, true);
+
+        assert!(!analysis.uses(notes));
+    }
+
+    #[test]
+    fn a_compilation_knows_the_text_that_it_read() {
+        let folder = folder(&[
+            ("main.typ", "#include \"one.typ\"\n#include \"two.typ\""),
+            ("one.typ", "One."),
+            ("two.typ", "Two."),
+        ]);
+        let mut world = project(folder.path());
+        world.set_text(Path::new("two.typ"), "Second.");
+        let analysis = analysis(&Mutex::new(world));
+
+        assert!(analysis.has_read(Path::new("one.typ"), "One."));
+        assert!(!analysis.has_read(Path::new("one.typ"), "Other."));
+        assert!(analysis.has_read(Path::new("two.typ"), "Second."));
+        assert!(!analysis.has_read(Path::new("two.typ"), "Two."));
+        assert!(!analysis.has_read(Path::new("three.typ"), ""));
     }
 
     #[test]

@@ -3,7 +3,6 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use futures::channel::oneshot;
 use iced::Task;
 use presswork_editor::{Mark, MarkKind};
 use presswork_language::{Dictionaries, Dictionary, HouseStyle, RuleProblem, StyleError, WordList};
@@ -14,6 +13,7 @@ use presswork_typst::{
     Analysis, Misspelling, SourceCheck, SourceProblem, SourceRange, Spelling, StyleProblem,
 };
 
+use crate::background::background;
 use crate::chrome::shortcut;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::toolchain_panel::sentence;
@@ -248,7 +248,9 @@ impl Proofreader {
         let style = Arc::clone(&self.style);
         let checks = self.source_checks.clone();
         Task::perform(
-            background(move || findings(&analysis, &dictionaries, style, &checks)),
+            background("proofreading", move || {
+                findings(&analysis, &dictionaries, style, &checks)
+            }),
             move |findings| Message::Checked {
                 revisions,
                 findings: Arc::new(findings.unwrap_or_default()),
@@ -438,7 +440,7 @@ pub(crate) async fn suggestions(
     word: String,
     language: String,
 ) -> Vec<String> {
-    background(move || {
+    background("proofreading", move || {
         let (language, region) = match language.split_once('-') {
             Some((language, region)) => (language, Some(region)),
             None => (language.as_str(), None),
@@ -585,22 +587,10 @@ pub(crate) fn load(root: Option<&Path>) -> Dictionaries {
 }
 
 pub(crate) fn load_task(root: Option<std::path::PathBuf>) -> Task<Message> {
-    Task::perform(background(move || load(root.as_deref())), |dictionaries| {
-        Message::Loaded(Arc::new(dictionaries.unwrap_or_default()))
-    })
-}
-
-async fn background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
-    let (sender, receiver) = oneshot::channel();
-    let spawned = std::thread::Builder::new()
-        .name("proofreading".to_owned())
-        .spawn(move || {
-            let _ = sender.send(work());
-        });
-    if let Err(error) = spawned {
-        tracing::error!(%error, "The proofreading thread did not start");
-    }
-    receiver.await.ok()
+    Task::perform(
+        background("proofreading", move || load(root.as_deref())),
+        |dictionaries| Message::Loaded(Arc::new(dictionaries.unwrap_or_default())),
+    )
 }
 
 #[cfg(test)]

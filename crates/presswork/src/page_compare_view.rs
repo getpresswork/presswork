@@ -14,6 +14,7 @@ use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, space as gap, style};
 use uuid::Uuid;
 
+use crate::background::background;
 use crate::i18n::{FluentArgs, Localizer};
 
 const SCALE: f32 = 1.5;
@@ -328,9 +329,11 @@ pub(crate) fn compile_and_compare(
             let Some(before) = typeset else {
                 return Message::Compared(revision, Err(Failure::Revision));
             };
-            background(move || compared(revision, &before, &after, 0, marks))
-                .await
-                .unwrap_or(Message::Compared(revision, Err(Failure::Revision)))
+            background("page-compare", move || {
+                compared(revision, &before, &after, 0, marks)
+            })
+            .await
+            .unwrap_or(Message::Compared(revision, Err(Failure::Revision)))
         },
         |message| message,
     )
@@ -344,7 +347,9 @@ pub(crate) fn compare(
     marks: Marks,
 ) -> Task<Message> {
     Task::perform(
-        background(move || compared(revision, &before, &after, selected, marks)),
+        background("page-compare", move || {
+            compared(revision, &before, &after, selected, marks)
+        }),
         move |message| message.unwrap_or(Message::Compared(revision, Err(Failure::Revision))),
     )
 }
@@ -352,7 +357,7 @@ pub(crate) fn compare(
 pub(crate) fn mark(request: MarkRequest, marks: Marks) -> Task<Message> {
     let revision = request.revision;
     Task::perform(
-        background(move || {
+        background("page-compare", move || {
             marked(
                 &request.before.0,
                 &request.after.0,
@@ -419,20 +424,6 @@ pub(crate) fn marked(
         before: old.map(handle),
         after: new.map(handle),
     }
-}
-
-async fn background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
-    let (sender, receiver) = futures::channel::oneshot::channel();
-    let spawned = std::thread::Builder::new()
-        .name("page-compare".to_owned())
-        .spawn(move || {
-            let _ = sender.send(work());
-        });
-    if let Err(error) = spawned {
-        tracing::error!(%error, "The page compare thread did not start");
-        return None;
-    }
-    receiver.await.ok()
 }
 
 #[cfg(test)]

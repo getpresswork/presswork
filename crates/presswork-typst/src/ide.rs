@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -44,6 +45,7 @@ pub struct Analysis {
     document: Option<Arc<PagedDocument>>,
     page_names: PageNames,
     continued: bool,
+    used: Option<Arc<HashSet<FileId>>>,
 }
 
 impl Analysis {
@@ -55,6 +57,7 @@ impl Analysis {
                 .map_or_else(PageNames::default, PageNames::of),
             document: document.map(Arc::new),
             continued: false,
+            used: None,
         }
     }
 
@@ -64,6 +67,30 @@ impl Analysis {
 
     pub(crate) fn is_continued(&self) -> bool {
         self.continued
+    }
+
+    pub(crate) fn using(self, used: HashSet<FileId>) -> Self {
+        Self {
+            used: Some(Arc::new(used)),
+            ..self
+        }
+    }
+
+    /// Whether another text in the file can change the pages. The answer is yes if
+    /// this is not known.
+    #[must_use]
+    pub fn uses(&self, file: &Path) -> bool {
+        let (Some(used), Some(file)) = (&self.used, file_id(file)) else {
+            return true;
+        };
+        // A project that is a package can also read the file through the name of the package.
+        used.contains(&file) || used.iter().any(|id| id.get().vpath() == file.get().vpath())
+    }
+
+    /// Whether the compilation read this text in the file.
+    #[must_use]
+    pub fn has_read(&self, file: &Path, text: &str) -> bool {
+        file_id(file).is_some_and(|file| self.world.has_read(file, text))
     }
 
     /// Whether the disk has another text, picture, or data file than the compilation

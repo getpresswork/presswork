@@ -1,3 +1,4 @@
+use std::ffi::OsStr;
 use std::path::Path;
 use std::time::Duration;
 
@@ -6,13 +7,14 @@ use iced::widget::{button, container, tooltip};
 use iced::{Element, Task};
 use presswork_data::without_long_list;
 use presswork_preview::{Action, PROBLEM_WAIT, Words};
+use presswork_project::WORD_LIST;
 use presswork_text::Position;
-use presswork_typst::{Diagnostic, Output, Severity, SourceRange};
+use presswork_typst::{Analysis, Diagnostic, Output, Severity, SourceRange};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
 use presswork_ui::{font_size, space as gap};
 
-use super::{App, Message, compiled, status_text};
+use super::{App, FileSnapshot, Message, compiled, status_text};
 use crate::chrome;
 use crate::compiler::Progress;
 use crate::files::display_path;
@@ -27,6 +29,75 @@ impl App {
         } else {
             Task::none()
         }
+    }
+
+    /// Compiles again after a change of the file if the pages, or the marks in the text,
+    /// can be different.
+    pub(super) fn compile_after_change(&mut self, file: Option<&Path>) -> Task<Message> {
+        if self.pages_depend_on(file) {
+            self.request_compile()
+        } else {
+            Task::none()
+        }
+    }
+
+    fn pages_depend_on(&self, file: Option<&Path>) -> bool {
+        let Some(file) = file else {
+            return true;
+        };
+        let is_checked = |extension: &OsStr| extension == "typ" || extension == "toml";
+        file.extension().is_some_and(is_checked)
+            || file == Path::new(WORD_LIST)
+            || self
+                .compiled_analysis()
+                .is_none_or(|analysis| analysis.uses(file))
+    }
+
+    /// The last compilation read the text of an opened file from the disk. Thus the pages
+    /// are correct, and only the marks in the text need the state of the editor.
+    pub(super) fn compile_opened(&mut self) -> Task<Message> {
+        if self.is_late() {
+            return self.request_compile();
+        }
+        let Some(analysis) = self.compiled_analysis() else {
+            return Task::none();
+        };
+        let opened: Vec<FileSnapshot> = self
+            .open_files()
+            .filter(|(path, _)| self.compiled_state(path).is_none() && analysis.uses(path))
+            .map(|(path, editor)| FileSnapshot::of(path, editor))
+            .collect();
+        if opened.is_empty() {
+            return Task::none();
+        }
+        self.compiled_files.extend(opened);
+        if self
+            .compiled
+            .as_ref()
+            .is_some_and(|output| output.has_pages())
+        {
+            Task::batch([self.proofread(), self.follow_quotes()])
+        } else {
+            Task::none()
+        }
+    }
+
+    /// Whether the last compilation read another text than an open file has now.
+    pub(super) fn is_late(&self) -> bool {
+        let Some(analysis) = self.compiled_analysis() else {
+            return true;
+        };
+        self.open_files().any(|(path, editor)| {
+            self.pages_depend_on(Some(path))
+                && match self.compiled_state(path) {
+                    Some(snapshot) => snapshot.revision != editor.revision(),
+                    None => !analysis.has_read(path, &Self::pages_text(editor)),
+                }
+        })
+    }
+
+    pub(super) fn compiled_analysis(&self) -> Option<&Analysis> {
+        self.compiled.as_ref()?.analysis.as_ref()
     }
 
     pub(super) fn start_compile(&mut self) -> Task<Message> {
@@ -217,6 +288,113 @@ mod tests {
 
     fn shows(app: &App, words: &str) -> bool {
         simulator(app.view()).find(words).is_ok()
+    }
+
+    /// A project with a chapter, a table, and a program that the pages do not use.
+    fn book() -> (App, tempfile::TempDir) {
+        let folder = tempfile::tempdir().unwrap();
+        for (path, text) in [
+            ("presswork.toml", "[project]\nname = \"The Book\"\n"),
+            ("main.typ", "#include \"one.typ\"\n#read(\"prices.csv\")\n"),
+            ("one.typ", "#text(font: \"No Such Font\")[One.]\n"),
+            ("prices.csv", "Ink, 3\n"),
+            ("cover.py", "print(1)\n"),
+        ] {
+            std::fs::write(folder.path().join(path), text).unwrap();
+        }
+        let mut app = App::with_toolchains(presswork_log::LogStore::with_capacity(10), None);
+        let root = folder.path().to_path_buf();
+        send(&mut app, Message::FolderPicked(Some(root)));
+        app.compile_now();
+        (app, folder)
+    }
+
+    fn open(app: &mut App, file: &str) {
+        let open = crate::file_panel::Message::Open(file.into());
+        send(app, Message::Files(open));
+    }
+
+    fn type_text(app: &mut App) {
+        let action = presswork_editor::Action::Insert("4".to_owned());
+        send(app, Message::Editor(action));
+    }
+
+    #[test]
+    fn a_change_in_a_file_that_the_pages_do_not_use_starts_no_compilation() {
+        let (mut app, _folder) = book();
+        open(&mut app, "cover.py");
+        assert!(!app.compiler.is_running());
+
+        type_text(&mut app);
+
+        assert!(!app.compiler.is_running());
+    }
+
+    #[test]
+    fn a_change_in_a_file_that_the_pages_use_starts_a_compilation() {
+        for file in ["main.typ", "one.typ", "prices.csv"] {
+            let (mut app, _folder) = book();
+            open(&mut app, file);
+
+            type_text(&mut app);
+
+            assert!(app.compiler.is_running(), "{file}");
+        }
+    }
+
+    #[test]
+    fn an_opened_chapter_shows_its_marks_without_a_compilation() {
+        let (mut app, _folder) = book();
+
+        open(&mut app, "one.typ");
+
+        assert!(!app.compiler.is_running());
+        let marks = app.diagnostic_marks();
+        assert!(
+            matches!(marks.as_slice(), [mark] if mark.kind == presswork_editor::MarkKind::Warning)
+        );
+    }
+
+    #[test]
+    fn an_opened_file_with_another_text_than_the_pages_starts_a_compilation() {
+        let (mut app, folder) = book();
+        std::fs::write(folder.path().join("prices.csv"), "Ink, 4\n").unwrap();
+
+        open(&mut app, "prices.csv");
+
+        assert!(app.compiler.is_running());
+    }
+
+    #[test]
+    fn a_failed_program_waits_for_the_next_change() {
+        let (mut app, _folder) = book();
+        let failed = Message::CompileFailed {
+            generation: app.compiler.generation(),
+            revision: 0,
+            error: "no such program".to_owned(),
+        };
+
+        send(&mut app, failed);
+        assert!(!app.compiler.is_running());
+
+        type_text(&mut app);
+        assert!(app.compiler.is_running());
+    }
+
+    #[test]
+    fn the_pages_follow_a_change_in_a_file_that_they_start_to_use() {
+        let (mut app, _folder) = book();
+        let read = presswork_editor::Action::Insert("#read(\"cover.py\")\n".to_owned());
+        send(&mut app, Message::Editor(read));
+        let (sources, map, revision, files) = app.compile_sources();
+        let output = app.compiler.run_now(sources);
+        open(&mut app, "cover.py");
+        type_text(&mut app);
+
+        let generation = app.compiler.generation();
+        send(&mut app, compiled(generation, revision, output, map, files));
+
+        assert!(app.compiler.is_running());
     }
 
     #[test]
