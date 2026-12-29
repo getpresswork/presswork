@@ -8,7 +8,7 @@ use ty_python_semantic::types::ide_support::{CallSignatureDetails, call_signatur
 
 use crate::Engine;
 use crate::docs;
-use crate::name::short_type;
+use crate::name::{short_type, shown};
 
 /// The function whose arguments are at the cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,7 +100,7 @@ impl Engine {
             has_keywords |= details.label.contains(&format!("*, {}", param.label));
             params.push(Param {
                 name: stars(param.is_variadic, param.is_keyword_variadic) + bare(&param.name),
-                types: short_type(&param.ty.display(&self.db, &environment).to_string()),
+                types: short_type(&shown(&param.ty.display(&self.db, &environment))),
                 default: param
                     .label
                     .rsplit_once(" = ")
@@ -269,7 +269,7 @@ mod tests {
         let docs = columns.unwrap().docs.as_deref().unwrap();
         assert_eq!(
             docs,
-            "The column sizes. See the grid documentation for more information on track sizing. The default is `()`."
+            "The column sizes. See the grid documentation for more information on track sizing. The default is ()."
         );
     }
 

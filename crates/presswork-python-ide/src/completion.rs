@@ -7,7 +7,7 @@ use ty_module_resolver::ModuleName;
 
 use crate::Engine;
 use crate::cursor::{Module, Word};
-use crate::name::short_type;
+use crate::name::{short_type, shown};
 
 const KEYWORDS: [&str; 36] = [
     "False", "None", "True", "and", "as", "assert", "async", "await", "break", "case", "class",
@@ -198,10 +198,12 @@ impl Engine {
                 } else {
                     Group::Name
                 };
-                let shown = name.ty.map(|kind| kind.display(&self.db, &environment));
+                let kind = name
+                    .ty
+                    .map(|kind| shown(&kind.display(&self.db, &environment)));
                 let item = Completion {
                     label: name.name.to_string(),
-                    detail: shown.and_then(|kind| short_type(&kind.to_string())),
+                    detail: kind.and_then(|kind| short_type(&kind)),
                     text: name.name.to_string(),
                 };
                 (group, item)

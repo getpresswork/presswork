@@ -2,7 +2,7 @@
 pub(crate) fn summary(docs: &str) -> Option<String> {
     let lines = docs.trim().lines().map(str::trim);
     let words: Vec<&str> = lines.take_while(|line| !line.is_empty()).collect();
-    (!words.is_empty()).then(|| words.join(" "))
+    (!words.is_empty()).then(|| plain(&words.join(" ")))
 }
 
 /// What the documentation says about one parameter, in the style of Google.
@@ -36,7 +36,12 @@ pub(crate) fn argument(docs: &str, name: &str) -> Option<String> {
         }
     }
     let words = words.join(" ");
-    (!words.is_empty()).then_some(words)
+    (!words.is_empty()).then(|| plain(&words))
+}
+
+/// The signs around code are for a page that can show code in a different font.
+fn plain(words: &str) -> String {
+    words.replace('`', "")
 }
 
 #[cfg(test)]
@@ -51,6 +56,7 @@ mod tests {
             summary(DOCS).as_deref(),
             Some("Find a line with the words.")
         );
+        assert_eq!(summary("Use `None`.").as_deref(), Some("Use None."));
         assert_eq!(summary("  \n"), None);
     }
 

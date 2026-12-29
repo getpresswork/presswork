@@ -55,8 +55,7 @@ impl Engine {
         let (target, name, _) = target(&nodes, offset)?;
         let kind = target.kind(&module.model);
         let environment = module.model.program_environment();
-        let code =
-            kind.and_then(|kind| code(&name, &kind.display(&self.db, &environment).to_string()));
+        let code = kind.and_then(|kind| code(&name, &shown(&kind.display(&self.db, &environment))));
         let docs = self
             .definitions(&module.model, &target)
             .into_iter()
@@ -224,6 +223,20 @@ fn code(name: &str, kind: &str) -> Option<String> {
     (kind != "Unknown").then(|| format!("{name}: {kind}"))
 }
 
+/// The text of a type. ty counts the parts that a long type leaves out, and an ellipsis
+/// is sufficient for the reader.
+pub(crate) fn shown(kind: &impl std::fmt::Display) -> String {
+    let text = kind.to_string();
+    let mut parts = text.split("... omitted ");
+    let mut shown = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let end = part.find([']', ')', ',']).unwrap_or(part.len());
+        shown.push('…');
+        shown.push_str(&part[end..]);
+    }
+    shown
+}
+
 /// The type for a narrow place.
 pub(crate) fn short_type(kind: &str) -> Option<String> {
     if kind == "Unknown" {
@@ -343,6 +356,14 @@ mod tests {
     fn a_definition_does_not_lead_to_itself() {
         assert_eq!(definition("def pa|per(): ..."), None);
         assert_eq!(definition("pa|per = 1"), None);
+    }
+
+    #[test]
+    fn a_type_does_not_count_the_parts_that_it_leaves_out() {
+        let kind = "list[int | str | ... omitted 5 union elements] | None";
+
+        assert_eq!(shown(&kind), "list[int | str | …] | None");
+        assert_eq!(shown(&"int | str"), "int | str");
     }
 
     #[test]
