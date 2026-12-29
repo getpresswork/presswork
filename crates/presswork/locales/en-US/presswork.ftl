@@ -421,6 +421,7 @@ tasks-more = { $count } more
 tasks-empty = This project has no tasks. Add the first task.
 tasks-placeholder = New task
 tasks-add = Add
+tasks-open = Open
 tasks-to-do = To do
 tasks-in-progress = In progress
 tasks-done = Done

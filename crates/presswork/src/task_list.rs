@@ -5,6 +5,8 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use presswork_api::{Comment, Member, NewTask, Patch, Task as ProjectTask, TaskChange, TaskState};
+use presswork_ui::context_menu::context_menu;
+use presswork_ui::icon::Icon;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
@@ -19,6 +21,7 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
 use crate::offline_queue::{self, Change, Sent};
+use crate::right_click;
 use crate::server_dialog::{Account, Connection, Problem, problem, problem_text};
 use crate::your_tasks::due_text;
 
@@ -107,6 +110,10 @@ pub(crate) enum Message {
     Release,
     LetGo,
     ChangeText(Uuid),
+    /// Opens the task with its form for the text.
+    OpenText(Uuid),
+    /// Opens the task with the question before the delete.
+    OpenDelete(Uuid),
     Text(text_form::Message),
     Delete,
     Keep,
@@ -304,6 +311,8 @@ impl TaskList {
                 return TextForm::focus();
             }
             Message::Text(message) => return self.text_message(message, connection),
+            Message::OpenText(id) => return self.open_text(id, connection),
+            Message::OpenDelete(id) => return self.open_delete(id, connection),
             Message::Delete => self.deleting = true,
             Message::Keep => self.deleting = false,
             Message::ConfirmDelete(id) => return self.delete(id, connection),
@@ -402,6 +411,18 @@ impl TaskList {
         self.due_invalid = false;
         self.editing = Some(id);
         self.load_comments(connection)
+    }
+
+    fn open_text(&mut self, id: Uuid, connection: &Connection) -> Task<Message> {
+        let opened = self.open(id, connection);
+        self.text_form = self.task(id).map(TextForm::of);
+        Task::batch([opened, TextForm::focus()])
+    }
+
+    fn open_delete(&mut self, id: Uuid, connection: &Connection) -> Task<Message> {
+        let opened = self.open(id, connection);
+        self.deleting = true;
+        opened
     }
 
     pub(crate) fn load_comments(&self, connection: &Connection) -> Task<Message> {
@@ -675,7 +696,7 @@ impl TaskList {
     }
 
     fn entry<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
-        let line = self.line(task, localizer);
+        let line = self.with_menu(self.line(task, localizer), task, localizer);
         if self.editing != Some(task.id) {
             return container(line).padding([gap::XXS, gap::S]).into();
         }
@@ -683,6 +704,33 @@ impl TaskList {
             .padding(padding::all(gap::XXS).horizontal(gap::S).bottom(gap::S))
             .style(style::card)
             .into()
+    }
+
+    fn with_menu<'a>(
+        &self,
+        row: Element<'a, Message>,
+        task: &ProjectTask,
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
+        let localizer = localizer.clone();
+        let (id, state) = (task.id, task.state);
+        let is_open = self.editing == Some(id);
+        let may_delete = self.may_delete(task);
+        context_menu(row, id, move || {
+            let command = |icon, text, message| right_click::entry(&localizer, icon, text, message);
+            let change = |icon, text, to| {
+                command(icon, text, Message::SetState(id, to)).enabled(state != to)
+            };
+            vec![
+                command(Icon::ListChecks, "tasks-open", Message::Edit(id)).enabled(!is_open),
+                change(Icon::Circle, "tasks-to-do", TaskState::ToDo).group(),
+                change(Icon::CircleDot, "tasks-in-progress", TaskState::InProgress),
+                change(Icon::CircleCheck, "tasks-done", TaskState::Done),
+                command(Icon::Pencil, "tasks-change-text", Message::OpenText(id)).group(),
+                command(Icon::Trash2, "tasks-delete", Message::OpenDelete(id)).enabled(may_delete),
+            ]
+        })
+        .into()
     }
 
     fn line<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
@@ -976,7 +1024,7 @@ mod tests {
     use super::*;
     use crate::i18n::Localizer;
     use crate::server_dialog::{Connection, Problem};
-    use crate::testing::{Route, run_task, serve, waits};
+    use crate::testing::{Route, right_click, run_task, serve, waits};
 
     const NOTES: Uuid = Uuid::from_u128(2);
     const COVER: Uuid = Uuid::from_u128(5);
@@ -1059,6 +1107,35 @@ mod tests {
         ] {
             assert!(shows(&list, words), "{words} is not in the list");
         }
+    }
+
+    #[test]
+    fn a_right_click_on_a_task_opens_its_commands_in_each_layout() {
+        let mut list = loaded();
+        let localizer = Localizer::english();
+        for layout in [Layout::List, Layout::Board, Layout::Calendar] {
+            let _ = list.update(Message::Show(layout), &connection());
+            let mut ui = simulator(list.view(&localizer));
+
+            assert!(right_click(&mut ui, "Proof the cover"), "{layout:?}");
+
+            ui.click("Delete").unwrap();
+            let messages: Vec<Message> = ui.into_messages().collect();
+            assert!(
+                matches!(messages.as_slice(), [Message::OpenDelete(COVER)]),
+                "{layout:?}: {messages:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn delete_in_the_menu_opens_the_task_and_asks_first() {
+        let mut list = loaded();
+
+        let _ = list.update(Message::OpenDelete(COVER), &connection());
+
+        assert!(list.is_open(COVER));
+        assert!(shows(&list, "Delete the task and its comments"));
     }
 
     #[test]

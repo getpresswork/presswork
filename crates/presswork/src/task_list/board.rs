@@ -291,10 +291,12 @@ impl TaskList {
             .iter()
             .filter(|task| task.due_date.is_none())
             .collect();
-        let items = row(undated.into_iter().map(|task| self.day_item(task, Shrink)))
-            .spacing(gap::XS)
-            .wrap()
-            .vertical_spacing(gap::XS);
+        let items = row(undated
+            .into_iter()
+            .map(|task| self.day_item(task, Shrink, localizer)))
+        .spacing(gap::XS)
+        .wrap()
+        .vertical_spacing(gap::XS);
         let content = column![
             text(localizer.text("tasks-no-date"))
                 .size(font_size::SMALL)
@@ -329,6 +331,7 @@ impl TaskList {
                 localizer.format("tasks-more", &args)
             })
             .collect();
+        let localizer = localizer.clone();
         let content = responsive(move |size| {
             let number = text(date.day().to_string()).size(font_size::SMALL);
             let number = if date == self.today {
@@ -353,13 +356,21 @@ impl TaskList {
             let heading = row![number, space::horizontal()]
                 .push(hidden)
                 .align_y(Vertical::Center);
-            let items = due.iter().take(shown).map(|task| self.day_item(task, Fill));
+            let items = due
+                .iter()
+                .take(shown)
+                .map(|task| self.day_item(task, Fill, &localizer));
             column![heading].extend(items).spacing(gap::XXS).into()
         });
         self.target(Place::Day(Some(date)), content.into(), Fill)
     }
 
-    fn day_item<'a>(&self, task: &'a ProjectTask, width: Length) -> Element<'a, Message> {
+    fn day_item<'a>(
+        &self,
+        task: &'a ProjectTask,
+        width: Length,
+        localizer: &Localizer,
+    ) -> Element<'a, Message> {
         let done = task.state == TaskState::Done;
         let title = line(task.title.as_str()).size(font_size::SMALL);
         let title = if done || self.board.drags(task.id) {
@@ -369,15 +380,15 @@ impl TaskList {
         } else {
             title
         };
-        mouse_area(
+        let item = mouse_area(
             container(title)
                 .padding([gap::XXS, gap::XS])
                 .width(width)
                 .style(style::code_block),
         )
         .on_press(Message::Grab(task.id))
-        .interaction(self.board.hand())
-        .into()
+        .interaction(self.board.hand());
+        self.with_menu(item.into(), task, localizer)
     }
 
     fn item<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
@@ -407,15 +418,15 @@ impl TaskList {
         } else {
             title
         };
-        mouse_area(
+        let item = mouse_area(
             container(column![title, line.wrap()].spacing(gap::XXS))
                 .padding([gap::XS, gap::S])
                 .width(Fill)
                 .style(style::card),
         )
         .on_press(Message::Grab(task.id))
-        .interaction(self.board.hand())
-        .into()
+        .interaction(self.board.hand());
+        self.with_menu(item.into(), task, localizer)
     }
 
     fn copy(&self) -> Option<Element<'_, Message>> {

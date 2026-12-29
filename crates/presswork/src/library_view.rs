@@ -1604,7 +1604,7 @@ mod tests {
     use presswork_client::Api;
 
     use super::*;
-    use crate::testing::{Route, key_press, run_task, serve, waits};
+    use crate::testing::{Route, key_press, right_click, run_task, serve, waits};
 
     const PRESS: Uuid = Uuid::from_u128(1);
     const NOTES: Uuid = Uuid::from_u128(10);
@@ -2369,6 +2369,28 @@ mod tests {
             clicks_on(&view, "library-copy-key").as_slice(),
             [Message::CopyKey(key)] if key == "@field-notes"
         ));
+    }
+
+    #[test]
+    fn a_right_click_on_a_work_cites_it_or_copies_its_key() {
+        for command in ["Cite", "Copy the citation key"] {
+            let view = shelf();
+            let localizer = Localizer::english();
+            let mut ui = simulator(view.view(&localizer));
+            assert!(right_click(&mut ui, "Field Notes"));
+
+            ui.click(command).unwrap();
+
+            let messages: Vec<Message> = ui.into_messages().collect();
+            assert!(
+                match messages.as_slice() {
+                    [Message::CiteWork(key)] => command == "Cite" && key == "field-notes",
+                    [Message::CopyKey(key)] => command != "Cite" && key == "@field-notes",
+                    _ => false,
+                },
+                "{messages:?}"
+            );
+        }
     }
 
     #[test]

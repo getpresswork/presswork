@@ -8,6 +8,7 @@ use jiff::tz::TimeZone;
 use presswork_api::{
     Anchor, Backlink, Comment, Member, NewTicket, Patch, Ticket, TicketChange, TicketState,
 };
+use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::Icon;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
@@ -21,6 +22,7 @@ use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
 use crate::offline_queue::{self, Change, Sent};
+use crate::right_click;
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 use crate::tool_header;
 
@@ -605,6 +607,10 @@ impl TicketPanel {
         localizer: &Localizer,
     ) -> Element<'a, Message> {
         let selected = self.selected == Some(ticket.id);
+        let (label, state) = match ticket.state {
+            TicketState::Open => ("tickets-resolve", TicketState::Resolved),
+            TicketState::Resolved => ("tickets-reopen", TicketState::Open),
+        };
         let mut thread = column![heading(ticket, detached, localizer)].spacing(gap::XS);
         if let Some(assignee) = &ticket.assignee {
             let mut args = FluentArgs::new();
@@ -621,18 +627,27 @@ impl TicketPanel {
             thread = thread.push(written(comment, time, selected));
         }
         if !selected {
-            return button(thread)
+            let row = button(thread)
                 .padding([gap::XS, gap::S])
                 .width(Fill)
                 .style(style::list_item(false))
-                .on_press(Message::Select(ticket.id))
-                .into();
+                .on_press(Message::Select(ticket.id));
+            let (localizer, id) = (localizer.clone(), ticket.id);
+            return context_menu(row, id, move || {
+                let command =
+                    |icon, text, message| right_click::entry(&localizer, icon, text, message);
+                vec![
+                    command(
+                        Icon::MessageSquareReply,
+                        "tickets-reply",
+                        Message::Select(id),
+                    ),
+                    command(Icon::Check, label, Message::SetState(id, state)),
+                ]
+            })
+            .into();
         }
         let ready = !self.reply().trim().is_empty();
-        let (label, state) = match ticket.state {
-            TicketState::Open => ("tickets-resolve", TicketState::Resolved),
-            TicketState::Resolved => ("tickets-reopen", TicketState::Open),
-        };
         thread = thread
             .push(
                 text_input(&localizer.text("tickets-reply-placeholder"), self.reply())
@@ -831,6 +846,7 @@ mod tests {
     use presswork_client::Api;
 
     use super::*;
+    use crate::testing::right_click;
 
     const MAIN: Uuid = Uuid::from_u128(3);
     const QUERY: Uuid = Uuid::from_u128(8);
@@ -993,6 +1009,21 @@ mod tests {
         assert!(shows(&panel, "Plural?", &[]));
         assert!(!shows(&panel, "Send", &[]));
         assert_eq!(panel.open_tickets().count(), 2);
+    }
+
+    #[test]
+    fn a_right_click_on_a_ticket_can_resolve_it() {
+        let panel = loaded();
+        let localizer = Localizer::english();
+        let mut ui = simulator(panel.view(&localizer, &[], Vec::new()));
+
+        assert!(right_click(&mut ui, "Which number?"));
+        ui.click("Resolve").unwrap();
+
+        assert!(matches!(
+            ui.into_messages().collect::<Vec<_>>().as_slice(),
+            [Message::SetState(QUERY, TicketState::Resolved)]
+        ));
     }
 
     #[test]

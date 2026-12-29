@@ -4,6 +4,7 @@ use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{button, column, container, row, rule, space, tooltip};
 use iced::{Element, Fill, Theme};
 use presswork_api::{Edition, FileState, SearchHit, Work};
+use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::{Line, line};
 use presswork_ui::rows::Rows;
@@ -16,6 +17,7 @@ use uuid::Uuid;
 use crate::chrome;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::library_view::Message;
+use crate::right_click::entry;
 
 pub(crate) const LIST: &str = "library-works-list";
 const ROW: f32 = 44.0;
@@ -243,13 +245,26 @@ fn work_row<'a>(
         .align_y(Vertical::Center),
     ]
     .spacing(gap::XXS);
-    button(content)
+    let row = button(content)
         .width(Fill)
         .height(ROW)
         .padding([gap::XS, gap::S])
         .style(quiet_item(selected))
-        .on_press_maybe(active.then_some(Message::Select(work.id)))
-        .into()
+        .on_press_maybe(active.then_some(Message::Select(work.id)));
+    let (localizer, key) = (localizer.clone(), work.key.clone());
+    context_menu(row, work.id, move || {
+        let copied = Message::CopyKey(format!("@{key}"));
+        vec![
+            entry(
+                &localizer,
+                Icon::Quote,
+                "library-cite",
+                Message::CiteWork(key.clone()),
+            ),
+            entry(&localizer, Icon::Copy, "library-copy-key", copied),
+        ]
+    })
+    .into()
 }
 
 pub(crate) fn quiet_item(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
