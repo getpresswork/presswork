@@ -243,6 +243,14 @@ impl TextDocument {
         if cursor.container != self.text.id() {
             return None;
         }
+        // Loro writes an error to the log for an operation that is not in the document. The app asks
+        // for positions while it draws, so each picture would add an error.
+        if cursor
+            .id
+            .is_some_and(|id| !self.doc.oplog_vv().includes_id(id))
+        {
+            return None;
+        }
         let found = self.doc.get_cursor_pos(&cursor).ok()?;
         let after = cursor.side == Side::Right && cursor.id.is_some() && found.update.is_none();
         let unicode = found.current.pos + usize::from(after);
@@ -378,6 +386,7 @@ fn changes(old: &str, delta: &[TextDelta]) -> Result<ChangeSet, SyncError> {
 mod tests {
     use std::ops::Range;
 
+    use presswork_log::LogConfig;
     use presswork_text::{Buffer, ChangeSet, Edit, Position, SuggestionKind};
     use proptest::prelude::*;
     use proptest::sample::Index;
@@ -530,6 +539,20 @@ mod tests {
 
         assert_eq!(bob.document.position(&cursor), None);
         assert_eq!(bob.document.position(b"garbage"), None);
+    }
+
+    #[test]
+    fn a_cursor_in_text_that_did_not_arrive_writes_nothing_to_the_log() {
+        let (mut ann, bob) = shared("Proof");
+        ann.edit(&insert(&ann.document, 5, "s and more"));
+        let cursor = ann.document.cursor(at(9)).unwrap();
+        let (subscriber, logging) = presswork_log::build(&LogConfig::default()).unwrap();
+
+        let position =
+            tracing::subscriber::with_default(subscriber, || bob.document.position(&cursor));
+
+        assert_eq!(position, None);
+        assert_eq!(logging.store.after(0), []);
     }
 
     #[test]

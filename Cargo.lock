@@ -5866,9 +5866,11 @@ name = "presswork-sync"
 version = "1.0.0-alpha.1"
 dependencies = [
  "loro",
+ "presswork-log",
  "presswork-text",
  "proptest",
  "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]
