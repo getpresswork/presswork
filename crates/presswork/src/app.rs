@@ -181,6 +181,7 @@ mod writing;
 
 use compiling::preview_words;
 
+const TOOLTIP_LINES: usize = 12;
 const MARK_SIZE: f32 = 16.0;
 const BRAND: &str = "presswork-menu";
 const EDITOR: &str = "editor";
@@ -3373,9 +3374,11 @@ impl App {
         self.notice = Some(self.localizer.format("preview-jump-other-file", &args));
     }
 
+    /// Goes to a part of the document. The preview always moves, so the part is at the same
+    /// height after each click.
     fn go_to(&mut self, point: Option<PagePoint>, source: Option<SourceRange>) -> Task<Message> {
         let preview = match point {
-            Some(point) => self.preview.show_point(point, Instant::now()),
+            Some(point) => self.preview.go_to_point(point, Instant::now()),
             None => Task::none(),
         };
         let (file, start) = match source {
@@ -4058,7 +4061,7 @@ impl App {
         self.help.tooltip = tooltip.map(|tooltip| {
             let (text, code) = match tooltip {
                 presswork_typst::Tooltip::Text(text) => (text, false),
-                presswork_typst::Tooltip::Code(code) => (code, true),
+                presswork_typst::Tooltip::Code(code) => (first_lines(code), true),
             };
             presswork_editor::Tooltip {
                 position,
@@ -7902,6 +7905,14 @@ fn vim_mode_id(mode: VimMode) -> &'static str {
     }
 }
 
+/// The start of a value. A list of all headings of a book has thousands of lines.
+fn first_lines(code: String) -> String {
+    let Some((end, _)) = code.match_indices('\n').nth(TOOLTIP_LINES - 1) else {
+        return code;
+    };
+    format!("{}\n…", &code[..end])
+}
+
 fn status_text<'a>(content: String) -> Element<'a, Message> {
     container(text(content).size(font_size::SMALL).style(style::muted))
         .padding([0.0, gap::S])
@@ -8236,6 +8247,23 @@ mod tests {
             position: Position::new(offset),
             revision: app.editor.revision(),
             tooltip: Some(tooltip),
+        }
+    }
+
+    #[test]
+    fn a_long_value_shows_only_its_first_lines() {
+        let mut app = compiled_app(LENGTH);
+        let lines = |count: usize| vec!["line"; count].join("\n");
+        send(&mut app, hover_at(5));
+
+        for (value, shown) in [
+            (lines(TOOLTIP_LINES), lines(TOOLTIP_LINES)),
+            (lines(5000), format!("{}\n…", lines(TOOLTIP_LINES))),
+        ] {
+            let message = found(&app, 5, code(&value));
+            send(&mut app, message);
+
+            assert_eq!(app.help.tooltip.as_ref().unwrap().text, shown);
         }
     }
 

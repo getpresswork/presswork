@@ -8,7 +8,7 @@ The Write workspace shows the editor in the middle. The editor knows Typst: it c
 - To make a file, click the plus icon in the header of the files panel, type a path such as `chapters/two.typ`, and push Enter.
 - Right-click a file or a folder to rename it, delete it, copy its path, or show it in the file manager. Right-click a tab to close it or to close the others.
 - The open file has a **Rename** button and a **Delete** button. After a rename, Presswork changes the paths to the file in `#include`, `#import`, and `image` in the other Typst files. Delete moves the file to the trash of your system.
-- The **Structure** button opens the structure of the document. It shows the headings with their numbers and pages, and below each heading its figures, tables, and code listings. Click an item to go to it in the editor and in the preview.
+- The **Structure** button opens the structure of the document. It shows the headings with their numbers and pages, and below each heading its figures, tables, and code listings. Click an item to go to it in the editor and in the preview. The preview puts the item near its top each time, also if the item was already in view.
 - Below the editor, the breadcrumbs show the headings above the cursor, for example "Paper › Weights". Click a heading to go to it.
 - Alt and a number opens or closes a tool window, for example Alt+1 for the files and Alt+7 for the outline. Shift+Escape closes them. Refer to [Keyboard shortcuts](shortcuts.md#tool-windows).
 - Each tool window has a header with its name at the left and small icon buttons at the right. Put the pointer on an icon button to see its name. The last button, **Hide** (a minus sign), closes the tool window. The panes on the right have the same button.

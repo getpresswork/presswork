@@ -1208,16 +1208,32 @@ impl Preview {
         self.scroll_to(target)
     }
 
+    /// Marks a place and moves it to the same height of the pane each time, also if the
+    /// place was already in the pane.
+    pub fn go_to_point<T>(&mut self, point: PagePoint, now: Instant) -> Task<T> {
+        self.mark = Some((point, now));
+        let target = self.point_top(point).and_then(|y| self.top_for(y));
+        self.scroll_to(target)
+    }
+
     fn scroll_target(&self, point: PagePoint) -> Option<f32> {
         let viewport = self.viewport?;
-        let Frame { scale, .. } = self.frame(viewport.width);
-        let top = self.pages.get(point.page)?.bleed.top;
-        let y = self.row_top(point.page, scale)? + (to_f32(point.y) + top) * PX_PER_PT * scale;
+        let y = self.point_top(point)?;
         let margin = viewport.height * SHOWN_MARGIN;
         if y >= viewport.top + margin && y <= viewport.top + viewport.height - margin {
             return None;
         }
-        Some((y - viewport.height * SHOWN_AT).max(0.0))
+        self.top_for(y)
+    }
+
+    fn point_top(&self, point: PagePoint) -> Option<f32> {
+        let Frame { scale, .. } = self.frame(self.viewport?.width);
+        let top = self.pages.get(point.page)?.bleed.top;
+        Some(self.row_top(point.page, scale)? + (to_f32(point.y) + top) * PX_PER_PT * scale)
+    }
+
+    fn top_for(&self, y: f32) -> Option<f32> {
+        Some((y - self.viewport?.height * SHOWN_AT).max(0.0))
     }
 
     fn mark_on(&self, page: usize, scale: f32) -> Option<(Point, Instant)> {
@@ -2935,6 +2951,25 @@ mod tests {
         let target = preview.scroll_target(point(1, 50.0, 100.0)).unwrap();
 
         assert!((target - (y - 200.0)).abs() < 0.5, "{target} {y}");
+    }
+
+    #[test]
+    fn a_place_that_is_already_in_the_pane_moves_to_its_height() {
+        let mut preview = Preview::default();
+        preview.show(&a5_pages(3), 2.0);
+        preview.perform(scrolled(0.0, 600.0, 640.0));
+        let place = point(0, 50.0, 300.0);
+        assert_eq!(preview.scroll_target(place), None);
+
+        let _ = preview.go_to_point::<Action>(place, Instant::now());
+
+        let y = preview.point_top(place).unwrap();
+        let expected = preview.anchor_at(Viewport {
+            top: y - 200.0,
+            ..preview.viewport.unwrap()
+        });
+        assert_eq!(preview.anchor, expected);
+        assert_eq!(preview.marked(), Some(place));
     }
 
     #[test]
