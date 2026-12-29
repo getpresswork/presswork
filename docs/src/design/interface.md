@@ -95,7 +95,7 @@ The settings change at once, and Presswork remembers them on this computer (D285
 
 Appearance:
 
-- **Colors** selects the color scheme, Islands or Adwaita (D275).
+- **Colors** selects the color scheme: Islands, Adwaita, Cyanotype, or High contrast (D275, D347, D469). The four schemes stand in one row, also in the smallest window.
 - **Light or dark** follows the system, or keeps the light or the dark colors. The button **Light or dark** in the left strip opens a menu with the same three choices (D449).
 - **Animate panels and dialogs** sets the short animations on or off (D298).
 Editor:
@@ -151,7 +151,7 @@ So each action has one origin, and you can use all functions with the keyboard.
 The interface follows the Islands theme of the JetBrains development tools (D275). Pages and text get the most space. Tools stay small and quiet until you use them.
 
 - The `presswork-ui` crate contains the design tokens: colors, type sizes, spacing, radii, and shadows. Widgets use only tokens. They do not use literal values.
-- Presswork has three color schemes, Islands, Adwaita, and High contrast (D347). Each has a light theme and a dark theme. Presswork follows the light or dark mode of the operating system.
+- Presswork has four color schemes: Islands, Adwaita, Cyanotype, and High contrast (D347, D469). Each has a light theme and a dark theme. Presswork follows the light or dark mode of the operating system.
 - Presswork includes its interface fonts and its icons. So the interface looks the same on all platforms.
 
 ### Design tokens
@@ -161,7 +161,7 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 | Interface font | Inter: regular, medium, and semibold |
 | Font for code and data | JetBrains Mono NL: regular, bold, and italic. These faces have no ligatures. |
 | Icons | Lucide, as an icon font |
-| Accent color | Islands: #3871E1 for fills, and #2F5EB9 (light) or #71A1FE (dark) for text. Adwaita: #1C71D8 for fills, and #1A5FB4 (light) or #99C1F1 (dark) for text. |
+| Accent color | Islands: #3871E1 for fills, and #2F5EB9 (light) or #71A1FE (dark) for text. Adwaita: #1C71D8 for fills, and #1A5FB4 (light) or #99C1F1 (dark) for text. Cyanotype: #155680 (light) or #9FCBD9 (dark) for fills, and #14517B (light) or #8DCDE8 (dark) for text. |
 | Type sizes | 11, 12, 13, 15, 18, and 24 pixels. Body text is 13 pixels. |
 | Line heights | 14 pixels for text of 11 pixels, 16 for 12 and 13, 20 for 15, and 24 for 18 |
 | Spacing | 2, 4, 8, 12, 16, 24, and 32 pixels |

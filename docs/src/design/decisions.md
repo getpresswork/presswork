@@ -4655,3 +4655,15 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Decision:** For an alpha, a beta, or a release candidate, the splash screen has a red mark with the word "Pre-release" in the top left corner. The line with the name of the release also tells the stage, for example "1.0 “Diderot”, alpha 3". A final release has no mark.
 - **Reason:** Before this decision, the splash screen of a pre-release was the same as the one of the final release.
 - **Other options:** Only the stage in the line of the release. A person can easily miss it.
+
+## D469. The color scheme Cyanotype
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner. Default (the name and the colors). This adds to D275 and D347.
+- **Decision:**
+  - The **Settings** get one more color scheme, **Cyanotype**, with a light theme and a dark theme. Islands stays the scheme of a new installation.
+  - Cyanotype has the colors of a blue photographic print. The dark theme is the print, with a Prussian blue surface and pale text. The light theme is a cool sheet with a small quantity of blue.
+  - The blue comes from the prints in "Photographs of British Algae" by Anna Atkins, from 1843 to 1853. The Metropolitan Museum of Art shows pictures of them. The surfaces are darker than the prints, because text needs the contrast.
+  - The page, the bars, the fields, and the lines have the same tint, with a clear step from each to the next. The accent shows only what a person can use and what is selected.
+  - The tests that measure the other schemes measure this scheme also, with the same limits.
+- **Reason:** Islands and Adwaita are neutral gray with a blue accent, so they look almost the same. A person who writes for many hours can prefer a surface with a color.
+- **Other options:** A green scheme with the colors of library cloth. The project owner saw both and selected Cyanotype. A cream page with a red or brown accent. D275 removed such colors.

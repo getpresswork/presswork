@@ -235,6 +235,7 @@ settings-scale = Size
 settings-colors = Colors
 settings-islands = Islands
 settings-adwaita = Adwaita
+settings-cyanotype = Cyanotype
 settings-high-contrast = High contrast
 settings-brightness = Light or dark
 settings-system = Same as the system

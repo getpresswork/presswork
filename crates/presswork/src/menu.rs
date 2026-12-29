@@ -104,6 +104,7 @@ impl Item {
             Self::Settings => "menu-settings",
             Self::Scheme(Scheme::Islands) => "settings-islands",
             Self::Scheme(Scheme::Adwaita) => "settings-adwaita",
+            Self::Scheme(Scheme::Cyanotype) => "settings-cyanotype",
             Self::Scheme(Scheme::HighContrast) => "settings-high-contrast",
             Self::Brightness(Brightness::System) => "settings-system",
             Self::Brightness(Brightness::Light) => "settings-light",

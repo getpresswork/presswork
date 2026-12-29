@@ -218,7 +218,8 @@ fn page<'a>(
         Section::Appearance => {
             let schemes = row(Scheme::ALL
                 .map(|scheme| choice(Item::Scheme(scheme), scheme == appearance.scheme())))
-            .spacing(gap::XS);
+            .spacing(gap::XS)
+            .wrap();
             let brightness = row(Brightness::ALL.map(|brightness| {
                 choice(
                     Item::Brightness(brightness),
@@ -379,6 +380,11 @@ mod tests {
             ),
             (
                 Section::Appearance,
+                "Cyanotype",
+                Item::Scheme(Scheme::Cyanotype),
+            ),
+            (
+                Section::Appearance,
                 "Dark",
                 Item::Brightness(Brightness::Dark),
             ),
@@ -400,6 +406,43 @@ mod tests {
                 "{label}: {messages:?}"
             );
         }
+    }
+
+    #[test]
+    fn the_smallest_window_shows_all_color_schemes_in_one_row() {
+        let settings = iced::Settings {
+            fonts: crate::fonts(),
+            default_font: font::UI,
+            ..iced::Settings::default()
+        };
+        let dialog = dialog(Section::Appearance, "");
+        let view = dialog.view(&Localizer::english(), &Appearance::default(), &[]);
+        let mut ui = iced_test::Simulator::with_size(settings, chrome::MINIMUM_SIZE, view);
+        let mut bounds = |words: &str| ui.find(words).unwrap().bounds();
+        let first = bounds(Scheme::ALL[0].name());
+        let close = bounds("Close");
+
+        for name in Scheme::ALL.map(Scheme::name) {
+            let label = bounds(name);
+            assert!((label.y - first.y).abs() < 0.5, "{name}: {label:?}");
+            assert!(
+                (label.height - first.height).abs() < 0.5,
+                "{name}: {label:?}"
+            );
+            assert!(
+                label.x + label.width <= close.x + close.width,
+                "{name}: {label:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_smallest_window_shows_the_button_that_closes_the_settings() {
+        let localizer = Localizer::english();
+        let dialog = dialog(Section::Appearance, "");
+        let view = dialog.view(&localizer, &Appearance::default(), &[]);
+
+        assert!(chrome::fits_smallest_window(view, "Close"));
     }
 
     #[test]

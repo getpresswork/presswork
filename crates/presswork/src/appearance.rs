@@ -291,6 +291,18 @@ mod tests {
     }
 
     #[test]
+    fn each_saved_color_scheme_loads_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join(FILE);
+
+        for scheme in Scheme::ALL {
+            Appearance::load(Some(file.clone())).choose(scheme);
+
+            assert_eq!(Appearance::load(Some(file.clone())).scheme(), scheme);
+        }
+    }
+
+    #[test]
     fn the_brightness_follows_the_system_until_a_person_selects_one() {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join(FILE);

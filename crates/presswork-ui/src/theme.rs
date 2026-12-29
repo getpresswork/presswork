@@ -5,14 +5,17 @@ pub use iced::theme::Mode;
 use iced::theme::Palette;
 
 use crate::color::{
-    ADWAITA_DARK, ADWAITA_LIGHT, CONTRAST_DARK, CONTRAST_LIGHT, Colors, ISLANDS_DARK, ISLANDS_LIGHT,
+    ADWAITA_DARK, ADWAITA_LIGHT, CONTRAST_DARK, CONTRAST_LIGHT, CYANOTYPE_DARK, CYANOTYPE_LIGHT,
+    Colors, ISLANDS_DARK, ISLANDS_LIGHT,
 };
 
-const ALL_COLORS: [&Colors; 6] = [
+const ALL_COLORS: [&Colors; 8] = [
     &ISLANDS_LIGHT,
     &ISLANDS_DARK,
     &ADWAITA_LIGHT,
     &ADWAITA_DARK,
+    &CYANOTYPE_LIGHT,
+    &CYANOTYPE_DARK,
     &CONTRAST_LIGHT,
     &CONTRAST_DARK,
 ];
@@ -25,6 +28,10 @@ static ADWAITA_LIGHT_THEME: LazyLock<Theme> =
     LazyLock::new(|| custom("Adwaita Light", &ADWAITA_LIGHT));
 static ADWAITA_DARK_THEME: LazyLock<Theme> =
     LazyLock::new(|| custom("Adwaita Dark", &ADWAITA_DARK));
+static CYANOTYPE_LIGHT_THEME: LazyLock<Theme> =
+    LazyLock::new(|| custom("Cyanotype Light", &CYANOTYPE_LIGHT));
+static CYANOTYPE_DARK_THEME: LazyLock<Theme> =
+    LazyLock::new(|| custom("Cyanotype Dark", &CYANOTYPE_DARK));
 static CONTRAST_LIGHT_THEME: LazyLock<Theme> =
     LazyLock::new(|| custom("High Contrast Light", &CONTRAST_LIGHT));
 static CONTRAST_DARK_THEME: LazyLock<Theme> =
@@ -35,17 +42,24 @@ pub enum Scheme {
     #[default]
     Islands,
     Adwaita,
+    Cyanotype,
     HighContrast,
 }
 
 impl Scheme {
-    pub const ALL: [Self; 3] = [Self::Islands, Self::Adwaita, Self::HighContrast];
+    pub const ALL: [Self; 4] = [
+        Self::Islands,
+        Self::Adwaita,
+        Self::Cyanotype,
+        Self::HighContrast,
+    ];
 
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Self::Islands => "Islands",
             Self::Adwaita => "Adwaita",
+            Self::Cyanotype => "Cyanotype",
             Self::HighContrast => "High contrast",
         }
     }
@@ -57,6 +71,8 @@ impl Scheme {
             (Self::Islands, Mode::Dark) => ISLANDS_DARK_THEME.clone(),
             (Self::Adwaita, Mode::Light | Mode::None) => ADWAITA_LIGHT_THEME.clone(),
             (Self::Adwaita, Mode::Dark) => ADWAITA_DARK_THEME.clone(),
+            (Self::Cyanotype, Mode::Light | Mode::None) => CYANOTYPE_LIGHT_THEME.clone(),
+            (Self::Cyanotype, Mode::Dark) => CYANOTYPE_DARK_THEME.clone(),
             (Self::HighContrast, Mode::Light | Mode::None) => CONTRAST_LIGHT_THEME.clone(),
             (Self::HighContrast, Mode::Dark) => CONTRAST_DARK_THEME.clone(),
         }
@@ -146,10 +162,30 @@ mod tests {
     }
 
     #[test]
+    fn cyanotype_gives_its_own_tokens() {
+        let given = |scheme: Scheme, mode| colors(&scheme.theme(mode));
+
+        assert_eq!(given(Scheme::Cyanotype, Mode::Light), &CYANOTYPE_LIGHT);
+        assert_eq!(given(Scheme::Cyanotype, Mode::Dark), &CYANOTYPE_DARK);
+    }
+
+    #[test]
+    fn no_two_themes_have_the_same_palette() {
+        for (index, colors) in ALL_COLORS.iter().enumerate() {
+            assert!(
+                ALL_COLORS[..index]
+                    .iter()
+                    .all(|other| palette_of(other) != palette_of(colors)),
+                "theme {index}"
+            );
+        }
+    }
+
+    #[test]
     fn each_scheme_has_its_own_name() {
         assert_eq!(
             Scheme::ALL.map(Scheme::name),
-            ["Islands", "Adwaita", "High contrast"]
+            ["Islands", "Adwaita", "Cyanotype", "High contrast"]
         );
     }
 }

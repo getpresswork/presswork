@@ -101,6 +101,7 @@ fn render(app: &mut App, name: &str) {
 
 fn render_schemes(app: &mut App) {
     render_scheme(app, Scheme::Adwaita, "project-adwaita");
+    render_scheme(app, Scheme::Cyanotype, "project-cyanotype");
     render_scheme(app, Scheme::HighContrast, "project-contrast");
 }
 

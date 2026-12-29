@@ -8,7 +8,7 @@ Click the wheel at the bottom of the left edge of the window, or push Ctrl+Comma
 
 | Setting | Use |
 | --- | --- |
-| Colors | **Islands** looks like the JetBrains IDEs, and **Adwaita** looks like Linux applications with the Adwaita design. **High contrast** has stronger text and lines, for weak eyes or for bright light. |
+| Colors | **Islands** looks like the JetBrains IDEs, and **Adwaita** looks like Linux applications with the Adwaita design. **Cyanotype** has the Prussian blue of old photographic prints. **High contrast** has stronger text and lines, for weak eyes or for bright light. |
 | Light or dark | **Same as the system** follows the mode of your computer. **Light** and **Dark** keep one mode. The button above the wheel changes it without this dialog. |
 | Size | The size of the full interface, from 75% to 200%. The keys are Ctrl+Plus and Ctrl+Minus. |
 | Windows | Presswork moves panels and dialogs for a moment when they open. Clear the box to stop this. |
