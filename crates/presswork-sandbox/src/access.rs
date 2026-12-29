@@ -97,18 +97,13 @@ pub(crate) fn environment(home: &Path) -> Vec<(OsString, OsString)> {
 
 #[cfg(unix)]
 const SYSTEM: [&str; 0] = [];
-/// Windows 11 does not start a program in a container without `windir`.
 #[cfg(windows)]
-const SYSTEM: [&str; 9] = [
+const SYSTEM: [&str; 5] = [
     "ComSpec",
     "NUMBER_OF_PROCESSORS",
-    "OS",
     "PATHEXT",
-    "PROCESSOR_ARCHITECTURE",
-    "ProgramData",
     "SystemDrive",
     "SystemRoot",
-    "windir",
 ];
 
 #[cfg(unix)]
@@ -131,7 +126,13 @@ fn fixed() -> Vec<(OsString, OsString)> {
 fn fixed() -> Vec<(OsString, OsString)> {
     let mut path = std::env::var_os("SystemRoot").unwrap_or_default();
     path.push("\\System32");
-    vec![("PATH".into(), path), ("USERNAME".into(), "sandbox".into())]
+    vec![
+        ("PATH".into(), path),
+        ("USERNAME".into(), "sandbox".into()),
+        // `rappct` tells why a program did not start only with this variable. The error that
+        // it returns always has the number 203, which is not the reason.
+        ("RAPPCT_DEBUG_LAUNCH".into(), "1".into()),
+    ]
 }
 
 #[cfg(test)]
