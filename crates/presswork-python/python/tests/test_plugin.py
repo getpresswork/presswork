@@ -9,7 +9,7 @@ from typing import cast
 
 import pytest
 
-from presswork.plugin import replace_empty_device
+from presswork.plugin import replace_empty_device, share_new_folders
 
 ENGINE = """
 import json, sys
@@ -220,6 +220,20 @@ def test_an_empty_file_replaces_a_missing_empty_device(
 
     assert Path(os.devnull).parent == tmp_path
     assert not Path(os.devnull).read_bytes()
+
+
+def test_a_temporary_folder_has_the_permissions_of_its_place(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The sandbox of Windows cannot open a folder that is only for the person."""
+    monkeypatch.setattr(os, "mkdir", os.mkdir)
+    usual = tmp_path / "usual"
+    usual.mkdir()
+
+    share_new_folders()
+
+    temporary = Path(tempfile.mkdtemp(dir=tmp_path))
+    assert temporary.stat().st_mode == usual.stat().st_mode
 
 
 def test_the_empty_device_stays() -> None:

@@ -5,7 +5,7 @@
 
 use std::collections::hash_map::DefaultHasher;
 use std::ffi::c_void;
-use std::fs;
+use std::fs::{self, File};
 use std::hash::{Hash as _, Hasher as _};
 use std::io::{self, Read, Write};
 use std::thread;
@@ -25,6 +25,8 @@ const CHANGE: AccessMask = AccessMask(0x0013_01BF);
 /// Windows gives this number to each process for itself.
 const OWN_PROCESS: isize = -1;
 const LARGEST_PROCESS: usize = 4 * 1024 * 1024 * 1024;
+/// This file is in the folder of the home folders, so all launchers of a person use it.
+const LOCK: &str = "presswork-sandbox.lock";
 const NOT_TEXT: &str = "a path of the project is not correct text";
 
 #[expect(
@@ -44,12 +46,14 @@ pub(crate) fn enter(start: &Start) -> SandboxError {
 
 fn run(start: &Start) -> Result<u32, SandboxError> {
     fs::metadata(&start.program).map_err(SandboxError::failed)?;
+    let name = name(start);
     let container = AppContainerProfile::ensure(
-        &name(start),
+        &name,
         "Presswork tests",
         Some("The Python tests of a project"),
     )
     .map_err(SandboxError::failed)?;
+    let lock = lock_permissions(start).map_err(SandboxError::failed)?;
     for path in &start.access.read {
         // A person cannot change the permissions of a system folder. Most of these
         // folders already permit each container to read.
@@ -58,6 +62,10 @@ fn run(start: &Start) -> Result<u32, SandboxError> {
     for path in start.access.written() {
         grant_to_package(resource(path), &container.sid, CHANGE).map_err(SandboxError::failed)?;
     }
+    drop(lock);
+    // Windows changes `TEMP` and `TMP` to this folder, but it does not make the folder.
+    let temporary = start.access.home.join("Packages").join(&name);
+    fs::create_dir_all(temporary.join(r"AC\Temp")).map_err(SandboxError::failed)?;
     let job = JobObjectDropGuard::new().map_err(SandboxError::failed)?;
     let joined = job.assign_process_handle(HANDLE(OWN_PROCESS as *mut c_void));
     // If the job closes, Windows also stops this process. So it stays open until the
@@ -100,6 +108,18 @@ fn run(start: &Start) -> Result<u32, SandboxError> {
     // The permissions of the files stay, but they are only for this container.
     let _ = container.delete();
     Ok(code)
+}
+
+/// Two launchers can change the permissions of the same Python at the same time. Each one
+/// reads the list and writes a new one, so without a lock an entry can go.
+fn lock_permissions(start: &Start) -> io::Result<File> {
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(start.access.home.with_file_name(LOCK))?;
+    file.lock()?;
+    Ok(file)
 }
 
 fn pass_on(

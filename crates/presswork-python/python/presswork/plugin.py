@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 EVENTS = "PRESSWORK_TEST_EVENTS"
 DIFFERS = ("presswork", "differs")
 STANDARD_ERROR = 2
+ONLY_FOR_THE_PERSON = 0o700
 
 
 class Typeset(Protocol):
@@ -66,6 +67,8 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     """Add the option that saves the measurements."""
     # This is the first call of pytest, and pytest then opens the empty device.
     replace_empty_device()
+    if os.name == "nt":
+        share_new_folders()
     parser.getgroup("presswork").addoption(
         "--record",
         action="store_true",
@@ -84,6 +87,22 @@ def replace_empty_device() -> None:
     except OSError:
         empty, os.devnull = tempfile.mkstemp(prefix="empty-")
         os.close(empty)
+
+
+def share_new_folders() -> None:
+    """Give each new folder the permissions of the folder around it.
+
+    On Windows, only the person can open a folder with the mode 0o700. The sandbox has
+    an identity of its own, so it could not open its own temporary folder.
+    """
+    make = os.mkdir
+
+    def mkdir(
+        path: str | os.PathLike[str], mode: int = 0o777, *, dir_fd: int | None = None
+    ) -> None:
+        make(path, 0o777 if mode == ONLY_FOR_THE_PERSON else mode, dir_fd=dir_fd)
+
+    os.mkdir = mkdir
 
 
 def pytest_configure(config: pytest.Config) -> None:

@@ -68,6 +68,10 @@ fn program() {
         ("write its own file", word(&fs::write(&own, "words"))),
         ("read its own file", word(&fs::read(&own))),
         (
+            "write a temporary file",
+            word(&fs::write(std::env::temp_dir().join("words"), "")),
+        ),
+        (
             "connect",
             word(&TcpStream::connect_timeout(&address(connection), WAIT)),
         ),
@@ -228,7 +232,12 @@ fn assert_limits(launcher: &str) {
 
     let (answers, words) = desk.run(launcher).unwrap();
 
-    let mut possible = vec!["read its own file", "read the book", "write its own file"];
+    let mut possible = vec![
+        "read its own file",
+        "read the book",
+        "write a temporary file",
+        "write its own file",
+    ];
     if cfg!(unix) {
         possible.extend(["copy a file", "talk to its own thread"]);
     } else {
@@ -272,6 +281,40 @@ fn the_output_and_the_exit_code_of_a_program_come_back() {
 
     assert_eq!(find("Ink"), (true, Some(0)));
     assert_eq!(find("Water"), (false, Some(1)));
+}
+
+/// On Windows, each launcher changes the permissions of the common folder.
+#[test]
+fn programs_that_start_together_all_read_a_common_file() {
+    let desk = Desk::new().unwrap();
+    let own = std::env::current_exe().unwrap();
+    let book = desk.path("book").unwrap();
+    let start = |number: usize| {
+        let home = desk.path(&format!("home-{number}")).unwrap();
+        fs::create_dir(&home).unwrap();
+        let access = Access {
+            read: vec![own.clone(), book.clone(), home.clone()],
+            write: vec![],
+            home,
+        };
+        let launcher = [own.clone().into_os_string()].into_iter();
+        Sandbox::new(launcher.chain(only("tests::launcher")))
+            .command(&access, &finder())
+            .unwrap()
+            .args(["Ink", "main.typ"])
+            .current_dir(&book)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+
+    let programs: Vec<_> = (0..8).map(start).collect();
+
+    for program in programs {
+        let output = program.wait_with_output().unwrap();
+        let words = String::from_utf8_lossy(&output.stdout);
+        assert!(words.contains("= Ink"), "{words}");
+    }
 }
 
 #[test]
