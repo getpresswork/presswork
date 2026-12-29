@@ -72,6 +72,10 @@ def limit():
     resource.setrlimit(resource.RLIMIT_FSIZE, (LARGEST_FILE, LARGEST_FILE))
 
 
+class MissingFonts(Exception):
+    """The computer does not have the fonts of a package, so a test shows nothing."""
+
+
 class Test:
     def __init__(self, programs, cache):
         self.programs = programs
@@ -100,7 +104,7 @@ class Test:
         except subprocess.TimeoutExpired as error:
             raise TimeoutError(f"{main.name} needs more than {SECONDS} seconds") from error
         if MISSING_FONT in done.stderr:
-            raise ValueError("the fonts of the package are not on this computer")
+            raise MissingFonts("the fonts of the package are not on this computer")
         return done.returncode == 0
 
     def compare(self, root, main, work):
@@ -225,6 +229,9 @@ def main():
                 package = jobs[job]
                 try:
                     results[package["name"]] = [package["version"], job.result()]
+                except MissingFonts as error:
+                    print(f"{spec(package)} was not tested: {error}", flush=True)
+                    continue
                 except (OSError, tarfile.TarError, ValueError) as error:
                     faults += 1
                     print(f"{spec(package)} was not tested: {error}", flush=True)
