@@ -6,7 +6,7 @@ A test measures the pages of your book. It fails if a page is not as it must be,
 
 ## Set up the tests
 
-1. Open a project on this computer.
+1. Open a project.
 2. Select **Python tests** in the Presswork menu or in [Search everywhere](shortcuts.md).
 3. Click **Set up the tests**.
 
@@ -32,7 +32,9 @@ Presswork asks you once for each project, before the first run. Refer to [What a
 
 To run the tests before each export, turn on **Run the tests before each export** at the bottom of the panel. If a test fails, the export waits, and you select what to do.
 
-Presswork does not run the tests of a project on a server.
+### In a project on a server
+
+The tests of a project on a server run on your computer, with the current texts of all persons. The other persons get the new test files and the saved measurements immediately. The question before the first run is for you only. If you trust the project, the tests run also after a different person changes them. The [sandbox](#what-a-test-can-do) limits them in the same way.
 
 ## What a test can do
 

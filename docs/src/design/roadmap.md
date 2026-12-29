@@ -97,7 +97,7 @@ Milestone 1 made a small version of each part, from end to end. The goal was to 
 
 - Checks of the export files with veraPDF for PDF/A and PDF/UA, and with EPUBCheck for EPUB files.
 - Python files in the editor with colors, completion, hints, problems, and a format, as for Typst files.
-- Python tests of a book or a package, with help for their setup.
+- Python tests of a book or a package, with help for their setup. They run in a sandbox on the computer of the person, also for a project on a server.
 - The elements of Typst and the functions of a package as Python names, for the tests.
 - The splash screen.
 

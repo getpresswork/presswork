@@ -36,8 +36,9 @@ const MEGABYTE: u64 = 1_000_000;
 const PYTHON_BYTES: u64 = 35 * MEGABYTE;
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 25] = [
+pub(crate) const TEXT_IDS: [&str; 26] = [
     "tests-needs-project",
+    "tests-wait",
     "tests-title",
     "menu-tests",
     "tests-empty",

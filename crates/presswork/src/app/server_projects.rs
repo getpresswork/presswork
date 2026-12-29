@@ -6,6 +6,7 @@ use presswork_api::{Document, HouseStyleText};
 use presswork_editor::{Action, Editor};
 use presswork_project::write_whole;
 use presswork_project::{MANIFEST, Project, template_files};
+use presswork_python::test_files;
 use presswork_text::{ChangeSet, Edit, Position};
 use uuid::Uuid;
 
@@ -15,11 +16,11 @@ use crate::history_view::HistoryView;
 use crate::house_style_panel;
 use crate::i18n::FluentArgs;
 use crate::library_view::LibraryView;
-use crate::live_session::{Arrived, LiveSession};
+use crate::live_session::{Arrived, LiveSession, State};
 use crate::proofs_view::ProofsView;
 use crate::recovery::Recovery;
 use crate::server_dialog::{Connection, Problem, main_document, problem_text};
-use crate::server_project::{self, Listing, Put, ServerProject, Source, is_text};
+use crate::server_project::{self, Listing, OnServer, Put, ServerProject, Source, is_text};
 use crate::task_list::TaskList;
 use crate::ticket_panel::TicketPanel;
 use crate::workspace::Workspace;
@@ -246,22 +247,28 @@ impl App {
             self.others.insert(path.to_path_buf(), new_file(&text));
             return self.make_on_server(path);
         }
+        self.send_text(&root, path, text);
+        Task::none()
+    }
+
+    /// Gives the text of a file in the folder to the editor and to the other persons.
+    fn send_text(&mut self, root: &Path, path: &Path, text: String) {
         let (editor, saved) = if self.file.as_deref() == Some(path) {
             (&mut self.editor, &mut self.saved)
         } else if let Some(open) = self.others.get_mut(path) {
             (&mut open.editor, &mut open.saved)
         } else {
-            return Task::none();
+            return;
         };
         let before = editor.document().buffer().to_string();
         if before == text {
-            return Task::none();
+            return;
         }
         let author = editor.suggesting().map(str::to_owned);
         editor.set_suggesting(None);
         let all = Position::new(0)..Position::new(before.len());
         let replaced = replace_in_editor(
-            &root,
+            root,
             path,
             editor,
             saved,
@@ -272,7 +279,61 @@ impl App {
         if let Some(changes) = &replaced.changes {
             self.share_in(path, changes);
         }
-        Task::none()
+    }
+
+    pub(super) fn tests_start(&mut self) {
+        if let Some(server) = &mut self.server_project {
+            server.tests_start(test_files(server.root()));
+        }
+    }
+
+    /// Gives the files that the tests wrote into the folder to the other persons.
+    pub(super) fn share_test_files(&mut self) -> Task<Message> {
+        let Some(server) = &self.server_project else {
+            return Task::none();
+        };
+        let root = server.root().to_path_buf();
+        let files = test_files(&root);
+        Task::batch(files.iter().map(|path| self.share_file(&root, path)))
+    }
+
+    fn share_file(&mut self, root: &Path, path: &Path) -> Task<Message> {
+        let connection = self.connection();
+        let (Some(server), Some(connection)) = (&self.server_project, connection) else {
+            return Task::none();
+        };
+        match server.compare(path) {
+            // The text that a person types now is newer than the file.
+            OnServer::Text if self.waits_for_a_save(path) => Task::none(),
+            OnServer::Text => {
+                if let Ok(text) = files::read_text(&root.join(path)) {
+                    self.send_text(root, path, text);
+                }
+                Task::none()
+            }
+            OnServer::File { is_older: true } => {
+                server.upload(&connection, path).map(Message::ServerProject)
+            }
+            OnServer::File { is_older: false } => Task::none(),
+            OnServer::Missing => self.add_to_server(root, path),
+        }
+    }
+
+    fn waits_for_a_save(&self, path: &Path) -> bool {
+        if self.file.as_deref() == Some(path) {
+            return self.editor.revision() != self.saved;
+        }
+        self.others
+            .get(path)
+            .is_some_and(|open| open.editor.revision() != open.saved)
+    }
+
+    /// Tells if the folder does not have all texts of the server yet.
+    pub(super) fn texts_arrive(&self) -> bool {
+        self.server_project.is_some()
+            && self.live.as_ref().is_some_and(|live| {
+                matches!(live.link(), State::Live | State::Connecting) && !live.is_complete()
+            })
     }
 
     pub(super) fn server_files_wait(&self) -> bool {
@@ -830,7 +891,7 @@ pub(super) mod tests {
     pub(in crate::app) const CHAPTER: Uuid = Uuid::from_u128(5);
     const SETTINGS: Uuid = Uuid::from_u128(6);
 
-    fn document(id: Uuid, path: &str) -> Document {
+    pub(in crate::app) fn document(id: Uuid, path: &str) -> Document {
         Document {
             id,
             project_id: PROJECT,
@@ -838,7 +899,7 @@ pub(super) mod tests {
         }
     }
 
-    fn documents() -> Vec<Document> {
+    pub(in crate::app) fn documents() -> Vec<Document> {
         vec![
             document(CHAPTER, "chapters/one.typ"),
             document(MAIN, "main.typ"),
@@ -847,9 +908,13 @@ pub(super) mod tests {
     }
 
     fn signed_in() -> App {
+        signed_in_at("https://press.example.com")
+    }
+
+    fn signed_in_at(server: &str) -> App {
         let mut app = App::with_toolchains(presswork_log::LogStore::with_capacity(10), None);
         app.live = Some(LiveSession::new(Connection {
-            api: Api::new("https://press.example.com").unwrap(),
+            api: Api::new(server).unwrap(),
             token: "pws_ann".to_owned(),
             user_name: "Ann".to_owned(),
         }));
@@ -920,7 +985,11 @@ pub(super) mod tests {
     }
 
     pub(in crate::app) fn opened() -> (App, mpsc::UnboundedReceiver<ClientMessage>) {
-        let mut app = signed_in();
+        opened_at("https://press.example.com")
+    }
+
+    pub(in crate::app) fn opened_at(server: &str) -> (App, mpsc::UnboundedReceiver<ClientMessage>) {
+        let mut app = signed_in_at(server);
         send(&mut app, project_listed());
         send(
             &mut app,
@@ -930,7 +999,9 @@ pub(super) mod tests {
         (app, receiver)
     }
 
-    fn sent(receiver: &mut mpsc::UnboundedReceiver<ClientMessage>) -> Vec<ClientMessage> {
+    pub(in crate::app) fn sent(
+        receiver: &mut mpsc::UnboundedReceiver<ClientMessage>,
+    ) -> Vec<ClientMessage> {
         let mut messages = Vec::new();
         while let Ok(message) = receiver.try_recv() {
             messages.push(message);
@@ -990,7 +1061,7 @@ pub(super) mod tests {
         Message::Editor(presswork_editor::Action::Insert(text.to_owned()))
     }
 
-    fn listed(app: &mut App, documents: Vec<Document>, files: Vec<ProjectFile>) {
+    pub(in crate::app) fn listed(app: &mut App, documents: Vec<Document>, files: Vec<ProjectFile>) {
         let changes = app.server_project.as_ref().unwrap().changes();
         send(
             app,

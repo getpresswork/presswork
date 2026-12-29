@@ -4601,3 +4601,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A test is a program with the rights of the person. A project from a different person could read keys and passwords and send them away. A question alone does not prevent this, because most persons click yes. Before this decision, uv also started a program that was in the project, before the first test.
 - **Not in this version:** Tests that use the network. Python packages that uv must build on the computer. A limit for the memory of all processes together.
 - **Other options:** WebAssembly. pytest runs there, but many Python packages do not. A virtual machine or a container program. Most persons do not have one, and it is a large download. bubblewrap for all Linux systems. Some of them do not have it, and Ubuntu limits it. Only the question.
+
+## D463. The tests of a project on a server run on the computer of the person
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (tests of a project on a server). Default (the details). This adds to D437 and D462.
+- **Decision:**
+  - The tests run in the copy of the project that Presswork keeps on the computer, in the sandbox of D462. The server runs no tests.
+  - The tests start only when all texts came from the server. If there is no connection, they use the kept copy.
+  - After a run, Presswork gives the files that the tests can write to the other persons: `pyproject.toml`, `uv.lock`, the first tests, and the saved measurements. No other file goes to the server.
+  - A text goes into the shared document as an edit. A different file goes to the server only if the run changed it, and no other person changed it at the same time.
+  - Python files are shared texts, as Typst files are.
+  - Each person answers the question before the first run for themselves.
+- **Reason:** The sandbox made this possible. Before, each member of a team could start a program on the computers of the other members. A server that runs the tests needs more memory, more time, and a sandbox for the programs of all teams.
+- **Not in this version:** A new question after a different person changes the tests. The results of the tests of other persons.
+- **Other options:** The tests on the server. A second copy of the project for each run. It uses more space and time, and the sandbox already prevents changes to the project.

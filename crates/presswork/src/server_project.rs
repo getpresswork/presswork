@@ -17,8 +17,8 @@ use crate::server_dialog::{Connection, Problem, Shelf, problem};
 const FOLDER: &str = "server-projects";
 pub(crate) const INDEX: &str = ".presswork/server.json";
 const MAIN_FILE: &str = "main.typ";
-const TEXT_FILES: [&str; 12] = [
-    "bib", "csv", "html", "json", "md", "tex", "toml", "txt", "typ", "xml", "yaml", "yml",
+const TEXT_FILES: [&str; 13] = [
+    "bib", "csv", "html", "json", "md", "py", "tex", "toml", "txt", "typ", "xml", "yaml", "yml",
 ];
 const DOWNLOADS: usize = 4;
 
@@ -80,6 +80,16 @@ pub(crate) struct ServerProject {
     manifest_changed: bool,
     /// The documents that this program asked the server to make.
     making: BTreeSet<PathBuf>,
+    /// The digests of the files that were equal here and on the server when the
+    /// tests started.
+    before_tests: BTreeMap<PathBuf, String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OnServer {
+    Text,
+    File { is_older: bool },
+    Missing,
 }
 
 pub(crate) fn projects_folder() -> Option<PathBuf> {
@@ -133,6 +143,7 @@ impl ServerProject {
             changes: 0,
             manifest_changed: false,
             making: BTreeSet::new(),
+            before_tests: BTreeMap::new(),
         };
         for document in documents {
             opened.add(document.clone());
@@ -338,6 +349,35 @@ impl ServerProject {
     /// a document.
     pub(crate) fn only_reads(&self, path: &Path) -> bool {
         path != Path::new(MANIFEST) && !self.documents.contains_key(path) && !self.makes(path)
+    }
+
+    fn has_content(&self, path: &Path, sha256: &str) -> bool {
+        fs::read(self.root.join(path)).is_ok_and(|content| digest(&content) == sha256)
+    }
+
+    pub(crate) fn tests_start(&mut self, files: Vec<PathBuf>) {
+        self.before_tests = files
+            .into_iter()
+            .filter_map(|path| {
+                let sha256 = self.files.get(&path)?.sha256.clone();
+                self.has_content(&path, &sha256).then_some((path, sha256))
+            })
+            .collect();
+    }
+
+    /// Compares a file that the tests can write with the server. The file of the
+    /// server is older only if the tests changed the file here, and no other person
+    /// changed it there.
+    pub(crate) fn compare(&self, path: &Path) -> OnServer {
+        if self.documents.contains_key(path) || self.makes(path) {
+            return OnServer::Text;
+        }
+        let Some(file) = self.files.get(path) else {
+            return OnServer::Missing;
+        };
+        let is_older = self.before_tests.get(path) == Some(&file.sha256)
+            && !self.has_content(path, &file.sha256);
+        OnServer::File { is_older }
     }
 
     pub(crate) fn makes(&self, path: &Path) -> bool {
@@ -812,6 +852,32 @@ mod tests {
 
         assert!(!kept.exists());
         assert!(own.exists());
+    }
+
+    #[test]
+    fn only_a_file_that_the_tests_changed_goes_to_the_server() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut server, _) = open(folder.path(), &[document(1, "main.typ")]);
+        let lock = Path::new("uv.lock");
+        let on_server = |text: &str| Listing {
+            documents: vec![document(1, "main.typ")],
+            files: vec![ProjectFile {
+                sha256: digest(text.as_bytes()),
+                ..image(2, "uv.lock")
+            }],
+        };
+        let path = server.root().join(lock);
+        fs::write(&path, "one").unwrap();
+        assert_eq!(server.compare(lock), OnServer::Missing);
+        server.apply(on_server("one"));
+        server.tests_start(vec![lock.to_path_buf()]);
+        assert_eq!(server.compare(lock), OnServer::File { is_older: false });
+
+        fs::write(&path, "two").unwrap();
+        assert_eq!(server.compare(lock), OnServer::File { is_older: true });
+
+        server.apply(on_server("three"));
+        assert_eq!(server.compare(lock), OnServer::File { is_older: false });
     }
 
     #[test]

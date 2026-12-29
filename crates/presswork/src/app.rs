@@ -6933,7 +6933,7 @@ impl App {
                 .view(&self.localizer, note, self.has_words_for_index());
             side.push(("index", index.map(Message::Index)));
         }
-        if self.beside.tests.is_open() && self.can_test() {
+        if self.beside.tests.is_open() && self.project.is_some() {
             let tests = self.beside.tests.view(
                 &self.localizer,
                 self.toolchains.uv().and_then(Uv::missing_bytes),

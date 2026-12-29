@@ -68,29 +68,23 @@ impl App {
             }
             TestMessage::Open(index) => return self.open_test(index),
             TestMessage::Unfold(index) => self.beside.tests.unfold(index),
-            TestMessage::BeforeExport(on) => self.test_before_export(on),
+            TestMessage::BeforeExport(on) => return self.test_before_export(on),
             TestMessage::ExportAnyway => return self.export_waiting(),
             TestMessage::Step(run, step) => return self.test_step(run, step),
         }
         Task::none()
     }
 
-    /// The tests of a project on a server have no place for their files.
-    pub(super) fn can_test(&self) -> bool {
-        self.project.is_some() && self.server_project.is_none()
-    }
-
     pub(super) fn find_tests(&mut self) {
-        let ready = self.can_test()
-            && self
-                .project
-                .as_ref()
-                .is_some_and(|project| has_tests(project.root()));
+        let ready = self
+            .project
+            .as_ref()
+            .is_some_and(|project| has_tests(project.root()));
         self.beside.tests.set_ready(ready);
     }
 
     pub(super) fn show_tests(&mut self) -> Task<Message> {
-        if !self.can_test() {
+        if self.project.is_none() {
             return self.tell("tests-needs-project");
         }
         self.side_toggles(false);
@@ -115,8 +109,13 @@ impl App {
     }
 
     fn test(&mut self, wish: &Wish) -> Task<Message> {
+        if self.texts_arrive() {
+            self.beside.waiting = WaitingExports::default();
+            return self.tell("tests-wait");
+        }
         // The tests read the files on the disk.
         self.save_all();
+        self.tests_start();
         let Some(job) = self.test_job(wish.clone()) else {
             return self.tell("tests-no-program");
         };
@@ -154,26 +153,28 @@ impl App {
     fn test_step(&mut self, run: u64, step: Step) -> Task<Message> {
         let wrote = matches!(step, Step::Written);
         let end = self.beside.tests.step(run, step);
-        if wrote {
+        let shared = if wrote || end.is_some() {
             self.refresh_files();
-        }
+            self.share_test_files()
+        } else {
+            Task::none()
+        };
         let Some(end) = end else {
-            return Task::none();
+            return shared;
         };
         tracing::info!(
             count = self.beside.tests.count(),
             failed = self.beside.tests.failed(),
             "Python tests ended"
         );
-        self.refresh_files();
         if self.beside.waiting.exports.is_empty() {
-            return Task::none();
+            return shared;
         }
         if end == End::Passed {
-            return self.export_waiting();
+            return Task::batch([shared, self.export_waiting()]);
         }
         self.beside.waiting.end = Some(end);
-        Task::none()
+        shared
     }
 
     fn open_test(&mut self, index: usize) -> Task<Message> {
@@ -187,9 +188,9 @@ impl App {
         self.go_to_line(line)
     }
 
-    fn test_before_export(&mut self, on: bool) {
+    fn test_before_export(&mut self, on: bool) -> Task<Message> {
         let Some(project) = &mut self.project else {
-            return;
+            return Task::none();
         };
         if let Err(error) = project.set_tests_before_export(on) {
             tracing::warn!(%error, "The test setting was not written");
@@ -197,6 +198,7 @@ impl App {
             args.set("error", sentence(&error.to_string()));
             self.notice = Some(self.localizer.format("tests-setting-error", &args));
         }
+        self.send_manifest()
     }
 
     pub(super) fn tests_before_export(&self) -> bool {
@@ -275,12 +277,18 @@ impl App {
 mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
+    use std::path::Path;
 
+    use futures::channel::mpsc;
+    use presswork_api::live::ClientMessage;
     use presswork_toolchain::install_fake_uv;
+    use uuid::Uuid;
 
-    use super::super::send;
+    use super::super::{send, server_projects::tests as server};
     use super::*;
-    use crate::testing::run_task;
+    use crate::server_project;
+    use crate::testing::{Route, run_task, serve};
+    use crate::toolchain_panel::ToolchainPanel;
 
     /// Installs a Python that tells the events in the file `events` of the project.
     const UV: &str = r#"#!/bin/sh
@@ -320,16 +328,21 @@ exec "$@"
             fs::create_dir_all(file.parent().unwrap()).unwrap();
             fs::write(file, text).unwrap();
         }
-        install_fake_uv(&folder.path().join("uv"), UV).unwrap();
-        let toolchains = folder.path().join("toolchains");
         let store = presswork_log::LogStore::with_capacity(10);
-        let mut app = App::with_toolchains(store, Some(toolchains));
+        let mut app = App::with_toolchains(store, None);
+        install_tools(&mut app, folder, UV);
+        send(&mut app, Message::FolderPicked(Some(project)));
+        app
+    }
+
+    fn install_tools(app: &mut App, folder: &tempfile::TempDir, uv: &str) {
+        install_fake_uv(&folder.path().join("uv"), uv).unwrap();
+        let toolchains = folder.path().join("toolchains");
+        app.toolchains = ToolchainPanel::new(Some(toolchains), crate::app::embedded_version());
         let launcher = folder.path().join("launcher");
         fs::write(&launcher, LAUNCHER).unwrap();
         fs::set_permissions(&launcher, fs::Permissions::from_mode(0o755)).unwrap();
         app.beside.tests.program = Some(launcher);
-        send(&mut app, Message::FolderPicked(Some(project)));
-        app
     }
 
     const TESTS: [(&str, &str); 2] = [
@@ -462,6 +475,116 @@ exec "$@"
 
         assert!(exported.exists());
         assert!(app.waiting_exports().is_none());
+    }
+
+    const SETTINGS: Uuid = Uuid::from_u128(7);
+    const BOOK_TEST: Uuid = Uuid::from_u128(8);
+
+    /// Runs the work of a message, and gives the work that comes from its answers.
+    fn steps(app: &mut App, message: TestMessage) -> Vec<Task<Message>> {
+        let task = app.update(tests(message));
+        let answers = run_task(task);
+        answers.into_iter().map(|step| app.update(step)).collect()
+    }
+
+    fn server_root(app: &App) -> PathBuf {
+        app.project.as_ref().unwrap().root().to_path_buf()
+    }
+
+    fn opened_with_tests(
+        folder: &tempfile::TempDir,
+    ) -> (App, mpsc::UnboundedReceiver<ClientMessage>) {
+        let (mut app, receiver) = server::opened();
+        let uv = format!("{UV}printf '# uv\\n' >> pyproject.toml\n");
+        install_tools(&mut app, folder, &uv);
+        server::all_arrive(&mut app);
+        let mut documents = server::documents();
+        documents.push(server::document(SETTINGS, TESTS[0].0));
+        documents.push(server::document(BOOK_TEST, TESTS[1].0));
+        server::listed(&mut app, documents, Vec::new());
+        fs::write(server_root(&app).join("events"), events("passed")).unwrap();
+        (app, receiver)
+    }
+
+    #[test]
+    fn the_setup_of_a_server_project_gives_the_tests_to_the_other_persons() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = serde_json::json!({
+            "id": BOOK_TEST, "project_id": server::PROJECT, "path": "uv.lock", "size": 4,
+            "sha256": "",
+        });
+        let files = format!("PUT /api/v1/projects/{}/files", server::PROJECT);
+        let base = serve(vec![Route::json(&files, &file)]);
+        let (mut app, _receiver) = server::opened_at(&base);
+        install_tools(&mut app, &folder, &format!("{UV}printf lock > uv.lock\n"));
+        server::all_arrive(&mut app);
+        fs::write(server_root(&app).join("events"), events("passed")).unwrap();
+
+        let work = steps(&mut app, TestMessage::SetUp);
+
+        let project = app.server_project.as_ref().unwrap();
+        assert!(project.makes(Path::new("pyproject.toml")));
+        assert!(project.makes(Path::new("tests/test_book.py")));
+        assert!(app.others.contains_key(Path::new("tests/test_book.py")));
+        let sent = work.into_iter().flat_map(run_task).any(|message| {
+            matches!(
+                message,
+                Message::ServerProject(server_project::Message::Changed(_, Ok(())))
+            )
+        });
+        assert!(sent, "the server did not get uv.lock");
+    }
+
+    #[test]
+    fn a_change_that_uv_makes_goes_to_the_other_persons() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut app, mut receiver) = opened_with_tests(&folder);
+        server::arrives(&mut app, SETTINGS, &server::server_text(TESTS[0].1));
+        server::arrives(&mut app, BOOK_TEST, &server::server_text(TESTS[1].1));
+        app.beside.trusted.add(&server_root(&app));
+        server::sent(&mut receiver);
+
+        steps(&mut app, TestMessage::Run);
+
+        assert_eq!(app.beside.tests.count(), 1);
+        let settings = &app.others[Path::new("pyproject.toml")].editor;
+        let text = settings.document().buffer().to_string();
+        assert!(text.ends_with("# uv\n"), "{text}");
+        let changed: Vec<Uuid> = server::sent(&mut receiver)
+            .into_iter()
+            .filter_map(|message| match message {
+                ClientMessage::Updates { document, .. } => Some(document),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(changed, [SETTINGS]);
+    }
+
+    #[test]
+    fn the_tests_of_a_server_project_run_only_after_an_answer() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut app, _receiver) = opened_with_tests(&folder);
+        server::arrives(&mut app, SETTINGS, &server::server_text(TESTS[0].1));
+        server::arrives(&mut app, BOOK_TEST, &server::server_text(TESTS[1].1));
+
+        steps(&mut app, TestMessage::Run);
+
+        assert!(app.beside.tests.is_asking());
+        assert!(!server_root(&app).join("calls").exists());
+    }
+
+    #[test]
+    fn the_tests_wait_for_the_texts_of_the_server() {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut app, _receiver) = opened_with_tests(&folder);
+        app.beside.trusted.add(&server_root(&app));
+        server::arrives(&mut app, SETTINGS, &server::server_text(TESTS[0].1));
+
+        steps(&mut app, TestMessage::Run);
+
+        assert!(!app.beside.tests.is_running());
+        assert_eq!(app.notice, Some(app.localizer.text("tests-wait")));
+        assert!(!server_root(&app).join("calls").exists());
     }
 
     #[test]
