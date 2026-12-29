@@ -2,7 +2,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use iced::Task;
-use presswork_editor::{Action, CompletionItem, CompletionList};
+use presswork_editor::{Action, CompletionItem, CompletionList, Labels};
 use presswork_text::{Position, line_replacements};
 use presswork_typst::{SourceCheck, formatted};
 
@@ -78,6 +78,7 @@ impl App {
             from: Position::new(range.start),
             to: Some(Position::new(range.end)),
             items,
+            labels: Labels::Words,
             selected: 0,
         });
         self.help.is_explicit = false;

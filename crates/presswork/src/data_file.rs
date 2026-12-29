@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use presswork_data::{Format, Key, Outline, ProblemKind, Suggestions, describe, problems, suggest};
-use presswork_editor::{CompletionItem, CompletionList, Mark, MarkKind};
+use presswork_editor::{CompletionItem, CompletionList, Labels, Mark, MarkKind};
 use presswork_language::{STYLE_KEYS, style_problems};
 use presswork_library::{BIBLIOGRAPHY_KEYS, bibliography_problems, is_bibliography};
 use presswork_project::{
@@ -127,6 +127,7 @@ impl DataFile {
                     text: item.insert,
                 })
                 .collect(),
+            labels: Labels::Code,
             selected: 0,
         })
     }

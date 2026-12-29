@@ -15,7 +15,7 @@ mod vim_text;
 mod writing;
 
 pub use action::{Action, Deletion, Emphasis, Motion};
-pub use complete::{CompletionEvent, CompletionItem, CompletionList};
+pub use complete::{CompletionEvent, CompletionItem, CompletionList, Labels};
 pub use editor::Editor;
 pub use example::example_spans;
 pub use highlight::{Highlighter, Language, Role, Style};

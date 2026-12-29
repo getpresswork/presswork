@@ -21,7 +21,7 @@ use presswork_ui::{font, style};
 
 use crate::action::{Action, Deletion, Emphasis, Motion};
 use crate::boundary;
-use crate::complete::{self, CompletionEvent, CompletionList};
+use crate::complete::{self, CompletionEvent, CompletionList, Labels};
 use crate::editor::{Editor, Place};
 use crate::fold;
 use crate::highlight::{Highlighter, Language};
@@ -968,7 +968,7 @@ impl<'a, Message> EditorView<'a, Message> {
         );
         let visible = list.visible();
         Some((
-            complete::list_bounds(anchor, visible.len(), bounds),
+            complete::list_bounds(anchor, list_width(list), visible.len(), bounds),
             visible,
         ))
     }
@@ -1009,7 +1009,7 @@ impl<'a, Message> EditorView<'a, Message> {
             .items
             .get(list.selected)
             .and_then(|item| item.detail.as_deref());
-        let detail_width = complete::LIST_WIDTH - 2.0 * TOOLTIP_PADDING;
+        let detail_width = area.width - 2.0 * TOOLTIP_PADDING;
         renderer.with_layer(bounds, |renderer| {
             fill_box(renderer, area, colors);
             for (row, index) in visible.enumerate() {
@@ -1041,7 +1041,7 @@ impl<'a, Message> EditorView<'a, Message> {
                 renderer.fill_text(
                     small_text(
                         item.label.clone(),
-                        font::MONO,
+                        label_font(list.labels),
                         Size::new(row_bounds.width - 2.0 * TOOLTIP_PADDING, row_bounds.height),
                         text::Wrapping::None,
                     ),
@@ -1058,10 +1058,7 @@ impl<'a, Message> EditorView<'a, Message> {
                     text::Wrapping::WordOrGlyph,
                 ))
                 .min_bounds();
-                let size = Size::new(
-                    complete::LIST_WIDTH,
-                    text_size.height + 2.0 * TOOLTIP_PADDING,
-                );
+                let size = Size::new(area.width, text_size.height + 2.0 * TOOLTIP_PADDING);
                 let below = area.y + area.height + complete::LIST_GAP;
                 let y = if below + size.height <= bounds.y + bounds.height {
                     below
@@ -2031,6 +2028,37 @@ impl operation::Focusable for State {
     fn unfocus(&mut self) {
         self.focus = None;
     }
+}
+
+fn label_font(labels: Labels) -> iced::Font {
+    match labels {
+        Labels::Code => font::MONO,
+        Labels::Words => font::UI,
+    }
+}
+
+/// The list and the box of its detail have this width.
+fn list_width(list: &CompletionList) -> f32 {
+    if list.labels == Labels::Code {
+        return complete::LIST_WIDTH;
+    }
+    let longest = list
+        .items
+        .iter()
+        .map(|item| {
+            Paragraph::with_text(small_text(
+                item.label.as_str(),
+                label_font(list.labels),
+                Size::INFINITE,
+                text::Wrapping::None,
+            ))
+            .min_width()
+        })
+        .fold(0.0, f32::max);
+    let around = 2.0 * (complete::LIST_PADDING + TOOLTIP_PADDING);
+    (longest + around)
+        .ceil()
+        .clamp(complete::SMALLEST_WIDTH, complete::LIST_WIDTH)
 }
 
 fn small_text<Content>(
@@ -3423,6 +3451,7 @@ mod tests {
                     select: label.len()..label.len(),
                 })
                 .collect(),
+            labels: Labels::Code,
             selected: 0,
         }
     }
@@ -3508,6 +3537,25 @@ mod tests {
         });
 
         assert_eq!(reports, [Report::Complete(CompletionEvent::Choose(1))]);
+    }
+
+    #[test]
+    fn a_list_of_words_is_as_wide_as_its_longest_label() {
+        load_fonts();
+        let width = |labels, words: &str| {
+            list_width(&CompletionList {
+                labels,
+                ..completion_list(0, &["Show", words])
+            })
+        };
+        let long = "Accept each suggestion of the first chapter";
+        let too_long = long.repeat(2);
+
+        assert_eq!(width(Labels::Words, "Hide"), complete::SMALLEST_WIDTH);
+        assert!(width(Labels::Words, long) > complete::SMALLEST_WIDTH);
+        assert!(width(Labels::Words, long) < complete::LIST_WIDTH);
+        assert_eq!(width(Labels::Words, &too_long), complete::LIST_WIDTH);
+        assert_eq!(width(Labels::Code, "Hide"), complete::LIST_WIDTH);
     }
 
     #[test]

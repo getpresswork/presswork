@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use iced::Task;
-use presswork_editor::{Action, CompletionItem, CompletionList, Hint, Language};
+use presswork_editor::{Action, CompletionItem, CompletionList, Hint, Labels, Language};
 use presswork_python::{environment, write_package};
 use presswork_python_ide::{
     Completions, Definition, Engine, Param, Project, STACK_SIZE, Signature, Tooltip,
@@ -284,6 +284,7 @@ impl App {
                     text: item.text,
                 })
                 .collect(),
+            labels: Labels::Code,
             selected: 0,
         }
     }

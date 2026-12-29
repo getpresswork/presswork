@@ -16,7 +16,7 @@ use iced::{
 use presswork_api::live::ServerMessage;
 use presswork_api::{Document, HouseStyleText, NotificationKind};
 use presswork_editor::{
-    CompletionEvent, CompletionItem, CompletionList, Editor, Emphasis, Mark, MarkKind, Vim,
+    CompletionEvent, CompletionItem, CompletionList, Editor, Emphasis, Labels, Mark, MarkKind, Vim,
     VimEffect, VimKey, VimMode,
 };
 use presswork_log::{Level, LogStore};
@@ -3643,6 +3643,7 @@ impl App {
             from: group.start,
             to: Some(group.end),
             items,
+            labels: Labels::Words,
             selected: 0,
         });
         self.help.is_explicit = false;
@@ -3746,6 +3747,7 @@ impl App {
             from: Position::new(range.start),
             to: Some(Position::new(range.end)),
             items,
+            labels: Labels::Words,
             selected: 0,
         });
         self.help.is_explicit = false;
@@ -3885,6 +3887,7 @@ impl App {
             from: Position::new(from),
             to: None,
             items,
+            labels: Labels::Code,
             selected: 0,
         })
     }
@@ -11945,6 +11948,16 @@ mod tests {
                 "Reject all suggestions"
             ]
         );
+    }
+
+    #[test]
+    fn the_choices_of_a_suggestion_are_words_and_not_code() {
+        let mut app = replaced_app();
+
+        send(&mut app, Message::Complete(CompletionEvent::Correct));
+
+        let list = app.help.completions.as_ref().unwrap();
+        assert_eq!(list.labels, Labels::Words);
     }
 
     #[test]
