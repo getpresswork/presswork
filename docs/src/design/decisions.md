@@ -4512,3 +4512,10 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A long name of a file or a wide page needs more space than the fixed sizes gave. All large editors have these edges.
 - **Not in this version:** A change of the sizes with the keyboard.
 - **Other options:** The `pane_grid` of `iced`. It has one tree for all panes, and it knows only parts of the window. The side panels must keep their width when the window becomes larger.
+
+## D456. The editor has a scroll bar
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner. Default (the details).
+- **Decision:** If the text is higher than the editor, a scroll bar shows at the right edge, all the time. It looks the same as the scroll bars of the panels. A person can drag it, or click the space above or below it. The handle has a height of 24 pixels or more, so a person can also grab it in a long text. A patch to `iced` gives all other scroll bars the same limit.
+- **Reason:** The editor draws its text without the `scrollable` of `iced`, so it did not have the bar that all other panes have. In a book of 785 pages, the handle of the preview had a height of 2 pixels.
+- **Other options:** A bar that shows only while the text scrolls. It hides the position in the text, and a person must find it first.

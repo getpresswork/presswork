@@ -6,6 +6,7 @@ mod fold;
 mod highlight;
 mod hint;
 mod layout;
+mod scroll_bar;
 mod suggest;
 mod view;
 mod vim;

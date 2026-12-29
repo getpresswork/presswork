@@ -551,19 +551,22 @@ pub fn choices(theme: &Theme) -> menu::Style {
 }
 
 #[must_use]
+pub fn scroll_handle(ink: Color, is_used: bool) -> Color {
+    ink.scale_alpha(if is_used {
+        SCROLL_HANDLE_USED
+    } else {
+        SCROLL_HANDLE
+    })
+}
+
+#[must_use]
 pub fn scroll(theme: &Theme, status: scrollable::Status) -> scrollable::Style {
     let ink = colors(theme).ink;
     let rail = |used: bool| scrollable::Rail {
         background: None,
         border: Border::default(),
         scroller: scrollable::Scroller {
-            background: ink
-                .scale_alpha(if used {
-                    SCROLL_HANDLE_USED
-                } else {
-                    SCROLL_HANDLE
-                })
-                .into(),
+            background: scroll_handle(ink, used).into(),
             border: iced::border::rounded(size::SCROLLBAR / 2.0),
         },
     };

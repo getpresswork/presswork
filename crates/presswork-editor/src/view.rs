@@ -11,13 +11,13 @@ use iced::alignment::Vertical;
 use iced::keyboard::{self, Key, key::Named, key::Physical};
 use iced::{
     Border, Color, Element, Event, Length, Pixels, Point, Rectangle, Renderer, Size, Theme, Vector,
-    window,
+    border, window,
 };
 use presswork_data::Format;
 use presswork_text::{Position, SuggestionKind, Unit};
 use presswork_ui::color::Colors;
-use presswork_ui::font;
 use presswork_ui::icon::Icon;
+use presswork_ui::{font, style};
 
 use crate::action::{Action, Deletion, Emphasis, Motion};
 use crate::boundary;
@@ -27,6 +27,7 @@ use crate::fold;
 use crate::highlight::Highlighter;
 use crate::hint::{self, Hint};
 use crate::layout::{LINE_HEIGHT, Layout, TEXT_SIZE, row_height};
+use crate::scroll_bar::{Grip, ScrollBar};
 use crate::vim::{Vim, VimKey, VimMode};
 
 const COMMENT: &str = "//";
@@ -1037,6 +1038,90 @@ impl<'a, Message> EditorView<'a, Message> {
         }
     }
 
+    /// The scroll bar takes the events of the pointer over it. It gives `true` for these.
+    fn scroll_bar(
+        &self,
+        state: &mut State,
+        bounds: Rectangle,
+        event: &Event,
+        cursor: mouse::Cursor,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        let Some(bar) = state.scroll_bar(bounds) else {
+            state.grip = Grip::Free;
+            return false;
+        };
+        let over = cursor
+            .position()
+            .filter(|point| !state.dragging && bar.takes(*point));
+        let (grip, pointer) = match (event, state.grip) {
+            (Event::Mouse(mouse::Event::CursorMoved { position }), Grip::Held(hold)) => {
+                (Grip::Held(hold), Some(position.y))
+            }
+            // Without the focus, the window does not always get the release.
+            (
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                | Event::Window(window::Event::Unfocused),
+                Grip::Held(_),
+            ) => (over.map_or(Grip::Free, |_| Grip::Over), None),
+            (_, Grip::Held(_)) => return false,
+            (Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)), _)
+                if let Some(point) = over
+                    && !self
+                        .list_area(state, bounds)
+                        .is_some_and(|(area, _)| area.contains(point)) =>
+            {
+                (Grip::Held(bar.hold(point)), Some(point.y))
+            }
+            (Event::Mouse(mouse::Event::CursorMoved { .. }), _) if over.is_some() => {
+                self.hover(state, bounds, None, shell);
+                (Grip::Over, None)
+            }
+            (Event::Mouse(mouse::Event::CursorMoved { .. } | mouse::Event::CursorLeft), _) => {
+                if state.grip == Grip::Over {
+                    state.grip = Grip::Free;
+                    shell.request_redraw();
+                }
+                return false;
+            }
+            _ => return false,
+        };
+        state.grip = grip;
+        if let (Grip::Held(hold), Some(pointer)) = (grip, pointer) {
+            state.scroll = bar.scroll(pointer, hold);
+            self.editor.keep_place(state.place(self.editor));
+            shell.capture_event();
+        }
+        shell.request_redraw();
+        true
+    }
+
+    fn draw_scroll_bar(&self, state: &State, renderer: &mut Renderer, bounds: Rectangle) {
+        let Some(bar) = state.scroll_bar(bounds) else {
+            return;
+        };
+        renderer.with_layer(bounds, |renderer| {
+            renderer.fill_quad(
+                Quad {
+                    bounds: bar.handle,
+                    border: border::rounded(bar.handle.width / 2.0),
+                    ..Quad::default()
+                },
+                style::scroll_handle(self.colors.ink, state.grip != Grip::Free),
+            );
+        });
+    }
+
+    fn report_view(&self, state: &mut State, shell: &mut Shell<'_, Message>) {
+        if let Some(on_view) = &self.on_view {
+            let top = state.top_line();
+            if state.reported_top != Some(top) {
+                state.reported_top = Some(top);
+                shell.publish(on_view(top));
+            }
+        }
+    }
+
     fn hover(
         &self,
         state: &mut State,
@@ -1592,6 +1677,7 @@ struct State {
     regions: Vec<fold::Region>,
     regions_of: Option<(u64, u64)>,
     gutter_hover: bool,
+    grip: Grip,
     reported_top: Option<usize>,
     scrolled: Option<u64>,
 }
@@ -1639,6 +1725,10 @@ impl State {
 
     fn max_scroll(&self) -> f32 {
         (self.layout.height() + PADDING_TOP + PADDING_BOTTOM - self.viewport.height).max(0.0)
+    }
+
+    fn scroll_bar(&self, bounds: Rectangle) -> Option<ScrollBar> {
+        ScrollBar::new(bounds, self.scroll, self.max_scroll())
     }
 
     fn scroll_by(&mut self, delta: f32) {
@@ -2067,6 +2157,7 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                 }
             }
         });
+        self.draw_scroll_bar(state, renderer, bounds);
         if let Some(tooltip) = self.tooltip {
             self.draw_tooltip(state, renderer, bounds, tooltip);
         } else if let Some(hint) = self.hint
@@ -2097,6 +2188,10 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                 | Event::Mouse(mouse::Event::ButtonPressed(_) | mouse::Event::WheelScrolled { .. })
         ) {
             self.end_hover(state, shell);
+        }
+        if self.scroll_bar(state, bounds, event, cursor, shell) {
+            self.report_view(state, shell);
+            return;
         }
         match event {
             Event::Window(window::Event::Unfocused) => {
@@ -2170,13 +2265,7 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
             }
             _ => {}
         }
-        if let Some(on_view) = &self.on_view {
-            let top = state.top_line();
-            if state.reported_top != Some(top) {
-                state.reported_top = Some(top);
-                shell.publish(on_view(top));
-            }
-        }
+        self.report_view(state, shell);
     }
 
     fn mouse_interaction(
@@ -2188,6 +2277,9 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
         _renderer: &Renderer,
     ) -> mouse::Interaction {
         let state = tree.state.downcast_ref::<State>();
+        if state.grip != Grip::Free {
+            return mouse::Interaction::default();
+        }
         match cursor.position_in(layout.bounds()) {
             Some(point) if point.x >= state.gutter => mouse::Interaction::Text,
             _ => mouse::Interaction::default(),
@@ -2577,6 +2669,51 @@ mod tests {
             extend,
             goal,
         }
+    }
+
+    /// Lines that need more room than the window of the simulator.
+    fn long_text() -> String {
+        "The press stopped.\n".repeat(200)
+    }
+
+    fn drag_bar<Message>(ui: &mut Simulator<'_, Message>, from: Point, to: Point) {
+        ui.point_at(from);
+        ui.simulate([Event::Mouse(mouse::Event::ButtonPressed(
+            mouse::Button::Left,
+        ))]);
+        ui.point_at(to);
+        ui.simulate([
+            Event::Mouse(mouse::Event::CursorMoved { position: to }),
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        ]);
+    }
+
+    #[test]
+    fn a_drag_of_the_scroll_bar_shows_the_end_of_the_text() {
+        load_fonts();
+        let editor = Editor::new(&long_text());
+        let mut ui = simulator(view(&editor, &LIGHT, |_| 0).on_view(|top| top));
+
+        drag_bar(&mut ui, Point::new(1018.0, 10.0), Point::new(1018.0, 760.0));
+
+        let last = ui.into_messages().last().unwrap();
+        assert!(last > 150, "{last}");
+    }
+
+    #[test]
+    fn a_drag_of_the_scroll_bar_changes_no_selection() {
+        let moves = actions(&long_text(), |ui| {
+            drag_bar(ui, Point::new(1018.0, 10.0), Point::new(500.0, 400.0));
+        });
+
+        assert_eq!(moves, []);
+    }
+
+    #[test]
+    fn a_text_that_fits_takes_the_pointer_at_its_right_edge() {
+        let moves = actions("One line.", press(Point::new(1018.0, 20.0)));
+
+        assert_eq!(moves.len(), 1);
     }
 
     #[test]
