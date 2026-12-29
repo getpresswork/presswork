@@ -1,4 +1,154 @@
 # Changelog
+## 1.0.0-alpha.2 (2026-12-29)
+
+### New functions
+- **toolchain:** install and run veraPDF and EPUBCheck
+- **cli:** check export files with their reference programs
+- **app:** check export files against their standards
+- **typst:** keep the text of placed elements in e-books
+- **app:** show one skeleton while data loads
+- **app:** open a task with a click on its row
+- **typst:** add room between italic and upright characters
+- **app:** add the room after italic letters as a setting
+- **app:** make the film with one command
+- **typst:** make the comparison film with one command
+- **app:** select a version or a proof with a click on its row
+- **data:** read toml and yaml text that has errors
+- **project:** describe and check the keys of the manifest
+- **language:** describe and check the keys of a style file
+- **library:** describe and check the keys of a bibliography
+- **editor:** color and fold toml and yaml files
+- **app:** complete, explain, and check keys of data files
+- **ui:** scroll as far as other applications, with a glide
+- **typst:** let a package set the command name
+- **app:** use all controls of a dialog with the keyboard
+- **app:** show a picture next to the text
+- **app:** change and close the file tabs with the keyboard
+- **app:** open the first result of the documentation with Enter
+- **typst:** find text that prints wrong without a message
+- **typst:** explain the error from a price in dollars
+- **toolchain:** install uv for the Python of a project
+- **typst:** tell where each line of a document is
+- **python:** test the pages of a project with pytest
+- **cli:** run the Python tests of a project
+- **toolchain:** tell the version of uv and remove it
+- **app:** run the Python tests of a project in a panel
+- **app:** show a splash screen while Presswork starts
+- **app:** hold the splash screen and show what loads
+- **typst:** find the source of a comment on a page
+- **server:** tell the members about new comments on a proof
+- **app:** connect to an older server and show when it is not compatible
+- **app:** add settings and light or dark to the left strip
+- **app:** move dialogs, confirm each copy, and limit the logs
+- **app:** change the sizes of the panes with the pointer
+- **editor:** add a scroll bar
+- **app:** tell when other programs keep the computer busy
+- **app:** tell whether a Typst package works in Presswork
+
+
+### Corrections
+- **typst:** accept page settings in an e-book
+- **app:** show only one dialog at a time
+- **preview:** keep the page and its picture on a busy computer
+- **typst:** take five corrections from the next typst version
+- **typst:** compile comemo without a warning
+- **ui:** center the content of the top bar and the status bar
+- write each file in one step
+- **text:** read letters after a group number as text
+- **editor:** keep the position of the text
+- **app:** show only versions of the open project
+- **app:** keep the keyboard in the field or the text
+- keep the line breaks of a file in pastes and in the format
+- **typst:** keep figure captions out of the lines of a paragraph
+- **app:** read the project again when the window gets the focus
+- **preview:** stay at the text and zoom from the size in view
+- **app:** tell why a project does not open and offer the next step
+- **app:** take back a notice when its problem is gone
+- **app:** show the printed page number in all places
+- **ui:** keep the look of buttons while a list glides
+- write a space between a length and its unit in sentences
+- **app:** open and close the rows of the problem list
+- **app:** list only bibliographies as sources
+- **app:** tell that a tool window needs a server
+- **app:** hide the paths of all projects in the support bundle
+- **app:** ask one clear question before the unsaved text goes
+- **app:** import only the index function that a file uses
+- **app:** keep forms still when a value is wrong
+- **app:** keep the find field in place while you type
+- **app:** show only icons in the bar of the scratchpad
+- **app:** keep the active tab in view after a resize
+- **app:** remove the mark in files when a picture closes
+- **app:** tell why the structure panel is empty
+- **app:** lead from a profile and a running head to the problem
+- **app:** put the button of a notice below its text
+- **app:** make the rows of the layout report equal
+- **app:** remove repeated words from the settings
+- **app:** start the image dialog in the project folder
+- **app:** hide the tooltips above an open name field
+- **editor:** remove empty marks with a second push
+- **editor:** start a long word next to its indentation
+- **log:** keep the messages of the window library out of the log
+- **typst:** remove reference marks from the function hints
+- **app:** change the tab with Ctrl+Tab on macOS
+- **typst:** give a caption line its source
+- **python:** save measurements only for new tests
+- **log:** print no error at the first start
+- **editor:** show the full name of a person at the start of a line
+- **app:** keep the system dialogs above the window
+- **app:** keep a comment on the text that a person clicks
+- **app:** start dark on a dark Linux desktop with a patch for iced
+- **sync:** stop the log error for the place of an unknown operation
+- **typst:** move all lines of a title to the next page
+- **ui:** keep the scroll handle large enough to grab
+- **app:** find a package that a person installs later
+- **ui:** scroll without a jerk and stay in the same pane
+
+
+### Performance
+- **typst:** keep the pixels of photos only while they are drawn
+- **typst:** use more of the earlier results
+- **typst:** find line breaks with less work
+
+
+### Code structure
+- **project:** share page lists and the names of standards
+- **toolchain:** share the downloads with fixed versions
+
+
+### Documentation
+- **design:** plan the next functions for release 1.0
+- describe the Python tests and the splash screen
+- draw all pictures again and correct the guide
+- show the fingerprint of the package key
+- list the repositories on the home page
+- tell how to install Presswork with Homebrew
+- **site:** show the new panes and buttons in the pictures
+
+
+### Tests
+- **cli:** build the archive manifest only where a test uses it
+- **typst:** keep hanging punctuation as in typst 0.15.1
+- **typst:** expect the centered text of one test with corrections
+- **typst:** give each patch its own tests
+- **ui:** expect the touchpad distance of each system
+- **typst:** use a picture name that Windows permits
+- **typst:** correct the column of a caption
+- **app:** draw the page locks and the source checks
+
+
+### Build and CI
+- add an rpm repository for fedora
+- run the Python tests of a book on each platform
+- install the rpm packages on fedora silverblue
+- use one repository file for dnf and rpm-ostree
+- use the Silverblue image of the Fedora project
+- make a DEB package of typst-pw
+- add a package repository for Linux Mint
+- add repositories for AlmaLinux and Ubuntu
+- start Presswork on Silverblue with its own session bus
+- check the second architecture only with our package list
+- make archives of typst-pw for macOS and Linux
+
 ## 1.0.0-alpha.1 (2026-12-28)
 
 ### New functions
@@ -110,6 +260,10 @@
 - allow the zbus version of the desktop color settings
 - make prereleases of a major release with its name
 - set the version 1.0.0-alpha.1
+
+
+### Other changes
+- **release:** 1.0.0-alpha.1
 
 ## 0.4.6 (2026-12-22)
 
