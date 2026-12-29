@@ -12,6 +12,9 @@ use crate::{radius, size};
 const BADGE_TINT: f32 = 0.14;
 const SKELETON_TINT: f32 = 0.1;
 const NOTICE_HOVER_TINT: f32 = 0.2;
+const NOTICE_PRESSED_TINT: f32 = 0.28;
+const PRESSED_TINT: f32 = 0.1;
+const PRESSED_FILL: f32 = 0.2;
 const PRESSED_CLOSE: f32 = 0.9;
 const POPUP_SHADOW: f32 = 0.16;
 const SCRIM: f32 = 0.32;
@@ -112,13 +115,14 @@ pub fn notice(tone: Tone) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |theme, status| {
         let colors = colors(theme);
         let color = tone.color(colors);
-        let tint = match status {
-            button::Status::Hovered | button::Status::Pressed => NOTICE_HOVER_TINT,
-            button::Status::Active | button::Status::Disabled => BADGE_TINT,
+        let (tint, text_color) = match status {
+            button::Status::Hovered => (NOTICE_HOVER_TINT, color),
+            button::Status::Pressed => (NOTICE_PRESSED_TINT, colors.ink),
+            button::Status::Active | button::Status::Disabled => (BADGE_TINT, color),
         };
         button::Style {
             background: Some(mix(colors.page, color, tint).into()),
-            text_color: color,
+            text_color,
             border: Border {
                 radius: radius::SMALL.into(),
                 ..Border::default()
@@ -156,9 +160,8 @@ pub fn tab(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
         let colors = colors(theme);
         let (background, text_color) = match (selected, status) {
             (true, _) => (Some(colors.accent_soft), colors.ink),
-            (false, button::Status::Hovered | button::Status::Pressed) => {
-                (Some(colors.hover), colors.ink)
-            }
+            (false, button::Status::Hovered) => (Some(colors.hover), colors.ink),
+            (false, button::Status::Pressed) => (Some(pressed(colors)), colors.ink),
             (false, button::Status::Disabled) => (None, colors.ink_faint),
             (false, button::Status::Active) => (None, colors.ink_muted),
         };
@@ -203,8 +206,12 @@ fn accent_text(theme: &Theme) -> Color {
 pub fn danger(theme: &Theme, status: button::Status) -> button::Style {
     let danger = colors(theme).danger;
     let secondary = secondary(theme, status);
+    let text_color = match status {
+        button::Status::Pressed => secondary.text_color,
+        _ => danger,
+    };
     button::Style {
-        text_color: danger,
+        text_color,
         border: Border {
             color: danger,
             ..secondary.border
@@ -217,7 +224,8 @@ pub fn danger(theme: &Theme, status: button::Status) -> button::Style {
 pub fn link(theme: &Theme, status: button::Status) -> button::Style {
     let ghost = ghost(theme, status);
     let text_color = match status {
-        button::Status::Disabled => ghost.text_color,
+        // The accent is hard to read on the pressed color.
+        button::Status::Disabled | button::Status::Pressed => ghost.text_color,
         _ => accent_text(theme),
     };
     button::Style {
@@ -231,9 +239,8 @@ pub fn list_item(selected: bool) -> impl Fn(&Theme, button::Status) -> button::S
         let colors = colors(theme);
         let (background, text_color) = match (selected, status) {
             (true, _) => (Some(colors.accent_soft), colors.ink),
-            (false, button::Status::Hovered | button::Status::Pressed) => {
-                (Some(colors.hover), colors.ink)
-            }
+            (false, button::Status::Hovered) => (Some(colors.hover), colors.ink),
+            (false, button::Status::Pressed) => (Some(pressed(colors)), colors.ink),
             (false, button::Status::Disabled) => (None, colors.ink_faint),
             (false, button::Status::Active) => (None, colors.ink),
         };
@@ -257,7 +264,7 @@ pub fn window_button(theme: &Theme, status: button::Status) -> button::Style {
     let colors = colors(theme);
     let background = match status {
         button::Status::Hovered => Some(colors.hover),
-        button::Status::Pressed => Some(colors.rule_strong),
+        button::Status::Pressed => Some(pressed(colors)),
         button::Status::Active | button::Status::Disabled => None,
     };
     flat(background, colors.ink)
@@ -283,7 +290,8 @@ pub fn close_button(theme: &Theme, status: button::Status) -> button::Style {
 pub fn menu_item(theme: &Theme, status: button::Status) -> button::Style {
     let colors = colors(theme);
     let (background, text_color) = match status {
-        button::Status::Hovered | button::Status::Pressed => (Some(colors.hover), colors.ink),
+        button::Status::Hovered => (Some(colors.hover), colors.ink),
+        button::Status::Pressed => (Some(pressed(colors)), colors.ink),
         button::Status::Disabled => (None, colors.ink_faint),
         button::Status::Active => (None, colors.ink),
     };
@@ -300,9 +308,11 @@ pub fn menu_item(theme: &Theme, status: button::Status) -> button::Style {
 pub fn primary(theme: &Theme, status: button::Status) -> button::Style {
     let colors = colors(theme);
     let (background, text_color) = match status {
-        button::Status::Hovered | button::Status::Pressed => {
-            (colors.accent_strong, colors.on_accent)
-        }
+        button::Status::Hovered => (colors.accent_strong, colors.on_accent),
+        button::Status::Pressed => (
+            mix(colors.accent_strong, Color::BLACK, PRESSED_FILL),
+            colors.on_accent,
+        ),
         button::Status::Active => (colors.accent_fill, colors.on_accent),
         button::Status::Disabled => (colors.hover, colors.ink_faint),
     };
@@ -319,7 +329,8 @@ pub fn primary(theme: &Theme, status: button::Status) -> button::Style {
 pub fn secondary(theme: &Theme, status: button::Status) -> button::Style {
     let colors = colors(theme);
     let background = match status {
-        button::Status::Hovered | button::Status::Pressed => colors.hover,
+        button::Status::Hovered => colors.hover,
+        button::Status::Pressed => pressed(colors),
         button::Status::Active | button::Status::Disabled => colors.raised,
     };
     let (rule, ink) = match status {
@@ -334,6 +345,11 @@ pub fn secondary(theme: &Theme, status: button::Status) -> button::Style {
         },
         ..flat(Some(background), ink)
     }
+}
+
+/// One step from the hover color to the ink, so a press shows in light and dark themes.
+fn pressed(colors: &Colors) -> Color {
+    mix(colors.hover, colors.ink, PRESSED_TINT)
 }
 
 fn flat(background: Option<Color>, text_color: Color) -> button::Style {
@@ -997,7 +1013,7 @@ mod tests {
 
         assert_eq!(
             pressed.background,
-            Some(Background::Color(LIGHT.rule_strong))
+            Some(Background::Color(mix(LIGHT.hover, LIGHT.ink, PRESSED_TINT)))
         );
         assert_eq!(
             close.background,
@@ -1007,6 +1023,39 @@ mod tests {
             }))
         );
         assert_eq!((quiet.background, quiet.text_color), (None, LIGHT.ink));
+    }
+
+    #[test]
+    fn a_pressed_button_differs_from_a_hovered_one_and_is_readable() {
+        type Look<'a> = &'a dyn Fn(&Theme, button::Status) -> button::Style;
+        let looks: [(&str, Look<'_>); 9] = [
+            ("tab", &tab(false)),
+            ("link", &link),
+            ("list item", &list_item(false)),
+            ("menu item", &menu_item),
+            ("primary", &primary),
+            ("secondary", &secondary),
+            ("danger", &danger),
+            ("window", &window_button),
+            ("notice", &notice(Tone::Danger)),
+        ];
+        let themes = Scheme::ALL
+            .into_iter()
+            .flat_map(|scheme| [Mode::Light, Mode::Dark].map(|mode| scheme.theme(mode)));
+        for (theme, (name, look)) in
+            themes.flat_map(|theme| looks.map(|look| (theme.clone(), look)))
+        {
+            let hovered = look(&theme, button::Status::Hovered);
+            let pressed = look(&theme, button::Status::Pressed);
+            let (Some(Background::Color(hover)), Some(Background::Color(press))) =
+                (hovered.background, pressed.background)
+            else {
+                panic!("the {theme} {name} button has no background color");
+            };
+
+            assert!(contrast(hover, press) >= 1.1, "{theme} {name}");
+            assert_readable(&format!("{theme} {name}"), pressed.text_color, press);
+        }
     }
 
     #[test]
