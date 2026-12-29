@@ -27,6 +27,8 @@ const LONGEST_LINE: usize = 4 * 1024 * 1024;
 const LONGEST_MESSAGE: usize = 64 * 1024;
 /// A test that needs more time does not end.
 const LONGEST_TEST: Duration = Duration::from_mins(10);
+/// When a program is at its end, its last lines are already in the pipe.
+const LAST_LINES: Duration = Duration::from_secs(2);
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -401,9 +403,13 @@ async fn follow(
             }
             status = child.wait() => status,
         };
-        // A program that it left behind can keep the output open.
         drop(group);
-        read_lines(&mut errors, &mut start, longest, &mut line).await?;
+        // A program that it left behind can be out of the group, and it can keep the
+        // output open. The tests are complete, so this is not an error.
+        let rest = read_lines(&mut errors, &mut start, None, &mut line);
+        if let Ok(read) = timeout(LAST_LINES, rest).await {
+            read?;
+        }
         status
     } else {
         child.wait().await
@@ -645,6 +651,22 @@ echo '{"event":"end","status":0,"seconds":0.1}' >&2
         done.unwrap();
         assert_eq!(events.len(), 1);
         assert!(start.elapsed() < Duration::from_secs(100));
+    }
+
+    /// The shell gives the program a group of its own, so the stop does not reach it.
+    #[test]
+    fn a_program_that_does_not_stop_does_not_hold_the_tests() {
+        let python = r#"#!/bin/bash
+set -m
+sleep 20 &
+echo '{"event":"end","status":0,"seconds":0.1}' >&2
+"#;
+        let start = std::time::Instant::now();
+        let (done, events) = run(python, &[], false);
+
+        done.unwrap();
+        assert_eq!(events.len(), 1);
+        assert!(start.elapsed() < Duration::from_secs(15));
     }
 
     #[test]
