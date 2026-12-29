@@ -153,6 +153,18 @@ In milestone 1, the toolchain manager does these things:
 
 In milestone 2, the manager downloads each `@preview` package that a document imports and that is not on this computer (D206). The Packages tab finds packages in the package index (D208).
 
+### Tests of the packages
+
+The Packages tab tells whether the newest version of a package works in the Typst of Presswork (D458). The file `crates/presswork-toolchain/packages.json` has the results, and each release of Presswork contains it.
+
+The "Packages" workflow writes the file. Its script, `test-packages.py`, compiles the template of each package with the official Typst and with `typst-pw`. If a package does not have a template, the script imports the package into an empty document. It also compiles the examples in the README. Then it compares the pages. There are three results:
+
+- `works`: The package compiles, and the pages are the same as with the official Typst.
+- `pages`: The package compiles, but some pages are different. The usual cause is a heading, a caption, or a footnote that the official Typst puts at an incorrect place.
+- `fails`: The package does not compile, or an example compiles only with the official Typst.
+
+The script does not write a result if the package needs a font that is not on the computer, or if the compilation needs more than 60 seconds. The workflow tests the new versions one time each week. After a change of a patch, it tests all packages.
+
 To make sure that Presswork agrees with the real package server, run the ignored test `the_real_package_server_gives_the_index_and_the_packages` in `presswork-toolchain`. It downloads the package index and the package `@preview/example:0.1.0` into a temporary folder. It makes sure that the index has each field that Presswork reads, with the correct type. It also makes sure that the README of the package is in its archive, and that a document that imports the package compiles.
 
 ## Fonts

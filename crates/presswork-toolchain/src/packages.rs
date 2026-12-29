@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use crate::client::Client;
 use crate::error::ToolchainError;
+use crate::package_tests::{Compatibility, PackageTests};
 use crate::unpack::unpack;
 
 pub const PACKAGE_SERVER: &str = "https://packages.typst.org";
@@ -38,6 +39,8 @@ pub struct PackageInfo {
 pub struct PackageEntry {
     pub info: PackageInfo,
     pub versions: Vec<String>,
+    /// The result of the test of the newest version, if there is one.
+    pub compatibility: Option<Compatibility>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -60,11 +63,25 @@ impl PackageIndex {
                 Some(PackageEntry {
                     info: versions.into_iter().next()?,
                     versions: names,
+                    compatibility: None,
                 })
             })
             .collect();
         entries.sort_by(|one, other| one.info.name.cmp(&other.info.name));
         Self { entries }
+    }
+
+    /// The index with the results of the tests in the Typst of Presswork.
+    #[must_use]
+    pub fn with_tests(mut self, tests: &PackageTests) -> Self {
+        for entry in &mut self.entries {
+            entry.compatibility = tests.result(
+                presswork_typst::version(),
+                &entry.info.name,
+                &entry.info.version,
+            );
+        }
+        self
     }
 
     #[must_use]

@@ -9,6 +9,7 @@ mod error;
 mod fake_checkers;
 mod file_check;
 mod install;
+mod package_tests;
 mod packages;
 mod platform;
 mod release;
@@ -27,6 +28,7 @@ pub use error::ToolchainError;
 pub use fake_checkers::install_fake_checkers;
 pub use file_check::{FileCheck, Finding, add_check};
 pub use install::Toolchains;
+pub use package_tests::{Compatibility, PackageTests};
 pub use packages::{
     PACKAGE_SERVER, PackageEntry, PackageIndex, PackageInfo, Packages, parse_index,
 };

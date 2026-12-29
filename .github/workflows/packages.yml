@@ -1,0 +1,68 @@
+name: Packages
+
+on:
+  schedule:
+    - cron: "11 5 * * 2"
+  push:
+    branches: [main]
+    paths:
+      - third-party/*/patches/**
+      - .github/scripts/test-packages.py
+      - .github/workflows/packages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RESULTS: crates/presswork-toolchain/packages.json
+
+jobs:
+  test:
+    name: Test the packages of Typst Universe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: bash .github/scripts/build-typst.sh x86_64-unknown-linux-gnu
+      - name: Download the official Typst
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(awk '!/^#/ { print $2; exit }' third-party/typst/crates.txt)"
+          file="typst-x86_64-unknown-linux-musl.tar.xz"
+          url="repos/typst/typst/releases/tags/v${version}"
+          digest="$(gh api "${url}" --jq ".assets[] | select(.name == \"${file}\") | .digest")"
+          mkdir "${RUNNER_TEMP}/typst"
+          cd "${RUNNER_TEMP}/typst"
+          curl --fail --location --silent --show-error --remote-name "https://github.com/typst/typst/releases/download/v${version}/${file}"
+          echo "${digest#sha256:}  ${file}" | sha256sum --check
+          tar --extract --file "${file}" --strip-components 1
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends python3-pil
+      # The results of all packages can change with the patches and with the script.
+      - name: Test all packages
+        if: github.event_name != 'schedule'
+        run: rm "${RESULTS}"
+      - run: /usr/bin/python3 .github/scripts/test-packages.py "${RESULTS}" "${RUNNER_TEMP}/typst/typst" target/x86_64-unknown-linux-gnu/release/typst-pw
+      - name: Write the results into the repository
+        run: |
+          if git diff --quiet -- "${RESULTS}"; then
+            echo "The results are the same."
+            exit 0
+          fi
+          git diff --stat -- "${RESULTS}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "${RESULTS}"
+          git commit -m "chore(toolchain): update the results of the package tests"
+          git pull --rebase origin main
+          git push origin HEAD:main

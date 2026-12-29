@@ -3,12 +3,15 @@ use std::sync::Arc;
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, markdown, row, rule};
 use iced::{Element, Fill, Task, Theme};
-use presswork_toolchain::{PackageEntry, PackageIndex, Packages};
+use presswork_toolchain::{Compatibility, PackageEntry, PackageIndex, PackageTests, Packages};
+use presswork_typst::PageLayout;
 use presswork_ui::confirm::confirms;
+use presswork_ui::icon::{Icon, icon};
 use presswork_ui::skeleton::skeleton;
+use presswork_ui::style::Tone;
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::{text, text_input};
-use presswork_ui::{font, font_size, line_height, space as gap, style};
+use presswork_ui::{font, font_size, line_height, size, space as gap, style};
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::tool_header;
@@ -152,7 +155,9 @@ impl PackagesView {
                 packages
                     .index(NAMESPACE)
                     .await
-                    .map(|infos| Arc::new(PackageIndex::new(infos)))
+                    .map(|infos| {
+                        Arc::new(PackageIndex::new(infos).with_tests(PackageTests::bundled()))
+                    })
                     .map_err(|error| error.to_string())
             },
             Message::Loaded,
@@ -337,6 +342,7 @@ impl PackagesView {
         if let Some(description) = &info.description {
             content = content.push(text(description));
         }
+        content = content.push(compatibility(entry.compatibility, localizer));
         let mut args = FluentArgs::new();
         let mut facts = Vec::new();
         if !info.authors.is_empty() {
@@ -402,19 +408,20 @@ impl PackagesView {
 
 fn package_row(entry: &PackageEntry, selected: bool) -> Element<'_, Message> {
     let info = &entry.info;
-    let mut content = column![
-        row![
-            text(&info.name)
-                .font(font::UI_SEMIBOLD)
-                .wrapping(iced::widget::text::Wrapping::None),
-            text(&info.version)
-                .size(font_size::SMALL)
-                .style(style::muted)
-        ]
-        .spacing(gap::XS)
-        .align_y(Vertical::Center)
+    let mut title = row![
+        text(&info.name)
+            .font(font::UI_SEMIBOLD)
+            .wrapping(iced::widget::text::Wrapping::None),
+        text(&info.version)
+            .size(font_size::SMALL)
+            .style(style::muted)
     ]
-    .spacing(gap::XXS);
+    .spacing(gap::XS)
+    .align_y(Vertical::Center);
+    if entry.compatibility == Some(Compatibility::Fails) {
+        title = title.push(warning());
+    }
+    let mut content = column![title].spacing(gap::XXS);
     if let Some(description) = &info.description {
         content = content.push(text(description).size(font_size::SMALL).style(style::muted));
     }
@@ -423,6 +430,36 @@ fn package_row(entry: &PackageEntry, selected: bool) -> Element<'_, Message> {
         .padding([gap::XS, gap::S])
         .style(style::list_item(selected))
         .on_press(Message::Select(info.name.clone()))
+        .into()
+}
+
+fn compatibility<'a>(result: Option<Compatibility>, localizer: &Localizer) -> Element<'a, Message> {
+    let mut args = FluentArgs::new();
+    args.set(
+        "typst",
+        PageLayout::Corrected.label(presswork_typst::version()),
+    );
+    let key = match result {
+        Some(Compatibility::Works) => "packages-works",
+        Some(Compatibility::Pages) => "packages-other-pages",
+        Some(Compatibility::Fails) => "packages-fails",
+        None => "packages-not-tested",
+    };
+    let words = text(localizer.format(key, &args)).size(font_size::SMALL);
+    if result == Some(Compatibility::Fails) {
+        row![warning(), words]
+            .spacing(gap::XS)
+            .align_y(Vertical::Center)
+            .into()
+    } else {
+        words.style(style::muted).into()
+    }
+}
+
+fn warning<'a>() -> Element<'a, Message> {
+    icon(Icon::TriangleAlert)
+        .size(size::ICON_SMALL)
+        .style(style::tone(Tone::Warning))
         .into()
 }
 
@@ -462,6 +499,22 @@ mod tests {
             info("cetz-plot", "0.1.0", "Plots.", &[]),
             info("tablex", "0.0.9", "More tables.", &[]),
         ]))
+    }
+
+    fn tested(result: &str) -> PackagesView {
+        let version = presswork_typst::version();
+        let tests = PackageTests::parse(&format!(
+            r#"{{"typst": "{version}", "packages": {{"tablex": ["0.0.9", "{result}"]}}}}"#
+        ))
+        .unwrap();
+        let index = PackageIndex::new(vec![info("tablex", "0.0.9", "More tables.", &[])]);
+        let mut view = PackagesView::default();
+        let _ = view.update(
+            Message::Loaded(Ok(Arc::new(index.with_tests(&tests)))),
+            None,
+        );
+        let _ = view.update(Message::Select("tablex".to_owned()), None);
+        view
     }
 
     fn loaded() -> PackagesView {
@@ -541,6 +594,53 @@ mod tests {
         assert!(ui.find("Drawing with Typst.").is_ok());
         assert!(ui.find("By Ann, Bob").is_ok());
         assert!(ui.find("Versions: 0.3.4, 0.3.3").is_ok());
+    }
+
+    #[test]
+    fn the_details_tell_that_a_package_works() {
+        let view = tested("works");
+
+        assert!(simulate(&view).find("Works in Typst 0.15.1-pw").is_ok());
+    }
+
+    #[test]
+    fn the_details_tell_that_some_pages_are_different() {
+        let view = tested("pages");
+
+        let words = "Works in Typst 0.15.1-pw. Some pages are different from the official Typst.";
+
+        assert!(simulate(&view).find(words).is_ok());
+    }
+
+    #[test]
+    fn the_details_tell_that_a_package_does_not_work() {
+        let view = tested("fails");
+
+        let mut ui = simulate(&view);
+
+        assert!(ui.find("Does not work in Typst 0.15.1-pw").is_ok());
+    }
+
+    #[test]
+    fn only_a_package_that_does_not_work_has_a_warning_in_the_list() {
+        let warnings = |view: &PackagesView| {
+            let mut ui = simulate(view);
+            ui.find(Icon::TriangleAlert.unicode().to_string()).is_ok()
+        };
+
+        assert!(warnings(&tested("fails")));
+        assert!(!warnings(&tested("works")));
+    }
+
+    #[test]
+    fn the_details_tell_that_a_version_is_not_tested() {
+        let view = selected("cetz");
+
+        assert!(
+            simulate(&view)
+                .find("Not tested in Typst 0.15.1-pw")
+                .is_ok()
+        );
     }
 
     #[test]

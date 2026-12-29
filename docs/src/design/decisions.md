@@ -4530,3 +4530,14 @@ Do not change what an accepted decision says. You can correct its language. To c
   - All other notices with a button show before this one.
 - **Reason:** A book needs two or three times as long while a large program builds on the same computer. A person then thinks that Presswork is slow.
 - **Other options:** Show the load in the status bar all the time. This is not necessary for most people. Read the load from the files of each system without the library `sysinfo`. This needs code without the checks of Rust on macOS and Windows.
+
+## D458. The Packages tab tells whether a package works
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (the tests and the indication). Default (the details).
+- **Decision:**
+  - A workflow tests all packages of Typst Universe with the official Typst and with the Typst of Presswork, and compares the pages. The results are in a file of the repository, and each release of Presswork contains them.
+  - The details of a package have one line with the result. The list has a warning sign only at a package that does not work.
+  - The result is for the newest version of a package. If that version has no test, the details tell this.
+- **Reason:** The patches of Presswork change where pages break. A person must be able to see that a package works before they use it. On 2026-12-29, 1,802 of 1,859 packages worked. The other 57 did not work with the official Typst 0.15.1 either.
+- **Not in this version:** New results between two releases of Presswork. Results for older versions of a package.
+- **Other options:** Read the results from the website. This makes one more connection for a file that changes little. Test a package on the computer of the person at the time of the import. The person then waits, and Typst shows an error in the same moment.
