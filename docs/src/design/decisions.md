@@ -4615,3 +4615,28 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The sandbox made this possible. Before, each member of a team could start a program on the computers of the other members. A server that runs the tests needs more memory, more time, and a sandbox for the programs of all teams.
 - **Not in this version:** A new question after a different person changes the tests. The results of the tests of other persons.
 - **Other options:** The tests on the server. A second copy of the project for each run. It uses more space and time, and the sandbox already prevents changes to the project.
+
+## D464. The final list of functions for release 1.0
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner. This changes the content of release 1.0 in D406 and D412.
+- **Decision:**
+  - Before the first beta release, Presswork gets: packages that are not on Typst Universe, tables that Claude lifts from a book, the size of a picture on the page, the other menus for a right-click, the ISBN pool and ONIX, checklists and templates, the Git bridge in the two directions, the termbase and the translation workspace, and roles with switches (D465).
+  - From the patches for Typst, these come before the beta: pages also when a file has an error, a warning when text goes out of its box, a mark on characters from a different font, the source line for a fault in an e-book, and word divisions of the project.
+  - These parts now come after 1.0: submissions and peer review, budgets, contracts, and reports, screen reader support, and the other patches of D412.
+  - The list is closed. A new idea goes to the list for the time after 1.0.
+- **Reason:** The list became longer almost each day, and a beta release can come only after its end. Submissions, reviews, and budgets are large parts that a publisher can do with other tools until then.
+- **Not in this version:** Release 1.0 has no support for screen readers. The documentation of the release must say this.
+- **Other options:** A fixed date for the beta release. An open list.
+
+## D465. Roles with switches, requests for a permission, and typesetting on the server
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (the roles, the requests, and the typesetting on the server). Default (the details). This adds to D114, and it is an exception to the rule that the desktop application does all typesetting.
+- **Decision:**
+  - An administrator of an organization makes roles and gives each role a name. Each role has switches: edit the text, download the source, download PDF files and other exports, see the source of packages, use the library, use the chat, and use Claude.
+  - A new organization starts with ready roles. The role of the administrator has all permissions, and nobody can change it.
+  - The server examines each switch. The application also shows the commands that the role does not permit. A click on such a command tells this, and the person can ask an administrator for the permission.
+  - A request names the command and the project, and the person can add a reason. The administrators get it in their inbox. An administrator permits it one time, permits it for a week, or refuses it. The person gets the answer in the inbox, and the audit log keeps the request and the answer.
+  - The server does not send files that the role does not permit. For such a person, the server typesets the book and sends the pages.
+- **Reason:** Presswork typesets on the computer of each person, so each member has the source of the book and the packages. A hidden button does not protect files that are already on the computer.
+- **Not in this version:** Protection against pictures of the screen. A person who can edit a text can also copy it.
+- **Other options:** Only finished pages, without edits and without live pages. It needs a smaller server, but a person who edits then always gets the packages. Only hidden commands. Then a person does not know that a function exists, and cannot ask for it. Fixed roles.

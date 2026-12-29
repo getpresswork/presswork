@@ -162,3 +162,4 @@ Git is not the sync method of Presswork. But technical users often use Git, so P
 - Export a revision as a Git commit to a repository.
 - Import a Git repository as a new project.
 - Mirror each new revision to a Git remote automatically, with a routine.
+- Bring the new commits of a Git repository back into the project (D464). If a commit and an edit in Presswork change the same lines, a person selects the correct text.

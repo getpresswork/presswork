@@ -4,29 +4,31 @@ This chapter tells which parts of Presswork are complete, what release 1.0 adds,
 
 ## Release 1.0 “Diderot”
 
-Release 1.0 has the functions of today and the functions below. Until then, the release train makes prereleases of 1.0 (D405). Decisions D406 and D412 give the content of the release.
+Release 1.0 has the functions of today and the functions below. Until then, the release train makes prereleases of 1.0 (D405). Decision D464 gives the content of the release.
+
+The list below is closed (D464). A new idea goes to the list for the time after 1.0. The first beta release comes when all of these functions are complete.
 
 New functions:
 
+- Packages that are not on Typst Universe: from a folder, from the server of a team, and from a Git repository.
+- Claude lifts a table from a book into Typst. An administrator selects who can use it, and sets a limit for the costs of a month.
+- The size of a picture, when you pull its corner on the page.
+- A menu for a right-click in all lists and text fields.
 - The pool of the International Standard Book Numbers (ISBN) of a publisher.
 - ONline Information eXchange (ONIX) export for shops and distributors.
 - Checklists, and templates for the tasks and the due dates of a new publication.
-- Calls for papers, submissions, and peer review.
-- Contacts, contracts, budgets, and costs.
-- Reports, with CSV export and Typst PDF export.
+- The Git bridge, in the two directions.
 - The termbase.
 - The translation workspace, translation memory, and XML Localization Interchange File Format (XLIFF).
-- Screen reader support.
-- The Git bridge.
-- Packages that are not on Typst Universe: from a folder, from the server of a team, and from a Git repository.
-- The size of a picture, when you pull its corner on the page.
+- Roles that an administrator makes, with a switch for each permission. A person can ask an administrator for a permission that the role does not give. The server typesets the book for a person who cannot have the source or the packages (D465).
 
 New patches for Typst:
 
-- While you write: pages also when a file has an error, fewer passes after an edit, the source of each style, and a warning when text goes out of its cell or box.
-- Problems: a mark on each character that comes from a different font, and the line in the source for each fault that EPUBCheck finds.
-- Memory: a limit that you set.
-- The printed page, as project settings that are off at first: facing pages that end at one height, lines on a shared grid, stricter hyphens, and your own word divisions.
+- Pages also when a file has an error.
+- A warning when text goes out of its cell or box.
+- A mark on each character that comes from a different font.
+- The line in the source for each fault that EPUBCheck finds.
+- Your own word divisions, as a project setting that is off at first.
 
 Before the release:
 
@@ -109,6 +111,7 @@ These parts have no version yet. The needs of the users set their sequence.
 
 - Right-to-left text, and Chinese, Japanese, and Korean (CJK) text.
 - Translations of the interface.
+- Screen reader support. The toolkit of the interface has no functions for it yet.
 - Controlled language checks, and find and replace in the organization.
 - The read-aloud function.
 
@@ -116,7 +119,7 @@ These parts have no version yet. The needs of the users set their sequence.
 
 - Hover cards, web push notifications, and the email bridge.
 - The web portal for queries, also on phones, with watermarked proofs. Proof collation.
-- Teams, configurable roles, and co-publishing.
+- Teams and co-publishing.
 
 **Library and research**
 
@@ -126,6 +129,9 @@ These parts have no version yet. The needs of the users set their sequence.
 
 **Production management**
 
+- Calls for papers, submissions, and peer review.
+- Contacts, contracts, budgets, and costs.
+- Reports, with CSV export and Typst PDF export.
 - Configurable workflows and routines.
 - The timeline, dependencies, milestones, progress, and time. Two-way calendar sync.
 
@@ -139,6 +145,7 @@ These parts have no version yet. The needs of the users set their sequence.
 - Shared content blocks, variants, the structure board, and data merge.
 - Version migration and the compile profiler, which tells what makes a book slow.
 - Proofs with the comments as notes in the PDF file, and smaller PDF files.
+- Facing pages that end at one height, lines on a shared grid, and stricter hyphens, as project settings that are off at first.
 - Columns that end at one height, lines that do not start or end with the same words, and “continued” above the next part of a long table.
 - Covers that a Python program draws.
 
@@ -148,12 +155,14 @@ These parts have no version yet. The needs of the users set their sequence.
 - A figure that you move between two paragraphs, a picture that you drop at its place, and a space that you change with the pointer.
 - The edges of table columns that you move with the pointer.
 - The line that used a function, and not only the line of the function, after a click on the page.
+- The rule that set the font, the size, or the space of a text on the page.
 - A list of the paragraphs that can be one line shorter or longer and still look good.
 
 **Long books**
 
 - The pages of the last session as soon as a book opens, the pages of the first pass while Typst corrects the page numbers, and the progress of Typst.
-- Finished paragraphs that Typst uses again in the next pass.
+- Finished paragraphs that Typst uses again in the next pass, and fewer passes after an edit.
+- A limit for the memory of Typst.
 
 **Quality**
 
