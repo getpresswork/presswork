@@ -5874,7 +5874,7 @@ checksum = "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
 
 [[package]]
 name = "presswork"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "apple-native-keyring-store",
  "arboard",
@@ -5929,7 +5929,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-api"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "jiff",
  "rmp-serde",
@@ -5942,7 +5942,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-cli"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "clap",
  "directories",
@@ -5959,7 +5959,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-client"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "axum",
  "futures",
@@ -5979,7 +5979,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-data"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "proptest",
  "serde",
@@ -5991,14 +5991,14 @@ dependencies = [
 
 [[package]]
 name = "presswork-domain"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "presswork-api",
 ]
 
 [[package]]
 name = "presswork-editor"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "iced",
  "iced_test",
@@ -6014,7 +6014,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-language"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "encoding_rs",
  "presswork-data",
@@ -6029,7 +6029,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-library"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "hayagriva",
  "presswork-api",
@@ -6042,7 +6042,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-log"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "futures",
  "jiff",
@@ -6057,7 +6057,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-ocr"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "hayro",
  "hayro-interpret",
@@ -6072,7 +6072,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-preview"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "iced",
  "iced_runtime",
@@ -6087,7 +6087,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-project"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "presswork-data",
  "serde",
@@ -6099,7 +6099,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-python"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "data-encoding",
  "dunce",
@@ -6122,7 +6122,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-python-ide"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "ruff_db",
  "ruff_formatter",
@@ -6144,7 +6144,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-python-text"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "proptest",
  "ruff_python_ast",
@@ -6154,7 +6154,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-sandbox"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "landlock",
  "libc",
@@ -6168,7 +6168,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-search"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "tantivy",
  "tempfile",
@@ -6178,7 +6178,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-server"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "argon2",
  "axum",
@@ -6221,7 +6221,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-sync"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "loro",
  "presswork-log",
@@ -6233,7 +6233,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-text"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "proptest",
  "regex",
@@ -6243,7 +6243,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-toolchain"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "flate2",
  "lzma-rust2",
@@ -6264,7 +6264,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-typst"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "comemo",
  "data-encoding",
@@ -6298,7 +6298,7 @@ dependencies = [
 
 [[package]]
 name = "presswork-ui"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "iced",
  "iced_test",

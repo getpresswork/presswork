@@ -1,4 +1,62 @@
 # Changelog
+## 1.0.0-alpha.3 (2026-12-29)
+
+### New functions
+- **python-ide:** complete and check Python files with ty and Ruff
+- **app:** help with Python files in the editor
+- **python:** write Typst with Python classes in the tests
+- **app:** open a menu with a right-click on files and tabs
+- **app:** open a menu with a right-click in the text
+- **app:** open a menu with a right-click on a page
+- **app:** open a menu with a right-click on tasks and sources
+- **sandbox:** limit a program to its own files
+- **python:** run the tests of a project in a sandbox
+- **python:** list the files that the tests write
+- **app:** run the tests of a project on a server
+
+
+### Corrections
+- **typst:** read two table cells that touch as two lines
+- **python-ide:** shorten long types and show code as plain words
+- **ui:** keep the characters of shortcuts out of text fields
+- **ui:** keep one mark in a right-click menu and dark words
+- **toolchain:** permit two installations at the same time
+- **sandbox:** keep the exit code and the error on Windows
+- **sandbox:** show all reasons of an error
+- **sandbox:** give Windows the variables that a container needs
+- **app:** keep the texts of two compilations apart
+- **sandbox:** show why Windows did not start a program
+- **sandbox:** start the tests of a project on Windows 11
+- **sandbox:** keep the changed crate free of other line ends
+- **python:** run tests where Windows refuses the empty device
+- **cli:** show what the Python tests write on Windows
+- **sandbox:** give Python its temporary folder on Windows
+- **python:** let two test runs write the package at once
+- **python:** end the tests if a program stays behind
+
+
+### Documentation
+- describe the menus of a right-click
+- tell the limit of the empty device on Windows
+
+
+### Tests
+- **sandbox:** look for the message that a program sends
+- **python-ide:** permit the names that only Windows has
+- **sandbox:** look at the output of a system program
+- **cli:** stop the Python tests that do not end
+- **sandbox:** tell why a second program does not start
+
+
+### Build and CI
+- permit the license of the Unicode data in the Python parser
+
+
+### Other changes
+- **toolchain:** update the results of the package tests
+- **toolchain:** update the results of the package tests
+- **toolchain:** update the results of the package tests
+
 ## 1.0.0-alpha.2 (2026-12-29)
 
 ### New functions
@@ -148,6 +206,10 @@
 - start Presswork on Silverblue with its own session bus
 - check the second architecture only with our package list
 - make archives of typst-pw for macOS and Linux
+
+
+### Other changes
+- **release:** 1.0.0-alpha.2
 
 ## 1.0.0-alpha.1 (2026-12-28)
 
