@@ -10,6 +10,7 @@ class Request(TypedDict):
     main: NotRequired[str]
     text: NotRequired[str]
     inputs: NotRequired[dict[str, str]]
+    package: NotRequired[bool]
 
 
 class PlaceFacts(TypedDict):
@@ -119,8 +120,38 @@ class MessageFacts(TypedDict):
     severity: str
     text: str
     hints: list[str]
-    file: str | None
-    line: int | None
+    place: PlaceFacts | None
+    source: str | None
+    length: int
+
+
+class ProblemFacts(TypedDict, extra_items=str | int):
+    """A fault that the typesetting checks found, with the measurements of the check."""
+
+    kind: str
+    page: int | None
+    source: PlaceFacts | None
+
+
+class ParamFacts(TypedDict):
+    """A parameter of a function. The kind is "position", "name", or "rest"."""
+
+    name: str
+    kind: str
+
+
+class ItemFacts(TypedDict):
+    """A name of a package. A name without parameters is not a function."""
+
+    name: str
+    params: list[ParamFacts] | None
+
+
+class PackageFacts(TypedDict):
+    """The names of a package. They are `None` if Typst cannot read the package."""
+
+    spec: str
+    items: list[ItemFacts] | None
 
 
 class Answer(TypedDict):
@@ -128,5 +159,7 @@ class Answer(TypedDict):
 
     problem: NotRequired[str]
     messages: list[MessageFacts]
+    problems: list[ProblemFacts]
     pages: list[PageFacts]
     labels: list[LabelFacts]
+    package: NotRequired[PackageFacts]

@@ -111,6 +111,7 @@ A project can have tests that are Python programs (D437). Later, a Python progra
 - The files `pyproject.toml` and `uv.lock` of the project give the version of Python and of each package. So each computer has the same versions. The environment is in the `.venv` folder of the project.
 - The Python package `presswork` is not in the Python Package Index. Presswork has it in its own program, and writes it into the `python` folder in the local data folder. So the package always agrees with the program.
 - The tests start Presswork again, with the argument `--python-engine`. This process typesets the documents of the tests, and tells the place of each line, space, and drawing. It uses the same engine as the preview.
+- The module `presswork.typst` has one class for each element of Typst (D460). The test `elements` in `presswork-python` writes it from the reference of Typst, with the names, the types, and the descriptions of the parameters. If the module does not agree with the engine, the test fails. After an upgrade of Typst, run it with `PRESSWORK_WRITE=1`.
 - pytest finds and runs the tests. A plugin in the package tells Presswork the result of each test.
 
 The file `crates/presswork-toolchain/uv.txt` has one line for each platform: the version, the size, the SHA-256 digest, and the address. To change the version of uv, do these steps:

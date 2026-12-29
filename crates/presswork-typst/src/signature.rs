@@ -185,7 +185,7 @@ fn field<'a>(world: &World, target: &LinkedNode<'a>, name: &str) -> Option<Calle
     Some(Callee::Value(value.scope()?.get(name)?.read().clone()))
 }
 
-fn params_of(world: &World, func: &Func) -> Option<Vec<SignatureParam>> {
+pub(crate) fn params_of(world: &World, func: &Func) -> Option<Vec<SignatureParam>> {
     let native: Vec<SignatureParam> = func
         .params()
         .filter_map(|param| param.to_native().map(native))

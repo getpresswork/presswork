@@ -6,13 +6,14 @@ use typst::foundations::{Content, NativeElement as _, Smart, StyleChain};
 use typst::introspection::Introspector as _;
 use typst::math::EquationElem;
 use typst::model::{FigureElem, FigureKind, HeadingElem, OutlineElem, TableChild, TableElem};
-use typst::syntax::{DiagSpan, Span};
+use typst::syntax::{DiagSpan, Source, Span};
 use typst::text::RawElem;
 use typst::{World as _, WorldExt as _};
 use typst_layout::PagedDocument;
 
-use crate::ide::{Analysis, PagePoint, project_path};
-use crate::world::World;
+use crate::ide::{Analysis, PagePoint};
+use crate::layout::Place;
+use crate::world::{World, file_id};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceRange {
@@ -188,8 +189,19 @@ pub(crate) fn source_range(world: &World, span: impl Into<DiagSpan>) -> Option<S
     if id == world.main() {
         Some(SourceRange::Main(range))
     } else {
-        Some(SourceRange::File(project_path(id)?, range))
+        Some(SourceRange::File(world.path_in_project(id)?, range))
     }
+}
+
+/// The text with the range, and the place of the range in it.
+pub(crate) fn text_of(world: &World, range: &SourceRange) -> Option<(Source, Place)> {
+    let (id, range) = match range {
+        SourceRange::Main(range) => (world.main(), range),
+        SourceRange::File(path, range) => (file_id(path)?, range),
+    };
+    let source = world.source(id).ok()?;
+    let place = Place::of(world, &source, range.start)?;
+    Some((source, place))
 }
 
 pub(crate) fn point_of(document: &PagedDocument, element: &Content) -> Option<PagePoint> {

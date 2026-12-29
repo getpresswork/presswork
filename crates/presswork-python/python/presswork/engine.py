@@ -6,6 +6,7 @@ import subprocess
 from typing import IO, TYPE_CHECKING, Self, cast
 
 from presswork.layout import Layout, Message
+from presswork.package import Package
 
 if TYPE_CHECKING:
     from presswork.facts import Answer, Request
@@ -19,7 +20,7 @@ class TypstError(Exception):
     def __init__(self, messages: list[Message]) -> None:
         """Keep the errors of Typst."""
         self.messages: list[Message] = messages
-        super().__init__("\n".join(str(message) for message in messages))
+        super().__init__("\n" + "\n".join(str(message) for message in messages))
 
 
 class EngineError(RuntimeError):
@@ -64,6 +65,18 @@ class Engine:
         if check and layout.errors:
             raise TypstError(layout.errors)
         return layout
+
+    def package(self, root: str) -> Package:
+        """Read the names of the package in this folder.
+
+        Raises:
+            EngineError: The folder has no package.
+        """
+        answer = self._ask({"root": root, "package": True})
+        if "package" not in answer:
+            message = "The Presswork program did not tell the names of the package."
+            raise EngineError(message)
+        return Package(answer["package"])
 
     def _ask(self, request: Request) -> Answer:
         sent, answers = self._pipes()

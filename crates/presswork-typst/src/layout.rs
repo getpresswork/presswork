@@ -10,14 +10,14 @@ use typst::layout::{
 };
 use typst::model::{FigureCaption, FigureElem, FootnoteEntry, HeadingElem, OutlineElem, ParElem};
 use typst::pdf::{ArtifactElem, ArtifactKind};
-use typst::syntax::Span;
+use typst::syntax::{Source, Span};
 use typst::text::{FontStyle, TextItem};
 use typst::visualize::{Geometry, Paint, Shape};
 use typst::{World as _, WorldExt as _};
 use typst_layout::{Page, PagedDocument};
 
 use crate::area::Area;
-use crate::ide::{Analysis, project_path};
+use crate::ide::Analysis;
 use crate::outline::point_of;
 use crate::page_lines::{NEW_LINE, PageLines};
 use crate::page_names::PageNames;
@@ -242,17 +242,23 @@ fn label_text(element: &Content) -> String {
 pub(crate) fn place(world: &World, span: Span) -> Option<Place> {
     let id = span.id()?;
     let source = world.source(id).ok()?;
-    let start = world.range(span)?.start;
-    let lines = source.lines();
-    let file = project_path(id).map_or_else(
-        || format!("{id:?}"),
-        |path| path.to_string_lossy().replace('\\', "/"),
-    );
-    Some(Place {
-        file,
-        line: lines.byte_to_line(start)? + 1,
-        column: lines.byte_to_column(start)? + 1,
-    })
+    Place::of(world, &source, world.range(span)?.start)
+}
+
+impl Place {
+    pub(crate) fn of(world: &World, source: &Source, offset: usize) -> Option<Self> {
+        let id = source.id();
+        let file = world.path_in_project(id).map_or_else(
+            || format!("{id:?}"),
+            |path| path.to_string_lossy().replace('\\', "/"),
+        );
+        let lines = source.lines();
+        Some(Self {
+            file,
+            line: lines.byte_to_line(offset)? + 1,
+            column: lines.byte_to_column(offset)? + 1,
+        })
+    }
 }
 
 #[derive(Clone, Copy)]

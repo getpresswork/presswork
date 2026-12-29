@@ -27,7 +27,14 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = [
+"presswork/typst.py" = [
+    "A",       # The elements and their arguments have the names from Typst.
+    "N801",    # An element has the name from Typst.
+    "PLR0913", # Typst has many arguments, and each one has a name.
+    "RUF002",  # The documentation of Typst has typographic signs.
+    "TC003",   # The function help() needs the types of the arguments.
+]
+"**/tests/*" = [
     "D103",    # The name of a test tells its behavior.
     "INP001",  # The tests are not a package.
     "PLR2004", # A test compares with numbers.
@@ -41,7 +48,7 @@ convention = "google"
 typeCheckingMode = "all"
 failOnWarnings = true
 pythonVersion = "3.14"
-include = ["presswork", "tests"]
+include = ["presswork", "tests", "example"]
 
 [dependency-groups]
 dev = [

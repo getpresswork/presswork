@@ -11,7 +11,10 @@ on:
       - crates/presswork-cli/tests/python_tests.rs
       - crates/presswork-toolchain/src/uv.rs
       - crates/presswork-toolchain/uv.txt
+      - crates/presswork-typst/src/docs.rs
       - crates/presswork-typst/src/layout.rs
+      - crates/presswork-typst/src/signature.rs
+      - crates/presswork-typst/src/typesetter.rs
       - .github/workflows/python.yml
   pull_request:
     paths: *paths

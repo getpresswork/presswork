@@ -1,4 +1,5 @@
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::process::Command;
 
@@ -28,6 +29,33 @@ fn test(folder: &Path, options: &[&str]) -> Ran {
             text: error.to_string(),
         },
     }
+}
+
+fn copy(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "downloads uv, Python, and pytest"]
+fn a_package_uses_all_elements_of_typst() {
+    let folder = tempfile::tempdir().unwrap();
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../presswork-python/python/example");
+    copy(&example, folder.path()).unwrap();
+
+    let ran = test(folder.path(), &["--set-up"]);
+
+    assert!(ran.is_correct, "{}", ran.text);
+    assert!(ran.text.contains(" passed"), "{}", ran.text);
 }
 
 #[test]

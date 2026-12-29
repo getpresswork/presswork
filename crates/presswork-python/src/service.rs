@@ -4,11 +4,11 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use presswork_project::{MANIFEST, Manifest};
+use presswork_project::{MANIFEST, Manifest, TypesetSettings};
 use presswork_toolchain::Packages;
 use presswork_typst::{
-    Diagnostic, Downloader, Fonts, Layout, PageLayout, Refinements, Severity, SourceRange,
-    Typesetter, World, refinements, today,
+    Downloader, Fonts, Layout, PackageItem, PageLayout, Place, ProblemKind, Refinements, Severity,
+    SignatureParam, Typesetter, World, refinements, today,
 };
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +23,9 @@ struct Request {
     text: Option<String>,
     #[serde(default)]
     inputs: BTreeMap<String, String>,
+    /// The answer has the names of the package in the folder, and no pages.
+    #[serde(default)]
+    package: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -30,8 +33,12 @@ struct Request {
 enum Answer {
     Pages {
         messages: Vec<Message>,
+        problems: Vec<Problem>,
         #[serde(flatten)]
         layout: Layout,
+    },
+    Package {
+        package: Package,
     },
     Problem {
         problem: String,
@@ -43,8 +50,38 @@ struct Message {
     severity: &'static str,
     text: String,
     hints: Vec<String>,
-    file: Option<String>,
-    line: Option<usize>,
+    place: Option<Place>,
+    /// The line with the fault, and the length of the fault in it.
+    source: Option<String>,
+    length: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct Problem {
+    #[serde(flatten)]
+    kind: ProblemKind,
+    page: Option<usize>,
+    source: Option<Place>,
+}
+
+#[derive(Debug, Serialize)]
+struct Package {
+    /// The name and version for an import.
+    spec: String,
+    /// Without a value, Typst cannot read the package.
+    items: Option<Vec<Item>>,
+}
+
+#[derive(Debug, Serialize)]
+struct Item {
+    name: String,
+    params: Option<Vec<Param>>,
+}
+
+#[derive(Debug, Serialize)]
+struct Param {
+    name: String,
+    kind: &'static str,
 }
 
 /// Typesets the documents that a test asks for. Each line of the input is a
@@ -76,6 +113,13 @@ struct Service {
 impl Service {
     fn answer(&mut self, request: Request) -> Result<Answer, String> {
         let manifest = manifest(&request.root)?;
+        if request.package {
+            let package = self.package(&request.root, manifest.as_ref())?;
+            return Ok(Answer::Package { package });
+        }
+        let settings = manifest
+            .as_ref()
+            .map_or_else(TypesetSettings::default, |manifest| manifest.typeset);
         let main = request
             .main
             .or_else(|| manifest.as_ref().map(|manifest| manifest.main.clone()))
@@ -89,16 +133,34 @@ impl Service {
             .iter()
             .map(|(name, value)| (name.as_str(), value.clone()))
             .collect();
-        let (messages, layout) = self
+        let typeset = self
             .typesetter(&request.root, manifest.as_ref())
-            .typeset(&main, &text, &inputs)
+            .typeset(&main, &text, &inputs, &settings)
             .ok_or_else(|| format!("{} is not in the project", main.display()))?;
         Ok(Answer::Pages {
-            messages: messages
-                .iter()
-                .map(|diagnostic| message(diagnostic, &main))
+            messages: typeset.messages.into_iter().map(message).collect(),
+            problems: typeset
+                .problems
+                .into_iter()
+                .map(|(problem, source)| Problem {
+                    kind: problem.kind,
+                    page: problem.page.map(|page| page + 1),
+                    source,
+                })
                 .collect(),
-            layout,
+            layout: typeset.layout,
+        })
+    }
+
+    fn package(&mut self, root: &Path, manifest: Option<&Manifest>) -> Result<Package, String> {
+        let typesetter = self.typesetter(root, manifest);
+        let spec = typesetter
+            .package()
+            .ok_or_else(|| format!("{} is not the folder of a Typst package", root.display()))?;
+        let items = typesetter.package_items();
+        Ok(Package {
+            spec,
+            items: items.map(|items| items.into_iter().map(item).collect()),
         })
     }
 
@@ -142,21 +204,38 @@ fn read(path: &Path) -> Result<String, String> {
     fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-fn message(diagnostic: &Diagnostic, main: &Path) -> Message {
-    let file = diagnostic.source.as_ref().map(|source| match source {
-        SourceRange::Main(_) => main,
-        SourceRange::File(path, _) => path,
-    });
+fn message(message: presswork_typst::Message) -> Message {
+    let (source, length) = message.excerpt.unzip();
     Message {
-        severity: match diagnostic.severity {
+        severity: match message.diagnostic.severity {
             Severity::Error => "error",
             Severity::Warning => "warning",
         },
-        text: diagnostic.message.clone(),
-        hints: diagnostic.hints.clone(),
-        file: file.map(|path| path.to_string_lossy().replace('\\', "/")),
-        // The tests count from 1, as an editor does.
-        line: diagnostic.line.map(|line| line + 1),
+        text: message.diagnostic.message,
+        hints: message.diagnostic.hints,
+        place: message.place,
+        source,
+        length: length.unwrap_or_default(),
+    }
+}
+
+fn item(item: PackageItem) -> Item {
+    Item {
+        name: item.name,
+        params: item
+            .params
+            .map(|params| params.into_iter().map(param).collect()),
+    }
+}
+
+fn param(param: SignatureParam) -> Param {
+    Param {
+        kind: match (param.variadic, param.positional) {
+            (true, _) => "rest",
+            (false, true) => "position",
+            (false, false) => "name",
+        },
+        name: param.name,
     }
 }
 
@@ -213,9 +292,64 @@ mod tests {
         let message = &answers[2]["messages"][0];
         assert_eq!(message["severity"], "error");
         assert_eq!(
-            (&message["file"], &message["line"]),
-            (&json!("a.typ"), &json!(1))
+            message["place"],
+            json!({"file": "a.typ", "line": 1, "column": 2})
         );
+        assert_eq!(
+            (&message["source"], &message["length"]),
+            (&json!("#unknown"), &json!(7))
+        );
+    }
+
+    #[test]
+    fn the_settings_of_the_project_find_problems() {
+        let settings = "[project]\nname = \"A\"\n\n[typeset]\nmargins = ";
+        let text = "#set page(margin: 2cm)\n#pagebreak()\n#move(dx: -1.5cm)[Outside]";
+
+        for (margins, found) in [(true, 1), (false, 0)] {
+            let folder = project(&[(MANIFEST, &format!("{settings}{margins}\n"))]);
+            let answer =
+                &answers(&[json!({"root": folder.path(), "main": "a.typ", "text": text})])[0];
+
+            let problems = answer["problems"].as_array().unwrap();
+            assert_eq!(problems.len(), found);
+            for problem in problems {
+                assert_eq!(problem["kind"], "outside-margins");
+                assert_eq!(
+                    (&problem["page"], &problem["source"]["line"]),
+                    (&json!(2), &json!(3))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_package_tells_its_functions() {
+        let package = "[package]\nname = \"ink\"\nversion = \"1.0.0\"\nentrypoint = \"lib.typ\"\n";
+        let text = "#let letter(body, to: none, ..more) = body\n#let accent = red";
+        let folder = project(&[(PACKAGE, package), ("lib.typ", text)]);
+        let empty = project(&[(MANIFEST, "[project]\nname = \"A\"\n")]);
+
+        let answers = answers(&[
+            json!({"root": folder.path(), "package": true}),
+            json!({"root": empty.path(), "package": true}),
+        ]);
+
+        assert_eq!(
+            answers[0]["package"],
+            json!({
+                "spec": "@preview/ink:1.0.0",
+                "items": [
+                    {"name": "accent", "params": null},
+                    {"name": "letter", "params": [
+                        {"name": "body", "kind": "position"},
+                        {"name": "to", "kind": "name"},
+                        {"name": "more", "kind": "rest"},
+                    ]},
+                ],
+            })
+        );
+        assert!(answers[1]["problem"].is_string());
     }
 
     #[test]

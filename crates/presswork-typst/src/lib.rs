@@ -108,7 +108,7 @@ pub use signature::{Signature, SignatureParam};
 pub use spelling::{Misspelling, Spelling};
 pub use style::StyleProblem;
 pub use table::{CellAlign, Table, TableCell, TableColumn, TableSource, is_code, table_at};
-pub use typesetter::Typesetter;
+pub use typesetter::{Message, PackageItem, Typeset, Typesetter};
 pub use typst::Refinements;
 pub use typst::foundations::Datetime;
 pub use typst_layout::PagedDocument;

@@ -16,10 +16,16 @@ for line in sys.stdin:
     if text == "problem":
         print(json.dumps({"problem": "no manifest"}), flush=True)
         continue
-    error = {"severity": "error", "text": "unknown", "hints": [], "file": "a.typ", "line": 2}
+    if request.get("package"):
+        package = {"spec": "@preview/ink:1.0.0", "items": [{"name": "letter", "params": []}]}
+        print(json.dumps({"package": package}), flush=True)
+        continue
+    place = {"file": "a.typ", "line": 2, "column": 2}
+    error = {"severity": "error", "text": "unknown", "hints": [], "place": place}
+    error |= {"source": "#error", "length": 5}
     messages = [error] if text == "#error" else []
-    labels = []
-    print(json.dumps({"messages": messages, "pages": [], "labels": labels}), flush=True)
+    pages = {"messages": messages, "problems": [], "pages": [], "labels": []}
+    print(json.dumps(pages), flush=True)
     print(line, file=open("requests.txt", "a"), end="")
 """
 
@@ -72,6 +78,31 @@ def test_a(typeset, book):
     ]
 
 
+def test_a_document_can_have_parts_from_python(project: pytest.Pytester) -> None:
+    _ = project.makepyfile(
+        """
+        from presswork import typst
+
+        def test_a(typeset, package):
+            typeset(
+                typst.page.set(width=typst.mm(100)),
+                '''
+                #let a = 1
+                  two
+                ''',
+                package.letter(),
+            )
+        """
+    )
+
+    run(project).assert_outcomes(passed=1)
+
+    letter = '#{ import "@preview/ink:1.0.0": letter; letter() };'
+    assert requests(project)[0]["text"] == (
+        f"#set page(width: 100mm);\n\n#let a = 1\n  two\n\n{letter}"
+    )
+
+
 def test_an_error_of_typst_stops_the_test(project: pytest.Pytester) -> None:
     _ = project.makepyfile(
         """
@@ -84,7 +115,7 @@ def test_an_error_of_typst_stops_the_test(project: pytest.Pytester) -> None:
     result = run(project)
 
     result.assert_outcomes(failed=1)
-    result.stdout.fnmatch_lines(["*TypstError: a.typ:2: error: unknown"])
+    result.stdout.fnmatch_lines(["E *a.typ:2: error: unknown", "E * #error", "E * ^^^^^"])
 
 
 def test_a_problem_with_the_project_stops_the_test(project: pytest.Pytester) -> None:

@@ -4,10 +4,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from presswork import Layout, NotFoundError
+from presswork import Layout, NotFoundError, about, typst
 
 if TYPE_CHECKING:
-    from presswork.facts import LineFacts, PageFacts, SettingFacts
+    from presswork.facts import LineFacts, MessageFacts, PageFacts, ProblemFacts, SettingFacts
 
 
 def line(
@@ -67,7 +67,7 @@ def page(number: int, label: str, *lines: LineFacts) -> PageFacts:
 
 def layout(*pages: PageFacts) -> Layout:
     """Make a document without messages."""
-    return Layout({"messages": [], "pages": list(pages), "labels": []})
+    return Layout({"messages": [], "problems": [], "pages": list(pages), "labels": []})
 
 
 def test_a_line_has_its_edges() -> None:
@@ -102,6 +102,69 @@ def test_a_search_without_one_result_names_the_nearest_lines() -> None:
         _ = pages.line("Black")
     with pytest.raises(NotFoundError, match="no page 7"):
         _ = pages.page(7)
+
+
+@pytest.mark.parametrize(
+    "words", ["\"It's", "dry--or wet...", "\u201cIt\u2019s", "a---b", "3 -5", "It's   dry"]
+)
+def test_a_search_finds_the_typographic_signs(words: str) -> None:
+    text = "\u201cIt\u2019s dry\u2013or wet\u2026\u201d a\u2014b 3 \u22125"
+
+    assert words in layout(page(1, "1", line(text))).pages[0]
+
+
+@pytest.mark.parametrize("words", ["It\u2019s", "a--b", "a\u2013b", "1861.1865"])
+def test_a_search_knows_the_difference_between_signs(words: str) -> None:
+    text = "It's 1861-1865 a-b"
+
+    assert words not in layout(page(1, "1", line(text))).pages[0]
+
+
+def test_a_measurement_can_have_a_small_difference() -> None:
+    first = layout(page(1, "1", line("Ink"))).pages[0]
+
+    assert first.lines[0].center == about(110.04)
+    assert first.lines[0].width != about(120.1)
+    assert first.area.width == about(typst.inch(3) + typst.pt(4))
+    assert first.area.height == about(typst.mm(112.9), within=0.1)
+    with pytest.raises(TypeError, match=r"2em depends on the type size"):
+        _ = about(typst.em(2))
+
+
+def test_a_message_shows_the_line_of_the_source() -> None:
+    facts: MessageFacts = {
+        "severity": "error",
+        "text": "unknown variable: inc",
+        "hints": ["is it ink?"],
+        "place": {"file": "a.typ", "line": 2, "column": 9},
+        "source": "\tBlack #inc",
+        "length": 3,
+    }
+
+    errors = Layout({"messages": [facts], "problems": [], "pages": [], "labels": []}).errors
+
+    assert str(errors[0]).splitlines() == [
+        "a.typ:2: error: unknown variable: inc",
+        "   Black #inc",
+        "          ^^^",
+        "  hint: is it ink?",
+    ]
+
+
+def test_a_problem_has_its_page_and_its_measurements() -> None:
+    facts: ProblemFacts = {
+        "kind": "loose-line",
+        "page": 1,
+        "source": {"file": "a.typ", "line": 2, "column": 7},
+        "spacing": 180,
+    }
+
+    found = Layout(
+        {"messages": [], "problems": [facts], "pages": [page(1, "iv")], "labels": []}
+    ).problems
+
+    assert repr(found) == "[<loose-line on page iv from a.typ:2 spacing=180>]"
+    assert found[0].measured == {"spacing": 180}
 
 
 def test_a_line_outside_a_paragraph_has_no_indent() -> None:

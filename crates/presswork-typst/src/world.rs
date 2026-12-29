@@ -184,6 +184,28 @@ impl World {
         self
     }
 
+    /// The name and version for an import of the package in the folder of the project.
+    pub(crate) fn own_package(&self) -> Option<String> {
+        let (name, version, _) = self.own_package.as_ref()?;
+        Some(format!("@preview/{name}:{version}"))
+    }
+
+    /// The path in the project. A file of the package in this folder has one too.
+    pub(crate) fn path_in_project(&self, id: FileId) -> Option<PathBuf> {
+        let rooted = id.get();
+        let is_here = match rooted.root() {
+            VirtualRoot::Project => true,
+            VirtualRoot::Package(spec) => self.is_own_package(spec),
+        };
+        is_here.then(|| PathBuf::from(rooted.vpath().get_without_slash()))
+    }
+
+    fn is_own_package(&self, spec: &PackageSpec) -> bool {
+        self.own_package.as_ref().is_some_and(|(name, version, _)| {
+            *name == spec.name && *version == spec.version.to_string()
+        })
+    }
+
     #[must_use]
     pub fn with_downloader(mut self, downloader: Option<Arc<dyn Downloader>>) -> Self {
         self.set_downloader(downloader);
@@ -254,9 +276,8 @@ impl World {
     }
 
     fn package_root(&self, spec: &PackageSpec) -> FileResult<PathBuf> {
-        if let Some((name, version, folder)) = &self.own_package
-            && *name == spec.name
-            && *version == spec.version.to_string()
+        if let Some((.., folder)) = &self.own_package
+            && self.is_own_package(spec)
         {
             return Ok(folder.clone());
         }

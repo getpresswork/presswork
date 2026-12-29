@@ -60,7 +60,7 @@ pub fn new_files(root: &Path) -> Vec<(PathBuf, String)> {
     let package = package(root);
     let is_book = root.join(MANIFEST).is_file();
     let name = match &package {
-        Some((name, _)) if !is_book => name.clone(),
+        Some(name) if !is_book => name.clone(),
         _ => "book".to_owned(),
     };
     let mut files = vec![(PROJECT, PROJECT_TEXT.replace("{name}", &name))];
@@ -68,9 +68,8 @@ pub fn new_files(root: &Path) -> Vec<(PathBuf, String)> {
         if is_book {
             files.push((BOOK_TEST, BOOK_TEXT.to_owned()));
         }
-        if let Some((name, version)) = package {
-            let text = PACKAGE_TEXT.replace("{name}", &name);
-            files.push((PACKAGE_TEST, text.replace("{version}", &version)));
+        if let Some(name) = package {
+            files.push((PACKAGE_TEST, PACKAGE_TEXT.replace("{name}", &name)));
         }
     }
     files
@@ -113,12 +112,11 @@ fn is_pytest(package: &str) -> bool {
     })
 }
 
-/// The name and the version in the manifest of a Typst package.
-fn package(root: &Path) -> Option<(String, String)> {
+/// The name in the manifest of a Typst package.
+fn package(root: &Path) -> Option<String> {
     let text = fs::read_to_string(root.join(PACKAGE)).ok()?;
     let manifest: DocumentMut = text.parse().ok()?;
-    let entry = |name: &str| Some(manifest.get("package")?.get(name)?.as_str()?.to_owned());
-    Some((entry("name")?, entry("version")?))
+    Some(manifest.get("package")?.get("name")?.as_str()?.to_owned())
 }
 
 #[cfg(test)]
@@ -173,7 +171,8 @@ mod tests {
 
         assert_eq!(files[1].0, Path::new(PACKAGE_TEST));
         assert!(files[0].1.contains("name = \"letterhead-tests\""));
-        assert!(files[1].1.contains("@local/letterhead:1.2.0"));
+        assert!(files[1].1.starts_with("\"\"\"The package letterhead."));
+        assert!(files[1].1.contains("typeset(package.imports"));
     }
 
     #[test]

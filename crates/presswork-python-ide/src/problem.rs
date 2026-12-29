@@ -78,6 +78,20 @@ mod tests {
     }
 
     #[test]
+    fn a_wrong_parameter_of_typst_is_a_problem_before_the_test_runs() {
+        let text = "from presswork import typst\n\ntypst.table(\"Ink\", colums=2)\n";
+
+        assert_eq!(
+            problems(&Book::new(), text),
+            [(
+                "colums=2".to_owned(),
+                "Argument `colums` does not match any known parameter of `table.__init__`"
+                    .to_owned()
+            )]
+        );
+    }
+
+    #[test]
     fn a_text_that_is_not_complete_has_a_problem() {
         let found = problems(&Book::new(), "def test(:\n    pass\n");
 

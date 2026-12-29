@@ -92,6 +92,50 @@ All lengths are in points, from the left or the top edge of the page. `MM` is on
 
 The `part` of a line is `text`, `heading`, `caption`, `contents`, `note`, `header`, or `footer`.
 
+## Write Typst in Python
+
+`typst` has all elements of Typst as Python classes, so a test does not need the signs of the Typst language. The editor completes their names and shows their parameters:
+
+```python
+from presswork import Typeset, about, typst
+from presswork.typst import cm, percent
+
+
+def test_the_columns_have_the_same_width(typeset: Typeset) -> None:
+    layout = typeset(
+        typst.page.set(width=cm(12), margin=cm(2)),
+        typst.table("Paper", "Weight", columns=[percent(50), percent(50)], inset=cm(0)),
+    )
+
+    assert layout.line("Paper").left == about(cm(2))
+    assert layout.line("Weight").left == about(cm(6))
+```
+
+- `typst.par.set(justify=True)` is a set rule. `typst.heading.show(...)` is a show rule.
+- A name with a hyphen in Typst has an underscore in Python: `first_line_indent`.
+- Text in an element stays as it is. `typst.heading("100% of #1")` shows these words, because Python writes the signs of Typst correctly.
+- A string that you give to `typeset` itself is in the language of Typst. Each part starts on its own line. To put parts on one line, use `+`: `"Refer to " + typst.ref("ink") + "."`.
+- `typst.heading("Ink").label("ink")` gives a label.
+- `about(cm(2))` permits a difference of 0.05 points.
+
+If a name or a parameter is wrong, the test stops at that line. It also tells the nearest correct name: `Did you mean 'columns'?`
+
+### Test your package
+
+In the tests of a Typst package, `package` has the functions of the package. Presswork reads their names and their parameters from the source:
+
+```python
+from presswork import Package, Typeset
+
+
+def test_a_letter_starts_with_the_name(typeset: Typeset, package: Package) -> None:
+    layout = typeset(package.letter("Thank you for the ink.", to="Ann"))
+
+    assert layout.line("Dear Ann").page.number == 1
+```
+
+`package.imports` is the `#import` line, for a document in the language of Typst.
+
 ## Save measurements
 
 Some values are correct because they do not change. Give them to `recorded`:

@@ -6,25 +6,64 @@ All lengths are in points. A place on a page starts at the top left corner.
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cached_property, lru_cache
 from typing import TYPE_CHECKING, override
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
-    from presswork.facts import Answer, LineFacts, MessageFacts, PageFacts, PlaceFacts
+    from presswork.facts import (
+        Answer,
+        LineFacts,
+        MessageFacts,
+        PageFacts,
+        PlaceFacts,
+        ProblemFacts,
+    )
 
 MM = 72 / 25.4
 """One millimeter in points."""
 
 _SHOWN_LETTERS = 40
 _SHOWN_ITEMS = 5
+_SHOWN_SOURCE = 100
+_SHOWN_BEFORE = 60
 _HYPHENS = ("\u00ad", "\u2010", "-")
 _SPACES = re.compile(r"\s+")
+# The signs that a test can write as in Typst, and the signs that Typst prints.
+_WRITTEN = re.compile(r"\s+|---|--|\.\.\.|-|'|\"")
+_PRINTED = {
+    "---": "(?:---|\u2014)",
+    "--": "(?:--|\u2013)",
+    "...": r"(?:\.\.\.|\u2026)",
+    "-": "[-\u2010\u2212]",
+    "'": "['\u2018\u2019\u201a\u2039\u203a]",
+    '"': '["\u201c\u201d\u201e\u00ab\u00bb]',
+}
 
 
 def _plain(text: str) -> str:
     return _SPACES.sub(" ", text).strip()
+
+
+@lru_cache
+def _search(words: str) -> re.Pattern[str]:
+    """Find words as a test writes them.
+
+    A straight quotation mark, `--`, `---`, and `...` also find the typographic signs.
+    A typographic sign finds only itself.
+    """
+    words = words.strip()
+    pattern: list[str] = []
+    end = 0
+    for sign in _WRITTEN.finditer(words):
+        pattern += [re.escape(words[end : sign.start()]), _PRINTED.get(sign[0], r"\s+")]
+        end = sign.end()
+    return re.compile("".join([*pattern, re.escape(words[end:])]))
+
+
+def _has(text: str, words: str) -> bool:
+    return _search(words).search(text) is not None
 
 
 def _short(text: str) -> str:
@@ -104,7 +143,7 @@ class Line:
 
     def __contains__(self, words: str) -> bool:
         """Tell if the line has these words."""
-        return _plain(words) in _plain(self.text)
+        return _has(self.text, words)
 
     @cached_property
     def _printed(self) -> tuple[Run, ...]:
@@ -124,6 +163,16 @@ class Line:
     def right(self) -> float:
         """The right edge of the text."""
         return max(run.right for run in self._printed)
+
+    @property
+    def width(self) -> float:
+        """The width of the text."""
+        return self.right - self.left
+
+    @property
+    def center(self) -> float:
+        """The middle between the left and the right edge of the text."""
+        return (self.left + self.right) / 2
 
     @property
     def top(self) -> float:
@@ -209,7 +258,7 @@ class Paragraph:
 
     def __contains__(self, words: str) -> bool:
         """Tell if the paragraph has these words. They can go across lines."""
-        return _plain(words) in self.text
+        return _has(self.text, words)
 
     @cached_property
     def text(self) -> str:
@@ -267,6 +316,26 @@ class Margin:
     bottom: float
 
 
+@dataclass(frozen=True)
+class Area:
+    """A rectangle on a page."""
+
+    left: float
+    top: float
+    right: float
+    bottom: float
+
+    @property
+    def width(self) -> float:
+        """The space between the left and the right edge."""
+        return self.right - self.left
+
+    @property
+    def height(self) -> float:
+        """The space between the top and the bottom edge."""
+        return self.bottom - self.top
+
+
 @dataclass(frozen=True, eq=False)
 class Page:
     """A page.
@@ -291,6 +360,17 @@ class Page:
     def __contains__(self, words: str) -> bool:
         """Tell if a line of the page has these words."""
         return any(words in line for line in self.lines)
+
+    @property
+    def area(self) -> Area:
+        """The area for the text, between the margins."""
+        margin = self.margin
+        return Area(
+            left=margin.left,
+            top=margin.top,
+            right=self.width - margin.right,
+            bottom=self.height - margin.bottom,
+        )
 
     def _part(self, *parts: str) -> list[Line]:
         return [line for line in self.lines if line.part in parts]
@@ -349,14 +429,56 @@ class Message:
     severity: str
     text: str
     hints: tuple[str, ...]
-    file: str | None
-    line: int | None
+    place: Place | None
+    source: str | None
+    length: int
+
+    @property
+    def file(self) -> str | None:
+        """The file with the fault."""
+        return self.place.file if self.place else None
+
+    @property
+    def line(self) -> int | None:
+        """The line with the fault. The first line is 1."""
+        return self.place.line if self.place else None
 
     @override
     def __str__(self) -> str:
-        place = f"{self.file}:{self.line}: " if self.file and self.line else ""
-        hints = "".join(f"\n  hint: {hint}" for hint in self.hints)
-        return f"{place}{self.severity}: {self.text}{hints}"
+        place = f"{self.place}: " if self.place else ""
+        parts = [f"{place}{self.severity}: {self.text}", *self._shown_source()]
+        parts += [f"  hint: {hint}" for hint in self.hints]
+        return "\n".join(parts)
+
+    def _shown_source(self) -> list[str]:
+        """Show the line, with a mark below the fault."""
+        if self.source is None or self.place is None:
+            return []
+        before = self.place.column - 1
+        start = max(0, before - _SHOWN_BEFORE)
+        mark = " " * (before - start) + "^" * max(1, self.length)
+        line = self.source.replace("\t", " ")[start:]
+        return [f"  {text[:_SHOWN_SOURCE].rstrip()}" for text in (line, mark)]
+
+
+@dataclass(frozen=True, eq=False)
+class Problem:
+    """A fault that the typesetting checks of Presswork found.
+
+    The kind is the name of the check, for example "widow" or "outside-margins".
+    """
+
+    kind: str
+    page: Page | None
+    source: Place | None
+    measured: dict[str, str | int]
+
+    @override
+    def __repr__(self) -> str:
+        page = f" on page {self.page.label}" if self.page else ""
+        source = f" from {self.source}" if self.source else ""
+        measured = "".join(f" {name}={value}" for name, value in self.measured.items())
+        return f"<{self.kind}{page}{source}{measured}>"
 
 
 class NotFoundError(LookupError):
@@ -380,6 +502,10 @@ class Layout:
             )
             for label in answer["labels"]
         }
+        self.problems: list[Problem] = [
+            _problem(self.pages, problem) for problem in answer["problems"]
+        ]
+        """The faults that the typesetting checks of the project found."""
 
     @override
     def __repr__(self) -> str:
@@ -483,8 +609,23 @@ def _message(facts: MessageFacts) -> Message:
         severity=facts["severity"],
         text=facts["text"],
         hints=tuple(facts["hints"]),
-        file=facts["file"],
-        line=facts["line"],
+        place=_place(facts["place"]),
+        source=facts["source"],
+        length=facts["length"],
+    )
+
+
+def _problem(pages: Sequence[Page], facts: ProblemFacts) -> Problem:
+    known = {"kind", "page", "source"}
+    return Problem(
+        kind=facts["kind"],
+        page=pages[facts["page"] - 1] if facts["page"] else None,
+        source=_place(facts["source"]),
+        measured={
+            name: value
+            for name, value in facts.items()
+            if name not in known and isinstance(value, str | int)
+        },
     )
 
 

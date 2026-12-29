@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-const FILES: [(&str, &str); 6] = [
+const FILES: [(&str, &str); 9] = [
     (
         "__init__.py",
         include_str!("../python/presswork/__init__.py"),
@@ -10,8 +10,11 @@ const FILES: [(&str, &str); 6] = [
     ("engine.py", include_str!("../python/presswork/engine.py")),
     ("facts.py", include_str!("../python/presswork/facts.py")),
     ("layout.py", include_str!("../python/presswork/layout.py")),
+    ("package.py", include_str!("../python/presswork/package.py")),
     ("plugin.py", include_str!("../python/presswork/plugin.py")),
     ("records.py", include_str!("../python/presswork/records.py")),
+    ("typst.py", include_str!("../python/presswork/typst.py")),
+    ("values.py", include_str!("../python/presswork/values.py")),
 ];
 
 /// Writes the Python package of this version of Presswork, and gives the folder

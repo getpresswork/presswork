@@ -4557,3 +4557,18 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** The tests of a book are Python programs, and most authors have no editor for Python. ty answers in less than 2 ms after the first question, and the program becomes about 11 MB larger to download. Both tools have the MIT license.
 - **Not in this version:** The checks of the Ruff linter. Automatic imports. The new name of a function in all files.
 - **Other options:** ty and Ruff as programs that Presswork downloads, with the Language Server Protocol. The help then starts only after a download, and Presswork must control two more processes. Pyright or basedpyright. They need Node.js. Only colors, without the types. An author then finds a wrong name only in the test run.
+
+## D460. The elements of Typst are Python classes for the tests
+
+- **Status:** Accepted, 2026-12-29. This adds to D437. **Origin:** Project owner (Python libraries that write correct Typst, so that a test is correct at the first try). Default (the details).
+- **Decision:**
+  - `presswork.typst` has a class for each element, a function for each function that gives content, and the units, colors, and alignments. A program writes the module from the reference of Typst.
+  - A value has the type that Typst needs. The editor marks a wrong type before the test runs.
+  - Plain text stays plain. Python puts a backslash before each sign that has a function in Typst.
+  - A wrong name stops the test at its line in Python, and the message has the nearest correct name.
+  - `package` gives the functions of the package in the project, with the parameters from their source.
+  - `about` compares a measurement with a length, and permits a small difference.
+  - A document in the language of Typst stays possible. A test can use the two together.
+- **Reason:** A test had to contain Typst as a string. The editor cannot help in a string, and a wrong sign or name gave an error of Typst without the line of the test. Many authors know only one of the two languages.
+- **Not in this version:** Loops, functions, and variables of Typst as Python code. Python has its own.
+- **Other options:** Classes that people write by hand. They become wrong at the next release of Typst. The package `typst` of the Python Package Index. It compiles documents, but it does not have the elements, and its engine is not the engine of Presswork.

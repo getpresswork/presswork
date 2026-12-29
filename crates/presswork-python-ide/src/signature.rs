@@ -262,6 +262,18 @@ mod tests {
     }
 
     #[test]
+    fn an_element_of_typst_shows_the_documentation_of_typst() {
+        let found = signature("from presswork import typst\n\ntypst.table(|)\n").unwrap();
+
+        let columns = found.params.iter().find(|param| param.name == "columns");
+        let docs = columns.unwrap().docs.as_deref().unwrap();
+        assert_eq!(
+            docs,
+            "The column sizes. See the grid documentation for more information on track sizing. The default is `()`."
+        );
+    }
+
+    #[test]
     fn a_method_shows_no_value_for_its_object() {
         let text =
             "from presswork import Layout\n\ndef test(book: Layout) -> None:\n    book.line(|\n";

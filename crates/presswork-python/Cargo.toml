@@ -23,3 +23,6 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "process", "rt"] }
 toml_edit.workspace = true
 
+[dev-dependencies]
+presswork-python-ide.workspace = true
+typst.workspace = true

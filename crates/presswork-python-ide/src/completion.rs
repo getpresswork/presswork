@@ -262,6 +262,16 @@ mod tests {
     }
 
     #[test]
+    fn the_elements_of_typst_show_their_names_and_their_parameters() {
+        assert_eq!(
+            labels("from presswork import typst\n\ntypst.tabl|\n"),
+            ["table"]
+        );
+        let names = labels("from presswork import typst\n\ntypst.table(\"Ink\", col|)\n");
+        assert!(names.contains(&"columns=".to_owned()), "{names:?}");
+    }
+
+    #[test]
     fn a_period_at_the_end_of_a_line_shows_parts() {
         let text = "import sizes\nsizes.|\nb = 1\n";
 

@@ -2,6 +2,7 @@
 
 import json
 import os
+import textwrap
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast, final
@@ -10,12 +11,14 @@ import pytest
 
 from presswork.engine import Engine
 from presswork.records import Records, Value, moves
+from presswork.values import Content, Length
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from presswork.facts import Request
     from presswork.layout import Layout
+    from presswork.package import Package
 
 EVENTS = "PRESSWORK_TEST_EVENTS"
 DIFFERS = ("presswork", "differs")
@@ -27,8 +30,7 @@ class Typeset(Protocol):
 
     def __call__(
         self,
-        text: str | None = None,
-        *,
+        *parts: str | Content,
         file: str | Path | None = None,
         inputs: dict[str, str] | None = None,
         check: bool = True,
@@ -36,9 +38,12 @@ class Typeset(Protocol):
         """Typeset a document and give its pages.
 
         Args:
-            text: The text of the document. Its relative paths start in the folder of
-                the test. A path that starts with a slash starts in the project folder.
-            file: The file with the document, and not a text.
+            *parts: The parts of the document, each on its own line. Use `+` for parts
+                on one line, as in `"See " + ref("ink")`. A string is in the
+                language of Typst, and it can have the indent of the test. Its relative
+                paths start in the folder of the test. A path that starts with a slash
+                starts in the project folder.
+            file: The file with the document, and no parts.
             inputs: The values of `sys.inputs`.
             check: Stop the test if the document has an error.
         """
@@ -86,8 +91,7 @@ def typeset(presswork_engine: Engine, request: pytest.FixtureRequest) -> Typeset
     folder = request.path.parent
 
     def typeset(
-        text: str | None = None,
-        *,
+        *parts: str | Content,
         file: str | Path | None = None,
         inputs: dict[str, str] | None = None,
         check: bool = True,
@@ -99,13 +103,17 @@ def typeset(presswork_engine: Engine, request: pytest.FixtureRequest) -> Typeset
             "inputs": inputs or {},
         }
         if file is None:
-            asked["text"] = text or ""
-        elif text is not None:
-            message = "Give the text of a document or a file, and not the two."
+            asked["text"] = "\n".join(_source(part) for part in parts)
+        elif parts:
+            message = "Give the parts of a document or a file, and not the two."
             raise TypeError(message)
         return presswork_engine.typeset(asked, check=check)
 
     return typeset
+
+
+def _source(part: str | Content) -> str:
+    return str(part) if isinstance(part, Content) else textwrap.dedent(part)
 
 
 def _path(root: Path, folder: Path, file: str | Path) -> Path:
@@ -118,6 +126,29 @@ def _path(root: Path, folder: Path, file: str | Path) -> Path:
 def book(presswork_engine: Engine, pytestconfig: pytest.Config) -> Layout:
     """Typeset the main file of the project."""
     return presswork_engine.typeset({"root": str(pytestconfig.rootpath)}, check=True)
+
+
+@pytest.fixture(scope="session")
+def package(presswork_engine: Engine, pytestconfig: pytest.Config) -> Package:
+    """Use the functions of the package in the project folder."""
+    return presswork_engine.package(str(pytestconfig.rootpath))
+
+
+def about(length: float | Length, within: float = 0.05) -> object:
+    """Compare a measurement with a length, and permit a small difference.
+
+    An example is `line.left == about(mm(20))`.
+
+    Args:
+        length: The correct length. A number is in points.
+        within: The largest permitted difference in points.
+    """
+    if isinstance(length, Length):
+        if length.ems:
+            message = f"{length} depends on the type size. Multiply line.size by the number."
+            raise TypeError(message)
+        length = length.points
+    return cast("object", pytest.approx(length, abs=within))
 
 
 @pytest.fixture
