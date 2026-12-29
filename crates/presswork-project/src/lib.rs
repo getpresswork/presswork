@@ -1,4 +1,5 @@
 mod error;
+mod kept;
 mod keys;
 mod manifest;
 mod measure;
@@ -9,6 +10,7 @@ mod template;
 mod write;
 
 pub use error::{ProfileChangeError, ProfileProblem, ProjectError};
+pub use kept::{read_kept, read_kept_list, read_kept_text, write_kept, write_kept_text};
 pub use keys::MANIFEST_KEYS;
 pub use manifest::{
     BaselineFrom, Colors, ExportFormat, ExportProfile, HOUSE_STYLE, MANIFEST, Manifest,

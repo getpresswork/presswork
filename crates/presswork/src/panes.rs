@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::PathBuf;
 
 use iced::Element;
-use presswork_project::write_whole;
+use presswork_project::{read_kept, write_kept};
 use presswork_ui::size;
 use presswork_ui::split::{Change, Direction, Extent, split};
 use serde::{Deserialize, Serialize};
@@ -61,11 +60,7 @@ pub(crate) struct Panes {
 
 impl Panes {
     pub(crate) fn load(file: Option<PathBuf>) -> Self {
-        let sizes = file
-            .as_deref()
-            .and_then(|file| fs::read_to_string(file).ok())
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let sizes = file.as_deref().and_then(read_kept).unwrap_or_default();
         Self { file, sizes }
     }
 
@@ -105,15 +100,7 @@ impl Panes {
         let Some(file) = &self.file else {
             return;
         };
-        let written = file
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| {
-                let text =
-                    serde_json::to_string_pretty(&self.sizes).map_err(std::io::Error::other)?;
-                write_whole(file, text)
-            });
-        if let Err(error) = written {
+        if let Err(error) = write_kept(file, &self.sizes) {
             tracing::warn!(%error, path = %file.display(), "The sizes of the panes were not saved");
         }
     }
@@ -217,6 +204,8 @@ pub(crate) fn panes_file() -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn drag(panes: &mut Panes, edge: Edge, extent: Extent) {

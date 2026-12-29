@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use iced::{Point, Size, Task, window};
-use presswork_project::write_whole;
+use presswork_project::{read_kept_list, write_kept};
 use serde::{Deserialize, Serialize};
 
 const FILE: &str = "window-places.json";
@@ -178,24 +177,14 @@ impl WindowPlaces {
         let Some(file) = &self.file else {
             return;
         };
-        let written = file
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| {
-                let text =
-                    serde_json::to_string_pretty(&self.kept).map_err(std::io::Error::other)?;
-                write_whole(file, text)
-            });
-        if let Err(error) = written {
+        if let Err(error) = write_kept(file, &self.kept) {
             tracing::warn!(%error, path = %file.display(), "The window places were not saved");
         }
     }
 }
 
 fn read(file: Option<&Path>) -> Vec<KeptPlace> {
-    file.and_then(|file| fs::read_to_string(file).ok())
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    file.map_or_else(Vec::new, read_kept_list)
 }
 
 pub(crate) fn window_places_file() -> Option<PathBuf> {
@@ -205,6 +194,8 @@ pub(crate) fn window_places_file() -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     const NORMAL: Place = Place {

@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
 use std::io;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use presswork_editor::Editor;
+use presswork_project::read_kept;
 use presswork_text::Buffer;
 use presswork_typst::{PageNames, changed_pages};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::design_dialog::difference;
@@ -346,15 +347,8 @@ impl ExportedPages {
     }
 }
 
-fn read<T: for<'a> Deserialize<'a>>(root: &Path, name: &str) -> Option<T> {
-    let text = fs::read_to_string(local_file(root, name)).ok()?;
-    match serde_json::from_str(&text) {
-        Ok(record) => Some(record),
-        Err(error) => {
-            tracing::warn!(%error, name, "The file with the pages was not read");
-            None
-        }
-    }
+fn read<T: DeserializeOwned>(root: &Path, name: &str) -> Option<T> {
+    read_kept(&local_file(root, name))
 }
 
 fn write(root: &Path, name: &str, record: &impl Serialize) -> io::Result<()> {
@@ -371,6 +365,8 @@ fn parsed(print: &str) -> Option<u128> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn text(words: &str) -> Vec<OpenText> {

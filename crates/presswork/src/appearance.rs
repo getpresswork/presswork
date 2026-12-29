@@ -1,7 +1,6 @@
-use std::fs;
 use std::path::PathBuf;
 
-use presswork_project::write_whole;
+use presswork_project::{read_kept, write_kept};
 use presswork_ui::theme::{Mode, Scheme};
 use serde::{Deserialize, Serialize};
 
@@ -120,10 +119,7 @@ fn on() -> bool {
 
 impl Appearance {
     pub(crate) fn load(file: Option<PathBuf>) -> Self {
-        let saved = file
-            .as_deref()
-            .and_then(|file| fs::read_to_string(file).ok())
-            .and_then(|text| serde_json::from_str::<Saved>(&text).ok());
+        let saved = file.as_deref().and_then(read_kept::<Saved>);
         let vim = saved.as_ref().is_some_and(|saved| saved.vim);
         let motion = saved.as_ref().is_none_or(|saved| saved.motion);
         let autosave = saved.as_ref().is_none_or(|saved| saved.autosave);
@@ -237,14 +233,7 @@ impl Appearance {
             notices: self.notices,
             scale: Some(self.scale.percent()),
         };
-        let written = file
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| {
-                let text = serde_json::to_string_pretty(&saved).map_err(std::io::Error::other)?;
-                write_whole(file, text)
-            });
-        if let Err(error) = written {
+        if let Err(error) = write_kept(file, &saved) {
             tracing::warn!(%error, path = %file.display(), "The appearance was not saved");
         }
     }
@@ -257,6 +246,8 @@ pub(crate) fn appearance_file() -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     #[test]

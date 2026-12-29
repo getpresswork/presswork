@@ -1,8 +1,7 @@
-use std::fs;
 use std::path::PathBuf;
 
 use presswork_editor::Editor;
-use presswork_project::write_whole;
+use presswork_project::{read_kept_text, write_kept_text};
 
 pub(crate) const SAMPLE: &str = include_str!("../samples/scratch.typ");
 const FILE: &str = "scratchpad.typ";
@@ -21,7 +20,7 @@ impl Scratchpad {
     pub(crate) fn text(&self) -> String {
         self.file
             .as_deref()
-            .and_then(|file| fs::read_to_string(file).ok())
+            .and_then(read_kept_text)
             .unwrap_or_else(|| SAMPLE.to_owned())
     }
 
@@ -47,11 +46,8 @@ impl Scratchpad {
             return;
         }
         self.kept = Some(mark);
-        let written = file
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| write_whole(file, editor.document().buffer().to_string()));
-        if let Err(error) = written {
+        let text = editor.document().buffer().to_string();
+        if let Err(error) = write_kept_text(file, &text) {
             tracing::warn!(%error, path = %file.display(), "The scratchpad was not saved");
         }
     }
@@ -64,6 +60,8 @@ pub(crate) fn scratchpad_file() -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     #[test]

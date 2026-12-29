@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -9,7 +8,7 @@ use presswork_api::{
     Comment, NewTask, NewTicket, Task as ProjectTask, TaskChange, Ticket, TicketChange,
 };
 use presswork_client::{Api, ClientError};
-use presswork_project::write_whole;
+use presswork_project::{read_kept_list, write_kept};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::scrollable;
@@ -234,11 +233,7 @@ pub(crate) struct OfflineQueue {
 
 impl OfflineQueue {
     pub(crate) fn load(file: Option<PathBuf>) -> Self {
-        let entries = file
-            .as_deref()
-            .and_then(|file| fs::read_to_string(file).ok())
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let entries = file.as_deref().map_or_else(Vec::new, read_kept_list);
         Self {
             file,
             entries,
@@ -331,15 +326,7 @@ impl OfflineQueue {
         let Some(file) = &self.file else {
             return;
         };
-        let written = file
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| {
-                let text =
-                    serde_json::to_string_pretty(&self.entries).map_err(std::io::Error::other)?;
-                write_whole(file, text)
-            });
-        if let Err(error) = written {
+        if let Err(error) = write_kept(file, &self.entries) {
             tracing::warn!(%error, path = %file.display(), "The offline queue was not saved");
         }
     }
@@ -489,6 +476,8 @@ pub(crate) fn offline_queue_file() -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use iced_test::simulator;
     use presswork_api::{Anchor, Patch, TaskState, TicketState};
 

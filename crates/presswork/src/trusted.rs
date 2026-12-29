@@ -1,7 +1,6 @@
-use std::fs;
 use std::path::{Path, PathBuf};
 
-use presswork_project::write_whole;
+use presswork_project::{read_kept_list, write_kept};
 
 use crate::files;
 
@@ -16,11 +15,7 @@ pub(crate) struct TrustedProjects {
 
 impl TrustedProjects {
     pub(crate) fn load(file: Option<PathBuf>) -> Self {
-        let folders = file
-            .as_deref()
-            .and_then(|file| fs::read_to_string(file).ok())
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let folders = file.as_deref().map_or_else(Vec::new, read_kept_list);
         Self { file, folders }
     }
 
@@ -49,11 +44,7 @@ impl TrustedProjects {
         let Some(file) = &self.file else {
             return Ok(());
         };
-        if let Some(folder) = file.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        let text = serde_json::to_string_pretty(&self.folders).map_err(std::io::Error::other)?;
-        write_whole(file, text)
+        write_kept(file, &self.folders)
     }
 }
 

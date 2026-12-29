@@ -1,9 +1,8 @@
 //! The page that the person read last in each file of the library, on this computer.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
-use presswork_project::write_whole;
+use presswork_project::{read_kept_list, write_kept};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -65,23 +64,14 @@ impl ReadingPlaces {
         let Some(file) = &self.file else {
             return;
         };
-        let written = file
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| {
-                let text = serde_json::to_string(&self.places).map_err(std::io::Error::other)?;
-                write_whole(file, text)
-            });
-        if let Err(error) = written {
+        if let Err(error) = write_kept(file, &self.places) {
             tracing::warn!(%error, path = %file.display(), "The reading places were not saved");
         }
     }
 }
 
 fn read(file: Option<&Path>) -> Vec<Place> {
-    file.and_then(|file| fs::read_to_string(file).ok())
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    file.map_or_else(Vec::new, read_kept_list)
 }
 
 pub(crate) fn reading_places_file() -> Option<PathBuf> {

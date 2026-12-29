@@ -29,6 +29,8 @@ Presswork keeps its data in these folders:
 | The folders with your own packages | `package-folders.json` |
 | The log files | `logs` |
 
+If one of these files has an error, Presswork keeps it with the end `.bad`, for example `recent-projects.json.bad`, and starts with an empty file. The Logs panel then shows the path.
+
 Your server session is not in these folders. Presswork keeps it in the credential store of the system, with the name `io.github.getpresswork.Presswork`. Refer to [Connect to a server](connect.md#sign-in).
 
 On Windows, the personal dictionary and the scratchpad are in the `%APPDATA%` folder. The other data is in the `%LOCALAPPDATA%` folder.

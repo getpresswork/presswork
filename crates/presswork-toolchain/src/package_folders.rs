@@ -1,8 +1,7 @@
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use presswork_project::write_whole;
+use presswork_project::{read_kept_list, write_kept};
 use presswork_typst::package_folders;
 
 /// The folders with packages that a person works on. The application and the
@@ -19,11 +18,7 @@ impl PackageFolders {
 
     #[must_use]
     pub fn load(file: Option<PathBuf>) -> Self {
-        let folders = file
-            .as_deref()
-            .and_then(|file| fs::read_to_string(file).ok())
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let folders = file.as_deref().map_or_else(Vec::new, read_kept_list);
         Self { file, folders }
     }
 
@@ -64,15 +59,14 @@ impl PackageFolders {
         let Some(file) = &self.file else {
             return Ok(());
         };
-        if let Some(parent) = file.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        write_whole(file, serde_json::to_string_pretty(&self.folders)?)
+        write_kept(file, &self.folders)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     #[test]

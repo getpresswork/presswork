@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fs, io};
 
-use presswork_project::write_whole;
+use presswork_project::{read_kept_list, write_kept};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -104,7 +104,7 @@ impl OpenWindows {
         let written = if now.iter().all(|window| window.shown == Shown::Home) {
             remove(file)
         } else {
-            write(file, &now)
+            write_kept(file, &now)
         };
         if let Err(error) = written {
             tracing::warn!(%error, path = %file.display(), "The open windows were not kept");
@@ -114,24 +114,12 @@ impl OpenWindows {
 }
 
 fn take(file: &Path) -> Vec<OpenWindow> {
-    let Ok(text) = fs::read_to_string(file) else {
-        return Vec::new();
-    };
+    let windows = read_kept_list(file);
     if let Err(error) = remove(file) {
         tracing::warn!(%error, "The list of open windows was not deleted");
         return Vec::new();
     }
-    serde_json::from_str(&text).unwrap_or_else(|error| {
-        tracing::warn!(%error, "The list of open windows was not read");
-        Vec::new()
-    })
-}
-
-fn write(file: &Path, windows: &[OpenWindow]) -> io::Result<()> {
-    if let Some(folder) = file.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    write_whole(file, serde_json::to_string_pretty(windows)?)
+    windows
 }
 
 fn remove(file: &Path) -> io::Result<()> {

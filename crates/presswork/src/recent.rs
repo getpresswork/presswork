@@ -1,7 +1,6 @@
-use std::fs;
 use std::path::{Path, PathBuf};
 
-use presswork_project::write_whole;
+use presswork_project::{read_kept_list, write_kept};
 use serde::{Deserialize, Serialize};
 
 use crate::files;
@@ -25,11 +24,7 @@ pub(crate) struct RecentProjects {
 
 impl RecentProjects {
     pub(crate) fn load(file: Option<PathBuf>) -> Self {
-        let listed: Vec<RecentProject> = file
-            .as_deref()
-            .and_then(|file| fs::read_to_string(file).ok())
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let listed: Vec<RecentProject> = file.as_deref().map_or_else(Vec::new, read_kept_list);
         let mut projects: Vec<RecentProject> = Vec::new();
         for project in listed {
             if !projects
@@ -73,15 +68,7 @@ impl RecentProjects {
         let Some(file) = &self.file else {
             return;
         };
-        let written = file
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| {
-                let text =
-                    serde_json::to_string_pretty(&self.projects).map_err(std::io::Error::other)?;
-                write_whole(file, text)
-            });
-        if let Err(error) = written {
+        if let Err(error) = write_kept(file, &self.projects) {
             tracing::warn!(%error, path = %file.display(), "The recent projects were not saved");
         }
     }
@@ -94,6 +81,8 @@ pub(crate) fn recent_projects_file() -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     #[test]

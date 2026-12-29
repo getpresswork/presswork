@@ -4808,3 +4808,10 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A lost answer and a lost request look the same to the client. Before this, the queue sent such a change again, and the task or the comment was there two times. The live connection gives no answer to `Say`, so the text of a refused message was lost. A connection that breaks without a sign stays open for up to 15 minutes, and the status bar showed it as live. A file that needed more than 30 seconds did not reach the server.
 - **Other options:** An ID for each new item from the client. This needs a change in each table, and the server cannot send the notifications only one time. An acknowledgment for each live message, which needs a new version of the protocol and does the same as the request.
 - **Not in this version:** A key for files, proofs, and channels.
+
+## D479. Presswork keeps its own file when the file has an error
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Default, from an examination of the full code. This adds to D426.
+- **Decision:** If Presswork cannot read one of its own files, for example the recent projects or the changes that wait for the server, it gives the file the end `.bad` and starts with an empty one. If only one entry of a list has an error, Presswork keeps the other entries, and a copy of the full file with the end `.bad`. The Logs panel shows a warning with the path.
+- **Reason:** Before this, a file with an error looked like a file that is not there. The next save then wrote over it. For the changes that wait for the server, this was a loss of text without a message.
+- **Other options:** Stop with a message. The person then cannot work until they correct a file that they do not know.

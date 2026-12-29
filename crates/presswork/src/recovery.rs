@@ -4,7 +4,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use presswork_editor::Editor;
-use presswork_project::write_whole;
+use presswork_project::{read_kept_list, write_kept};
 use presswork_text::Suggestion;
 use serde::{Deserialize, Serialize};
 
@@ -85,17 +85,7 @@ impl Recovery {
 }
 
 pub(crate) fn load(root: &Path) -> Vec<Unsaved> {
-    let Ok(data) = fs::read_to_string(root.join(FILE)) else {
-        return Vec::new();
-    };
-    let records: Vec<Record> = match serde_json::from_str(&data) {
-        Ok(records) => records,
-        Err(error) => {
-            tracing::warn!(%error, "The recovery file was not read");
-            return Vec::new();
-        }
-    };
-    records
+    read_kept_list::<Record>(&root.join(FILE))
         .into_iter()
         .filter(|record| is_inside(&record.file))
         .filter_map(|record| {
@@ -125,11 +115,7 @@ fn write(root: &Path, files: &[(&Path, &Editor)]) -> io::Result<()> {
             }
         })
         .collect();
-    let path = root.join(FILE);
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    write_whole(&path, serde_json::to_string(&records)?)
+    write_kept(&root.join(FILE), &records)
 }
 
 fn remove(root: &Path) -> io::Result<()> {
