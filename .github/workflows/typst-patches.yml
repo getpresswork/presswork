@@ -85,3 +85,5 @@ jobs:
           workspaces: iced
       - run: cargo test --locked --package iced_winit --features linux-theme-detection
         working-directory: iced
+      - run: cargo test --locked --package iced_widget --lib
+        working-directory: iced

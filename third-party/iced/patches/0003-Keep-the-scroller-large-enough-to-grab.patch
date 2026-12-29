@@ -1,0 +1,150 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: The Presswork Authors <presswork@localhost>
+Date: Tue, 29 Dec 2026 04:38:44 +0000
+Subject: [PATCH] Keep the scroller large enough to grab
+
+The scroller of a scrollable gets shorter when its content gets longer. For
+a book of 800 pages it had a height of 2 pixels, so a person could not see
+it or grab it.
+
+A scroller now has a length of 24 pixels or more, but it is not longer than
+its scrollbar. Its place follows from the part of the content that is
+scrolled, so it ends at the end of the scrollbar.
+
+diff --git a/widget/src/scrollable.rs b/widget/src/scrollable.rs
+index 91d6c02..e6ceb5b 100644
+--- a/widget/src/scrollable.rs
++++ b/widget/src/scrollable.rs
+@@ -1929,6 +1929,22 @@ impl State {
+     }
+ }
+ 
++/// The minimum length of a scroller, for easier grabbing with long content.
++const MIN_SCROLLER_LENGTH: f32 = 24.0;
++
++/// Returns the length of a scroller and its offset from the start of its
++/// scrollbar.
++///
++/// The `visible` part of the content and its `scrolled` percentage are between
++/// `0.0` and `1.0`. The scroller is always inside of the scrollbar.
++fn scroller(scrollbar_length: f32, visible: f32, scrolled: f32) -> (f32, f32) {
++    let length = (scrollbar_length * visible)
++        .max(MIN_SCROLLER_LENGTH)
++        .min(scrollbar_length);
++
++    (length, (scrollbar_length - length) * scrolled)
++}
++
+ #[derive(Debug)]
+ /// State of both [`Scrollbar`]s.
+ struct Scrollbars {
+@@ -1993,12 +2009,11 @@ impl Scrollbars {
+             let scroller = if ratio >= 1.0 {
+                 None
+             } else {
+-                // min height for easier grabbing with super tall content
+-                let scroller_height =
+-                    (scrollbar_bounds.height * ratio).max(2.0);
+-                let scroller_offset =
+-                    translation.y * ratio * scrollbar_bounds.height
+-                        / bounds.height;
++                let (scroller_height, scroller_offset) = scroller(
++                    scrollbar_bounds.height,
++                    ratio,
++                    translation.y / (content_bounds.height - bounds.height),
++                );
+ 
+                 let scroller_bounds = Rectangle {
+                     x: bounds.x + bounds.width
+@@ -2064,11 +2079,11 @@ impl Scrollbars {
+             let scroller = if ratio >= 1.0 {
+                 None
+             } else {
+-                // min width for easier grabbing with extra wide content
+-                let scroller_length = (scrollbar_bounds.width * ratio).max(2.0);
+-                let scroller_offset =
+-                    translation.x * ratio * scrollbar_bounds.width
+-                        / bounds.width;
++                let (scroller_length, scroller_offset) = scroller(
++                    scrollbar_bounds.width,
++                    ratio,
++                    translation.x / (content_bounds.width - bounds.width),
++                );
+ 
+                 let scroller_bounds = Rectangle {
+                     x: (scrollbar_bounds.x + scroller_offset).max(0.0),
+@@ -2435,3 +2450,74 @@ pub fn default(theme: &Theme, status: Status) -> Style {
+         }
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    const BOUNDS: Rectangle = Rectangle {
++        x: 0.0,
++        y: 0.0,
++        width: 100.0,
++        height: 500.0,
++    };
++
++    fn vertical(content_height: f32, scrolled: f32) -> internals::Scrollbar {
++        let content_bounds = Rectangle {
++            height: content_height,
++            ..BOUNDS
++        };
++
++        let state = State {
++            offset_y: Offset::Relative(scrolled),
++            ..State::default()
++        };
++
++        Scrollbars::new(
++            &state,
++            Direction::Vertical(Scrollbar::default()),
++            BOUNDS,
++            content_bounds,
++        )
++        .y
++        .expect("content is taller than the scrollable")
++    }
++
++    fn scroller(content_height: f32, scrolled: f32) -> Rectangle {
++        vertical(content_height, scrolled)
++            .scroller
++            .expect("scrollbar has a scroller")
++            .bounds
++    }
++
++    #[test]
++    fn scroller_shows_visible_part_of_content() {
++        assert_eq!(scroller(1000.0, 0.0).height, 250.0);
++        assert_eq!(scroller(1000.0, 0.5).y, 125.0);
++    }
++
++    #[test]
++    fn scroller_of_tall_content_is_large_enough_to_grab() {
++        assert_eq!(scroller(100_000.0, 0.0).height, MIN_SCROLLER_LENGTH);
++    }
++
++    #[test]
++    fn scroller_of_tall_content_ends_with_its_scrollbar() {
++        let scroller = scroller(100_000.0, 1.0);
++
++        assert_eq!(scroller.y + scroller.height, BOUNDS.height);
++    }
++
++    #[test]
++    fn grabbed_scroller_of_tall_content_does_not_scroll() {
++        let scrollbar = vertical(100_000.0, 0.5);
++        let grab = Point::new(95.0, scroller(100_000.0, 0.5).center_y());
++
++        assert_eq!(scrollbar.scroll_percentage_y(0.5, grab), 0.5);
++    }
++
++    #[test]
++    fn scroller_is_not_larger_than_its_scrollbar() {
++        assert_eq!(super::scroller(10.0, 0.5, 1.0), (10.0, 0.0));
++    }
++}

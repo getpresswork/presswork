@@ -1,8 +1,8 @@
 # iced with the patches of Presswork
 
-[iced](https://github.com/iced-rs/iced) is the library that makes the interface of Presswork. Presswork uses the official release with a small number of patches. This folder contains the patches and the changed crate. [D447](../../docs/src/design/decisions.md) tells the reason.
+[iced](https://github.com/iced-rs/iced) is the library that makes the interface of Presswork. Presswork uses the official release with a small number of patches. This folder contains the patches and the changed crates. [D447](../../docs/src/design/decisions.md) tells the reason.
 
-The folder has the same structure as [the folder for Typst](../typst/README.md), and its rules apply here too. The root `Cargo.toml` uses the changed crate in its section `[patch.crates-io]`. All other iced crates come from crates.io.
+The folder has the same structure as [the folder for Typst](../typst/README.md), and its rules apply here too. The root `Cargo.toml` uses the changed crates in its section `[patch.crates-io]`. All other iced crates come from crates.io.
 
 iced has the MIT License, and `LICENSE` contains its text. A changed file starts with a comment that tells it.
 
@@ -12,6 +12,7 @@ iced has the MIT License, and `LICENSE` contains its text. A changed file starts
 | --- | --- |
 | Keep the theme of the system when a window opens | On a dark Linux desktop, Presswork starts with its dark colors. |
 | Compile without a warning | A build of Presswork shows no warning from iced. |
+| Keep the scroller large enough to grab | The handle of a scroll bar has a length of 24 pixels or more, also in a book of 1,000 pages. |
 
 ## Change a patch
 
@@ -22,10 +23,11 @@ iced has the MIT License, and `LICENSE` contains its text. A changed file starts
    ```
 
 2. Change the code in the clone, and commit it.
-3. Run the tests of the changed crate in the clone:
+3. Run the tests of the changed crates in the clone:
 
    ```sh
    cargo test --package iced_winit --features linux-theme-detection
+   cargo test --package iced_widget --lib
    ```
 
 4. Write the commits into this folder:

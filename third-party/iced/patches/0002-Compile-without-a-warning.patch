@@ -3,8 +3,20 @@ From: The Presswork Authors <presswork@localhost>
 Date: Tue, 29 Dec 2026 03:22:25 +0000
 Subject: [PATCH] Compile without a warning
 
-Newer versions of the library "futures" replace "try_next" with "try_recv". Each program that compiles iced from a folder shows the warning.
+Newer versions of the library "futures" replace "try_next" with "try_recv", and newer versions of Rust replace the constants of the module "std::f32" with those of the type. Each program that compiles iced from a folder shows the warnings.
 
+diff --git a/widget/src/pick_list.rs b/widget/src/pick_list.rs
+index ba39143..fbeeaee 100644
+--- a/widget/src/pick_list.rs
++++ b/widget/src/pick_list.rs
+@@ -78,7 +78,6 @@ use crate::core::{
+ use crate::overlay::menu::{self, Menu};
+ 
+ use std::borrow::Borrow;
+-use std::f32;
+ 
+ /// A widget for selecting a single value from a list of options.
+ ///
 diff --git a/winit/src/lib.rs b/winit/src/lib.rs
 index 94b76d1..2a5ac4f 100644
 --- a/winit/src/lib.rs
