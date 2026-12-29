@@ -9,7 +9,8 @@ This chapter tells how a commit becomes a release.
 | Desktop | Windows 10 and 11 | x86_64, aarch64 | Windows Installer (MSI) file, compressed archive (ZIP) |
 | Desktop | macOS 13 or later | aarch64, x86_64 | disk image (DMG) with an app bundle, archive |
 | Desktop | Linux | x86_64, aarch64 | AppImage, Debian package (DEB), Red Hat package (RPM), archive |
-| Typst with the patches of Presswork (`typst-pw`) | Linux | x86_64, aarch64 | Debian package (DEB), Red Hat package (RPM) |
+| Typst with the patches of Presswork (`typst-pw`) | Linux | x86_64, aarch64 | Debian package (DEB), Red Hat package (RPM), archive |
+| Typst with the patches of Presswork (`typst-pw`) | macOS | aarch64, x86_64 | archive |
 | Server | Linux | x86_64, aarch64 | Container image, archive |
 
 `cargo-linux.sh` builds all Linux programs in a container of AlmaLinux 8. So they need glibc 2.28 or later, and one package is sufficient for all distributions. A check in the build fails when a program needs a newer glibc (D442).
@@ -39,7 +40,7 @@ A maintainer can start the build workflow by hand. It then makes all packages wi
 
 `https://getpresswork.github.io/presswork/rpm` is a repository for `dnf` and `rpm-ostree` with the packages `presswork` and `typst-pw` (D425, D440, D442).
 
-- `build-typst.sh` builds the command-line program of Typst with the patches in `third-party/typst`. `package-typst.sh` makes its RPM and DEB packages. The version of a package is the version of Typst, and its release number is the version of Presswork.
+- `build-typst.sh` builds the command-line program of Typst with the patches in `third-party/typst`. `package-typst.sh` makes its archives, and its RPM and DEB packages. The version of a package is the version of Typst, and its release number is the version of Presswork.
 - `rpm-repository.sh` signs the packages and the data about them. The data are on the website. The packages stay at the release on GitHub.
 - The release workflow puts the data into the file `presswork-v<version>-rpm-repository.tar.gz` of the release. Then it starts the Pages workflow, where `site-repositories.sh` puts them on the website. `site-repositories.sh` takes the newest release, and before 1.0.0 the newest prerelease.
 - `distribution-versions.sh` asks each distribution which versions its project maintains. In each build, also in the nightly build, `check-rpm-repository.sh` installs the packages in a container of each version of Fedora and AlmaLinux, and with `rpm-ostree` in the newest Fedora Silverblue. As a result, a new version gets the check without a change in Presswork.

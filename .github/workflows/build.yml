@@ -176,6 +176,13 @@ jobs:
         if: runner.os == 'macOS'
         run: bash .github/scripts/package-macos.sh "${TARGET}" "${LABEL}" "${VERSION}"
 
+      - name: Make the typst-pw archive
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          bash .github/scripts/build-typst.sh "${TARGET}"
+          bash .github/scripts/package-typst.sh "${TARGET}" "${LABEL}" "${VERSION}"
+
       - name: Notarize the DMG file
         if: runner.os == 'macOS' && env.MACOS_NOTARY == 'true'
         env:

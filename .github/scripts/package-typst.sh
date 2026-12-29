@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Makes the RPM and DEB packages of typst-pw, the command-line program of Typst with the patches of Presswork.
+# Makes the packages of typst-pw, the command-line program of Typst with the patches of Presswork.
+# Each system gets an archive. Linux also gets an RPM package and a DEB package.
 
 if [[ $# -ne 3 ]]; then
   echo "Usage: package-typst.sh TARGET LABEL VERSION" >&2
@@ -20,6 +21,7 @@ version="$(awk '!/^#/ { print $2; exit }' third-party/typst/crates.txt)"
 case "${target}" in
   x86_64-unknown-linux-gnu) deb_arch=amd64 rpm_arch=x86_64 ;;
   aarch64-unknown-linux-gnu) deb_arch=arm64 rpm_arch=aarch64 ;;
+  *-apple-darwin) ;;
   *)
     echo "There is no typst-pw package for ${target}." >&2
     exit 1
@@ -38,6 +40,23 @@ completions() {
   mkdir -p "$(dirname "$2")"
   "${program}" completions "$1" > "$2"
 }
+
+archive="${work}/archive/${name}"
+mkdir -p "${archive}"
+cp "${program}" "${archive}/typst-pw"
+cp "${program}.LICENSE" "${archive}/LICENSE"
+cp "${program}.NOTICE" "${archive}/NOTICE"
+cp third-party/typst/README.md "${archive}/README.md"
+completions bash "${archive}/completions/typst-pw.bash"
+completions zsh "${archive}/completions/_typst-pw"
+completions fish "${archive}/completions/typst-pw.fish"
+if [[ "${target}" == *-apple-darwin && -n "${MACOS_SIGN_IDENTITY:-}" ]]; then
+  codesign --force --options runtime --timestamp --sign "${MACOS_SIGN_IDENTITY}" "${archive}/typst-pw"
+fi
+tar -czf "dist/${name}.tar.gz" -C "${work}/archive" "${name}"
+if [[ "${target}" == *-apple-darwin ]]; then
+  exit 0
+fi
 
 # The second argument is the folder of the license files. The third is the folder for zsh.
 stage() {
