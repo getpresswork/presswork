@@ -1852,7 +1852,6 @@
 "zero-calc": ["0.7.1", "works"],
 "zettyp": ["0.1.0", "works"],
 "zettyp-core": ["0.1.0", "works"],
-"zettyp-lsp": ["0.1.0", "works"],
 "zh-format": ["0.1.1", "works"],
 "zh-kit": ["0.1.0", "works"],
 "zhaji": ["0.1.0", "works"],
