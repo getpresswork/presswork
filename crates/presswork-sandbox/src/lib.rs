@@ -43,8 +43,18 @@ pub enum SandboxError {
 }
 
 impl SandboxError {
-    fn failed(error: impl std::fmt::Display) -> Self {
-        Self::Failed(error.to_string())
+    /// The message has all reasons, because the last one often has the only number.
+    fn failed(error: impl std::error::Error) -> Self {
+        let mut words = error.to_string();
+        let mut reason = error.source();
+        while let Some(error) = reason {
+            let more = error.to_string();
+            if !words.contains(&more) {
+                words = format!("{words}: {more}");
+            }
+            reason = error.source();
+        }
+        Self::Failed(words)
     }
 }
 

@@ -277,6 +277,18 @@ fn a_program_that_is_not_there_does_not_start() {
 }
 
 #[test]
+fn an_error_tells_all_its_reasons() {
+    #[derive(Debug, thiserror::Error)]
+    #[error("no start")]
+    struct Outer(#[source] io::Error);
+
+    let error = SandboxError::failed(Outer(io::Error::other("code 5")));
+
+    let expected = "the sandbox did not start: no start: code 5";
+    assert_eq!(error.to_string(), expected);
+}
+
+#[test]
 fn wrong_arguments_start_nothing() {
     let error = enter(["python".into()]);
 
