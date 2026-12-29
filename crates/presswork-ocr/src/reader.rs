@@ -1,6 +1,7 @@
+use std::cell::LazyCell;
 use std::ops::Range;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
 use hayro::RenderCache;
 use hayro::hayro_syntax::Pdf;
@@ -9,6 +10,7 @@ use hayro_interpret::InterpreterCache;
 use presswork_api::PageRange;
 
 use crate::labels::label_ranges;
+use crate::links::{Destinations, Entry, Link};
 use crate::paragraphs::{Line, PageParagraphs, paragraphs};
 use crate::render::draw_page;
 use crate::text_layer::{ReadError, open, read_page};
@@ -243,6 +245,7 @@ type Answer<T> = Box<dyn FnOnce(T) + Send>;
 enum Request {
     Image(usize, f32, Answer<PageImage>),
     Text(usize, Answer<PageText>),
+    Links(usize, Answer<Vec<Link>>),
 }
 
 #[derive(Debug, Clone)]
@@ -250,6 +253,7 @@ pub struct PdfReader {
     requests: mpsc::Sender<Request>,
     sizes: Vec<(f32, f32)>,
     labels: Vec<PageRange>,
+    contents: Arc<[Entry]>,
 }
 
 impl PdfReader {
@@ -262,7 +266,13 @@ impl PdfReader {
                 Ok(pdf) => {
                     let sizes: Vec<(f32, f32)> =
                         pdf.pages().iter().map(Page::render_dimensions).collect();
-                    if opened.send(Ok((sizes, label_ranges(&pdf)))).is_ok() {
+                    let contents =
+                        catch_unwind(AssertUnwindSafe(|| Destinations::new(&pdf).contents()))
+                            .unwrap_or_default();
+                    if opened
+                        .send(Ok((sizes, label_ranges(&pdf), contents)))
+                        .is_ok()
+                    {
                         while catch_unwind(AssertUnwindSafe(|| answer(&pdf, &received))).is_err() {}
                     }
                 }
@@ -271,11 +281,12 @@ impl PdfReader {
                 }
             })
             .map_err(|_| ReadError::Invalid)?;
-        let (sizes, labels) = about.recv().map_err(|_| ReadError::Invalid)??;
+        let (sizes, labels, contents) = about.recv().map_err(|_| ReadError::Invalid)??;
         Ok(Self {
             requests,
             sizes,
             labels,
+            contents: contents.into(),
         })
     }
 
@@ -287,6 +298,16 @@ impl PdfReader {
     #[must_use]
     pub fn labels(&self) -> &[PageRange] {
         &self.labels
+    }
+
+    /// The table of contents of the file.
+    #[must_use]
+    pub fn contents(&self) -> &[Entry] {
+        &self.contents
+    }
+
+    pub fn links(&self, page: usize, answer: impl FnOnce(Vec<Link>) + Send + 'static) {
+        let _ = self.requests.send(Request::Links(page, Box::new(answer)));
     }
 
     pub fn image(&self, page: usize, scale: f32, answer: impl FnOnce(PageImage) + Send + 'static) {
@@ -303,6 +324,7 @@ impl PdfReader {
 fn answer(pdf: &Pdf, requests: &mpsc::Receiver<Request>) {
     let drawings = RenderCache::new();
     let texts = InterpreterCache::new();
+    let destinations = LazyCell::new(|| Destinations::new(pdf));
     while let Ok(request) = requests.recv() {
         match request {
             Request::Image(index, scale, answer) => {
@@ -324,6 +346,11 @@ fn answer(pdf: &Pdf, requests: &mpsc::Receiver<Request>) {
             Request::Text(index, answer) => {
                 if let Some(page) = pdf.pages().get(index) {
                     answer(read_page(page, &texts));
+                }
+            }
+            Request::Links(index, answer) => {
+                if let Some(page) = pdf.pages().get(index) {
+                    answer(destinations.links(page));
                 }
             }
         }

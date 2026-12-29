@@ -2,6 +2,7 @@ mod about;
 mod engine;
 mod labels;
 mod languages;
+mod links;
 mod ocrmypdf;
 #[cfg(feature = "ocrs")]
 mod ocrs_engine;
@@ -16,6 +17,7 @@ pub mod testing;
 pub use about::{About, about};
 pub use engine::{OcrEngine, OcrError, Recognized};
 pub use languages::{languages_for, tesseract_language};
+pub use links::{Destination, Entry, Link, Target};
 pub use ocrmypdf::OcrMyPdf;
 #[cfg(feature = "ocrs")]
 pub use ocrs_engine::{DETECTION_MODEL, ModelFile, Ocrs, RECOGNITION_MODEL};

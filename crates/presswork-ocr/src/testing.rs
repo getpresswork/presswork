@@ -2,6 +2,11 @@ use std::fmt::Write as _;
 
 pub enum TestPage {
     Text(String),
+    /// A page with the annotations of a PDF file, for example links.
+    Linked {
+        content: String,
+        annotations: &'static str,
+    },
     Scan {
         width: f64,
         height: f64,
@@ -67,6 +72,15 @@ fn stream(dictionary: &str, data: &[u8]) -> Vec<u8> {
     object
 }
 
+fn text_page(id: usize, content: &str, annotations: &str) -> [Vec<u8>; 2] {
+    let page = format!(
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] \
+         /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R /Annots [{annotations}] >>",
+        id + 1
+    );
+    [page.into_bytes(), stream("", content.as_bytes())]
+}
+
 #[must_use]
 pub fn pdf_of(pages: &[TestPage], catalog: &str) -> Vec<u8> {
     let mut kids = Vec::new();
@@ -75,17 +89,11 @@ pub fn pdf_of(pages: &[TestPage], catalog: &str) -> Vec<u8> {
         let id = 4 + objects.len();
         kids.push(format!("{id} 0 R"));
         match page {
-            TestPage::Text(content) => {
-                objects.push(
-                    format!(
-                        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] \
-                         /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R >>",
-                        id + 1
-                    )
-                    .into_bytes(),
-                );
-                objects.push(stream("", content.as_bytes()));
-            }
+            TestPage::Text(content) => objects.extend(text_page(id, content, "")),
+            TestPage::Linked {
+                content,
+                annotations,
+            } => objects.extend(text_page(id, content, annotations)),
             TestPage::Scan {
                 width,
                 height,
