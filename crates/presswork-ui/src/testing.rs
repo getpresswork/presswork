@@ -102,6 +102,14 @@ impl<Message: 'static> Page<Message> {
     }
 
     pub(crate) fn bounds(&mut self, name: &'static str) -> Rectangle {
+        self.find(name).unwrap()
+    }
+
+    pub(crate) fn has(&mut self, name: &'static str) -> bool {
+        self.find(name).is_some()
+    }
+
+    fn find(&mut self, name: &'static str) -> Option<Rectangle> {
         let mut place = Place {
             name,
             area: None,
@@ -109,7 +117,7 @@ impl<Message: 'static> Page<Message> {
             is_shown: false,
         };
         self.ui.operate(&self.renderer, &mut place);
-        place.bounds.unwrap()
+        place.bounds
     }
 
     pub(crate) fn send(&mut self, events: &[Event]) -> Vec<Message> {

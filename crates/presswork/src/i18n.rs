@@ -1,11 +1,14 @@
+use std::rc::Rc;
+
 pub(crate) use fluent_bundle::FluentArgs;
 use fluent_bundle::{FluentBundle, FluentResource};
 use unic_langid::langid;
 
 const ENGLISH: &str = include_str!("../locales/en-US/presswork.ftl");
 
+#[derive(Clone)]
 pub(crate) struct Localizer {
-    bundle: FluentBundle<FluentResource>,
+    bundle: Rc<FluentBundle<FluentResource>>,
 }
 
 impl Localizer {
@@ -15,7 +18,9 @@ impl Localizer {
         let mut bundle = FluentBundle::new(vec![langid!("en-US")]);
         bundle.set_use_isolating(false);
         bundle.add_resource_overriding(resource);
-        Self { bundle }
+        Self {
+            bundle: Rc::new(bundle),
+        }
     }
 
     pub(crate) fn language(&self) -> String {

@@ -100,6 +100,7 @@ mod related_panel;
 mod release_name;
 mod rename_dialog;
 mod repair_search;
+mod right_click;
 mod room;
 mod saved_session;
 mod scratchpad;

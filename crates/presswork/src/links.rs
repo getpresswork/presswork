@@ -69,11 +69,18 @@ pub(crate) fn open_file(path: &Path) -> bool {
     }
 }
 
+/// Shows a file in its folder, or opens a folder.
 fn show_in_folder(path: &Path) -> bool {
-    if !path.is_file() {
+    let mut command = if path.is_dir() {
+        let mut command = opener();
+        command.arg(path);
+        command
+    } else if path.is_file() {
+        folder_command(path)
+    } else {
         return false;
-    }
-    match folder_command(path).spawn() {
+    };
+    match command.spawn() {
         Ok(_) => true,
         Err(error) => {
             tracing::warn!(%error, path = %path.display(), "The folder did not open");

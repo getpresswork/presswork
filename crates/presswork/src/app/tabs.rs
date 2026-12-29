@@ -1,6 +1,7 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use iced::advanced::widget::{Id, operate};
+use iced::widget::operation;
 use iced::{Element, Fill, Task};
 use presswork_ui::font;
 use presswork_ui::reveal::reveal;
@@ -11,6 +12,8 @@ use presswork_project::Project;
 
 use crate::editor_tabs::{self, TabPlace};
 use crate::file_panel;
+use crate::files;
+use crate::i18n::FluentArgs;
 
 impl App {
     pub(super) fn show_active_tab(&mut self) -> Task<Message> {
@@ -54,6 +57,12 @@ impl App {
 
     pub(super) fn tab_message(&mut self, message: editor_tabs::Message) -> Task<Message> {
         let (next, closed) = match message {
+            editor_tabs::Message::CloseOthers(path) => return self.close_other_tabs(path),
+            editor_tabs::Message::CopyPath(path) => return copy_path(&path),
+            editor_tabs::Message::ShowFolder(path) => {
+                self.show_folder(&path);
+                return Task::none();
+            }
             editor_tabs::Message::Select(path) => (Some(path), None),
             editor_tabs::Message::Close(path) => {
                 let files = self.project.as_ref().map_or_default(Project::files);
@@ -70,6 +79,35 @@ impl App {
             self.tabs.remove(&closed);
         }
         opened
+    }
+
+    /// The tab stays, also if its file does not open. Then the active tab stays too.
+    fn close_other_tabs(&mut self, path: PathBuf) -> Task<Message> {
+        let opened = self.file_message(file_panel::Message::Open(path.clone()));
+        self.tabs.set(vec![path]);
+        opened
+    }
+
+    /// Opens the folder of a file or a folder of the project in the file manager.
+    pub(super) fn show_folder(&mut self, path: &Path) {
+        let Some(root) = self.place_folder() else {
+            return;
+        };
+        if !(self.opener.folder)(&root.join(path)) {
+            let mut args = FluentArgs::new();
+            args.set("file", files::display_path(path));
+            self.notice = Some(self.localizer.format("publish-open-failed", &args));
+        }
+    }
+
+    pub(super) fn start_file_in(&mut self, folder: &Path) -> Task<Message> {
+        let name = if folder.as_os_str().is_empty() {
+            String::new()
+        } else {
+            format!("{}/", files::display_path(folder))
+        };
+        self.file_panel.start(file_panel::Editing::New, name);
+        operation::focus(file_panel::NAME_INPUT)
     }
 
     /// Opens the tab after the active tab, or before it. After the last tab
@@ -108,10 +146,16 @@ impl App {
             shown,
             self.file.as_deref(),
             &self.marked_files(),
+            self.place_folder().is_some(),
             &self.localizer,
         )
         .map(Message::Tabs)
     }
+}
+
+/// The path in the project, because Typst uses this path in `#include`.
+pub(super) fn copy_path(path: &Path) -> Task<Message> {
+    iced::clipboard::write(files::display_path(path))
 }
 
 #[cfg(test)]
@@ -169,6 +213,50 @@ mod tests {
         hands.press_letter("w", Modifiers::COMMAND);
         assert_eq!(hands.app.file.as_deref(), Some(Path::new("main.typ")));
         assert_eq!(hands.app.editor.document().buffer().to_string(), "= Book\n");
+    }
+
+    #[test]
+    fn the_other_tabs_close_and_the_tab_opens() {
+        let (mut app, _folder) = opened();
+        let file = || PathBuf::from("notes.typ");
+        send(&mut app, Message::Files(file_panel::Message::Open(file())));
+        let main = editor_tabs::Message::Select(PathBuf::from("main.typ"));
+        send(&mut app, Message::Tabs(main));
+
+        let others = editor_tabs::Message::CloseOthers(file());
+        send(&mut app, Message::Tabs(others));
+
+        let files = app.project.as_ref().unwrap().files();
+        assert_eq!(app.tabs.shown(app.file.as_deref(), files), [file()]);
+    }
+
+    #[test]
+    fn a_new_file_starts_in_the_folder_of_the_menu() {
+        let (mut app, _folder) = opened();
+
+        for (folder, name) in [("chapters/two", "chapters/two/"), ("", "")] {
+            let new = file_panel::Message::NewIn(PathBuf::from(folder));
+            send(&mut app, Message::Files(new));
+
+            let (editing, shown) = app.file_panel.editing().unwrap();
+            assert_eq!((editing, shown), (&file_panel::Editing::New, name));
+        }
+    }
+
+    #[test]
+    fn the_file_manager_shows_the_place_on_this_computer() {
+        let (mut app, _folder) = opened();
+        app.opener.folder = |path| path.is_absolute() && path.ends_with("main.typ");
+
+        for (file, notice) in [
+            ("main.typ", None),
+            ("lost.typ", Some("The system did not open lost.typ.")),
+        ] {
+            let show = file_panel::Message::ShowFolder(PathBuf::from(file));
+            send(&mut app, Message::Files(show));
+
+            assert_eq!(app.shown_notice(), notice);
+        }
     }
 
     #[test]

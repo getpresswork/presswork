@@ -4,6 +4,7 @@ use iced::alignment::Vertical;
 use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::{button, container, row, scrollable, tooltip};
 use iced::{Element, Fill};
+use presswork_ui::context_menu::{Entry, context_menu};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
@@ -13,6 +14,7 @@ use crate::app::Pane;
 use crate::chrome;
 use crate::files;
 use crate::i18n::Localizer;
+use crate::right_click::{entry, path_entries};
 use crate::room::Room;
 use crate::workspace::Workspace;
 
@@ -20,12 +22,15 @@ pub(crate) const LIST: &str = "editor-tabs";
 pub(crate) const ACTIVE: &str = "editor-tab-active";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 1] = ["tab-close"];
+pub(crate) const TEXT_IDS: [&str; 3] = ["tab-close", "tab-menu-close", "tab-menu-close-others"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Message {
     Select(PathBuf),
     Close(PathBuf),
+    CloseOthers(PathBuf),
+    CopyPath(PathBuf),
+    ShowFolder(PathBuf),
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -132,17 +137,23 @@ pub(crate) fn view<'a>(
     shown: Vec<PathBuf>,
     active: Option<&Path>,
     unsaved: &[PathBuf],
+    on_this_computer: bool,
     localizer: &Localizer,
 ) -> Element<'a, Message> {
     let closable = shown.len() > 1;
     let tabs = shown.into_iter().map(|path| {
         let selected = active == Some(path.as_path());
         let marked = unsaved.contains(&path);
-        let tab = tab(path, selected, marked, closable, localizer);
+        let tab = tab(path.clone(), selected, marked, closable, localizer);
+        let localizer = localizer.clone();
+        let tab = context_menu(tab, path.clone(), move || {
+            entries(&localizer, &path, closable, on_this_computer)
+        })
+        .without_mark();
         if selected {
             container(tab).id(ACTIVE).into()
         } else {
-            tab
+            tab.into()
         }
     });
     scrollable(row(tabs).spacing(gap::XXS).align_y(Vertical::Center))
@@ -152,6 +163,30 @@ pub(crate) fn view<'a>(
         .id(LIST)
         .width(Fill)
         .into()
+}
+
+fn entries(
+    localizer: &Localizer,
+    path: &Path,
+    closable: bool,
+    on_this_computer: bool,
+) -> Vec<Entry<Message>> {
+    let close = Message::Close(path.to_path_buf());
+    let others = Message::CloseOthers(path.to_path_buf());
+    let mut entries = vec![
+        entry(localizer, Icon::X, "tab-menu-close", close)
+            .keys(chrome::shortcut(localizer, 'W'))
+            .enabled(closable),
+        entry(localizer, Icon::CopyX, "tab-menu-close-others", others).enabled(closable),
+    ];
+    entries.extend(path_entries(
+        localizer,
+        path,
+        on_this_computer,
+        Message::CopyPath,
+        Message::ShowFolder,
+    ));
+    entries
 }
 
 fn tab<'a>(
@@ -207,6 +242,7 @@ mod tests {
     use iced_test::simulator;
 
     use super::*;
+    use crate::testing::right_click;
 
     fn paths(names: &[&str]) -> Vec<PathBuf> {
         names.iter().map(PathBuf::from).collect()
@@ -317,6 +353,7 @@ mod tests {
             shown,
             Some(Path::new("main.typ")),
             &[PathBuf::from("notes.md")],
+            true,
             &localizer,
         ));
 
@@ -327,6 +364,41 @@ mod tests {
             [Message::Select(PathBuf::from("notes.md"))]
         );
     }
+
+    fn chosen(shown: &[&str], command: &str) -> Vec<Message> {
+        let localizer = Localizer::english();
+        let shown = paths(shown);
+        let mut ui = simulator(view(
+            shown,
+            Some(Path::new("main.typ")),
+            &[],
+            true,
+            &localizer,
+        ));
+        assert!(right_click(&mut ui, "main.typ"));
+        ui.click(command).unwrap();
+        ui.into_messages().collect()
+    }
+
+    #[test]
+    fn a_right_click_on_a_tab_gives_its_commands() {
+        let file = || PathBuf::from("main.typ");
+        for (command, message) in [
+            ("Close", Message::Close(file())),
+            ("Close the others", Message::CloseOthers(file())),
+            ("Copy the path", Message::CopyPath(file())),
+            ("Show in folder", Message::ShowFolder(file())),
+        ] {
+            let messages = chosen(&["main.typ", "notes.md"], command);
+            assert_eq!(messages, [message], "{command}");
+        }
+    }
+
+    #[test]
+    fn the_only_tab_stays_open() {
+        assert_eq!(chosen(&["main.typ"], "Close"), []);
+    }
+
     #[test]
     fn the_active_tab_comes_into_view_again_after_a_resize() {
         let mut tabs = tabs(&["main.typ"]);

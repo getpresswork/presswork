@@ -1,3 +1,4 @@
+use presswork_ui::context_menu;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -344,4 +345,16 @@ fn an_action_after_tasks_that_pause_is_not_lost() {
 
     found.sort_unstable();
     assert_eq!(found, [1, 1, 2]);
+}
+
+/// The words of a right-click menu that opens on the element with these words.
+pub(crate) fn right_click<Message>(
+    ui: &mut iced_test::Simulator<'_, Message>,
+    words: &str,
+) -> bool {
+    let place = ui.find(words).unwrap().bounds().center();
+    ui.point_at(place);
+    let press = mouse::Event::ButtonPressed(mouse::Button::Right);
+    ui.simulate([iced::Event::Mouse(press)]);
+    ui.find(iced_test::selector::id(context_menu::MENU)).is_ok()
 }

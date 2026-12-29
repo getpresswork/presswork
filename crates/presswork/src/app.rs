@@ -1778,17 +1778,13 @@ impl App {
             }
             file_panel::Message::Fold(folder) => self.fold(&folder),
             file_panel::Message::New => {
-                let folder = self
-                    .file
-                    .as_deref()
-                    .and_then(Path::parent)
-                    .filter(|folder| !folder.as_os_str().is_empty())
-                    .map_or_else(String::new, |folder| {
-                        format!("{}/", files::display_path(folder))
-                    });
-                self.file_panel.start(file_panel::Editing::New, folder);
-                return operation::focus(file_panel::NAME_INPUT);
+                let folder = self.file.as_deref().and_then(Path::parent);
+                let folder = folder.map_or_else(PathBuf::new, Path::to_path_buf);
+                return self.start_file_in(&folder);
             }
+            file_panel::Message::NewIn(folder) => return self.start_file_in(&folder),
+            file_panel::Message::CopyPath(path) => return tabs::copy_path(&path),
+            file_panel::Message::ShowFolder(path) => self.show_folder(&path),
             file_panel::Message::Add => {
                 let folder = self.file.as_deref().and_then(Path::parent);
                 return self.pick_files(folder.map_or_else(PathBuf::new, Path::to_path_buf));
@@ -6897,6 +6893,7 @@ impl App {
                         &project.manifest().main,
                         self.file_panel.selected().or(self.file.as_deref()),
                         &self.marked_files(),
+                        self.place_folder().is_some(),
                     )
                     .map(Message::Files),
             ));

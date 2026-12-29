@@ -6,6 +6,7 @@ use iced::keyboard::{self, key};
 use iced::widget::{button, column, container, row, space, tooltip};
 use iced::{Element, Event, Fill, Padding, event, padding, window};
 use presswork_project::MANIFEST;
+use presswork_ui::context_menu::{self, context_menu};
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
@@ -16,6 +17,7 @@ use presswork_ui::{font, font_size, line_height, size, space as gap};
 use crate::chrome;
 use crate::files::display_path;
 use crate::i18n::{FluentArgs, Localizer};
+use crate::right_click::{entry, path_entries};
 use crate::tool_header;
 use crate::window_places::Folds;
 use presswork_ui::widget::Look;
@@ -38,9 +40,13 @@ pub(crate) enum Message {
     Open(PathBuf),
     Fold(PathBuf),
     New,
+    /// Starts a new file in this folder.
+    NewIn(PathBuf),
     Add,
     Rename(PathBuf),
     Delete(PathBuf),
+    CopyPath(PathBuf),
+    ShowFolder(PathBuf),
     Name(String),
     Submit,
     ConfirmDelete,
@@ -216,12 +222,18 @@ impl FilePanel {
         main: &Path,
         active: Option<&Path>,
         changed: &[PathBuf],
+        on_this_computer: bool,
     ) -> Element<'a, Message> {
         let folded = self.folded(files);
         let rows = shown(tree(files), &folded).map(|entry| match entry {
             Entry::Folder { path, name, depth } => {
                 let is_folded = folded.contains(&path);
-                folder_row(path, name, depth, is_folded)
+                let localizer = localizer.clone();
+                let row = folder_row(path.clone(), name, depth, is_folded);
+                context_menu(row, path.clone(), move || {
+                    folder_entries(&localizer, &path, on_this_computer)
+                })
+                .into()
             }
             Entry::File { path, name, depth } => {
                 let active = active == Some(path);
@@ -234,10 +246,15 @@ impl FilePanel {
                     changed.iter().any(|changed| changed == path),
                     actions,
                 );
+                let localizer = localizer.clone();
+                let fixed = is_fixed(path, main);
+                let row = context_menu(row, path, move || {
+                    file_entries(&localizer, path, fixed, on_this_computer)
+                });
                 if active {
                     container(row).id(ACTIVE).into()
                 } else {
-                    row
+                    row.into()
                 }
             }
         });
@@ -260,6 +277,14 @@ impl FilePanel {
         let list = scrollable(column(rows).spacing(gap::XXS))
             .id(LIST)
             .height(Fill);
+        let words = localizer.clone();
+        let list = context_menu(list, LIST, move || {
+            vec![
+                entry(&words, Icon::FilePlus, "files-new", Message::New),
+                entry(&words, Icon::Paperclip, "files-add", Message::Add),
+            ]
+        })
+        .without_mark();
         container(content.push(list))
             .padding(tool_header::AROUND_LISTS)
             .width(Fill)
@@ -361,6 +386,72 @@ fn actions<'a>(localizer: &Localizer, path: &Path) -> Element<'a, Message> {
     ]
     .spacing(gap::XXS)
     .into()
+}
+
+fn file_entries(
+    localizer: &Localizer,
+    path: &Path,
+    fixed: bool,
+    on_this_computer: bool,
+) -> Vec<context_menu::Entry<Message>> {
+    let file = path.to_path_buf();
+    let folder = path.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+    let mut entries = vec![
+        entry(
+            localizer,
+            Icon::FileText,
+            "files-open",
+            Message::Open(file.clone()),
+        ),
+        entry(
+            localizer,
+            Icon::FilePlus,
+            "files-new",
+            Message::NewIn(folder),
+        )
+        .group(),
+        entry(
+            localizer,
+            Icon::Pencil,
+            "files-rename",
+            Message::Rename(file.clone()),
+        )
+        .enabled(!fixed),
+        entry(
+            localizer,
+            Icon::Trash2,
+            "files-delete",
+            Message::Delete(file),
+        )
+        .enabled(!fixed),
+    ];
+    entries.extend(path_commands(localizer, path, on_this_computer));
+    entries
+}
+
+fn folder_entries(
+    localizer: &Localizer,
+    folder: &Path,
+    on_this_computer: bool,
+) -> Vec<context_menu::Entry<Message>> {
+    let new = Message::NewIn(folder.to_path_buf());
+    let mut entries = vec![entry(localizer, Icon::FilePlus, "files-new", new)];
+    entries.extend(path_commands(localizer, folder, on_this_computer));
+    entries
+}
+
+fn path_commands(
+    localizer: &Localizer,
+    path: &Path,
+    on_this_computer: bool,
+) -> Vec<context_menu::Entry<Message>> {
+    path_entries(
+        localizer,
+        path,
+        on_this_computer,
+        Message::CopyPath,
+        Message::ShowFolder,
+    )
 }
 
 fn icon_button<'a>(
@@ -541,6 +632,7 @@ mod tests {
 
     use super::*;
     use crate::testing::key_press;
+    use crate::testing::right_click;
 
     fn files() -> Vec<PathBuf> {
         [
@@ -565,6 +657,7 @@ mod tests {
             Path::new("main.typ"),
             Some(Path::new(active)),
             &[],
+            true,
         )
     }
 
@@ -672,6 +765,62 @@ mod tests {
             messages(ui),
             [Message::Open(PathBuf::from("chapters/one.typ"))]
         );
+    }
+
+    fn chosen(on: &str, command: &str) -> Vec<Message> {
+        let files = files();
+        let panel = FilePanel::default();
+        let mut ui = simulator::simulator(panel_view(&panel, &files, "main.typ"));
+        assert!(right_click(&mut ui, on), "{on} has no menu");
+        ui.click(command).unwrap();
+        messages(ui)
+    }
+
+    #[test]
+    fn a_right_click_on_a_file_gives_its_commands() {
+        let file = || PathBuf::from("chapters/one.typ");
+        for (command, message) in [
+            ("Open", Message::Open(file())),
+            ("New file", Message::NewIn(PathBuf::from("chapters"))),
+            ("Rename", Message::Rename(file())),
+            ("Delete", Message::Delete(file())),
+            ("Copy the path", Message::CopyPath(file())),
+            ("Show in folder", Message::ShowFolder(file())),
+        ] {
+            assert_eq!(chosen("one.typ", command), [message], "{command}");
+        }
+    }
+
+    #[test]
+    fn a_right_click_on_a_folder_gives_its_commands() {
+        let folder = PathBuf::from("chapters");
+
+        assert_eq!(chosen("chapters", "New file"), [Message::NewIn(folder)]);
+    }
+
+    #[test]
+    fn the_menu_of_the_main_file_cannot_delete_it() {
+        assert_eq!(chosen("main.typ", "Delete"), []);
+    }
+
+    #[test]
+    fn the_menu_of_a_server_project_has_no_folder_to_show() {
+        let files = files();
+        let panel = FilePanel::default();
+        let view = panel.view(
+            &Localizer::english(),
+            &files,
+            Path::new("main.typ"),
+            None,
+            &[],
+            false,
+        );
+        let mut ui = simulator::simulator(view);
+
+        assert!(right_click(&mut ui, "one.typ"));
+
+        assert!(ui.find("Copy the path").is_ok());
+        assert!(ui.find("Show in folder").is_err());
     }
 
     #[test]
