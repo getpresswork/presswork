@@ -1734,6 +1734,24 @@ mod tests {
     }
 
     #[test]
+    fn the_close_button_of_the_details_is_in_line_with_the_title() {
+        let mut list = loaded();
+        let localizer = Localizer::english();
+        for message in [Message::Show(Layout::Calendar), Message::Edit(COVER)] {
+            let _ = list.update(message, &connection());
+        }
+        // The calendar of the next month does not show the title a second time.
+        let messages = clicks(&list, "Next");
+        send_all(&mut list, messages);
+        let mut ui = simulator(list.view(&localizer));
+
+        let [title, close] =
+            ["Proof the cover", "Close"].map(|words| ui.find(words).unwrap().bounds().center_y());
+
+        assert_eq!(close, title);
+    }
+
+    #[test]
     fn the_calendar_shows_the_tasks_of_a_month() {
         let mut list = loaded();
         let _ = list.update(Message::Show(Layout::Calendar), &connection());

@@ -492,7 +492,8 @@ impl TaskList {
             small_button(localizer.text("tasks-close"), style::link)
                 .on_press(Message::Edit(task.id)),
         ]
-        .spacing(gap::S);
+        .spacing(gap::S)
+        .align_y(Vertical::Center);
         let details = column![title, self.details(task, localizer)].spacing(gap::M);
         row![
             container(main).width(Fill),
