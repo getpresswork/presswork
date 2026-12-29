@@ -6,7 +6,7 @@
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use presswork_typst::{Datetime, Fonts, Output, PageLayout, Stop, World, analyze_then};
@@ -21,7 +21,7 @@ const LIMIT: Duration = Duration::from_mins(15);
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 struct Book {
-    world: Mutex<World>,
+    world: World,
     main: String,
     output: Option<Output>,
 }
@@ -32,7 +32,7 @@ impl Book {
         let today = Datetime::from_ymd(2026, 12, 26);
         let world = World::open(fonts, today, folder.to_path_buf(), Path::new(MAIN));
         Ok(Self {
-            world: Mutex::new(world.with_page_layout(layout)),
+            world: world.with_page_layout(layout),
             main: fs::read_to_string(folder.join(MAIN))?,
             output: None,
         })
@@ -43,7 +43,7 @@ impl Book {
         let start = Instant::now();
         let mut ready = None;
         let stop = Stop::new(LIMIT);
-        analyze_then(&self.world, &self.main, &stop, |output: Output| {
+        analyze_then(&mut self.world, &self.main, &stop, |output: Output| {
             ready = output.has_pages().then(|| start.elapsed());
             self.output = Some(output);
         });
@@ -51,9 +51,7 @@ impl Book {
     }
 
     fn change(&mut self, file: &Path, text: &str) -> Result<f64> {
-        let mut world = self.world.lock().map_err(|_| "The compiler stopped.")?;
-        world.set_text(file, text);
-        drop(world);
+        self.world.set_text(file, text);
         self.compile()
     }
 

@@ -8135,10 +8135,10 @@ mod tests {
                 ..presswork_typst::PageImage::default()
             }]),
             analysis: Some(presswork_typst::source_analysis(
-                &std::sync::Mutex::new(presswork_typst::World::new(
+                &mut presswork_typst::World::new(
                     Arc::new(presswork_typst::Fonts::embedded()),
                     None,
-                )),
+                ),
                 "Text.",
             )),
             ..Output::default()

@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError, Weak};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use futures::channel::oneshot;
@@ -353,8 +353,13 @@ impl Compiler {
             }
             match backend {
                 Backend::Embedded(..) => {
-                    set_files(&engine, &given, sources);
-                    let output = presswork_typst::analyze(&engine, &sources.main);
+                    let mut output = Output::default();
+                    analyze_then(
+                        &mut world_with(&engine, &given, sources),
+                        &sources.main,
+                        &Stop::new(Duration::MAX),
+                        |result| output = result,
+                    );
                     let Some(before) = before else {
                         return Ok(output.export_profile(&profile, &root, &main)?);
                     };
@@ -388,17 +393,21 @@ impl Compiler {
         let stop = self.stop.clone();
         move |sources, deliver| match backend {
             Backend::Embedded(..) => {
-                set_files(&engine, &given, sources);
-                analyze_then(&engine, &sources.main, &stop, |output| deliver(Ok(output)));
+                let mut world = world_with(&engine, &given, sources);
+                analyze_then(&mut world, &sources.main, &stop, |output| {
+                    deliver(Ok(output));
+                });
             }
             Backend::Program(program) => {
-                set_files(&engine, &given, sources);
                 let output = program.run(&root, &sources.main, &stop);
                 deliver(
                     output
                         .map_err(|error| error.to_string())
                         .map(|output| Output {
-                            analysis: Some(source_analysis(&engine, &sources.main)),
+                            analysis: Some(source_analysis(
+                                &mut world_with(&engine, &given, sources),
+                                &sources.main,
+                            )),
                             ..output
                         }),
                 );
@@ -414,7 +423,13 @@ impl Drop for Compiler {
     }
 }
 
-fn set_files(engine: &Mutex<World>, given: &[(PathBuf, String)], sources: &Sources) {
+/// Another job waits until the caller drops the engine, so it cannot change the texts
+/// of this job before or while they compile.
+fn world_with<'a>(
+    engine: &'a Mutex<World>,
+    given: &[(PathBuf, String)],
+    sources: &Sources,
+) -> MutexGuard<'a, World> {
     let mut world = engine.lock().unwrap_or_else(PoisonError::into_inner);
     for (path, text) in given {
         world.set_text(path, text);
@@ -427,6 +442,7 @@ fn set_files(engine: &Mutex<World>, given: &[(PathBuf, String)], sources: &Sourc
     for (path, text) in &sources.files {
         world.set_text(path, text);
     }
+    world
 }
 
 impl From<ProfileError> for ExportFailure {
@@ -469,6 +485,20 @@ mod tests {
         assert_eq!(output.pages, None);
     }
 
+    #[test]
+    fn the_next_compilation_waits_until_the_cache_is_clean() {
+        let compiler = Compiler::new();
+        let engine = Arc::clone(&compiler.engine);
+        let mut delivered = false;
+
+        compiler.compile_fn()(&Sources::main("Text."), |output| {
+            delivered = output.unwrap().has_pages() && engine.try_lock().is_err();
+        });
+
+        assert!(delivered);
+        assert!(engine.try_lock().is_ok());
+    }
+
     fn project_compiler() -> (Compiler, tempfile::TempDir) {
         let folder = tempfile::tempdir().unwrap();
         let mut compiler = Compiler::new();
@@ -488,14 +518,36 @@ mod tests {
 
         let output = futures::executor::block_on(compiler.job(sources)).unwrap();
 
-        let titles: Vec<String> = output
-            .analysis
-            .unwrap()
-            .outline()
-            .into_iter()
-            .map(|heading| heading.title)
-            .collect();
-        assert_eq!(titles, ["Unsaved"]);
+        assert_eq!(titles(&output), ["Unsaved"]);
+    }
+
+    fn titles(output: &Output) -> Vec<String> {
+        let headings = output.analysis.as_ref().unwrap().outline();
+        headings.into_iter().map(|heading| heading.title).collect()
+    }
+
+    #[test]
+    fn jobs_at_the_same_time_do_not_mix_their_texts() {
+        let (compiler, _folder) = project_compiler();
+        let title_of = |number: usize| {
+            let sources = Sources {
+                main: "#include \"chapter.typ\"".to_owned(),
+                files: vec![(PathBuf::from("chapter.typ"), format!("= {number}"))],
+                ..Sources::default()
+            };
+            let job = compiler.job(sources);
+            async move { titles(&job.await.unwrap()) }
+        };
+
+        for _ in 0..20 {
+            let jobs = futures::future::join_all((0..16).map(title_of));
+
+            let found = futures::executor::block_on(jobs);
+
+            let expected: Vec<Vec<String>> =
+                (0..16).map(|number| vec![number.to_string()]).collect();
+            assert_eq!(found, expected);
+        }
     }
 
     fn error_count(output: &Output) -> usize {

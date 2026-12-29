@@ -29,7 +29,8 @@ impl Output {
 #[must_use]
 pub fn analyze(world: &Mutex<World>, text: &str) -> Output {
     let mut result = Output::default();
-    analyze_then(world, text, &Stop::new(Duration::MAX), |output| {
+    let mut world = world.lock().unwrap_or_else(PoisonError::into_inner);
+    analyze_then(&mut world, text, &Stop::new(Duration::MAX), |output| {
         result = output;
     });
     result
@@ -38,13 +39,12 @@ pub fn analyze(world: &Mutex<World>, text: &str) -> Output {
 /// Gives the output to `deliver` before the engine removes old results from its
 /// cache, which can take some time for a large book. If `stop` cancels the
 /// compilation, there is no output.
-pub fn analyze_then(world: &Mutex<World>, text: &str, stop: &Stop, deliver: impl FnOnce(Output)) {
-    let start = Instant::now();
-    let mut world = world.lock().unwrap_or_else(PoisonError::into_inner);
-    stop.run(|| compile_into(&mut world, text, start, deliver));
+pub fn analyze_then(world: &mut World, text: &str, stop: &Stop, deliver: impl FnOnce(Output)) {
+    stop.run(|| compile_into(world, text, deliver));
 }
 
-fn compile_into(world: &mut World, text: &str, start: Instant, deliver: impl FnOnce(Output)) {
+fn compile_into(world: &mut World, text: &str, deliver: impl FnOnce(Output)) {
+    let start = Instant::now();
     world.set_main_text(text);
     world.read_files_again();
     let compilation = compile_current(world);
@@ -66,8 +66,7 @@ fn compile_into(world: &mut World, text: &str, start: Instant, deliver: impl FnO
 }
 
 #[must_use]
-pub fn source_analysis(world: &Mutex<World>, text: &str) -> Analysis {
-    let mut world = world.lock().unwrap_or_else(PoisonError::into_inner);
+pub fn source_analysis(world: &mut World, text: &str) -> Analysis {
     world.set_main_text(text);
     world.read_files_again();
     Analysis::new(world.clone(), None)
@@ -89,19 +88,6 @@ mod tests {
     fn world() -> Mutex<World> {
         let today = Datetime::from_ymd(2026, 11, 15).unwrap();
         Mutex::new(World::new(Arc::new(Fonts::embedded()), Some(today)))
-    }
-
-    #[test]
-    fn the_next_compilation_waits_until_the_cache_is_clean() {
-        let world = world();
-        let mut delivered = false;
-
-        analyze_then(&world, "Text.", &Stop::new(Duration::MAX), |output| {
-            delivered = output.has_pages() && world.try_lock().is_err();
-        });
-
-        assert!(delivered);
-        assert!(world.try_lock().is_ok());
     }
 
     #[derive(Debug)]
@@ -129,7 +115,10 @@ mod tests {
 
     fn has_output(world: &Mutex<World>, text: &str, stop: &Stop) -> bool {
         let mut has_output = false;
-        analyze_then(world, text, stop, |output| has_output = output.has_pages());
+        let mut world = world.lock().unwrap();
+        analyze_then(&mut world, text, stop, |output| {
+            has_output = output.has_pages();
+        });
         has_output
     }
 
@@ -374,7 +363,7 @@ mod tests {
 
     #[test]
     fn a_source_analysis_completes_without_pages() {
-        let analysis = source_analysis(&world(), "#tex");
+        let analysis = source_analysis(&mut world().into_inner().unwrap(), "#tex");
 
         let completions = analysis.completions(None, "#tex", 4, true).unwrap();
 
