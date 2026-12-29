@@ -2,14 +2,14 @@
 
 ![The settings with the colors, the light or dark mode, and the size](../images/settings.png)
 
-Select **Settings…** in the Presswork menu. Click a section at the left, or type a word in the search field, for example "dark". Each change works at once, and Presswork keeps it for the next start. It is the same in all windows. The version of Presswork is at the bottom of the dialog.
+Click the wheel at the bottom of the left edge of the window, or push Ctrl+Comma. Click a section at the left, or type a word in the search field, for example "dark". Each change works at once, and Presswork keeps it for the next start. It is the same in all windows. The version of Presswork is at the bottom of the dialog.
 
 ## Appearance
 
 | Setting | Use |
 | --- | --- |
 | Colors | **Islands** looks like the JetBrains IDEs, and **Adwaita** looks like Linux applications with the Adwaita design. **High contrast** has stronger text and lines, for weak eyes or for bright light. |
-| Light or dark | **Same as the system** follows the mode of your computer. **Light** and **Dark** keep one mode. |
+| Light or dark | **Same as the system** follows the mode of your computer. **Light** and **Dark** keep one mode. The button above the wheel changes it without this dialog. |
 | Size | The size of the full interface, from 75% to 200%. The keys are Ctrl+Plus and Ctrl+Minus. |
 | Windows | Presswork moves panels and dialogs for a moment when they open. Clear the box to stop this. |
 

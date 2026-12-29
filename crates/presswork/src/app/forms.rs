@@ -184,7 +184,7 @@ impl App {
     }
 
     pub(super) fn covers_text(&self) -> bool {
-        self.menu_open || self.has_dialog()
+        self.menu.is_some() || self.has_dialog()
     }
 
     /// A dialog, the search, or the menu took the keyboard from the text.

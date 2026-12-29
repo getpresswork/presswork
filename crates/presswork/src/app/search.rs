@@ -185,7 +185,7 @@ impl App {
     }
 
     pub(super) fn open_search(&mut self) -> Task<Message> {
-        self.menu_open = false;
+        self.menu = None;
         self.search = Some(SearchEverywhere::default());
         operation::focus(search_everywhere::INPUT)
     }

@@ -15,6 +15,8 @@ pub(crate) const TESTS: &str = "strip-tests";
 pub(crate) const TICKETS: &str = "strip-tickets";
 pub(crate) const RELATED: &str = "strip-related";
 pub(crate) const LOGS: &str = "strip-logs";
+pub(crate) const BRIGHTNESS: &str = "strip-brightness";
+pub(crate) const SETTINGS: &str = "strip-settings";
 pub(crate) const PREVIEW: &str = "strip-preview";
 pub(crate) const DOCS: &str = "strip-docs";
 pub(crate) const PACKAGES: &str = "strip-packages";
@@ -26,6 +28,10 @@ pub(crate) const NOTIFICATIONS: &str = "strip-notifications";
 
 const MARK: f32 = 6.0;
 const DIVIDER: f32 = 20.0;
+/// The first button is in line with the first line of the islands.
+const END: f32 = (size::HEADER - size::STRIP_BUTTON) / 2.0;
+/// The space below the button for light and dark: the button of the settings.
+pub(crate) const BELOW_BRIGHTNESS: f32 = END + size::STRIP_BUTTON + gap::XS;
 const LOWER_GROUP: &str = OUTLINE;
 
 pub(crate) const KEYS: [(&str, char); 10] = [
@@ -65,8 +71,12 @@ pub(crate) fn is_jump(event: &Event) -> bool {
 }
 
 fn shortcut(id: &str) -> Option<String> {
+    let is_mac = cfg!(target_os = "macos");
+    if id == SETTINGS {
+        return Some(if is_mac { "⌘," } else { "Ctrl+," }.to_owned());
+    }
     let (_, key) = KEYS.into_iter().find(|(tool, _)| *tool == id)?;
-    Some(if cfg!(target_os = "macos") {
+    Some(if is_mac {
         format!("⌘{key}")
     } else {
         format!("Alt+{key}")
@@ -111,8 +121,7 @@ pub(crate) fn view<'a>(side: Side, top: Vec<Tool>, bottom: Vec<Tool>) -> Element
     column![group(top), space().height(Fill), group(bottom)]
         .width(size::STRIP)
         .height(Fill)
-        // The first button is in line with the first line of the islands.
-        .padding([(size::HEADER - size::STRIP_BUTTON) / 2.0, 0.0])
+        .padding([END, 0.0])
         .align_x(Horizontal::Center)
         .into()
 }

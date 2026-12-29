@@ -15,7 +15,7 @@ The bar at the top of the window has these items:
 
 The status bar at the bottom shows the open file, the time of the last compilation, and the cursor position. It also shows the Typst version. If Presswork itself has a problem, it shows the number of log errors.
 
-The icons at the left and right edges of the window open and close the panels. Point at an icon to see its name. An icon with a mark has unread items.
+The icons at the left and right edges of the window open and close the panels. Point at an icon to see its name. An icon with a mark has unread items. The last two icons at the left change between light and dark, and open the settings.
 
 On Windows and Linux, Presswork draws its own title bar. Drag an empty area of the top bar to move the window. Double-click it to maximize the window.
 

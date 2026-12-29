@@ -1,7 +1,9 @@
 use iced::alignment::Vertical;
 use iced::keyboard::{self, key};
-use iced::widget::{button, column, container, mouse_area, opaque, pin, row, rule, space, stack};
-use iced::{Element, Event, Fill, event, window};
+use iced::widget::{
+    Row, button, column, container, mouse_area, opaque, pin, row, rule, space, stack,
+};
+use iced::{Element, Event, Fill, Padding, event, window};
 use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::theme::Scheme;
@@ -12,8 +14,17 @@ use crate::app::Message;
 use crate::appearance::Brightness;
 use crate::chrome::{self, Controls};
 use crate::i18n::Localizer;
+use crate::strip;
 
 const MENU: &str = "presswork-menu-items";
+const BRIGHTNESS: &str = "brightness-menu-items";
+
+/// The menu that is open in a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Menu {
+    Presswork,
+    Brightness,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Item {
@@ -139,7 +150,10 @@ impl Item {
             Self::Cover => Icon::BookImage,
             Self::Focus => Icon::Maximize,
             Self::Settings => Icon::Settings,
-            Self::Scheme(_) | Self::Brightness(_) => Icon::Palette,
+            Self::Scheme(_) => Icon::Palette,
+            Self::Brightness(Brightness::System) => Icon::SunMoon,
+            Self::Brightness(Brightness::Light) => Icon::Sun,
+            Self::Brightness(Brightness::Dark) => Icon::Moon,
             Self::Vim => Icon::Keyboard,
             Self::Motion => Icon::Sparkles,
             Self::Larger => Icon::ZoomIn,
@@ -235,14 +249,44 @@ pub(crate) fn view<'a>(
         .width(size::MENU)
         .style(style::popup);
     stack![
-        mouse_area(space().width(Fill).height(Fill))
-            .on_press(Message::CloseMenu)
-            .on_right_press(Message::CloseMenu),
+        outside(),
         pin(opaque(entrance(card, Ground::Dialog)))
             .x(controls.inset())
             .y(size::TOP_BAR),
     ]
     .into()
+}
+
+/// The menu for light and dark, beside its button in the left strip.
+pub(crate) fn brightness<'a>(localizer: &Localizer, current: Brightness) -> Element<'a, Message> {
+    let items = column(Brightness::ALL.map(|brightness| {
+        let item = Item::Brightness(brightness);
+        let content = entry_content(localizer, item)
+            .push((brightness == current).then(|| icon(Icon::Check).size(size::ICON_SMALL)));
+        entry_button(content, item, true)
+    }));
+    let card = container(items)
+        .id(BRIGHTNESS)
+        .padding(gap::XS)
+        .width(size::MENU)
+        .style(style::popup);
+    let place = container(opaque(entrance(card, Ground::Dialog)))
+        .padding(
+            Padding::default()
+                .left(size::STRIP)
+                .bottom(size::STATUS_BAR + strip::BELOW_BRIGHTNESS),
+        )
+        .height(Fill)
+        .align_y(Vertical::Bottom);
+    stack![outside(), place].into()
+}
+
+/// A click beside an open menu closes it.
+fn outside<'a>() -> Element<'a, Message> {
+    mouse_area(space().width(Fill).height(Fill))
+        .on_press(Message::CloseMenu)
+        .on_right_press(Message::CloseMenu)
+        .into()
 }
 
 pub(crate) fn menu_key(
@@ -257,13 +301,7 @@ pub(crate) fn menu_key(
 }
 
 fn entry<'a>(localizer: &Localizer, item: Item, enabled: bool) -> Element<'a, Message> {
-    let mut content = row![
-        icon(item.icon()).size(size::ICON_SMALL),
-        text(localizer.text(item.text_id())),
-        space::horizontal(),
-    ]
-    .spacing(gap::S)
-    .align_y(Vertical::Center);
+    let mut content = entry_content(localizer, item);
     if let Some(keys) = item.keys(localizer) {
         let keys = text(keys).size(font_size::SMALL);
         content = content.push(if enabled {
@@ -272,6 +310,20 @@ fn entry<'a>(localizer: &Localizer, item: Item, enabled: bool) -> Element<'a, Me
             keys
         });
     }
+    entry_button(content, item, enabled)
+}
+
+fn entry_content<'a>(localizer: &Localizer, item: Item) -> Row<'a, Message> {
+    row![
+        icon(item.icon()).size(size::ICON_SMALL),
+        text(localizer.text(item.text_id())),
+        space::horizontal(),
+    ]
+    .spacing(gap::S)
+    .align_y(Vertical::Center)
+}
+
+fn entry_button(content: Row<'_, Message>, item: Item, enabled: bool) -> Element<'_, Message> {
     button(content)
         .width(Fill)
         .padding([gap::XS + gap::XXS, gap::S])
@@ -414,6 +466,51 @@ mod tests {
             matches!(messages.as_slice(), [Message::CloseMenu]),
             "{messages:?}"
         );
+    }
+
+    #[test]
+    fn the_menu_for_light_and_dark_is_beside_its_button() {
+        let strip = strip::view(
+            strip::Side::Left,
+            Vec::new(),
+            [strip::BRIGHTNESS, strip::SETTINGS]
+                .map(|id| strip::Tool {
+                    id,
+                    symbol: Icon::SunMoon,
+                    words: String::new(),
+                    unread: 0,
+                    open: false,
+                    message: Message::CloseMenu,
+                })
+                .into(),
+        );
+        let window = stack![
+            iced::widget::column![strip, space().height(size::STATUS_BAR)],
+            brightness(&Localizer::english(), Brightness::Light)
+        ];
+        let mut ui = simulator(window);
+
+        let button = ui.find(selector::id(strip::BRIGHTNESS)).unwrap().bounds();
+        let menu = ui.find(selector::id(BRIGHTNESS)).unwrap().bounds();
+
+        assert!(menu.x >= button.x + button.width, "{button:?} {menu:?}");
+        let (end, below) = (button.y + button.height, menu.y + menu.height);
+        assert!((end - below).abs() < 0.5, "{button:?} {menu:?}");
+    }
+
+    #[test]
+    fn the_menu_for_light_and_dark_marks_the_current_choice() {
+        for current in Brightness::ALL {
+            let mut ui = simulator(brightness(&Localizer::english(), current));
+            let check = ui.find(Icon::Check.unicode().to_string()).unwrap().bounds();
+            let words = Localizer::english().text(Item::Brightness(current).text_id());
+            let row = ui.find(words).unwrap().bounds();
+
+            assert!(
+                (check.center_y() - row.center_y()).abs() < 2.0,
+                "{current:?}"
+            );
+        }
     }
 
     #[test]

@@ -4432,3 +4432,12 @@ Do not change what an accepted decision says. You can correct its language. To c
   - After such an answer, Presswork connects again each 60 seconds and not each 3 seconds. The logs get a problem of the connection only when it is new.
 - **Reason:** A new Presswork refused to work with each server that did not have the same update. The person saw only **Offline**, and the logs got a line each 3 seconds. The person who writes a book usually cannot update the server.
 - **Other options:** A server that accepts newer clients. The servers that run now cannot learn it. A dialog in the middle of the window. It stops the work on the text, and the text does not need the server.
+
+## D449. The left strip has the settings and the light or dark mode
+
+- **Status:** Accepted, 2026-12-29. This adds to D275 and D285. **Origin:** Project owner (a wheel for the settings, and light or dark without the settings). Default (the details).
+- **Decision:**
+  - The left strip ends with two buttons below **Logs**. The wheel opens the settings. The button above it opens a small menu with **Same as the system**, **Light**, and **Dark**.
+  - The icon of the button shows the current choice. The menu has a check mark at it.
+- **Reason:** The settings were only in the Presswork menu and on a key. A change between light and dark needed four steps.
+- **Other options:** A button that goes to the next mode at each click. The person cannot see which mode comes next. The two buttons in the top bar. It has less space in a narrow window.

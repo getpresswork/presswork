@@ -96,7 +96,7 @@ The settings change at once, and Presswork remembers them on this computer (D285
 Appearance:
 
 - **Colors** selects the color scheme, Islands or Adwaita (D275).
-- **Light or dark** follows the system, or keeps the light or the dark colors.
+- **Light or dark** follows the system, or keeps the light or the dark colors. The button **Light or dark** in the left strip opens a menu with the same three choices (D449).
 - **Animate panels and dialogs** sets the short animations on or off (D298).
 Editor:
 
@@ -211,7 +211,7 @@ A strip of icons at each edge of the window opens and closes the panels (D275). 
 
 | Strip | Icons at the top | Icons at the bottom |
 | --- | --- | --- |
-| Left | **Files**, **Structure**, **Tickets**, and **Related** | **Logs** |
+| Left | **Files**, **Structure**, **Tickets**, and **Related** | **Logs**, **Light or dark**, and **Settings** |
 | Right | **Preview**, **Docs**, **Packages**, and **History** | **Chat**, **Inbox**, and **Notifications** |
 
 - The icons at the top show only in the Write workspace. They hide during administration.

@@ -77,7 +77,7 @@ use crate::local_bibliography::{self, Call};
 use crate::lock_dialog::{self, LockDialog};
 use crate::log_panel::{self, LogPanel};
 use crate::math_builder::{self, MathBuilder};
-use crate::menu;
+use crate::menu::{self, Menu};
 use crate::new_project::{self, NewProject};
 use crate::notifications::{self, Notifications};
 use crate::number_links::{self, NumberLinks};
@@ -296,7 +296,7 @@ pub(crate) struct App {
     preview_window: Option<window::Id>,
     beside: documents::Beside,
     maximized: HashSet<window::Id>,
-    menu_open: bool,
+    menu: Option<Menu>,
     pending: Option<Pending>,
     server_dialog: ServerDialog,
     admin: Option<AdminPanel>,
@@ -529,6 +529,7 @@ pub(crate) enum Message {
     UpdateFound(Option<update_check::Update>),
     SessionLoaded(Option<saved_session::SavedSession>),
     ToggleMenu,
+    ToggleBrightness,
     CloseMenu,
     MenuItem(menu::Item),
     Search(search_everywhere::Message),
@@ -693,7 +694,7 @@ impl App {
             preview_window: None,
             beside: documents::Beside::default(),
             maximized: HashSet::new(),
-            menu_open: false,
+            menu: None,
             pending: None,
             server_dialog: ServerDialog::default(),
             admin: None,
@@ -5800,8 +5801,9 @@ impl App {
             Message::Proofs(message) => return self.proofs_message(message),
             Message::Typeset(message) => return self.typeset_message(message),
             Message::Proofreading(message) => return self.proofreading_message(message),
-            Message::ToggleMenu => self.menu_open = !self.menu_open,
-            Message::CloseMenu => self.menu_open = false,
+            Message::ToggleMenu => self.toggle_menu(Menu::Presswork),
+            Message::ToggleBrightness => self.toggle_menu(Menu::Brightness),
+            Message::CloseMenu => self.menu = None,
             Message::MenuItem(item) => return self.menu_item(item),
             Message::Search(message) => return self.search_message(message),
             Message::Tabs(message) => return self.tab_message(message),
@@ -6513,13 +6515,8 @@ impl App {
         if let Some(balloon) = self.notice_balloon() {
             layers = layers.push(balloon);
         }
-        if self.menu_open {
-            layers = layers.push(menu::view(
-                &self.localizer,
-                self.project.is_some(),
-                &self.server_items(),
-                Controls::CURRENT,
-            ));
+        if let Some(menu) = self.menu {
+            layers = layers.push(self.menu_view(menu));
         }
         if let Some(dialog) = self.dialog() {
             layers = layers.push(dialog);
@@ -6531,8 +6528,24 @@ impl App {
     }
 
     fn menu_item(&mut self, item: menu::Item) -> Task<Message> {
-        self.menu_open = false;
+        self.menu = None;
         self.choose(item)
+    }
+
+    fn toggle_menu(&mut self, menu: Menu) {
+        self.menu = (self.menu != Some(menu)).then_some(menu);
+    }
+
+    fn menu_view(&self, menu: Menu) -> Element<'_, Message> {
+        match menu {
+            Menu::Presswork => menu::view(
+                &self.localizer,
+                self.project.is_some(),
+                &self.server_items(),
+                Controls::CURRENT,
+            ),
+            Menu::Brightness => menu::brightness(&self.localizer, self.appearance().brightness()),
+        }
     }
 
     fn shows_write(&self) -> bool {
@@ -6550,10 +6563,10 @@ impl App {
     }
 
     fn tools(&self) -> Vec<Tool> {
-        let (left, logs) = self.left_tools();
+        let (left, bottom) = self.left_tools();
         let (panes, right) = self.right_tools();
         left.into_iter()
-            .chain(logs)
+            .chain(bottom)
             .chain(panes)
             .chain(right)
             .collect()
@@ -6642,7 +6655,23 @@ impl App {
             open: self.logs.is_open(),
             message: Message::Logs(log_panel::Message::Toggle),
         };
-        (top, vec![logs])
+        let brightness = Tool {
+            id: strip::BRIGHTNESS,
+            symbol: menu::Item::Brightness(self.appearance().brightness()).icon(),
+            words: self.localizer.text("settings-brightness"),
+            unread: 0,
+            open: self.menu == Some(Menu::Brightness),
+            message: Message::ToggleBrightness,
+        };
+        let settings = Tool {
+            id: strip::SETTINGS,
+            symbol: menu::Item::Settings.icon(),
+            words: self.localizer.text("settings-title"),
+            unread: 0,
+            open: false,
+            message: Message::MenuItem(menu::Item::Settings),
+        };
+        (top, vec![logs, brightness, settings])
     }
 
     fn right_tools(&self) -> (Vec<Tool>, Vec<Tool>) {
@@ -6743,7 +6772,7 @@ impl App {
             .align_y(Vertical::Center),
         )
         .padding([gap::XS, gap::S])
-        .style(style::tab(self.menu_open))
+        .style(style::tab(self.menu == Some(Menu::Presswork)))
         .on_press(Message::ToggleMenu);
         let brand = container(brand).id(BRAND);
         let tabs = row(Workspace::shown().map(|workspace| self.workspace_tab(workspace, compact)))
@@ -12987,12 +13016,12 @@ mod tests {
         send(&mut app, Message::ToggleMenu);
         send(&mut app, Message::MenuItem(menu::Item::Logs));
         assert!(app.logs.is_open());
-        assert!(!app.menu_open);
+        assert_eq!(app.menu, None);
 
         send(&mut app, Message::ToggleMenu);
         send(&mut app, Message::MenuItem(menu::Item::Typst));
         assert!(app.toolchains.is_open());
-        assert!(!app.menu_open);
+        assert_eq!(app.menu, None);
     }
 
     #[test]

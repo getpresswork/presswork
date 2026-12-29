@@ -188,8 +188,12 @@ fn marks_for_index(modifiers: keyboard::Modifiers) -> bool {
 mod tests {
     use std::fs;
 
+    use iced_test::selector::id;
+    use iced_test::simulator;
+
     use super::super::send;
     use super::*;
+    use crate::appearance::Brightness;
 
     fn opened() -> (App, tempfile::TempDir) {
         let folder = tempfile::tempdir().unwrap();
@@ -226,6 +230,44 @@ mod tests {
             let words = "This tool window needs a document on a server.";
             assert_eq!(app.shown_notice(), Some(words), "{key}");
         }
+    }
+
+    fn click(app: &mut App, target: impl Into<Id>) {
+        let mut ui = simulator(app.view());
+        ui.click(id(target)).unwrap();
+        for message in ui.into_messages() {
+            send(app, message);
+        }
+    }
+
+    #[test]
+    fn the_wheel_at_the_end_of_the_left_strip_opens_the_settings() {
+        let (mut app, _folder) = opened();
+        let mut ui = simulator(app.view());
+        let logs = ui.find(id(strip::LOGS)).unwrap().bounds();
+        let wheel = ui.find(id(strip::SETTINGS)).unwrap().bounds();
+        drop(ui);
+        assert!(wheel.y > logs.y, "{logs:?} {wheel:?}");
+
+        click(&mut app, strip::SETTINGS);
+
+        assert!(app.settings.is_open());
+    }
+
+    #[test]
+    fn the_strip_changes_light_and_dark_without_the_settings() {
+        let (mut app, _folder) = opened();
+
+        click(&mut app, strip::BRIGHTNESS);
+        let mut ui = simulator(app.view());
+        ui.click("Dark").unwrap();
+        for message in ui.into_messages() {
+            send(&mut app, message);
+        }
+
+        assert_eq!(app.appearance().brightness(), Brightness::Dark);
+        assert_eq!(app.menu, None);
+        assert!(!app.settings.is_open());
     }
 
     fn press(app: &mut App, character: &str, modifiers: keyboard::Modifiers) {

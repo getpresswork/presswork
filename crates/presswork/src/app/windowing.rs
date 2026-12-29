@@ -88,7 +88,7 @@ impl App {
     }
 
     pub(super) fn new_window(&mut self) -> Task<Message> {
-        self.menu_open = false;
+        self.menu = None;
         self.requests.push(Request::NewWindow);
         Task::none()
     }
@@ -99,7 +99,7 @@ impl App {
     }
 
     pub(crate) fn quit_window(&mut self) -> Task<Message> {
-        self.menu_open = false;
+        self.menu = None;
         self.after_question(super::Pending::Quit)
     }
 
@@ -165,7 +165,7 @@ impl App {
     }
 
     pub(crate) fn input_subscription(&self) -> Subscription<Message> {
-        let menu = if self.menu_open {
+        let menu = if self.menu.is_some() {
             event::listen_with(menu::menu_key)
         } else {
             Subscription::none()
@@ -180,7 +180,7 @@ impl App {
             event::listen_with(file_panel::panel_key).map(Message::Files)
         } else if self.index.is_renaming() {
             event::listen_with(index_panel::panel_key).map(Message::Index)
-        } else if self.find.is_open() && !self.menu_open {
+        } else if self.find.is_open() && self.menu.is_none() {
             event::listen_with(escape_key)
         } else {
             Subscription::none()
