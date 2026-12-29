@@ -1,4 +1,4 @@
-use iced::alignment::Vertical;
+use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill, Length, Point, Task, Theme, padding};
 use jiff::ToSpan;
@@ -7,6 +7,7 @@ use jiff::tz::TimeZone;
 use presswork_api::{Comment, Member, NewTask, Patch, Task as ProjectTask, TaskChange, TaskState};
 use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::Icon;
+use presswork_ui::line::line;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
@@ -34,6 +35,9 @@ use text_form::TextForm;
 
 pub(crate) const LIST_WIDTH: f32 = 640.0;
 const DATE_WIDTH: f32 = 120.0;
+const NUMBER_WIDTH: f32 = 36.0;
+const ASSIGNEE_WIDTH: f32 = 88.0;
+const DUE_WIDTH: f32 = 148.0;
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 40] = [
@@ -744,48 +748,57 @@ impl TaskList {
 
     fn line<'a>(&'a self, task: &'a ProjectTask, localizer: &Localizer) -> Element<'a, Message> {
         let id = task.id;
-        let mut line = row![text(task.title.as_str()).width(Fill)]
+        let mut parts = row![text(task.title.as_str()).width(Fill)]
             .spacing(gap::M)
             .align_y(Vertical::Center);
-        if task.number > 0 {
-            line = line.push(text(format!("#{}", task.number)).style(style::muted));
-        }
         if task.comment_count > 0 {
             let mut args = FluentArgs::new();
             args.set("count", task.comment_count);
-            line = line.push(
+            parts = parts.push(
                 text(localizer.format("tasks-comment-count", &args))
                     .size(font_size::SMALL)
                     .style(style::muted),
             );
         }
         if task.state == TaskState::InProgress {
-            line = line.push(
+            parts = parts.push(
                 text(localizer.text("tasks-in-progress"))
                     .size(font_size::SMALL)
                     .style(style::tone(Tone::Info)),
             );
         }
+        let number = (task.number > 0).then(|| {
+            text(format!("#{}", task.number))
+                .size(font_size::SMALL)
+                .style(style::muted)
+        });
         let assignee = self
             .members
             .iter()
-            .find(|member| Some(member.id) == task.assignee_id);
-        if let Some(member) = assignee {
-            line = line.push(
-                text(member.name.as_str())
+            .find(|member| Some(member.id) == task.assignee_id)
+            .map(|member| {
+                line(member.name.as_str())
                     .size(font_size::SMALL)
-                    .font(font::UI_MEDIUM),
+                    .font(font::UI_MEDIUM)
+                    .width(Fill)
+            });
+        let due = due_text(task, self.today, localizer)
+            .map(|(words, tone)| line(words).size(font_size::SMALL).style(style::tone(tone)));
+        // A column keeps its width without a value, so the values of all tasks are in line.
+        let parts = parts
+            .push(container(column![].push(number)).width(NUMBER_WIDTH))
+            .push(container(column![].push(assignee)).width(ASSIGNEE_WIDTH))
+            .push(
+                container(column![].push(due))
+                    .width(DUE_WIDTH)
+                    .align_x(Horizontal::Right),
             );
-        }
-        if let Some((words, tone)) = due_text(task, self.today, localizer) {
-            line = line.push(text(words).size(font_size::SMALL).style(style::tone(tone)));
-        }
         row![
             container(
                 checkbox(task.state == TaskState::Done).on_toggle(move |_| Message::Toggle(id)),
             )
             .id(done_id(id)),
-            button(line)
+            button(parts)
                 .padding([gap::XS, gap::S])
                 .width(Fill)
                 .style(style::list_item(false))
@@ -1324,6 +1337,27 @@ mod tests {
             &connection(),
         );
         list
+    }
+
+    #[test]
+    fn the_details_of_the_tasks_are_in_columns() {
+        let mut list = with_members();
+        let mut proof = task(COVER, "Proof the cover", TaskState::InProgress);
+        proof.assignee_id = Some(BOB);
+        let mut order = task(PAPER, "Order the paper", TaskState::ToDo);
+        (order.assignee_id, order.number) = (Some(ANN), 4);
+        order.due_date = None;
+        let mut send = task(Uuid::from_u128(7), "Send the proofs", TaskState::ToDo);
+        (send.number, send.due_date) = (5, Some(date(2026, 11, 20)));
+        let _ = list.update(Message::Loaded(Ok(vec![proof, order, send])), &connection());
+
+        let localizer = Localizer::english();
+        let mut ui = simulator(list.view(&localizer));
+        let mut start = |words: &str| ui.find(words).unwrap().bounds().x;
+
+        assert_eq!(start("Ann"), start("Bob"));
+        assert_eq!(start("#3"), start("#4"));
+        assert_eq!(start("#3"), start("#5"));
     }
 
     #[test]
