@@ -2,23 +2,20 @@
 
 use iced::advanced::widget::operate;
 use iced::widget::scrollable::Viewport;
-use iced::widget::text::Wrapping;
-use iced::widget::{Id, button, column, container, responsive, space, tooltip};
+use iced::widget::{Id, button, column, container, responsive, space};
 use iced::{Element, Fill, Padding, Task};
 use presswork_ocr::{Destination, Entry};
+use presswork_ui::line::line;
 use presswork_ui::reveal::reveal_row;
 use presswork_ui::rows::Rows;
-use presswork_ui::widget::{scrollable, text};
+use presswork_ui::widget::scrollable;
 use presswork_ui::{font_size, size, space as gap, style};
-
-use crate::chrome;
 
 pub(crate) const PANEL_WIDTH: f32 = 260.0;
 const LIST: &str = "reader-contents-list";
 const INDENT: f32 = 14.0;
 const DEEPEST_INDENT: usize = 6;
 /// A longer title does not fit into its row.
-const FITS: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Message {
@@ -108,14 +105,13 @@ fn rows(count: usize) -> Rows {
 fn entry_view(entry: &Entry, is_current: bool) -> Element<'_, Message> {
     let depth = u8::try_from(entry.depth.min(DEEPEST_INDENT)).unwrap_or(0);
     let title = container(
-        text(entry.title.as_str())
+        line(entry.title.as_str())
             .size(font_size::SMALL)
-            .wrapping(Wrapping::None),
+            .width(Fill),
     )
     .width(Fill)
-    .center_y(Fill)
-    .clip(true);
-    let row = button(title)
+    .center_y(Fill);
+    button(title)
         .width(Fill)
         .height(size::ROW)
         .padding(Padding {
@@ -124,11 +120,8 @@ fn entry_view(entry: &Entry, is_current: bool) -> Element<'_, Message> {
             ..Padding::ZERO
         })
         .style(style::list_item(is_current))
-        .on_press(Message::Go(entry.place));
-    if entry.title.chars().count() <= FITS {
-        return row.into();
-    }
-    chrome::tip(row, entry.title.clone(), tooltip::Position::Right)
+        .on_press(Message::Go(entry.place))
+        .into()
 }
 
 #[cfg(test)]
