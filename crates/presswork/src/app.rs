@@ -31,8 +31,8 @@ use presswork_toolchain::{
     Engine, PackageFolders, Packages, Uv, Version, VersionReq, choose, parse_pin,
 };
 use presswork_typst::{
-    Analysis, Diagnostic, Downloader, Jump, LabelKind, LabelTarget, Output, PageLayout, PagePoint,
-    Problem, Program, Refinements, Severity, SourceCheck, SourceRange,
+    Analysis, Diagnostic, Jump, LabelKind, LabelTarget, Output, PageLayout, PagePoint, Problem,
+    Program, Refinements, Severity, SourceCheck, SourceRange,
 };
 use presswork_ui::entrance::{Ground, entrance, set_motion};
 use presswork_ui::icon::{Icon, icon};
@@ -176,6 +176,7 @@ mod server_projects;
 mod source_checks;
 mod sources;
 mod tabs;
+mod team_packages;
 mod ticket_places;
 mod tool_windows;
 mod versions;
@@ -650,12 +651,9 @@ impl App {
             .set_personal_list(proofreading::personal_word_list());
         app.packages = Packages::in_typst_cache(&toolchain_panel::user_agent());
         app.beside.package_folders = PackageFolders::load(packages::package_folders_file());
+        app.beside.team.root =
+            team_packages::TeamSource::folder(packages::package_folders_file().as_deref());
         app.use_package_folders();
-        app.compiler.set_downloader(
-            app.packages
-                .clone()
-                .map(|packages| Arc::new(packages) as Arc<dyn Downloader>),
-        );
         app
     }
 
@@ -4280,6 +4278,7 @@ impl App {
         self.library = None;
         self.your_tasks = YourTasks::default();
         self.books = Books::default();
+        self.packages_view.set_teams(Vec::new());
     }
 
     fn server(&mut self, message: server_dialog::Message) -> Task<Message> {
@@ -4335,6 +4334,7 @@ impl App {
                 kept,
                 self.organizations_listed(),
                 self.reopen_server_project(),
+                self.teams_changed(),
             ]);
         }
         match opened {
@@ -4937,6 +4937,11 @@ impl App {
         if let live_session::Event::Received(ServerMessage::AnnotationsChanged { edition }) = event
         {
             return self.refresh_annotations(Some(edition));
+        }
+        if let live_session::Event::Received(ServerMessage::PackagesChanged { organization }) =
+            event
+        {
+            return self.team_packages_changed(organization);
         }
         if let live_session::Event::Received(ServerMessage::Notified { notification }) = event {
             let task = notification.task.as_ref().map(|notice| notice.task);

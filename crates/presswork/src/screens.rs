@@ -14,7 +14,8 @@ use presswork_ui::{font, font_size};
 use presswork_api::live::{ChatMessage, ServerMessage as LiveMessage};
 use presswork_api::{
     Annotation, AnnotationReply, Comment, Document, Edition, FileState, LabelStyle, LibraryFile,
-    PageArea, Project, QuotationCheck, QuotationState, SearchHit, Task, TaskState, Work,
+    PageArea, Project, QuotationCheck, QuotationState, SearchHit, Task, TaskState, TeamPackage,
+    Work,
 };
 use presswork_client::Api;
 use presswork_editor::{Action as EditorAction, Motion, VimKey};
@@ -65,6 +66,7 @@ use crate::settings_dialog::Message as SettingsMessage;
 use crate::support_bundle::Message as SupportMessage;
 use crate::table_builder::Message as TableMessage;
 use crate::task_list::{Layout as TaskLayout, Message as TaskListMessage};
+use crate::team_packages::Organization;
 use crate::test_panel::{Step, Wish};
 use crate::ticket_panel::Message as TicketMessage;
 use crate::toolchain_panel::Message as ToolchainMessage;
@@ -612,6 +614,61 @@ fn package(name: &str, version: &str, description: &str) -> PackageInfo {
     }
 }
 
+fn render_team_package(app: &mut App) {
+    let press = Uuid::from_u128(1);
+    let package = |id: u128, name: &str, version: &str, description: &str| TeamPackage {
+        id: Uuid::from_u128(id),
+        organization_id: press,
+        name: name.to_owned(),
+        version: version.to_owned(),
+        description: Some(description.to_owned()),
+        authors: vec!["Ann Lee".to_owned()],
+        license: None,
+        repository: None,
+        compiler: None,
+        size: 4_200,
+        sha256: String::new(),
+        published_by_name: Some("Ann Lee".to_owned()),
+        published_at: "2026-11-30T09:00:00Z".parse().unwrap(),
+    };
+    app.show_teams(vec![Organization {
+        id: press,
+        name: "Field Press".to_owned(),
+        manages: true,
+    }]);
+    let packages = vec![
+        package(
+            1,
+            "field-notes",
+            "2.1.0",
+            "The series Field Notes: pages, headings, and captions.",
+        ),
+        package(
+            2,
+            "field-notes",
+            "2.0.3",
+            "The series Field Notes: pages, headings, and captions.",
+        ),
+        package(
+            3,
+            "imprint",
+            "1.4.0",
+            "The title page and the page with the rights.",
+        ),
+    ];
+    let readme = "# Field Notes\n\nPut this rule at the start of the book:\n\n\
+                  ```typ\n#show: book.with(title: \"Moths of the Coast\")\n```\n";
+    for message in [
+        PackagesMessage::TeamLoaded(press, Ok(packages)),
+        PackagesMessage::SelectVersion(Uuid::from_u128(1)),
+        PackagesMessage::TeamReadme(Uuid::from_u128(1), Ok(Some(readme.to_owned()))),
+    ] {
+        send(app, Message::Packages(message));
+    }
+    render(app, "packages-team");
+    app.show_teams(Vec::new());
+}
+
 fn render_own_package(app: &mut App) {
     let folder = std::env::temp_dir().join("Press").join("letterhead");
     std::fs::create_dir_all(&folder).unwrap();
@@ -687,6 +744,7 @@ fn render_packages(app: &mut App) {
     );
     render(app, "packages");
     render_own_package(app);
+    render_team_package(app);
     send(app, Message::Pane(Pane::Docs));
     render(app, "docs-contents");
     send(app, Message::Docs(DocsMessage::Open("text".to_owned())));

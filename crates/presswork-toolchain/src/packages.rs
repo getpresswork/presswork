@@ -13,6 +13,8 @@ use crate::error::ToolchainError;
 use crate::package_tests::{Compatibility, PackageTests};
 use crate::unpack::unpack;
 
+/// The namespace of the packages on Typst Universe.
+pub(crate) const UNIVERSE: &str = "preview";
 pub const PACKAGE_SERVER: &str = "https://packages.typst.org";
 const RETRY_AFTER: Duration = Duration::from_secs(60);
 const README: &str = "README.md";
@@ -168,7 +170,7 @@ pub struct Packages {
 }
 
 #[derive(Debug, Default)]
-struct Failures(Mutex<HashMap<String, (Instant, DownloadError)>>);
+pub(crate) struct Failures(Mutex<HashMap<String, (Instant, DownloadError)>>);
 
 impl Packages {
     #[must_use]
@@ -359,22 +361,28 @@ fn readme_in_archive(bytes: &[u8]) -> Result<Option<String>, ToolchainError> {
 }
 
 fn latest_version(index: &[PackageInfo], name: &str) -> Option<String> {
-    index
+    let versions = index
         .iter()
         .filter(|info| info.name == name)
-        .filter_map(|info| Some((semver::Version::parse(&info.version).ok()?, &info.version)))
-        .max_by(|one, other| one.0.cmp(&other.0))
-        .map(|(_, version)| version.clone())
+        .map(|info| info.version.as_str());
+    latest_of(versions)
 }
 
-fn valid_name(part: &str) -> bool {
+pub(crate) fn latest_of<'a>(versions: impl Iterator<Item = &'a str>) -> Option<String> {
+    versions
+        .filter_map(|version| Some((semver::Version::parse(version).ok()?, version)))
+        .max_by(|one, other| one.0.cmp(&other.0))
+        .map(|(_, version)| version.to_owned())
+}
+
+pub(crate) fn valid_name(part: &str) -> bool {
     !part.is_empty()
         && part
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
 }
 
-fn valid_version(version: &str) -> bool {
+pub(crate) fn valid_version(version: &str) -> bool {
     let parts: Vec<&str> = version.split('.').collect();
     parts.len() == 3
         && parts.iter().all(|part| {
@@ -388,7 +396,7 @@ fn io_error(path: &Path) -> impl FnOnce(std::io::Error) -> ToolchainError {
 }
 
 impl Failures {
-    fn recent(&self, package: &str, now: Instant) -> Option<DownloadError> {
+    pub(crate) fn recent(&self, package: &str, now: Instant) -> Option<DownloadError> {
         let failures = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         failures
             .get(package)
@@ -396,7 +404,12 @@ impl Failures {
             .map(|(_, failure)| failure.clone())
     }
 
-    fn remember(&self, package: String, now: Instant, result: &Result<PathBuf, DownloadError>) {
+    pub(crate) fn remember(
+        &self,
+        package: String,
+        now: Instant,
+        result: &Result<PathBuf, DownloadError>,
+    ) {
         let mut failures = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         match result {
             Ok(_) => {
@@ -411,6 +424,9 @@ impl Failures {
 
 impl Downloader for Packages {
     fn download(&self, package: &PackageName) -> Result<PathBuf, DownloadError> {
+        if package.namespace != UNIVERSE {
+            return Err(DownloadError::NotFound);
+        }
         let key = package.to_string();
         if let Some(failure) = self.failures.recent(&key, Instant::now()) {
             return Err(failure);

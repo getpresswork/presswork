@@ -126,6 +126,7 @@ mod support_bundle;
 mod system_dialog;
 mod table_builder;
 mod task_list;
+mod team_packages;
 mod test_output;
 mod test_panel;
 #[cfg(test)]

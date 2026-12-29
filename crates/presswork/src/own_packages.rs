@@ -7,9 +7,9 @@ use iced::alignment::Vertical;
 use iced::widget::{button, column, row, tooltip};
 use presswork_i18n::fold;
 use presswork_toolchain::PackageFolders;
-use presswork_typst::{OwnPackage, own_packages};
+use presswork_typst::{OwnPackage, PackageName, own_packages};
 use presswork_ui::confirm::confirms;
-use presswork_ui::context_menu::context_menu;
+use presswork_ui::context_menu::{Entry, context_menu};
 use presswork_ui::icon::Icon;
 use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, line_height, space as gap, style};
@@ -19,6 +19,7 @@ use crate::files;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::packages_view::{Message, in_list, warning};
 use crate::right_click::{SHOW_FOLDER, entry, path_entries};
+use crate::team_packages::Teams;
 
 /// A package on this computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,10 +42,14 @@ impl Own {
         }
     }
 
-    pub(crate) fn is(&self, name: &presswork_typst::PackageName) -> bool {
+    pub(crate) fn is(&self, name: &PackageName) -> bool {
         self.package
             .as_ref()
             .is_ok_and(|package| package.name == *name)
+    }
+
+    pub(crate) fn package_name(&self) -> Option<&PackageName> {
+        self.package.as_ref().ok().map(|package| &package.name)
     }
 
     fn import_line(&self) -> Option<String> {
@@ -73,6 +78,7 @@ impl Own {
         &'a self,
         localizer: &'a Localizer,
         selected: bool,
+        teams: &'a Teams,
     ) -> Element<'a, Message> {
         let package = self.package.as_ref().ok();
         let row = in_list(
@@ -104,6 +110,17 @@ impl Own {
                 |path| Message::Copy(files::display_path(&path)),
                 Message::ShowFolder,
             ));
+            for (at, (team, has_it)) in teams.takers(self).enumerate() {
+                let mut args = FluentArgs::new();
+                args.set("team", team.name.clone());
+                let publish = Entry::new(
+                    Icon::Upload,
+                    localizer.format("packages-publish", &args),
+                    Message::Publish(self.folder.clone(), team.id),
+                )
+                .enabled(!has_it);
+                entries.push(if at == 0 { publish.group() } else { publish });
+            }
             if self.is_added {
                 entries.push(
                     entry(
@@ -121,7 +138,11 @@ impl Own {
     }
 
     /// All but the README.
-    pub(crate) fn details<'a>(&'a self, localizer: &Localizer) -> Element<'a, Message> {
+    pub(crate) fn details<'a>(
+        &'a self,
+        localizer: &Localizer,
+        publish: Option<Element<'a, Message>>,
+    ) -> Element<'a, Message> {
         let mut title = row![
             text(self.name())
                 .font(font::UI_SEMIBOLD)
@@ -173,11 +194,15 @@ impl Own {
                 localizer.text(SHOW_FOLDER),
                 tooltip::Position::Bottom,
             ))
-            .push(self.actions(localizer))
+            .push(self.actions(localizer, publish))
             .into()
     }
 
-    fn actions<'a>(&self, localizer: &Localizer) -> Element<'a, Message> {
+    fn actions<'a>(
+        &self,
+        localizer: &Localizer,
+        publish: Option<Element<'a, Message>>,
+    ) -> Element<'a, Message> {
         let mut actions = row![].spacing(gap::S);
         if let Some(line) = self.import_line() {
             actions = actions
@@ -199,6 +224,7 @@ impl Own {
                 .on_press(Message::RemoveFolder(self.folder.clone()))
         });
         column![actions.wrap().vertical_spacing(gap::S)]
+            .push(publish)
             .push(remove)
             .spacing(gap::S)
             .into()

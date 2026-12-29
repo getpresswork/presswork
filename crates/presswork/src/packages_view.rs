@@ -4,6 +4,7 @@ use std::sync::Arc;
 use iced::alignment::Vertical;
 use iced::widget::{Button, Column, button, column, container, markdown, row, rule};
 use iced::{Element, Fill, Task, Theme};
+use presswork_api::TeamPackage;
 use presswork_toolchain::{
     Compatibility, PackageEntry, PackageFolders, PackageIndex, PackageTests, Packages,
     readme_in_folder,
@@ -18,10 +19,13 @@ use presswork_ui::style::Tone;
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap, style};
+use uuid::Uuid;
 
 use crate::i18n::{FluentArgs, Localizer};
 use crate::own_packages::{self, Own};
 use crate::right_click::entry as menu_entry;
+use crate::server_dialog::Problem;
+use crate::team_packages::{Organization, PublishProblem, Teams};
 use crate::tool_header;
 
 pub(crate) const SEARCH_INPUT: &str = "packages-search";
@@ -49,6 +53,17 @@ pub(crate) enum Message {
     SelectOwn(PathBuf),
     ShowFolder(PathBuf),
     RemoveFolder(PathBuf),
+    LoadTeam(Uuid),
+    TeamLoaded(Uuid, Result<Vec<TeamPackage>, Problem>),
+    /// Selects a version of a package of a team.
+    SelectVersion(Uuid),
+    TeamReadme(Uuid, Result<Option<String>, String>),
+    Publish(PathBuf, Uuid),
+    Published(Result<TeamPackage, PublishProblem>),
+    AskDelete(Uuid),
+    KeepVersion,
+    DeleteVersion(Uuid),
+    VersionDeleted(Uuid, Result<(), Problem>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,18 +75,25 @@ pub(crate) enum Request {
     AddFolder(PathBuf),
     ShowFolder(PathBuf),
     RemoveFolder(PathBuf),
+    LoadTeam(Uuid),
+    TeamReadme(Box<TeamPackage>),
+    Publish(PathBuf, Uuid),
+    DeleteVersion(Uuid),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Selected {
     Universe(String),
     Own(PathBuf),
+    /// A version of a package of a team.
+    Team(Uuid),
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct PackagesView {
     index: Index,
     own: Vec<Own>,
+    teams: Teams,
     query: String,
     selected: Option<Selected>,
     readme: Readme,
@@ -119,13 +141,20 @@ impl PackagesView {
     fn in_universe(&self) -> Option<&str> {
         match self.selected.as_ref()? {
             Selected::Universe(name) => Some(name),
-            Selected::Own(_) => None,
+            Selected::Own(_) | Selected::Team(_) => None,
+        }
+    }
+
+    fn of_team(&self) -> Option<Uuid> {
+        match self.selected.as_ref()? {
+            Selected::Team(id) => Some(*id),
+            Selected::Universe(_) | Selected::Own(_) => None,
         }
     }
 
     fn own(&self) -> Option<&Own> {
         match self.selected.as_ref()? {
-            Selected::Universe(_) => None,
+            Selected::Universe(_) | Selected::Team(_) => None,
             Selected::Own(folder) => own_packages::find(&self.own, folder),
         }
     }
@@ -143,9 +172,90 @@ impl PackagesView {
     /// Reads the packages on this computer again.
     pub(crate) fn read_own(&mut self, added: &PackageFolders, folders: &[PathBuf]) {
         self.own = own_packages::list(added, folders);
-        if self.own().is_none() && self.in_universe().is_none() {
+        self.keep_selection();
+    }
+
+    /// A package that is not in its list now is not selected.
+    fn keep_selection(&mut self) {
+        let is_there = match &self.selected {
+            None | Some(Selected::Universe(_)) => true,
+            Some(Selected::Own(_)) => self.own().is_some(),
+            Some(Selected::Team(id)) => self.teams.package(*id).is_some(),
+        };
+        if !is_there {
             self.selected = None;
         }
+    }
+
+    pub(crate) fn set_teams(&mut self, organizations: Vec<Organization>) {
+        self.teams.set(organizations);
+        self.keep_selection();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_readme(&self, id: Uuid) -> bool {
+        matches!(&self.readme, Readme::Loaded { key, .. } if *key == id.to_string())
+    }
+
+    pub(crate) fn teams(&self) -> Vec<Uuid> {
+        self.teams.organizations()
+    }
+
+    /// Selects a package of a team, if the lists have one with this name.
+    pub(crate) fn show_team(&mut self, package: &PackageName) -> Option<Request> {
+        let id = self.teams.named(package)?;
+        self.query.clear();
+        self.select_version(id)
+    }
+
+    fn select_version(&mut self, id: Uuid) -> Option<Request> {
+        let package = self.teams.package(id)?.clone();
+        self.selected = Some(Selected::Team(id));
+        self.teams.ask_delete(None);
+        let key = id.to_string();
+        if self.readme.key() == Some(key.as_str()) {
+            return None;
+        }
+        self.readme = Readme::Loading(key);
+        Some(Request::TeamReadme(Box::new(package)))
+    }
+
+    /// The messages about the packages of a team.
+    fn update_team(&mut self, message: Message) -> Option<Request> {
+        match message {
+            Message::LoadTeam(organization) => {
+                self.teams.wait_for(organization);
+                return Some(Request::LoadTeam(organization));
+            }
+            Message::TeamLoaded(organization, result) => {
+                self.teams.loaded(organization, result);
+                self.keep_selection();
+            }
+            Message::SelectVersion(id) => return self.select_version(id),
+            Message::TeamReadme(id, result) => {
+                if self.of_team() == Some(id) {
+                    self.show_readme(id.to_string(), result);
+                }
+            }
+            Message::Publish(folder, organization) => {
+                self.teams.publish(folder.clone());
+                return Some(Request::Publish(folder, organization));
+            }
+            Message::Published(result) => self.teams.published(result),
+            Message::AskDelete(id) => {
+                let request = self.select_version(id);
+                self.teams.ask_delete(Some(id));
+                return request;
+            }
+            Message::KeepVersion => self.teams.ask_delete(None),
+            Message::DeleteVersion(id) => return Some(Request::DeleteVersion(id)),
+            Message::VersionDeleted(id, result) => {
+                self.teams.deleted(id, result);
+                self.keep_selection();
+            }
+            _ => {}
+        }
+        None
     }
 
     /// Selects a package on this computer, if there is one with this name.
@@ -230,6 +340,7 @@ impl PackagesView {
             Message::RemoveFolder(folder) => {
                 return (Task::none(), Some(Request::RemoveFolder(folder)));
             }
+            message => return (Task::none(), self.update_team(message)),
         };
         (task, None)
     }
@@ -302,9 +413,12 @@ impl PackagesView {
     }
 
     fn readme_found(&mut self, key: String, result: Result<Option<String>, String>) {
-        if self.selected_key().as_deref() != Some(key.as_str()) {
-            return;
+        if self.selected_key().as_deref() == Some(key.as_str()) {
+            self.show_readme(key, result);
         }
+    }
+
+    fn show_readme(&mut self, key: String, result: Result<Option<String>, String>) {
         self.readme = match result {
             Ok(Some(text)) => Readme::Loaded {
                 content: markdown::Content::parse(&text),
@@ -351,17 +465,30 @@ impl PackagesView {
             list = list.push(section(localizer.text("packages-own"), None));
             for own in found {
                 let selected = self.selected == Some(Selected::Own(own.folder.clone()));
-                list = list.push(own.row(localizer, selected));
+                list = list.push(own.row(localizer, selected, &self.teams));
             }
             list = list.push(container(hairline()).padding([gap::S, 0.0]));
         }
-        list = list
-            .push(section("Typst Universe".to_owned(), self.count(localizer)))
-            .push(self.universe(localizer));
-        let details = match (self.own(), self.selected_entry()) {
-            (Some(own), _) => own.details(localizer),
-            (None, Some(entry)) => details(entry, localizer),
-            (None, None) => return scrollable(list).width(Fill).height(Fill).into(),
+        // The groups come together, so that no group moves when a different list arrives.
+        list = if self.teams.is_loading() {
+            list.push(waiting())
+        } else {
+            list.push(self.teams.groups(&self.query, self.of_team(), localizer))
+                .push(section("Typst Universe".to_owned(), self.count(localizer)))
+                .push(self.universe(localizer))
+        };
+        let details = match &self.selected {
+            Some(Selected::Own(_)) => self
+                .own()
+                .map(|own| own.details(localizer, self.teams.publish_row(own, localizer))),
+            Some(Selected::Team(id)) => self.teams.details(*id, localizer),
+            Some(Selected::Universe(_)) => {
+                self.selected_entry().map(|entry| details(entry, localizer))
+            }
+            None => None,
+        };
+        let Some(details) = details else {
+            return scrollable(list).width(Fill).height(Fill).into();
         };
         let details = column![details, hairline(), self.readme_view(localizer, theme)]
             .spacing(gap::S)
@@ -391,13 +518,7 @@ impl PackagesView {
 
     fn universe<'a>(&'a self, localizer: &'a Localizer) -> Element<'a, Message> {
         let index = match &self.index {
-            Index::Empty | Index::Loading => {
-                return skeleton(8)
-                    .lines(2)
-                    .padding([gap::XS, gap::S])
-                    .gap(gap::XXS)
-                    .view();
-            }
+            Index::Empty | Index::Loading => return waiting(),
             Index::Unavailable => return note_line(localizer.text("packages-unavailable")),
             Index::Failed(error) => {
                 let mut args = FluentArgs::new();
@@ -512,7 +633,15 @@ fn import_line(entry: &PackageEntry) -> String {
     format!("#import \"@{NAMESPACE}/{}:{}\"", info.name, info.version)
 }
 
-fn section<'a>(title: String, count: Option<String>) -> Element<'a, Message> {
+fn waiting<'a>() -> Element<'a, Message> {
+    skeleton(8)
+        .lines(2)
+        .padding([gap::XS, gap::S])
+        .gap(gap::XXS)
+        .view()
+}
+
+pub(crate) fn section<'a>(title: String, count: Option<String>) -> Element<'a, Message> {
     let count = count.map(|count| text(count).size(font_size::SMALL).style(style::muted));
     row![text(title).font(font::UI_SEMIBOLD).width(Fill)]
         .push(count)
@@ -522,7 +651,7 @@ fn section<'a>(title: String, count: Option<String>) -> Element<'a, Message> {
 }
 
 /// A line in the list. It starts at the same place as the text of the rows.
-fn note_line<'a>(words: String) -> Element<'a, Message> {
+pub(crate) fn note_line<'a>(words: String) -> Element<'a, Message> {
     tool_header::inset(text(words).size(font_size::SMALL).style(style::muted))
 }
 
@@ -623,7 +752,7 @@ fn note<'a>(words: String) -> Element<'a, Message> {
         .into()
 }
 
-fn hairline<'a>() -> Element<'a, Message> {
+pub(crate) fn hairline<'a>() -> Element<'a, Message> {
     rule::horizontal(1).style(style::hairline).into()
 }
 

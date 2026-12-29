@@ -103,21 +103,6 @@ pub(crate) fn is_text(path: &Path) -> bool {
         .is_some_and(|extension| TEXT_FILES.contains(&extension.as_str()))
 }
 
-fn server_folder(server: &str) -> String {
-    server
-        .split_once("://")
-        .map_or(server, |(_, host)| host)
-        .chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() || matches!(character, '.' | '-') {
-                character
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
-
 impl ServerProject {
     pub(crate) fn open(
         folder: &Path,
@@ -126,7 +111,9 @@ impl ServerProject {
         name: &str,
         documents: &[Document],
     ) -> Result<(Self, Project), ProjectError> {
-        let root = folder.join(server_folder(server)).join(id.to_string());
+        let root = folder
+            .join(presswork_client::folder_name(server))
+            .join(id.to_string());
         let io_error = |source| ProjectError::Io {
             path: root.clone(),
             source,

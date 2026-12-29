@@ -19,6 +19,9 @@ testing = []
 dunce.workspace = true
 flate2.workspace = true
 lzma-rust2.workspace = true
+presswork-api.workspace = true
+presswork-client.workspace = true
+presswork-package.workspace = true
 presswork-project.workspace = true
 presswork-typst.workspace = true
 reqwest.workspace = true
@@ -31,7 +34,9 @@ tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["process", "rt", "time"] }
 tracing.workspace = true
+uuid.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
+jiff.workspace = true
 lzma-rust2 = { workspace = true, features = ["encoder"] }

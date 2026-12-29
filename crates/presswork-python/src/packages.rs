@@ -6,7 +6,6 @@ use presswork_typst::{Downloader, PackageName, find_package};
 
 const DEPTH: usize = 12;
 const LARGEST: u64 = 16 * 1024 * 1024;
-const DOWNLOADED: &str = "preview";
 
 /// Downloads the Typst packages that the files of a project name, and the packages that
 /// these packages use. The tests run without the network, so they cannot do this. If a
@@ -31,8 +30,7 @@ fn place(
     installed: &[PathBuf],
     downloader: &dyn Downloader,
 ) -> Option<PathBuf> {
-    find_package(installed, package)
-        .or_else(|| (package.namespace == DOWNLOADED).then(|| downloader.download(package).ok())?)
+    find_package(installed, package).or_else(|| downloader.download(package).ok())
 }
 
 /// Finds the names in all Typst and Python files of a folder.

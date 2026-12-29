@@ -14,6 +14,7 @@ mod package_tests;
 mod packages;
 mod platform;
 mod release;
+mod team_packages;
 #[cfg(test)]
 mod testing;
 mod unpack;
@@ -38,6 +39,7 @@ pub use packages::{
 pub use platform::Platform;
 pub use release::{Release, ReleaseFile, parse_releases};
 pub use semver::{Version, VersionReq};
+pub use team_packages::{PackageSources, TeamPackageError, TeamPackages};
 pub use uv::Uv;
 #[cfg(unix)]
 #[cfg(any(test, feature = "testing"))]

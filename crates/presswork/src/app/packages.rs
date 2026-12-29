@@ -19,37 +19,46 @@ pub(super) fn package_folders_file() -> Option<PathBuf> {
 impl App {
     pub(super) fn open_packages(&mut self) -> Task<Message> {
         self.read_own_packages();
-        self.packages_view
+        let universe = self
+            .packages_view
             .open(self.packages.as_ref())
-            .map(Message::Packages)
+            .map(Message::Packages);
+        Task::batch([universe, self.list_team_packages()])
     }
 
     pub(super) fn packages_message(&mut self, message: packages_view::Message) -> Task<Message> {
         let (task, request) = self.packages_view.update(message, self.packages.as_ref());
-        let done = match request {
-            None => Task::none(),
-            Some(Request::Insert(line)) => self.insert_line(&line),
-            Some(Request::Copy(line)) => iced::clipboard::write(line),
-            Some(Request::Open(url)) => {
+        let done = request.map_or_else(Task::none, |request| self.packages_request(request));
+        Task::batch([task.map(Message::Packages), done])
+    }
+
+    fn packages_request(&mut self, request: Request) -> Task<Message> {
+        match request {
+            Request::Insert(line) => self.insert_line(&line),
+            Request::Copy(line) => iced::clipboard::write(line),
+            Request::Open(url) => {
                 links::open(&url);
                 Task::none()
             }
-            Some(Request::PickFolder) => {
+            Request::PickFolder => {
                 let title = self.localizer.text("packages-add-folder");
                 files::pick_folder(self.main_window, title, self.projects_folder())
                     .map(|folder| Message::Packages(packages_view::Message::FolderPicked(folder)))
             }
-            Some(Request::AddFolder(folder)) => self.add_package_folder(&folder),
-            Some(Request::ShowFolder(folder)) => {
+            Request::AddFolder(folder) => self.add_package_folder(&folder),
+            Request::ShowFolder(folder) => {
                 self.show_place(&folder, files::folder_text(&folder));
                 Task::none()
             }
-            Some(Request::RemoveFolder(folder)) => {
+            Request::RemoveFolder(folder) => {
                 let result = self.beside.package_folders.remove(&folder);
                 self.package_folders_changed(result)
             }
-        };
-        Task::batch([task.map(Message::Packages), done])
+            Request::LoadTeam(organization) => self.load_team(organization),
+            Request::TeamReadme(package) => self.team_readme(*package),
+            Request::Publish(folder, organization) => self.publish_package(folder, organization),
+            Request::DeleteVersion(version) => self.delete_team_package(version),
+        }
     }
 
     fn add_package_folder(&mut self, folder: &Path) -> Task<Message> {
@@ -85,21 +94,20 @@ impl App {
         self.request_compile()
     }
 
-    /// The next compilation looks for its packages in the folders of the person too.
-    pub(super) fn use_package_folders(&mut self) {
-        self.compiler
-            .set_packages(self.beside.package_folders.with_typst());
-    }
-
     pub(super) fn read_own_packages(&mut self) {
+        let folders = self.beside.package_folders.with_typst();
         self.packages_view
-            .read_own(&self.beside.package_folders, self.compiler.packages());
+            .read_own(&self.beside.package_folders, &folders);
     }
 
     pub(super) fn show_own_package(&mut self, package: &PackageName) -> Task<Message> {
         self.read_own_packages();
         if self.packages_view.show_own(package) {
             return self.show_pane(Pane::Packages);
+        }
+        if let Some(request) = self.packages_view.show_team(package) {
+            let done = self.packages_request(request);
+            return Task::batch([self.show_pane(Pane::Packages), done]);
         }
         let mut args = FluentArgs::new();
         args.set("package", package.to_string());

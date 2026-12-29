@@ -61,7 +61,7 @@ impl App {
     /// Compiles again if another program changed a file that the last compilation read,
     /// or if a package that it did not find is there now.
     pub(super) fn compile_if_old(&mut self) -> Task<Message> {
-        if self.has_old_pages() {
+        if self.has_new_teams() || self.has_old_pages() {
             self.request_compile()
         } else {
             Task::none()
@@ -78,7 +78,7 @@ impl App {
         }
     }
 
-    fn waits_for_package(&self) -> bool {
+    pub(super) fn waits_for_package(&self) -> bool {
         let misses = self
             .compiled
             .as_ref()

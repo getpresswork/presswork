@@ -376,11 +376,7 @@ impl World {
     }
 
     fn download(&self, spec: &PackageSpec) -> FileResult<PathBuf> {
-        let Some(downloader) = self
-            .downloader
-            .as_ref()
-            .filter(|_| spec.namespace == "preview")
-        else {
+        let Some(downloader) = &self.downloader else {
             return Err(FileError::Package(PackageError::NotFound(spec.clone())));
         };
         downloader
@@ -821,12 +817,12 @@ mod tests {
     }
 
     #[test]
-    fn a_package_of_another_namespace_is_not_downloaded() {
+    fn a_missing_package_of_another_namespace_comes_from_the_downloader_too() {
         let (world, downloader, _packages, _folder) =
-            downloading("#import \"@local/greeting:0.1.0\": greet", None);
+            downloading("#import \"@local/greeting:0.1.0\": greet\n#greet", None);
 
-        assert_eq!(errors(&world).len(), 1);
-        assert_eq!(downloader.calls(), Vec::<String>::new());
+        assert_eq!(errors(&world), Vec::<String>::new());
+        assert_eq!(downloader.calls(), ["@local/greeting:0.1.0"]);
     }
 
     #[test]

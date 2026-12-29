@@ -1,12 +1,10 @@
 //! The Python tests of the project.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use iced::widget::{column, row};
 use iced::{Element, Task};
 use presswork_python::{has_own_programs, has_tests};
-use presswork_typst::Downloader;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{small_button, text};
 use presswork_ui::{font_size, space as gap};
@@ -148,14 +146,13 @@ impl App {
         let program = self.beside.tests.program()?;
         let own =
             |argument: &str| vec![program.to_string_lossy().into_owned(), argument.to_owned()];
-        let packages = self.packages.clone();
         Some(Job {
             uv: self.toolchains.uv()?.clone(),
             package: self.python_package_folder()?,
             engine: own(ENGINE_ARGUMENT),
             launcher: own(SANDBOX_ARGUMENT),
             packages: self.compiler.packages().to_vec(),
-            downloader: packages.map(|packages| Arc::new(packages) as Arc<dyn Downloader>),
+            downloader: Some(self.package_sources()),
             root: self.project.as_ref()?.root().to_path_buf(),
             wish,
         })

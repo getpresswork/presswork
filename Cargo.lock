@@ -5896,6 +5896,7 @@ dependencies = [
  "presswork-library",
  "presswork-log",
  "presswork-ocr",
+ "presswork-package",
  "presswork-preview",
  "presswork-project",
  "presswork-python",
@@ -6273,7 +6274,11 @@ version = "1.0.0-alpha.3"
 dependencies = [
  "dunce",
  "flate2",
+ "jiff",
  "lzma-rust2",
+ "presswork-api",
+ "presswork-client",
+ "presswork-package",
  "presswork-project",
  "presswork-typst",
  "reqwest",
@@ -6286,6 +6291,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "uuid",
  "zip",
 ]
 
