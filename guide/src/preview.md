@@ -23,6 +23,7 @@ If the text has an error, the preview keeps the last good pages. A bar above the
 
 - Click a point on a page. The editor opens the file of that text and puts the cursor on it.
 - Click a link to a label in the pages to go to its target.
+- Right-click a page to go to its text, to lock the page, or to comment at that point. **Comment here** is for the projects on a server.
 - Move the cursor in the editor. The preview marks the place on the pages for a short time, and scrolls to it if necessary.
 
 ## Page numbers

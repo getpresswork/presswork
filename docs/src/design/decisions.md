@@ -4572,3 +4572,17 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** A test had to contain Typst as a string. The editor cannot help in a string, and a wrong sign or name gave an error of Typst without the line of the test. Many authors know only one of the two languages.
 - **Not in this version:** Loops, functions, and variables of Typst as Python code. Python has its own.
 - **Other options:** Classes that people write by hand. They become wrong at the next release of Typst. The package `typst` of the Python Package Index. It compiles documents, but it does not have the elements, and its engine is not the engine of Presswork.
+
+## D461. A right-click opens the commands for the thing at the pointer
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (menus with a right-click). Default (the details).
+- **Decision:**
+  - A right-click opens a menu on a file, a folder, a tab, the text, a page, and a small page of the page list. The rows of the lists and the text fields get the same menu in the next steps.
+  - A menu has only commands that also have a different place or key. It shows the keys.
+  - A command that cannot operate now stays in the menu, but it is faint. The commands thus keep their places.
+  - The menu opens at the pointer. The Menu key and Shift+F10 open it at the text cursor. The arrow keys, Enter, and Escape operate it.
+  - In the text, a right-click first moves the cursor, but a click on the selection keeps the selection. The corrections of a misspelled word come first, and the menu waits until they are known.
+  - One widget in `presswork-ui` makes all these menus.
+- **Reason:** People expect the commands for a thing on the thing itself. They had to look for them in the bars and the menus.
+- **Not in this version:** A menu in a menu.
+- **Other options:** The menus of the operating system. They look different on each system, and the toolkit has no access to them.

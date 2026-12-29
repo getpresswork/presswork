@@ -8,6 +8,8 @@ At the end of a book project, some pages are already approved. A small edit can 
 2. Type the page numbers, for example `1-48, 52`. These are the numbers on the pages. A page without a printed number has its position in the file in brackets, for example `[3]`. Refer to [Page numbers](preview.md#page-numbers).
 3. Click **Lock**, or push Enter. **Unlock** removes the lock from these pages.
 
+To lock only one page, right-click it in the preview or in the thumbnails, and select **Lock this page**.
+
 In the thumbnails of the preview, a lock shows next to the number of each locked page. A pencil shows next to each page that the last edit changed.
 
 ## If a locked page changes
