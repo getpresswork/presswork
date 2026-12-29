@@ -91,6 +91,44 @@ fn program() {
     fs::write(scratch.join(RESULT), lines.concat()).unwrap();
 }
 
+/// Tells which way to start a program works in the container.
+#[cfg(windows)]
+fn show_starts() {
+    use std::os::windows::process::CommandExt as _;
+    use std::process::Stdio;
+
+    let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+    let full = system.join(r"System32\cmd.exe");
+    let own = std::env::current_exe().unwrap();
+    for (name, program, flags) in [
+        ("cmd", Path::new("cmd"), 0),
+        ("full path", &full, 0),
+        ("no window", &full, 0x0800_0000),
+        ("detached", &full, 0x0000_0008),
+        ("new console", &full, 0x0000_0010),
+        ("breakaway", &full, 0x0100_0000),
+        ("own program", &own, 0),
+    ] {
+        let with = |null: bool| {
+            let mut command = Command::new(program);
+            command.creation_flags(flags).args(["/c", "exit 0"]);
+            if null {
+                command
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null());
+            }
+            command.status()
+        };
+        eprintln!("{name}: inherited {:?}, null {:?}", with(false), with(true));
+    }
+    let piped = Command::new(&full)
+        .args(["/c", "exit 0"])
+        .stdout(Stdio::piped())
+        .status();
+    eprintln!("piped: {piped:?}, pipe: {:?}", io::pipe());
+}
+
 #[cfg(windows)]
 fn system_actions(_: &Path, _: &Path, secret: &Path) -> Vec<(&'static str, &'static str)> {
     let started = Command::new("cmd")
@@ -99,7 +137,13 @@ fn system_actions(_: &Path, _: &Path, secret: &Path) -> Vec<(&'static str, &'sta
         .output();
     let read = started.is_ok_and(|output| output.status.success());
     let echo = Command::new("cmd").args(["/c", "echo ink"]).output();
-    let heard = echo.is_ok_and(|output| output.stdout.starts_with(b"ink"));
+    let heard = echo
+        .as_ref()
+        .is_ok_and(|output| output.stdout.starts_with(b"ink"));
+    if !heard {
+        eprintln!("output: {echo:?}");
+        show_starts();
+    }
     vec![
         (
             "start a program that reads a secret",

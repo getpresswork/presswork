@@ -99,9 +99,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install
-      - run: bash .github/scripts/typst-patches.sh open rappct rappct
+      # In the folder of Presswork, Cargo takes rappct for a part of the workspace.
+      - run: bash .github/scripts/typst-patches.sh open rappct ../rappct
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: rappct
+          workspaces: ../rappct
       - run: cargo test --locked --lib --test windows_launch
-        working-directory: rappct
+        working-directory: ../rappct
