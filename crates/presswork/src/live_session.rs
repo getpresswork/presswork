@@ -364,6 +364,7 @@ impl LiveSession {
         self.documents.get(&self.shown?)
     }
 
+    #[cfg(test)]
     pub(crate) fn state(&self) -> Option<State> {
         let live = self.shown_document()?;
         Some(if self.offline {

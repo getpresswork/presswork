@@ -1527,7 +1527,7 @@ pub(super) mod tests {
     const ATLAS_MAIN: Uuid = Uuid::from_u128(20);
     const ATLAS_SETTINGS: Uuid = Uuid::from_u128(21);
 
-    fn administers(app: &mut App) {
+    pub(in crate::app) fn administers(app: &mut App) {
         let listed = Listed {
             memberships: vec![Membership {
                 organization_id: PRESS,

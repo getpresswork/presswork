@@ -156,6 +156,7 @@ mod page_locks;
 mod page_tests;
 #[cfg(test)]
 mod pane_tests;
+mod place;
 mod places;
 mod project_tickets;
 mod proofs;
@@ -6797,12 +6798,18 @@ impl App {
 
     fn top_bar(&self) -> Element<'_, Message> {
         let content =
-            responsive(move |available| self.bar_content(available.width < self.full_bar_width()))
-                .height(size::TOP_BAR);
+            responsive(move |available| self.bar_content(available.width)).height(size::TOP_BAR);
         chrome::bar(self.frame(self.main_window), &self.localizer, content)
     }
 
-    fn full_bar_width(&self) -> f32 {
+    fn bar_width(&self, compact: bool) -> f32 {
+        let label = |words: &str, size: f32| {
+            if compact {
+                0.0
+            } else {
+                label_width(words, size)
+            }
+        };
         let brand = 2.0 * gap::S
             + MARK_SIZE
             + label_width(&self.title(), font_size::BODY)
@@ -6814,18 +6821,20 @@ impl App {
                     + size::ICON
                     + gap::XS
                     + 2.0 * gap::XXS
-                    + label_width(&self.localizer.text(workspace.text_id()), font_size::BODY)
+                    + label(&self.localizer.text(workspace.text_id()), font_size::BODY)
             })
             .sum();
         let open = 2.0 * gap::S
             + size::ICON_SMALL
             + gap::XS
-            + label_width(&self.localizer.text("open-folder"), font_size::SMALL);
+            + label(&self.localizer.text("open-folder"), font_size::SMALL);
         let search = 2.0 * gap::S + size::ICON_SMALL;
         brand + tabs + open + search + 5.0 * gap::S + gap::XS + DRAG_SPACE
     }
 
-    fn bar_content(&self, compact: bool) -> Element<'_, Message> {
+    fn bar_content(&self, width: f32) -> Element<'_, Message> {
+        let compact = width < self.bar_width(false);
+        let has_words = width >= self.bar_width(compact) + self.place_width();
         let mark =
             crate::icons::bar_icon().map(|icon| image(icon).width(MARK_SIZE).height(MARK_SIZE));
         let brand = button(
@@ -6874,6 +6883,7 @@ impl App {
             space().width(gap::XS),
             tabs,
             space().width(Fill),
+            self.place_sign(has_words),
             search,
             open
         ]
@@ -7235,30 +7245,13 @@ impl App {
     }
 
     fn location(&self) -> String {
-        if let Some(live) = &self.live
-            && let (Some(document), Some(state)) = (live.document(), live.state())
-        {
-            let mut args = FluentArgs::new();
-            args.set("path", document.path.clone());
-            let id = match state {
-                live_session::State::Connecting => "status-live-connecting",
-                live_session::State::Live => "status-live",
-                live_session::State::Offline | live_session::State::Incompatible(_) => {
-                    "status-live-offline"
-                }
-            };
-            return self.localizer.format(id, &args);
+        if let Some(document) = self.live.as_ref().and_then(LiveSession::document) {
+            return document.path.clone();
         }
         let Some(project) = &self.project else {
             return self.localizer.text("status-no-project");
         };
-        let mut args = FluentArgs::new();
-        args.set("name", project.manifest().name.clone());
-        args.set(
-            "file",
-            files::display_path(self.file.as_ref().unwrap_or(&project.manifest().main)),
-        );
-        self.localizer.format("status-project", &args)
+        files::display_path(self.file.as_ref().unwrap_or(&project.manifest().main))
     }
 
     fn cursor_position(&self) -> String {
@@ -7446,11 +7439,11 @@ impl App {
             ));
         }
         container(
-            row![self.server_button(width < COMPACT_STATUS_BAR)]
-                .push(self.organization_picker())
-                .push(self.location_view())
+            row![self.location_view()]
                 .push(space().width(Fill))
                 .push(indicators)
+                .push(self.organization_picker())
+                .push(self.server_button(width < COMPACT_STATUS_BAR))
                 .spacing(gap::XS)
                 .align_y(Vertical::Center),
         )
@@ -10423,7 +10416,7 @@ mod tests {
         send(&mut app, Message::Unsaved(unsaved::Answer::Cancel));
 
         assert_eq!(editor_text(&app), format!("Late. {CHAPTERED_MAIN}"));
-        assert!(simulator(app.view()).find("Field Notes · main.typ").is_ok());
+        assert!(simulator(app.view()).find("main.typ").is_ok());
         assert!(
             simulator(app.view())
                 .find("Save the changes to main.typ?")
@@ -10484,11 +10477,7 @@ mod tests {
         open_file(&mut app, "chapters/one.typ");
 
         assert_eq!(editor_text(&app), CHAPTER);
-        assert!(
-            simulator(app.view())
-                .find("Field Notes · chapters/one.typ")
-                .is_ok()
-        );
+        assert!(simulator(app.view()).find("chapters/one.typ").is_ok());
     }
 
     #[test]
@@ -10984,7 +10973,7 @@ mod tests {
         assert_eq!(editor_text(&app), "");
         assert_eq!(field_text(&app), None);
         let mut ui = simulator(app.view());
-        assert!(ui.find("Field Notes · chapters/two.typ").is_ok());
+        assert!(ui.find("chapters/two.typ").is_ok());
         assert!(ui.find("two.typ").is_ok());
     }
 
@@ -11031,11 +11020,7 @@ mod tests {
             CHAPTER
         );
         assert_eq!(editor_text(&app), format!("Now. {CHAPTER}"));
-        assert!(
-            simulator(app.view())
-                .find("Field Notes · chapters/first.typ")
-                .is_ok()
-        );
+        assert!(simulator(app.view()).find("chapters/first.typ").is_ok());
         send(&mut app, Message::Save);
         assert_eq!(
             fs::read_to_string(chapters.join("first.typ")).unwrap(),
@@ -11371,7 +11356,7 @@ mod tests {
 
         assert_eq!(app.editor.document().buffer().to_string(), "= Book");
         let mut ui = simulator(app.view());
-        assert!(ui.find("The Book · main.typ").is_ok());
+        assert!(ui.find("main.typ").is_ok());
     }
 
     #[test]
@@ -14308,7 +14293,7 @@ mod tests {
     fn a_server_document_opens_live_in_the_editor() {
         let mut app = app();
         let mut receiver = open_server_document(&mut app);
-        assert!(simulator(app.view()).find("main.typ · Connecting").is_ok());
+        assert!(sized(app.view(), 1280.0).find("Syncing").is_ok());
         assert!(matches!(
             drained(&mut receiver).as_slice(),
             [ClientMessage::Subscribe {
@@ -14323,7 +14308,7 @@ mod tests {
             app.editor.document().buffer().to_string(),
             "The press stopped."
         );
-        assert!(simulator(app.view()).find("main.typ · Live").is_ok());
+        assert!(sized(app.view(), 1280.0).find("Synced").is_ok());
 
         send(&mut app, insert("Late: "));
         let sent = updates_only(drained(&mut receiver));
@@ -15672,7 +15657,7 @@ mod tests {
         assert!(live.chat().is_some());
         assert!(app.tasks.is_none());
         assert!(app.library.is_none());
-        assert!(simulator(app.view()).find("The Book · main.typ").is_ok());
+        assert!(simulator(app.view()).find("main.typ").is_ok());
     }
 
     #[test]
@@ -15696,7 +15681,7 @@ mod tests {
 
         send(&mut app, Message::Live(live_session::Event::Disconnected));
 
-        assert!(simulator(app.view()).find("main.typ · Offline").is_ok());
+        assert!(sized(app.view(), 1280.0).find("Offline").is_ok());
     }
 
     const UNSAVED_QUESTION: &str = "Save the changes to main.typ?";

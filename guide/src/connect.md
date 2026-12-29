@@ -98,9 +98,23 @@ To turn off two-factor sign-in, open **Two-factor sign-in**, type a code or a re
 
 If you lose your phone and your recovery codes, ask the administrator of the server. The administrator can turn off two-factor sign-in for your account with a server command.
 
+## Where your project is
+
+You can be signed in to a server and work in a project that is only on your computer. The top bar shows the name of the open project and where it is:
+
+| Top bar | Meaning |
+| --- | --- |
+| Laptop, **On this computer** | The project is a folder on your computer. Other persons do not see it. |
+| Cloud with a check mark, **Synced** | The project is on the server. Your changes go there at once, and the changes of the other persons come to you. |
+| Arrows, **Syncing** | Presswork gets the newest version of the project from the server. |
+| Yellow cloud with a line, **Offline** | The project is on the server, but the connection stopped. Presswork tries again every 3 seconds. Your changes stay on your computer and go to the server when the connection is live again. |
+| Red cloud with a mark, **Not synced** | The server and your Presswork have versions that do not work together. Your changes stay on your computer until then. |
+
+If you are an administrator, click **On this computer** to put the project on the server. In a narrow window, only the symbol shows. Move the pointer onto it to see the name and the meaning.
+
 ## The connection
 
-The left end of the status bar always shows the server connection, also on the Home tab and in local projects:
+The right end of the status bar always shows the server connection, also on the Home tab and in local projects:
 
 | Status bar | Meaning |
 | --- | --- |
@@ -112,14 +126,6 @@ The left end of the status bar always shows the server connection, also on the H
 | Red cloud with a mark, **Not compatible** | The server and your Presswork have versions that do not work together. A note tells which of them needs an update. Your changes stay on your computer until then. |
 
 Without a connection, select it to sign in. With a connection, select it to open your account. In a narrow window, only the symbol shows. Move the pointer onto it to see the server and your name.
-
-When a server project is open, the status bar also shows the path of the open file and the state of its connection:
-
-| State | Meaning |
-| --- | --- |
-| Connecting | Presswork connects to the server and gets the document. |
-| Live | Your changes go to the server at once, and the changes of the other persons come to you. |
-| Offline | The connection stopped. Presswork tries again every 3 seconds. Your changes stay in the document and go to the server when the connection is live again. |
 
 If you open a local project, it takes the place of the server project. The connection, the chat, and the inbox stay open.
 

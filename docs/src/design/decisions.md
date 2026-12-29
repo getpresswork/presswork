@@ -4671,6 +4671,16 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Before this decision, the splash screen of a pre-release was the same as the one of the final release.
 - **Other options:** Only the stage in the line of the release. A person can easily miss it.
 
+## D468. The top bar tells where the open project is
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (a clear difference between a local and a synced project). Default (the place and the words). This changes the status bar of D284.
+- **Decision:**
+  - The top bar shows the name of the open project and its place: "On this computer", "Synced", "Syncing", "Offline", or "Not synced". Each place has its own icon. Only "Offline" and "Not synced" have a color.
+  - An administrator can click "On this computer" to put the project on the server.
+  - The status bar shows the open file at the left end, and the connection to the server at the right end. It does not show the name of the project.
+- **Reason:** A person can be signed in to a server and work in a project of the computer. The status bar then showed the green cloud of the server directly before the name of the project. So the project looked as if it was on the server.
+- **Other options:** A color for a local project. A local project is not a problem, so it does not need a warning.
+
 ## D469. The color scheme Cyanotype
 
 - **Status:** Accepted, 2026-12-29. **Origin:** Project owner. Default (the name and the colors). This adds to D275 and D347.

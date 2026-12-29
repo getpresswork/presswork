@@ -8,6 +8,7 @@ The bar at the top of the window has these items:
 
 - **Presswork** opens the Presswork menu. It has new project, open folder, save, and connect to a server. It also has the Typst versions, the Typst documentation, Typst packages, the settings, logs, and quit. Select **Settings…** to change the colors, the light or dark mode, or the size of the interface. Refer to [Settings](settings.md). At first, Presswork uses the light or dark mode of your system.
 - The workspace tabs: **Home**, **Plan**, **Research**, **Write**, **Typeset**, and **Publish**. Each workspace is a layout for one activity.
+- The name of the open project, and [where the project is](connect.md#where-your-project-is): on this computer or on a server.
 - The magnifying glass opens [Search everywhere](shortcuts.md), which finds files, headings, and commands.
 - **Open folder** opens a project folder.
 
