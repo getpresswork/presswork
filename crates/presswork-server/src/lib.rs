@@ -14,6 +14,7 @@ mod house_styles;
 mod http;
 mod hub;
 mod jobs;
+mod keyed_requests;
 pub mod library;
 mod limits;
 pub mod links;

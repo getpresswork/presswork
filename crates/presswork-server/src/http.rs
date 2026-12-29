@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use axum::http::header::{AUTHORIZATION, RETRY_AFTER};
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
-use presswork_api::ApiError;
+use presswork_api::{ApiError, IN_PROGRESS};
 
 use crate::access_tokens::AccessTokenError;
 use crate::accounts::AccountError;
@@ -46,6 +46,7 @@ pub(crate) enum HttpError {
     Forbidden,
     NotFound,
     LinkNotValid,
+    InProgress,
     Internal(String),
 }
 
@@ -92,6 +93,11 @@ impl IntoResponse for HttpError {
                 StatusCode::GONE,
                 "link_not_valid",
                 "The link was used, expired, or does not exist.".to_owned(),
+            ),
+            Self::InProgress => (
+                StatusCode::CONFLICT,
+                IN_PROGRESS,
+                "The server still works on this request.".to_owned(),
             ),
             Self::NotFound => (
                 StatusCode::NOT_FOUND,

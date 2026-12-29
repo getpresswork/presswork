@@ -145,8 +145,10 @@ The first part of the queue is for tickets and tasks of server projects (D232):
 - Presswork keeps the queue in the file `offline-queue.json` in the local data folder. So the queue stays after a restart. Each change records the server address and the account name, and goes only to that server for that account.
 - Each time that the live connection starts, Presswork sends the waiting changes one at a time, in sequence. A change that the server accepts leaves the queue, and the panels show its result.
 - If the server refuses a change, the change stays in the queue with the reason, and Presswork continues with the next change. If the server cannot be reached again, Presswork stops and tries again at the next connection.
+- Each change has a key, which goes with each attempt in the header `Idempotency-Key` (D478). So a change that lost only its answer does not come two times.
+- While the live connection is open, Presswork also tries again each 30 seconds. A request can end without an answer although the live connection stays.
 - The status bar shows **To send** with the number of changes. Click it to see the changes. **Send now** (an icon in the header, D316) sends again, also the refused changes. **Discard** removes a change.
-- Chat messages and replies also wait in the queue (D256). They go with `POST /api/v1/channels/{id}/messages`, because the live connection is not there when the queue sends.
+- Chat messages and replies also wait in the queue (D256). All chat messages go with `POST /api/v1/channels/{id}/messages`, also while the live connection is open (D478).
 - Checklists, and a local copy of the tickets and the tasks come later. A ticket that waits in the queue does not show in the tickets panel until the server accepts it.
 
 ## Co-publishing

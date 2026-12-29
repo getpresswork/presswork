@@ -21,7 +21,7 @@ use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
-use crate::offline_queue::{self, Change, Sent};
+use crate::offline_queue::{self, Change, Sent, Unsent};
 use crate::right_click;
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 use crate::tool_header;
@@ -76,7 +76,7 @@ pub(crate) enum Message {
     BacklinksLoaded(Uuid, Result<Vec<Backlink>, Problem>),
     OpenBacklink(Backlink),
     Link(TextLink),
-    Queued(Change),
+    Queued(Unsent),
     ProjectLoaded(Uuid, Result<Vec<Ticket>, Problem>),
     OpenElsewhere(Uuid, Uuid),
 }
@@ -352,15 +352,16 @@ impl TicketPanel {
             | Message::Changed(Err(problem))
             | Message::MembersLoaded(Err(problem))
             | Message::BacklinksLoaded(_, Err(problem)) => self.problem = Some(problem),
-            Message::Queued(Change::Comment { ticket, .. }) => {
-                self.replies.remove(&ticket);
-            }
             Message::Draft(draft) => self.draft = draft,
             Message::Submit => return self.submit(connection),
-            Message::Cancel | Message::Queued(Change::NewTicket { .. }) => {
-                self.pending = None;
-                self.draft.clear();
-            }
+            Message::Cancel => self.cancel(),
+            Message::Queued(unsent) => match unsent.change {
+                Change::Comment { ticket, .. } => {
+                    self.replies.remove(&ticket);
+                }
+                Change::NewTicket { .. } => self.cancel(),
+                _ => {}
+            },
             Message::Created(Ok(ticket)) => {
                 self.pending = None;
                 self.draft.clear();
@@ -405,8 +406,7 @@ impl TicketPanel {
             Message::Start
             | Message::OpenBacklink(_)
             | Message::OpenElsewhere(..)
-            | Message::Link(_)
-            | Message::Queued(_) => {}
+            | Message::Link(_) => {}
         }
         Task::none()
     }
@@ -437,6 +437,11 @@ impl TicketPanel {
             },
             move |result| Message::BacklinksLoaded(id, result),
         )
+    }
+
+    fn cancel(&mut self) {
+        self.pending = None;
+        self.draft.clear();
     }
 
     fn submit(&mut self, connection: &Connection) -> Task<Message> {
@@ -1289,17 +1294,17 @@ mod tests {
             },
         };
 
-        let _ = panel.update(Message::Queued(new), &connection());
+        let _ = panel.update(Message::Queued(new.into()), &connection());
         assert_eq!(panel.draft, "");
         assert!(!shows(&panel, "Send", &[]));
 
         let _ = panel.update(Message::Select(QUERY), &connection());
         let _ = panel.update(Message::ReplyDraft("Twelve.".to_owned()), &connection());
         let _ = panel.update(
-            Message::Queued(Change::Comment {
+            Message::Queued(Unsent::from(Change::Comment {
                 ticket: QUERY,
                 text: "Twelve.".to_owned(),
-            }),
+            })),
             &connection(),
         );
         assert_eq!(panel.reply(), "");

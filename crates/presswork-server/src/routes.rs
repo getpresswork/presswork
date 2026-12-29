@@ -5,6 +5,7 @@ use std::time::Instant;
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
+use axum::middleware::from_fn_with_state;
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
@@ -46,6 +47,7 @@ use crate::house_styles;
 use crate::http::{Caller, ClientAddress, HttpError};
 use crate::hub::Hub;
 use crate::jobs::Jobs;
+use crate::keyed_requests;
 use crate::library::{self, Library};
 use crate::limits::{CommentLimits, SignInLimits};
 use crate::links::Joiner;
@@ -436,6 +438,12 @@ fn task_routes() -> Router<AppState> {
 }
 
 pub fn router(state: AppState) -> Router {
+    routes()
+        .layer(from_fn_with_state(state.clone(), keyed_requests::once))
+        .with_state(state)
+}
+
+fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/health/live", get(live))
         .route("/api/v1/health/ready", get(ready))
@@ -535,7 +543,6 @@ pub fn router(state: AppState) -> Router {
             get(search_library),
         )
         .route("/api/v1/live", get(crate::live::upgrade))
-        .with_state(state)
 }
 
 pub(crate) async fn authorize(
@@ -1047,7 +1054,10 @@ async fn list_assigned_tasks(
     path = "/api/v1/projects/{id}/tasks",
     tag = "tasks",
     security(("bearer" = [])),
-    params(("id" = Uuid, Path, description = "The ID of the project.")),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the project."),
+        ("Idempotency-Key" = Option<Uuid>, Header, description = "A UUID of your own. If you send the same request again with this key, the server makes no second item, and gives the first answer. The server keeps a key for 30 days.")
+    ),
     request_body = NewTask,
     responses(
         (status = 201, description = "The new task. Its state is to_do.", body = Task),
@@ -1127,7 +1137,10 @@ async fn list_task_comments(
     path = "/api/v1/tasks/{id}/comments",
     tag = "tasks",
     security(("bearer" = [])),
-    params(("id" = Uuid, Path, description = "The ID of the task.")),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the task."),
+        ("Idempotency-Key" = Option<Uuid>, Header, description = "A UUID of your own. If you send the same request again with this key, the server makes no second item, and gives the first answer. The server keeps a key for 30 days.")
+    ),
     request_body = NewComment,
     responses(
         (status = 201, description = "The new comment.", body = Comment),
@@ -1409,7 +1422,10 @@ async fn list_project_tickets(
     path = "/api/v1/documents/{id}/tickets",
     tag = "tickets",
     security(("bearer" = [])),
-    params(("id" = Uuid, Path, description = "The ID of the document.")),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the document."),
+        ("Idempotency-Key" = Option<Uuid>, Header, description = "A UUID of your own. If you send the same request again with this key, the server makes no second item, and gives the first answer. The server keeps a key for 30 days.")
+    ),
     request_body = NewTicket,
     responses(
         (status = 201, description = "The new ticket. Its state is open, and its text is the first comment.", body = Ticket),
@@ -1473,7 +1489,10 @@ async fn tell(
     path = "/api/v1/tickets/{id}/comments",
     tag = "tickets",
     security(("bearer" = [])),
-    params(("id" = Uuid, Path, description = "The ID of the ticket.")),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the ticket."),
+        ("Idempotency-Key" = Option<Uuid>, Header, description = "A UUID of your own. If you send the same request again with this key, the server makes no second item, and gives the first answer. The server keeps a key for 30 days.")
+    ),
     request_body = NewComment,
     responses(
         (status = 201, description = "The ticket with the new comment.", body = Ticket),
@@ -1674,7 +1693,10 @@ async fn remove_channel_member(
     path = "/api/v1/channels/{id}/messages",
     tag = "chat",
     security(("bearer" = [])),
-    params(("id" = Uuid, Path, description = "The ID of the channel.")),
+    params(
+        ("id" = Uuid, Path, description = "The ID of the channel."),
+        ("Idempotency-Key" = Option<Uuid>, Header, description = "A UUID of your own. If you send the same request again with this key, the server makes no second item, and gives the first answer. The server keeps a key for 30 days.")
+    ),
     request_body = NewChatMessage,
     responses(
         (status = 201, description = "The new message. The server sends it with Said to the live connections that joined the channel.", body = ChatMessage),

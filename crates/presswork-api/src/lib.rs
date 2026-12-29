@@ -19,9 +19,11 @@ mod work;
 
 pub use annotation::{Annotation, AnnotationChange, AnnotationReply, NewAnnotation, PageArea};
 pub use audit::{AuditAction, AuditEvent};
-pub use chat::{Channel, NewChannel, NewChannelMembers, NewChatMessage, NewDirectChannel};
+pub use chat::{
+    Channel, MAX_CHAT_CHARACTERS, NewChannel, NewChannelMembers, NewChatMessage, NewDirectChannel,
+};
 pub use document::{Document, NewDocument, PathChange, ProjectFile};
-pub use error::ApiError;
+pub use error::{ApiError, IDEMPOTENCY_KEY, IN_PROGRESS};
 pub use health::{Health, Status};
 pub use house_style::{HouseStyleChange, HouseStyleText, MAX_HOUSE_STYLE_BYTES};
 pub use library::{

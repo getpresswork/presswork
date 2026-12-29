@@ -160,6 +160,6 @@ Your text changes stay in the document while you are offline, and go to the serv
 
 Tickets, replies, tasks, and chat messages can also wait. If Presswork cannot reach the server when you send one, it keeps the change and empties the field. The status bar then shows **To send** with the number of waiting changes. Presswork keeps them also when you close it.
 
-- When the connection is live again, Presswork sends the waiting changes in sequence.
+- When the connection is live again, Presswork sends the waiting changes in sequence. A change that is already on the server does not come a second time.
 - If the server refuses a change, for example because your permission changed, **To send** shows in red. Click it to see each change and the reason.
 - **Send now** (the round arrow in the header) sends the changes again. **Discard** removes a change.

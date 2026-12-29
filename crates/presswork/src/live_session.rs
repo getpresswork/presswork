@@ -764,25 +764,8 @@ impl LiveSession {
         (!channel.is_nil()).then_some((channel, reply_to))
     }
 
-    pub(crate) fn say(&mut self, text: &str) -> bool {
-        let Some(chat) = &self.chat else {
-            return false;
-        };
-        if !self.connected {
-            return false;
-        }
-        let (channel, reply_to) = match &chat.thread {
-            Some(thread) => (Some(thread.channel), Some(thread.parent)),
-            None => (chat.selected, None),
-        };
-        let message = ClientMessage::Say {
-            organization: chat.organization,
-            channel: channel.filter(|channel| !channel.is_nil()),
-            text: text.to_owned(),
-            reply_to,
-        };
-        self.send(message);
-        true
+    pub(crate) fn is_connected(&self) -> bool {
+        self.connected
     }
 
     #[cfg(test)]
@@ -1377,7 +1360,10 @@ pub(crate) mod tests {
             }))
             .unwrap();
         said(&mut session, reply(3, 1, "Page 4 has a widow."));
-        assert!(session.say("Fixed."));
+        assert_eq!(
+            session.chat_target(),
+            Some((GENERAL, Some(Uuid::from_u128(1))))
+        );
 
         let chat = session.chat().unwrap();
         let (parent, replies) = chat.thread().unwrap();
@@ -1389,15 +1375,6 @@ pub(crate) mod tests {
             .collect();
         assert_eq!(texts, ["Yes.", "Page 4 has a widow."]);
         assert_eq!(chat.messages().len(), 1);
-        assert_eq!(
-            sent(&mut receiver),
-            [ClientMessage::Say {
-                organization: PRESS,
-                channel: Some(GENERAL),
-                text: "Fixed.".to_owned(),
-                reply_to: Some(Uuid::from_u128(1)),
-            }]
-        );
     }
 
     #[test]
@@ -1426,7 +1403,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_reply_outside_the_open_thread_only_counts() {
-        let (mut session, mut receiver) = session();
+        let (mut session, _receiver) = session();
         session.join_chat(PRESS, "Field Press".to_owned());
         session.event(Event::Connected(7)).unwrap();
         session
@@ -1442,17 +1419,12 @@ pub(crate) mod tests {
         said(&mut session, reply(2, 1, "Yes."));
         session.open_thread(Uuid::from_u128(1));
         session.close_thread();
-        sent(&mut receiver);
-        assert!(session.say("Back in the channel."));
+        assert_eq!(session.chat_target(), Some((GENERAL, None)));
 
         let chat = session.chat().unwrap();
         assert_eq!(chat.messages().len(), 1);
         assert_eq!(chat.messages()[0].replies, 1);
         assert!(chat.thread().is_none());
-        assert!(matches!(
-            sent(&mut receiver).as_slice(),
-            [ClientMessage::Say { reply_to: None, .. }]
-        ));
     }
 
     #[test]
@@ -2002,27 +1974,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn say_sends_the_text_only_while_connected() {
-        let (mut session, mut receiver) = session();
-        session.join_chat(PRESS, "Field Press".to_owned());
-
-        assert!(!session.say("Too early."));
-        session.event(Event::Connected(7)).unwrap();
-        sent(&mut receiver);
-        assert!(session.say("The proofs are ready."));
-
-        assert_eq!(
-            sent(&mut receiver),
-            [ClientMessage::Say {
-                organization: PRESS,
-                channel: None,
-                text: "The proofs are ready.".to_owned(),
-                reply_to: None,
-            }]
-        );
-    }
-
-    #[test]
     fn the_channels_are_joined_and_a_message_elsewhere_counts_as_unread() {
         let (mut session, mut receiver) = session();
         session.join_chat(PRESS, "Field Press".to_owned());
@@ -2064,20 +2015,11 @@ pub(crate) mod tests {
         assert_eq!(chat.messages(), []);
 
         session.select_channel(PROOFS);
-        assert!(session.say("Thanks."));
+        assert_eq!(session.chat_target(), Some((PROOFS, None)));
 
         let chat = session.chat().unwrap();
         assert_eq!(chat.unread(PROOFS), 0);
         assert_eq!(chat.messages()[0].text, "Proofs are here.");
-        assert_eq!(
-            sent(&mut receiver),
-            [ClientMessage::Say {
-                organization: PRESS,
-                channel: Some(PROOFS),
-                text: "Thanks.".to_owned(),
-                reply_to: None,
-            }]
-        );
     }
 
     #[test]
@@ -2133,7 +2075,6 @@ pub(crate) mod tests {
             .unwrap();
 
         assert_eq!(session.chat().unwrap().messages().len(), 2);
-        assert!(session.say("Still here."));
     }
 
     #[test]

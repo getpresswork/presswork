@@ -1,12 +1,11 @@
 use jiff_sqlx::Timestamp as SqlTimestamp;
 use presswork_api::live::{ChatFile, ChatMessage};
-use presswork_api::{Channel, Member};
+use presswork_api::{Channel, MAX_CHAT_CHARACTERS, Member};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 pub(crate) const RECENT: i64 = 100;
 const MAX_REPLIES: i64 = 500;
-const MAX_TEXT_CHARACTERS: usize = 4000;
 const MAX_NAME_CHARACTERS: usize = 80;
 const GENERAL: &str = "general";
 const UNIQUE_VIOLATION: &str = "23505";
@@ -117,7 +116,7 @@ fn channel((id, organization_id, name, general, created, direct, private): Chann
 
 pub(crate) fn parse_text(text: &str) -> Result<&str, ChatError> {
     let text = text.trim();
-    if (1..=MAX_TEXT_CHARACTERS).contains(&text.chars().count()) {
+    if (1..=MAX_CHAT_CHARACTERS).contains(&text.chars().count()) {
         Ok(text)
     } else {
         Err(ChatError::InvalidText)

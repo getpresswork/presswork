@@ -931,7 +931,7 @@ fn render_offline(app: &mut App) {
             },
         },
     ] {
-        send(app, Message::Tickets(TicketMessage::Queued(change)));
+        send(app, Message::Tickets(TicketMessage::Queued(change.into())));
     }
     send(
         app,

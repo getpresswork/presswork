@@ -2,6 +2,7 @@ use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill};
 use jiff::tz::TimeZone;
+use presswork_api::MAX_CHAT_CHARACTERS;
 use presswork_api::live::{ChatFile, ChatMessage};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::Tone;
@@ -14,13 +15,15 @@ use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::live_session::Chat;
+use crate::offline_queue::Unsent;
+use crate::server_dialog::Problem;
 use crate::tool_header;
 
 const CHANNELS_WIDTH: f32 = 200.0;
 const BACK: &str = "chat-thread-back-button";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 23] = [
+pub(crate) const TEXT_IDS: [&str; 24] = [
     "chat-attach",
     "chat-save-file",
     "chat-leave",
@@ -37,6 +40,7 @@ pub(crate) const TEXT_IDS: [&str; 23] = [
     "chat-empty",
     "chat-placeholder",
     "chat-send",
+    "chat-too-long",
     "chat-new-channel",
     "chat-add-channel",
     "chat-reply",
@@ -65,6 +69,8 @@ pub(crate) enum Message {
     Attach,
     SaveFile(ChatFile),
     Link(TextLink),
+    Sent(Result<(), Problem>),
+    Queued(Unsent),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,6 +104,9 @@ pub(crate) enum Action {
 pub(crate) struct ChatPanel {
     open: bool,
     draft: String,
+    /// The text that has no answer from the server yet. It stays in the field until then.
+    sending: Option<String>,
+    refused: Option<String>,
     channel_draft: String,
     private: bool,
     problem: Option<String>,
@@ -113,8 +122,32 @@ impl ChatPanel {
         self.open = false;
     }
 
-    pub(crate) fn clear_draft(&mut self) {
-        self.draft.clear();
+    pub(crate) fn sending(&mut self, text: String) {
+        self.sending = Some(text);
+        self.refused = None;
+    }
+
+    pub(crate) fn sent(&mut self) {
+        if let Some(text) = self.sending.take()
+            && let Some(rest) = self.draft.trim_start().strip_prefix(&text)
+        {
+            self.draft = rest.trim_start().to_owned();
+        }
+    }
+
+    pub(crate) fn refused(&mut self, problem: String) {
+        self.sending = None;
+        self.refused = Some(problem);
+    }
+
+    /// The number of characters that a message has too many.
+    fn excess(&self) -> usize {
+        let length = self.draft.trim().chars().count();
+        length.saturating_sub(MAX_CHAT_CHARACTERS)
+    }
+
+    fn is_ready(&self) -> bool {
+        !self.draft.trim().is_empty() && self.excess() == 0 && self.sending.is_none()
     }
 
     pub(crate) fn channel_made(&mut self) {
@@ -135,11 +168,16 @@ impl ChatPanel {
         match message {
             Message::Toggle => self.open = !self.open,
             Message::Close => self.open = false,
-            Message::Draft(draft) => self.draft = draft,
-            Message::Send => {
-                let text = self.draft.trim();
-                return (!text.is_empty()).then(|| Action::Send(text.to_owned()));
+            Message::Draft(draft) => {
+                self.draft = draft;
+                self.refused = None;
             }
+            Message::Send => {
+                return self
+                    .is_ready()
+                    .then(|| Action::Send(self.draft.trim().to_owned()));
+            }
+            Message::Sent(_) | Message::Queued(_) => {}
             Message::Select(channel) => return Some(Action::Select(channel)),
             Message::ChannelDraft(draft) => self.channel_draft = draft,
             Message::AddChannel => {
@@ -195,7 +233,6 @@ impl ChatPanel {
         } else {
             "chat-placeholder"
         };
-        let ready = !self.draft.trim().is_empty();
         let input = row![
             button(
                 row![
@@ -215,7 +252,7 @@ impl ChatPanel {
             button(text(localizer.text("chat-send")))
                 .padding([gap::XS + gap::XXS, gap::M])
                 .style(style::primary)
-                .on_press_maybe(ready.then_some(Message::Send)),
+                .on_press_maybe(self.is_ready().then_some(Message::Send)),
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center);
@@ -223,7 +260,10 @@ impl ChatPanel {
         if let Some(members) = self.members(chat, localizer) {
             conversation = conversation.push(members);
         }
-        let conversation = conversation.push(list).push(input);
+        let conversation = conversation
+            .push(list)
+            .push(self.why_not_sent(localizer))
+            .push(input);
         container(
             column![
                 header,
@@ -377,6 +417,23 @@ impl ChatPanel {
             .spacing(gap::S)
             .width(CHANNELS_WIDTH)
             .into()
+    }
+
+    fn why_not_sent<'a>(&self, localizer: &Localizer) -> Option<Element<'a, Message>> {
+        let excess = self.excess();
+        let reason = if excess > 0 {
+            let mut args = FluentArgs::new();
+            args.set("count", excess);
+            localizer.format("chat-too-long", &args)
+        } else {
+            self.refused.clone()?
+        };
+        Some(
+            text(reason)
+                .size(font_size::SMALL)
+                .style(style::tone(Tone::Danger))
+                .into(),
+        )
     }
 }
 
@@ -670,14 +727,65 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_sent_draft_goes_away() {
-        let mut panel = ChatPanel::default();
-        panel.update(Message::Draft("Ready?".to_owned()));
+    fn shows(panel: &ChatPanel, words: &str) -> bool {
+        let localizer = Localizer::english();
+        panel
+            .why_not_sent(&localizer)
+            .is_some_and(|reason| simulator(reason).find(words).is_ok())
+    }
 
-        panel.clear_draft();
+    fn sending(text: &str) -> ChatPanel {
+        let mut panel = ChatPanel::default();
+        panel.update(Message::Draft(text.to_owned()));
+        assert!(panel.update(Message::Send).is_some());
+        panel.sending(text.trim().to_owned());
+        panel
+    }
+
+    #[test]
+    fn a_text_stays_in_the_field_until_the_server_has_it() {
+        let mut panel = sending("Ready?");
+        assert_eq!(panel.draft, "Ready?");
+        assert_eq!(panel.update(Message::Send), None);
+
+        panel.sent();
+
+        assert_eq!(panel.draft, "");
+    }
+
+    #[test]
+    fn the_words_after_a_sent_text_stay() {
+        let mut panel = sending(" Ready?");
+        panel.update(Message::Draft(" Ready? Page 4".to_owned()));
+
+        panel.sent();
+
+        assert_eq!(panel.draft, "Page 4");
+    }
+
+    #[test]
+    fn a_refused_text_stays_with_the_reason() {
+        let mut panel = sending("Ready?");
+
+        panel.refused("You are not a member of the channel.".to_owned());
+
+        assert_eq!(panel.draft, "Ready?");
+        assert!(panel.is_ready());
+        assert!(shows(&panel, "You are not a member of the channel."));
+    }
+
+    #[test]
+    fn a_text_that_is_too_long_is_not_sent_and_tells_how_much() {
+        let mut panel = ChatPanel::default();
+        panel.update(Message::Draft("a".repeat(MAX_CHAT_CHARACTERS + 12)));
 
         assert_eq!(panel.update(Message::Send), None);
+        assert!(shows(
+            &panel,
+            "The message is too long. Remove 12 characters."
+        ));
+        panel.update(Message::Draft("a".repeat(MAX_CHAT_CHARACTERS)));
+        assert!(panel.update(Message::Send).is_some());
     }
 
     #[test]

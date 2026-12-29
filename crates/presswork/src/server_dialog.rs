@@ -2,7 +2,7 @@ use std::fmt;
 
 use iced::widget::{button, column, container, row, space};
 use iced::{Element, Task};
-use presswork_api::{Document, Me, Membership, Project, Role};
+use presswork_api::{Document, IN_PROGRESS, Me, Membership, Project, Role};
 use presswork_client::{Api, ClientError};
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::style::{self, Tone};
@@ -1008,6 +1008,7 @@ pub(crate) fn problem(error: ClientError) -> Problem {
         ClientError::Token => Problem::Token,
         ClientError::Refused { code, .. } if code == "unauthenticated" => Problem::Expired,
         ClientError::Refused { code, .. } if code == "code_required" => Problem::CodeRequired,
+        ClientError::Refused { code, .. } if code == IN_PROGRESS => Problem::Unreachable,
         ClientError::Refused { message, .. } => Problem::Refused(message),
         ClientError::Status(status) => Problem::Status(status),
         _ => Problem::Unreachable,

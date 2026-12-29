@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
-use crate::offline_queue::{self, Change, Sent};
+use crate::offline_queue::{self, Change, Sent, Unsent};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 use crate::task_list::LIST_WIDTH;
 
@@ -33,7 +33,7 @@ pub(crate) enum Message {
     Toggle(Uuid),
     Open(Uuid),
     Changed(Uuid, TaskState, Result<ProjectTask, Problem>),
-    Queued(Change),
+    Queued(Unsent),
 }
 
 #[derive(Debug, Default)]

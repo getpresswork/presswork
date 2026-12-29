@@ -26,13 +26,14 @@ use presswork_api::{
     TwoFactorCode, TwoFactorSetup,
 };
 use presswork_api::{HouseStyleChange, HouseStyleText, Quotation, QuotationCheck};
-use presswork_api::{ProjectStage, StageChange};
+use presswork_api::{IDEMPOTENCY_KEY, ProjectStage, StageChange};
 use reqwest::header::CONTENT_TYPE;
-use reqwest::{RequestBuilder, Url};
+use reqwest::{IntoUrl, RequestBuilder, Url};
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use crate::live::{ClientError, server_base};
+use crate::upload::upload;
 
 const INVITE_PREFIX: &str = "pwi_";
 const RESET_PREFIX: &str = "pwr_";
@@ -43,17 +44,23 @@ const CONNECT_TIME: Duration = Duration::from_secs(15);
 const READ_TIME: Duration = Duration::from_secs(30);
 
 pub(crate) fn http_client() -> Result<reqwest::Client, ClientError> {
-    Ok(reqwest::Client::builder()
+    Ok(builder().read_timeout(READ_TIME).build()?)
+}
+
+fn builder() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .connect_timeout(CONNECT_TIME)
-        .read_timeout(READ_TIME)
-        .build()?)
 }
 
 #[derive(Debug, Clone)]
 pub struct Api {
     http: reqwest::Client,
+    /// The time limit of `http` includes the time to send the file, so files go through a
+    /// client without it.
+    uploads: reqwest::Client,
     server: String,
+    key: Option<Uuid>,
 }
 
 impl Api {
@@ -61,6 +68,8 @@ impl Api {
         let server = server_base(server)?.to_owned();
         Ok(Self {
             http: http_client()?,
+            uploads: builder().build()?,
+            key: None,
             server,
         })
     }
@@ -68,6 +77,16 @@ impl Api {
     #[must_use]
     pub fn server(&self) -> &str {
         &self.server
+    }
+
+    /// Sends new items with this key. The server makes an item with the same key only one
+    /// time, so a request without an answer can be sent again.
+    #[must_use]
+    pub fn once(&self, key: Uuid) -> Self {
+        Self {
+            key: Some(key),
+            ..self.clone()
+        }
     }
 
     pub async fn sign_in(
@@ -83,7 +102,7 @@ impl Api {
             device: device.to_owned(),
             code: code.map(str::to_owned),
         };
-        answer(self.http.post(self.url("/api/v1/sessions")).json(&request)).await
+        answer(self.post(self.url("/api/v1/sessions")).json(&request)).await
     }
 
     pub async fn accept_invite(
@@ -102,7 +121,7 @@ impl Api {
             code: code.map(str::to_owned),
         };
         let path = format!("/api/v1/invites/{token}/accept");
-        answer(self.http.post(self.url(&path)).json(&request)).await
+        answer(self.post(self.url(&path)).json(&request)).await
     }
 
     pub async fn reset_password(&self, token: &str, password: &str) -> Result<(), ClientError> {
@@ -111,7 +130,7 @@ impl Api {
             password: password.to_owned(),
         };
         let path = format!("/api/v1/password-resets/{token}");
-        nothing(self.http.post(self.url(&path)).json(&request)).await
+        nothing(self.post(self.url(&path)).json(&request)).await
     }
 
     pub async fn request_password_reset(&self, email: &str) -> Result<(), ClientError> {
@@ -119,8 +138,7 @@ impl Api {
             email: email.trim().to_owned(),
         };
         nothing(
-            self.http
-                .post(self.url("/api/v1/password-resets"))
+            self.post(self.url("/api/v1/password-resets"))
                 .json(&request),
         )
         .await
@@ -168,8 +186,7 @@ impl Api {
             expires_at,
         };
         answer(
-            self.http
-                .post(self.url("/api/v1/access-tokens"))
+            self.post(self.url("/api/v1/access-tokens"))
                 .bearer_auth(token)
                 .json(&request),
         )
@@ -192,8 +209,7 @@ impl Api {
             password: password.to_owned(),
         };
         nothing(
-            self.http
-                .post(self.url("/api/v1/me/password"))
+            self.post(self.url("/api/v1/me/password"))
                 .bearer_auth(token)
                 .json(&request),
         )
@@ -202,8 +218,7 @@ impl Api {
 
     pub async fn start_two_factor(&self, token: &str) -> Result<TwoFactorSetup, ClientError> {
         answer(
-            self.http
-                .post(self.url("/api/v1/me/two-factor/setup"))
+            self.post(self.url("/api/v1/me/two-factor/setup"))
                 .bearer_auth(token),
         )
         .await
@@ -218,8 +233,7 @@ impl Api {
             code: code.trim().to_owned(),
         };
         answer(
-            self.http
-                .post(self.url("/api/v1/me/two-factor"))
+            self.post(self.url("/api/v1/me/two-factor"))
                 .bearer_auth(token)
                 .json(&request),
         )
@@ -231,8 +245,7 @@ impl Api {
             code: code.trim().to_owned(),
         };
         nothing(
-            self.http
-                .post(self.url("/api/v1/me/two-factor/off"))
+            self.post(self.url("/api/v1/me/two-factor/off"))
                 .bearer_auth(token)
                 .json(&request),
         )
@@ -280,8 +293,7 @@ impl Api {
         request: &NewOrganization,
     ) -> Result<CreatedOrganization, ClientError> {
         answer(
-            self.http
-                .post(self.url("/api/v1/server/organizations"))
+            self.post(self.url("/api/v1/server/organizations"))
                 .bearer_auth(token)
                 .json(request),
         )
@@ -319,7 +331,7 @@ impl Api {
         user: Uuid,
     ) -> Result<ResetLink, ClientError> {
         let path = format!("/api/v1/server/users/{user}/password-reset");
-        answer(self.http.post(self.url(&path)).bearer_auth(token)).await
+        answer(self.post(self.url(&path)).bearer_auth(token)).await
     }
 
     pub async fn failed_jobs(&self, token: &str) -> Result<Vec<FailedJob>, ClientError> {
@@ -391,8 +403,7 @@ impl Api {
     ) -> Result<Annotation, ClientError> {
         let path = format!("/api/v1/editions/{edition}/annotations");
         answer(
-            self.http
-                .post(self.url(&path))
+            self.post(self.url(&path))
                 .bearer_auth(token)
                 .json(annotation),
         )
@@ -432,8 +443,7 @@ impl Api {
     ) -> Result<Annotation, ClientError> {
         let path = format!("/api/v1/annotations/{annotation}/replies");
         answer(
-            self.http
-                .post(self.url(&path))
+            self.post(self.url(&path))
                 .bearer_auth(token)
                 .json(&NewComment { text }),
         )
@@ -458,8 +468,7 @@ impl Api {
     ) -> Result<Vec<QuotationCheck>, ClientError> {
         let path = format!("/api/v1/organizations/{organization}/library/quotations");
         answer(
-            self.http
-                .post(self.url(&path))
+            self.post(self.url(&path))
                 .bearer_auth(token)
                 .json(quotations),
         )
@@ -504,13 +513,7 @@ impl Api {
         let request = NewProject {
             name: name.to_owned(),
         };
-        answer(
-            self.http
-                .post(self.url(&path))
-                .bearer_auth(token)
-                .json(&request),
-        )
-        .await
+        answer(self.post(self.url(&path)).bearer_auth(token).json(&request)).await
     }
 
     pub async fn documents(
@@ -532,7 +535,7 @@ impl Api {
         let request = NewDocument {
             path: path.to_owned(),
         };
-        answer(self.http.post(address).bearer_auth(token).json(&request)).await
+        answer(self.post(address).bearer_auth(token).json(&request)).await
     }
 
     pub async fn rename_document(
@@ -572,7 +575,8 @@ impl Api {
         let address = self.url(&format!("/api/v1/projects/{project}/files"));
         let mut address = Url::parse(&address).map_err(|_| ClientError::Address)?;
         address.query_pairs_mut().append_pair("path", path);
-        answer(self.http.put(address).bearer_auth(token).body(content)).await
+        let request = self.uploads.put(address).bearer_auth(token);
+        upload(request, content, answer).await
     }
 
     pub async fn project_file(&self, token: &str, file: Uuid) -> Result<Vec<u8>, ClientError> {
@@ -626,13 +630,7 @@ impl Api {
         let request = NewComment {
             text: text.to_owned(),
         };
-        answer(
-            self.http
-                .post(self.url(&path))
-                .bearer_auth(token)
-                .json(&request),
-        )
-        .await
+        answer(self.post(self.url(&path)).bearer_auth(token).json(&request)).await
     }
 
     pub async fn create_task(
@@ -642,7 +640,7 @@ impl Api {
         new: &NewTask,
     ) -> Result<Task, ClientError> {
         let path = format!("/api/v1/projects/{project}/tasks");
-        answer(self.http.post(self.url(&path)).bearer_auth(token).json(new)).await
+        answer(self.post(self.url(&path)).bearer_auth(token).json(new)).await
     }
 
     pub async fn update_task(
@@ -688,13 +686,7 @@ impl Api {
         let request = NewRevision {
             message: message.to_owned(),
         };
-        answer(
-            self.http
-                .post(self.url(&path))
-                .bearer_auth(token)
-                .json(&request),
-        )
-        .await
+        answer(self.post(self.url(&path)).bearer_auth(token).json(&request)).await
     }
 
     pub async fn revision_text(
@@ -743,7 +735,7 @@ impl Api {
         new: &NewTicket,
     ) -> Result<Ticket, ClientError> {
         let path = format!("/api/v1/documents/{document}/tickets");
-        answer(self.http.post(self.url(&path)).bearer_auth(token).json(new)).await
+        answer(self.post(self.url(&path)).bearer_auth(token).json(new)).await
     }
 
     pub async fn comment_ticket(
@@ -756,13 +748,7 @@ impl Api {
         let request = NewComment {
             text: text.to_owned(),
         };
-        answer(
-            self.http
-                .post(self.url(&path))
-                .bearer_auth(token)
-                .json(&request),
-        )
-        .await
+        answer(self.post(self.url(&path)).bearer_auth(token).json(&request)).await
     }
 
     pub async fn change_ticket(
@@ -860,13 +846,7 @@ impl Api {
         invite: &NewInvite,
     ) -> Result<CreatedInvite, ClientError> {
         let path = format!("/api/v1/organizations/{organization}/invites");
-        answer(
-            self.http
-                .post(self.url(&path))
-                .bearer_auth(token)
-                .json(invite),
-        )
-        .await
+        answer(self.post(self.url(&path)).bearer_auth(token).json(invite)).await
     }
 
     pub async fn revoke_invite(
@@ -900,13 +880,7 @@ impl Api {
             name: name.to_owned(),
             private,
         };
-        answer(
-            self.http
-                .post(self.url(&path))
-                .bearer_auth(token)
-                .json(&request),
-        )
-        .await
+        answer(self.post(self.url(&path)).bearer_auth(token).json(&request)).await
     }
 
     pub async fn add_channel_members(
@@ -919,13 +893,7 @@ impl Api {
         let request = NewChannelMembers {
             members: members.to_vec(),
         };
-        answer(
-            self.http
-                .post(self.url(&path))
-                .bearer_auth(token)
-                .json(&request),
-        )
-        .await
+        answer(self.post(self.url(&path)).bearer_auth(token).json(&request)).await
     }
 
     pub async fn post_chat_message(
@@ -940,13 +908,7 @@ impl Api {
             text: text.to_owned(),
             reply_to,
         };
-        answer(
-            self.http
-                .post(self.url(&path))
-                .bearer_auth(token)
-                .json(&request),
-        )
-        .await
+        answer(self.post(self.url(&path)).bearer_auth(token).json(&request)).await
     }
 
     pub async fn remove_channel_member(
@@ -969,13 +931,7 @@ impl Api {
         let request = NewDirectChannel {
             members: members.to_vec(),
         };
-        answer(
-            self.http
-                .post(self.url(&path))
-                .bearer_auth(token)
-                .json(&request),
-        )
-        .await
+        answer(self.post(self.url(&path)).bearer_auth(token).json(&request)).await
     }
 
     pub async fn reference(
@@ -1006,14 +962,12 @@ impl Api {
                 query.append_pair("reply_to", &reply_to.to_string());
             }
         }
-        answer(
-            self.http
-                .post(address)
-                .bearer_auth(token)
-                .header(CONTENT_TYPE, media_type)
-                .body(content),
-        )
-        .await
+        let request = self
+            .uploads
+            .post(address)
+            .bearer_auth(token)
+            .header(CONTENT_TYPE, media_type);
+        upload(request, content, answer).await
     }
 
     pub async fn library_file(&self, token: &str, edition: Uuid) -> Result<Vec<u8>, ClientError> {
@@ -1051,13 +1005,7 @@ impl Api {
         proof: &NewProof,
     ) -> Result<CreatedProof, ClientError> {
         let path = format!("/api/v1/projects/{project}/proofs");
-        answer(
-            self.http
-                .post(self.url(&path))
-                .bearer_auth(token)
-                .json(proof),
-        )
-        .await
+        answer(self.post(self.url(&path)).bearer_auth(token).json(proof)).await
     }
 
     pub async fn put_proof_page(
@@ -1068,14 +1016,12 @@ impl Api {
         image: Vec<u8>,
     ) -> Result<(), ClientError> {
         let path = format!("/api/v1/proofs/{proof}/pages/{page}");
-        nothing(
-            self.http
-                .put(self.url(&path))
-                .bearer_auth(token)
-                .header(CONTENT_TYPE, PNG)
-                .body(image),
-        )
-        .await
+        let request = self
+            .uploads
+            .put(self.url(&path))
+            .bearer_auth(token)
+            .header(CONTENT_TYPE, PNG);
+        upload(request, image, nothing).await
     }
 
     pub async fn close_proof(&self, token: &str, proof: Uuid) -> Result<(), ClientError> {
@@ -1111,8 +1057,7 @@ impl Api {
     pub async fn read_notifications(&self, token: &str, ids: &[Uuid]) -> Result<(), ClientError> {
         let request = ReadNotifications { ids: ids.to_vec() };
         nothing(
-            self.http
-                .post(self.url("/api/v1/notifications/read"))
+            self.post(self.url("/api/v1/notifications/read"))
                 .bearer_auth(token)
                 .json(&request),
         )
@@ -1131,7 +1076,7 @@ impl Api {
         new: &NewWork,
     ) -> Result<Work, ClientError> {
         let path = format!("/api/v1/organizations/{organization}/works");
-        answer(self.http.post(self.url(&path)).bearer_auth(token).json(new)).await
+        answer(self.post(self.url(&path)).bearer_auth(token).json(new)).await
     }
 
     pub async fn add_edition(
@@ -1141,12 +1086,12 @@ impl Api {
         new: &NewEdition,
     ) -> Result<Edition, ClientError> {
         let path = format!("/api/v1/works/{work}/editions");
-        answer(self.http.post(self.url(&path)).bearer_auth(token).json(new)).await
+        answer(self.post(self.url(&path)).bearer_auth(token).json(new)).await
     }
 
     pub async fn set_standard(&self, token: &str, edition: Uuid) -> Result<Work, ClientError> {
         let path = format!("/api/v1/editions/{edition}/standard");
-        answer(self.http.post(self.url(&path)).bearer_auth(token)).await
+        answer(self.post(self.url(&path)).bearer_auth(token)).await
     }
 
     pub async fn set_page_map(
@@ -1173,14 +1118,12 @@ impl Api {
         file: Vec<u8>,
     ) -> Result<Work, ClientError> {
         let path = format!("/api/v1/editions/{edition}/file");
-        answer(
-            self.http
-                .put(self.url(&path))
-                .bearer_auth(token)
-                .header(CONTENT_TYPE, PDF)
-                .body(file),
-        )
-        .await
+        let request = self
+            .uploads
+            .put(self.url(&path))
+            .bearer_auth(token)
+            .header(CONTENT_TYPE, PDF);
+        upload(request, file, answer).await
     }
 
     pub async fn search(
@@ -1197,6 +1140,14 @@ impl Api {
 
     fn url(&self, path: &str) -> String {
         format!("{}{path}", self.server)
+    }
+
+    fn post(&self, address: impl IntoUrl) -> RequestBuilder {
+        let request = self.http.post(address);
+        match self.key {
+            Some(key) => request.header(IDEMPOTENCY_KEY, key.to_string()),
+            None => request,
+        }
     }
 }
 

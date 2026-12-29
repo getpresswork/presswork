@@ -4793,3 +4793,18 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The desktop shows **Signed out** when the server does not accept the session. The open project stays, with the changes that the server does not have. After the next sign-in of the same person, the desktop sends them.
 - **Reason:** A person signs a device out because someone else has it. Before this, a connection that was open continued to get all changes. An invite link let a person guess the password of a known user without a limit and without the second factor. It could also leave an organization without an administrator.
 - **Other options:** Examine the session of each connection at a regular interval. The device then gets texts until the next examination. Close the project when the session ends. Then the text that was not sent is lost.
+
+## D478. No lost and no double changes on a bad network
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Default, from an examination of the full code. This adds to D232 and D256.
+- **Decision:**
+  - A request that makes a new item can have the header `Idempotency-Key` with a UUID. The server runs it one time for each user and key, and keeps the answer in the table `keyed_requests` for 30 days. A repeated request gets that answer. A request that the server refused can run again with the same key.
+  - If the first request still runs, the answer is `409` with the code `in_progress`. If it has no answer after one minute, it was interrupted, and the next request runs.
+  - The desktop makes one key for each new ticket, reply, task, comment, and chat message. The offline queue keeps the key, so each later attempt uses it.
+  - The desktop sends each chat message with a request, not with `Say`. The text stays in the field until the server has it or the queue keeps it.
+  - The desktop does not send a chat message with more than 4000 characters. It tells how many characters to remove.
+  - The client and the server send a ping on the live connection every 20 seconds. A side closes the connection if the other side sends nothing for 60 seconds. Then the desktop connects again.
+  - An upload has no limit for its full time. It stops if no part of the file moves for 60 seconds, or if the server does not answer in 5 minutes after the last part.
+- **Reason:** A lost answer and a lost request look the same to the client. Before this, the queue sent such a change again, and the task or the comment was there two times. The live connection gives no answer to `Say`, so the text of a refused message was lost. A connection that breaks without a sign stays open for up to 15 minutes, and the status bar showed it as live. A file that needed more than 30 seconds did not reach the server.
+- **Other options:** An ID for each new item from the client. This needs a change in each table, and the server cannot send the notifications only one time. An acknowledgment for each live message, which needs a new version of the protocol and does the same as the request.
+- **Not in this version:** A key for files, proofs, and channels.

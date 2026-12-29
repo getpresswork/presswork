@@ -648,6 +648,10 @@ chat-title = Chat · { $organization } · #{ $channel }
 chat-empty = No messages yet. Write the first message.
 chat-placeholder = Write a message
 chat-send = Send
+chat-too-long = { $count ->
+    [one] The message is too long. Remove 1 character.
+   *[other] The message is too long. Remove { $count } characters.
+}
 chat-new-channel = New channel name
 chat-add-channel = Add channel
 chat-private = Private

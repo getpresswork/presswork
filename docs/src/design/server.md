@@ -184,6 +184,8 @@ It cannot start with `/`. It cannot contain an empty part, `.`, `..`, a control 
 - For each document that has subscribers, the server keeps a Loro document in memory. When the last subscriber leaves, the server removes the document from memory.
 - If the server cannot store an update, it ends all subscriptions of the document and loads the document from the database again. The clients subscribe again, and the version vectors bring back each change that the server did not store.
 - A WebSocket message can have 16 MiB or less.
+- A `POST` with the header `Idempotency-Key` runs one time for each key and user. The server keeps the key and the answer for 30 days (D478).
+- The server sends a ping on each live connection every 20 seconds. It closes a connection that sends nothing for 60 seconds.
 - In milestone 1, live sync operates in one server process (D127).
 
 ### Library in milestone 1

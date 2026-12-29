@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row};
@@ -24,6 +25,9 @@ use crate::tool_header;
 const FILE: &str = "offline-queue.json";
 const SEND_NOW: &str = "offline-send-now-button";
 const SHORT: usize = 60;
+const NOT_FOUND: &str = "not_found";
+/// The time between two attempts while the live connection is open.
+pub(crate) const PAUSE: Duration = Duration::from_secs(30);
 
 #[cfg(test)]
 pub(crate) const TEXT_IDS: [&str; 14] = [
@@ -79,6 +83,23 @@ pub(crate) enum Change {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reply_to: Option<Uuid>,
     },
+}
+
+/// A change that has no answer from the server. The server can have the change already, so
+/// each attempt to send it uses the same key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Unsent {
+    key: Uuid,
+    pub(crate) change: Change,
+}
+
+impl From<Change> for Unsent {
+    fn from(change: Change) -> Self {
+        Self {
+            key: Uuid::now_v7(),
+            change,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -137,10 +158,11 @@ pub(crate) async fn send(api: &Api, token: &str, change: &Change) -> Result<Sent
         Change::EditTask { task, change } => {
             Sent::Task(Box::new(api.update_task(token, *task, change).await?))
         }
-        Change::DeleteTask { task } => {
-            api.delete_task(token, *task).await?;
-            Sent::Deleted(*task)
-        }
+        Change::DeleteTask { task } => match api.delete_task(token, *task).await {
+            Err(ClientError::Refused { code, .. }) if code == NOT_FOUND => Sent::Deleted(*task),
+            Err(error) => return Err(error),
+            Ok(()) => Sent::Deleted(*task),
+        },
         Change::TaskComment { task, text } => {
             Sent::Comment(*task, Box::new(api.comment_task(token, *task, text).await?))
         }
@@ -160,24 +182,25 @@ pub(crate) fn request<M: Send + 'static>(
     connection: &Connection,
     change: Change,
     done: impl FnOnce(Result<Sent, Problem>) -> M + Send + 'static,
-    queued: impl FnOnce(Change) -> M + Send + 'static,
+    queued: impl FnOnce(Unsent) -> M + Send + 'static,
 ) -> Task<M> {
     let Connection { api, token, .. } = connection.clone();
+    let unsent = Unsent::from(change);
     Task::perform(
         async move {
-            match send(&api, &token, &change).await {
+            match send(&api.once(unsent.key), &token, &unsent.change).await {
                 Ok(sent) => Ok(sent),
                 Err(error) => match problem(error) {
                     Problem::Unreachable => Err(None),
                     other => Err(Some(other)),
                 },
             }
-            .map_err(|failure| (failure, change))
+            .map_err(|failure| (failure, unsent))
         },
         move |result| match result {
             Ok(sent) => done(Ok(sent)),
             Err((Some(problem), _)) => done(Err(problem)),
-            Err((None, change)) => queued(change),
+            Err((None, unsent)) => queued(unsent),
         },
     )
 }
@@ -185,6 +208,8 @@ pub(crate) fn request<M: Send + 'static>(
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Entry {
     pub(crate) id: u64,
+    #[serde(default = "Uuid::now_v7")]
+    pub(crate) key: Uuid,
     pub(crate) server: String,
     pub(crate) account: String,
     pub(crate) change: Change,
@@ -233,10 +258,12 @@ impl OfflineQueue {
         self.open = !self.open;
     }
 
-    pub(crate) fn push(&mut self, connection: &Connection, change: Change) {
+    pub(crate) fn push(&mut self, connection: &Connection, unsent: impl Into<Unsent>) {
+        let Unsent { key, change } = unsent.into();
         let id = self.entries.iter().map(|entry| entry.id).max().unwrap_or(0) + 1;
         self.entries.push(Entry {
             id,
+            key,
             server: connection.api.server().to_owned(),
             account: connection.user_name.clone(),
             change,
@@ -576,7 +603,7 @@ mod tests {
     #[derive(Debug)]
     enum Outcome {
         Done,
-        Queued(Change),
+        Queued(Unsent),
     }
 
     #[test]
@@ -626,9 +653,64 @@ mod tests {
         ));
 
         assert!(
-            matches!(outcomes.as_slice(), [Outcome::Queued(change)] if *change == comment("Twelve.")),
+            matches!(outcomes.as_slice(), [Outcome::Queued(unsent)] if unsent.change == comment("Twelve.")),
             "{outcomes:?}"
         );
+    }
+
+    #[test]
+    fn a_change_keeps_its_key_in_the_queue_and_on_disk() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join(FILE);
+        let ann = connection("https://press.example.com", "Ann");
+        let mut queue = OfflineQueue::load(Some(file.clone()));
+        let unsent = Unsent::from(comment("Twelve."));
+
+        queue.push(&ann, unsent.clone());
+
+        let loaded = OfflineQueue::load(Some(file));
+        assert_eq!(loaded.next_waiting(&ann).unwrap().key, unsent.key);
+    }
+
+    #[test]
+    fn a_queue_of_an_older_version_without_keys_loads() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join(FILE);
+        let ann = connection("https://press.example.com", "Ann");
+        let mut queue = OfflineQueue::load(Some(file.clone()));
+        queue.push(&ann, comment("Twelve."));
+        let text = fs::read_to_string(&file).unwrap();
+        let mut entries: serde_json::Value = serde_json::from_str(&text).unwrap();
+        entries[0].as_object_mut().unwrap().remove("key").unwrap();
+        fs::write(&file, entries.to_string()).unwrap();
+
+        let loaded = OfflineQueue::load(Some(file));
+
+        assert_eq!(
+            loaded.next_waiting(&ann).unwrap().change,
+            comment("Twelve.")
+        );
+    }
+
+    #[test]
+    fn a_task_that_is_already_deleted_counts_as_deleted() {
+        let task = Uuid::from_u128(3);
+        let gone = serde_json::json!({
+            "code": "not_found",
+            "message": "The item does not exist.",
+        });
+        let base = crate::testing::serve(vec![
+            crate::testing::Route::json(&format!("DELETE /api/v1/tasks/{task}"), &gone).status(404),
+        ]);
+
+        let outcomes = crate::testing::run_task(request(
+            &connection(&base, "Ann"),
+            Change::DeleteTask { task },
+            Sent::deleted,
+            |_| Err(Problem::Unreachable),
+        ));
+
+        assert!(matches!(outcomes.as_slice(), [Ok(())]), "{outcomes:?}");
     }
 
     #[test]

@@ -33,6 +33,8 @@ pub struct NewChannelMembers {
     pub members: Vec<Uuid>,
 }
 
+pub const MAX_CHAT_CHARACTERS: usize = 4000;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct NewChatMessage {
     pub text: String,

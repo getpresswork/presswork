@@ -20,7 +20,7 @@ use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
-use crate::offline_queue::{self, Change, Sent};
+use crate::offline_queue::{self, Change, Sent, Unsent};
 use crate::right_click;
 use crate::server_dialog::{Account, Connection, Problem, problem, problem_text};
 use crate::your_tasks::due_text;
@@ -93,7 +93,7 @@ pub(crate) enum Message {
     Draft(String),
     Add,
     Added(Result<ProjectTask, Problem>),
-    Queued(Change),
+    Queued(Unsent),
     CommentsLoaded(Uuid, Result<Vec<Comment>, Problem>),
     CommentDraft(String),
     Mention(Uuid),
@@ -291,21 +291,13 @@ impl TaskList {
                 self.changed(task);
                 self.draft.clear();
             }
-            Message::Queued(Change::NewTask { .. }) => self.draft.clear(),
-            Message::Queued(Change::TaskComment { .. }) => self.comment_draft.clear(),
-            Message::Queued(Change::EditTask { task, change }) => {
-                if change.title.is_some() || change.description.is_some() {
-                    self.text_form.take_if(|form| form.task == task);
-                }
-            }
-            Message::Queued(Change::DeleteTask { task }) | Message::Deleted(task, Ok(())) => {
-                self.removed(task);
-            }
+            Message::Queued(unsent) => self.queued(&unsent.change),
+            Message::Deleted(task, Ok(())) => self.removed(task),
             Message::Deleted(_, Err(problem)) => {
                 self.deleting = false;
                 self.problem = Some(problem);
             }
-            Message::Queued(_) | Message::Link(_) => {}
+            Message::Link(_) => {}
             Message::ChangeText(id) => {
                 self.text_form = self.task(id).map(TextForm::of);
                 return TextForm::focus();
@@ -387,6 +379,20 @@ impl TaskList {
             move |result| Message::Deleted(id, Sent::deleted(result)),
             Message::Queued,
         )
+    }
+
+    fn queued(&mut self, change: &Change) {
+        match change {
+            Change::NewTask { .. } => self.draft.clear(),
+            Change::TaskComment { .. } => self.comment_draft.clear(),
+            Change::EditTask { task, change } => {
+                if change.title.is_some() || change.description.is_some() {
+                    self.text_form.take_if(|form| form.task == *task);
+                }
+            }
+            Change::DeleteTask { task } => self.removed(*task),
+            _ => {}
+        }
     }
 
     pub(crate) fn removed(&mut self, id: Uuid) {
@@ -1241,13 +1247,13 @@ mod tests {
         let _ = list.update(Message::Draft("Print".to_owned()), &connection());
 
         let _ = list.update(
-            Message::Queued(Change::NewTask {
+            Message::Queued(Unsent::from(Change::NewTask {
                 project: NOTES,
                 task: NewTask {
                     title: "Print".to_owned(),
                     ..NewTask::default()
                 },
-            }),
+            })),
             &connection(),
         );
         assert!(clicks(&list, "Add").is_empty());
@@ -1499,7 +1505,7 @@ mod tests {
             task: COVER,
             text: "Nine.".to_owned(),
         };
-        let _ = list.update(Message::Queued(queued), &connection());
+        let _ = list.update(Message::Queued(queued.into()), &connection());
         assert_eq!(list.comment_draft, "");
         let _ = list.update(Message::CommentDraft("Half a".to_owned()), &connection());
 
@@ -1939,7 +1945,7 @@ mod tests {
             task: COVER,
             change,
         };
-        let _ = list.update(Message::Queued(queued), &connection());
+        let _ = list.update(Message::Queued(queued.into()), &connection());
         assert!(!shows(&list, "Save"));
     }
 
@@ -2019,7 +2025,7 @@ mod tests {
         assert!(shows(&list, "Proof the cover"));
 
         let queued = Change::DeleteTask { task: COVER };
-        let _ = list.update(Message::Queued(queued), &connection());
+        let _ = list.update(Message::Queued(queued.into()), &connection());
         assert!(!shows(&list, "Proof the cover"));
     }
 

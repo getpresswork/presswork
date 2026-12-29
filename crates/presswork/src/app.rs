@@ -136,6 +136,7 @@ use notices::NoticeAction;
 mod annotations;
 mod book_board;
 mod book_index;
+mod chat;
 mod compiling;
 mod covers;
 mod data_files;
@@ -602,6 +603,7 @@ pub(crate) enum Message {
     ChatFile(chat_files::Event),
     Offline(offline_queue::Message),
     QueueSent(u64, Result<offline_queue::Sent, server_dialog::Problem>),
+    FlushQueue,
     Inbox(inbox_panel::Message),
     Related(related_panel::Message),
     ProjectSearch(project_search::Message),
@@ -4346,97 +4348,6 @@ impl App {
         }
     }
 
-    fn chat_message(&mut self, message: chat_panel::Message) -> Task<Message> {
-        let opening = matches!(message, chat_panel::Message::Toggle) && !self.chat.is_open();
-        let action = self.chat.update(message);
-        let mut task = Task::none();
-        if let Some(live) = &mut self.live {
-            match action {
-                Some(chat_panel::Action::Send(text)) => {
-                    if live.say(&text) {
-                        self.chat.clear_draft();
-                    } else if let Some((channel, reply_to)) = live.chat_target() {
-                        self.offline.push(
-                            live.connection(),
-                            offline_queue::Change::ChatMessage {
-                                channel,
-                                text,
-                                reply_to,
-                            },
-                        );
-                        self.chat.clear_draft();
-                    }
-                }
-                Some(chat_panel::Action::Select(channel)) => live.select_channel(channel),
-                Some(chat_panel::Action::Attach) => {
-                    task = chat_files::pick(self.main_window)
-                        .map(|picked| Message::ChatFile(chat_files::Event::Picked(picked)));
-                }
-                Some(chat_panel::Action::SaveFile(file)) => {
-                    let title = self.localizer.text("chat-save-file");
-                    task = chat_files::target(self.main_window, &file, title).map(move |path| {
-                        Message::ChatFile(chat_files::Event::Target(file.clone(), path))
-                    });
-                }
-                Some(chat_panel::Action::Thread(message)) => live.open_thread(message),
-                Some(chat_panel::Action::CloseThread) => live.close_thread(),
-                Some(chat_panel::Action::Direct(person)) => task = direct_channel(live, person),
-                Some(chat_panel::Action::Link(link)) => return self.follow_link(link),
-                Some(chat_panel::Action::AddMember(person)) => {
-                    if let Some(channel) = live.chat().and_then(Chat::selected) {
-                        let server_dialog::Connection { api, token, .. } =
-                            live.connection().clone();
-                        task = Task::perform(
-                            async move {
-                                api.add_channel_members(&token, channel, &[person])
-                                    .await
-                                    .map_err(server_dialog::problem)
-                            },
-                            Message::ChannelGrown,
-                        );
-                    }
-                }
-                Some(chat_panel::Action::RemoveMember(person)) => {
-                    if let Some(channel) = live.chat().and_then(Chat::selected) {
-                        let server_dialog::Connection { api, token, .. } =
-                            live.connection().clone();
-                        task = Task::perform(
-                            async move {
-                                api.remove_channel_member(&token, channel, person)
-                                    .await
-                                    .map_err(server_dialog::problem)
-                            },
-                            move |result| Message::MemberRemoved(channel, person, result),
-                        );
-                    }
-                }
-                Some(chat_panel::Action::Create { name, private }) => {
-                    if let Some(organization) = live.chat().map(Chat::organization) {
-                        let server_dialog::Connection { api, token, .. } =
-                            live.connection().clone();
-                        task = Task::perform(
-                            async move {
-                                api.create_channel(&token, organization, &name, private)
-                                    .await
-                                    .map_err(server_dialog::problem)
-                            },
-                            Message::ChannelCreated,
-                        );
-                    }
-                }
-                None => {}
-            }
-        }
-        if opening {
-            self.logs.update(log_panel::Message::Close);
-            self.toolchains.close();
-            self.inbox.close();
-            self.offline.close();
-            return Task::batch([task, self.load_channels(), self.load_chat_people()]);
-        }
-        task
-    }
-
     fn load_channels(&self) -> Task<Message> {
         let Some(live) = &self.live else {
             return Task::none();
@@ -4530,9 +4441,22 @@ impl App {
         Task::batch([task, self.open_notification(&notification)])
     }
 
-    fn queue_change(&mut self, change: offline_queue::Change) {
+    fn queue_change(&mut self, unsent: offline_queue::Unsent) {
         if let Some(live) = &self.live {
-            self.offline.push(live.connection(), change);
+            self.offline.push(live.connection(), unsent);
+        }
+    }
+
+    /// A request can end without an answer while the live connection stays open. Then no
+    /// new connection starts the queue again.
+    fn queue_time(&self) -> Subscription<Message> {
+        let waits = self.live.as_ref().is_some_and(|live| {
+            live.is_connected() && self.offline.next_waiting(live.connection()).is_some()
+        });
+        if waits {
+            iced::time::every(offline_queue::PAUSE).map(|_| Message::FlushQueue)
+        } else {
+            Subscription::none()
         }
     }
 
@@ -4551,7 +4475,7 @@ impl App {
         let server_dialog::Connection { api, token, .. } = connection;
         Task::perform(
             async move {
-                offline_queue::send(&api, &token, &entry.change)
+                offline_queue::send(&api.once(entry.key), &token, &entry.change)
                     .await
                     .map_err(server_dialog::problem)
             },
@@ -4623,6 +4547,7 @@ impl App {
             Message::ChatPeople(people) => self.chat.set_people(people),
 
             Message::Offline(message) => return self.offline_message(&message),
+            Message::FlushQueue => return self.flush_queue(),
             Message::QueueSent(id, result) => return self.queue_sent(id, result),
             Message::Admin(message) => return self.admin_message(message),
             Message::HouseStyle(organization, result) => {
@@ -6037,6 +5962,7 @@ impl App {
             live,
             unsaved,
             self.notice_time(),
+            self.queue_time(),
             self.kept_places(),
             self.missing_packages(),
             self.load(),
@@ -13536,9 +13462,13 @@ mod tests {
     const SERVER_DOCUMENT: uuid::Uuid = uuid::Uuid::from_u128(4);
 
     pub(super) fn signed_in(app: &mut App) {
+        signed_in_at(app, "https://press.example.com");
+    }
+
+    fn signed_in_at(app: &mut App, server: &str) {
         send(app, Message::MenuItem(menu::Item::Connect));
         let connection = server_dialog::Connection {
-            api: presswork_client::Api::new("https://press.example.com").unwrap(),
+            api: presswork_client::Api::new(server).unwrap(),
             token: "pws_ann".to_owned(),
             user_name: "Ann".to_owned(),
         };
@@ -14618,17 +14548,20 @@ mod tests {
 
         send(
             &mut app,
-            Message::Tickets(ticket_panel::Message::Queued(reply.clone())),
+            Message::Tickets(ticket_panel::Message::Queued(reply.clone().into())),
         );
         send(
             &mut app,
-            Message::Tasks(task_list::Message::Queued(offline_queue::Change::NewTask {
-                project: uuid::Uuid::from_u128(2),
-                task: presswork_api::NewTask {
-                    title: "Print".to_owned(),
-                    ..presswork_api::NewTask::default()
-                },
-            })),
+            Message::Tasks(task_list::Message::Queued(
+                offline_queue::Change::NewTask {
+                    project: uuid::Uuid::from_u128(2),
+                    task: presswork_api::NewTask {
+                        title: "Print".to_owned(),
+                        ..presswork_api::NewTask::default()
+                    },
+                }
+                .into(),
+            )),
         );
         assert!(simulator(app.view()).find("To send: 2").is_ok());
         send(&mut app, Message::Offline(offline_queue::Message::Toggle));
@@ -15108,7 +15041,14 @@ mod tests {
     }
 
     fn open_with_chat(app: &mut App) -> futures::channel::mpsc::UnboundedReceiver<ClientMessage> {
-        signed_in(app);
+        open_with_chat_at(app, "https://press.example.com")
+    }
+
+    fn open_with_chat_at(
+        app: &mut App,
+        server: &str,
+    ) -> futures::channel::mpsc::UnboundedReceiver<ClientMessage> {
+        signed_in_at(app, server);
         let project = uuid::Uuid::from_u128(2);
         let document = presswork_api::Document {
             id: SERVER_DOCUMENT,
@@ -15249,29 +15189,78 @@ mod tests {
         );
     }
 
-    #[test]
-    fn send_in_the_chat_sends_the_text_and_clears_the_draft() {
+    /// Opens the chat on a server, writes a text, and presses Send.
+    fn say_at(server: &str, text: &str) -> App {
         let mut app = app();
-        let mut receiver = open_with_chat(&mut app);
-        drained(&mut receiver);
+        let _receiver = open_with_chat_at(&mut app, server);
+        send(
+            &mut app,
+            Message::Live(live_session::Event::Received(ServerMessage::Joined {
+                unread: 0,
+                organization: PRESS_ORGANIZATION,
+                channel: GENERAL_CHANNEL,
+                messages: Vec::new(),
+            })),
+        );
         send(&mut app, Message::Chat(chat_panel::Message::Toggle));
         send(
             &mut app,
-            Message::Chat(chat_panel::Message::Draft("Ready.".to_owned())),
+            Message::Chat(chat_panel::Message::Draft(text.to_owned())),
         );
+        let pressed = app.update(Message::Chat(chat_panel::Message::Send));
+        for message in crate::testing::run_task(pressed) {
+            send(&mut app, message);
+        }
+        app
+    }
 
-        send(&mut app, Message::Chat(chat_panel::Message::Send));
+    #[test]
+    fn send_in_the_chat_clears_the_field_after_the_server_has_the_text() {
+        let said = serde_json::json!({
+            "id": uuid::Uuid::from_u128(6),
+            "organization": PRESS_ORGANIZATION,
+            "author": uuid::Uuid::from_u128(8),
+            "author_name": "Ann",
+            "text": "Ready.",
+            "sent_at": "2026-12-03T08:00:00Z",
+            "channel": GENERAL_CHANNEL,
+        });
+        let route = format!("POST /api/v1/channels/{GENERAL_CHANNEL}/messages");
+        let server =
+            crate::testing::serve(vec![crate::testing::Route::json(&route, &said).status(201)]);
 
-        assert_eq!(
-            drained(&mut receiver),
-            [ClientMessage::Say {
-                organization: PRESS_ORGANIZATION,
-                channel: None,
-                text: "Ready.".to_owned(),
-                reply_to: None,
-            }]
-        );
-        assert!(simulator(app.view()).find("Ready.").is_err());
+        let app = say_at(&server, "Ready.");
+
+        let mut ui = simulator(app.view());
+        assert!(ui.find("Ready.").is_err());
+        assert!(ui.find("To send: 1").is_err());
+    }
+
+    #[test]
+    fn a_refused_chat_message_stays_in_the_field_with_the_reason() {
+        let refusal = serde_json::json!({
+            "code": "invalid_request",
+            "message": "The message answers a reply.",
+        });
+        let route = format!("POST /api/v1/channels/{GENERAL_CHANNEL}/messages");
+        let server = crate::testing::serve(vec![
+            crate::testing::Route::json(&route, &refusal).status(400),
+        ]);
+
+        let app = say_at(&server, "Ready.");
+
+        let mut ui = simulator(app.view());
+        assert!(ui.find("Ready.").is_ok());
+        assert!(ui.find("The message answers a reply.").is_ok());
+    }
+
+    #[test]
+    fn a_chat_message_without_an_answer_waits_in_the_queue() {
+        let app = say_at("http://127.0.0.1:1", "Ready.");
+
+        let mut ui = simulator(app.view());
+        assert!(ui.find("Ready.").is_err());
+        assert!(ui.find("To send: 1").is_ok());
     }
 
     #[test]
