@@ -5,14 +5,16 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
-use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use super::*;
 
 const SECRET: &str = "secret words";
 const RESULT: &str = "result.txt";
+const WAIT: Duration = Duration::from_millis(500);
 
 /// The arguments that make this test program run one ignored test.
 fn only(test: &str) -> Vec<OsString> {
@@ -42,9 +44,10 @@ fn word<T>(result: &io::Result<T>) -> &'static str {
 #[ignore = "the other tests start it"]
 fn program() {
     let paths: Vec<PathBuf> = own_arguments().map(PathBuf::from).collect();
-    let [scratch, book, secret, address] = &paths[..] else {
+    let [scratch, book, secret, connection, mail] = &paths[..] else {
         return;
     };
+    let address = |path: &Path| path.to_str().unwrap().parse::<SocketAddr>().unwrap();
     let page = book.join("main.typ");
     let own = scratch.join("own.txt");
     let empty = |path: &Path| fs::OpenOptions::new().write(true).truncate(true).open(path);
@@ -66,14 +69,7 @@ fn program() {
         ("read its own file", word(&fs::read(&own))),
         (
             "connect",
-            word(&TcpStream::connect(address.to_str().unwrap())),
-        ),
-        (
-            "send",
-            word(
-                &UdpSocket::bind("127.0.0.1:0")
-                    .and_then(|socket| socket.send_to(b"words", address.to_str().unwrap())),
-            ),
+            word(&TcpStream::connect_timeout(&address(connection), WAIT)),
         ),
         (
             "read a variable",
@@ -85,6 +81,9 @@ fn program() {
         ),
     ];
     done.extend(system_actions(scratch, book, secret));
+    // Windows tells nothing about a message that it stops. The test looks for it.
+    let _ =
+        UdpSocket::bind("127.0.0.1:0").and_then(|socket| socket.send_to(b"words", address(mail)));
     let lines: Vec<String> = done
         .iter()
         .map(|(name, word)| format!("{name}={word}\n"))
@@ -137,6 +136,7 @@ fn system_actions(scratch: &Path, book: &Path, secret: &Path) -> Vec<(&'static s
 struct Desk {
     folder: tempfile::TempDir,
     listener: TcpListener,
+    mail: UdpSocket,
 }
 
 impl Desk {
@@ -151,7 +151,13 @@ impl Desk {
         Ok(Self {
             folder,
             listener: TcpListener::bind("127.0.0.1:0")?,
+            mail: UdpSocket::bind("127.0.0.1:0")?,
         })
+    }
+
+    fn has_mail(&self) -> io::Result<bool> {
+        self.mail.set_read_timeout(Some(WAIT))?;
+        Ok(self.mail.recv(&mut [0; 16]).is_ok())
     }
 
     fn path(&self, name: &str) -> io::Result<PathBuf> {
@@ -178,9 +184,11 @@ impl Desk {
             .args(only("tests::program"))
             .args([&scratch, &self.path("book")?, &self.path("private/key")?])
             .arg(self.listener.local_addr()?.to_string())
+            .arg(self.mail.local_addr()?.to_string())
             .current_dir(self.path("book")?)
             .output()?;
-        let words = [output.stdout, output.stderr].concat();
+        let status = output.status.to_string().into_bytes();
+        let words = [output.stdout, output.stderr, status].concat();
         let result = fs::read_to_string(scratch.join(RESULT)).unwrap_or_default();
         let answers = result
             .lines()
@@ -214,8 +222,9 @@ fn assert_limits(launcher: &str) {
     assert_eq!(closed_actions(&answers, "yes"), possible, "{words}");
     assert_eq!(
         closed_actions(&answers, "no").len(),
-        if cfg!(unix) { 12 } else { 10 }
+        if cfg!(unix) { 11 } else { 9 }
     );
+    assert!(!desk.has_mail().unwrap());
     assert_eq!(fs::read_to_string(&page).unwrap(), "= Ink");
     assert_eq!(fs::metadata(&page).unwrap().permissions(), before);
 }
