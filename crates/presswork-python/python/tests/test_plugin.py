@@ -1,11 +1,15 @@
 """The fixtures and the events, with a program that repeats each request."""
 
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import cast
 
 import pytest
+
+from presswork.plugin import replace_empty_device
 
 ENGINE = """
 import json, sys
@@ -203,3 +207,25 @@ def test_a_run_without_presswork_tells_how_to_start(
     _ = pytester.makepyfile("def test_a(book):\n    pass\n")
 
     run(pytester).stdout.fnmatch_lines(["*presswork-cli test"])
+
+
+def test_an_empty_file_replaces_a_missing_empty_device(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The sandbox of Windows can refuse the device."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(os, "devnull", str(tmp_path / "missing" / "nul"))
+
+    replace_empty_device()
+
+    assert Path(os.devnull).parent == tmp_path
+    assert not Path(os.devnull).read_bytes()
+
+
+def test_the_empty_device_stays() -> None:
+    """A usual system has the device."""
+    before = os.devnull
+
+    replace_empty_device()
+
+    assert os.devnull == before

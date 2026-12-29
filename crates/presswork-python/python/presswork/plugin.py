@@ -2,6 +2,7 @@
 
 import json
 import os
+import tempfile
 import textwrap
 import time
 from pathlib import Path
@@ -63,11 +64,26 @@ class Recorded(Protocol):
 
 def pytest_addoption(parser: pytest.Parser) -> None:
     """Add the option that saves the measurements."""
+    # This is the first call of pytest, and pytest then opens the empty device.
+    replace_empty_device()
     parser.getgroup("presswork").addoption(
         "--record",
         action="store_true",
         help="Save the measurements of the tests as the correct ones.",
     )
+
+
+def replace_empty_device() -> None:
+    """Use an empty file, if Python cannot open the empty device.
+
+    Some versions of Windows do not open this device in the sandbox.
+    """
+    try:
+        with Path(os.devnull).open("r+b"):
+            pass
+    except OSError:
+        empty, os.devnull = tempfile.mkstemp(prefix="empty-")
+        os.close(empty)
 
 
 def pytest_configure(config: pytest.Config) -> None:
