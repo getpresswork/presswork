@@ -12,3 +12,4 @@ edit-url-template = "https://github.com/getpresswork/presswork/edit/main/guide/{
 default-theme = "light"
 preferred-dark-theme = "navy"
 additional-css = ["presswork.css"]
+additional-js = ["typst.js"]

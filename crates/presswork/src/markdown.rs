@@ -1,9 +1,10 @@
 use iced::widget::markdown::{self, Highlight, Item, Settings, Style, Text, Uri};
 use iced::widget::{Id, column, container, image, rich_text};
 use iced::{Element, Fill, Theme, border, padding};
+use presswork_editor::example_spans;
 use presswork_typst::example_id;
+use presswork_ui::color::Colors;
 use presswork_ui::theme as ui_theme;
-use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, space as gap, style};
 
 use crate::examples::{ExamplePage, Examples};
@@ -11,10 +12,18 @@ use crate::examples::{ExamplePage, Examples};
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Viewer<'a> {
     examples: Option<&'a Examples>,
+    colors: &'static Colors,
 }
 
 pub(crate) fn view<'a>(items: &'a [Item], theme: &Theme) -> Element<'a, Uri> {
-    markdown::view_with(items, settings(theme), &Viewer { examples: None })
+    markdown::view_with(
+        items,
+        settings(theme),
+        &Viewer {
+            examples: None,
+            colors: ui_theme::colors(theme),
+        },
+    )
 }
 
 pub(crate) fn view_with_examples<'a>(
@@ -27,6 +36,7 @@ pub(crate) fn view_with_examples<'a>(
         settings(theme),
         &Viewer {
             examples: Some(examples),
+            colors: ui_theme::colors(theme),
         },
     )
 }
@@ -102,17 +112,17 @@ impl<'a> markdown::Viewer<'a, Uri> for Viewer<'a> {
         code: &'a str,
         _lines: &'a [Text],
     ) -> Element<'a, Uri> {
-        let block = container(
-            text(code.trim_end_matches('\n'))
-                .font(settings.style.code_block_font)
-                .size(settings.code_size),
-        )
-        .padding(gap::S)
-        .width(Fill)
-        .style(style::code_block);
-        let example = language
-            .and_then(example_id)
-            .and_then(|id| Some((id, self.examples?.pages(id)?)));
+        let example = language.and_then(example_id);
+        let language = match example {
+            Some(_) => "typ",
+            None => language.unwrap_or_default(),
+        };
+        let spans = example_spans(code.trim_end_matches('\n'), language, self.colors);
+        let block = container(rich_text::<(), _, _, _>(spans).size(settings.code_size))
+            .padding(gap::S)
+            .width(Fill)
+            .style(style::code_block);
+        let example = example.and_then(|id| Some((id, self.examples?.pages(id)?)));
         match example {
             Some((id, pages)) if !pages.is_empty() => column![block, example_view(id, pages)]
                 .spacing(gap::XS)

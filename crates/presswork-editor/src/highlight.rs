@@ -167,15 +167,21 @@ impl Highlighter {
         if let Some(other) = &self.other {
             return other.spans(&range);
         }
-        let mut spans = Vec::new();
-        collect(
-            &LinkedNode::new(self.source.root()),
-            &range,
-            Style::default(),
-            &mut spans,
-        );
-        spans
+        parts_of_typst(&LinkedNode::new(self.source.root()), range)
     }
+}
+
+pub(crate) fn parts_of_typst(
+    root: &LinkedNode<'_>,
+    range: Range<usize>,
+) -> Vec<(Range<usize>, Style)> {
+    let mut spans = Vec::new();
+    collect(root, &range, Style::default(), &mut spans);
+    spans
+}
+
+pub(crate) fn parts_of(language: Language, text: &str) -> Vec<(Range<usize>, Style)> {
+    Other::new(language, text).spans(&(0..text.len()))
 }
 
 impl Other {
