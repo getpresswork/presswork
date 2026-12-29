@@ -137,7 +137,7 @@ Macros, marks, named registers, and the `:` commands are not available.
 
 ## Focus mode
 
-Push F11 to see only the text. The window fills the screen, and the panels, the preview, and the bars go away. The keyboard shortcuts of the editor work as before. Push F11 again to go back.
+Push F11, or Ctrl+Cmd+F on macOS, to see only the text. The window fills the screen, and the panels, the preview, and the bars go away. The keyboard shortcuts of the editor work as before. Push the same keys again to go back.
 
 ## Folding
 

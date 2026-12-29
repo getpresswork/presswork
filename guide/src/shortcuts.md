@@ -112,6 +112,7 @@ The numbers are the same as in the JetBrains IDEs. Each button on the side strip
 | Cmd+Left and Cmd+Right | Move to the start or the end of the line. |
 | Ctrl+Space | Show the completions. Cmd+Space opens Spotlight. |
 | Cmd+Option+F | Open the replace row. Cmd+H hides the application. |
+| Ctrl+Cmd+F | Start or stop focus mode. macOS uses F11 to show the desktop. |
 | Cmd+Option+Up and Cmd+Option+Down | Add a cursor above or below. |
 | Ctrl+G | Select the word, then add the next place of the same text, in place of Alt+J. Cmd+G goes to a line. |
 | Cmd+Option+[ and Cmd+Option+] | Fold or unfold. |

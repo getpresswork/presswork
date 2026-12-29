@@ -5,6 +5,8 @@ use presswork_ui::widget::text;
 use presswork_ui::{font_size, line_height, space as gap, style};
 
 use super::{App, EDITOR, Message, hairline};
+use crate::i18n::FluentArgs;
+use crate::menu::Item;
 use crate::workspace::Workspace;
 
 const TEXT_WIDTH: f32 = 880.0;
@@ -41,7 +43,12 @@ impl App {
             .push(self.find_area())
             .push(self.find.is_open().then(hairline))
             .push(self.editor_text());
-        let hint = text(self.localizer.text("focus-leave"))
+        let mut args = FluentArgs::new();
+        args.set(
+            "shortcut",
+            Item::Focus.keys(&self.localizer).unwrap_or_default(),
+        );
+        let hint = text(self.localizer.format("focus-leave", &args))
             .size(font_size::CAPTION)
             .line_height(line_height::CAPTION)
             .style(style::muted);
@@ -65,7 +72,6 @@ mod tests {
 
     use super::super::send;
     use super::*;
-    use crate::menu::Item;
 
     fn app() -> App {
         App::with_toolchains(presswork_log::LogStore::with_capacity(10), None)
@@ -84,7 +90,12 @@ mod tests {
 
         assert!(app.shows_only_text());
         assert!(!shows(&app, "Research") && !shows(&app, "Structure"));
-        assert!(shows(&app, "Push F11 to leave focus mode."));
+        let hint = if cfg!(target_os = "macos") {
+            "Push Ctrl+Cmd+F to leave focus mode."
+        } else {
+            "Push F11 to leave focus mode."
+        };
+        assert!(shows(&app, hint));
 
         send(&mut app, Message::MenuItem(Item::Focus));
         assert!(!app.shows_only_text());
@@ -108,6 +119,27 @@ mod tests {
                 }),
             );
             assert_eq!(app.shows_only_text(), on);
+        }
+    }
+
+    #[test]
+    fn control_command_f_starts_and_stops_focus_mode_on_macos() {
+        let mut app = app();
+        for on in [true, false] {
+            send(
+                &mut app,
+                Message::Key(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Character("f".into()),
+                    modified_key: keyboard::Key::Character("f".into()),
+                    physical_key: keyboard::key::Physical::Code(keyboard::key::Code::KeyF),
+                    location: keyboard::Location::Standard,
+                    modifiers: keyboard::Modifiers::CTRL | keyboard::Modifiers::LOGO,
+                    text: None,
+                    repeat: false,
+                }),
+            );
+            assert_eq!(app.shows_only_text(), on && cfg!(target_os = "macos"));
+            assert_eq!(app.find.is_open(), !cfg!(target_os = "macos"));
         }
     }
 

@@ -117,6 +117,12 @@ impl App {
         if *key == keyboard::Key::Named(keyboard::key::Named::F11) && modifiers.is_empty() {
             return Some(self.toggle_focus());
         }
+        if cfg!(target_os = "macos")
+            && modifiers == keyboard::Modifiers::CTRL | keyboard::Modifiers::LOGO
+            && key.to_latin(physical) == Some('f')
+        {
+            return Some(self.toggle_focus());
+        }
         if *key == keyboard::Key::Named(keyboard::key::Named::F6) && modifiers.shift() {
             return Some(self.start_rename());
         }
