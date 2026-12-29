@@ -7,6 +7,39 @@ This chapter tells how Presswork protects documents, accounts, and computers.
 - A Typst document can read only the files in its project root and the installed packages.
 - A Typst document cannot use the network. Only the toolchain manager downloads packages, from Typst Universe or from the team server.
 
+## Programs of a project
+
+The Python tests of a project are programs, and a project can come from a different person. The crate `presswork-sandbox` limits them (D462). Presswork starts itself again as the launcher, and the launcher starts Python with these limits:
+
+- The program can read the project, its Python packages, the Typst packages, the Python installation, and the system folders with programs. It can write in one temporary folder and in the cache of pytest. It cannot start a program that it wrote.
+- It has no network. It cannot use the display, the services of the desktop, or a program outside the sandbox.
+- It gets a new environment, without the variables of the person.
+- A process has a limit for its memory, except on macOS. On Linux and macOS, it also has limits for its processor time and the size of its files. If a test does not end in ten minutes, Presswork stops the tests.
+- If the system cannot give these limits, the program does not start.
+
+| System | Means |
+| --- | --- |
+| Linux | Landlock for the files, the network, and the signals, and seccomp for the calls to the kernel. Without Landlock, bubblewrap gives the program a view of the disk with only the permitted files. |
+| macOS | `sandbox-exec` with rules that permit only the named actions |
+| Windows | An app container without capabilities, in a job object |
+
+These limits stay open:
+
+- A program can find out if a file exists, and it can read the size and the time of a file. On Windows, it can do this only for permitted files.
+- On Linux before 6.12, a program can send a signal to other programs of the person.
+- On macOS, a program can stay after the tests, with the same limits.
+- On Windows, the files of the project keep a permission for the container of the project.
+- A fault in the operating system can open the sandbox. So Presswork also asks the person before the first run.
+
+The installation of the Python packages is not in the sandbox, because it needs the network. So it must not start code of the project:
+
+- uv gets `--no-build`, so it installs only packages that are ready to use.
+- uv gets `--no-config` and `--no-install-workspace`, so it does not read a settings file, and it does not install the project itself.
+- uv uses only the Python versions that it downloaded, not a program that the project names.
+- The environment is outside the project.
+
+The new measurements of the tests go into the temporary folder. Presswork copies a file into the project only if it is a JSON object next to its tests.
+
 ## Server
 
 - The server keeps password hashes with Argon2id, and token hashes with SHA-256.

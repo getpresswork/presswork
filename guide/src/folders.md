@@ -24,7 +24,7 @@ Presswork keeps its data in these folders:
 | veraPDF, EPUBCheck, and their Java runtime | `checkers` |
 | The files for the text recognition | `text-recognition` |
 | uv, which installs Python for the tests | `uv` |
-| The Python package of Presswork for the tests | `python` |
+| The Python package of Presswork for the tests, and the Python packages of each project | `python` |
 | The projects whose tests you trust | `trusted-projects.json` |
 | The log files | `logs` |
 

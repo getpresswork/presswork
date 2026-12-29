@@ -6101,16 +6101,22 @@ dependencies = [
 name = "presswork-python"
 version = "1.0.0-alpha.2"
 dependencies = [
+ "data-encoding",
+ "dunce",
+ "libc",
  "presswork-project",
  "presswork-python-ide",
+ "presswork-sandbox",
  "presswork-toolchain",
  "presswork-typst",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "toml_edit 0.25.22+spec-1.1.0",
+ "tracing",
  "typst",
 ]
 

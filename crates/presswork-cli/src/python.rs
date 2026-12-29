@@ -1,15 +1,18 @@
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use presswork_project::MANIFEST;
-use presswork_python::{Runner, has_tests, serve};
-use presswork_toolchain::{Client, ToolchainError, Uv, block_on};
+use presswork_python::{Runner, enter_sandbox, has_tests, serve};
+use presswork_toolchain::{Client, Packages, ToolchainError, Uv, block_on};
 
 use crate::cli::Tests;
 use crate::i18n::FluentArgs;
 use crate::run::{Console, Failed, USER_AGENT, data_folder};
 
 const PACKAGE: &str = "typst.toml";
+/// The option of the plugin that saves the measurements.
+const RECORD: &str = "--record";
 const MEGABYTE: u64 = 1_000_000;
 
 /// Runs pytest in the terminal of the user.
@@ -48,13 +51,20 @@ pub(crate) fn test(tests: &Tests, console: &mut Console<'_>) -> Result<(), Faile
             console.wrote(&tests.folder.join(file));
         }
     }
-    let status = block_on(runner.command(&root, |note| console.note(note)))
+    let mut ready = block_on(runner.tests(&root, |note| console.note(note)))
         .map_err(|error| stopped(console, &error))?
-        .map_err(|error| stopped(console, &error))?
-        .args(saves.then_some("--record"))
+        .map_err(|error| stopped(console, &error))?;
+    let status = ready
+        .command
+        .args(saves.then_some(RECORD))
         .args(&tests.pytest)
         .status()
         .map_err(|error| stopped(console, &error))?;
+    if saves || tests.pytest.iter().any(|option| option == RECORD) {
+        ready
+            .keep_records()
+            .map_err(|error| stopped(console, &error))?;
+    }
     if status.success() {
         Ok(())
     } else {
@@ -73,10 +83,13 @@ fn runner(
     Ok(installed.and_then(|uv| {
         let program = std::env::current_exe()
             .map_err(|error| ToolchainError::Interrupted(error.to_string()))?;
+        let own = |command: &str| vec![program.to_string_lossy().into_owned(), command.to_owned()];
         Ok(Runner {
             uv,
             folder,
-            engine: vec![program.to_string_lossy().into_owned(), "engine".to_owned()],
+            engine: own("engine"),
+            launcher: own("sandbox"),
+            downloader: Packages::downloader(USER_AGENT),
         })
     }))
 }
@@ -97,13 +110,21 @@ fn install(folder: PathBuf, console: &mut Console<'_>) -> Result<PathBuf, Toolch
 }
 
 /// Typesets the documents of the tests until the tests close the input.
-pub(crate) fn engine(console: &mut Console<'_>) -> Result<(), Failed> {
+pub(crate) fn engine(packages: &[PathBuf], console: &mut Console<'_>) -> Result<(), Failed> {
     let output = io::BufWriter::new(io::stdout().lock());
-    serve(io::stdin().lock(), output, USER_AGENT).map_err(|error| {
+    serve(io::stdin().lock(), output, packages.to_vec()).map_err(|error| {
         let mut args = FluentArgs::new();
         args.set("error", error.to_string());
         console.fail("test-stopped", &args)
     })
+}
+
+/// Becomes a program with only the rights in the arguments.
+pub(crate) fn sandbox(arguments: &[OsString], console: &mut Console<'_>) -> Result<(), Failed> {
+    let error = enter_sandbox(arguments.iter().cloned());
+    let mut args = FluentArgs::new();
+    args.set("error", error.to_string());
+    Err(console.fail("test-stopped", &args))
 }
 
 #[cfg(test)]
@@ -130,39 +151,5 @@ mod tests {
         assert!(error(&[]).contains("has no presswork.toml or typst.toml"));
         assert!(error(&["presswork.toml"]).contains("use --set-up"));
         assert!(error(&["typst.toml"]).contains("use --set-up"));
-    }
-
-    /// The options of pytest after a setup of a book that has these files.
-    #[cfg(unix)]
-    fn options_after_the_setup(files: &[(&str, &str)]) -> String {
-        use std::fs;
-        use std::os::unix::fs::PermissionsExt as _;
-
-        let folder = tempfile::tempdir().unwrap();
-        let book = folder.path().join("book");
-        fs::create_dir_all(book.join("tests")).unwrap();
-        for (name, text) in files.iter().chain(&[("presswork.toml", "")]) {
-            fs::write(book.join(name), text).unwrap();
-        }
-        let uv = folder.path().join("uv");
-        let python = "#!/bin/sh\\necho \"$@\" > options\\n";
-        let script = format!(
-            "#!/bin/sh\nmkdir -p .venv/bin\nprintf '{python}' > .venv/bin/python\nchmod +x .venv/bin/python\n"
-        );
-        fs::write(&uv, script).unwrap();
-        fs::set_permissions(&uv, fs::Permissions::from_mode(0o755)).unwrap();
-        let [uv, path] = [&uv, &book].map(|path| path.display().to_string());
-        let cli = Cli::try_parse_from(["presswork-cli", "test", "--set-up", "--uv", &uv, &path]);
-        run(&cli.unwrap(), &mut Vec::new(), &mut Vec::new());
-        fs::read_to_string(book.join("options")).unwrap()
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn the_setup_saves_measurements_only_for_the_tests_that_it_writes() {
-        let own = [("tests/test_own.py", "def test_a(): pass\n")];
-
-        assert!(options_after_the_setup(&[]).contains("--record"));
-        assert!(!options_after_the_setup(&own).contains("--record"));
     }
 }

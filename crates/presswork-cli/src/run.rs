@@ -40,7 +40,8 @@ pub(crate) fn run(cli: &Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Command::Check(target) => work(target, None, &mut console),
         Command::Format(files) => format(files, &mut console),
         Command::Test(tests) => python::test(tests, &mut console),
-        Command::Engine => python::engine(&mut console),
+        Command::Engine { packages } => python::engine(packages, &mut console),
+        Command::Sandbox { arguments } => python::sandbox(arguments, &mut console),
     };
     match done {
         Ok(()) => SUCCESS,

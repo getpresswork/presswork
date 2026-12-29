@@ -5,9 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use presswork_project::{MANIFEST, Manifest, TypesetSettings};
-use presswork_toolchain::Packages;
 use presswork_typst::{
-    Downloader, Fonts, Layout, PackageItem, PageLayout, Place, ProblemKind, Refinements, Severity,
+    Fonts, Layout, PackageItem, PageLayout, Place, ProblemKind, Refinements, Severity,
     SignatureParam, Typesetter, World, refinements, today,
 };
 use serde::{Deserialize, Serialize};
@@ -85,11 +84,16 @@ struct Param {
 }
 
 /// Typesets the documents that a test asks for. Each line of the input is a
-/// request in JSON, and each line of the output is the answer to it.
-pub fn serve(input: impl BufRead, mut output: impl Write, user_agent: &str) -> io::Result<()> {
+/// request in JSON, and each line of the output is the answer to it. The Typst packages
+/// are in `packages`, because this program has no network and no home folder.
+pub fn serve(
+    input: impl BufRead,
+    mut output: impl Write,
+    packages: Vec<PathBuf>,
+) -> io::Result<()> {
     let mut service = Service {
         fonts: Arc::new(Fonts::embedded()),
-        downloader: Packages::downloader(user_agent),
+        packages,
         projects: HashMap::new(),
     };
     for line in input.lines() {
@@ -106,7 +110,7 @@ pub fn serve(input: impl BufRead, mut output: impl Write, user_agent: &str) -> i
 
 struct Service {
     fonts: Arc<Fonts>,
-    downloader: Option<Arc<dyn Downloader>>,
+    packages: Vec<PathBuf>,
     projects: HashMap<PathBuf, Typesetter>,
 }
 
@@ -182,7 +186,7 @@ impl Service {
                     })
                     .with_refinements(manifest.map_or_else(Refinements::default, refinements))
                     .with_own_package(root)
-                    .with_downloader(self.downloader.clone()),
+                    .with_packages(self.packages.clone()),
             )
         })
     }
@@ -260,7 +264,7 @@ mod tests {
             input
         });
         let mut output = Vec::new();
-        serve(input.as_bytes(), &mut output, "Presswork tests").unwrap();
+        serve(input.as_bytes(), &mut output, Vec::new()).unwrap();
         String::from_utf8(output)
             .unwrap()
             .lines()

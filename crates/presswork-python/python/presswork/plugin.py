@@ -154,7 +154,7 @@ def about(length: float | Length, within: float = 0.05) -> object:
 @pytest.fixture
 def recorded(request: pytest.FixtureRequest) -> Recorded:
     """Compare measurements with the ones of an earlier run."""
-    records = Records(request.path)
+    records = Records(request.config.rootpath, request.path)
     node = cast("pytest.Item", request.node)
     test = node.nodeid.split("::", 1)[1]
     is_record = bool(request.config.getoption("--record"))

@@ -20,7 +20,7 @@ Presswork writes the first tests and runs them:
 | `tests/recorded/` | The saved measurements |
 | `pyproject.toml` and `uv.lock` | The versions of Python and of the Python packages. Each computer uses the same versions. |
 
-Keep these files in the project, also in version control. The folder `.venv` has only copies, so do not share it.
+Keep these files in the project, also in version control. Presswork installs the packages in a folder of its own, not in the project.
 
 ## Run the tests
 
@@ -28,11 +28,29 @@ Click the triangle at the top of the panel. Presswork first saves all open files
 
 Click a test to open its file. If the test failed, the cursor goes to the line that stopped it.
 
-Tests are programs. They can read and change the files on your computer. So Presswork asks you once for each project, before the first run. Run the tests only if you trust the project.
+Presswork asks you once for each project, before the first run. Refer to [What a test can do](#what-a-test-can-do).
 
 To run the tests before each export, turn on **Run the tests before each export** at the bottom of the panel. If a test fails, the export waits, and you select what to do.
 
 Presswork does not run the tests of a project on a server.
+
+## What a test can do
+
+Tests are programs, and a project can come from a different person. So Presswork runs them in a sandbox. The sandbox is a function of the operating system that limits a program:
+
+| A test can | A test cannot |
+| --- | --- |
+| Read the files of the project, Python, the installed packages, and the programs of the system | Read your other files |
+| Write in a temporary folder, which Presswork deletes after the run | Change a file of the project or of your computer |
+| Start programs, which have the same limits | Use the network, or reach a program that you use |
+
+Presswork downloads the packages of Typst Universe that the project names before the tests start. If you save measurements, Presswork itself writes them into the project.
+
+The installation also starts no program of the project. So a Python package must have a file for your system that is ready to use (a wheel).
+
+If the sandbox cannot start, the tests do not run. On Linux, the kernel must have version 5.13 or later. An older system, such as AlmaLinux 8, needs the package `bubblewrap`.
+
+A sandbox can have a fault, as each program can. Run the tests only if you trust the project.
 
 ## Write a test
 

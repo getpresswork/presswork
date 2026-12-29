@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from presswork.records import Records, Value, moves
+from presswork.records import SAVED, Records, Value, moves
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,7 +38,25 @@ def test_a_move_names_the_old_and_the_new_value(
 
 def test_the_measurements_stay_in_a_file_next_to_the_test(tmp_path: Path) -> None:
     test_file = tmp_path / "test_book.py"
-    Records(test_file).write("test_a", "gap", [1.5, "é"])
+    Records(tmp_path, test_file).write("test_a", "gap", [1.5, "é"])
 
-    assert Records(test_file).known("test_a") == {"gap": [1.5, "é"]}
+    assert Records(tmp_path, test_file).known("test_a") == {"gap": [1.5, "é"]}
     assert (tmp_path / "recorded" / "test_book.json").read_text(encoding="utf-8").endswith("}\n")
+
+
+def test_new_measurements_go_into_the_folder_of_presswork(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, saved = tmp_path / "book", tmp_path / "saved"
+    test_file = root / "tests" / "test_book.py"
+    Records(root, test_file).write("test_a", "gap", 1.0)
+    monkeypatch.setenv(SAVED, str(saved))
+
+    Records(root, test_file).write("test_a", "gap", 2.0)
+    Records(root, test_file).write("test_b", "gap", 3.0)
+
+    known = Records(root, test_file)
+    assert (known.known("test_a"), known.known("test_b")) == ({"gap": 2.0}, {"gap": 3.0})
+    assert (saved / "tests" / "recorded" / "test_book.json").is_file()
+    monkeypatch.delenv(SAVED)
+    assert Records(root, test_file).known("test_a") == {"gap": 1.0}

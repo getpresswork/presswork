@@ -346,7 +346,10 @@ impl World {
     }
 }
 
-fn package_folders() -> Vec<PathBuf> {
+/// The folders where Typst looks for packages: the ones of the person, and the
+/// downloaded ones.
+#[must_use]
+pub fn package_folders() -> Vec<PathBuf> {
     let data = directories::BaseDirs::new()
         .map(|folders| folders.data_dir().join("typst").join("packages"));
     data.into_iter().chain(package_cache()).collect()

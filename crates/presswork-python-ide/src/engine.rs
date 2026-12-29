@@ -169,7 +169,7 @@ mod tests {
     fn service() -> (Service, Project, tempfile::TempDir) {
         let folder = tempfile::tempdir().unwrap();
         fs::write(folder.path().join(FILE), "a = missing\n").unwrap();
-        let project = Project::new(folder.path(), None);
+        let project = Project::new(folder.path(), None, None);
         (Service::default(), project, folder)
     }
 

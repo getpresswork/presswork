@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// The folder that a person can make with uv.
 const ENVIRONMENT: &str = ".venv";
 /// The version that the setup of the tests installs.
 const VERSION: (u8, u8) = (3, 14);
@@ -17,9 +18,13 @@ pub struct Project {
 }
 
 impl Project {
+    /// `environment` is the folder with the packages that Presswork installed for the
+    /// project, if there is one.
     #[must_use]
-    pub fn new(root: &Path, package: Option<PathBuf>) -> Self {
-        let environment = root.join(ENVIRONMENT);
+    pub fn new(root: &Path, package: Option<PathBuf>, environment: Option<PathBuf>) -> Self {
+        let environment = environment
+            .filter(|folder| folder.is_dir())
+            .unwrap_or_else(|| root.join(ENVIRONMENT));
         Self {
             root: root.to_path_buf(),
             package,
@@ -66,17 +71,31 @@ mod tests {
         )
         .unwrap();
 
-        let project = Project::new(folder.path(), None);
+        let missing = folder.path().join("data");
+        let project = Project::new(folder.path(), None, Some(missing));
 
         assert_eq!(project.version, (3, 13));
         assert_eq!(project.installed, Some(packages));
     }
 
     #[test]
+    fn the_packages_that_presswork_installed_come_first() {
+        let folder = tempfile::tempdir().unwrap();
+        let [own, ours] = [".venv", "data"].map(|name| folder.path().join(name));
+        for environment in [&own, &ours] {
+            fs::create_dir_all(environment.join("lib/python3.14/site-packages")).unwrap();
+        }
+
+        let project = Project::new(folder.path(), None, Some(ours.clone()));
+
+        assert!(project.installed.unwrap().starts_with(ours));
+    }
+
+    #[test]
     fn a_project_without_an_environment_has_the_version_of_the_setup() {
         let folder = tempfile::tempdir().unwrap();
 
-        let project = Project::new(folder.path(), None);
+        let project = Project::new(folder.path(), None, None);
 
         assert_eq!(project.version, VERSION);
         assert_eq!(project.installed, None);

@@ -138,7 +138,7 @@ mod word_count;
 mod workspace;
 mod your_tasks;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use app::App;
@@ -146,8 +146,7 @@ use i18n::Localizer;
 use presswork_log::LogStore;
 use presswork_ui::{font, font_size};
 use splash::Splash;
-use test_panel::ENGINE_ARGUMENT;
-use toolchain_panel::user_agent;
+use test_panel::{ENGINE_ARGUMENT, SANDBOX_ARGUMENT};
 use windows::Windows;
 
 pub(crate) const APPLICATION_ID: &str = "io.github.getpresswork.Presswork";
@@ -159,17 +158,22 @@ fn fonts() -> Vec<std::borrow::Cow<'static, [u8]>> {
 }
 
 /// Typesets the documents of the Python tests until the tests close the input.
-fn serve_tests() {
+fn serve_tests(packages: Vec<PathBuf>) {
     let output = std::io::BufWriter::new(std::io::stdout().lock());
     // The tests tell the person about a program that stops.
-    let _ = presswork_python::serve(std::io::stdin().lock(), output, &user_agent());
+    let _ = presswork_python::serve(std::io::stdin().lock(), output, packages);
 }
 
 pub fn run() -> iced::Result {
-    match std::env::args_os().nth(1) {
+    let mut arguments = std::env::args_os().skip(1);
+    match arguments.next() {
         Some(argument) if argument == ENGINE_ARGUMENT => {
-            serve_tests();
+            serve_tests(arguments.map(PathBuf::from).collect());
             return Ok(());
+        }
+        Some(argument) if argument == SANDBOX_ARGUMENT => {
+            eprintln!("{}", presswork_python::enter_sandbox(arguments));
+            std::process::exit(1);
         }
         Some(argument) if argument == splash::ARGUMENT => {
             splash::show();

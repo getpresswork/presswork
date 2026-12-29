@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use iced::Task;
 use presswork_editor::{Action, CompletionItem, CompletionList, Hint, Language};
-use presswork_python::write_package;
+use presswork_python::{environment, write_package};
 use presswork_python_ide::{
     Completions, Definition, Engine, Param, Project, STACK_SIZE, Signature, Tooltip,
 };
@@ -96,6 +96,7 @@ impl App {
         let service = self.beside.python.clone();
         let thread = std::thread::Builder::new().stack_size(STACK_SIZE);
         Some(assist::run_on(thread, move || {
+            let installed = folder.as_ref().map(|folder| environment(folder, &root));
             let package = folder.and_then(|folder| {
                 write_package(&folder)
                     .inspect_err(|error| {
@@ -103,7 +104,7 @@ impl App {
                     })
                     .ok()
             });
-            let project = Project::new(&root, package);
+            let project = Project::new(&root, package, installed);
             let ask = |engine: &mut Engine| question(engine, &file, offset);
             match service.ask(project, &texts, ask) {
                 Ok(answer) => answer,

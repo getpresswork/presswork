@@ -13,16 +13,24 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+data-encoding.workspace = true
+dunce.workspace = true
 presswork-project.workspace = true
-presswork-toolchain.workspace = true
+presswork-sandbox.workspace = true
 presswork-typst.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["io-util", "macros", "process", "rt"] }
+tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "time"] }
 toml_edit.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc.workspace = true
 
 [dev-dependencies]
 presswork-python-ide.workspace = true
+presswork-toolchain.workspace = true
 typst.workspace = true

@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
@@ -27,7 +28,13 @@ pub(crate) enum Command {
     Test(Tests),
     /// The Python tests start this command to typeset their documents.
     #[command(hide = true)]
-    Engine,
+    Engine { packages: Vec<PathBuf> },
+    /// Starts the Python tests with limits.
+    #[command(hide = true, disable_help_flag = true)]
+    Sandbox {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        arguments: Vec<OsString>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Args)]

@@ -3,17 +3,30 @@ use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
 
+use presswork_sandbox::{Access, Sandbox, SandboxError, stop_group};
+use presswork_typst::{Downloader, package_folders};
 use serde::Deserialize;
-use tokio::io::{AsyncBufReadExt as _, AsyncRead, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt as _, BufReader};
 use tokio::process::Command;
+use tokio::time::timeout;
 
-use crate::plugin;
+use crate::place::Place;
 use crate::setup::{has_pytest, write_files};
+use crate::{packages, plugin, records};
 
-const ENVIRONMENT: &str = ".venv";
 const PYTEST: &str = "pytest==9.2.0";
+/// The project cannot change how uv installs its packages, and it cannot run a program
+/// during the installation. So uv does not build a package.
+const LIMITS: [&str; 2] = ["--no-config", "--no-build"];
+const RECORDS: &str = "records";
 const KEPT_LINES: usize = 30;
+const LONGEST_LINE: usize = 4 * 1024 * 1024;
+const LONGEST_MESSAGE: usize = 64 * 1024;
+/// A test that needs more time does not end.
+const LONGEST_TEST: Duration = Duration::from_mins(10);
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -27,6 +40,10 @@ pub enum TestError {
         #[source]
         source: io::Error,
     },
+    #[error(transparent)]
+    Sandbox(#[from] SandboxError),
+    #[error("a test did not end in {0} minutes, so Presswork stopped the tests")]
+    TooLong(u64),
     /// The last words of a program that stopped with an error.
     #[error("{0}")]
     Stopped(String),
@@ -61,6 +78,29 @@ pub enum Event {
     },
 }
 
+impl Event {
+    /// The tests write the events, so a path can be wrong, and a message can be too long
+    /// for the window.
+    fn checked(mut self) -> Self {
+        match &mut self {
+            Self::Collected { tests } => tests.retain(|test| records::is_inside(&test.file)),
+            Self::Problem { id, message } => {
+                if !records::is_inside(Path::new(id)) {
+                    id.clear();
+                }
+                shorten(message);
+            }
+            Self::Finished { message, .. } => shorten(message),
+            Self::End { .. } => {}
+        }
+        self
+    }
+}
+
+fn shorten(message: &mut String) {
+    message.truncate(message.floor_char_boundary(LONGEST_MESSAGE));
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Test {
     /// The name of the test for pytest, for example `tests/test_book.py::test_pages`.
@@ -78,60 +118,147 @@ pub enum Outcome {
     Skipped,
 }
 
-/// Runs the tests of a project with its own Python.
+/// Runs the tests of a project with its own Python, in a sandbox.
 #[derive(Debug, Clone)]
 pub struct Runner {
     /// The path of uv.
     pub uv: PathBuf,
-    /// A folder of the application for the Python package with the test functions.
+    /// A folder of the application for the Python package with the test functions, and
+    /// for the installed packages of each project.
     pub folder: PathBuf,
     /// The command that starts the program that typesets the documents of the tests.
     pub engine: Vec<String>,
+    /// The command that starts a program in the sandbox.
+    pub launcher: Vec<String>,
+    /// Gets the Typst packages of the project before the tests.
+    pub downloader: Option<Arc<dyn Downloader>>,
+}
+
+/// The tests of a project, ready for the start.
+#[derive(Debug)]
+pub struct Tests {
+    /// Starts pytest in the sandbox. It takes more options of pytest.
+    pub command: std::process::Command,
+    /// The only folder that the tests can change. It goes after the tests.
+    home: tempfile::TempDir,
+    root: PathBuf,
+}
+
+impl Tests {
+    /// Copies the measurements that the tests saved into the project.
+    pub fn keep_records(&self) -> Result<(), TestError> {
+        keep_records(self.home.path(), &self.root)
+    }
+}
+
+fn keep_records(home: &Path, root: &Path) -> Result<(), TestError> {
+    records::keep(&home.join(RECORDS), root).map_err(TestError::Write)
 }
 
 impl Runner {
-    /// Writes the files that a project needs for its tests, and installs Python and
-    /// pytest. Gives the new files. `note` gets the messages of uv.
+    /// Writes the files that a project needs for its tests, and adds pytest to its
+    /// packages. Gives the new files. `note` gets the messages of uv.
     pub async fn set_up(
         &self,
         root: &Path,
         note: impl FnMut(&str),
     ) -> Result<Vec<PathBuf>, TestError> {
         let written = write_files(root).map_err(TestError::Write)?;
-        if has_pytest(root) {
-            self.run_uv(root, &["sync"], note).await?;
-        } else {
-            self.run_uv(root, &["add", "--dev", PYTEST], note).await?;
+        if !has_pytest(root) {
+            let add = ["add", "--dev", "--no-sync", PYTEST];
+            self.run_uv(root, &add, note).await?;
         }
         Ok(written)
     }
 
-    /// Installs the packages that the project file names, and gives the command that
-    /// starts pytest.
-    pub async fn command(
-        &self,
-        root: &Path,
-        note: impl FnMut(&str),
-    ) -> Result<std::process::Command, TestError> {
-        let search = plugin::write(&self.folder).map_err(TestError::Write)?;
-        let python = python(root);
+    /// Installs the packages that the project file names. The code of the project is not
+    /// one of them.
+    async fn install(&self, root: &Path, note: impl FnMut(&str)) -> Result<Place, TestError> {
+        let place = Place::new(&self.folder, root);
+        place.create(root).map_err(TestError::Write)?;
+        let mut sync = vec!["sync", "--no-install-workspace"];
         // Only the first installation takes long enough for messages.
-        let sync: &[&str] = if python.is_file() {
-            &["sync", "--quiet"]
-        } else {
-            &["sync"]
-        };
-        self.run_uv(root, sync, note).await?;
-        let mut command = std::process::Command::new(python);
+        if place.python().is_file() {
+            sync.push("--quiet");
+        }
+        self.run_uv(root, &sync, note).await?;
+        Ok(place)
+    }
+
+    /// Installs what the tests need, and gives the command that starts them.
+    pub async fn tests(&self, root: &Path, note: impl FnMut(&str)) -> Result<Tests, TestError> {
+        let root = dunce::canonicalize(root).map_err(TestError::Write)?;
+        let search = plugin::write(&self.folder).map_err(TestError::Write)?;
+        let place = self.install(&root, note).await?;
+        self.download_packages(&root).await;
+        let home = tempfile::Builder::new()
+            .prefix("presswork-tests-")
+            .tempdir()
+            .map_err(TestError::Write)?;
+        let access = self.access(&root, &place, &search, home.path())?;
+        let mut command = Sandbox::new(&self.launcher).command(&access, &place.python())?;
+        let mut cache = OsString::from("cache_dir=");
+        cache.push(place.cache());
         command
-            .args(["-m", "pytest", "-p", "presswork.plugin"])
-            .current_dir(root)
+            .args(["-m", "pytest", "-p", "presswork.plugin", "-o"])
+            .arg(cache)
+            .current_dir(&root)
             .env("PYTHONPATH", search)
             .env("PYTHONUTF8", "1")
             .env("PYTHONDONTWRITEBYTECODE", "1")
-            .env_remove("PYTHONHOME")
-            .env("PRESSWORK_ENGINE", json_list(&self.engine));
-        Ok(command)
+            .env("PRESSWORK_RECORDS", access.home.join(RECORDS))
+            .env("PRESSWORK_ENGINE", self.engine()?);
+        Ok(Tests {
+            command,
+            home,
+            root,
+        })
+    }
+
+    fn access(
+        &self,
+        root: &Path,
+        place: &Place,
+        search: &Path,
+        home: &Path,
+    ) -> Result<Access, TestError> {
+        let mut read = vec![
+            root.to_path_buf(),
+            place.environment(),
+            search.to_path_buf(),
+        ];
+        read.extend(place.installation());
+        read.extend(package_folders());
+        read.extend(self.engine.first().map(PathBuf::from));
+        Ok(Access {
+            read,
+            write: vec![place.cache()],
+            home: dunce::canonicalize(home).map_err(TestError::Write)?,
+        })
+    }
+
+    /// The command of the engine, with the folders of the Typst packages. The engine runs
+    /// in the sandbox too, where the person has no home folder.
+    fn engine(&self) -> Result<OsString, TestError> {
+        let folders = package_folders();
+        let folders = folders
+            .iter()
+            .map(|folder| folder.to_string_lossy().into_owned());
+        let command: Vec<String> = self.engine.iter().cloned().chain(folders).collect();
+        serde_json::to_string(&command)
+            .map(OsString::from)
+            .map_err(|error| TestError::Write(error.into()))
+    }
+
+    async fn download_packages(&self, root: &Path) {
+        let Some(downloader) = self.downloader.clone() else {
+            return;
+        };
+        let root = root.to_path_buf();
+        let work = move || packages::download(&root, downloader.as_ref());
+        if let Err(error) = tokio::task::spawn_blocking(work).await {
+            tracing::warn!(%error, "The packages of the tests were not downloaded");
+        }
     }
 
     /// Runs the tests with these names, or all tests. With `record`, the measurements
@@ -139,27 +266,34 @@ impl Runner {
     pub async fn run(
         &self,
         root: &Path,
-        tests: &[String],
+        names: &[String],
         record: bool,
         note: impl FnMut(&str),
         mut event: impl FnMut(Event),
     ) -> Result<(), TestError> {
-        let mut command = self.command(root, note).await?;
+        let Tests {
+            mut command,
+            home,
+            root,
+        } = self.tests(root, note).await?;
         command
             .args(["-p", "no:terminal"])
             .args(record.then_some("--record"))
-            .args(tests)
+            .args(names)
             .env("PRESSWORK_TEST_EVENTS", "1");
         let mut is_complete = false;
-        let done = follow("Python", command.into(), |line| {
+        let done = follow("Python", command.into(), Some(LONGEST_TEST), |line| {
             let Ok(found) = serde_json::from_str::<Event>(line) else {
                 return true;
             };
             is_complete |= matches!(found, Event::End { .. });
-            event(found);
+            event(found.checked());
             false
         })
         .await?;
+        if record {
+            keep_records(home.path(), &root)?;
+        }
         if is_complete {
             return Ok(());
         }
@@ -175,11 +309,20 @@ impl Runner {
         let mut command = Command::new(&self.uv);
         command
             .args(arguments)
+            .args(LIMITS)
             .current_dir(root)
             .env("UV_NO_PROGRESS", "1")
-            .env_remove("UV_PROJECT_ENVIRONMENT")
+            .env("UV_PYTHON_PREFERENCE", "only-managed")
+            .env(
+                "UV_PROJECT_ENVIRONMENT",
+                Place::new(&self.folder, root).environment(),
+            )
             .env_remove("VIRTUAL_ENV");
-        let done = follow("uv", command, |line| {
+        // A linked file has the permissions of the cache of uv, and the sandbox of Windows
+        // needs the permissions of the folder.
+        #[cfg(windows)]
+        command.env("UV_LINK_MODE", "copy");
+        let done = follow("uv", command, None, |line| {
             note(line);
             true
         })
@@ -189,19 +332,6 @@ impl Runner {
         }
         Err(TestError::Stopped(done.words()))
     }
-}
-
-fn python(root: &Path) -> PathBuf {
-    let place = if cfg!(windows) {
-        "Scripts/python.exe"
-    } else {
-        "bin/python"
-    };
-    root.join(ENVIRONMENT).join(place)
-}
-
-fn json_list(parts: &[String]) -> OsString {
-    serde_json::Value::from(parts.to_vec()).to_string().into()
 }
 
 struct Done {
@@ -218,15 +348,30 @@ impl Done {
     }
 }
 
+/// Stops a program and all programs that it started, also if the work ends early.
+struct Group(Option<u32>);
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        if let Some(id) = self.0 {
+            stop_group(id);
+        }
+    }
+}
+
 /// Runs a program and reads its error output line by line. `keep` tells if a line is
-/// a message for a person. If the future ends early, the program stops.
+/// a message for a person. If the future ends early, the program stops. It also stops
+/// if there is no line for the longest time.
 async fn follow(
     program: &'static str,
     mut command: Command,
+    longest: Option<Duration>,
     mut keep: impl FnMut(&str) -> bool,
 ) -> Result<Done, TestError> {
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
+    #[cfg(unix)]
+    command.process_group(0);
     let start_error = |source| TestError::Start { program, source };
     let mut child = command
         .stdin(Stdio::null())
@@ -235,32 +380,75 @@ async fn follow(
         .kill_on_drop(true)
         .spawn()
         .map_err(start_error)?;
+    let group = Group(child.id());
     let mut last = VecDeque::new();
-    if let Some(errors) = child.stderr.take() {
-        read_lines(errors, |line| {
-            if !keep(line) || line.trim().is_empty() {
-                return;
+    let mut line = |line: &str| {
+        if !keep(line) || line.trim().is_empty() {
+            return;
+        }
+        if last.len() == KEPT_LINES {
+            last.pop_front();
+        }
+        last.push_back(line.to_owned());
+    };
+    let status = if let Some(errors) = child.stderr.take() {
+        let mut errors = BufReader::new(errors);
+        let mut start = Vec::new();
+        let status = tokio::select! {
+            read = read_lines(&mut errors, &mut start, longest, &mut line) => {
+                read?;
+                child.wait().await
             }
-            if last.len() == KEPT_LINES {
-                last.pop_front();
-            }
-            last.push_back(line.to_owned());
-        })
-        .await
-        .map_err(start_error)?;
-    }
-    let status = child.wait().await.map_err(start_error)?;
+            status = child.wait() => status,
+        };
+        // A program that it left behind can keep the output open.
+        drop(group);
+        read_lines(&mut errors, &mut start, longest, &mut line).await?;
+        status
+    } else {
+        child.wait().await
+    };
+    let status = status.map_err(start_error)?;
     Ok(Done { status, last })
 }
 
-async fn read_lines(input: impl AsyncRead + Unpin, mut line: impl FnMut(&str)) -> io::Result<()> {
-    let mut input = BufReader::new(input);
-    let mut bytes = Vec::new();
-    while input.read_until(b'\n', &mut bytes).await? > 0 {
-        line(String::from_utf8_lossy(&bytes).trim_end());
-        bytes.clear();
+/// `bytes` keeps the start of a line, if the reading stops before the end of the line.
+async fn read_lines(
+    input: &mut (impl AsyncBufRead + Unpin),
+    bytes: &mut Vec<u8>,
+    longest: Option<Duration>,
+    line: &mut impl FnMut(&str),
+) -> Result<(), TestError> {
+    let failed = |source| TestError::Start {
+        program: "Python",
+        source,
+    };
+    loop {
+        let part = match longest {
+            None => input.fill_buf().await,
+            Some(longest) => timeout(longest, input.fill_buf())
+                .await
+                .map_err(|_| TestError::TooLong(longest.as_secs() / 60))?,
+        };
+        let part = part.map_err(failed)?;
+        let end = part.iter().position(|byte| *byte == b'\n');
+        let used = end.map_or(part.len(), |end| end + 1);
+        bytes.extend_from_slice(&part[..used]);
+        input.consume(used);
+        if bytes.len() > LONGEST_LINE {
+            return Err(failed(io::Error::other("a line of the output is too long")));
+        }
+        if end.is_none() && used > 0 {
+            continue;
+        }
+        if !bytes.is_empty() {
+            line(String::from_utf8_lossy(bytes).trim_end());
+            bytes.clear();
+        }
+        if used == 0 {
+            return Ok(());
+        }
     }
-    Ok(())
 }
 
 #[cfg(unix)]
@@ -276,9 +464,15 @@ mod tests {
     const UV: &str = r#"#!/bin/sh
 echo "$*" >> uv.txt
 echo "Resolved 7 packages" >&2
-mkdir -p .venv/bin
-cp python.txt .venv/bin/python
-chmod +x .venv/bin/python
+mkdir -p "$UV_PROJECT_ENVIRONMENT/bin"
+cp python.txt "$UV_PROJECT_ENVIRONMENT/bin/python"
+chmod +x "$UV_PROJECT_ENVIRONMENT/bin/python"
+"#;
+    /// Starts the program without limits. `presswork-sandbox` has the tests of these.
+    const LAUNCHER: &str = r#"#!/bin/sh
+while [ "$1" != start ]; do shift; done
+shift
+exec "$@"
 "#;
 
     fn program(path: &Path, text: &str) {
@@ -291,10 +485,13 @@ chmod +x .venv/bin/python
         let folder = tempfile::tempdir().unwrap();
         fs::write(folder.path().join("python.txt"), python).unwrap();
         program(&folder.path().join("uv"), UV);
+        program(&folder.path().join("launcher"), LAUNCHER);
         let runner = Runner {
             uv: folder.path().join("uv"),
             folder: folder.path().join("python"),
-            engine: vec!["presswork".to_owned(), "engine".to_owned()],
+            engine: vec!["/presswork".to_owned(), "engine".to_owned()],
+            launcher: vec![folder.path().join("launcher").display().to_string()],
+            downloader: None,
         };
         (folder, runner)
     }
@@ -331,7 +528,30 @@ chmod +x .venv/bin/python
             .unwrap()
             .unwrap();
         let calls = fs::read_to_string(folder.path().join("uv.txt")).unwrap();
-        assert_eq!(calls, format!("add --dev {PYTEST}\nsync\n"));
+        let limits = LIMITS.join(" ");
+        assert_eq!(calls, format!("add --dev --no-sync {PYTEST} {limits}\n"));
+    }
+
+    #[test]
+    fn uv_installs_the_packages_outside_the_project_and_builds_none() {
+        let (folder, runner) = project("#!/bin/sh\n");
+
+        for _ in 0..2 {
+            block_on(runner.tests(folder.path(), |_| {}))
+                .unwrap()
+                .unwrap();
+        }
+
+        let calls = fs::read_to_string(folder.path().join("uv.txt")).unwrap();
+        let limits = LIMITS.join(" ");
+        assert_eq!(
+            calls,
+            format!(
+                "sync --no-install-workspace {limits}\n\
+                 sync --no-install-workspace --quiet {limits}\n"
+            )
+        );
+        assert!(!folder.path().join(".venv").exists());
     }
 
     #[test]
@@ -388,10 +608,72 @@ exit 4
 "#;
         let (done, _) = run(python, &["t.py::test_a"], true);
 
-        assert_eq!(
-            done.unwrap_err().to_string(),
-            "-m pytest -p presswork.plugin -p no:terminal --record t.py::test_a \
-             [\"presswork\",\"engine\"]"
+        let words = done.unwrap_err().to_string();
+        assert!(words.starts_with("-m pytest -p presswork.plugin -o cache_dir=/"));
+        assert!(
+            words.contains(" -p no:terminal --record t.py::test_a [\"/presswork\",\"engine\",")
         );
+    }
+
+    #[test]
+    fn the_new_measurements_go_into_the_project_only_with_a_record() {
+        let python = r#"#!/bin/sh
+mkdir -p "$PRESSWORK_RECORDS/tests/recorded"
+echo '{}' > "$PRESSWORK_RECORDS/tests/recorded/test_a.json"
+echo '{"event":"end","status":0,"seconds":0.1}' >&2
+"#;
+        let (folder, runner) = project(python);
+        fs::create_dir(folder.path().join("tests")).unwrap();
+        let file = folder.path().join("tests/recorded/test_a.json");
+
+        for record in [false, true] {
+            let done = block_on(runner.run(folder.path(), &[], record, |_| {}, |_| {}));
+            done.unwrap().unwrap();
+            assert_eq!(file.exists(), record);
+        }
+    }
+
+    #[test]
+    fn a_program_that_the_tests_left_behind_stops() {
+        let python = r#"#!/bin/sh
+(sleep 1000; echo late > late.txt) &
+echo '{"event":"end","status":0,"seconds":0.1}' >&2
+"#;
+        let start = std::time::Instant::now();
+        let (done, events) = run(python, &[], false);
+
+        done.unwrap();
+        assert_eq!(events.len(), 1);
+        assert!(start.elapsed() < Duration::from_secs(100));
+    }
+
+    #[test]
+    fn a_line_without_an_end_stops_the_tests() {
+        let (done, _) = run("#!/bin/sh\ncat /dev/zero >&2\n", &[], false);
+
+        assert!(done.unwrap_err().to_string().contains("too long"));
+    }
+
+    #[test]
+    fn an_event_has_no_path_outside_the_project() {
+        let test = |file: &str| Test {
+            id: "a".to_owned(),
+            file: file.into(),
+            line: 1,
+        };
+        let collected = Event::Collected {
+            tests: vec![test("../key"), test("tests/test_a.py"), test("/key")],
+        };
+        let problem = Event::Problem {
+            id: "../key".to_owned(),
+            message: "é".repeat(LONGEST_MESSAGE),
+        };
+
+        let expected = vec![test("tests/test_a.py")];
+        assert_eq!(collected.checked(), Event::Collected { tests: expected });
+        let Event::Problem { id, message } = problem.checked() else {
+            panic!("a different event");
+        };
+        assert_eq!((id.as_str(), message.len()), ("", LONGEST_MESSAGE));
     }
 }

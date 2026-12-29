@@ -33,7 +33,7 @@ impl Book {
 
     pub(crate) fn engine(&self, text: &str) -> Engine {
         let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../presswork-python/python");
-        let project = Project::new(self.folder.path(), Some(package));
+        let project = Project::new(self.folder.path(), Some(package), None);
         let mut engine = Engine::new(&project).unwrap();
         engine.set_texts(&[(PathBuf::from(Self::file()), text.to_owned())]);
         engine

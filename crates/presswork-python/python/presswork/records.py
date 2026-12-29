@@ -1,13 +1,13 @@
 """Measurements that a test compares with the ones of an earlier run."""
 
 import json
+import os
 from difflib import SequenceMatcher
-from typing import TYPE_CHECKING, TypeGuard, cast
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from pathlib import Path
+from typing import TypeGuard, cast
 
 FOLDER = "recorded"
+SAVED = "PRESSWORK_RECORDS"
 TOLERANCE = 0.01
 
 type Value = float | str | bool | list[Value] | dict[str, Value] | None
@@ -15,14 +15,21 @@ type Row = tuple[str, Value]
 
 
 class Records:
-    """The measurements of one test file, in a JSON file next to it."""
+    """The measurements of one test file, in a JSON file next to it.
 
-    def __init__(self, test_file: Path) -> None:
+    The tests cannot change the project. So the new measurements go into a folder that
+    Presswork gives, and Presswork copies them into the project after the tests.
+    """
+
+    def __init__(self, root: Path, test_file: Path) -> None:
         """Read the measurements, if there are any."""
-        self.path: Path = test_file.parent / FOLDER / f"{test_file.stem}.json"
+        path = test_file.parent / FOLDER / f"{test_file.stem}.json"
+        self.path: Path = Path(os.environ.get(SAVED) or root) / path.relative_to(root)
         self._values: dict[str, dict[str, Value]] = {}
-        if self.path.is_file():
-            text = self.path.read_text(encoding="utf-8")
+        # An earlier test of this run can have new measurements.
+        file = self.path if self.path.is_file() else path
+        if file.is_file():
+            text = file.read_text(encoding="utf-8")
             self._values = cast("dict[str, dict[str, Value]]", json.loads(text))
 
     def known(self, test: str) -> dict[str, Value]:

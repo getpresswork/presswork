@@ -1,10 +1,12 @@
 //! The Python tests of the project.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use iced::widget::{column, row};
 use iced::{Element, Task};
 use presswork_python::{has_own_programs, has_tests};
+use presswork_typst::Downloader;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{small_button, text};
 use presswork_ui::{font_size, space as gap};
@@ -12,7 +14,9 @@ use presswork_ui::{font_size, space as gap};
 use super::{App, Message};
 use crate::i18n::FluentArgs;
 use crate::publish_view;
-use crate::test_panel::{self, ENGINE_ARGUMENT, End, Job, Message as TestMessage, Step, Wish};
+use crate::test_panel::{
+    self, ENGINE_ARGUMENT, End, Job, Message as TestMessage, SANDBOX_ARGUMENT, Step, Wish,
+};
 use crate::toolchain_panel::sentence;
 use crate::workspace::Workspace;
 
@@ -132,14 +136,16 @@ impl App {
     }
 
     fn test_job(&self, wish: Wish) -> Option<Job> {
-        let program = std::env::current_exe().ok()?;
+        let program = self.beside.tests.program()?;
+        let own =
+            |argument: &str| vec![program.to_string_lossy().into_owned(), argument.to_owned()];
+        let packages = self.packages.clone();
         Some(Job {
             uv: self.toolchains.uv()?.clone(),
             package: self.python_package_folder()?,
-            engine: vec![
-                program.to_string_lossy().into_owned(),
-                ENGINE_ARGUMENT.to_owned(),
-            ],
+            engine: own(ENGINE_ARGUMENT),
+            launcher: own(SANDBOX_ARGUMENT),
+            downloader: packages.map(|packages| Arc::new(packages) as Arc<dyn Downloader>),
             root: self.project.as_ref()?.root().to_path_buf(),
             wish,
         })
@@ -268,6 +274,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
 
     use presswork_toolchain::install_fake_uv;
 
@@ -277,9 +284,16 @@ mod tests {
 
     /// Installs a Python that tells the events in the file `events` of the project.
     const UV: &str = r#"#!/bin/sh
-mkdir -p .venv/bin
-printf '#!/bin/sh\necho "$@" >> calls\ncat events >&2\n' > .venv/bin/python
-chmod +x .venv/bin/python
+mkdir -p "$UV_PROJECT_ENVIRONMENT/bin"
+python="$UV_PROJECT_ENVIRONMENT/bin/python"
+printf '#!/bin/sh\necho "$@" >> calls\ncat events >&2\n' > "$python"
+chmod +x "$python"
+"#;
+    /// Starts the program without limits. `presswork-sandbox` has the tests of these.
+    const LAUNCHER: &str = r#"#!/bin/sh
+while [ "$1" != start ]; do shift; done
+shift
+exec "$@"
 "#;
     const ID: &str = "tests/test_book.py::test_pages";
 
@@ -310,6 +324,10 @@ chmod +x .venv/bin/python
         let toolchains = folder.path().join("toolchains");
         let store = presswork_log::LogStore::with_capacity(10);
         let mut app = App::with_toolchains(store, Some(toolchains));
+        let launcher = folder.path().join("launcher");
+        fs::write(&launcher, LAUNCHER).unwrap();
+        fs::set_permissions(&launcher, fs::Permissions::from_mode(0o755)).unwrap();
+        app.beside.tests.program = Some(launcher);
         send(&mut app, Message::FolderPicked(Some(project)));
         app
     }

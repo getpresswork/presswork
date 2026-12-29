@@ -4586,3 +4586,18 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** People expect the commands for a thing on the thing itself. They had to look for them in the bars and the menus.
 - **Not in this version:** A menu in a menu.
 - **Other options:** The menus of the operating system. They look different on each system, and the toolkit has no access to them.
+
+## D462. The Python tests run in a sandbox
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (a sandbox for the tests). Default (the details). This adds to D437.
+- **Decision:**
+  - The tests of a project run with only these rights: read the project and its packages, and write in a temporary folder. They have no network, no other files of the person, and no variables of the person.
+  - Presswork uses the means of the operating system: Landlock and seccomp on Linux, `sandbox-exec` on macOS, and an app container on Windows. On Linux without Landlock, it uses bubblewrap.
+  - Without a sandbox, the tests do not run. There is no setting to turn it off.
+  - The installation starts no code of the project. The environment is in the data folder of Presswork, and uv does not build packages.
+  - Presswork writes the new measurements into the project, not the tests.
+  - Presswork downloads the Typst packages that the project names before the tests start.
+  - The question before the first run stays, and tells what a test can read.
+- **Reason:** A test is a program with the rights of the person. A project from a different person could read keys and passwords and send them away. A question alone does not prevent this, because most persons click yes. Before this decision, uv also started a program that was in the project, before the first test.
+- **Not in this version:** Tests that use the network. Python packages that uv must build on the computer. A limit for the memory of all processes together.
+- **Other options:** WebAssembly. pytest runs there, but many Python packages do not. A virtual machine or a container program. Most persons do not have one, and it is a large download. bubblewrap for all Linux systems. Some of them do not have it, and Ubuntu limits it. Only the question.

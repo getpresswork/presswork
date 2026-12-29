@@ -9,6 +9,8 @@ on:
       - crates/presswork-python/**
       - crates/presswork-cli/src/python.rs
       - crates/presswork-cli/tests/python_tests.rs
+      - crates/presswork-cli/tests/sandboxed_tests.rs
+      - crates/presswork-sandbox/**
       - crates/presswork-toolchain/src/uv.rs
       - crates/presswork-toolchain/uv.txt
       - crates/presswork-typst/src/docs.rs
@@ -55,4 +57,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --package presswork-sandbox --locked
       - run: cargo test --package presswork-cli --locked --test python_tests -- --ignored

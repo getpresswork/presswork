@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use futures::channel::mpsc::{self, UnboundedSender};
 use futures::{StreamExt as _, stream};
@@ -9,6 +10,7 @@ use iced::widget::{button, column, container, row, rule};
 use iced::{Element, Fill, padding};
 use presswork_python::{Event, Outcome, Runner, Test};
 use presswork_toolchain::{Client, Uv};
+use presswork_typst::Downloader;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::line;
 use presswork_ui::skeleton::skeleton;
@@ -23,6 +25,8 @@ use crate::toolchain_panel::percent;
 
 /// The argument that makes Presswork typeset the documents of the tests.
 pub(crate) const ENGINE_ARGUMENT: &str = "--python-engine";
+/// The argument that makes Presswork start a program in the sandbox.
+pub(crate) const SANDBOX_ARGUMENT: &str = "--python-sandbox";
 pub(crate) const RUN: &str = "tests-run-button";
 const LIST: &str = "tests-list";
 const WAITING_ROWS: usize = 4;
@@ -102,6 +106,8 @@ pub(crate) struct Job {
     pub(crate) uv: Uv,
     pub(crate) package: PathBuf,
     pub(crate) engine: Vec<String>,
+    pub(crate) launcher: Vec<String>,
+    pub(crate) downloader: Option<Arc<dyn Downloader>>,
     pub(crate) root: PathBuf,
     pub(crate) wish: Wish,
 }
@@ -146,6 +152,8 @@ async fn work(
         uv,
         folder: job.package,
         engine: job.engine,
+        launcher: job.launcher,
+        downloader: job.downloader,
     };
     let note = |note: &str| tell(Step::Note(note.to_owned()));
     let mut saves = matches!(job.wish, Wish::Save(_));
@@ -227,9 +235,17 @@ pub(crate) struct TestPanel {
     rows: Vec<Row>,
     has_result: bool,
     problem: Option<String>,
+    /// The program for the sandbox and for the pages. Without a value, it is Presswork.
+    pub(crate) program: Option<PathBuf>,
 }
 
 impl TestPanel {
+    pub(crate) fn program(&self) -> Option<PathBuf> {
+        self.program
+            .clone()
+            .or_else(|| std::env::current_exe().ok())
+    }
+
     pub(crate) fn is_open(&self) -> bool {
         self.open
     }
@@ -255,6 +271,7 @@ impl TestPanel {
         *self = Self {
             open: self.open,
             runs: self.runs,
+            program: self.program.take(),
             ..Self::default()
         };
     }
