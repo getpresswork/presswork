@@ -4,6 +4,7 @@ use iced::{Element, Fill};
 use jiff::tz::TimeZone;
 use presswork_api::MAX_CHAT_CHARACTERS;
 use presswork_api::live::{ChatFile, ChatMessage};
+use presswork_i18n::{dates, numbers};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::style::Tone;
 use presswork_ui::widget::{checkbox, scrollable};
@@ -11,7 +12,6 @@ use presswork_ui::widget::{pick_list, text, text_input};
 use presswork_ui::{font, font_size, line_height, size, space as gap, style};
 use uuid::Uuid;
 
-use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::live_session::Chat;
@@ -523,19 +523,6 @@ fn channel_line<'a>(chat: &Chat, channel: &'a presswork_api::Channel) -> Element
         .into()
 }
 
-pub(crate) fn size_text(bytes: u64) -> String {
-    const KILOBYTE: u64 = 1024;
-    const MEGABYTE: u64 = 1024 * 1024;
-    if bytes < KILOBYTE {
-        format!("{bytes} B")
-    } else if bytes < MEGABYTE {
-        format!("{} KB", bytes.div_ceil(KILOBYTE))
-    } else {
-        let tenths = (bytes * 10).div_ceil(MEGABYTE);
-        format!("{}.{} MB", tenths / 10, tenths % 10)
-    }
-}
-
 pub(crate) fn media_type(name: &str) -> &'static str {
     let extension = name
         .rsplit_once('.')
@@ -560,7 +547,11 @@ pub(crate) fn media_type(name: &str) -> &'static str {
 fn file_line<'a>(file: &'a ChatFile, localizer: &Localizer) -> Element<'a, Message> {
     row![
         icon(Icon::File).size(size::ICON_SMALL),
-        text(format!("{} · {}", file.name, size_text(file.size))),
+        text(format!(
+            "{} · {}",
+            file.name,
+            numbers::size(localizer, file.size)
+        )),
         button(text(localizer.text("chat-save-file")).size(font_size::SMALL))
             .padding([gap::XXS, gap::S])
             .style(style::secondary)
@@ -571,12 +562,17 @@ fn file_line<'a>(file: &'a ChatFile, localizer: &Localizer) -> Element<'a, Messa
     .into()
 }
 
-fn sent_text(sent: jiff::Timestamp, now: jiff::Timestamp, zone: &TimeZone) -> String {
+fn sent_text(
+    localizer: &Localizer,
+    sent: jiff::Timestamp,
+    now: jiff::Timestamp,
+    zone: &TimeZone,
+) -> String {
     let day = |time: jiff::Timestamp| time.to_zoned_datetime(zone.clone()).date();
     if day(sent) == day(now) {
         dates::time(sent, zone)
     } else {
-        dates::day_and_time(sent, now, zone)
+        dates::day_and_time(localizer, sent, now, zone)
     }
 }
 
@@ -585,7 +581,12 @@ fn entry<'a>(
     localizer: &Localizer,
     replies: bool,
 ) -> Element<'a, Message> {
-    let time = sent_text(message.sent_at, jiff::Timestamp::now(), &TimeZone::system());
+    let time = sent_text(
+        localizer,
+        message.sent_at,
+        jiff::Timestamp::now(),
+        &TimeZone::system(),
+    );
     let mut lines = column![
         row![
             text(&message.author_name)
@@ -681,7 +682,7 @@ mod tests {
 
         let mut ui = simulator(entry(&message, &localizer, true));
 
-        assert!(ui.find("proofs.pdf · 13 KB").is_ok());
+        assert!(ui.find("proofs.pdf · 12 KB").is_ok());
         ui.click("Save…").unwrap();
         assert!(matches!(
             ui.into_messages().collect::<Vec<_>>().as_slice(),
@@ -692,18 +693,18 @@ mod tests {
     #[test]
     fn a_message_from_another_day_shows_its_date() {
         let now: jiff::Timestamp = "2026-12-21T10:00:00Z".parse().unwrap();
-        let shown = |sent: &str| sent_text(sent.parse().unwrap(), now, &TimeZone::UTC);
+        let shown = |sent: &str| {
+            sent_text(
+                &Localizer::english(),
+                sent.parse().unwrap(),
+                now,
+                &TimeZone::UTC,
+            )
+        };
 
         assert_eq!(shown("2026-12-21T09:33:00Z"), "09:33");
         assert_eq!(shown("2026-12-20T09:33:00Z"), "20 December, 09:33");
         assert_eq!(shown("2025-12-21T09:33:00Z"), "21 December 2025, 09:33");
-    }
-
-    #[test]
-    fn sizes_are_in_bytes_kilobytes_or_megabytes() {
-        assert_eq!(size_text(900), "900 B");
-        assert_eq!(size_text(12_470), "13 KB");
-        assert_eq!(size_text(5 * 1024 * 1024 + 300_000), "5.3 MB");
     }
 
     #[test]

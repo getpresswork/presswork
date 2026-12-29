@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use iced::Element;
 use iced::alignment::Vertical;
 use iced::widget::{button, column, row, tooltip};
+use presswork_i18n::fold;
 use presswork_toolchain::PackageFolders;
 use presswork_typst::{OwnPackage, own_packages};
 use presswork_ui::confirm::confirms;
@@ -58,10 +59,14 @@ impl Own {
             .as_ref()
             .ok()
             .and_then(|package| package.description.as_deref());
-        let words = format!("{} {}", self.name(), description.unwrap_or_default()).to_lowercase();
+        let words = fold(&format!(
+            "{} {}",
+            self.name(),
+            description.unwrap_or_default()
+        ));
         query
             .split_whitespace()
-            .all(|word| words.contains(&word.to_lowercase()))
+            .all(|word| words.contains(&fold(word)))
     }
 
     pub(crate) fn row<'a>(

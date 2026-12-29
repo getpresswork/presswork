@@ -1,10 +1,10 @@
-use fluent_bundle::FluentArgs;
 use presswork_client::Outdated;
 use presswork_ui::icon::Icon;
 use presswork_ui::style::Tone;
 
 use super::App;
 use super::notices::NoticeAction;
+use crate::i18n::FluentArgs;
 use crate::live_session::State;
 use crate::server_dialog::server_host;
 

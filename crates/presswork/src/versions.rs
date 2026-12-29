@@ -9,6 +9,7 @@ use iced::{Element, Fill};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use presswork_editor::Editor;
+use presswork_i18n::dates;
 use presswork_project::write_whole;
 use presswork_text::ComparedLine;
 use presswork_ui::color::Colors;
@@ -17,7 +18,6 @@ use presswork_ui::widget::scrollable;
 use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, space as gap};
 
-use crate::dates;
 use crate::history_view::{changed_lines, compared_with_editor, has_changes, text_now};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_project;
@@ -337,7 +337,7 @@ impl Versions {
         let today = Timestamp::now();
         let mut shown = String::new();
         for version in &self.times {
-            let day = dates::day_of(*version, today, &TimeZone::system());
+            let day = dates::day_of(localizer, *version, today, &TimeZone::system());
             if day != shown {
                 shown.clone_from(&day);
                 rows = rows.push(
@@ -377,7 +377,12 @@ fn comparison<'a>(
     let mut args = FluentArgs::new();
     args.set(
         "time",
-        dates::day_and_time(compared.version, Timestamp::now(), &TimeZone::system()),
+        dates::day_and_time(
+            localizer,
+            compared.version,
+            Timestamp::now(),
+            &TimeZone::system(),
+        ),
     );
     let small = |words: String| text(words).size(font_size::SMALL);
     let header = row![

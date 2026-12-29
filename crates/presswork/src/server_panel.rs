@@ -6,6 +6,7 @@ use presswork_api::{
     CreatedOrganization, FailedJob, NewOrganization, OffsiteState, ResetLink, ServerOrganization,
     ServerOverview, ServerUser,
 };
+use presswork_i18n::{dates, numbers};
 use presswork_ui::confirm::confirms;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
@@ -14,9 +15,8 @@ use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
-use crate::admin_panel::{bytes_text, figure_list};
+use crate::admin_panel::figure_list;
 use crate::confirm::{self, Asked};
-use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
 
@@ -233,8 +233,8 @@ impl ServerPanel {
         )
     }
 
-    fn time(&self, at: jiff::Timestamp) -> String {
-        dates::day_and_time(at, jiff::Timestamp::now(), &self.zone)
+    fn time(&self, at: jiff::Timestamp, localizer: &Localizer) -> String {
+        dates::day_and_time(localizer, at, jiff::Timestamp::now(), &self.zone)
     }
 
     pub(crate) fn view<'a>(&'a self, page: Page, localizer: &Localizer) -> Element<'a, Message> {
@@ -267,7 +267,10 @@ impl ServerPanel {
                 overview.database_version.to_string(),
                 "server-stat-database",
             ),
-            (self.time(overview.started_at), "server-stat-started"),
+            (
+                self.time(overview.started_at, localizer),
+                "server-stat-started",
+            ),
             (
                 overview.organizations.to_string(),
                 "server-stat-organizations",
@@ -276,7 +279,10 @@ impl ServerPanel {
             (overview.server_admins.to_string(), "server-stat-admins"),
             (overview.active_sessions.to_string(), "server-stat-sessions"),
             (overview.library_files.to_string(), "server-stat-files"),
-            (bytes_text(overview.library_bytes), "server-stat-storage"),
+            (
+                numbers::size(localizer, overview.library_bytes.try_into().unwrap_or(0)),
+                "server-stat-storage",
+            ),
             (overview.jobs.queued.to_string(), "server-stat-queued"),
             (overview.jobs.running.to_string(), "server-stat-running"),
             (overview.jobs.failed.to_string(), "server-stat-failed"),
@@ -310,11 +316,8 @@ impl ServerPanel {
                         let mut args = FluentArgs::new();
                         args.set("count", state.files);
                         args.set("name", file.name.clone());
-                        args.set(
-                            "size",
-                            bytes_text(i64::try_from(file.bytes).unwrap_or(i64::MAX)),
-                        );
-                        args.set("date", self.time(file.modified_at));
+                        args.set("size", numbers::size(localizer, file.bytes));
+                        args.set("date", self.time(file.modified_at, localizer));
                         localizer.format("server-backups-last", &args)
                     }
                 };
@@ -346,11 +349,8 @@ impl ServerPanel {
             Some(file) => {
                 let mut args = FluentArgs::new();
                 args.set("name", file.name.clone());
-                args.set(
-                    "size",
-                    bytes_text(i64::try_from(file.bytes).unwrap_or(i64::MAX)),
-                );
-                args.set("date", self.time(file.modified_at));
+                args.set("size", numbers::size(localizer, file.bytes));
+                args.set("date", self.time(file.modified_at, localizer));
                 localizer.format("server-offsite-last", &args)
             }
         };
@@ -409,7 +409,10 @@ impl ServerPanel {
             let mut args = FluentArgs::new();
             args.set("members", organization.members);
             args.set("projects", organization.projects);
-            args.set("storage", bytes_text(organization.file_bytes));
+            args.set(
+                "storage",
+                numbers::size(localizer, organization.file_bytes.try_into().unwrap_or(0)),
+            );
             list = list.push(column![
                 text(&organization.name).font(font::UI_SEMIBOLD),
                 text(localizer.format("server-org-line", &args))
@@ -451,7 +454,7 @@ impl ServerPanel {
                     || localizer.text("server-user-signed-out"),
                     |seen| {
                         let mut phrase = FluentArgs::new();
-                        phrase.set("date", self.time(seen));
+                        phrase.set("date", self.time(seen, localizer));
                         localizer.format("server-user-seen", &phrase)
                     },
                 ),
@@ -519,7 +522,7 @@ impl ServerPanel {
             let mut args = FluentArgs::new();
             args.set("kind", job.kind.clone());
             args.set("attempts", job.attempts);
-            args.set("time", self.time(job.updated_at));
+            args.set("time", self.time(job.updated_at, localizer));
             list = list.push(column![
                 text(localizer.format("server-job-line", &args)).font(font::UI_SEMIBOLD),
                 text(job.last_error.clone().unwrap_or_default())
@@ -693,7 +696,7 @@ mod tests {
             "0.3.0",
             "Presswork server",
             "Server administrators",
-            "5.0 MB",
+            "5 MB",
             "A backup each day at 03:00 UTC in /srv/backups. The server keeps 7 files.",
         ] {
             assert!(shows(&panel, Page::Server, words), "{words} is not shown");
@@ -743,8 +746,8 @@ mod tests {
             "The last copy failed: the object storage failed: Access Denied"
         ));
         let last = format!(
-            "The last copy is presswork-2026-11-29T030000Z.tar.gz (12.0 MB, {}).",
-            panel.time(Timestamp::UNIX_EPOCH)
+            "The last copy is presswork-2026-11-29T030000Z.tar.gz (12 MB, {}).",
+            panel.time(Timestamp::UNIX_EPOCH, &Localizer::english())
         );
         assert!(shows(&panel, Page::Server, &last), "{last}");
     }
@@ -802,7 +805,7 @@ mod tests {
         assert!(shows(
             &panel,
             Page::Organizations,
-            "3 members · 2 projects · 5.0 MB"
+            "3 members · 2 projects · 5 MB"
         ));
     }
 
@@ -814,7 +817,7 @@ mod tests {
 
         let _ = panel.update(Message::Loaded(Ok(seen)));
 
-        let time = panel.time(Timestamp::UNIX_EPOCH);
+        let time = panel.time(Timestamp::UNIX_EPOCH, &Localizer::english());
         let line = format!("bob@example.com · 1 organization · last seen {time}");
         assert!(shows(&panel, Page::Users, &line), "{line}");
     }

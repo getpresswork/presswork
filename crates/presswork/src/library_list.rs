@@ -4,6 +4,7 @@ use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{button, column, container, row, rule, space, tooltip};
 use iced::{Element, Fill, Theme};
 use presswork_api::{Edition, FileState, SearchHit, Work};
+use presswork_i18n::fold;
 use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::line::{Line, line};
@@ -43,11 +44,11 @@ impl Sort {
     }
 
     fn key(self, work: &Work) -> (bool, Reverse<i32>, String, String) {
-        let title = work.title.to_lowercase();
+        let title = fold(&work.title);
         match self {
             Self::Title => (false, Reverse(0), String::new(), title),
             Self::Creator => {
-                let creator = work.creators.first().map(|name| name.to_lowercase());
+                let creator = work.creators.first().map(|name| fold(name));
                 let missing = creator.is_none();
                 (missing, Reverse(0), creator.unwrap_or_default(), title)
             }
@@ -85,7 +86,7 @@ fn matches(work: &Work, parts: &[&str]) -> bool {
             .filter_map(|edition| edition.year)
             .map(|year| year.to_string()),
     );
-    let about = about.join("\n").to_lowercase();
+    let about = fold(&about.join("\n"));
     parts.iter().all(|part| about.contains(part))
 }
 
@@ -131,7 +132,7 @@ impl WorkList {
     }
 
     pub(crate) fn arrange(&mut self, works: &[Work]) {
-        let filter = self.filter.to_lowercase();
+        let filter = fold(&self.filter);
         let parts: Vec<&str> = filter.split_whitespace().collect();
         let mut shown: Vec<usize> = works
             .iter()
@@ -439,6 +440,20 @@ mod tests {
         let mut list = WorkList::default();
         list.arrange(&works);
         (list, works)
+    }
+
+    #[test]
+    fn accents_do_not_count_in_the_search_and_in_the_order() {
+        let mut works = [
+            work(1, "Páginas", "", None),
+            work(2, "Plate", "", None),
+            work(3, "Pagan", "", None),
+        ];
+        works.sort_by_cached_key(|work| Sort::Title.key(work));
+        let titles: Vec<&str> = works.iter().map(|work| work.title.as_str()).collect();
+
+        assert_eq!(titles, ["Pagan", "Páginas", "Plate"]);
+        assert!(matches(&works[1], &["pagina"]));
     }
 
     #[test]

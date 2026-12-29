@@ -4,6 +4,7 @@ use std::time::Duration;
 use iced::futures::channel::mpsc;
 use iced::widget::{button, column, container, row};
 use iced::{Element, Fill, Task, padding};
+use presswork_i18n::numbers;
 use presswork_preview::ProblemMark;
 use presswork_project::TypesetSettings;
 use presswork_typst::{Analysis, Output, PageNames, Problem, Repair, Stop, Trial, sort_repairs};
@@ -184,7 +185,7 @@ impl RepairSearch {
             Some(0) => localizer.text("repair-normal"),
             Some(change) => {
                 let mut args = FluentArgs::new();
-                args.set("change", percent(change));
+                args.set("change", percent(localizer, change));
                 localizer.format("repair-change", &args)
             }
         };
@@ -212,10 +213,10 @@ impl Drop for RepairSearch {
     }
 }
 
-fn percent(change: i32) -> String {
+fn percent(localizer: &Localizer, change: i32) -> String {
     let sign = if change < 0 { '\u{2212}' } else { '+' };
     let change = f64::from(change.abs()) / 100.0;
-    format!("{sign}{change}%")
+    numbers::percent(localizer, format!("{sign}{change}"))
 }
 
 fn pages(repair: &Repair, names: &PageNames, localizer: &Localizer) -> String {

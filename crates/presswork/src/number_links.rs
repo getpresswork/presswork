@@ -2,9 +2,11 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use iced::Task;
+use jiff::civil::Date;
 use presswork_api::{Reference, ReferenceTarget, TaskState, TicketState, numbers_in};
 use presswork_client::ClientError;
 use presswork_editor::{Editor, Mark, MarkKind};
+use presswork_i18n::dates;
 use presswork_text::Position;
 use presswork_typst::comment_ranges;
 use uuid::Uuid;
@@ -151,7 +153,7 @@ impl NumberLinks {
     }
 }
 
-pub(crate) fn card_text(number: i64, card: &Card, localizer: &Localizer) -> String {
+pub(crate) fn card_text(number: i64, card: &Card, today: Date, localizer: &Localizer) -> String {
     let Card::Found(reference) = card else {
         let mut args = FluentArgs::new();
         args.set("number", number);
@@ -189,7 +191,7 @@ pub(crate) fn card_text(number: i64, card: &Card, localizer: &Localizer) -> Stri
             lines.push(task.title.clone());
             if let Some(due) = task.due_date {
                 let mut args = FluentArgs::new();
-                args.set("date", due.to_string());
+                args.set("date", dates::day(localizer, due, today));
                 lines.push(localizer.format("reference-due", &args));
             }
         }
@@ -225,6 +227,7 @@ fn short(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use jiff::Timestamp;
+    use jiff::civil::date;
     use presswork_api::{Anchor, Backlink, Comment, Member, Ticket};
 
     use super::*;
@@ -325,11 +328,11 @@ mod tests {
         ])));
 
         assert_eq!(
-            card_text(12, &card, &localizer),
+            card_text(12, &card, date(2026, 12, 21), &localizer),
             "#12 · Ticket · Open\n“fourtwelve” · chapters/one.typ\nAnn: Which number?\nAssigned to Bob\nMentioned in #14, #20"
         );
         assert_eq!(
-            card_text(99, &Card::Missing, &localizer),
+            card_text(99, &Card::Missing, date(2026, 12, 21), &localizer),
             "#99 is not a ticket or a task of this organization."
         );
     }
@@ -347,7 +350,7 @@ mod tests {
                     description: String::new(),
                     state: TaskState::InProgress,
                     assignee_id: None,
-                    due_date: Some(jiff::civil::date(2026, 12, 1)),
+                    due_date: Some(date(2026, 12, 1)),
                     created_by: None,
                     created_at: Timestamp::UNIX_EPOCH,
                     updated_at: Timestamp::UNIX_EPOCH,
@@ -360,8 +363,8 @@ mod tests {
         }));
 
         assert_eq!(
-            card_text(7, &card, &localizer),
-            "#7 · Task · In progress\nProof the cover\nDue 2026-12-01"
+            card_text(7, &card, date(2026, 12, 21), &localizer),
+            "#7 · Task · In progress\nProof the cover\nDue 1 December"
         );
     }
 

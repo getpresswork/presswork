@@ -1,3 +1,4 @@
+use presswork_i18n::numbers;
 use presswork_project::{Colors, LengthUnit};
 use presswork_typst::{Problem, ProblemKind};
 
@@ -34,6 +35,7 @@ fn on_page(problem: &Problem, text: String, localizer: &Localizer) -> String {
 }
 
 pub(crate) fn problem_sentence(problem: &Problem, localizer: &Localizer) -> String {
+    let length = |written: String| numbers::decimal(localizer, &written);
     let mut args = FluentArgs::new();
     let id = match &problem.kind {
         ProblemKind::LowResolution { ppi, minimum } => {
@@ -66,10 +68,10 @@ pub(crate) fn problem_sentence(problem: &Problem, localizer: &Localizer) -> Stri
             height,
             needed,
         } => {
-            args.set("width", needed.unit.format(*width));
-            args.set("height", needed.unit.format(*height));
-            args.set("needed_width", needed.unit.format(needed.width));
-            args.set("needed_height", needed.unit.format(needed.height));
+            args.set("width", length(needed.unit.format(*width)));
+            args.set("height", length(needed.unit.format(*height)));
+            args.set("needed_width", length(needed.unit.format(needed.width)));
+            args.set("needed_height", length(needed.unit.format(needed.height)));
             args.set("unit", needed.unit.name());
             "problem-page-size"
         }
@@ -84,14 +86,14 @@ pub(crate) fn problem_sentence(problem: &Problem, localizer: &Localizer) -> Stri
             "problem-gradient"
         }
         ProblemKind::Bleed { bleed, needed } => {
-            args.set("bleed", needed.unit.format(*bleed));
-            args.set("needed", needed.words());
+            args.set("bleed", length(needed.unit.format(*bleed)));
+            args.set("needed", length(needed.words()));
             args.set("unit", needed.unit.name());
             "problem-bleed"
         }
         ProblemKind::NearEdge { distance, needed } => {
-            args.set("distance", needed.unit.format(*distance));
-            args.set("needed", needed.words());
+            args.set("distance", length(needed.unit.format(*distance)));
+            args.set("needed", length(needed.words()));
             args.set("unit", needed.unit.name());
             "problem-near-edge"
         }
@@ -115,11 +117,14 @@ pub(crate) fn problem_sentence(problem: &Problem, localizer: &Localizer) -> Stri
             "problem-loose-line"
         }
         ProblemKind::OutsideMargins { distance } => {
-            args.set("distance", LengthUnit::Mm.format(distance.unsigned_abs()));
+            args.set(
+                "distance",
+                length(LengthUnit::Mm.format(distance.unsigned_abs())),
+            );
             "problem-outside-margins"
         }
         ProblemKind::OffGrid { offset, unit } => {
-            args.set("offset", unit.format(offset.unsigned_abs()));
+            args.set("offset", length(unit.format(offset.unsigned_abs())));
             args.set("unit", unit.name());
             args.set("direction", if *offset < 0 { "above" } else { "below" });
             "problem-grid"

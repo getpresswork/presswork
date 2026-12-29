@@ -6,6 +6,7 @@ use iced::futures::{SinkExt as _, Stream};
 use iced::widget::{button, container, tooltip};
 use iced::{Element, Task};
 use presswork_data::without_long_list;
+use presswork_i18n::numbers;
 use presswork_preview::{Action, PROBLEM_WAIT, Words};
 use presswork_project::WORD_LIST;
 use presswork_text::Position;
@@ -240,6 +241,7 @@ pub(super) fn preview_words(localizer: &Localizer, empty: String) -> Words {
         smaller: text("preview-smaller"),
         larger: text("preview-larger"),
         fit_width: text("preview-fit-width"),
+        percent: numbers::percent(localizer, ""),
         detach: text("preview-detach"),
         attach: text("preview-attach"),
         go_to_source: text("preview-menu-source"),

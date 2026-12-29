@@ -5,6 +5,7 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use presswork_api::{Comment, Member, NewTask, Patch, Task as ProjectTask, TaskChange, TaskState};
+use presswork_i18n::dates;
 use presswork_ui::context_menu::context_menu;
 use presswork_ui::icon::Icon;
 use presswork_ui::skeleton::skeleton;
@@ -16,7 +17,6 @@ use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
 
 use crate::admin_panel::{Choice, choose};
-use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::linked_text::{TextLink, linked_text};
 use crate::mentions;
@@ -948,7 +948,7 @@ impl TaskList {
             }
             Comments::Loaded(comments) => {
                 for comment in comments {
-                    section = section.push(self.comment(comment));
+                    section = section.push(self.comment(comment, localizer));
                 }
             }
         }
@@ -979,8 +979,13 @@ impl TaskList {
             .into()
     }
 
-    fn comment<'a>(&self, comment: &'a Comment) -> Element<'a, Message> {
-        let time = dates::day_and_time(comment.created_at, jiff::Timestamp::now(), &self.zone);
+    fn comment<'a>(&self, comment: &'a Comment, localizer: &Localizer) -> Element<'a, Message> {
+        let time = dates::day_and_time(
+            localizer,
+            comment.created_at,
+            jiff::Timestamp::now(),
+            &self.zone,
+        );
         column![
             row![
                 text(comment.author_name.as_str())
@@ -1416,11 +1421,18 @@ mod tests {
 
         deliver(&mut list, Message::Edit(COVER), &server);
 
+        let sent = comment(1, "Bob", "").created_at;
+        let sent = dates::day_and_time(
+            &Localizer::english(),
+            sent,
+            Timestamp::now(),
+            &TimeZone::UTC,
+        );
         for words in [
             "Check the spine.",
             "Comments",
             "Bob",
-            "18 December, 09:30",
+            &sent,
             "Which width?",
             "Nine millimeters.",
             "2 comments",

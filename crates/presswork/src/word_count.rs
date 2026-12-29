@@ -2,6 +2,7 @@ use presswork_editor::Editor;
 use presswork_typst::{Words, count_words};
 
 use crate::i18n::{FluentArgs, Localizer};
+use presswork_i18n::numbers;
 
 #[derive(Debug, Default)]
 pub(crate) struct WordCount {
@@ -42,8 +43,8 @@ impl WordCount {
             return Some(word_text(words, localizer));
         };
         let mut args = FluentArgs::new();
-        args.set("words", grouped(words));
-        args.set("selected", grouped(selected));
+        args.set("words", numbers::grouped(localizer, words));
+        args.set("selected", numbers::grouped(localizer, selected));
         Some(localizer.format("status-words-selected", &args))
     }
 }
@@ -51,20 +52,8 @@ impl WordCount {
 pub(crate) fn word_text(words: usize, localizer: &Localizer) -> String {
     let mut args = FluentArgs::new();
     args.set("count", words);
-    args.set("words", grouped(words));
+    args.set("words", numbers::grouped(localizer, words));
     localizer.format("status-words", &args)
-}
-
-fn grouped(count: usize) -> String {
-    let digits = count.to_string();
-    let mut text = String::new();
-    for (place, digit) in digits.chars().enumerate() {
-        if place > 0 && (digits.len() - place).is_multiple_of(3) {
-            text.push(',');
-        }
-        text.push(digit);
-    }
-    text
 }
 
 #[cfg(test)]
@@ -75,18 +64,6 @@ mod tests {
     use presswork_text::{Position, SelectionRange};
 
     use super::*;
-
-    #[test]
-    fn long_numbers_have_groups_of_three_digits() {
-        for (count, text) in [
-            (0, "0"),
-            (999, "999"),
-            (1000, "1,000"),
-            (1_234_567, "1,234,567"),
-        ] {
-            assert_eq!(grouped(count), text);
-        }
-    }
 
     #[test]
     fn the_count_shows_the_document_and_the_selection() {

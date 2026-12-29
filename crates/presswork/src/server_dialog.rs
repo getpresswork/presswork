@@ -19,7 +19,7 @@ const MAIN_FILE: &str = "main.typ";
 pub(crate) const CODE_INPUT: &str = "server-code";
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 40] = [
+pub(crate) const TEXT_IDS: [&str; 47] = [
     "menu-connect",
     "server-title",
     "server-address",
@@ -33,6 +33,13 @@ pub(crate) const TEXT_IDS: [&str; 40] = [
     "server-problem-address",
     "server-problem-unreachable",
     "server-problem-status",
+    "server-answer-wrong-credentials",
+    "server-answer-wrong-code",
+    "server-answer-mail-off",
+    "server-answer-forbidden",
+    "server-answer-link-not-valid",
+    "server-answer-not-found",
+    "server-answer-internal",
     "server-signed-in-title",
     "server-signed-in",
     "server-invite-title",
@@ -88,6 +95,8 @@ pub(crate) enum Problem {
     Unreachable,
     CodeRequired,
     SignedIn,
+    /// The text for an answer that is always the same.
+    Answer(&'static str),
     Refused(String),
     Status(u16),
 }
@@ -873,7 +882,7 @@ impl ServerDialog {
             (false, _) => submit_id,
         };
         column![
-            links,
+            links.wrap(),
             row![
                 space::horizontal(),
                 dialog_button(localizer.text("server-cancel"), style::secondary)
@@ -1009,9 +1018,25 @@ pub(crate) fn problem(error: ClientError) -> Problem {
         ClientError::Refused { code, .. } if code == "unauthenticated" => Problem::Expired,
         ClientError::Refused { code, .. } if code == "code_required" => Problem::CodeRequired,
         ClientError::Refused { code, .. } if code == IN_PROGRESS => Problem::Unreachable,
-        ClientError::Refused { message, .. } => Problem::Refused(message),
+        ClientError::Refused { code, message } => {
+            answer(&code).map_or(Problem::Refused(message), Problem::Answer)
+        }
         ClientError::Status(status) => Problem::Status(status),
         _ => Problem::Unreachable,
+    }
+}
+
+/// The server writes in English. The app has its own text for the answers that are always the same.
+fn answer(code: &str) -> Option<&'static str> {
+    match code {
+        "wrong_credentials" => Some("server-answer-wrong-credentials"),
+        "wrong_code" => Some("server-answer-wrong-code"),
+        "mail_off" => Some("server-answer-mail-off"),
+        "forbidden" => Some("server-answer-forbidden"),
+        "link_not_valid" => Some("server-answer-link-not-valid"),
+        "not_found" => Some("server-answer-not-found"),
+        "internal" => Some("server-answer-internal"),
+        _ => None,
     }
 }
 
@@ -1023,6 +1048,7 @@ pub(crate) fn problem_text(problem: &Problem, localizer: &Localizer) -> String {
         Problem::Unreachable => localizer.text("server-problem-unreachable"),
         Problem::CodeRequired => localizer.text("server-code-hint"),
         Problem::SignedIn => localizer.text("server-problem-signed-in"),
+        Problem::Answer(id) => localizer.text(id),
         Problem::Refused(message) => message.clone(),
         Problem::Status(status) => {
             let mut args = FluentArgs::new();
@@ -1046,6 +1072,7 @@ pub(crate) fn device_name() -> String {
 mod tests {
     use iced_test::simulator;
     use presswork_api::{Document, Membership, Project, Role};
+    use presswork_i18n::Language;
     use uuid::Uuid;
 
     use super::*;
@@ -1181,9 +1208,42 @@ mod tests {
 
         assert_eq!(problem(refusal("unauthenticated")), Problem::Expired);
         assert_eq!(
-            problem(refusal("forbidden")),
+            problem(refusal("conflict")),
             Problem::Refused("Sign in to use this function.".to_owned())
         );
+    }
+
+    #[test]
+    fn an_answer_that_is_always_the_same_has_the_language_of_the_person() {
+        let answer = problem(ClientError::Refused {
+            code: "forbidden".to_owned(),
+            message: "You do not have the permission for this function.".to_owned(),
+        });
+
+        assert_eq!(
+            problem_text(&answer, &Localizer::english()),
+            "You do not have the permission for this function."
+        );
+        assert_eq!(
+            problem_text(&answer, &Localizer::new(Language::Spanish)),
+            "No tiene permiso para usar esta función."
+        );
+    }
+
+    #[test]
+    fn long_links_go_to_the_next_line() {
+        let dialog = filled();
+        let localizer = Localizer::new(Language::Spanish);
+        let mut ui = simulator(dialog.view(&localizer));
+
+        let mut bounds = |words: &str| ui.find(words).unwrap().bounds();
+        let (invite, forgot) = (
+            bounds("Usar una invitación"),
+            bounds("Olvidé mi contraseña"),
+        );
+
+        assert_eq!(invite.height, forgot.height);
+        assert!(forgot.y > invite.y);
     }
 
     #[test]

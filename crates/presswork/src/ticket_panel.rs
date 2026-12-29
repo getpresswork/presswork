@@ -636,7 +636,7 @@ impl TicketPanel {
         let comments = ticket
             .comments
             .iter()
-            .map(|comment| written(comment, now, &zone, selected));
+            .map(|comment| written(comment, localizer, now, &zone, selected));
         thread = thread.push(column(comments).spacing(gap::M));
         if !selected {
             let row = button(thread)
@@ -862,6 +862,7 @@ fn short(words: &str) -> String {
 
 fn written<'a>(
     comment: &'a Comment,
+    localizer: &Localizer,
     now: jiff::Timestamp,
     zone: &TimeZone,
     links: bool,
@@ -875,6 +876,7 @@ fn written<'a>(
         comment.author_id,
         &comment.author_name,
         comment.created_at,
+        localizer,
         now,
         zone,
     );

@@ -143,7 +143,10 @@ mod tests {
         let path = folder.path().display().to_string();
         let cli = Cli::try_parse_from(["presswork-cli", "test", "--uv", "uv", &path]).unwrap();
         let mut errors = Vec::new();
-        assert_eq!(run(&cli, &mut Vec::new(), &mut errors), FAILURE);
+        assert_eq!(
+            run(&cli, crate::i18n::english(), &mut Vec::new(), &mut errors),
+            FAILURE
+        );
         String::from_utf8(errors).unwrap()
     }
 

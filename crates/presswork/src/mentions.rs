@@ -2,6 +2,7 @@ use iced::alignment::Vertical;
 use iced::widget::{button, column, row};
 use iced::{Element, Fill};
 use presswork_api::Member;
+use presswork_i18n::fold;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::widget::text;
 use presswork_ui::{font_size, size, space as gap, style};
@@ -24,18 +25,18 @@ fn query(text: &str) -> Option<(usize, &str)> {
 }
 
 fn suggestions<'a>(fragment: &str, members: &'a [Member]) -> Vec<&'a Member> {
-    let wanted = fragment.to_lowercase();
+    let wanted = fold(fragment);
     let done = wanted.ends_with(' ')
         && members
             .iter()
-            .any(|member| member.name.to_lowercase() == wanted.trim_end());
+            .any(|member| fold(&member.name) == wanted.trim_end());
     if done {
         return Vec::new();
     }
     members
         .iter()
         .filter(|member| {
-            let name = member.name.to_lowercase();
+            let name = fold(&member.name);
             name.starts_with(&wanted)
                 || name
                     .split_whitespace()
@@ -62,7 +63,7 @@ pub(crate) fn complete_first(text: &mut String, members: &[Member]) -> bool {
     let found = suggestions(fragment, members);
     let whole = found
         .iter()
-        .any(|member| member.name.to_lowercase() == fragment.to_lowercase());
+        .any(|member| fold(&member.name) == fold(fragment));
     match found.first() {
         Some(member) if !whole => {
             complete(text, member);

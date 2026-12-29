@@ -6,6 +6,7 @@ use presswork_api::{
     AssignedTask, AssignedTicket, Task as ProjectTask, TaskChange, TaskState, Ticket, TicketChange,
     TicketState,
 };
+use presswork_i18n::dates;
 use presswork_ui::line::line;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
@@ -14,7 +15,6 @@ use presswork_ui::widget::{checkbox, scrollable};
 use presswork_ui::{font, font_size, line_height, space as gap};
 use uuid::Uuid;
 
-use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::offline_queue::{self, Change, Sent, Unsent};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
@@ -397,7 +397,7 @@ pub(crate) fn due_text(
 ) -> Option<(String, Tone)> {
     let date = task.due_date?;
     let mut args = FluentArgs::new();
-    args.set("date", dates::day(date, today));
+    args.set("date", dates::day(localizer, date, today));
     let open = task.state != TaskState::Done;
     Some(if open && date < today {
         (localizer.format("your-tasks-late", &args), Tone::Danger)

@@ -7,6 +7,7 @@ use presswork_ui::scale::set_scale;
 
 use super::{App, Message, escape_key};
 use crate::appearance::{Appearance, Scale};
+use crate::i18n::Localizer;
 use crate::offline_queue::{Entry, OfflineQueue};
 use crate::scratchpad::Scratchpad;
 use crate::search_everywhere;
@@ -108,6 +109,10 @@ impl App {
         self.requests.push(Request::Close);
     }
 
+    pub(crate) fn localizer(&self) -> Localizer {
+        self.localizer.clone()
+    }
+
     pub(crate) fn appearance(&self) -> &Appearance {
         &self.appearance
     }
@@ -131,9 +136,26 @@ impl App {
         window::size(id).map(move |size| Message::WindowResized(id, size))
     }
 
+    pub(super) fn change_appearance(&mut self, item: menu::Item) {
+        match item {
+            menu::Item::Brightness(brightness) => self.appearance.set_brightness(brightness),
+            menu::Item::Scheme(scheme) => self.appearance.choose(scheme),
+            menu::Item::Motion => self.appearance.set_motion(!self.appearance.motion()),
+            menu::Item::Autosave => self.appearance.set_autosave(!self.appearance.autosave()),
+            menu::Item::Language(language) => {
+                self.appearance.set_language(language);
+                self.localizer = self.appearance.localizer();
+            }
+            _ => {}
+        }
+    }
+
     pub(crate) fn follow_appearance(&mut self, appearance: &Appearance) {
         if appearance.vim() != self.vim.is_some() {
             self.vim = appearance.vim().then(Vim::default);
+        }
+        if appearance.language() != self.appearance.language() {
+            self.localizer = appearance.localizer();
         }
         self.appearance = appearance.clone();
     }

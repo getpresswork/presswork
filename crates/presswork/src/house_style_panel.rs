@@ -4,6 +4,7 @@ use iced::widget::{column, row};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::HouseStyleText;
+use presswork_i18n::dates;
 use presswork_language::{HouseStyle, StyleError};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
@@ -12,7 +13,6 @@ use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
-use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::proofreading;
 use crate::server_dialog::{self, Connection, Problem};
@@ -194,7 +194,7 @@ impl HouseStylePanel {
         args.set("name", name.clone());
         args.set(
             "time",
-            dates::day_and_time(updated, jiff::Timestamp::now(), &self.zone),
+            dates::day_and_time(localizer, updated, jiff::Timestamp::now(), &self.zone),
         );
         localizer.format("house-style-changed", &args)
     }
@@ -315,7 +315,12 @@ mod tests {
         assert_eq!(panel.saved, Some(style(RULE)));
         assert!(!panel.can_save());
         let changed = "2026-12-21T14:03:00Z".parse().unwrap();
-        let time = dates::day_and_time(changed, jiff::Timestamp::now(), &TimeZone::UTC);
+        let time = dates::day_and_time(
+            &Localizer::english(),
+            changed,
+            jiff::Timestamp::now(),
+            &TimeZone::UTC,
+        );
         assert!(shows(&panel, &format!("Ann changed it on {time}.")));
     }
 

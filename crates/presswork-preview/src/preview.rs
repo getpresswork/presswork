@@ -160,6 +160,8 @@ pub struct Words {
     pub smaller: String,
     pub larger: String,
     pub fit_width: String,
+    /// The sign after the number of the zoom, with its space.
+    pub percent: String,
     pub detach: String,
     pub attach: String,
     pub go_to_source: String,
@@ -1399,7 +1401,7 @@ impl Preview {
                 &words.smaller,
                 on_action(Action::ZoomOut)
             ),
-            text(format!("{percent:.0}%"))
+            text(format!("{percent:.0}{}", words.percent))
                 .size(font_size::SMALL)
                 .font(font::MONO)
                 .style(style::muted)

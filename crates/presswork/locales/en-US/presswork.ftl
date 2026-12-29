@@ -237,6 +237,10 @@ settings-islands = Islands
 settings-adwaita = Adwaita
 settings-cyanotype = Cyanotype
 settings-high-contrast = High contrast
+settings-language = Language
+settings-language-system = Language of the system
+settings-language-english = English
+settings-language-spanish = Español
 settings-brightness = Light or dark
 settings-system = Same as the system
 settings-light = Light
@@ -409,6 +413,13 @@ server-problem-signed-in = You are signed in. To use the link, sign out.
 server-problem-address = The server address must start with http:// or https://.
 server-problem-unreachable = Presswork cannot connect to the server. Make sure that the address is correct.
 server-problem-status = The server answered with the status { $status }.
+server-answer-wrong-credentials = The email address or the password is not correct.
+server-answer-wrong-code = The code is not correct.
+server-answer-mail-off = This server cannot send email. Ask an administrator for a reset token.
+server-answer-forbidden = You do not have the permission for this function.
+server-answer-link-not-valid = The link was used, expired, or does not exist.
+server-answer-not-found = The item does not exist.
+server-answer-internal = The server cannot complete the request.
 
 your-tasks-title = Your tasks
 your-tasks-project = Project tasks
@@ -1406,7 +1417,6 @@ publish-check-more = { $count ->
 }
 publish-check-failed = { $program } did not check the file. { $error }
 publish-check-again = Check again
-publish-check-both = { $first } and { $second }
 publish-check-epub = EPUB 3
 publish-format-pdf = PDF
 publish-format-png = PNG, { $ppi } ppi
@@ -1833,7 +1843,6 @@ search-deleted = Presswork deleted { $total ->
     [one] 1 result
    *[other] { $total } results
 } in { $files }. You can undo the change in each file.
-file-list = { $files } and { $last }
 file-list-more = { $files } and { $count ->
     [one] 1 more file
    *[other] { $count } more files

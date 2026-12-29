@@ -1,6 +1,7 @@
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, space, tooltip};
 use iced::{Center, Element, Fill};
+use presswork_i18n::{fold, numbers};
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::icon::icon;
 use presswork_ui::theme::Scheme;
@@ -11,18 +12,21 @@ use presswork_ui::{font, font_size, line_height, size, space as gap, style};
 use crate::app::Message as AppMessage;
 use crate::appearance::{Appearance, Brightness, Scale};
 use crate::chrome;
-use crate::i18n::{FluentArgs, Localizer};
+use crate::i18n::{FluentArgs, Language, Localizer};
 use crate::menu::Item;
 use crate::release_name;
 
 const LABEL_WIDTH: f32 = 120.0;
 const TREE_WIDTH: f32 = 150.0;
 const WIDTH: f32 = 640.0;
-const PAGE_HEIGHT: f32 = 220.0;
+const PAGE_HEIGHT: f32 = 260.0;
 pub(crate) const SEARCH: &str = "settings-search";
 
+const LANGUAGES: [Option<Language>; 3] = [None, Some(Language::English), Some(Language::Spanish)];
+
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 12] = [
+pub(crate) const TEXT_IDS: [&str; 13] = [
+    "settings-language",
     "settings-scale",
     "settings-title",
     "settings-colors",
@@ -61,6 +65,7 @@ impl Section {
             Self::Appearance => Scheme::ALL
                 .map(Item::Scheme)
                 .into_iter()
+                .chain(LANGUAGES.map(Item::Language))
                 .chain(Brightness::ALL.map(Item::Brightness))
                 .chain([Item::Motion, Item::BusyNotice])
                 .chain([Item::Larger, Item::Smaller, Item::UsualSize])
@@ -72,14 +77,19 @@ impl Section {
 
     fn labels(self) -> &'static [&'static str] {
         match self {
-            Self::Appearance => &["settings-colors", "settings-brightness", "settings-scale"],
+            Self::Appearance => &[
+                "settings-language",
+                "settings-colors",
+                "settings-brightness",
+                "settings-scale",
+            ],
             Self::Editor => &["settings-editor"],
             Self::Spelling => &["settings-dictionaries"],
         }
     }
 
     fn matches(self, query: &str, localizer: &Localizer) -> bool {
-        let query = query.trim().to_lowercase();
+        let query = fold(query.trim());
         if query.is_empty() {
             return true;
         }
@@ -87,7 +97,7 @@ impl Section {
         std::iter::once(self.text_id())
             .chain(self.labels().iter().copied())
             .chain(item_texts)
-            .any(|id| localizer.text(id).to_lowercase().contains(&query))
+            .any(|id| fold(&localizer.text(id)).contains(&query))
     }
 }
 
@@ -227,7 +237,12 @@ fn page<'a>(
                 )
             }))
             .spacing(gap::XS);
+            let languages = row(LANGUAGES.map(|language| {
+                choice(Item::Language(language), language == appearance.language())
+            }))
+            .spacing(gap::XS);
             vec![
+                line(localizer.text("settings-language"), languages),
                 line(localizer.text("settings-colors"), schemes),
                 line(localizer.text("settings-brightness"), brightness),
                 line(
@@ -308,7 +323,7 @@ fn size_row<'a>(localizer: &Localizer, appearance: &Appearance) -> Element<'a, A
     let back = (appearance.scale() != Scale::default()).then(|| step(Item::UsualSize));
     row![
         step(Item::Smaller),
-        text(format!("{percent}%")).size(font_size::SMALL),
+        text(numbers::percent(localizer, percent)).size(font_size::SMALL),
         step(Item::Larger),
     ]
     .push(back)
@@ -382,6 +397,11 @@ mod tests {
                 Section::Appearance,
                 "Cyanotype",
                 Item::Scheme(Scheme::Cyanotype),
+            ),
+            (
+                Section::Appearance,
+                "Español",
+                Item::Language(Some(Language::Spanish)),
             ),
             (
                 Section::Appearance,

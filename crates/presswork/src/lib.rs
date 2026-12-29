@@ -18,7 +18,6 @@ mod confirm;
 mod cover_dialog;
 mod crash;
 mod data_file;
-mod dates;
 mod design_dialog;
 mod dictionary_list;
 mod docs_view;
@@ -150,7 +149,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use app::App;
-use i18n::Localizer;
+use appearance::Appearance;
 use presswork_log::LogStore;
 use presswork_ui::{font, font_size};
 use splash::Splash;
@@ -206,7 +205,7 @@ pub fn run() -> iced::Result {
         }
     }
     let mut splash = Splash::start();
-    let texts = Localizer::english();
+    let texts = Appearance::load(appearance::appearance_file()).localizer();
     if let Some(splash) = &mut splash {
         splash.say(&texts.text("splash-fonts"));
     }

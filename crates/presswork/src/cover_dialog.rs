@@ -6,6 +6,7 @@ use iced::futures::channel::oneshot;
 use iced::widget::text_editor::{self, Content};
 use iced::widget::{column, container, image, row, space};
 use iced::{ContentFit, Element, Fill, Task, padding};
+use presswork_i18n::numbers;
 use presswork_project::Length;
 use presswork_typst::{Cover, CoverField, PageImage, cover_picture};
 use presswork_ui::control::WithKeys as _;
@@ -474,7 +475,7 @@ impl CoverDialog {
         }
         if let Some(width) = self.cover.spine_millimeters() {
             let mut args = FluentArgs::new();
-            args.set("width", format!("{width:.1}"));
+            args.set("width", numbers::decimal(localizer, &format!("{width:.1}")));
             facts = facts.push(text(localizer.format("cover-spine", &args)));
         }
         let mut args = FluentArgs::new();

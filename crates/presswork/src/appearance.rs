@@ -1,8 +1,11 @@
 use std::path::PathBuf;
 
+use presswork_i18n::Language;
 use presswork_project::{read_kept, write_kept};
 use presswork_ui::theme::{Mode, Scheme};
 use serde::{Deserialize, Serialize};
+
+use crate::i18n::Localizer;
 
 const FILE: &str = "appearance.json";
 
@@ -94,6 +97,8 @@ pub(crate) struct Appearance {
     autosave: bool,
     notices: Notices,
     scale: Scale,
+    /// Without a language, Presswork uses the language of the system.
+    language: Option<Language>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -111,6 +116,8 @@ struct Saved {
     notices: Notices,
     #[serde(default)]
     scale: Option<u16>,
+    #[serde(default)]
+    language: Option<String>,
 }
 
 fn on() -> bool {
@@ -138,6 +145,14 @@ impl Appearance {
                     .find(|brightness| brightness.name() == saved.brightness)
             })
             .unwrap_or_default();
+        let language = saved
+            .as_ref()
+            .and_then(|saved| saved.language.as_deref())
+            .and_then(|tag| {
+                Language::ALL
+                    .into_iter()
+                    .find(|language| language.tag() == tag)
+            });
         let scheme = saved
             .and_then(|saved| {
                 Scheme::ALL
@@ -154,7 +169,21 @@ impl Appearance {
             autosave,
             notices,
             scale,
+            language,
         }
+    }
+
+    pub(crate) fn language(&self) -> Option<Language> {
+        self.language
+    }
+
+    pub(crate) fn set_language(&mut self, language: Option<Language>) {
+        self.language = language;
+        self.save();
+    }
+
+    pub(crate) fn localizer(&self) -> Localizer {
+        Localizer::new(self.language.unwrap_or_else(Language::of_system))
     }
 
     pub(crate) fn scale(&self) -> Scale {
@@ -232,6 +261,7 @@ impl Appearance {
             autosave: self.autosave,
             notices: self.notices,
             scale: Some(self.scale.percent()),
+            language: self.language.map(Language::tag),
         };
         if let Err(error) = write_kept(file, &saved) {
             tracing::warn!(%error, path = %file.display(), "The appearance was not saved");
@@ -267,6 +297,33 @@ mod tests {
         assert_eq!(steps(Scale::smaller).percent(), 75);
         fs::write(&file, "{ \"scheme\": \"islands\", \"scale\": 900 }").unwrap();
         assert_eq!(Appearance::load(Some(file)).scale(), Scale::default());
+    }
+
+    #[test]
+    fn the_language_follows_the_system_until_a_person_selects_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join(FILE);
+        let mut appearance = Appearance::load(Some(file.clone()));
+        assert_eq!(appearance.language(), None);
+
+        for language in Language::ALL {
+            appearance.set_language(Some(language));
+
+            let again = Appearance::load(Some(file.clone()));
+            assert_eq!(again.language(), Some(language));
+            assert_eq!(again.localizer().language(), language);
+        }
+        appearance.set_language(None);
+        assert_eq!(Appearance::load(Some(file)).language(), None);
+    }
+
+    #[test]
+    fn a_language_that_this_version_does_not_have_is_the_one_of_the_system() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join(FILE);
+        fs::write(&file, r#"{"scheme":"Adwaita","language":"eo"}"#).unwrap();
+
+        assert_eq!(Appearance::load(Some(file)).language(), None);
     }
 
     #[test]

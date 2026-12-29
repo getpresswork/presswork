@@ -3,6 +3,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use presswork_i18n::numbers;
 use presswork_language::{Dictionaries, Dictionary, HouseStyle, RuleProblem, StyleError, WordList};
 use presswork_project::{
     Colors, ExportProfile, HOUSE_STYLE, LengthUnit, Manifest, Project, ProjectError, WORD_LIST,
@@ -29,9 +30,9 @@ pub(crate) const USER_AGENT: &str = concat!(
     " (https://github.com/getpresswork/presswork)"
 );
 
-pub(crate) fn run(cli: &Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+pub(crate) fn run(cli: &Cli, localizer: Localizer, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut console = Console {
-        localizer: Localizer::english(),
+        localizer,
         out,
         err,
     };
@@ -440,6 +441,7 @@ impl Console<'_> {
     }
 
     fn problem_message(&self, kind: &ProblemKind, profile: &str) -> String {
+        let length = |written: String| numbers::decimal(&self.localizer, &written);
         let mut args = FluentArgs::new();
         args.set("profile", profile.to_owned());
         let id = match kind {
@@ -473,10 +475,10 @@ impl Console<'_> {
                 height,
                 needed,
             } => {
-                args.set("width", needed.unit.format(*width));
-                args.set("height", needed.unit.format(*height));
-                args.set("needed_width", needed.unit.format(needed.width));
-                args.set("needed_height", needed.unit.format(needed.height));
+                args.set("width", length(needed.unit.format(*width)));
+                args.set("height", length(needed.unit.format(*height)));
+                args.set("needed_width", length(needed.unit.format(needed.width)));
+                args.set("needed_height", length(needed.unit.format(needed.height)));
                 args.set("unit", needed.unit.name());
                 "problem-page-size"
             }
@@ -491,14 +493,14 @@ impl Console<'_> {
                 "problem-gradient"
             }
             ProblemKind::Bleed { bleed, needed } => {
-                args.set("bleed", needed.unit.format(*bleed));
-                args.set("needed", needed.words());
+                args.set("bleed", length(needed.unit.format(*bleed)));
+                args.set("needed", length(needed.words()));
                 args.set("unit", needed.unit.name());
                 "problem-bleed"
             }
             ProblemKind::NearEdge { distance, needed } => {
-                args.set("distance", needed.unit.format(*distance));
-                args.set("needed", needed.words());
+                args.set("distance", length(needed.unit.format(*distance)));
+                args.set("needed", length(needed.words()));
                 args.set("unit", needed.unit.name());
                 "problem-near-edge"
             }
@@ -522,11 +524,14 @@ impl Console<'_> {
                 "problem-loose-line"
             }
             ProblemKind::OutsideMargins { distance } => {
-                args.set("distance", LengthUnit::Mm.format(distance.unsigned_abs()));
+                args.set(
+                    "distance",
+                    length(LengthUnit::Mm.format(distance.unsigned_abs())),
+                );
                 "problem-outside-margins"
             }
             ProblemKind::OffGrid { offset, unit } => {
-                args.set("offset", unit.format(offset.unsigned_abs()));
+                args.set("offset", length(unit.format(offset.unsigned_abs())));
                 args.set("unit", unit.name());
                 args.set("direction", if *offset < 0 { "above" } else { "below" });
                 "problem-grid"
@@ -685,6 +690,7 @@ mod tests {
     use clap::Parser as _;
 
     use super::*;
+    use crate::i18n;
 
     const MANIFEST: &str = "[project]\nname = \"Notes\"\n";
     const PROFILES: &str = "[project]\nname = \"Notes\"\n\n\
@@ -708,7 +714,7 @@ mod tests {
         all.extend(&arguments[1..]);
         let cli = Cli::try_parse_from(all).unwrap();
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = run(&cli, &mut out, &mut err);
+        let code = run(&cli, i18n::english(), &mut out, &mut err);
         Ran {
             code,
             out: String::from_utf8(out).unwrap(),
@@ -1142,6 +1148,21 @@ mod tests {
     }
 
     #[test]
+    fn the_messages_are_in_the_language_of_the_person() {
+        let cli = Cli::try_parse_from(["presswork-cli", "check", "no-such-folder"]).unwrap();
+        let mut err = Vec::new();
+
+        let code = run(&cli, i18n::spanish(), &mut Vec::new(), &mut err);
+
+        assert_eq!(code, FAILURE);
+        assert_eq!(
+            String::from_utf8(err).unwrap(),
+            "error: La carpeta no-such-folder no es un proyecto de Presswork. \
+             La carpeta de un proyecto contiene un archivo presswork.toml.\n"
+        );
+    }
+
+    #[test]
     fn a_project_can_ignore_a_source_check() {
         let manifest = format!("{MANIFEST}\n[source]\nignore = [\"unused-variable\"]\n");
         let folder = project(&[
@@ -1160,7 +1181,7 @@ mod tests {
         all.extend(options);
         let cli = Cli::try_parse_from(all).unwrap();
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = run(&cli, &mut out, &mut err);
+        let code = run(&cli, i18n::english(), &mut out, &mut err);
         Ran {
             code,
             out: String::from_utf8(out).unwrap(),
@@ -1396,7 +1417,7 @@ mod tests {
             text: "Text.",
         };
         let mut console = Console {
-            localizer: Localizer::english(),
+            localizer: i18n::english(),
             out: &mut out,
             err: &mut err,
         };

@@ -7,6 +7,7 @@ use iced::{Background, Color, Element, Fill, Font, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{EditStep, EditText, Revision, RevisionText};
 use presswork_editor::Editor;
+use presswork_i18n::dates;
 use presswork_text::{ComparedLine, LineChange, SuggestionKind, compare_lines};
 use presswork_ui::color::{Colors, mix};
 use presswork_ui::skeleton::skeleton;
@@ -16,7 +17,6 @@ use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font, font_size, space as gap};
 use uuid::Uuid;
 
-use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::newest::Newest;
 use crate::page_compare_view::{self, MarkRequest, PageCompare};
@@ -435,7 +435,7 @@ impl HistoryView {
             }
             Some(revisions) => scrollable(
                 column(revisions.iter().map(|revision| {
-                    let when = self.time(revision.created_at);
+                    let when = self.time(revision.created_at, localizer);
                     button(
                         column![
                             text(revision.message.as_str()).font(font::UI_SEMIBOLD),
@@ -572,7 +572,7 @@ impl HistoryView {
             text(format!(
                 "{} · {}",
                 step.author_name,
-                self.time(step.ended_at)
+                self.time(step.ended_at, localizer)
             ))
             .size(font_size::SMALL)
             .style(style::muted),
@@ -597,8 +597,8 @@ impl HistoryView {
             .into()
     }
 
-    fn time(&self, at: jiff::Timestamp) -> String {
-        dates::day_and_time(at, jiff::Timestamp::now(), &self.zone)
+    fn time(&self, at: jiff::Timestamp, localizer: &Localizer) -> String {
+        dates::day_and_time(localizer, at, jiff::Timestamp::now(), &self.zone)
     }
 }
 
@@ -817,7 +817,7 @@ mod tests {
 
     fn written(author: &str, at: &str) -> String {
         let at = at.parse().unwrap();
-        let time = dates::day_and_time(at, Timestamp::now(), &TimeZone::UTC);
+        let time = dates::day_and_time(&Localizer::english(), at, Timestamp::now(), &TimeZone::UTC);
         format!("{author} · {time}")
     }
 

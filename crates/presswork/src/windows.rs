@@ -82,7 +82,10 @@ impl Windows {
         let Some(splash) = &mut self.splash else {
             return;
         };
-        let texts = Localizer::english();
+        let texts = self
+            .slots
+            .first()
+            .map_or_else(Localizer::english, |slot| slot.app.localizer());
         let projects: Vec<&str> = self
             .slots
             .iter()

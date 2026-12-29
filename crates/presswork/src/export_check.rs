@@ -270,17 +270,12 @@ fn program_args<'a>(
 }
 
 fn names(standards: &[String], localizer: &Localizer) -> String {
-    standards
+    let names: Vec<String> = standards
         .iter()
         .filter(|name| Checker::knows(name))
         .map(|name| standard_label(name))
-        .reduce(|first, second| {
-            let mut args = FluentArgs::new();
-            args.set("first", first);
-            args.set("second", second);
-            localizer.format("publish-check-both", &args)
-        })
-        .unwrap_or_default()
+        .collect();
+    localizer.list(&names)
 }
 
 fn line<'a, M: 'a>(

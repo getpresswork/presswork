@@ -17,5 +17,10 @@ fn main() -> ExitCode {
     let cli = cli::Cli::parse();
     // The sandbox of Windows writes from other threads, so this thread does not lock the
     // output.
-    ExitCode::from(run::run(&cli, &mut io::stdout(), &mut io::stderr()))
+    ExitCode::from(run::run(
+        &cli,
+        i18n::of_system(),
+        &mut io::stdout(),
+        &mut io::stderr(),
+    ))
 }

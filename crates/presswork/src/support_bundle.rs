@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use iced::widget::{column, container, row, space};
 use iced::{Element, Fill, Task, window};
+use presswork_i18n::numbers;
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
@@ -293,9 +294,12 @@ impl SupportDialog {
         }
         for (name, content) in &self.bundle.logs {
             logs = logs.push(
-                text(format!("{name} · {} KB", content.len().div_ceil(1024)))
-                    .size(font_size::SMALL)
-                    .style(style::muted),
+                text(format!(
+                    "{name} · {}",
+                    numbers::size(localizer, content.len() as u64)
+                ))
+                .size(font_size::SMALL)
+                .style(style::muted),
             );
         }
         let mut content = column![

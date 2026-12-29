@@ -3,6 +3,7 @@ use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{Notification, NotificationKind};
+use presswork_i18n::dates;
 use presswork_ui::icon::Icon;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
@@ -11,7 +12,6 @@ use presswork_ui::widget::text;
 use presswork_ui::{font, font_size, line_height, size, space as gap};
 use uuid::Uuid;
 
-use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
 use crate::tool_header;
@@ -249,7 +249,7 @@ impl InboxPanel {
             row![
                 headline,
                 space::horizontal(),
-                text(self.time(notification.created_at))
+                text(self.time(notification.created_at, localizer))
                     .size(font_size::CAPTION)
                     .line_height(line_height::CAPTION)
                     .style(style::muted),
@@ -280,8 +280,8 @@ impl InboxPanel {
             .into()
     }
 
-    fn time(&self, at: jiff::Timestamp) -> String {
-        dates::day_and_time(at, jiff::Timestamp::now(), &self.zone)
+    fn time(&self, at: jiff::Timestamp, localizer: &Localizer) -> String {
+        dates::day_and_time(localizer, at, jiff::Timestamp::now(), &self.zone)
     }
 }
 
@@ -426,13 +426,15 @@ mod tests {
     #[test]
     fn the_inbox_shows_who_did_what_where_and_when() {
         let panel = loaded();
+        let sent = "2026-11-29T09:30:00Z".parse().unwrap();
+        let sent = panel.time(sent, &Localizer::english());
 
         for words in [
             "Bob wrote your name in a ticket",
             "Bob gave a ticket to you",
             "chapters/one.typ · “fourtwelve”",
             "@Ann which number?",
-            "29 November, 09:30",
+            &sent,
         ] {
             assert!(shows(&panel, words), "{words} is not in the inbox");
         }

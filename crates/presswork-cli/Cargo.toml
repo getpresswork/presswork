@@ -15,14 +15,13 @@ workspace = true
 [dependencies]
 clap.workspace = true
 directories.workspace = true
-fluent-bundle.workspace = true
 mimalloc.workspace = true
+presswork-i18n.workspace = true
 presswork-language.workspace = true
 presswork-project.workspace = true
 presswork-python.workspace = true
 presswork-toolchain.workspace = true
 presswork-typst.workspace = true
-unic-langid = { workspace = true, features = ["macros"] }
 
 [dev-dependencies]
 presswork-toolchain = { workspace = true, features = ["testing"] }

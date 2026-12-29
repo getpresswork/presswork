@@ -8,6 +8,7 @@ use iced::{Element, Fill, Point, Shrink, Task};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use presswork_api::{Annotation, AnnotationChange, AnnotationReply, NewAnnotation, PageArea};
+use presswork_i18n::dates;
 use presswork_ui::context_menu::Entry;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::reveal::reveal;
@@ -19,7 +20,6 @@ use uuid::Uuid;
 
 use crate::chrome;
 use crate::confirm::{self, Asked};
-use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::right_click::entry;
 use crate::server_dialog::{Connection, Problem, problem, problem_text};
@@ -508,7 +508,7 @@ impl Notes {
         let mut args = FluentArgs::new();
         args.set("page", page.to_owned());
         let about = row![
-            author(&note.author_name, note.created_at),
+            author(&note.author_name, note.created_at, localizer),
             space::horizontal(),
         ]
         .push((!note.shared).then(|| {
@@ -559,7 +559,7 @@ impl Notes {
     ) -> Element<'a, Message> {
         let delete = Message::DeleteReply(note, reply.id);
         let about = row![
-            author(&reply.author_name, reply.created_at),
+            author(&reply.author_name, reply.created_at, localizer),
             space::horizontal(),
         ]
         .push(reply.own.then(|| {
@@ -678,7 +678,11 @@ pub(crate) fn card<'a, M: 'a>(
         return None;
     }
     let part = |name: &'a str, at: Timestamp, words: &str| {
-        column![author(name, at), text(shortened(words, CARD_CHARACTERS))].spacing(gap::XXS)
+        column![
+            author(name, at, localizer),
+            text(shortened(words, CARD_CHARACTERS))
+        ]
+        .spacing(gap::XXS)
     };
     let mut card = column![part(&note.author_name, note.created_at, &note.note)];
     let hidden = note.replies.len().saturating_sub(CARD_REPLIES);
@@ -736,8 +740,8 @@ fn muted<'a, M: 'a>(words: String) -> Element<'a, M> {
         .into()
 }
 
-fn author<'a, M: 'a>(name: &'a str, at: Timestamp) -> Element<'a, M> {
-    let time = dates::day_and_time(at, Timestamp::now(), &TimeZone::system());
+fn author<'a, M: 'a>(name: &'a str, at: Timestamp, localizer: &Localizer) -> Element<'a, M> {
+    let time = dates::day_and_time(localizer, at, Timestamp::now(), &TimeZone::system());
     row![
         text(name).size(font_size::SMALL).font(font::UI_SEMIBOLD),
         text(time)

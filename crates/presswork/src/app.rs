@@ -19,6 +19,7 @@ use presswork_editor::{
     CompletionEvent, CompletionItem, CompletionList, Editor, Emphasis, Mark, MarkKind, Vim,
     VimEffect, VimKey, VimMode,
 };
+use presswork_i18n::{dates, fold};
 use presswork_log::{Level, LogStore};
 use presswork_preview::{Preview, ProblemMark};
 use presswork_project::{
@@ -53,7 +54,6 @@ use crate::chat_panel::{self, ChatPanel};
 use crate::chrome::{self, Controls, Frame};
 use crate::compiler::{self, Backend, Compiler, Sources};
 use crate::cover_dialog::{self, CoverDialog};
-use crate::dates;
 use crate::design_dialog::{self, DesignDialog};
 use crate::docs_view::{self, DocsView};
 use crate::editor_tabs::{self, EditorTabs};
@@ -637,6 +637,7 @@ impl App {
         app.beside.panes = Panes::load(panes::panes_file());
         app.server_folder = server_project::projects_folder();
         app.appearance = Appearance::load(appearance::appearance_file());
+        app.localizer = app.appearance.localizer();
         app.vim = app.appearance.vim().then(Vim::default);
         app.offline = OfflineQueue::load(offline_queue::offline_queue_file());
         app.log_folder = crate::logging::log_directory();
@@ -2913,13 +2914,7 @@ impl App {
             args.set("count", files.len() - NAMED_FILES);
             return self.localizer.format("file-list-more", &args);
         }
-        let Some((last, others)) = files.split_last().filter(|(_, others)| !others.is_empty())
-        else {
-            return files.concat();
-        };
-        args.set("files", others.join(", "));
-        args.set("last", last.clone());
-        self.localizer.format("file-list", &args)
+        self.localizer.list(files)
     }
 
     fn replace_in_file(
@@ -3861,16 +3856,12 @@ impl App {
             .preview_map()
             .to_editor(completions.from, true)
             .min(cursor);
-        let typed = self
-            .editor
-            .document()
-            .buffer()
-            .slice(Position::new(from)..Position::new(cursor))
-            .to_lowercase();
+        let buffer = self.editor.document().buffer();
+        let typed = fold(&buffer.slice(Position::new(from)..Position::new(cursor)));
         let items: Vec<CompletionItem> = completions
             .items
             .into_iter()
-            .filter(|item| item.label.to_lowercase().starts_with(&typed))
+            .filter(|item| fold(&item.label).starts_with(&typed))
             .map(|item| CompletionItem {
                 detail: match &item.target {
                     Some(target) => Some(label_detail(&self.localizer, target)),
@@ -3951,7 +3942,7 @@ impl App {
         if let Some(card) = self.numbers.card(number) {
             self.help.tooltip = Some(presswork_editor::Tooltip {
                 position,
-                text: number_links::card_text(number, card, &self.localizer),
+                text: self.card_text(number, card),
                 code: false,
                 docs: None,
             });
@@ -4051,7 +4042,11 @@ impl App {
         args.set("author", author);
         args.set(
             "time",
-            suggestion_time(suggestion.time, &jiff::tz::TimeZone::system()),
+            suggestion_time(
+                &self.localizer,
+                suggestion.time,
+                &jiff::tz::TimeZone::system(),
+            ),
         );
         let id = match suggestion.kind {
             presswork_text::SuggestionKind::Insertion => "suggestion-insertion-tip",
@@ -5700,7 +5695,7 @@ impl App {
             .map(|number| {
                 let (label, detail) = match self.numbers.card(number) {
                     Some(card) => {
-                        let text = number_links::card_text(number, card, &self.localizer);
+                        let text = self.card_text(number, card);
                         let mut lines = text.lines();
                         (
                             lines.next().unwrap_or_default().to_owned(),
@@ -6177,7 +6172,7 @@ impl App {
                 .project
                 .as_ref()
                 .and_then(|project| project.manifest().typst.clone()),
-            language: self.localizer.language(),
+            language: self.localizer.language().tag(),
             server: self.live.as_ref().map(|_| presswork_api::live::PROTOCOL),
             made: jiff::Timestamp::now(),
         }
@@ -6494,26 +6489,18 @@ impl App {
                     Task::none()
                 }
             }
-            menu::Item::Brightness(brightness) => {
-                self.appearance.set_brightness(brightness);
-                Task::none()
-            }
-            menu::Item::Scheme(scheme) => {
-                self.appearance.choose(scheme);
-                Task::none()
-            }
-            menu::Item::Motion => {
-                self.appearance.set_motion(!self.appearance.motion());
+            menu::Item::Brightness(_)
+            | menu::Item::Language(_)
+            | menu::Item::Scheme(_)
+            | menu::Item::Motion
+            | menu::Item::Autosave => {
+                self.change_appearance(item);
                 Task::none()
             }
             menu::Item::BusyNotice => self.switch_busy_notice(),
             menu::Item::Larger => self.change_scale(Scale::larger),
             menu::Item::Smaller => self.change_scale(Scale::smaller),
             menu::Item::UsualSize => self.change_scale(|_| Scale::default()),
-            menu::Item::Autosave => {
-                self.appearance.set_autosave(!self.appearance.autosave());
-                Task::none()
-            }
             menu::Item::Vim => {
                 self.vim = self.vim.is_none().then(Vim::default);
                 self.appearance.set_vim(self.vim.is_some());
@@ -7809,10 +7796,10 @@ pub(crate) fn send(app: &mut App, message: Message) {
     let _ = app.update(message);
 }
 
-fn suggestion_time(time: i64, zone: &jiff::tz::TimeZone) -> String {
+fn suggestion_time(localizer: &Localizer, time: i64, zone: &jiff::tz::TimeZone) -> String {
     jiff::Timestamp::from_second(time).map_or_else(
         |_| String::new(),
-        |time| dates::day_and_time(time, jiff::Timestamp::now(), zone),
+        |time| dates::day_and_time(localizer, time, jiff::Timestamp::now(), zone),
     )
 }
 
@@ -11995,7 +11982,11 @@ mod tests {
     #[test]
     fn the_time_of_a_suggestion_has_the_date_and_the_hour() {
         assert_eq!(
-            suggestion_time(1_763_700_000, &jiff::tz::TimeZone::UTC),
+            suggestion_time(
+                &Localizer::english(),
+                1_763_700_000,
+                &jiff::tz::TimeZone::UTC
+            ),
             "21 November 2025, 04:40"
         );
     }
@@ -12897,6 +12888,20 @@ mod tests {
         send(&mut app, Message::SystemTheme(Mode::Light));
 
         assert_eq!(app.theme(), Scheme::Islands.theme(Mode::Dark));
+    }
+
+    #[test]
+    fn settings_change_the_language_at_once() {
+        let mut app = app();
+        send(&mut app, Message::MenuItem(menu::Item::Settings));
+        let spanish = menu::Item::Language(Some(presswork_i18n::Language::Spanish));
+
+        send(&mut app, Message::MenuItem(spanish));
+
+        let mut ui = simulator(app.view());
+        assert!(ui.find("Idioma").is_ok());
+        assert!(ui.find("Colores").is_ok());
+        assert!(ui.find("Colors").is_err());
     }
 
     #[test]

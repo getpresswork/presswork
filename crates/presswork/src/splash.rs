@@ -30,6 +30,7 @@ use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopBuilder};
 use winit::window::{Window, WindowAttributes, WindowId};
 
+use crate::appearance::{self, Appearance};
 use crate::i18n::Localizer;
 use crate::release_name;
 
@@ -128,6 +129,7 @@ pub(crate) fn show() {
     });
     let mut screen = Screen {
         background,
+        localizer: Appearance::load(appearance::appearance_file()).localizer(),
         lines: Lines::default(),
         shown: None,
         seen: false,
@@ -196,6 +198,7 @@ impl Lines {
 
 struct Screen {
     background: Picture,
+    localizer: Localizer,
     lines: Lines,
     shown: Option<Shown>,
     seen: bool,
@@ -229,14 +232,14 @@ impl Shown {
         Some(Self { window, surface })
     }
 
-    fn draw(&mut self, background: &Picture, line: &str) -> Option<()> {
+    fn draw(&mut self, background: &Picture, localizer: &Localizer, line: &str) -> Option<()> {
         let PhysicalSize { width, height } = self.window.inner_size();
         self.surface
             .resize(NonZeroU32::new(width)?, NonZeroU32::new(height)?)
             .ok()?;
         let mut buffer = self.surface.buffer_mut().ok()?;
         let version = env!("CARGO_PKG_VERSION");
-        let picture = picture(background, version, line, width, height)?;
+        let picture = picture(background, localizer, version, line, width, height)?;
         for (pixel, [red, green, blue]) in buffer.iter_mut().zip(&picture.pixels) {
             *pixel = u32::from_be_bytes([0, *red, *green, *blue]);
         }
@@ -266,7 +269,10 @@ impl ApplicationHandler<News> for Screen {
         };
         match event {
             WindowEvent::RedrawRequested => {
-                if shown.draw(&self.background, self.lines.text()).is_none() {
+                if shown
+                    .draw(&self.background, &self.localizer, self.lines.text())
+                    .is_none()
+                {
                     event_loop.exit();
                 } else if !self.seen {
                     self.seen = true;
@@ -411,6 +417,7 @@ fn covered(index: usize, old: usize, new: usize) -> std::ops::Range<usize> {
 
 fn picture(
     background: &Picture,
+    localizer: &Localizer,
     version: &str,
     line: &str,
     width: u32,
@@ -418,7 +425,7 @@ fn picture(
 ) -> Option<Picture> {
     let mut picture =
         background.scaled(usize::try_from(width).ok()?, usize::try_from(height).ok()?);
-    let text = text(version, line, width, height)?;
+    let text = text(localizer, version, line, width, height)?;
     for (under, over) in picture.pixels.iter_mut().zip(text.pixels()) {
         let rest = u16::from(u8::MAX - over.alpha());
         for (under, over) in under
@@ -475,14 +482,19 @@ fn mark(localizer: &Localizer, version: &str) -> Option<String> {
     ))
 }
 
-fn text(version: &str, line: &str, width: u32, height: u32) -> Option<Pixmap> {
+fn text(
+    localizer: &Localizer,
+    version: &str,
+    line: &str,
+    width: u32,
+    height: u32,
+) -> Option<Pixmap> {
     let mut options = Options::default();
     let fonts = options.fontdb_mut();
     fonts.load_font_data(font::INTER_REGULAR.to_vec());
     fonts.load_font_data(font::INTER_SEMIBOLD.to_vec());
-    let localizer = Localizer::english();
-    let mark = mark(&localizer, version).unwrap_or_default();
-    let release = escaped(&release_name::short(&localizer, version));
+    let mark = mark(localizer, version).unwrap_or_default();
+    let release = escaped(&release_name::short(localizer, version));
     let line = escaped(&fitted(line).unwrap_or_default());
     let text = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}">
@@ -557,7 +569,7 @@ mod tests {
 
     fn written_for(version: &str, line: &str) -> Vec<(usize, usize)> {
         let background = Picture::decode(BACKGROUND).unwrap();
-        let shown = picture(&background, version, line, 800, 500).unwrap();
+        let shown = picture(&background, &Localizer::english(), version, line, 800, 500).unwrap();
         let plain = background.scaled(800, 500);
         (0..shown.pixels.len())
             .filter(|index| shown.pixels[*index] != plain.pixels[*index])

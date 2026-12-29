@@ -4,6 +4,7 @@ use iced::{Border, Element, Fill, Length, Point, Shrink, Size, Task, Theme, mous
 use jiff::ToSpan;
 use jiff::civil::Date;
 use presswork_api::{Patch, Task as ProjectTask, TaskChange, TaskState};
+use presswork_i18n::dates;
 use presswork_ui::line::line;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::theme::colors;
@@ -259,7 +260,7 @@ impl TaskList {
         let month = self.month();
         let weeks = weeks(month);
         let header = row![
-            text(month.strftime("%B %Y").to_string()).font(font::UI_SEMIBOLD),
+            text(dates::month(localizer, month)).font(font::UI_SEMIBOLD),
             space::horizontal(),
             small_button(localizer.text("tasks-month-before"), style::link)
                 .on_press(Message::Month(Some(-1))),
@@ -272,7 +273,7 @@ impl TaskList {
         .align_y(Vertical::Center);
         let names = weeks.first().into_iter().flatten().map(|date| {
             container(
-                text(date.strftime("%a").to_string())
+                text(dates::weekday(localizer, *date))
                     .size(font_size::SMALL)
                     .style(style::muted),
             )

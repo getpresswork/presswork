@@ -18,6 +18,7 @@ use presswork_api::{
 };
 use presswork_client::Api;
 use presswork_editor::{Action as EditorAction, Motion, VimKey};
+use presswork_i18n::Language;
 use presswork_language::{Dictionaries, Dictionary};
 use presswork_preview::Action as PreviewAction;
 use presswork_python::{Event, Outcome, Test};
@@ -83,6 +84,21 @@ fn directory() -> PathBuf {
         || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/screens"),
         PathBuf::from,
     )
+}
+
+/// The language comes from the environment, for example `PRESSWORK_SCREENS_LANGUAGE=es`.
+fn sample_app(toolchains: Option<PathBuf>) -> App {
+    let mut app = App::with_toolchains(sample_store(), toolchains);
+    let wanted = std::env::var("PRESSWORK_SCREENS_LANGUAGE").unwrap_or_default();
+    let language = Language::ALL
+        .into_iter()
+        .find(|language| language.tag() == wanted)
+        .unwrap_or_default();
+    send(
+        &mut app,
+        Message::MenuItem(menu::Item::Language(Some(language))),
+    );
+    app
 }
 
 fn settings() -> Settings {
@@ -225,7 +241,7 @@ fn render_screens() {
     let installed = toolchains.path().join("typst/0.14.2");
     std::fs::create_dir_all(&installed).unwrap();
     std::fs::write(installed.join(Platform::current().executable()), "").unwrap();
-    let mut app = App::with_toolchains(sample_store(), Some(toolchains.path().to_path_buf()));
+    let mut app = sample_app(Some(toolchains.path().to_path_buf()));
     app.compile_now();
     render(&mut app, "main-window");
 
@@ -331,7 +347,7 @@ fn render_screens() {
 fn render_python_tests() {
     let manifest = "[project]\nname = \"Field Notes\"\n[tests]\nbefore-export = true\n";
     let book = folder(&[("presswork.toml", manifest), ("main.typ", BOOK)]);
-    let mut app = App::with_toolchains(sample_store(), None);
+    let mut app = sample_app(None);
     open_folder(&mut app, book.path());
     app.compile_now();
     send(&mut app, Message::MenuItem(menu::Item::Tests));
@@ -351,7 +367,7 @@ fn render_python_tests() {
         file: "tests/test_book.py".into(),
         line: 4,
     });
-    let localizer = crate::Localizer::english();
+    let localizer = crate::i18n::Localizer::english();
     let collected = Event::Collected {
         tests: tests.to_vec(),
     };
@@ -410,7 +426,7 @@ fn render_index() {
         ("main.typ", &text),
         ("index.typ", presswork_typst::INDEX_SOURCE),
     ]);
-    let mut app = App::with_toolchains(sample_store(), None);
+    let mut app = sample_app(None);
     open_folder(&mut app, book.path());
     app.compile_now();
     send(
@@ -449,7 +465,7 @@ fn render_home() {
         .rand_bytes(0)
         .tempdir()
         .unwrap();
-    let mut app = App::with_toolchains(sample_store(), None);
+    let mut app = sample_app(None);
     for (path, name) in [
         ("spring-list", "Spring List"),
         ("press-history", "Press History"),
@@ -1872,7 +1888,7 @@ fn render_reader_notes(app: &mut App, edition: Uuid, pages: &[presswork_ocr::Pag
             own,
             author_id: None,
             author_name: author.to_owned(),
-            created_at: Timestamp::UNIX_EPOCH,
+            created_at: "2026-12-18T14:05:00Z".parse().unwrap(),
             replies: Vec::new(),
         }
     };
@@ -1881,7 +1897,7 @@ fn render_reader_notes(app: &mut App, edition: Uuid, pages: &[presswork_ocr::Pag
         author_name: author.to_owned(),
         text: words.to_owned(),
         own: author == "Ann",
-        created_at: Timestamp::UNIX_EPOCH,
+        created_at: "2026-12-17T09:40:00Z".parse().unwrap(),
     };
     let mut notes = vec![
         note(

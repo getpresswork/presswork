@@ -12,6 +12,7 @@ use iced::widget::{
 };
 use iced::{Color, ContentFit, Element, Fill, FillPortion, Point, Rectangle, Size, Task, window};
 use presswork_api::{Edition, PageArea, PageRange};
+use presswork_i18n::numbers;
 use presswork_library::page_labels;
 use presswork_ocr::{Area, Destination, Link, Ocrs, PageImage, PageText, PdfReader, Target};
 use presswork_typst::markup_text;
@@ -1573,7 +1574,7 @@ impl PdfView {
                 Some(Message::ZoomOut),
                 localizer.text("reader-zoom-out")
             ),
-            text(format!("{percent:.0}%"))
+            text(numbers::percent(localizer, format!("{percent:.0}")))
                 .size(font_size::SMALL)
                 .font(font::MONO)
                 .style(style::muted)

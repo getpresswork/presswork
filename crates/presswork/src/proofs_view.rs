@@ -8,6 +8,7 @@ use iced::{Element, Fill, Task};
 use jiff::tz::TimeZone;
 use presswork_api::{NewProof, PROOF_DAYS, Proof, ProofComment};
 use presswork_client::Api;
+use presswork_i18n::dates;
 use presswork_typst::{PagedDocument, ProofPage, proof_pages};
 use presswork_ui::confirm::confirms;
 use presswork_ui::reveal::reveal;
@@ -20,7 +21,6 @@ use uuid::Uuid;
 
 use crate::admin_panel::{Choice, choose};
 use crate::confirm::{self, Asked};
-use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::newest::Newest;
 use crate::publish_view;
@@ -415,7 +415,12 @@ impl ProofsView {
         args.set("pages", proof.page_count);
         args.set(
             "date",
-            dates::day_of(proof.expires_at, jiff::Timestamp::now(), &self.zone),
+            dates::day_of(
+                localizer,
+                proof.expires_at,
+                jiff::Timestamp::now(),
+                &self.zone,
+            ),
         );
         let state = if proof.open {
             "proofs-open"
@@ -485,7 +490,12 @@ impl ProofsView {
     ) -> Element<'a, Message> {
         let mut args = FluentArgs::new();
         args.set("page", comment.page);
-        let time = dates::day_and_time(comment.created_at, jiff::Timestamp::now(), &self.zone);
+        let time = dates::day_and_time(
+            localizer,
+            comment.created_at,
+            jiff::Timestamp::now(),
+            &self.zone,
+        );
         let words = column![
             row![
                 text(comment.author_name.as_str())
@@ -747,7 +757,13 @@ mod tests {
         let mut view = view();
         assert!(waits(view.view(&Localizer::english(), true)));
         let _ = view.update(Message::Loaded(Ok(vec![proof(true)])), &connection(), None);
-        assert!(shows(&view, "Ann · 2 pages · Open until 20 January 2027"));
+        let day = dates::day_of(
+            &Localizer::english(),
+            proof(true).expires_at,
+            Timestamp::now(),
+            &TimeZone::UTC,
+        );
+        assert!(shows(&view, &format!("Ann · 2 pages · Open until {day}")));
 
         let _ = view.update(Message::Open(PROOF), &connection(), None);
         let loaded = Message::CommentsLoaded(PROOF, Ok(vec![comment(71, 2, "A wide space.")]));

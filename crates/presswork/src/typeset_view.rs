@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, rule, tooltip};
 use iced::{Element, Fill, padding};
+use presswork_i18n::numbers;
 use presswork_project::{LengthUnit, PageSettings};
 use presswork_typst::{Problem, ProblemKind};
 use presswork_ui::icon::{Icon, icon};
@@ -168,17 +169,17 @@ fn measure(kind: &ProblemKind, localizer: &Localizer) -> Option<String> {
         ProblemKind::OutsideMargins { distance } => {
             return Some(format!(
                 "{} mm",
-                LengthUnit::Mm.format(distance.unsigned_abs())
+                numbers::decimal(localizer, &LengthUnit::Mm.format(distance.unsigned_abs()))
             ));
         }
         ProblemKind::OffGrid { offset, unit } => {
             return Some(format!(
                 "{} {}",
-                unit.format(offset.unsigned_abs()),
+                numbers::decimal(localizer, &unit.format(offset.unsigned_abs())),
                 unit.name()
             ));
         }
-        ProblemKind::LooseLine { spacing } => return Some(format!("{spacing}%")),
+        ProblemKind::LooseLine { spacing } => return Some(numbers::percent(localizer, spacing)),
         ProblemKind::ShortLastLine { characters } => {
             args.set("count", *characters);
             "typeset-characters"

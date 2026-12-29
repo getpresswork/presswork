@@ -5879,7 +5879,6 @@ dependencies = [
  "apple-native-keyring-store",
  "arboard",
  "directories",
- "fluent-bundle",
  "futures",
  "iced",
  "iced_runtime",
@@ -5892,6 +5891,7 @@ dependencies = [
  "presswork-client",
  "presswork-data",
  "presswork-editor",
+ "presswork-i18n",
  "presswork-language",
  "presswork-library",
  "presswork-log",
@@ -5919,7 +5919,6 @@ dependencies = [
  "tokio",
  "tracing",
  "trash",
- "unic-langid",
  "uuid",
  "windows-native-keyring-store",
  "winit",
@@ -5946,15 +5945,14 @@ version = "1.0.0-alpha.3"
 dependencies = [
  "clap",
  "directories",
- "fluent-bundle",
  "mimalloc",
+ "presswork-i18n",
  "presswork-language",
  "presswork-project",
  "presswork-python",
  "presswork-toolchain",
  "presswork-typst",
  "tempfile",
- "unic-langid",
 ]
 
 [[package]]
@@ -6010,6 +6008,17 @@ dependencies = [
  "tempfile",
  "typst-syntax",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "presswork-i18n"
+version = "1.0.0-alpha.3"
+dependencies = [
+ "fluent-bundle",
+ "jiff",
+ "sys-locale",
+ "unic-langid",
+ "unicode-normalization",
 ]
 
 [[package]]

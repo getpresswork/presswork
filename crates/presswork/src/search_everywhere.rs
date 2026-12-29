@@ -6,6 +6,7 @@ use iced::alignment::Vertical;
 use iced::keyboard::{self, key};
 use iced::widget::{button, column, container, mouse_area, opaque, row, space};
 use iced::{Element, Event, Fill, event, padding, window};
+use presswork_i18n::fold;
 use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::movable::movable;
@@ -373,8 +374,8 @@ fn rank_of(score: u32) -> u32 {
 }
 
 fn score(words: &str, query: &str) -> Option<u32> {
-    let words = words.to_lowercase();
-    let query = query.trim().to_lowercase();
+    let words = fold(words);
+    let query = fold(query.trim());
     if query.is_empty() {
         return Some(0);
     }

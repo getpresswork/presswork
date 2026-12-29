@@ -4,6 +4,7 @@ use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{Button, Column, button, column, container, row, tooltip};
 use iced::{Element, Fill};
 use jiff::tz::TimeZone;
+use presswork_i18n::{dates, fold};
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
@@ -13,7 +14,6 @@ use presswork_ui::{font, font_size, size, space as gap};
 
 use crate::app::Message;
 use crate::chrome;
-use crate::dates;
 use crate::files::folder_text;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::menu;
@@ -66,7 +66,7 @@ pub(crate) struct Home<'a> {
 }
 
 pub(crate) fn view<'a>(localizer: &Localizer, home: &Home<'a>) -> Element<'a, Message> {
-    let words = home.search.trim().to_lowercase();
+    let words = fold(home.search.trim());
     let recent: Vec<(usize, &'a RecentProject)> = home
         .recent
         .iter()
@@ -108,7 +108,7 @@ pub(crate) fn view<'a>(localizer: &Localizer, home: &Home<'a>) -> Element<'a, Me
 }
 
 fn matches(text: &str, words: &str) -> bool {
-    text.to_lowercase().contains(words)
+    fold(text).contains(words)
 }
 
 fn header<'a>(localizer: &Localizer, home: &Home<'a>) -> Element<'a, Message> {
@@ -374,7 +374,7 @@ fn opened_text(
         return localizer.text("home-opened-today");
     }
     let mut args = FluentArgs::new();
-    args.set("date", dates::day_of(opened, now, zone));
+    args.set("date", dates::day_of(localizer, opened, now, zone));
     localizer.format("home-opened", &args)
 }
 

@@ -7,11 +7,18 @@ use presswork_typst::{Signature, SignatureParam};
 
 use super::{App, Message};
 use crate::assist;
+use crate::number_links::{self, Card};
 
 /// The list of completions shows all named parameters.
 const MOST_PARAMETERS: usize = 8;
 
 impl App {
+    /// The text of the box for the number of a ticket or a task.
+    pub(super) fn card_text(&self, number: i64, card: &Card) -> String {
+        let today = jiff::ZonedDateTime::now().date();
+        number_links::card_text(number, card, today, &self.localizer)
+    }
+
     pub(super) fn request_hint(&self) -> Task<Message> {
         if self.edits_python() {
             return self.request_python_hint();

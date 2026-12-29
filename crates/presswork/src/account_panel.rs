@@ -6,6 +6,7 @@ use jiff::{SignedDuration, Timestamp};
 use presswork_api::{AccessToken, CreatedAccessToken, MeChange, Session, SummaryEmail};
 use presswork_api::{RecoveryCodes, TwoFactorSetup};
 use presswork_client::ClientError;
+use presswork_i18n::dates;
 use presswork_ui::confirm::confirms;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
@@ -16,7 +17,6 @@ use uuid::Uuid;
 
 use crate::admin_panel::Choice;
 use crate::confirm::{self, Asked};
-use crate::dates;
 use crate::i18n::{FluentArgs, Localizer};
 use crate::server_dialog::{self, Connection, Problem};
 
@@ -499,8 +499,8 @@ impl AccountPanel {
         )
     }
 
-    fn time(&self, at: Timestamp) -> String {
-        dates::day_and_time(at, Timestamp::now(), &self.zone)
+    fn time(&self, at: Timestamp, localizer: &Localizer) -> String {
+        dates::day_and_time(localizer, at, Timestamp::now(), &self.zone)
     }
 
     pub(crate) fn view<'a>(&'a self, page: Page, localizer: &Localizer) -> Element<'a, Message> {
@@ -548,8 +548,8 @@ impl AccountPanel {
                 );
             }
             let mut args = FluentArgs::new();
-            args.set("created", self.time(session.created_at));
-            args.set("used", self.time(session.last_used_at));
+            args.set("created", self.time(session.created_at, localizer));
+            args.set("used", self.time(session.last_used_at, localizer));
             let mut line = row![
                 column![
                     name,
@@ -784,14 +784,14 @@ impl AccountPanel {
         localizer: &Localizer,
     ) -> Element<'a, Message> {
         let mut args = FluentArgs::new();
-        args.set("created", self.time(access_token.created_at));
+        args.set("created", self.time(access_token.created_at, localizer));
         args.set(
             "expires",
             access_token.expires_at.map_or_else(
                 || localizer.text("account-token-no-end"),
                 |end| {
                     let mut until = FluentArgs::new();
-                    until.set("date", self.time(end));
+                    until.set("date", self.time(end, localizer));
                     localizer.format("account-token-until", &until)
                 },
             ),
@@ -802,7 +802,7 @@ impl AccountPanel {
                 || localizer.text("account-token-never"),
                 |used| {
                     let mut phrase = FluentArgs::new();
-                    phrase.set("date", self.time(used));
+                    phrase.set("date", self.time(used, localizer));
                     localizer.format("account-token-used", &phrase)
                 },
             ),
@@ -1259,7 +1259,7 @@ mod tests {
             Route::new(&format!("DELETE /api/v1/access-tokens/{CI}"), "").status(204),
         ]);
         let mut panel = loaded(&base);
-        let time = panel.time(Timestamp::UNIX_EPOCH);
+        let time = panel.time(Timestamp::UNIX_EPOCH, &Localizer::english());
 
         assert!(shows(
             &panel,

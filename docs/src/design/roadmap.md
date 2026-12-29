@@ -26,6 +26,7 @@ New functions:
 - Rules of a server, which each person must accept before the person joins (D482).
 - Pages for readers who cannot download: only pictures, with the name of the reader on each page. On Windows, the window is empty in a screenshot. Administrators get a notification if a person gets too many pages (D481).
 - A notification about a screenshot on Linux while such a page is open (D483).
+- Presswork in Spanish (D485). A person who knows Spanish and typesetting must read the texts before the beta.
 - Limits for each server: a fixed list of the data that the application sends, a new question before a server gets more, and a page that shows what each server receives (D484).
 
 New patches for Typst:
@@ -116,7 +117,7 @@ These parts have no version yet. The needs of the users set their sequence.
 **Editor and language**
 
 - Right-to-left text, and Chinese, Japanese, and Korean (CJK) text.
-- Translations of the interface.
+- More languages for the interface.
 - Screen reader support. The toolkit of the interface has no functions for it yet.
 - Controlled language checks, and find and replace in the organization.
 - The read-aloud function.

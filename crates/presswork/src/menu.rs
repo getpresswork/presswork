@@ -13,7 +13,7 @@ use presswork_ui::{font_size, size, space as gap, style};
 use crate::app::Message;
 use crate::appearance::Brightness;
 use crate::chrome::{self, Controls};
-use crate::i18n::Localizer;
+use crate::i18n::{Language, Localizer};
 use crate::strip;
 
 const MENU: &str = "presswork-menu-items";
@@ -58,6 +58,7 @@ pub(crate) enum Item {
     Settings,
     Scheme(Scheme),
     Brightness(Brightness),
+    Language(Option<Language>),
     Vim,
     Motion,
     BusyNotice,
@@ -106,6 +107,9 @@ impl Item {
             Self::Scheme(Scheme::Adwaita) => "settings-adwaita",
             Self::Scheme(Scheme::Cyanotype) => "settings-cyanotype",
             Self::Scheme(Scheme::HighContrast) => "settings-high-contrast",
+            Self::Language(None) => "settings-language-system",
+            Self::Language(Some(Language::English)) => "settings-language-english",
+            Self::Language(Some(Language::Spanish)) => "settings-language-spanish",
             Self::Brightness(Brightness::System) => "settings-system",
             Self::Brightness(Brightness::Light) => "settings-light",
             Self::Brightness(Brightness::Dark) => "settings-dark",
@@ -154,6 +158,7 @@ impl Item {
             Self::Focus => Icon::Maximize,
             Self::Settings => Icon::Settings,
             Self::Scheme(_) => Icon::Palette,
+            Self::Language(_) => Icon::Languages,
             Self::Brightness(Brightness::System) => Icon::SunMoon,
             Self::Brightness(Brightness::Light) => Icon::Sun,
             Self::Brightness(Brightness::Dark) => Icon::Moon,
@@ -211,6 +216,7 @@ impl Item {
             | Self::Cover
             | Self::Scheme(_)
             | Self::Brightness(_)
+            | Self::Language(_)
             | Self::Vim
             | Self::Motion
             | Self::BusyNotice

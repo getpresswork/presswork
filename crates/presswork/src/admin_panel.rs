@@ -8,6 +8,7 @@ use presswork_api::{
     AuditAction, AuditEvent, CreatedInvite, NewInvite, OrganizationMember, OrganizationOverview,
     PendingInvite, Role,
 };
+use presswork_i18n::{dates, numbers};
 use presswork_ui::confirm::confirms;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::skeleton::skeleton;
@@ -21,7 +22,6 @@ use presswork_ui::widget::small_button;
 
 use crate::account_panel::{self, AccountPanel};
 use crate::confirm::{self, Asked};
-use crate::dates;
 use crate::house_style_panel::{self, HouseStylePanel};
 use crate::i18n::{FluentArgs, Localizer};
 use crate::invite_link::{InviteLink, Kind};
@@ -484,7 +484,12 @@ impl AdminPanel {
         args.set("token", link.token);
         args.set(
             "until",
-            dates::day_of(created.expires_at, jiff::Timestamp::now(), &self.zone),
+            dates::day_of(
+                localizer,
+                created.expires_at,
+                jiff::Timestamp::now(),
+                &self.zone,
+            ),
         );
         localizer.format("members-invite-message", &args)
     }
@@ -667,7 +672,12 @@ impl AdminPanel {
             );
         }
         for event in &team.events {
-            let time = dates::day_and_time(event.created_at, jiff::Timestamp::now(), &self.zone);
+            let time = dates::day_and_time(
+                localizer,
+                event.created_at,
+                jiff::Timestamp::now(),
+                &self.zone,
+            );
             list = list.push(column![
                 text(event_text(event, localizer)),
                 text(time).size(font_size::SMALL).style(style::muted),
@@ -735,7 +745,12 @@ impl AdminPanel {
             let mut args = FluentArgs::new();
             args.set(
                 "date",
-                dates::day_of(invite.expires_at, jiff::Timestamp::now(), &self.zone),
+                dates::day_of(
+                    localizer,
+                    invite.expires_at,
+                    jiff::Timestamp::now(),
+                    &self.zone,
+                ),
             );
             let role = role_name(invite.role, localizer);
             let revoke: Element<'_, Message> = if self.asked.is(invite.id) {
@@ -858,7 +873,10 @@ fn overview_view<'a>(
         ("admin-stat-open-tickets", overview.open_tickets.to_string()),
         ("admin-stat-works", overview.works.to_string()),
         ("admin-stat-files", overview.files.to_string()),
-        ("admin-stat-storage", bytes_text(overview.file_bytes)),
+        (
+            "admin-stat-storage",
+            numbers::size(localizer, overview.file_bytes.try_into().unwrap_or(0)),
+        ),
     ];
     let figures: Vec<(String, String)> = figures
         .iter()
@@ -884,24 +902,6 @@ fn overview_view<'a>(
         }
     }
     list.into()
-}
-
-pub(crate) fn bytes_text(bytes: i64) -> String {
-    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
-    if bytes < 1000 {
-        return format!("{} B", bytes.max(0));
-    }
-    #[allow(clippy::cast_precision_loss)]
-    let mut value = bytes as f64;
-    let mut unit = "B";
-    for next in UNITS {
-        if value < 1000.0 {
-            break;
-        }
-        value /= 1000.0;
-        unit = next;
-    }
-    format!("{value:.1} {unit}")
 }
 
 fn event_text(event: &AuditEvent, localizer: &Localizer) -> String {
@@ -1212,7 +1212,12 @@ mod tests {
 
     fn day(at: &str) -> String {
         let zone = TimeZone::system();
-        dates::day_of(at.parse().unwrap(), Timestamp::now(), &zone)
+        dates::day_of(
+            &Localizer::english(),
+            at.parse().unwrap(),
+            Timestamp::now(),
+            &zone,
+        )
     }
 
     #[test]
@@ -1254,14 +1259,6 @@ mod tests {
         let dialog = loaded("http://127.0.0.1:1");
 
         assert!(!shows(&dialog, "Jobs"));
-    }
-
-    #[test]
-    fn storage_has_a_short_unit() {
-        assert_eq!(bytes_text(0), "0 B");
-        assert_eq!(bytes_text(999), "999 B");
-        assert_eq!(bytes_text(2_500_000), "2.5 MB");
-        assert_eq!(bytes_text(3_200_000_000), "3.2 GB");
     }
 
     #[test]

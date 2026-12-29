@@ -4881,3 +4881,18 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The simulation of D472 shows only what a role can see. It does not let an administrator act as a different person.
 - **Reason:** A person can join the server of a stranger with one link. This must not give the stranger access to the computer of the person.
 - **Tests:** A test server sends incorrect paths, very large answers, too many notifications, and unknown requests. The application must refuse each of them and continue to operate.
+
+## D485. Presswork in Spanish
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner. This adds to D18.
+- **Decision:**
+  - The application and the command-line tool are in English and in Spanish. The Spanish is for all countries: it uses "usted" and words that readers in Spain and in Latin America know.
+  - The application follows the language of the system, and a person can select a different language in the settings. A change works at once in all windows. The command-line tool follows the language of the system.
+  - If a message has no translation, Presswork shows it in English. If the system has a language that Presswork does not have, Presswork is in English.
+  - Dates, numbers, sizes, percentages, and lists have the form of the language, for example "3 de noviembre de 2026", "2,5 MB", and "98 %". A number has a space between its thousands from five digits, as the Real Academia Española tells.
+  - The server writes its answers in English. The application has its own text for each answer that is always the same, for example for an incorrect password.
+  - A search in a list ignores accents, and the order of a list ignores them too. Thus "pagina" finds "página".
+  - A person who knows Spanish and typesetting reads all texts before the first beta.
+- **Reason:** The messages were already in Fluent files, so a second language needs no new structure.
+- **Not in this version:** Spanish text in the log, in the answers of the server that name a special fault, in the emails of the server, in the page of a proof for a person without Presswork, in the help of the command-line tool, in the user guide, and on the website. The messages of Typst, Python, and the system stay in their own language.
+- **Other options:** The ICU data for dates and numbers. It adds some megabytes to the program for two languages with simple rules.

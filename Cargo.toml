@@ -19,6 +19,7 @@ presswork-client = { path = "crates/presswork-client" }
 presswork-data = { path = "crates/presswork-data" }
 presswork-domain = { path = "crates/presswork-domain" }
 presswork-editor = { path = "crates/presswork-editor" }
+presswork-i18n = { path = "crates/presswork-i18n" }
 presswork-language = { path = "crates/presswork-language" }
 presswork-library = { path = "crates/presswork-library" }
 presswork-log = { path = "crates/presswork-log" }
@@ -108,6 +109,7 @@ spellbook = "0.4.2"
 sqlx = { version = "0.9.0", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-native-roots", "migrate", "macros", "uuid"] }
 stacker = "0.1.25"
 strsim = "0.11.1"
+sys-locale = "0.3.2"
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 tantivy = { version = "0.27.0", default-features = false, features = ["mmap", "lz4-compression"] }
 tar = { version = "0.4.46", default-features = false }
@@ -139,6 +141,7 @@ ty_python_core = "=0.0.25"
 ty_python_semantic = "=0.0.25"
 ty_vendored = "=0.0.25"
 unic-langid = "0.9.6"
+unicode-normalization = "0.1.26"
 unicode-segmentation = "1.13.3"
 utoipa = "6.0.0"
 uuid = { version = "1.29.2", features = ["v7"] }
