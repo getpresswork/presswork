@@ -10,14 +10,31 @@ fn name(version: &str) -> Option<&'static str> {
         .find_map(|(number, name)| (number == major).then_some(name))
 }
 
-/// The first two numbers of the version, and the name of the release if it has one.
-pub(crate) fn short(version: &str) -> String {
+/// The first two numbers of the version, the name of the release, and its stage before the
+/// final release.
+pub(crate) fn short(localizer: &Localizer, version: &str) -> String {
     let numbers: Vec<&str> = version.split('.').take(2).collect();
-    let numbers = numbers.join(".");
-    match name(version) {
-        Some(name) => format!("{numbers} “{name}”"),
-        None => numbers,
+    let mut words = numbers.join(".");
+    if let Some(name) = name(version) {
+        words = format!("{words} “{name}”");
     }
+    if let Some(stage) = stage(localizer, version) {
+        words = format!("{words}, {stage}");
+    }
+    words
+}
+
+pub(crate) fn is_prerelease(version: &str) -> bool {
+    version.contains('-')
+}
+
+fn stage(localizer: &Localizer, version: &str) -> Option<String> {
+    let (_, stage) = version.split_once('-')?;
+    let (stage, number) = stage.split_once('.')?;
+    let mut args = FluentArgs::new();
+    args.set("stage", stage.to_owned());
+    args.set("number", number.to_owned());
+    Some(localizer.format("release-stage", &args))
 }
 
 pub(crate) fn title(localizer: &Localizer, version: &str) -> String {
@@ -55,9 +72,28 @@ mod tests {
 
     #[test]
     fn the_short_form_has_two_numbers_and_the_name() {
-        assert_eq!(short("1.0.0-alpha.1"), "1.0 “Diderot”");
-        assert_eq!(short("1.4.2"), "1.4 “Diderot”");
-        assert_eq!(short("0.4.6"), "0.4");
+        let localizer = Localizer::english();
+
+        assert_eq!(short(&localizer, "1.4.2"), "1.4 “Diderot”");
+        assert_eq!(short(&localizer, "0.4.6"), "0.4");
+    }
+
+    #[test]
+    fn the_short_form_of_a_prerelease_has_its_stage() {
+        let localizer = Localizer::english();
+
+        for (version, stage) in [
+            ("1.0.0-alpha.3", "alpha 3"),
+            ("1.0.0-beta.1", "beta 1"),
+            ("1.0.0-rc.2", "release candidate 2"),
+        ] {
+            assert!(is_prerelease(version));
+            assert_eq!(
+                short(&localizer, version),
+                format!("1.0 “Diderot”, {stage}")
+            );
+        }
+        assert!(!is_prerelease("1.0.0"));
     }
 
     #[test]

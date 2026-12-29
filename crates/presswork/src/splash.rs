@@ -30,6 +30,7 @@ use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopBuilder};
 use winit::window::{Window, WindowAttributes, WindowId};
 
+use crate::i18n::Localizer;
 use crate::release_name;
 
 /// The argument that makes this program show the splash screen, and not the app.
@@ -41,6 +42,10 @@ const HEIGHT: f32 = 500.0;
 const LINE_SIZE: f32 = 13.0;
 /// The part of the picture at the left of the engraving.
 const LINE_WIDTH: f32 = 248.0;
+const LEFT: f32 = 37.0;
+/// The red of the column at the right of the picture.
+const RED: &str = "#ee5a3f";
+const MARK_SIZE: f32 = 19.0;
 
 /// The time that the picture stays at least.
 const HOLD: Duration = Duration::from_secs(2);
@@ -230,7 +235,8 @@ impl Shown {
             .resize(NonZeroU32::new(width)?, NonZeroU32::new(height)?)
             .ok()?;
         let mut buffer = self.surface.buffer_mut().ok()?;
-        let picture = picture(background, line, width, height)?;
+        let version = env!("CARGO_PKG_VERSION");
+        let picture = picture(background, version, line, width, height)?;
         for (pixel, [red, green, blue]) in buffer.iter_mut().zip(&picture.pixels) {
             *pixel = u32::from_be_bytes([0, *red, *green, *blue]);
         }
@@ -403,10 +409,16 @@ fn covered(index: usize, old: usize, new: usize) -> std::ops::Range<usize> {
     start..((index + 1) * old).div_ceil(new).max(start + 1)
 }
 
-fn picture(background: &Picture, line: &str, width: u32, height: u32) -> Option<Picture> {
+fn picture(
+    background: &Picture,
+    version: &str,
+    line: &str,
+    width: u32,
+    height: u32,
+) -> Option<Picture> {
     let mut picture =
         background.scaled(usize::try_from(width).ok()?, usize::try_from(height).ok()?);
-    let text = text(line, width, height)?;
+    let text = text(version, line, width, height)?;
     for (under, over) in picture.pixels.iter_mut().zip(text.pixels()) {
         let rest = u16::from(u8::MAX - over.alpha());
         for (under, over) in under
@@ -442,20 +454,43 @@ fn escaped(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;")
 }
 
-fn text(line: &str, width: u32, height: u32) -> Option<Pixmap> {
+/// The mark in the corner at the top. A final release does not have it.
+fn mark(localizer: &Localizer, version: &str) -> Option<String> {
+    if !release_name::is_prerelease(version) {
+        return None;
+    }
+    let words = localizer.text("release-prerelease");
+    let font = FontRef::new(font::INTER_SEMIBOLD).ok()?;
+    let characters = font.charmap();
+    let widths = font.glyph_metrics(Size::new(MARK_SIZE), LocationRef::default());
+    let width: f32 = words
+        .chars()
+        .filter_map(|character| widths.advance_width(characters.map(character)?))
+        .sum();
+    let width = LEFT + width + LEFT / 2.0;
+    let words = escaped(&words);
+    Some(format!(
+        r#"<rect y="36" width="{width}" height="40" fill="{RED}"/>
+        <text x="{LEFT}" y="63" font-size="{MARK_SIZE}" font-weight="600">{words}</text>"#
+    ))
+}
+
+fn text(version: &str, line: &str, width: u32, height: u32) -> Option<Pixmap> {
     let mut options = Options::default();
     let fonts = options.fontdb_mut();
     fonts.load_font_data(font::INTER_REGULAR.to_vec());
     fonts.load_font_data(font::INTER_SEMIBOLD.to_vec());
-    let release = release_name::short(env!("CARGO_PKG_VERSION"));
+    let localizer = Localizer::english();
+    let mark = mark(&localizer, version).unwrap_or_default();
+    let release = escaped(&release_name::short(&localizer, version));
     let line = escaped(&fitted(line).unwrap_or_default());
     let text = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}">
         <g font-family="Inter" fill="white">
         <text x="36" y="404" font-size="37" font-weight="600" letter-spacing="-0.9">Presswork</text>
-        <text x="37" y="432" font-size="16">{release}</text>
-        <text x="37" y="464" font-size="{LINE_SIZE}" fill-opacity="0.8">{line}</text>
-        </g></svg>"#
+        <text x="{LEFT}" y="432" font-size="16">{release}</text>
+        <text x="{LEFT}" y="464" font-size="{LINE_SIZE}" fill-opacity="0.8">{line}</text>
+        {mark}</g></svg>"#
     );
     let tree = Tree::from_str(&text, &options).ok()?;
     let mut pixels = Pixmap::new(width, height)?;
@@ -517,8 +552,12 @@ mod tests {
 
     /// The pixels that the text changes, as columns and rows.
     fn written(line: &str) -> Vec<(usize, usize)> {
+        written_for("1.0.0", line)
+    }
+
+    fn written_for(version: &str, line: &str) -> Vec<(usize, usize)> {
         let background = Picture::decode(BACKGROUND).unwrap();
-        let shown = picture(&background, line, 800, 500).unwrap();
+        let shown = picture(&background, version, line, 800, 500).unwrap();
         let plain = background.scaled(800, 500);
         (0..shown.pixels.len())
             .filter(|index| shown.pixels[*index] != plain.pixels[*index])
@@ -542,6 +581,26 @@ mod tests {
         assert_eq!(rows(440, 500), 0);
         assert_eq!(with[..without.len()], without);
         assert!(with.len() > without.len() + 50, "the line shows");
+    }
+
+    #[test]
+    fn a_prerelease_has_a_mark_at_the_top_and_a_final_release_has_none() {
+        let at_the_top = |version: &str| {
+            let changed = written_for(version, "");
+            changed.iter().filter(|(_, row)| *row < 200).count()
+        };
+
+        for version in ["1.0.0-alpha.3", "1.0.0-beta.1", "1.0.0-rc.1"] {
+            assert!(at_the_top(version) > 40 * 150, "{version}");
+        }
+        assert_eq!(at_the_top("1.0.0"), 0);
+    }
+
+    #[test]
+    fn the_longest_stage_ends_before_the_engraving() {
+        let changed = written_for("1.0.0-rc.10", "");
+
+        assert!(changed.iter().all(|(column, _)| *column < 320));
     }
 
     #[test]

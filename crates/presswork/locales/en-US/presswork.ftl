@@ -224,6 +224,13 @@ editor-title = Scratchpad
 settings-title = Settings
 release-with-name = Presswork { $version } “{ $name }”
 release-without-name = Presswork { $version }
+release-prerelease = Pre-release
+release-stage =
+    { $stage ->
+        [alpha] alpha { $number }
+        [beta] beta { $number }
+       *[other] release candidate { $number }
+    }
 settings-scale = Size
 settings-colors = Colors
 settings-islands = Islands

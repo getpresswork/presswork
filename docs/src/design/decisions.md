@@ -4648,3 +4648,10 @@ Do not change what an accepted decision says. You can correct its language. To c
 - **Reason:** Presswork typesets on the computer of each person, so each member has the source of the book and the packages. A hidden button does not protect files that are already on the computer. The server of a small team does not have the memory for a long book, and a machine that runs all day costs more than the server.
 - **Not in this version:** Protection against pictures of the screen. A person who can edit a text can also copy it.
 - **Other options:** Only finished pages, without edits and without live pages. It needs a smaller server, but a person who edits then always gets the packages. Only hidden commands. Then a person does not know that a function exists, and cannot ask for it. Fixed roles.
+
+## D467. The splash screen marks a pre-release
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (a clear mark for a pre-release). Default (the look). This adds to D438 and D444.
+- **Decision:** For an alpha, a beta, or a release candidate, the splash screen has a red mark with the word "Pre-release" in the top left corner. The line with the name of the release also tells the stage, for example "1.0 “Diderot”, alpha 3". A final release has no mark.
+- **Reason:** Before this decision, the splash screen of a pre-release was the same as the one of the final release.
+- **Other options:** Only the stage in the line of the release. A person can easily miss it.
