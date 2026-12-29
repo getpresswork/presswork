@@ -2,10 +2,11 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use presswork_api::live::{self, ChatMessage, Peer, Presence, ServerMessage};
 use presswork_sync::{SyncError, TextDocument};
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::{Mutex, OnceCell, mpsc};
 use uuid::Uuid;
 
 use crate::chat::ChatError;
@@ -40,18 +41,49 @@ pub(crate) enum HubError {
     Sync(#[from] SyncError),
     #[error(transparent)]
     Store(#[from] DocumentError),
+    #[error("the document did not load: {0}")]
+    Load(#[from] tokio::task::JoinError),
 }
+
+/// A room that the first person loads. The others wait for it, but not the other rooms.
+type Loading = Arc<OnceCell<Arc<Room>>>;
 
 #[derive(Default)]
 pub(crate) struct Hub {
-    rooms: Mutex<HashMap<Uuid, Arc<Room>>>,
+    rooms: Mutex<HashMap<Uuid, Loading>>,
     chats: Mutex<HashMap<Uuid, ChatRoom>>,
     users: Mutex<HashMap<Uuid, UserConnections>>,
 }
 
 struct ChatRoom {
     organization: Uuid,
-    members: HashMap<u64, Outbox>,
+    members: HashMap<u64, Member>,
+}
+
+struct Member {
+    outbox: Outbox,
+    /// The messages that come while the server reads the older ones for this member.
+    waiting: Option<Vec<ChatMessage>>,
+}
+
+impl Member {
+    fn say(&mut self, message: &ChatMessage) {
+        if let Some(waiting) = &mut self.waiting {
+            waiting.push(message.clone());
+        } else {
+            let said = ServerMessage::Said {
+                message: Box::new(message.clone()),
+            };
+            let _ = self.outbox.send(Outgoing::Message(said));
+        }
+    }
+
+    fn joined(&mut self, joined: ServerMessage) {
+        let _ = self.outbox.send(Outgoing::Message(joined));
+        for message in self.waiting.take().unwrap_or_default() {
+            self.say(&message);
+        }
+    }
 }
 
 impl Hub {
@@ -158,23 +190,40 @@ impl Hub {
         F: FnOnce() -> Fut,
         Fut: Future<Output = Result<(Vec<ChatMessage>, u32), ChatError>>,
     {
-        let mut chats = self.chats.lock().await;
-        let (messages, unread) = recent().await?;
-        let joined = ServerMessage::Joined {
-            organization,
-            channel,
-            messages,
-            unread,
+        self.chats
+            .lock()
+            .await
+            .entry(channel)
+            .or_insert_with(|| ChatRoom {
+                organization,
+                members: HashMap::new(),
+            })
+            .members
+            .insert(
+                connection,
+                Member {
+                    outbox,
+                    waiting: Some(Vec::new()),
+                },
+            );
+        let (messages, unread) = match recent().await {
+            Ok(recent) => recent,
+            Err(problem) => {
+                self.leave_chat(channel, connection).await;
+                return Err(problem);
+            }
         };
-        if outbox.send(Outgoing::Message(joined)).is_ok() {
-            chats
-                .entry(channel)
-                .or_insert_with(|| ChatRoom {
-                    organization,
-                    members: HashMap::new(),
-                })
-                .members
-                .insert(connection, outbox);
+        let mut chats = self.chats.lock().await;
+        if let Some(member) = chats
+            .get_mut(&channel)
+            .and_then(|room| room.members.get_mut(&connection))
+        {
+            member.joined(ServerMessage::Joined {
+                organization,
+                channel,
+                messages,
+                unread,
+            });
         }
         Ok(())
     }
@@ -192,14 +241,11 @@ impl Hub {
         } else {
             HashSet::new()
         };
-        let chats = self.chats.lock().await;
-        if let Some(room) = chats.get(&message.channel) {
-            let said = ServerMessage::Said {
-                message: Box::new(message),
-            };
-            for (connection, outbox) in &room.members {
+        let mut chats = self.chats.lock().await;
+        if let Some(room) = chats.get_mut(&message.channel) {
+            for (connection, member) in &mut room.members {
                 if !older.contains(connection) {
-                    let _ = outbox.send(Outgoing::Message(said.clone()));
+                    member.say(&message);
                 }
             }
         }
@@ -212,9 +258,9 @@ impl Hub {
             .values()
             .filter(|room| room.organization == organization)
         {
-            for (connection, outbox) in &room.members {
+            for (connection, member) in &room.members {
                 if told.insert(*connection) {
-                    let _ = outbox.send(Outgoing::Message(message.clone()));
+                    let _ = member.outbox.send(Outgoing::Message(message.clone()));
                 }
             }
         }
@@ -241,9 +287,9 @@ impl Hub {
             .values()
             .filter(|room| room.organization == organization)
         {
-            for (connection, outbox) in &room.members {
+            for (connection, member) in &room.members {
                 if newer.contains(connection) && told.insert(*connection) {
-                    let _ = outbox.send(Outgoing::Message(message.clone()));
+                    let _ = member.outbox.send(Outgoing::Message(message.clone()));
                 }
             }
         }
@@ -291,36 +337,76 @@ impl Hub {
         }
     }
 
-    pub(crate) async fn room<F, Fut>(&self, document: Uuid, load: F) -> Result<Arc<Room>, HubError>
+    /// Adds a subscriber to the room of a document. The first subscriber loads the document.
+    pub(crate) async fn subscribe<F, Fut>(
+        &self,
+        document: Uuid,
+        subscriber: Subscriber,
+        version: &[u8],
+        load: F,
+    ) -> Result<Arc<Room>, HubError>
     where
-        F: FnOnce() -> Fut,
+        F: Fn() -> Fut,
         Fut: Future<Output = Result<Vec<Vec<u8>>, DocumentError>>,
     {
-        let mut rooms = self.rooms.lock().await;
-        if let Some(room) = rooms.get(&document)
-            && !room.is_closed().await
-        {
-            return Ok(Arc::clone(room));
+        loop {
+            let room = self.room(document, &load).await?;
+            if room.subscribe(&subscriber, version).await? {
+                return Ok(room);
+            }
         }
-        let text = TextDocument::load_all(&load().await?)?;
-        let room = Arc::new(Room::new(document, text));
-        rooms.insert(document, Arc::clone(&room));
-        Ok(room)
+    }
+
+    async fn room<F, Fut>(&self, document: Uuid, load: F) -> Result<Arc<Room>, HubError>
+    where
+        F: Fn() -> Fut,
+        Fut: Future<Output = Result<Vec<Vec<u8>>, DocumentError>>,
+    {
+        loop {
+            let loading = Arc::clone(self.rooms.lock().await.entry(document).or_default());
+            let room = loading
+                .get_or_try_init(|| async {
+                    let updates = load().await?;
+                    let text =
+                        tokio::task::spawn_blocking(move || TextDocument::load_all(&updates))
+                            .await??;
+                    Ok::<_, HubError>(Arc::new(Room::new(document, text)))
+                })
+                .await?;
+            if !room.is_closed() {
+                return Ok(Arc::clone(room));
+            }
+            self.remove(room).await;
+        }
+    }
+
+    async fn remove(&self, closed: &Arc<Room>) {
+        let mut rooms = self.rooms.lock().await;
+        if rooms
+            .get(&closed.document)
+            .and_then(|loading| loading.get())
+            .is_some_and(|room| Arc::ptr_eq(room, closed))
+        {
+            rooms.remove(&closed.document);
+        }
     }
 
     pub(crate) async fn tell_document(&self, document: Uuid, message: &ServerMessage) {
-        let room = self.rooms.lock().await.get(&document).map(Arc::clone);
+        let room = self
+            .rooms
+            .lock()
+            .await
+            .get(&document)
+            .and_then(|loading| loading.get().map(Arc::clone));
         if let Some(room) = room {
             room.state.lock().await.tell_others(0, message);
         }
     }
 
-    pub(crate) async fn leave(&self, document: Uuid, connection: u64) {
-        let mut rooms = self.rooms.lock().await;
-        if let Some(room) = rooms.get(&document)
-            && room.remove(connection).await
-        {
-            rooms.remove(&document);
+    pub(crate) async fn leave(&self, room: &Arc<Room>, connection: u64) {
+        room.leave(connection).await;
+        if room.is_closed() {
+            self.remove(room).await;
         }
     }
 }
@@ -334,18 +420,22 @@ impl fmt::Debug for Hub {
 pub(crate) struct Room {
     document: Uuid,
     state: Mutex<State>,
+    /// A closed room gets no more subscribers. The next one loads the document again.
+    closed: AtomicBool,
 }
 
 struct State {
     text: TextDocument,
     subscribers: HashMap<u64, Subscriber>,
     presences: HashMap<u64, (Peer, Presence)>,
-    closed: bool,
 }
 
-struct Subscriber {
-    outbox: Outbox,
-    presence: bool,
+#[derive(Clone)]
+pub(crate) struct Subscriber {
+    pub(crate) connection: u64,
+    pub(crate) outbox: Outbox,
+    /// Tells if this client knows the messages about the presence of the others.
+    pub(crate) presence: bool,
 }
 
 impl State {
@@ -366,36 +456,41 @@ impl Room {
                 text,
                 subscribers: HashMap::new(),
                 presences: HashMap::new(),
-                closed: false,
             }),
+            closed: AtomicBool::new(false),
         }
     }
 
-    async fn is_closed(&self) -> bool {
-        self.state.lock().await.closed
+    fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::Acquire)
     }
 
-    pub(crate) async fn subscribe(
-        &self,
-        connection: u64,
-        outbox: Outbox,
-        version: &[u8],
-        presence: bool,
-    ) -> Result<(), HubError> {
+    fn close(&self, _locked: &State) {
+        self.closed.store(true, Ordering::Release);
+    }
+
+    /// Gives `false` if the room is closed.
+    async fn subscribe(&self, subscriber: &Subscriber, version: &[u8]) -> Result<bool, HubError> {
+        let Subscriber {
+            connection,
+            outbox,
+            presence,
+        } = subscriber;
         let mut state = self.state.lock().await;
+        if self.is_closed() {
+            return Ok(false);
+        }
         let message = ServerMessage::Subscribed {
             document: self.document,
             data: state.text.updates_since(version)?,
             version: state.text.version(),
         };
-        if outbox.send(Outgoing::Message(message)).is_err() {
-            return Ok(());
-        }
-        if presence {
+        let _ = outbox.send(Outgoing::Message(message));
+        if *presence {
             for (peer, known) in state
                 .presences
                 .iter()
-                .filter(|(other, _)| **other != connection)
+                .filter(|(other, _)| *other != connection)
                 .map(|(_, known)| known)
             {
                 let _ = outbox.send(Outgoing::Message(ServerMessage::Presence {
@@ -405,10 +500,8 @@ impl Room {
                 }));
             }
         }
-        state
-            .subscribers
-            .insert(connection, Subscriber { outbox, presence });
-        Ok(())
+        state.subscribers.insert(*connection, subscriber.clone());
+        Ok(true)
     }
 
     pub(crate) async fn presence(&self, peer: Peer, presence: Presence) {
@@ -437,6 +530,10 @@ impl Room {
         Fut: Future<Output = Result<(), DocumentError>>,
     {
         let mut state = self.state.lock().await;
+        // The connection gets no acknowledgment, so the client keeps the change.
+        if self.is_closed() {
+            return Ok(());
+        }
         if !data.is_empty() {
             state.text.merge(&data)?;
             if let Err(error) = store(data.clone()).await {
@@ -444,7 +541,7 @@ impl Room {
                     let _ = member.outbox.send(Outgoing::Close);
                 }
                 state.subscribers.clear();
-                state.closed = true;
+                self.close(&state);
                 return Err(error.into());
             }
         }
@@ -467,7 +564,7 @@ impl Room {
         Ok(())
     }
 
-    async fn remove(&self, connection: u64) -> bool {
+    async fn leave(&self, connection: u64) {
         let mut state = self.state.lock().await;
         state.subscribers.remove(&connection);
         if state.presences.remove(&connection).is_some() {
@@ -479,7 +576,9 @@ impl Room {
                 },
             );
         }
-        state.subscribers.is_empty()
+        if state.subscribers.is_empty() {
+            self.close(&state);
+        }
     }
 }
 
@@ -639,10 +738,17 @@ mod tests {
     }
 
     async fn room(hub: &Hub, text: &str) -> Arc<Room> {
-        let updates = stored(text);
-        hub.room(DOCUMENT, || async move { Ok(updates) })
+        hub.room(DOCUMENT, || async { Ok(stored(text)) })
             .await
             .unwrap()
+    }
+
+    fn subscriber(connection: u64, outbox: Outbox, presence: bool) -> Subscriber {
+        Subscriber {
+            connection,
+            outbox,
+            presence,
+        }
     }
 
     fn edit_of(data: &[u8], text: &str) -> Vec<u8> {
@@ -661,9 +767,14 @@ mod tests {
         connection: u64,
     ) -> (Vec<u8>, mpsc::UnboundedReceiver<Outgoing>) {
         let (sender, mut inbox) = outbox();
-        room.subscribe(connection, sender, &TextDocument::new().version(), true)
+        assert!(
+            room.subscribe(
+                &subscriber(connection, sender, true),
+                &TextDocument::new().version()
+            )
             .await
-            .unwrap();
+            .unwrap()
+        );
         let Outgoing::Message(ServerMessage::Subscribed { data, .. }) = next(&mut inbox) else {
             panic!("the subscriber did not get the document");
         };
@@ -676,7 +787,7 @@ mod tests {
         let room = room(&hub, "Proof").await;
         let (sender, mut inbox) = outbox();
 
-        room.subscribe(1, sender, &TextDocument::new().version(), true)
+        room.subscribe(&subscriber(1, sender, true), &TextDocument::new().version())
             .await
             .unwrap();
 
@@ -839,7 +950,7 @@ mod tests {
         room.presence(peer(1, "Ann"), at_line(1)).await;
         next(&mut bob);
 
-        hub.leave(DOCUMENT, 1).await;
+        hub.leave(&room, 1).await;
 
         assert!(matches!(
             next(&mut bob),
@@ -857,14 +968,17 @@ mod tests {
         let hub = Hub::default();
         let room = room(&hub, "Proof").await;
         let (sender, mut old) = outbox();
-        room.subscribe(2, sender, &TextDocument::new().version(), false)
-            .await
-            .unwrap();
+        room.subscribe(
+            &subscriber(2, sender, false),
+            &TextDocument::new().version(),
+        )
+        .await
+        .unwrap();
         next(&mut old);
         subscribed(&room, 1).await;
 
         room.presence(peer(1, "Ann"), at_line(1)).await;
-        hub.leave(DOCUMENT, 1).await;
+        hub.leave(&room, 1).await;
 
         assert!(old.try_recv().is_err());
     }
@@ -875,9 +989,12 @@ mod tests {
         let room = room(&hub, "Proof").await;
         let (_, mut ann) = subscribed(&room, 1).await;
         let (sender, mut old) = outbox();
-        room.subscribe(2, sender, &TextDocument::new().version(), false)
-            .await
-            .unwrap();
+        room.subscribe(
+            &subscriber(2, sender, false),
+            &TextDocument::new().version(),
+        )
+        .await
+        .unwrap();
         next(&mut old);
         let message = ServerMessage::Left {
             document: DOCUMENT,
@@ -1117,19 +1234,146 @@ mod tests {
         let loads = Arc::new(Mutex::new(0));
         let load = || {
             let counter = Arc::clone(&loads);
-            || async move {
+            move || {
                 *counter.lock().unwrap() += 1;
-                Ok(stored("Proof"))
+                async { Ok(stored("Proof")) }
             }
         };
 
-        hub.leave(DOCUMENT, 1).await;
+        hub.leave(&room, 1).await;
         let same = hub.room(DOCUMENT, load()).await.unwrap();
         assert_eq!(*loads.lock().unwrap(), 0);
-        hub.leave(DOCUMENT, 2).await;
+        hub.leave(&room, 2).await;
         hub.room(DOCUMENT, load()).await.unwrap();
 
         assert!(Arc::ptr_eq(&room, &same));
         assert_eq!(*loads.lock().unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_document_that_loads_holds_up_no_other_document() {
+        let hub = Hub::default();
+        let loaded = tokio::sync::Notify::new();
+        let slow = hub.room(DOCUMENT, || async {
+            loaded.notified().await;
+            Ok(stored("Proof"))
+        });
+        let other = async {
+            let room = hub
+                .room(Uuid::from_u128(7), || async { Ok(stored("Plate")) })
+                .await;
+            loaded.notify_one();
+            room
+        };
+
+        let (slow, other) = tokio::join!(slow, other);
+
+        let (data, _) = subscribed(&slow.unwrap(), 1).await;
+        assert_eq!(TextDocument::load(&data).unwrap().text(), "Proof");
+        assert!(!other.unwrap().is_closed());
+    }
+
+    #[tokio::test]
+    async fn two_persons_who_open_a_document_at_once_get_the_same_room() {
+        let hub = Hub::default();
+
+        let (ann, bob) = tokio::join!(room(&hub, "Proof"), room(&hub, "Proof"));
+
+        assert!(Arc::ptr_eq(&ann, &bob));
+    }
+
+    #[tokio::test]
+    async fn a_person_who_comes_as_the_last_one_leaves_gets_a_new_room() {
+        let hub = Hub::default();
+        let old = room(&hub, "Proof").await;
+        subscribed(&old, 1).await;
+        hub.leave(&old, 1).await;
+        let (sender, mut inbox) = outbox();
+        let version = TextDocument::new().version();
+
+        assert!(
+            !old.subscribe(&subscriber(2, sender.clone(), true), &version)
+                .await
+                .unwrap()
+        );
+        let new = hub
+            .subscribe(DOCUMENT, subscriber(2, sender, true), &version, || async {
+                Ok(stored("Proof"))
+            })
+            .await
+            .unwrap();
+
+        assert!(!Arc::ptr_eq(&old, &new));
+        assert!(matches!(
+            next(&mut inbox),
+            Outgoing::Message(ServerMessage::Subscribed { .. })
+        ));
+        new.publish(2, 5, Vec::new(), |_| async { Ok(()) })
+            .await
+            .unwrap();
+        assert!(matches!(
+            next(&mut inbox),
+            Outgoing::Message(ServerMessage::Ack { id: 5, .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_change_for_a_closed_room_gets_no_acknowledgment() {
+        let hub = Hub::default();
+        let room = room(&hub, "Proof").await;
+        let (data, mut ann) = subscribed(&room, 1).await;
+        hub.leave(&room, 1).await;
+
+        room.publish(1, 7, edit_of(&data, "s"), |_| async {
+            Err(DocumentError::Database(sqlx::Error::PoolTimedOut))
+        })
+        .await
+        .unwrap();
+
+        assert!(ann.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_message_that_comes_during_the_join_follows_the_older_messages() {
+        let hub = Hub::default();
+        let (ann, mut inbox) = outbox();
+        let read = tokio::sync::Notify::new();
+        let join = hub.join(PRESS, GENERAL, 1, ann, || async {
+            read.notified().await;
+            Ok((vec![chat_message("Ready?")], 1))
+        });
+        let say = async {
+            hub.announce(chat_message("Yes.")).await;
+            read.notify_one();
+        };
+
+        let (joined, ()) = tokio::join!(join, say);
+
+        joined.unwrap();
+        assert!(matches!(
+            next(&mut inbox),
+            Outgoing::Message(ServerMessage::Joined { messages, .. })
+                if messages.len() == 1 && messages[0].text == "Ready?"
+        ));
+        assert!(matches!(
+            next(&mut inbox),
+            Outgoing::Message(ServerMessage::Said { message }) if message.text == "Yes."
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_join_without_the_older_messages_makes_no_member() {
+        let hub = Hub::default();
+        let (ann, mut inbox) = outbox();
+
+        let refused = hub
+            .join(PRESS, GENERAL, 1, ann, || async {
+                Err(ChatError::Database(sqlx::Error::PoolTimedOut))
+            })
+            .await;
+        hub.announce(chat_message("Ready.")).await;
+
+        assert!(refused.is_err());
+        assert!(inbox.try_recv().is_err());
     }
 }

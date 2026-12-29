@@ -17,7 +17,7 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at, timeout};
 use uuid::Uuid;
 
 use crate::chat::{self, ChatError};
-use crate::hub::{HubError, Outbox, Outgoing, Room};
+use crate::hub::{HubError, Outbox, Outgoing, Room, Subscriber};
 use crate::routes::AppState;
 use crate::{accounts, documents, links, sessions};
 
@@ -56,8 +56,13 @@ struct Connection {
     name: String,
     protocol: u32,
     outbox: Outbox,
-    subscriptions: HashMap<Uuid, bool>,
+    subscriptions: HashMap<Uuid, Subscription>,
     chats: HashSet<Uuid>,
+}
+
+struct Subscription {
+    room: Arc<Room>,
+    can_edit: bool,
 }
 
 struct Greeted {
@@ -135,8 +140,8 @@ async fn session(mut socket: WebSocket, state: AppState) {
             break;
         }
     }
-    for document in connection.subscriptions.keys() {
-        state.hub.leave(*document, connection.id).await;
+    for subscription in connection.subscriptions.values() {
+        state.hub.leave(&subscription.room, connection.id).await;
     }
     for channel in &connection.chats {
         state.hub.leave_chat(*channel, connection.id).await;
@@ -241,7 +246,7 @@ impl Connection {
                 channel,
             }) => self.read(state, organization, channel).await,
             Ok(ClientMessage::Presence { document, presence }) => {
-                self.presence(state, document, presence).await
+                self.presence(document, presence).await
             }
             Ok(ClientMessage::Hello { .. }) => {
                 Err(invalid("The connection has a session already."))
@@ -257,17 +262,21 @@ impl Connection {
         version: &[u8],
     ) -> Result<(), ServerMessage> {
         let role = role(state, self.user, document).await?;
-        let room = room(state, document).await?;
-        room.subscribe(
-            self.id,
-            self.outbox.clone(),
-            version,
-            live::presence_protocol(self.protocol),
-        )
-        .await
-        .map_err(hub_error)?;
+        let subscriber = Subscriber {
+            connection: self.id,
+            outbox: self.outbox.clone(),
+            presence: live::presence_protocol(self.protocol),
+        };
+        let room = state
+            .hub
+            .subscribe(document, subscriber, version, || {
+                documents::updates(&state.database, document)
+            })
+            .await
+            .map_err(hub_error)?;
+        let can_edit = allowed(role, Action::EditDocuments);
         self.subscriptions
-            .insert(document, allowed(role, Action::EditDocuments));
+            .insert(document, Subscription { room, can_edit });
         Ok(())
     }
 
@@ -278,16 +287,14 @@ impl Connection {
         id: u64,
         data: Vec<u8>,
     ) -> Result<(), ServerMessage> {
-        match self.subscriptions.get(&document) {
-            None => {
-                return Err(invalid(
-                    "Subscribe to the document before you send changes.",
-                ));
-            }
-            Some(false) => return Err(forbidden()),
-            Some(true) => {}
+        let Some(Subscription { room, can_edit }) = self.subscriptions.get(&document) else {
+            return Err(invalid(
+                "Subscribe to the document before you send changes.",
+            ));
+        };
+        if !can_edit {
+            return Err(forbidden());
         }
-        let room = room(state, document).await?;
         let pool = state.database.clone();
         let author = self.user;
         room.publish(self.id, id, data, |data| async move {
@@ -297,17 +304,12 @@ impl Connection {
         .map_err(hub_error)
     }
 
-    async fn presence(
-        &self,
-        state: &AppState,
-        document: Uuid,
-        presence: Presence,
-    ) -> Result<(), ServerMessage> {
-        if !self.subscriptions.contains_key(&document) {
+    async fn presence(&self, document: Uuid, presence: Presence) -> Result<(), ServerMessage> {
+        let Some(subscription) = self.subscriptions.get(&document) else {
             return Err(invalid(
                 "Subscribe to the document before you send your presence.",
             ));
-        }
+        };
         let too_large = presence.selections.len() > MAX_SELECTIONS
             || presence
                 .selections
@@ -323,7 +325,7 @@ impl Connection {
             user: self.user,
             name: self.name.clone(),
         };
-        room(state, document).await?.presence(peer, presence).await;
+        subscription.room.presence(peer, presence).await;
         Ok(())
     }
 }
@@ -486,23 +488,13 @@ async fn role(state: &AppState, user: Uuid, document: Uuid) -> Result<Role, Serv
     }
 }
 
-async fn room(state: &AppState, document: Uuid) -> Result<Arc<Room>, ServerMessage> {
-    let pool = state.database.clone();
-    state
-        .hub
-        .room(document, || async move {
-            documents::updates(&pool, document).await
-        })
-        .await
-        .map_err(hub_error)
-}
-
 fn hub_error(problem: HubError) -> ServerMessage {
     match problem {
         HubError::Sync(SyncError::Version) => invalid("The version is not valid."),
         HubError::Sync(SyncError::Update(_)) => invalid("The change is not valid."),
         HubError::Sync(problem) => failed(&problem),
         HubError::Store(problem) => failed(&problem),
+        HubError::Load(problem) => failed(&problem),
     }
 }
 
