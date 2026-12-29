@@ -2,14 +2,15 @@ use crate::{Level, LogEntry};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LogFilter {
-    pub minimum: Level,
+    /// The only level that agrees with the filter. `None` stands for all levels.
+    pub level: Option<Level>,
     pub text: String,
 }
 
 impl LogFilter {
     #[must_use]
     pub fn matches(&self, entry: &LogEntry) -> bool {
-        entry.level >= self.minimum && self.matches_text(entry)
+        self.level.is_none_or(|level| entry.level == level) && self.matches_text(entry)
     }
 
     fn matches_text(&self, entry: &LogEntry) -> bool {
@@ -48,13 +49,37 @@ mod tests {
         }
     }
 
+    const LEVELS: [Level; 5] = [
+        Level::Trace,
+        Level::Debug,
+        Level::Info,
+        Level::Warn,
+        Level::Error,
+    ];
+
     #[test]
-    fn default_filter_shows_information_and_more_severe_entries() {
+    fn the_default_filter_shows_the_entries_of_all_levels() {
         let filter = LogFilter::default();
 
-        assert!(filter.matches(&entry(Level::Info, "a")));
-        assert!(filter.matches(&entry(Level::Error, "a")));
-        assert!(!filter.matches(&entry(Level::Debug, "a")));
+        assert!(
+            LEVELS
+                .iter()
+                .all(|level| filter.matches(&entry(*level, "a")))
+        );
+    }
+
+    #[test]
+    fn a_level_shows_only_the_entries_of_this_level() {
+        for level in [Level::Warn, Level::Error] {
+            let filter = LogFilter {
+                level: Some(level),
+                ..LogFilter::default()
+            };
+
+            let shown = LEVELS.map(|other| filter.matches(&entry(other, "a")));
+
+            assert_eq!(shown, LEVELS.map(|other| other == level));
+        }
     }
 
     #[test]

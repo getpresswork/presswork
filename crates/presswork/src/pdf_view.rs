@@ -17,6 +17,7 @@ use presswork_ocr::{Area, Ocrs, PageImage, PageText, PdfReader};
 use presswork_preview::Zoom;
 use presswork_typst::markup_text;
 use presswork_ui::color::LIGHT;
+use presswork_ui::confirm::confirms;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::scale::scale;
 use presswork_ui::skeleton::skeleton;
@@ -1108,10 +1109,10 @@ impl PdfView {
                         dialog_button(localizer.text("reader-highlight"), style::secondary)
                             .on_press(Message::Highlight),
                     )
-                    .push(
+                    .push(confirms(
                         dialog_button(localizer.text("reader-copy"), style::secondary)
                             .on_press(Message::Copy),
-                    );
+                    ));
             }
             header = header.push(self.cite_button(localizer));
         }
@@ -1129,7 +1130,7 @@ impl PdfView {
             actions = actions
                 .push(action("reader-insert", Message::Insert))
                 .push(highlight)
-                .push(action("reader-copy", Message::Copy));
+                .push(confirms(action("reader-copy", Message::Copy)));
         } else {
             actions = actions.push(action("reader-insert-page", Message::Insert));
         }

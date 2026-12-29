@@ -38,14 +38,24 @@ impl LogStore {
         self.lock().capacity
     }
 
+    /// Adds an entry. An entry that repeats the last one replaces it, so that an error that comes
+    /// again and again does not push the other entries out.
     pub fn push(&self, mut entry: LogEntry) {
         let mut shared = self.lock();
         shared.last_sequence += 1;
         entry.sequence = shared.last_sequence;
-        if shared.entries.len() == shared.capacity {
-            shared.entries.pop_front();
+        match shared.entries.back_mut() {
+            Some(last) if entry.is_repeat_of(last) => {
+                entry.repeats = last.times();
+                *last = entry;
+            }
+            _ => {
+                if shared.entries.len() == shared.capacity {
+                    shared.entries.pop_front();
+                }
+                shared.entries.push_back(entry);
+            }
         }
-        shared.entries.push_back(entry);
         shared
             .watchers
             .retain_mut(|watcher| match watcher.try_send(()) {
@@ -85,6 +95,7 @@ impl Hash for LogStore {
 mod tests {
     use super::*;
     use futures::StreamExt;
+    use jiff::Timestamp;
     use std::hash::{BuildHasher, RandomState};
 
     fn entry(message: &str) -> LogEntry {
@@ -126,6 +137,45 @@ mod tests {
         }
 
         assert_eq!(messages(store.after(0)), ["b", "c"]);
+    }
+
+    #[test]
+    fn an_entry_that_repeats_the_last_one_replaces_it() {
+        let store = LogStore::with_capacity(10);
+        store.push(entry("a"));
+        for second in 1..=3 {
+            store.push(LogEntry {
+                time: Timestamp::constant(second, 0),
+                ..entry("b")
+            });
+        }
+
+        let entries = store.after(0);
+        assert_eq!(messages(entries.clone()), ["a", "b"]);
+        assert_eq!(entries[1].times(), 3);
+        assert_eq!(entries[1].time, Timestamp::constant(3, 0));
+    }
+
+    #[test]
+    fn an_entry_that_comes_many_times_does_not_push_the_others_out() {
+        let store = LogStore::with_capacity(2);
+        store.push(entry("a"));
+
+        for _ in 0..5 {
+            store.push(entry("b"));
+        }
+
+        assert_eq!(messages(store.after(0)), ["a", "b"]);
+    }
+
+    #[test]
+    fn after_gives_an_entry_again_when_it_repeats() {
+        let store = LogStore::with_capacity(10);
+        store.push(entry("a"));
+
+        store.push(entry("a"));
+
+        assert_eq!(messages(store.after(1)), ["a"]);
     }
 
     #[test]

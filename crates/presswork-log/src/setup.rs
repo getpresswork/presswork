@@ -11,7 +11,7 @@ use crate::{LogError, LogLayer, LogStore, open_log_files};
 pub const DEFAULT_FILTER: &str =
     "info,wgpu_core=warn,wgpu_hal=warn,naga=warn,iced_wgpu=warn,iced_winit=warn,cosmic_text=warn";
 
-const DEFAULT_CAPACITY: usize = 10_000;
+const DEFAULT_CAPACITY: usize = 1_000;
 
 #[derive(Debug, Clone)]
 pub struct LogConfig {
@@ -127,6 +127,14 @@ mod tests {
 
         assert!(matches!(build(&config), Err(LogError::Filter { .. })));
     }
+
+    #[test]
+    fn the_default_store_keeps_one_thousand_entries() {
+        let (_, logging) = build(&LogConfig::default()).unwrap();
+
+        assert_eq!(logging.store.capacity(), 1_000);
+    }
+
     #[test]
     fn the_information_of_the_window_library_stays_out_of_the_log() {
         let (subscriber, logging) = build(&LogConfig::default()).unwrap();

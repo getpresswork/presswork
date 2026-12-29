@@ -44,9 +44,24 @@ pub struct LogEntry {
     pub message: String,
     pub fields: Vec<(String, String)>,
     pub spans: Vec<String>,
+    /// How many equal entries came directly before this one.
+    pub repeats: usize,
 }
 
 impl LogEntry {
+    #[must_use]
+    pub fn times(&self) -> usize {
+        self.repeats + 1
+    }
+
+    #[must_use]
+    pub fn is_repeat_of(&self, earlier: &Self) -> bool {
+        self.level == earlier.level
+            && self.target == earlier.target
+            && self.message == earlier.message
+            && self.fields == earlier.fields
+    }
+
     #[must_use]
     pub fn area(&self) -> &str {
         area_of(&self.target)
@@ -127,6 +142,44 @@ mod tests {
                 ..LogEntry::default()
             };
             assert_eq!(entry.is_from_presswork(), own, "{target}");
+        }
+    }
+
+    #[test]
+    fn an_entry_repeats_an_entry_with_the_same_words_at_a_different_time() {
+        let first = LogEntry {
+            level: Level::Error,
+            target: "loro_internal".to_owned(),
+            message: "Cannot find id".to_owned(),
+            fields: vec![("id".to_owned(), "44".to_owned())],
+            ..LogEntry::default()
+        };
+        let later = LogEntry {
+            sequence: 2,
+            time: Timestamp::MAX,
+            ..first.clone()
+        };
+
+        assert!(later.is_repeat_of(&first));
+        for other in [
+            LogEntry {
+                level: Level::Warn,
+                ..first.clone()
+            },
+            LogEntry {
+                target: "loro".to_owned(),
+                ..first.clone()
+            },
+            LogEntry {
+                message: "Found id".to_owned(),
+                ..first.clone()
+            },
+            LogEntry {
+                fields: Vec::new(),
+                ..first.clone()
+            },
+        ] {
+            assert!(!other.is_repeat_of(&first), "{other:?}");
         }
     }
 

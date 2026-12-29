@@ -1,4 +1,5 @@
 pub mod color;
+pub mod confirm;
 pub mod control;
 pub mod entrance;
 pub mod focus;
@@ -10,6 +11,7 @@ pub mod island;
 mod keys;
 pub mod line;
 pub mod line_height;
+pub mod movable;
 pub mod pass_by;
 pub mod radius;
 pub mod reveal;

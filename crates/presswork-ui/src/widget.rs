@@ -5,9 +5,10 @@ use iced::widget::text::IntoFragment;
 use iced::widget::{
     Button, Checkbox, PickList, Scrollable, Text, TextInput, button, container, opaque,
 };
-use iced::{Element, Fill, Theme};
+use iced::{Element, Theme};
 
 use crate::entrance::{Ground, entrance};
+use crate::movable::movable;
 use crate::{focus, font_size, line_height, size, space, style};
 
 pub type Look = fn(&Theme, button::Status) -> button::Style;
@@ -56,12 +57,12 @@ pub fn checkbox<'a, Message>(checked: bool) -> Checkbox<'a, Message> {
         .style(style::check)
 }
 
+/// A card on the scrim. A person can move it, as [`movable`] tells.
+#[track_caller]
 pub fn dialog<'a, Message: 'a>(card: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     opaque(
-        container(entrance(card, Ground::Dialog))
+        container(movable(entrance(card, Ground::Dialog)).padding(space::L))
             .id(focus::DIALOG)
-            .padding(space::L)
-            .center(Fill)
             .style(style::scrim),
     )
 }
@@ -88,6 +89,7 @@ mod tests {
     use iced_test::simulator;
 
     use super::*;
+    use crate::testing::Page;
 
     #[derive(Debug, Clone, PartialEq)]
     enum Message {
@@ -132,6 +134,18 @@ mod tests {
         };
 
         assert!(edge(40) + size::SCROLLBAR <= edge(1));
+    }
+
+    #[test]
+    fn the_focus_goes_to_the_field_of_a_dialog() {
+        let field = text_input::<Message>("", "Ink")
+            .id("field")
+            .on_input(|_| Message::Pressed);
+        let mut page = Page::new(dialog(field));
+
+        page.operate(focus::step(focus::Step::First));
+
+        assert_eq!(page.focused(&["field"]), "field");
     }
 
     #[test]

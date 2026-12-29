@@ -8,6 +8,7 @@ use iced::widget::{button, column, container, mouse_area, opaque, row, space};
 use iced::{Element, Event, Fill, event, padding, window};
 use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::icon::{Icon, icon};
+use presswork_ui::movable::movable;
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::{text, text_input};
 use presswork_ui::{font_size, line_height, size, space as gap, style};
@@ -262,9 +263,8 @@ impl SearchEverywhere {
             .style(style::popup);
         opaque(
             mouse_area(
-                container(opaque(entrance(card, Ground::Dialog)))
-                    .center_x(Fill)
-                    .height(Fill)
+                movable(entrance(card, Ground::Dialog))
+                    .align_y(Vertical::Top)
                     .padding(padding::top(size::TOP_BAR * 2.5)),
             )
             .on_press(Message::Close),
@@ -414,6 +414,7 @@ pub(crate) fn key(event: Event, _status: event::Status, _window: window::Id) -> 
 
 #[cfg(test)]
 mod tests {
+    use iced::Point;
     use iced_test::simulator;
 
     use super::*;
@@ -615,6 +616,25 @@ mod tests {
         ui.click("Settings…").unwrap();
 
         assert_eq!(ui.into_messages().collect::<Vec<_>>(), [Message::Run(2)]);
+    }
+
+    #[test]
+    fn a_press_closes_the_search_only_outside_of_the_card() {
+        let entries = entries();
+        let search = SearchEverywhere::default();
+        let localizer = Localizer::english();
+        let press = |target: Option<&str>| {
+            let mut ui = simulator(search.view(&entries, &localizer));
+            let point = target.map_or(Point::new(4.0, 4.0), |words| {
+                ui.find(words).unwrap().bounds().center()
+            });
+            ui.point_at(point);
+            ui.simulate(iced_test::simulator::click());
+            ui.into_messages().collect::<Vec<_>>()
+        };
+
+        assert_eq!(press(Some("Commands")), []);
+        assert_eq!(press(None), [Message::Close]);
     }
 
     #[test]

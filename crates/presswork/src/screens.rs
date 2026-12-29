@@ -211,6 +211,7 @@ fn sample_store() -> LogStore {
                 .map(|(name, value)| (name.to_owned(), value.to_owned()))
                 .collect(),
             spans: Vec::new(),
+            repeats: 0,
         });
     }
     store
@@ -236,10 +237,7 @@ fn render_screens() {
     render_window(&mut app, "narrow", None, NARROW);
     resize(&mut app, 1280.0);
 
-    send(
-        &mut app,
-        Message::Logs(log_panel::Message::Show(Level::Debug)),
-    );
+    send(&mut app, Message::Logs(log_panel::Message::Toggle));
     render(&mut app, "log-panel");
 
     send(&mut app, Message::Logs(log_panel::Message::Close));

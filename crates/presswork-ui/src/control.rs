@@ -10,6 +10,7 @@ use iced::mouse::{Button, Cursor, Interaction, ScrollDelta};
 use iced::widget;
 use iced::{Border, Color, Element, Event, Length, Rectangle, Renderer, Size, Theme, Vector};
 
+use crate::confirm::Confirms;
 use crate::radius;
 use crate::theme::colors;
 
@@ -55,6 +56,12 @@ pub trait WithKeys<'a, Message> {
 }
 
 impl<'a, Message: Clone + 'a> WithKeys<'a, Message> for widget::Button<'a, Message> {
+    fn with_keys(self) -> Element<'a, Message> {
+        control(self, Kind::Press)
+    }
+}
+
+impl<'a, Message: 'a> WithKeys<'a, Message> for Confirms<'a, Message> {
     fn with_keys(self) -> Element<'a, Message> {
         control(self, Kind::Press)
     }

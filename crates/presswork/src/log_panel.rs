@@ -1,7 +1,9 @@
 use std::collections::VecDeque;
+use std::time::Duration;
 
-use iced::alignment::Vertical;
-use iced::futures::StreamExt;
+use iced::alignment::{Horizontal, Vertical};
+use iced::futures::{Stream, StreamExt};
+use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, row, space};
 use iced::{Element, Fill, Subscription};
 use jiff::tz::TimeZone;
@@ -15,18 +17,22 @@ use presswork_ui::{font, font_size, line_height, size, space as gap};
 use crate::i18n::Localizer;
 use crate::tool_header;
 
-const LEVELS: [Level; 5] = [
-    Level::Error,
-    Level::Warn,
-    Level::Info,
-    Level::Debug,
-    Level::Trace,
+const TABS: [(Option<Level>, &str); 3] = [
+    (None, "logs-tab-all"),
+    (Some(Level::Warn), "logs-tab-warnings"),
+    (Some(Level::Error), "logs-tab-errors"),
 ];
 
+/// Each update draws the window again, and a picture can itself write to the log. Without this
+/// pause, such a picture makes the next one without an end.
+const PAUSE: Duration = Duration::from_millis(250);
+
+const COPY: &str = "logs-copy";
 const SEARCH_WIDTH: f32 = 220.0;
 const TIME_WIDTH: f32 = 96.0;
 const LEVEL_WIDTH: f32 = 52.0;
 const AREA_WIDTH: f32 = 96.0;
+const TIMES_WIDTH: f32 = 64.0;
 
 #[derive(Debug)]
 pub(crate) struct LogPanel {
@@ -44,8 +50,59 @@ pub(crate) enum Message {
     Show(Level),
     Close,
     Changed,
-    LevelSelected(Level),
+    LevelSelected(Option<Level>),
     SearchChanged(String),
+    Copy,
+}
+
+/// Equal entries side by side are one row, with the last of them.
+#[derive(Debug)]
+struct Row<'a> {
+    entry: &'a LogEntry,
+    times: usize,
+}
+
+impl Row<'_> {
+    fn time(&self, format: &str, time_zone: &TimeZone) -> String {
+        self.entry
+            .time
+            .to_zoned_datetime(time_zone.clone())
+            .strftime(format)
+            .to_string()
+    }
+
+    fn fields(&self) -> String {
+        self.entry
+            .fields
+            .iter()
+            .map(|(name, value)| format!("{name}={value}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    fn times(&self) -> String {
+        if self.times > 1 {
+            format!("× {}", self.times)
+        } else {
+            String::new()
+        }
+    }
+
+    fn line(&self, time_zone: &TimeZone) -> String {
+        [
+            self.time("%Y-%m-%d %H:%M:%S%.3f", time_zone).as_str(),
+            self.entry.level.as_str(),
+            self.entry.area(),
+            &self.entry.message,
+            &self.fields(),
+            &self.times(),
+        ]
+        .into_iter()
+        .flat_map(str::lines)
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+    }
 }
 
 impl LogPanel {
@@ -71,36 +128,48 @@ impl LogPanel {
             self.entries
                 .iter()
                 .filter(|entry| entry.level == level && entry.is_from_presswork())
-                .count()
+                .map(LogEntry::times)
+                .sum()
         };
         (count(Level::Error), count(Level::Warn))
     }
 
-    pub(crate) fn update(&mut self, message: Message) {
+    /// Gives the text for the clipboard, if there is one.
+    pub(crate) fn update(&mut self, message: Message) -> Option<String> {
         match message {
-            Message::Toggle => self.open = !self.open,
+            Message::Toggle => {
+                self.open = !self.open;
+                self.filter.level = None;
+            }
             Message::Show(level) => {
                 self.open = true;
-                self.filter.minimum = level;
+                self.filter.level = Some(level);
             }
             Message::Close => self.open = false,
             Message::Changed => self.load(),
-            Message::LevelSelected(level) => self.filter.minimum = level,
+            Message::LevelSelected(level) => self.filter.level = level,
             Message::SearchChanged(text) => self.filter.text = text,
+            Message::Copy => return self.copied(),
         }
+        None
     }
 
     pub(crate) fn subscription(&self) -> Subscription<Message> {
         Subscription::run_with(self.store.clone(), |store| {
-            store.watch().map(|()| Message::Changed)
+            changes(store.watch(), || tokio::time::sleep(PAUSE))
         })
     }
 
     pub(crate) fn view(&self, localizer: &Localizer) -> Element<'_, Message> {
-        let rows: Vec<Element<'_, Message>> = self
-            .visible()
-            .map(|entry| entry_row(entry, &self.time_zone))
-            .collect();
+        let rows = self.rows();
+        let mut actions = Vec::new();
+        if !rows.is_empty() {
+            actions.push(tool_header::copy(
+                localizer.text("logs-copy"),
+                Message::Copy,
+                COPY,
+            ));
+        }
         let body: Element<'_, Message> = if rows.is_empty() {
             container(
                 text(localizer.text("logs-empty"))
@@ -110,6 +179,7 @@ impl LogPanel {
             .center(Fill)
             .into()
         } else {
+            let rows = rows.iter().map(|row| entry_row(row, &self.time_zone));
             scrollable(column(rows).spacing(gap::XS))
                 .anchor_bottom()
                 .height(Fill)
@@ -120,7 +190,7 @@ impl LogPanel {
             localizer,
             "logs",
             localizer.text("logs-title"),
-            Vec::new(),
+            actions,
             Message::Close,
         );
         container(
@@ -134,9 +204,9 @@ impl LogPanel {
     }
 
     fn filters(&self, localizer: &Localizer) -> Element<'_, Message> {
-        let levels = row(LEVELS
+        let tabs = row(TABS
             .into_iter()
-            .map(|level| level_tab(level, self.filter.minimum, localizer)))
+            .map(|(level, id)| tab(level, self.filter.level, localizer.text(id))))
         .spacing(gap::XXS);
         let search = text_input(&localizer.text("logs-find"), &self.filter.text)
             .on_input(Message::SearchChanged)
@@ -151,23 +221,53 @@ impl LogPanel {
             .padding([gap::XS, gap::S])
             .width(SEARCH_WIDTH)
             .style(style::field);
-        row![levels, space().width(Fill), search]
+        row![tabs, space().width(Fill), search]
             .spacing(gap::S)
             .align_y(Vertical::Center)
             .into()
     }
 
-    fn visible(&self) -> impl Iterator<Item = &LogEntry> {
-        self.entries
+    fn rows(&self) -> Vec<Row<'_>> {
+        let mut rows: Vec<Row<'_>> = Vec::new();
+        for entry in self
+            .entries
             .iter()
             .filter(|entry| self.filter.matches(entry))
+        {
+            match rows.last_mut() {
+                Some(last) if entry.is_repeat_of(last.entry) => {
+                    last.entry = entry;
+                    last.times += entry.times();
+                }
+                _ => rows.push(Row {
+                    entry,
+                    times: entry.times(),
+                }),
+            }
+        }
+        rows
+    }
+
+    fn copied(&self) -> Option<String> {
+        let lines: Vec<String> = self
+            .rows()
+            .iter()
+            .map(|row| row.line(&self.time_zone))
+            .collect();
+        (!lines.is_empty()).then(|| lines.join("\n"))
     }
 
     fn load(&mut self) {
         let capacity = self.store.capacity();
         for entry in self.store.after(self.last_sequence) {
             self.last_sequence = entry.sequence;
-            if self.entries.len() == capacity {
+            let is_repeat = self
+                .entries
+                .back()
+                .is_some_and(|last| entry.is_repeat_of(last));
+            if is_repeat {
+                self.entries.pop_back();
+            } else if self.entries.len() == capacity {
                 self.entries.pop_front();
             }
             self.entries.push_back(entry);
@@ -175,10 +275,23 @@ impl LogPanel {
     }
 }
 
-fn level_tab<'a>(level: Level, minimum: Level, localizer: &Localizer) -> Element<'a, Message> {
-    button(text(localizer.text(level_text_id(level))).size(font_size::SMALL))
+fn changes<P: Future<Output = ()>>(
+    signals: impl Stream<Item = ()>,
+    pause: impl Fn() -> P,
+) -> impl Stream<Item = Message> {
+    signals.then(move |()| {
+        let pause = pause();
+        async move {
+            pause.await;
+            Message::Changed
+        }
+    })
+}
+
+fn tab<'a>(level: Option<Level>, selected: Option<Level>, words: String) -> Element<'a, Message> {
+    button(text(words).size(font_size::SMALL))
         .padding([gap::XXS, gap::S])
-        .style(style::tab(level == minimum))
+        .style(style::tab(level == selected))
         .on_press(Message::LevelSelected(level))
         .into()
 }
@@ -201,16 +314,6 @@ fn columns<'a>(localizer: &Localizer) -> Element<'a, Message> {
     .into()
 }
 
-fn level_text_id(level: Level) -> &'static str {
-    match level {
-        Level::Error => "logs-level-error",
-        Level::Warn => "logs-level-warn",
-        Level::Info => "logs-level-info",
-        Level::Debug => "logs-level-debug",
-        Level::Trace => "logs-level-trace",
-    }
-}
-
 fn level_tone(level: Level) -> Tone {
     match level {
         Level::Error => Tone::Danger,
@@ -220,50 +323,54 @@ fn level_tone(level: Level) -> Tone {
     }
 }
 
-fn entry_row<'a>(entry: &'a LogEntry, time_zone: &TimeZone) -> Element<'a, Message> {
-    let time = entry
-        .time
-        .to_zoned_datetime(time_zone.clone())
-        .strftime("%H:%M:%S%.3f")
-        .to_string();
-    let fields = entry
-        .fields
-        .iter()
-        .map(|(name, value)| format!("{name}={value}"))
-        .collect::<Vec<_>>()
-        .join(" ");
+fn entry_row<'a>(shown: &Row<'a>, time_zone: &TimeZone) -> Element<'a, Message> {
+    let entry = shown.entry;
+    let muted = |words: String| {
+        text(words)
+            .font(font::MONO)
+            .size(font_size::SMALL)
+            .style(style::muted)
+    };
     let level = text(entry.level.as_str())
         .font(font::MONO)
         .size(font_size::SMALL)
         .style(style::tone(level_tone(entry.level)))
         .width(LEVEL_WIDTH);
+    let fields = shown.fields();
+    let words = row![text(entry.message.as_str()).size(font_size::SMALL)]
+        .extend((!fields.is_empty()).then(|| muted(fields).into()))
+        .spacing(gap::S)
+        .width(Fill)
+        .wrap()
+        .vertical_spacing(0.0);
+    // The number always has its place, so it does not make the message shorter when it comes.
+    let times = muted(shown.times())
+        .width(TIMES_WIDTH)
+        .align_x(Horizontal::Right)
+        .wrapping(Wrapping::None);
     row![
-        text(time)
-            .font(font::MONO)
-            .size(font_size::SMALL)
-            .style(style::muted)
-            .width(TIME_WIDTH),
+        muted(shown.time("%H:%M:%S%.3f", time_zone)).width(TIME_WIDTH),
         level,
-        text(entry.area())
-            .font(font::MONO)
-            .size(font_size::SMALL)
-            .style(style::muted)
-            .width(AREA_WIDTH),
-        text(entry.message.as_str()).size(font_size::SMALL),
-        text(fields)
-            .font(font::MONO)
-            .size(font_size::SMALL)
-            .style(style::muted),
+        muted(entry.area().to_owned()).width(AREA_WIDTH),
+        words,
+        times,
     ]
     .spacing(gap::S)
-    .align_y(Vertical::Center)
+    .align_y(Vertical::Top)
     .into()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::cell::Cell;
+
+    use iced::Rectangle;
+    use iced::futures::FutureExt;
+    use iced_test::selector::id;
     use iced_test::simulator;
+    use jiff::Timestamp;
+
+    use super::*;
 
     fn entry(level: Level, message: &str) -> LogEntry {
         LogEntry {
@@ -274,8 +381,45 @@ mod tests {
         }
     }
 
+    fn panel_with(entries: impl IntoIterator<Item = LogEntry>) -> LogPanel {
+        let store = LogStore::with_capacity(10);
+        for entry in entries {
+            store.push(entry);
+        }
+        LogPanel {
+            time_zone: TimeZone::fixed(jiff::tz::offset(2)),
+            ..LogPanel::new(store)
+        }
+    }
+
+    fn one_of_each_level() -> LogPanel {
+        panel_with([
+            entry(Level::Debug, "Workspace selected"),
+            entry(Level::Info, "Compiled"),
+            entry(Level::Warn, "Font not found"),
+            entry(Level::Error, "Connection lost"),
+        ])
+    }
+
     fn messages(panel: &LogPanel) -> Vec<String> {
-        panel.visible().map(|entry| entry.message.clone()).collect()
+        panel
+            .rows()
+            .iter()
+            .map(|row| row.entry.message.clone())
+            .collect()
+    }
+
+    fn click(panel: &mut LogPanel, words: &str) {
+        let mut ui = simulator(panel.view(&Localizer::english()));
+        ui.click(words).unwrap();
+        let messages: Vec<Message> = ui.into_messages().collect();
+        for message in messages {
+            panel.update(message);
+        }
+    }
+
+    fn times(panel: &LogPanel) -> Vec<usize> {
+        panel.rows().iter().map(|row| row.times).collect()
     }
 
     #[test]
@@ -316,15 +460,263 @@ mod tests {
     }
 
     #[test]
-    fn level_selection_hides_less_severe_entries() {
-        let store = LogStore::with_capacity(10);
-        store.push(entry(Level::Info, "Compiled"));
-        store.push(entry(Level::Warn, "Font not found"));
-        let mut panel = LogPanel::new(store);
+    fn the_panel_starts_with_the_entries_of_all_levels() {
+        assert_eq!(messages(&one_of_each_level()).len(), 4);
+    }
 
-        panel.update(Message::LevelSelected(Level::Warn));
+    #[test]
+    fn the_warnings_tab_shows_only_warnings() {
+        let mut panel = one_of_each_level();
+
+        click(&mut panel, "Warnings");
 
         assert_eq!(messages(&panel), ["Font not found"]);
+    }
+
+    #[test]
+    fn the_errors_tab_shows_only_errors() {
+        let mut panel = one_of_each_level();
+
+        click(&mut panel, "Errors");
+
+        assert_eq!(messages(&panel), ["Connection lost"]);
+    }
+
+    #[test]
+    fn the_all_tab_brings_the_other_entries_back() {
+        let mut panel = one_of_each_level();
+        click(&mut panel, "Errors");
+
+        click(&mut panel, "All");
+
+        assert_eq!(messages(&panel).len(), 4);
+    }
+
+    #[test]
+    fn toggle_opens_the_panel_at_all_entries() {
+        let mut panel = one_of_each_level();
+        panel.update(Message::Show(Level::Error));
+        panel.update(Message::Close);
+
+        panel.update(Message::Toggle);
+
+        assert_eq!(messages(&panel).len(), 4);
+    }
+
+    #[test]
+    fn equal_entries_side_by_side_are_one_row_with_their_number() {
+        let panel = panel_with([
+            entry(Level::Info, "Compiled"),
+            entry(Level::Error, "Cannot find id"),
+            entry(Level::Error, "Cannot find id"),
+            entry(Level::Error, "Cannot find id"),
+        ]);
+
+        let mut ui = simulator(panel.view(&Localizer::english()));
+
+        assert_eq!(messages(&panel), ["Compiled", "Cannot find id"]);
+        assert!(ui.find("× 3").is_ok());
+        assert!(ui.find("× 1").is_err());
+    }
+
+    #[test]
+    fn a_row_for_many_entries_has_the_time_of_the_last_one() {
+        let panel = panel_with([1, 2].map(|second| LogEntry {
+            time: Timestamp::constant(second, 0),
+            ..entry(Level::Error, "Cannot find id")
+        }));
+
+        let mut ui = simulator(panel.view(&Localizer::english()));
+
+        assert!(ui.find("02:00:02.000").is_ok());
+    }
+
+    #[test]
+    fn an_entry_that_comes_again_later_adds_to_its_row() {
+        let store = LogStore::with_capacity(10);
+        store.push(entry(Level::Error, "Cannot find id"));
+        let mut panel = LogPanel::new(store.clone());
+
+        for _ in 0..2 {
+            store.push(entry(Level::Error, "Cannot find id"));
+            panel.update(Message::Changed);
+        }
+
+        assert_eq!(times(&panel), [3]);
+    }
+
+    #[test]
+    fn equal_errors_are_one_row_if_the_tab_hides_the_entries_between_them() {
+        let mut panel = panel_with([
+            entry(Level::Error, "Cannot find id"),
+            entry(Level::Info, "Compiled"),
+            entry(Level::Error, "Cannot find id"),
+        ]);
+        assert_eq!(times(&panel), [1, 1, 1]);
+
+        panel.update(Message::LevelSelected(Some(Level::Error)));
+
+        assert_eq!(times(&panel), [2]);
+    }
+
+    fn row_bounds(message: &str, fields: &[(String, String)], times: usize) -> [Rectangle; 3] {
+        crate::testing::load_fonts();
+        let entry = LogEntry {
+            fields: fields.to_vec(),
+            ..entry(Level::Error, message)
+        };
+        let row = Row {
+            entry: &entry,
+            times,
+        };
+        let shown = container(entry_row(&row, &TimeZone::UTC)).id("row");
+        let mut ui = simulator(container(shown).width(700));
+        let row = ui.find(id("row")).unwrap().bounds();
+        let message = ui.find(message).unwrap().bounds();
+        let fields = ui.find("id=44").map_or(row, |fields| fields.bounds());
+        [row, message, fields]
+    }
+
+    #[test]
+    fn the_number_of_equal_entries_does_not_change_the_height_of_a_row() {
+        for words in 1..40 {
+            let message = ["word"; 40][..words].join(" ");
+
+            let [once, ..] = row_bounds(&message, &[], 1);
+            let [often, ..] = row_bounds(&message, &[], 12_345);
+
+            assert!((once.height - often.height).abs() < 0.01, "{words}");
+        }
+    }
+
+    #[test]
+    fn the_fields_of_a_long_message_get_their_own_line() {
+        let field = [("id".to_owned(), "44".to_owned())];
+        let [short, message, fields] = row_bounds("Lost", &field, 1);
+        assert!((fields.y - message.y).abs() < 0.01);
+
+        let long = ["word"; 200].join(" ");
+        let [row, message, fields] = row_bounds(&long, &field, 1);
+
+        assert!((fields.x - message.x).abs() < 0.01, "{fields:?}");
+        assert!(fields.y >= message.y + message.height, "{fields:?}");
+        assert!((row.height - message.height - short.height).abs() < 0.01);
+    }
+
+    #[test]
+    fn copy_gives_one_line_for_each_row_with_the_oldest_first() {
+        let time = |second| Timestamp::constant(second, 120_000_000);
+        let mut panel = panel_with([
+            LogEntry {
+                time: time(0),
+                fields: vec![("pages".to_owned(), "214".to_owned())],
+                ..entry(Level::Info, "Compiled")
+            },
+            LogEntry {
+                time: time(1),
+                ..entry(Level::Error, "Cannot find id")
+            },
+            LogEntry {
+                time: time(2),
+                ..entry(Level::Error, "Cannot find id")
+            },
+        ]);
+
+        let copied = panel.update(Message::Copy);
+
+        assert_eq!(
+            copied.as_deref(),
+            Some(
+                "1970-01-01 02:00:00.120 INFO app Compiled pages=214\n\
+                 1970-01-01 02:00:02.120 ERROR app Cannot find id × 2"
+            )
+        );
+    }
+
+    #[test]
+    fn copy_gives_only_the_rows_of_the_tab_and_the_search() {
+        let mut panel = panel_with([
+            entry(Level::Info, "Connection made"),
+            entry(Level::Error, "Font not found"),
+            entry(Level::Error, "Connection lost"),
+        ]);
+        panel.update(Message::LevelSelected(Some(Level::Error)));
+        panel.update(Message::SearchChanged("connection".to_owned()));
+
+        let copied = panel.update(Message::Copy).unwrap();
+
+        assert!(copied.ends_with("ERROR app Connection lost"), "{copied}");
+        assert_eq!(copied.lines().count(), 1);
+    }
+
+    #[test]
+    fn a_message_with_many_lines_is_one_line_in_the_copy() {
+        let mut panel = panel_with([entry(Level::Error, "It failed:\r\n\nno place")]);
+
+        let copied = panel.update(Message::Copy).unwrap();
+
+        assert!(copied.ends_with("It failed: no place"), "{copied}");
+        assert_eq!(copied.lines().count(), 1);
+    }
+
+    #[test]
+    fn copy_without_rows_gives_nothing() {
+        assert_eq!(panel_with([]).update(Message::Copy), None);
+    }
+
+    #[test]
+    fn a_click_on_the_copy_button_sends_copy() {
+        let panel = one_of_each_level();
+        let mut ui = simulator(panel.view(&Localizer::english()));
+
+        ui.click(id(COPY)).unwrap();
+
+        let messages: Vec<Message> = ui.into_messages().collect();
+        assert!(
+            matches!(messages.as_slice(), [Message::Copy]),
+            "{messages:?}"
+        );
+    }
+
+    #[test]
+    fn the_copy_button_shows_only_with_rows() {
+        let localizer = Localizer::english();
+        let mut panel = one_of_each_level();
+        assert!(simulator(panel.view(&localizer)).find(id(COPY)).is_ok());
+
+        panel.update(Message::SearchChanged("nothing".to_owned()));
+
+        assert!(simulator(panel.view(&localizer)).find(id(COPY)).is_err());
+    }
+
+    #[test]
+    fn an_update_waits_for_its_pause() {
+        let store = LogStore::with_capacity(10);
+        let mut changes = Box::pin(changes(store.watch(), std::future::pending));
+
+        store.push(entry(Level::Error, "a"));
+
+        assert!(changes.next().now_or_never().is_none());
+    }
+
+    #[test]
+    fn the_entries_of_one_pause_give_one_more_update() {
+        let store = LogStore::with_capacity(100);
+        let pauses = Cell::new(0);
+        let pause = || {
+            if pauses.replace(pauses.get() + 1) == 0 {
+                for number in 0..50 {
+                    store.push(entry(Level::Error, &number.to_string()));
+                }
+            }
+            std::future::ready(())
+        };
+        let mut changes = Box::pin(changes(store.watch(), pause));
+        store.push(entry(Level::Error, "first"));
+
+        let updates = (0..9).map_while(|_| changes.next().now_or_never()).count();
+
+        assert_eq!(updates, 2);
     }
 
     #[test]
@@ -363,7 +755,7 @@ mod tests {
         panel.update(Message::Show(Level::Error));
 
         assert!(panel.is_open());
-        assert_eq!(panel.filter.minimum, Level::Error);
+        assert_eq!(panel.filter.level, Some(Level::Error));
     }
 
     #[test]
@@ -406,8 +798,7 @@ mod tests {
         let panel = LogPanel::new(LogStore::with_capacity(10));
         let mut ui = simulator(panel.view(&Localizer::english()));
 
-        ui.click(iced_test::selector::id(tool_header::hide_id("logs")))
-            .unwrap();
+        ui.click(id(tool_header::hide_id("logs"))).unwrap();
 
         let messages: Vec<Message> = ui.into_messages().collect();
         assert!(
@@ -428,9 +819,10 @@ mod tests {
             "logs-column-level",
             "logs-column-area",
             "logs-column-message",
+            "logs-copy",
         ]
         .into_iter()
-        .chain(LEVELS.into_iter().map(level_text_id));
+        .chain(TABS.map(|(_, id)| id));
 
         for id in ids {
             assert_ne!(localizer.text(id), id);

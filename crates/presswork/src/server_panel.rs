@@ -6,6 +6,7 @@ use presswork_api::{
     CreatedOrganization, FailedJob, NewOrganization, OffsiteState, ResetLink, ServerOrganization,
     ServerOverview, ServerUser,
 };
+use presswork_ui::confirm::confirms;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
@@ -541,8 +542,10 @@ fn token_view<'a>(note: String, token: &str, localizer: &Localizer) -> Element<'
         text(note).size(font_size::SMALL),
         row![
             text(token.to_owned()).font(font::MONO).width(Fill),
-            small_button(localizer.text("members-copy"), style::secondary)
-                .on_press(Message::Copy(token.to_owned())),
+            confirms(
+                small_button(localizer.text("members-copy"), style::secondary)
+                    .on_press(Message::Copy(token.to_owned()))
+            ),
         ]
         .spacing(gap::S)
         .align_y(Vertical::Center),

@@ -1,6 +1,7 @@
 use iced::alignment::Vertical;
 use iced::widget::{Id, button, container, row, space, tooltip};
 use iced::{Element, Fill};
+use presswork_ui::confirm::confirms;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::widget::text;
 use presswork_ui::{font, size, space as gap, style};
@@ -25,6 +26,27 @@ pub(crate) fn action<'a, M: Clone + 'a>(
         .padding(gap::XXS)
         .style(style::ghost)
         .on_press(message);
+    with_tip(control, words, id)
+}
+
+/// A button that copies. It shows a check mark after a press.
+pub(crate) fn copy<'a, M: Clone + 'a>(
+    words: String,
+    message: M,
+    id: impl Into<Id>,
+) -> Element<'a, M> {
+    let control = button(icon(Icon::Copy).size(size::ICON_SMALL))
+        .padding(gap::XXS)
+        .style(style::ghost)
+        .on_press(message);
+    with_tip(confirms(control), words, id)
+}
+
+fn with_tip<'a, M: 'a>(
+    control: impl Into<Element<'a, M>>,
+    words: String,
+    id: impl Into<Id>,
+) -> Element<'a, M> {
     container(chrome::tip(control, words, tooltip::Position::Bottom))
         .id(id)
         .into()

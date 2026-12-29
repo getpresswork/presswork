@@ -4,6 +4,7 @@ use iced::alignment::Vertical;
 use iced::widget::{button, column, container, markdown, row, rule};
 use iced::{Element, Fill, Task, Theme};
 use presswork_toolchain::{PackageEntry, PackageIndex, Packages};
+use presswork_ui::confirm::confirms;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::widget::scrollable;
 use presswork_ui::widget::{text, text_input};
@@ -359,9 +360,11 @@ impl PackagesView {
             button(text(localizer.text("packages-insert")))
                 .style(style::primary)
                 .on_press(Message::Insert),
-            button(text(localizer.text("packages-copy")))
-                .style(style::secondary)
-                .on_press(Message::Copy),
+            confirms(
+                button(text(localizer.text("packages-copy")))
+                    .style(style::secondary)
+                    .on_press(Message::Copy)
+            ),
         ]
         .spacing(gap::S);
         if let Some(url) = info.repository.as_ref().or(info.homepage.as_ref()) {

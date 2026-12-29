@@ -4452,3 +4452,33 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The icon of the button shows the current choice. The menu has a check mark at it.
 - **Reason:** The settings were only in the Presswork menu and on a key. A change between light and dark needed four steps.
 - **Other options:** A button that goes to the next mode at each click. The person cannot see which mode comes next. The two buttons in the top bar. It has less space in a narrow window.
+
+## D450. A person can move each dialog
+
+- **Status:** Accepted, 2026-12-29. This adds to D275 and D411. **Origin:** Project owner (the dialogs must move). Default (the details).
+- **Decision:**
+  - A person drags a dialog, the form for the page design, or the search at each part without a control. The pointer shows a closed hand during the move.
+  - The card always stays in the window, also after the window becomes smaller. It opens at its usual place the next time.
+  - A notice that comes or goes does not move an open dialog, and the field in the dialog keeps the focus.
+- **Reason:** A dialog can cover the text that a person wants to see while the person fills in the form.
+- **Not in this version:** A move with touch or with the keys.
+- **Other options:** Only the title moves the dialog. The dialogs do not have a title bar, so a person cannot see where to hold them. A dialog that keeps its new place. After a change of the window size, that place can be wrong. A separate window for each dialog. On Wayland, a program cannot put a window at a place.
+
+## D451. A button that copies shows a check mark
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Project owner (a small sign that a click worked). Default (the details).
+- **Decision:** Each button that copies shows a check mark in place of its content for 1.5 seconds. The size of the button does not change.
+- **Reason:** A copy does not change something on the screen, so a person cannot know that the click worked.
+- **Other options:** A notice. It is far from the button, and it covers a part of the window. The word **Copied**. It changes the size of the button. An animation of the press. It shows the click, but not the result.
+
+## D452. The logs panel has three tabs, a limit, and a copy button
+
+- **Status:** Accepted, 2026-12-29. This adds to D53, D316, and D380. **Origin:** Project owner (a limit, working buttons, and a copy of the logs). Default (the details).
+- **Decision:**
+  - The tabs are **All**, **Warnings**, and **Errors**. Each tab shows only its entries.
+  - Presswork keeps the last 1,000 entries. Equal entries side by side are one row, with the time of the last one and their number.
+  - A button copies the rows that the panel shows as plain text.
+  - The panel updates four times in a second or less.
+  - Presswork does not ask Loro for the place of a cursor if its text did not arrive.
+- **Reason:** One missing operation wrote an error for each picture of the window, and each error made a new picture. The panel filled without an end. The five tabs for the levels seemed to do nothing, because each showed its level and all worse levels, and the log usually does not contain the two lowest levels. A person could not send the entries to a different person.
+- **Other options:** A filter that hides the errors of Loro. It also hides real problems.

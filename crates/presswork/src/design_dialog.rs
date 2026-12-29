@@ -1,12 +1,13 @@
 use std::ops::Range;
 
-use iced::alignment::Vertical;
+use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{Id, column, container, opaque, row, space};
 use iced::{Element, Fill, Length};
 use presswork_typst::{DesignField, DesignValue, RUNNING_HEADS, page_design, with_page_design};
 use presswork_ui::control::WithKeys as _;
 use presswork_ui::entrance::{Ground, entrance};
 use presswork_ui::footer::with_footer;
+use presswork_ui::movable::movable;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::{checkbox, dialog_button, scrollable};
 use presswork_ui::widget::{pick_list, text, text_input};
@@ -184,14 +185,10 @@ impl DesignDialog {
             .padding(gap::L)
             .width(DIALOG_WIDTH)
             .style(style::popup);
-        let card = entrance(card, Ground::Dialog);
-        opaque(
-            container(card)
-                .id(focus::DIALOG)
-                .padding(gap::XL)
-                .width(Fill)
-                .center_y(Fill),
-        )
+        let card = movable(entrance(card, Ground::Dialog))
+            .align_x(Horizontal::Left)
+            .padding(gap::XL);
+        opaque(container(card).id(focus::DIALOG))
     }
 
     fn line<'a>(&'a self, entry: &'a Entry, localizer: &Localizer) -> Element<'a, Message> {

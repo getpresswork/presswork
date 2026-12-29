@@ -404,6 +404,20 @@ mod tests {
         assert_eq!(hands.app.text(), before);
     }
 
+    #[test]
+    fn a_notice_that_comes_and_goes_leaves_the_focus_in_the_open_dialog() {
+        let mut hands = hands();
+        hands.tell(Message::MenuItem(menu::Item::Math));
+
+        hands.types("x");
+        hands.app.notice = Some("The file did not open.".to_owned());
+        hands.types("^");
+        hands.app.notice = None;
+        hands.types("2");
+
+        assert_eq!(hands.app.dialogs.math.as_ref().unwrap().math(), "x^2");
+    }
+
     fn book() -> (Hands, tempfile::TempDir) {
         let folder = tempfile::tempdir().unwrap();
         for (file, text) in [

@@ -1222,7 +1222,6 @@ proofs-render-failed = Presswork cannot make the images of the pages. Make the l
 proofs-old-server = This server cannot make proof links. Update the server to the newest version.
 proofs-link-ready = The link is ready. Copy it now, because Presswork does not show it again. Each person with the link can read the pages.
 proofs-copy = Copy the link
-proofs-copied = Copied
 proofs-empty = This project has no proof links.
 proofs-open = { $person } · { $pages ->
     [one] { $pages } page
@@ -1668,11 +1667,10 @@ logs-warnings = { $count ->
    *[other] { $count } warnings in the logs
 }
 logs-title = Logs
-logs-level-error = Error
-logs-level-warn = Warning
-logs-level-info = Information
-logs-level-debug = Debug
-logs-level-trace = Trace
+logs-tab-all = All
+logs-tab-warnings = Warnings
+logs-tab-errors = Errors
+logs-copy = Copy these entries
 logs-column-time = Time
 logs-column-level = Level
 logs-column-area = Area

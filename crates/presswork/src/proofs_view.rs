@@ -9,6 +9,7 @@ use jiff::tz::TimeZone;
 use presswork_api::{NewProof, PROOF_DAYS, Proof, ProofComment};
 use presswork_client::Api;
 use presswork_typst::{PagedDocument, ProofPage, proof_pages};
+use presswork_ui::confirm::confirms;
 use presswork_ui::reveal::reveal;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
@@ -27,7 +28,7 @@ use crate::server_dialog::{Connection, Problem, problem, problem_text};
 const DAYS: [i32; 4] = [7, 14, PROOF_DAYS, 90];
 
 #[cfg(test)]
-pub(crate) const TEXT_IDS: [&str; 21] = [
+pub(crate) const TEXT_IDS: [&str; 20] = [
     "proofs-title",
     "proofs-of-project",
     "proofs-note",
@@ -41,7 +42,6 @@ pub(crate) const TEXT_IDS: [&str; 21] = [
     "proofs-old-server",
     "proofs-link-ready",
     "proofs-copy",
-    "proofs-copied",
     "proofs-empty",
     "proofs-open",
     "proofs-closed",
@@ -99,7 +99,6 @@ pub(crate) struct ProofsView {
     proofs: Option<Vec<Proof>>,
     sending: bool,
     link: Option<Link>,
-    copied: bool,
     open: Option<Uuid>,
     comments: Vec<ProofComment>,
     /// The proof and the page of a new comment, until the comment is in view.
@@ -120,7 +119,6 @@ impl ProofsView {
             proofs: None,
             sending: false,
             link: None,
-            copied: false,
             open: None,
             comments: Vec::new(),
             wanted: None,
@@ -217,7 +215,6 @@ impl ProofsView {
             }
             Message::Copy => {
                 if let Some(link) = &self.link {
-                    self.copied = true;
                     return iced::clipboard::write(link.address.clone());
                 }
             }
@@ -256,7 +253,6 @@ impl ProofsView {
         }
         self.trouble = None;
         self.link = None;
-        self.copied = false;
         let Some(document) = document else {
             self.trouble = Some(Trouble::NoPages);
             return Task::none();
@@ -324,7 +320,7 @@ impl ProofsView {
             );
         }
         if let Some(link) = &self.link {
-            content = content.push(self.link_box(link, localizer));
+            content = content.push(Self::link_box(link, localizer));
         }
         content = match self.proofs.as_deref() {
             None if self.trouble.is_none() => content.push(skeleton(3).lines(2).view()),
@@ -379,12 +375,7 @@ impl ProofsView {
         .into()
     }
 
-    fn link_box<'a>(&self, link: &'a Link, localizer: &Localizer) -> Element<'a, Message> {
-        let copy = if self.copied {
-            "proofs-copied"
-        } else {
-            "proofs-copy"
-        };
+    fn link_box<'a>(link: &'a Link, localizer: &Localizer) -> Element<'a, Message> {
         container(
             column![
                 text(localizer.text("proofs-link-ready")).size(font_size::SMALL),
@@ -393,7 +384,11 @@ impl ProofsView {
                         .font(font::MONO)
                         .size(font_size::SMALL)
                         .width(Fill),
-                    small_button(localizer.text(copy), style::primary).on_press(Message::Copy),
+                    confirms(
+                        small_button(localizer.text("proofs-copy"), style::primary)
+                            .on_press(Message::Copy)
+                    )
+                    .on_accent(),
                 ]
                 .spacing(gap::S)
                 .align_y(Vertical::Center),
@@ -712,8 +707,6 @@ mod tests {
         let address = format!("{server}/proofs/pwp_abc");
         assert!(shows(&view, &address));
         assert!(!shows(&view, SENDING));
-        let _ = view.update(Message::Copy, &connection(), None);
-        assert!(shows(&view, "Copied"));
         for _ in 0..2 {
             let _ = view.update(Message::Close(PROOF), &connection(), None);
         }

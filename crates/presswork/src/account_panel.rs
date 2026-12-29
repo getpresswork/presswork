@@ -6,6 +6,7 @@ use jiff::{SignedDuration, Timestamp};
 use presswork_api::{AccessToken, CreatedAccessToken, MeChange, Session, SummaryEmail};
 use presswork_api::{RecoveryCodes, TwoFactorSetup};
 use presswork_client::ClientError;
+use presswork_ui::confirm::confirms;
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::small_button;
@@ -652,8 +653,10 @@ impl AccountPanel {
                 column![
                     text(localizer.text("account-recovery-note")).size(font_size::SMALL),
                     codes,
-                    small_button(localizer.text("account-recovery-copy"), style::secondary)
-                        .on_press(Message::CopyRecoveryCodes),
+                    confirms(
+                        small_button(localizer.text("account-recovery-copy"), style::secondary)
+                            .on_press(Message::CopyRecoveryCodes)
+                    ),
                 ]
                 .spacing(gap::S),
             );
@@ -755,8 +758,10 @@ impl AccountPanel {
                     text(localizer.format("account-token-made", &args)).size(font_size::SMALL),
                     row![
                         text(made.token.clone()).font(font::MONO).width(Fill),
-                        small_button(localizer.text("members-copy"), style::secondary)
-                            .on_press(Message::Copy),
+                        confirms(
+                            small_button(localizer.text("members-copy"), style::secondary)
+                                .on_press(Message::Copy)
+                        ),
                     ]
                     .spacing(gap::S)
                     .align_y(Vertical::Center),

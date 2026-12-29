@@ -53,6 +53,7 @@ mod tests {
                 ("pages".to_owned(), "12".to_owned()),
             ],
             spans: vec!["export".to_owned()],
+            repeats: 0,
         }
     }
 

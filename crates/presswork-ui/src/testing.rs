@@ -1,17 +1,37 @@
+use std::borrow::Cow;
+use std::time::Instant;
+
+use iced::advanced::graphics::text::font_system;
 use iced::advanced::widget::operation::Outcome;
 use iced::advanced::widget::operation::focusable::find_focused;
 use iced::advanced::widget::{Id, Operation};
-use iced::advanced::{clipboard, mouse};
-use iced::{Element, Event, Rectangle, Size, Theme, Vector};
+use iced::advanced::{clipboard, mouse, renderer};
+use iced::{Color, Element, Event, Point, Rectangle, Size, Theme, Vector, window};
 use iced_test::core::Pixels;
 use iced_test::core::renderer::Headless;
 use iced_test::core::widget::operation::{Scrollable, black_box};
-use iced_test::runtime::user_interface::{Cache, UserInterface};
+use iced_test::runtime::user_interface::{Cache, State, UserInterface};
+
+use crate::font;
+use crate::theme::light;
+
+const SIZE: Size = Size::new(200.0, 400.0);
+const PICTURE: Size<u32> = Size::new(200, 400);
+
+pub(crate) fn load_icons() {
+    font_system()
+        .write()
+        .unwrap()
+        .load_font(Cow::Borrowed(font::LUCIDE));
+}
 
 /// A view that keeps its focus and its scroll positions between the operations.
 pub(crate) struct Page<Message: 'static> {
     ui: UserInterface<'static, Message, Theme, iced::Renderer>,
     renderer: iced::Renderer,
+    size: Size,
+    cursor: mouse::Cursor,
+    state: State,
 }
 
 impl<Message: 'static> Page<Message> {
@@ -22,9 +42,27 @@ impl<Message: 'static> Page<Message> {
             Some("tiny-skia"),
         ))
         .unwrap();
-        let size = Size::new(200.0, 400.0);
-        let ui = UserInterface::build(view, size, Cache::default(), &mut renderer);
-        Self { ui, renderer }
+        let ui = UserInterface::build(view, SIZE, Cache::default(), &mut renderer);
+        Self {
+            ui,
+            renderer,
+            size: SIZE,
+            cursor: mouse::Cursor::Unavailable,
+            state: State::Outdated,
+        }
+    }
+
+    pub(crate) fn resized(mut self, size: Size) -> Self {
+        self.ui = self.ui.relayout(size, &mut self.renderer);
+        self.size = size;
+        self
+    }
+
+    /// The same page after a message changed its view.
+    pub(crate) fn showing(mut self, view: Element<'static, Message>) -> Self {
+        let cache = self.ui.into_cache();
+        self.ui = UserInterface::build(view, self.size, cache, &mut self.renderer);
+        self
     }
 
     pub(crate) fn operate(&mut self, operation: impl Operation + 'static) {
@@ -56,34 +94,105 @@ impl<Message: 'static> Page<Message> {
         let mut place = Place {
             name,
             area: None,
+            bounds: None,
             is_shown: false,
         };
         self.ui.operate(&self.renderer, &mut place);
         place.is_shown
     }
 
+    pub(crate) fn bounds(&mut self, name: &'static str) -> Rectangle {
+        let mut place = Place {
+            name,
+            area: None,
+            bounds: None,
+            is_shown: false,
+        };
+        self.ui.operate(&self.renderer, &mut place);
+        place.bounds.unwrap()
+    }
+
     pub(crate) fn send(&mut self, events: &[Event]) -> Vec<Message> {
         let mut messages = Vec::new();
-        let _ = self.ui.update(
+        let (state, _) = self.ui.update(
             events,
-            mouse::Cursor::Unavailable,
+            self.cursor,
             &mut self.renderer,
             &mut clipboard::Null,
             &mut messages,
         );
+        self.state = state;
         messages
+    }
+
+    pub(crate) fn point_at(&mut self, position: Point) {
+        self.cursor = mouse::Cursor::Available(position);
+        self.send(&[Event::Mouse(mouse::Event::CursorMoved { position })]);
+    }
+
+    pub(crate) fn press(&mut self) -> Vec<Message> {
+        self.send(&[Event::Mouse(mouse::Event::ButtonPressed(
+            mouse::Button::Left,
+        ))])
+    }
+
+    pub(crate) fn release(&mut self) -> Vec<Message> {
+        self.send(&[Event::Mouse(mouse::Event::ButtonReleased(
+            mouse::Button::Left,
+        ))])
+    }
+
+    pub(crate) fn drag(&mut self, from: Point, to: Point) -> Vec<Message> {
+        self.point_at(from);
+        let mut messages = self.press();
+        self.point_at(to);
+        messages.extend(self.release());
+        messages
+    }
+
+    /// The shape of the pointer after the last event.
+    pub(crate) fn pointer(&self) -> mouse::Interaction {
+        match self.state {
+            State::Updated {
+                mouse_interaction, ..
+            } => mouse_interaction,
+            State::Outdated => mouse::Interaction::None,
+        }
+    }
+
+    /// The time at which the page asked for its next picture.
+    pub(crate) fn next_picture(&self) -> Option<Instant> {
+        match self.state {
+            State::Updated {
+                redraw_request: window::RedrawRequest::At(time),
+                ..
+            } => Some(time),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn picture(&mut self, now: Instant) -> Vec<u8> {
+        self.send(&[Event::Window(window::Event::RedrawRequested(now))]);
+        let style = renderer::Style {
+            text_color: Color::BLACK,
+        };
+        self.ui
+            .draw(&mut self.renderer, &light(), &style, self.cursor);
+        self.renderer.screenshot(PICTURE, 1.0, Color::WHITE)
     }
 }
 
 struct Place {
     name: &'static str,
     area: Option<Rectangle>,
+    bounds: Option<Rectangle>,
     is_shown: bool,
 }
 
 impl Place {
     fn found(&mut self, id: Option<&Id>, bounds: Rectangle) {
         if id == Some(&Id::new(self.name)) {
+            self.bounds = Some(bounds);
             self.is_shown = self.area.is_none_or(|area| bounds.is_within(&area));
         }
     }

@@ -78,10 +78,13 @@ where
             sequence: 0,
             time: (self.clock)(),
             level: Level::from(*metadata.level()),
-            target: metadata.target().to_owned(),
+            target: collector
+                .target
+                .unwrap_or_else(|| metadata.target().to_owned()),
             message: collector.message,
             fields: collector.fields,
             spans,
+            repeats: 0,
         };
         if let Some(file) = &self.file {
             write_line(file.clone(), &entry);
@@ -97,8 +100,14 @@ fn write_line(mut file: NonBlocking, entry: &LogEntry) {
     }
 }
 
+/// Many libraries write to the log with the crate `log`. Their events have the target `log`, and
+/// these fields contain the real target and the place in the code.
+const LIBRARY_TARGET: &str = "log.target";
+const LIBRARY_FIELD: &str = "log.";
+
 #[derive(Default)]
 struct FieldCollector {
+    target: Option<String>,
     message: String,
     fields: Vec<(String, String)>,
 }
@@ -108,6 +117,10 @@ impl FieldCollector {
         let name = field.name();
         if name == "message" {
             self.message = value;
+        } else if name == LIBRARY_TARGET {
+            self.target = Some(value);
+        } else if name.starts_with(LIBRARY_FIELD) {
+            // The place in the code does not help a person who reads the log.
         } else if is_secret(name) {
             self.fields.push((name.to_owned(), REMOVED.to_owned()));
         } else {
@@ -163,6 +176,20 @@ mod tests {
         assert_eq!(entry.message, "compiled slowly");
         assert_eq!(entry.fields, [pair("project", "book"), pair("pages", "12")]);
         assert_eq!(entry.time, fixed_time());
+    }
+
+    #[test]
+    fn an_event_of_a_library_has_its_own_target_and_no_place_in_the_code() {
+        let entries = capture(|| {
+            tracing::warn!(
+                target: "log",
+                { log.target = "cosmic_text::font", log.file = "/home/ann/font.rs", log.line = 385 },
+                "no system locale"
+            );
+        });
+
+        assert_eq!(entries[0].target, "cosmic_text::font");
+        assert_eq!(entries[0].fields, []);
     }
 
     #[test]

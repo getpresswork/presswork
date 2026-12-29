@@ -2,11 +2,17 @@
 
 ## The log panel
 
-The status bar shows the number of errors in the log of Presswork. These are problems of the program, not of your document. Click the number to open the log panel at the bottom of the window. The **Logs** icon at the left edge of the window also opens it. The panel shows the entries live, with the time, the level, the area, and the message.
+The status bar shows the number of errors in the log of Presswork. These are problems of the program, not of your document. Click the number to open the log panel at the bottom of the window. It then shows only the errors. The **Logs** icon at the left edge of the window opens the panel with all entries.
+
+The panel shows the last 1,000 entries live, with the time, the level, the area, and the message. Equal entries side by side are one row. The row shows the time of the last entry and the number of entries, for example **× 63**.
+
+- **All** shows all entries, **Warnings** shows only warnings, and **Errors** shows only errors.
+- **Find in the logs** shows only the entries that contain your words.
+- The **Copy these entries** icon at the top of the panel copies the rows that the panel shows. The oldest row is first. Paste the text into an issue or an email.
 
 Presswork also writes its logs to files in the `logs` folder of its data folder. It starts a new file each day and keeps the files of the last 14 days. Refer to [Folders and network access](folders.md). The logs never contain your document text, passwords, or tokens.
 
-To get more details, start Presswork with the environment variable `PRESSWORK_LOG`, for example `PRESSWORK_LOG=debug`.
+To get more details, start Presswork with the environment variable `PRESSWORK_LOG`, for example `PRESSWORK_LOG=debug`. **All** then also shows these details.
 
 ## Frequent problems
 

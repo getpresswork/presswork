@@ -5,6 +5,7 @@ This chapter tells how Presswork records events, so that persons can find the ca
 ## Structured logs
 
 - All crates write structured logs with `tracing`. Each entry has a time, a level, an area, a message, and fields, for example the project, the file, or the job.
+- Many libraries write to the log with the crate `log`. The log layer gives each of these entries the area of its library, and it removes the place in the code of the library.
 - Each operation has a span. So the log shows which entries belong to one operation, for example one export.
 - Logs never contain document text, passwords, tokens, or keys. The log layer replaces the value of each field with a secret name with "[removed]". Secret names end in, for example, `password`, `token`, `key`, `secret`, `text`, or `content`.
 - The desktop application writes its logs as JSON lines to files in its data folder. It starts a new file each day and keeps the files of the last 14 days.
@@ -15,7 +16,12 @@ This chapter tells how Presswork records events, so that persons can find the ca
 ## Log panel
 
 - The log panel shows the log entries live, in columns: time, level, area, and message with its fields.
-- The status bar shows the number of errors and the number of warnings. Click a number to open the log panel at that level.
+- Presswork keeps the last 1,000 entries in memory. An entry that repeats the entry before it replaces that entry and adds to its number. So an error that comes many times does not push the other entries out.
+- Equal entries side by side are one row, with the time of the last entry and their number. Equal entries have the same level, target, message, and fields. The number has its own place at the end of the row, so the row keeps its height.
+- The panel has three tabs. **All** shows all recorded entries, **Warnings** shows only warnings, and **Errors** shows only errors. The panel opens at **All**.
+- The status bar shows the number of errors and the number of warnings. Click a number to open the log panel at the tab for that level.
+- The copy button puts the rows that the panel shows on the clipboard, with the oldest row first. Each row is one line of plain text: date and time, level, area, message, fields, and number.
+- The panel updates four times in a second or less. An update draws the window, and code that draws can write to the log. Without this limit, such code draws the window again and again.
 - Filters select entries by level, area, project, and time.
 - A search finds text in the entries.
 - Each entry links to its object, for example a file, a task, a job, or a build report.

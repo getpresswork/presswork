@@ -196,6 +196,8 @@ The interface follows the Islands theme of the JetBrains development tools (D275
 - In a panel, the title, the rows, the fields, and the notes start 12 pixels from the edge. The highlight of a row starts 4 pixels from the edge (D388).
 - A field and the button next to it have one height, with 8 pixels between them (D388).
 - The buttons of a dialog are always in view, also in the smallest window. The form above them scrolls (D402).
+- A person can drag a dialog, the page design form, and the search at each part without a control. The card stays in the window, and it opens at its usual place the next time. Use `widget::dialog()`, or put `movable()` around the card (D450).
+- A button that copies shows a check mark in place of its content for 1.5 seconds. The size of the button does not change. Put `confirms()` around each button that copies (D451).
 - The wheel and the touchpad move the content as far as in GTK applications. The content glides, and it moves on after a swipe (D423).
 - A form does not move while you type (D435). The problem of a field takes the place of its hint, or stands at the side of a short field.
 - Show one dialog at a time. A question hides an open form, and the form comes back after the answer (D411).

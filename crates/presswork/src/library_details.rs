@@ -2,6 +2,7 @@ use iced::alignment::Vertical;
 use iced::widget::{button, column, container, row, rule, space};
 use iced::{Element, Fill};
 use presswork_api::{Edition, FileState, LibraryFile, Work};
+use presswork_ui::confirm::confirms;
 use presswork_ui::icon::Icon;
 use presswork_ui::style::{self, Tone};
 use presswork_ui::widget::text;
@@ -59,12 +60,12 @@ pub(crate) fn view<'a>(
         localizer.text("library-form-key"),
         row![
             text(key.clone()).font(font::MONO).size(font_size::SMALL),
-            icon_button(
+            confirms(icon_button(
                 Icon::Copy,
                 "library-copy-key",
                 Some(Message::CopyKey(key)),
                 localizer,
-            ),
+            )),
         ]
         .spacing(gap::XS)
         .align_y(Vertical::Center),

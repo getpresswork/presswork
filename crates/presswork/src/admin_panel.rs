@@ -8,6 +8,7 @@ use presswork_api::{
     AuditAction, AuditEvent, CreatedInvite, NewInvite, OrganizationMember, OrganizationOverview,
     PendingInvite, Role,
 };
+use presswork_ui::confirm::confirms;
 use presswork_ui::icon::{Icon, icon};
 use presswork_ui::skeleton::skeleton;
 use presswork_ui::style::{self, Tone};
@@ -810,10 +811,16 @@ impl AdminPanel {
                     .size(font_size::SMALL),
                     row![
                         text(&created.token).font(font::MONO).width(Fill),
-                        small_button(localizer.text("members-copy"), style::secondary)
-                            .on_press(Message::Copy),
-                        small_button(localizer.text("members-copy-message"), style::secondary)
-                            .on_press(Message::CopyInvite(self.invite_message(created, localizer))),
+                        confirms(
+                            small_button(localizer.text("members-copy"), style::secondary)
+                                .on_press(Message::Copy)
+                        ),
+                        confirms(
+                            small_button(localizer.text("members-copy-message"), style::secondary)
+                                .on_press(Message::CopyInvite(
+                                    self.invite_message(created, localizer)
+                                ))
+                        ),
                     ]
                     .spacing(gap::S)
                     .align_y(Vertical::Center),

@@ -5704,14 +5704,15 @@ impl App {
         }
     }
 
-    fn logs_message(&mut self, message: log_panel::Message) {
-        self.logs.update(message);
+    fn logs_message(&mut self, message: log_panel::Message) -> Task<Message> {
+        let copied = self.logs.update(message);
         if self.logs.is_open() {
             self.toolchains.close();
             self.chat.close();
             self.inbox.close();
             self.offline.close();
         }
+        copied.map_or_else(Task::none, iced::clipboard::write)
     }
 
     pub(crate) fn in_scratchpad(&self) -> bool {
@@ -5743,7 +5744,7 @@ impl App {
     fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::SelectWorkspace(workspace) => return self.select_workspace(workspace),
-            Message::Logs(message) => self.logs_message(message),
+            Message::Logs(message) => return self.logs_message(message),
             Message::Inbox(message) => return self.inbox_message(message),
             Message::YourTasks(message) => return self.your_tasks_message(message),
             Message::ShowPlan(list) => return self.show_plan(list),
@@ -6511,16 +6512,12 @@ impl App {
         } else {
             self.whole_window()
         };
-        let mut layers = stack![content];
-        if let Some(balloon) = self.notice_balloon() {
-            layers = layers.push(balloon);
-        }
-        if let Some(menu) = self.menu {
-            layers = layers.push(self.menu_view(menu));
-        }
-        if let Some(dialog) = self.dialog() {
-            layers = layers.push(dialog);
-        }
+        let layers = stack![
+            content,
+            layer(self.notice_balloon()),
+            layer(self.menu.map(|menu| self.menu_view(menu))),
+            layer(self.dialog()),
+        ];
         chrome::window(
             self.frame(self.main_window),
             pass_by(layers, strip::is_jump),
@@ -7898,6 +7895,12 @@ fn count_button<'a>(
         .style(style::ghost)
         .on_press(Message::Logs(log_panel::Message::Show(level)));
     chrome::tip(control, words, tooltip::Position::Top)
+}
+
+/// Each layer of the window is always there. If a notice came into a stack without its layer, the
+/// open dialog would lose its place and its focus.
+fn layer(shown: Option<Element<'_, Message>>) -> Element<'_, Message> {
+    shown.unwrap_or_else(|| space().into())
 }
 
 #[cfg(test)]
@@ -12865,6 +12868,32 @@ mod tests {
         let mut ui = simulator(app.view());
         assert!(ui.find("Connection lost").is_ok());
         assert!(ui.find("Compiled").is_err());
+    }
+
+    #[test]
+    fn copy_in_the_log_panel_writes_the_entries_to_the_clipboard() {
+        let store = LogStore::with_capacity(10);
+        store.push(LogEntry {
+            target: "presswork::app".to_owned(),
+            message: "Compiled".to_owned(),
+            ..LogEntry::default()
+        });
+        let mut app = App::with_toolchains(store, None);
+
+        let task = app.update(Message::Logs(log_panel::Message::Copy));
+
+        let mut copied = Vec::new();
+        crate::testing::run_actions(task, |action| {
+            if let iced_runtime::Action::Clipboard(iced_runtime::clipboard::Action::Write {
+                contents,
+                ..
+            }) = action
+            {
+                copied.push(contents);
+            }
+        });
+        assert_eq!(copied.len(), 1);
+        assert!(copied[0].ends_with("INFO app Compiled"), "{copied:?}");
     }
 
     #[test]
