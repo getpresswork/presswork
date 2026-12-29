@@ -18,6 +18,9 @@ use crate::highlight::{Highlighter, Language, Role, Style};
 pub(crate) const TEXT_SIZE: f32 = 14.0;
 pub(crate) const LINE_HEIGHT: f32 = 1.6;
 const BREAK_WIDTH: f32 = TEXT_SIZE * 0.5;
+/// The bytes of text that one frame puts in new rows, besides the lines in view. A
+/// computer needs a few milliseconds for them.
+const PART: usize = 32_000;
 
 pub(crate) fn row_height() -> f32 {
     TEXT_SIZE * LINE_HEIGHT
@@ -31,6 +34,7 @@ pub(crate) struct Line {
     pub(crate) height: f32,
     pub(crate) hidden: bool,
     pub(crate) paragraph: Paragraph,
+    hash: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -48,9 +52,14 @@ pub(crate) struct Layout {
     lines: Vec<Line>,
     key: Option<Key>,
     cache: HashMap<u64, Paragraph>,
+    /// The first line that can still have the rows of an earlier width.
+    unwrapped: usize,
 }
 
 impl Layout {
+    /// To put a long text in rows for a new width takes much more time than a frame has.
+    /// Thus only the first part gets its rows here. `wrap_screen` and `wrap_part` do the
+    /// rest.
     pub(crate) fn update(
         &mut self,
         editor: &Editor,
@@ -69,10 +78,20 @@ impl Layout {
         if self.key == Some(key) {
             return;
         }
+        let only_width = self.key.is_some_and(|old| {
+            Key {
+                width: key.width,
+                ..old
+            } == key
+        });
+        if only_width {
+            self.key = Some(key);
+            self.unwrapped = 0;
+            self.wrap_part(editor, highlighter, colors);
+            return;
+        }
         if self.key.is_none_or(|old| old.colors != *colors) {
             self.cache.clear();
-        } else if self.key.is_some_and(|old| old.width != key.width) {
-            self.wrap_again(width);
         }
         highlighter.sync(editor);
         let buffer = editor.document().buffer();
@@ -98,11 +117,7 @@ impl Layout {
                 .folds()
                 .iter()
                 .any(|fold| fold.start.offset() <= start && start < fold.end.offset());
-            let height = if hidden {
-                0.0
-            } else {
-                paragraph.min_height().max(row_height())
-            };
+            let height = height(&paragraph, hidden);
             lines.push(Line {
                 start,
                 len: end - start,
@@ -110,22 +125,107 @@ impl Layout {
                 height,
                 hidden,
                 paragraph,
+                hash,
             });
             top += height;
         }
         self.lines = lines;
         self.key = Some(key);
+        self.unwrapped = 0;
+        self.wrap_part(editor, highlighter, colors);
     }
 
-    /// To find the glyphs of a long text takes much more time than to put them in rows.
-    /// Thus a new width keeps the glyphs.
-    fn wrap_again(&mut self, width: f32) {
-        // A text that a line also holds would be copied.
-        self.lines.clear();
-        self.cache.retain(|_, paragraph| {
+    /// Whether each line has the rows of the current width.
+    pub(crate) fn is_wrapped(&self) -> bool {
+        self.unwrapped >= self.lines.len()
+    }
+
+    /// Puts the lines from `first` in rows until they fill the height.
+    pub(crate) fn wrap_screen(
+        &mut self,
+        editor: &Editor,
+        highlighter: &Highlighter,
+        colors: &Colors,
+        first: usize,
+        height: f32,
+    ) {
+        if self.is_wrapped() {
+            return;
+        }
+        let mut filled = 0.0;
+        for index in first..self.lines.len() {
+            if filled >= height {
+                break;
+            }
+            self.wrap(editor, highlighter, colors, index);
+            filled += self.lines[index].height;
+        }
+        self.stack();
+    }
+
+    /// Puts the next part of the text in rows.
+    pub(crate) fn wrap_part(
+        &mut self,
+        editor: &Editor,
+        highlighter: &Highlighter,
+        colors: &Colors,
+    ) {
+        let mut done = 0;
+        while !self.is_wrapped() && done < PART {
+            if self.wrap(editor, highlighter, colors, self.unwrapped) {
+                done += self.lines[self.unwrapped].len;
+            }
+            self.unwrapped += 1;
+        }
+        self.stack();
+    }
+
+    /// Gives a line the rows of the current width. Gives `false` if it has them.
+    ///
+    /// To find the glyphs of a text takes much more time than to put them in rows. Thus
+    /// a new width keeps the glyphs.
+    fn wrap(
+        &mut self,
+        editor: &Editor,
+        highlighter: &Highlighter,
+        colors: &Colors,
+        index: usize,
+    ) -> bool {
+        let (Some(key), Some(line)) = (self.key, self.lines.get_mut(index)) else {
+            return false;
+        };
+        let fits = |paragraph: &Paragraph| paragraph.bounds().width.to_bits() == key.width;
+        if fits(&line.paragraph) {
+            return false;
+        }
+        let equal = self.cache.get(&line.hash).filter(|equal| fits(equal));
+        line.paragraph = if let Some(equal) = equal {
+            equal.clone()
+        } else {
+            // A paragraph that the cache also holds would be copied.
+            self.cache.remove(&line.hash);
+            let width = f32::from_bits(key.width);
+            let mut paragraph = std::mem::take(&mut line.paragraph);
             paragraph.resize(Size::new(width, f32::INFINITY));
-            paragraph.wrapping() != text::Wrapping::Glyph && !starts_with_empty_row(paragraph)
-        });
+            if paragraph.wrapping() == text::Wrapping::Glyph || starts_with_empty_row(&paragraph) {
+                let range = line.start..line.start + line.len;
+                let text = editor.document().buffer().line(index).unwrap_or_default();
+                let pieces = pieces(&highlighter.spans(range.clone()), &mut 0, range);
+                paragraph = shape(&text, &pieces, colors, width);
+            }
+            self.cache.insert(line.hash, paragraph.clone());
+            paragraph
+        };
+        line.height = height(&line.paragraph, line.hidden);
+        true
+    }
+
+    fn stack(&mut self) {
+        let mut top = 0.0;
+        for line in &mut self.lines {
+            line.top = top;
+            top += line.height;
+        }
     }
 
     pub(crate) fn lines(&self) -> &[Line] {
@@ -268,6 +368,14 @@ impl Layout {
             }
         }
         rows
+    }
+}
+
+fn height(paragraph: &Paragraph, hidden: bool) -> f32 {
+    if hidden {
+        0.0
+    } else {
+        paragraph.min_height().max(row_height())
     }
 }
 
@@ -669,6 +777,67 @@ pub(crate) mod tests {
 
             assert_eq!(places(&resized, text), places(&layout(text, width), text));
         }
+    }
+
+    /// A text with more parts than one frame puts in rows.
+    fn long_text() -> String {
+        let words = "Words of a long chapter that need more than one row. ".repeat(20);
+        let lines: Vec<String> = (0..200).map(|line| format!("{line} {words}")).collect();
+        lines.join("\n")
+    }
+
+    #[test]
+    fn a_new_width_of_a_long_text_comes_in_parts() {
+        load_fonts();
+        let text = long_text();
+        let editor = Editor::new(&text);
+        let mut highlighter = Highlighter::default();
+        let mut parts = Layout::default();
+        parts.update(&editor, &mut highlighter, &LIGHT, 700.0);
+        assert!(parts.is_wrapped());
+        let width = |layout: &Layout, line: usize| layout.lines()[line].paragraph.bounds().width;
+
+        parts.update(&editor, &mut highlighter, &LIGHT, 300.0);
+        assert!(!parts.is_wrapped());
+        assert_eq!((width(&parts, 0), width(&parts, 150)), (300.0, 700.0));
+
+        parts.wrap_screen(&editor, &highlighter, &LIGHT, 150, 500.0);
+        assert_eq!((width(&parts, 150), width(&parts, 199)), (300.0, 700.0));
+
+        while !parts.is_wrapped() {
+            parts.wrap_part(&editor, &highlighter, &LIGHT);
+        }
+        let tops =
+            |layout: &Layout| -> Vec<f32> { layout.lines().iter().map(|line| line.top).collect() };
+        let mut whole = Layout::default();
+        whole.update(&editor, &mut highlighter, &LIGHT, 300.0);
+        assert_eq!(tops(&parts), tops(&whole));
+    }
+
+    #[test]
+    fn an_edit_between_the_parts_loses_no_line() {
+        load_fonts();
+        let mut editor = Editor::new(&long_text());
+        let mut highlighter = Highlighter::default();
+        let mut layout = Layout::default();
+        layout.update(&editor, &mut highlighter, &LIGHT, 700.0);
+        layout.update(&editor, &mut highlighter, &LIGHT, 300.0);
+        let shaped = SHAPED.get();
+
+        editor
+            .perform(
+                crate::Action::Insert("x".to_owned()),
+                std::time::Instant::now(),
+            )
+            .unwrap();
+        layout.update(&editor, &mut highlighter, &LIGHT, 300.0);
+        while !layout.is_wrapped() {
+            layout.wrap_part(&editor, &highlighter, &LIGHT);
+        }
+
+        assert_eq!(SHAPED.get(), shaped + 1);
+        let is_wrapped = |line: &Line| line.paragraph.bounds().width.to_bits() == 300_f32.to_bits();
+        assert!(layout.lines().iter().all(is_wrapped));
     }
 
     #[test]

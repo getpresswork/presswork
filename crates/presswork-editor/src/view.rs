@@ -60,6 +60,8 @@ const TOOLTIP_WIDTH: f32 = 420.0;
 const HINT_WIDTH: f32 = 560.0;
 const HINT_MARK: f32 = 2.0;
 const MOST_COLUMNS: usize = 200;
+/// How often the view looks for the cursor while the lines around it get new rows.
+const MOST_REVEALS: usize = 4;
 const MOST_EARLIER: usize = 4;
 /// The bytes of the text in the earlier files together. The glyphs need much more memory
 /// than the text.
@@ -691,6 +693,22 @@ impl<'a, Message> EditorView<'a, Message> {
         }
     }
 
+    fn draw_carets(&self, state: &State, renderer: &mut Renderer, origin: Point) {
+        for range in self.editor.document().selection().ranges() {
+            let caret = state.layout.caret(range.head);
+            renderer.fill_quad(
+                Quad {
+                    bounds: Rectangle::new(
+                        Point::new(origin.x + caret.x - CARET_WIDTH / 2.0, origin.y + caret.y),
+                        Size::new(CARET_WIDTH, caret.height),
+                    ),
+                    ..Quad::default()
+                },
+                self.colors.accent,
+            );
+        }
+    }
+
     fn draw_vim_cursor(&self, vim: &Vim, state: &State, renderer: &mut Renderer, origin: Point) {
         let buffer = self.editor.document().buffer();
         let cursor = vim.cursor(self.editor);
@@ -1224,6 +1242,9 @@ impl<'a, Message> EditorView<'a, Message> {
             if !self.takes_commands() {
                 shell.request_input_method(&self.input_method(state, bounds));
             }
+        }
+        if state.wrap_part(self.editor, self.colors) {
+            shell.request_redraw();
         }
         self.report_hover(state, now, shell);
         if let Some(next) = state.note_moves(self.remote_cursors, now) {
@@ -1909,7 +1930,44 @@ impl State {
         if let Some(place) = place {
             self.go_to(place);
         }
-        self.reveal(editor);
+        self.reveal(editor, colors);
+        self.wrap_screen(editor, colors);
+    }
+
+    /// Gives the lines in view the rows of the current width. The first line in view
+    /// keeps its place.
+    fn wrap_screen(&mut self, editor: &Editor, colors: &Colors) {
+        if self.layout.is_wrapped() {
+            return;
+        }
+        let place = self.place(editor);
+        self.wrap_from(editor, colors, place.line);
+        self.go_to(place);
+    }
+
+    fn wrap_from(&mut self, editor: &Editor, colors: &Colors, line: usize) {
+        // The part of the first line above the view does not fill the view.
+        let first = self
+            .layout
+            .lines()
+            .get(line)
+            .map_or(0.0, |line| line.height);
+        let height = self.viewport.height + first;
+        self.layout
+            .wrap_screen(editor, &self.highlighter, colors, line, height);
+    }
+
+    /// Gives one more part of a long text the rows of the current width. Gives `true` if
+    /// a part is left.
+    fn wrap_part(&mut self, editor: &Editor, colors: &Colors) -> bool {
+        if self.layout.is_wrapped() {
+            return false;
+        }
+        self.wrap_screen(editor, colors);
+        let place = self.place(editor);
+        self.layout.wrap_part(editor, &self.highlighter, colors);
+        self.go_to(place);
+        !self.layout.is_wrapped()
     }
 
     fn scroll_to_line(&mut self, line: usize) {
@@ -1918,21 +1976,38 @@ impl State {
         }
     }
 
-    fn reveal(&mut self, editor: &Editor) {
+    fn reveal(&mut self, editor: &Editor, colors: &Colors) {
         let head = editor.document().selection().primary().head;
         let key = (editor.id(), editor.local_revision());
         if self.revealed != Some(key) {
             self.revealed = Some(key);
-            let caret = self.layout.caret(head);
-            let top = caret.y + PADDING_TOP - row_height();
-            let bottom = caret.y + caret.height + PADDING_TOP + row_height();
-            if top < self.scroll {
-                self.scroll = top;
-            } else if bottom > self.scroll + self.viewport.height {
-                self.scroll = bottom - self.viewport.height;
+            for _ in 0..MOST_REVEALS {
+                let is_exact = self.layout.is_wrapped();
+                self.show_caret(editor, colors, head);
+                if is_exact {
+                    break;
+                }
+                // Lines above the cursor can get other rows, which move the cursor.
+                self.wrap_screen(editor, colors);
             }
         }
         self.scroll = self.scroll.clamp(0.0, self.max_scroll());
+    }
+}
+
+impl State {
+    fn show_caret(&mut self, editor: &Editor, colors: &Colors, head: Position) {
+        let line = self.layout.line_index(head);
+        self.layout
+            .wrap_screen(editor, &self.highlighter, colors, line, row_height());
+        let caret = self.layout.caret(head);
+        let top = caret.y + PADDING_TOP - row_height();
+        let bottom = caret.y + caret.height + PADDING_TOP + row_height();
+        if top < self.scroll {
+            self.scroll = top;
+        } else if bottom > self.scroll + self.viewport.height {
+            self.scroll = bottom - self.viewport.height;
+        }
     }
 }
 
@@ -2164,6 +2239,7 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
         {
             state.scrolled = Some(request);
             state.scroll_to_line(line);
+            state.wrap_screen(self.editor, self.colors);
         }
         self.editor.keep_place(state.place(self.editor));
         layout::Node::new(size)
@@ -2251,22 +2327,7 @@ impl<Message> Widget<Message, Theme, Renderer> for EditorView<'_, Message> {
                     self.draw_vim_cursor(vim, state, renderer, origin);
                 }
             } else if visible {
-                for range in selection.ranges() {
-                    let caret = state.layout.caret(range.head);
-                    renderer.fill_quad(
-                        Quad {
-                            bounds: Rectangle::new(
-                                Point::new(
-                                    origin.x + caret.x - CARET_WIDTH / 2.0,
-                                    origin.y + caret.y,
-                                ),
-                                Size::new(CARET_WIDTH, caret.height),
-                            ),
-                            ..Quad::default()
-                        },
-                        colors.accent,
-                    );
-                }
+                self.draw_carets(state, renderer, origin);
             }
         });
         self.draw_scroll_bar(state, renderer, bounds);
@@ -2433,6 +2494,8 @@ mod tests {
 
     use iced::keyboard::key::Code;
     use iced::keyboard::{Location, Modifiers};
+    use iced_test::core::renderer::Headless;
+    use iced_test::runtime::user_interface::{self, Cache, UserInterface};
     use iced_test::{Simulator, simulator};
     use presswork_ui::color::{DARK, LIGHT};
 
@@ -4255,6 +4318,113 @@ mod tests {
 
         assert!(state.layout.height() > 1.5 * rows);
         assert_eq!(state.top_line(), 120);
+    }
+
+    /// Lines with other numbers of rows, more than one frame puts in rows.
+    fn chapter() -> String {
+        (0..900)
+            .map(|line| "Words of a long chapter. ".repeat(line % 13) + "\n")
+            .collect()
+    }
+
+    fn row_width(state: &State, line: usize) -> f32 {
+        state.layout.lines()[line].paragraph.bounds().width
+    }
+
+    #[test]
+    fn the_lines_in_view_get_a_new_width_first_and_keep_their_place() {
+        load_fonts();
+        let editor = Editor::new(&chapter());
+        let mut state = State {
+            viewport: Size::new(400.0, 300.0),
+            ..State::default()
+        };
+        state.lay_out(&editor, None, &LIGHT, 600.0);
+        state.scroll_to_line(300);
+
+        state.lay_out(&editor, None, &LIGHT, 200.0);
+
+        assert!(!state.layout.is_wrapped());
+        assert_eq!(state.top_line(), 300);
+        let bottom = state.scroll - PADDING_TOP + 300.0;
+        let last = state.layout.visible(0.0..bottom).last().unwrap().0;
+        assert!((300..=last).all(|line| (row_width(&state, line) - 200.0).abs() < 0.5));
+
+        while state.wrap_part(&editor, &LIGHT) {
+            assert_eq!(state.top_line(), 300);
+        }
+        let place = state.scroll - PADDING_TOP - state.layout.lines()[300].top;
+        assert!(place.abs() < 0.5, "{place}");
+    }
+
+    #[test]
+    fn an_edit_shows_the_cursor_also_while_the_lines_get_a_new_width() {
+        load_fonts();
+        let mut editor = Editor::new(&chapter());
+        let mut state = State {
+            viewport: Size::new(400.0, 300.0),
+            ..State::default()
+        };
+        state.lay_out(&editor, None, &LIGHT, 600.0);
+        state.lay_out(&editor, None, &LIGHT, 200.0);
+        let line = editor.document().buffer().line_start(350);
+
+        editor
+            .perform(
+                Action::MoveTo {
+                    position: line,
+                    extend: false,
+                    goal: None,
+                },
+                Instant::now(),
+            )
+            .unwrap();
+        state.lay_out(&editor, None, &LIGHT, 200.0);
+
+        let caret = state.layout.caret(line);
+        let top = caret.y + PADDING_TOP - state.scroll;
+        assert!(top >= 0.0 && top + caret.height <= 300.0, "{top}");
+    }
+
+    #[test]
+    fn a_view_asks_for_frames_until_each_line_has_the_new_width() {
+        load_fonts();
+        let editor = Editor::new(&chapter());
+        let mut renderer = iced::futures::executor::block_on(<iced::Renderer as Headless>::new(
+            iced::Font::DEFAULT,
+            Pixels(TEXT_SIZE),
+            Some("tiny-skia"),
+        ))
+        .unwrap();
+        let view: Element<'_, ()> = view(&editor, &LIGHT, |_| ()).into();
+        let mut ui = UserInterface::build(
+            view,
+            Size::new(800.0, 300.0),
+            Cache::default(),
+            &mut renderer,
+        )
+        .relayout(Size::new(300.0, 300.0), &mut renderer);
+
+        let mut frames = 0;
+        loop {
+            let now = Event::Window(window::Event::RedrawRequested(Instant::now()));
+            let (state, _) = ui.update(
+                &[now],
+                mouse::Cursor::Unavailable,
+                &mut renderer,
+                &mut clipboard::Null,
+                &mut Vec::new(),
+            );
+            let user_interface::State::Updated { redraw_request, .. } = state else {
+                panic!("the view must stay");
+            };
+            if redraw_request != window::RedrawRequest::NextFrame {
+                break;
+            }
+            frames += 1;
+        }
+
+        assert!((1..20).contains(&frames), "{frames}");
     }
 
     #[test]

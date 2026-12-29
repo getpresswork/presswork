@@ -4732,3 +4732,12 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The activity log of the organization records each simulation of a member, with the name of the administrator.
 - **Reason:** A role with switches is easy to set incorrectly. A list of permissions does not show an administrator that a freelancer can still open a confidential source.
 - **Other options:** A second account for tests. It needs a role of its own, and it cannot show what one specified person has. A sign-in as the member. Then the changes have the name of a person who did not make them.
+
+## D474. A text gets a new width in parts
+
+- **Status:** Accepted, 2026-12-29. **Origin:** Default.
+- **Decision:**
+  - When the width of the editor changes, only the lines in view get their new rows in the same frame. The other lines get them in the next frames, about 32,000 bytes in each frame. The first line in view keeps its place.
+  - A maximized window has the same tree of widgets as a window with edges. Only the edges and the outline go away. With a different tree, iced forgets the state of each widget.
+- **Reason:** A chapter of 1.2 MB needed 90 milliseconds for each step when a person moved the edge of a pane, and 700 milliseconds when a person maximized the window. Now a step needs 3 milliseconds. The computer for these measurements has no graphics card, and they do not contain the time to draw.
+- **Other options:** New rows only after the person releases the edge. Then the text does not follow the edge. A thread for the rows. Then the text can show for a moment with rows for a different width.
