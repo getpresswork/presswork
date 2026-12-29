@@ -4363,3 +4363,15 @@ Do not change what an accepted decision says. You can correct its language. To c
   - The guide has two commands, one for the key and one for a file with the name `presswork.list`.
 - **Reason:** APT refuses a package from a different website than the data, but a list of mirrors can have one address for each type of file. All maintained versions can read such a list. The window Software Sources of Linux Mint 21 shows only files with the name `.list`, so a person can turn off or remove the repository there.
 - **Other options:** The packages on the website, which has a limit of one gigabyte. A file with the name `.sources`, which can contain the key. It needs only one command, but Software Sources of Linux Mint 21 does not show it. A Personal Package Archive (PPA). It builds from the source on the computers of Ubuntu, and it does not support LMDE.
+
+## D442. Repositories for AlmaLinux and Ubuntu, with programs for glibc 2.28
+
+- **Status:** Accepted, 2026-12-28. This adds to D425, D440, and D441, and replaces the glibc version of D243. **Origin:** Project owner (repositories for all maintained versions of Ubuntu and AlmaLinux, and no faults on only one distribution). Default (the details).
+- **Decision:**
+  - The build workflow builds the desktop, `typst-pw`, and the server for Linux in a container of AlmaLinux 8. The programs then need glibc 2.28. The other steps stay on the Ubuntu 22.04 runners.
+  - The RPM repository is also for AlmaLinux 8, 9, and 10. The APT repository is also for Ubuntu, and it has the packages for x86_64 and aarch64. A distribution does not get its own package.
+  - The lists of the packages for `i386` and `armhf` are empty. The file `presswork.list` is the same for all computers.
+  - The packages name all libraries that Presswork loads at the start. Each build starts Presswork on each maintained version of the four distributions.
+  - The desktop file also names `text/x-typst`. Ubuntu 24.04 and later versions have this type for `.typ` files.
+- **Reason:** AlmaLinux 8 has glibc 2.28 and AlmaLinux 9 has glibc 2.34, so the programs from Ubuntu 22.04 do not start there. The check of the packages looked only at the libraries that the linker knows. On X11, Presswork stopped at the start without `libxkbcommon-x11`, and the DEB package did not name it. The desktops GNOME and Cinnamon bring this library, so the fault stayed unknown.
+- **Other options:** One package for each distribution, with four builds and four times the storage. `cargo-zigbuild` with a glibc version, which adds Zig to CI. The option `arch` in `presswork.list`, which needs a different file for each processor.

@@ -79,7 +79,12 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.target }}
-      - run: cargo build --release --locked --package presswork --target ${{ matrix.target }}
+      - name: Build Presswork
+        if: runner.os != 'Linux'
+        run: cargo build --release --locked --package presswork --target ${{ matrix.target }}
+      - name: Build Presswork for old and new distributions
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/cargo-linux.sh build --release --locked --package presswork --target ${{ matrix.target }}
 
       - name: Sign the program
         if: runner.os == 'Windows' && env.WINDOWS_SIGNING == 'true'
@@ -126,17 +131,17 @@ jobs:
           bash .github/scripts/check-glibc.sh "target/${TARGET}/release/typst-pw"
           bash .github/scripts/package-typst.sh "${TARGET}" "${LABEL}" "${VERSION}"
 
-      - name: Check the RPM packages in each Fedora version
+      - name: Check the RPM packages on Fedora and AlmaLinux
         if: runner.os == 'Linux'
         run: bash .github/scripts/check-rpm-repository.sh dist "${VERSION}"
 
-      - name: Check the DEB packages in each Linux Mint version
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
+      - name: Check the DEB packages on Ubuntu and Linux Mint
+        if: runner.os == 'Linux'
         run: bash .github/scripts/check-apt-repository.sh dist "${VERSION}"
 
       - name: Build the server
         if: runner.os == 'Linux'
-        run: cargo build --release --locked --package presswork-server --target ${{ matrix.target }}
+        run: bash .github/scripts/cargo-linux.sh build --release --locked --package presswork-server --target ${{ matrix.target }}
 
       - name: Make the server archive and image
         if: runner.os == 'Linux'

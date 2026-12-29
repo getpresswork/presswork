@@ -56,6 +56,9 @@ stage "${deb}" doc vendor-completions
 mkdir -p "${work}/shlibs/debian" "${deb}/DEBIAN"
 printf 'Source: typst-pw\n\nPackage: typst-pw\nArchitecture: any\n' > "${work}/shlibs/debian/control"
 depends="$(cd "${work}/shlibs" && dpkg-shlibdeps -O -e "${deb}/usr/bin/typst-pw" | sed -n 's/^shlibs:Depends=//p')"
+# A newer glibc has the parts of its old libraries in one file, so dpkg-shlibdeps asks for this newer
+# glibc. check-glibc.sh examines the version that the program needs.
+depends="$(sed -E 's/libc6 \(>= [0-9.]+\)/libc6 (>= 2.28)/' <<< "${depends}")"
 cat > "${deb}/DEBIAN/control" << EOF
 Package: typst-pw
 Version: ${version}-${release}

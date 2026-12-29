@@ -50,6 +50,12 @@ stage "${deb}"
 mkdir -p "${work}/shlibs/debian"
 printf 'Source: presswork\n\nPackage: presswork\nArchitecture: any\n' > "${work}/shlibs/debian/control"
 depends="$(cd "${work}/shlibs" && dpkg-shlibdeps -O -e "${deb}/usr/bin/presswork" | sed -n 's/^shlibs:Depends=//p')"
+# A newer glibc has the parts of its old libraries in one file, so dpkg-shlibdeps asks for this newer
+# glibc. check-glibc.sh examines the version that the program needs.
+depends="$(sed -E 's/libc6 \(>= [0-9.]+\)/libc6 (>= 2.28)/' <<< "${depends}")"
+# Presswork loads the libraries of the desktop at the start, so dpkg-shlibdeps does not find them.
+# Without them, it stops at the start.
+depends+=", libwayland-client0, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0"
 size="$(du -sk "${deb}" | cut -f 1)"
 mkdir -p "${deb}/DEBIAN"
 cat > "${deb}/DEBIAN/control" << EOF
@@ -59,7 +65,7 @@ Architecture: ${deb_arch}
 Maintainer: The Presswork Authors <https://github.com/getpresswork/presswork/issues>
 Installed-Size: ${size}
 Depends: ${depends}
-Recommends: libxkbcommon0, libvulkan1 | libegl1
+Recommends: libegl1, libvulkan1, libwayland-egl1, xdg-desktop-portal, xdg-utils
 Section: editors
 Priority: optional
 Homepage: https://getpresswork.github.io/presswork/
@@ -80,11 +86,18 @@ Release: 1
 Summary: ${summary}
 License: Apache-2.0
 URL: https://getpresswork.github.io/presswork/
+Requires: libwayland-client.so.0()(64bit)
+Requires: libX11.so.6()(64bit)
+Requires: libX11-xcb.so.1()(64bit)
+Requires: libXcursor.so.1()(64bit)
+Requires: libXi.so.6()(64bit)
 Requires: libxkbcommon.so.0()(64bit)
-Recommends: libvulkan.so.1()(64bit)
+Requires: libxkbcommon-x11.so.0()(64bit)
 Recommends: libEGL.so.1()(64bit)
-Recommends: libwayland-client.so.0()(64bit)
-Recommends: libxkbcommon-x11.so.0()(64bit)
+Recommends: libvulkan.so.1()(64bit)
+Recommends: libwayland-egl.so.1()(64bit)
+Recommends: xdg-desktop-portal
+Recommends: xdg-utils
 %global debug_package %{nil}
 %global __os_install_post %{nil}
 %global _build_id_links none

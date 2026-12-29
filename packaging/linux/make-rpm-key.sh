@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Makes the key that signs the RPM packages and the repositories for Fedora and Linux Mint, one
+# Makes the key that signs the RPM packages and the repositories for the Linux distributions, one
 # time for the project.
 # The private key goes to a file on this computer and to the secret RPM_SIGNING_KEY of the
 # repository on GitHub. Keep a copy of the file in a safe place. With a new key, each user must

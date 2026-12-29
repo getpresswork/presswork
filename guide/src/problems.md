@@ -14,7 +14,7 @@ To get more details, start Presswork with the environment variable `PRESSWORK_LO
 | --- | --- |
 | Windows shows a SmartScreen warning. | The packages have no digital signatures yet. Select **More info**, then **Run anyway**. |
 | macOS does not open Presswork. | Open **System Settings** > **Privacy & Security**, and select **Open Anyway**. |
-| The AppImage does not start on Linux. | Make it executable with `chmod +x`. The Linux packages need glibc 2.35 or later. |
+| The AppImage does not start on Linux. | Make it executable with `chmod +x`. The Linux packages need glibc 2.28 or later. |
 | The folder does not open as a project. | If the folder has Typst files, select **Make it a project** in the note. Presswork adds `presswork.toml` and picks the main file. Without Typst files, use **New project…**. |
 | The computer or Presswork stopped before you saved. | Start Presswork again. It opens the same windows and files, brings back the text, and shows a note. Save the files to keep it, or select **Use the saved files**. |
 | The status bar shows **Typst needs a long time for the text**. | The compilation is much slower than usual for the project. Examine your last changes for a loop that does not end, and correct the text. Presswork then starts a new compilation. |

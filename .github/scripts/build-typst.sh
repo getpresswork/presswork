@@ -27,7 +27,11 @@ patches=()
 for crate in krilla/krilla comemo/comemo; do
   patches+=(--config "patch.crates-io.${crate#*/}.path='${root}/third-party/${crate}'")
 done
-cargo build --release --package typst-cli --features vendor-openssl --target "${target}" \
+build=(cargo)
+if [[ "${target}" == *-linux-* ]]; then
+  build=(bash .github/scripts/cargo-linux.sh)
+fi
+"${build[@]}" build --release --package typst-cli --features vendor-openssl --target "${target}" \
   --manifest-path "${work}/typst/Cargo.toml" --target-dir "${root}/target" "${patches[@]}"
 mv "target/${target}/release/typst" "target/${target}/release/typst-pw"
 cp "${work}/typst/LICENSE" "target/${target}/release/typst-pw.LICENSE"

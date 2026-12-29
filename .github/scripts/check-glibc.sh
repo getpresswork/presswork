@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Ubuntu 22.04 has glibc 2.35, Debian 12 has 2.36.
-maximum=2.35
+# AlmaLinux 8 has glibc 2.28, AlmaLinux 9 has 2.34, and Ubuntu 22.04 has 2.35.
+maximum=2.28
 
 if [[ $# -ne 1 ]]; then
   echo "Usage: check-glibc.sh PROGRAM" >&2

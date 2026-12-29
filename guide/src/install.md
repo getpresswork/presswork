@@ -34,20 +34,20 @@ Presswork needs macOS 13 or later.
 
 ## Linux
 
-The Linux packages need glibc 2.35 or later, for example Ubuntu 22.04, Debian 12, or Fedora 36.
+The Linux packages need glibc 2.28 or later, for example Ubuntu 20.04, Debian 11, or AlmaLinux 8. Fedora, AlmaLinux, Ubuntu, and Linux Mint have a repository, so each new release comes with the updates of the system.
 
 | Package | Use |
 | --- | --- |
 | AppImage | Runs without an installation. Make the file executable with `chmod +x`, then start it. |
-| Debian package (DEB) | For Debian and Ubuntu: `sudo apt install ./presswork-v<version>-x86_64-unknown-linux-gnu.deb` |
-| Red Hat package (RPM) | For Fedora and openSUSE: `sudo dnf install ./presswork-v<version>-x86_64-unknown-linux-gnu.rpm` |
+| Debian package (DEB) | For Debian: `sudo apt install ./presswork-v<version>-x86_64-unknown-linux-gnu.deb` |
+| Red Hat package (RPM) | For openSUSE: `sudo zypper install ./presswork-v<version>-x86_64-unknown-linux-gnu.rpm` |
 | Archive | Extract the `.tar.gz` file and start `presswork`. |
 
 The DEB and RPM packages put `presswork` in `/usr/bin`, add Presswork to the application menu, and tell the desktop that Presswork can open `.typ` files and `presswork.toml` files.
 
-### Fedora repository
+### Fedora and AlmaLinux repository
 
-The repository has Presswork for all Fedora versions that the Fedora project maintains. It starts with Presswork 1.0.0-alpha.2. Add it one time:
+The repository has Presswork for all versions of Fedora and AlmaLinux that their projects maintain. These are Fedora 44 and 45, and AlmaLinux 8, 9, and 10. It starts with Presswork 1.0.0-alpha.2. Add it one time:
 
 ```sh
 sudo curl -fsSL -o /etc/yum.repos.d/presswork.repo https://getpresswork.github.io/presswork/rpm/presswork.repo
@@ -57,14 +57,14 @@ Then install Presswork:
 
 | System | Command |
 | --- | --- |
-| Fedora Workstation, KDE, and the other editions with `dnf` | `sudo dnf install presswork` |
+| AlmaLinux, Fedora Workstation, KDE, and the other editions with `dnf` | `sudo dnf install presswork` |
 | Fedora Silverblue, Kinoite, and the other atomic desktops | `rpm-ostree install presswork`, then start the computer again |
 
-At the first installation, `dnf` shows the key of the repository and asks you to accept it. After that, each new release comes with the updates of the system. Before 1.0, the repository has the prereleases. After 1.0, it has only the releases.
+At the first installation, `dnf` shows the key of the repository and asks you to accept it. After that, each new release comes with the updates of the system.
 
-### Linux Mint repository
+### Ubuntu and Linux Mint repository
 
-The repository has Presswork for all Linux Mint versions that the Linux Mint project maintains. These are Linux Mint 21, 22, and 27, and Linux Mint Debian Edition (LMDE) 7. It starts with Presswork 1.0.0-alpha.2. Add the key and the repository one time:
+The repository has Presswork for all versions of Ubuntu and Linux Mint that their projects maintain. These are Ubuntu 22.04, 24.04, 26.04, and 26.10, Linux Mint 21, 22, and 27, and Linux Mint Debian Edition (LMDE) 7. It starts with Presswork 1.0.0-alpha.2. Add the key and the repository one time:
 
 ```sh
 sudo wget -O /etc/apt/keyrings/presswork.asc https://getpresswork.github.io/presswork/apt/presswork.asc
@@ -78,7 +78,9 @@ sudo apt update
 sudo apt install presswork
 ```
 
-After that, the Update Manager shows each new release. To remove the repository, delete the two files. Before 1.0, the repository has the prereleases. After 1.0, it has only the releases.
+After that, the Software Updater of Ubuntu and the Update Manager of Linux Mint show each new release. To remove the repository, delete the two files.
+
+Before 1.0, the two repositories have the prereleases. After 1.0, they have only the releases.
 
 ### Typst with the corrections
 
@@ -86,9 +88,9 @@ The two repositories also have `typst-pw`, the command-line program of Typst wit
 
 | System | Command |
 | --- | --- |
-| Fedora with `dnf` | `sudo dnf install typst-pw` |
+| Fedora with `dnf`, and AlmaLinux | `sudo dnf install typst-pw` |
 | Fedora Silverblue and the other atomic desktops | `rpm-ostree install typst-pw` |
-| Linux Mint | `sudo apt install typst-pw` |
+| Ubuntu and Linux Mint | `sudo apt install typst-pw` |
 
 Then compile a document with `typst-pw compile book.typ`.
 
@@ -118,6 +120,6 @@ Refer to [Export and preflight](export.md#the-command-line-tool).
 
 At each start, Presswork asks GitHub for the newest release. If a newer release is available, a note shows its version. Select **Open the release page** to open the release in your browser.
 
-Presswork does not update itself yet. To install a new release, download and install its package. With the [Fedora repository](#fedora-repository), run `sudo dnf upgrade`, or `rpm-ostree upgrade` on an atomic desktop. With the [Linux Mint repository](#linux-mint-repository), use the Update Manager. Your projects, settings, and dictionaries stay.
+Presswork does not update itself yet. To install a new release, download and install its package. With a repository, it comes with the updates of the system: `sudo dnf upgrade` on Fedora and AlmaLinux, `rpm-ostree upgrade` on an atomic desktop, the Software Updater on Ubuntu, and the Update Manager on Linux Mint. Your projects, settings, and dictionaries stay.
 
 To stop the check, set the environment variable `PRESSWORK_UPDATE_CHECK=off`.

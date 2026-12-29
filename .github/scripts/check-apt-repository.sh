@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Installs Presswork and typst-pw from an APT repository in a container of each Linux Mint version
-# that the Linux Mint project maintains. For the check, a key for this check only signs the
+# Installs and starts Presswork and typst-pw from an APT repository in a container of each maintained
+# version of Ubuntu and Linux Mint. For the check, a key for this check only signs the
 # repository. The site of the check has TLS, and it sends the packages from a different address, as
 # GitHub does. With "website" as PACKAGES and "newest" as VERSION, the check uses the repository on
 # the website of Presswork.
 
 if [[ $# -lt 2 ]]; then
-  echo "Usage: check-apt-repository.sh PACKAGES VERSION [MINT-VERSION...]" >&2
+  echo "Usage: check-apt-repository.sh PACKAGES VERSION [DISTRIBUTION...]
+A distribution is, for example, ubuntu24.04, mint22.3, or lmde7." >&2
   exit 1
 fi
 
@@ -19,10 +20,16 @@ here="$(cd "$(dirname "$0")" && pwd)"
 if [[ $# -gt 0 ]]; then
   releases=("$@")
 else
-  read -ra releases <<< "$(bash "${here}/mint-versions.sh")"
+  read -ra releases <<< "$(bash "${here}/distribution-versions.sh" ubuntu)"
+  releases=("${releases[@]/#/ubuntu}")
+  # The images of Linux Mint are only for x86_64, as Linux Mint is.
+  if [[ "$(uname -m)" == x86_64 ]]; then
+    read -ra mint <<< "$(bash "${here}/distribution-versions.sh" mint)"
+    releases+=("${mint[@]/#/mint}")
+  fi
 fi
 if [[ ${#releases[@]} -eq 0 ]]; then
-  echo "There is no list of Linux Mint versions." >&2
+  echo "There is no list of versions." >&2
   exit 1
 fi
 
@@ -100,6 +107,11 @@ version="$1"
 site="$2"
 export DEBIAN_FRONTEND=noninteractive
 echo 'Dpkg::Use-Pty "0";' > /etc/apt/apt.conf.d/91check
+# A desktop of Ubuntu has wget. The image does not have it.
+if ! command -v wget > /dev/null; then
+  apt-get update -qq
+  apt-get install --yes --no-install-recommends ca-certificates wget
+fi
 certificate=()
 if [[ -s /site.pem ]]; then
   certificate=(--ca-certificate=/site.pem)
@@ -111,13 +123,19 @@ apt-get update 2>&1 | tee /tmp/update
 if grep -E "^[EWN]:.*(presswork|${site#https://})" /tmp/update; then
   exit 1
 fi
+# A computer with programs for a second architecture also gets no message about Presswork.
+dpkg --add-architecture "$([[ "$(dpkg --print-architecture)" == arm64 ]] && echo armhf || echo i386)"
+apt-get update 2>&1 | tee /tmp/update
+if grep -E "^[EWN]:.*(presswork|${site#https://})" /tmp/update; then
+  exit 1
+fi
 apt-get install --yes --no-install-recommends presswork typst-pw
 dpkg-query --show --showformat='${Package} ${Version}\n' presswork typst-pw
 if [[ "${version}" != newest ]]; then
   [[ "$(dpkg-query --show --showformat='${Version}' presswork)" == "${version}" ]]
   [[ "$(dpkg-query --show --showformat='${Version}' typst-pw)" == *"-${version}" ]]
 fi
-# The images of Linux Mint leave out the documentation of each package.
+# The images leave out the documentation of each package.
 if dpkg --verify presswork typst-pw | grep -v ' /usr/share/doc/'; then
   exit 1
 fi
@@ -139,18 +157,22 @@ typst-pw --version
 [[ "$(typst-pw eval --corrections off --in book.typ 'query(outline).first().location().page()')" == 1 ]]
 typst-pw compile book.typ
 [[ "$(head -c 5 book.pdf)" == "%PDF-" ]]
+bash /start.sh
 apt-get remove --yes presswork typst-pw
 [[ ! -e /usr/bin/presswork && ! -e /usr/bin/typst-pw ]]
 EOF
 for release in "${releases[@]}"; do
-  image="linuxmintd/${release}-amd64"
-  [[ "${release}" == lmde* ]] || image="linuxmintd/mint${release}-amd64"
+  case "${release}" in
+    ubuntu*) image="ubuntu:${release#ubuntu}" ;;
+    mintlmde*) image="linuxmintd/${release#mint}-amd64" ;;
+    *) image="linuxmintd/${release}-amd64" ;;
+  esac
   echo "${image}"
   present="$(docker images --quiet "${image}")"
   # shellcheck disable=SC2086 # The variable has the options for a container behind a proxy.
   docker run --rm --network host ${CONTAINER_OPTIONS:-} --volume "${work}/check.sh:/check.sh:ro,z" \
-    --volume "${work}/site.pem:/site.pem:ro,z" "${image}" bash /check.sh "${version}" "${site}"
-  # Each image needs approximately 3 GB, so an image that this script downloaded does not stay.
+    --volume "${here}/check-start.sh:/start.sh:ro,z" --volume "${work}/site.pem:/site.pem:ro,z" "${image}" bash /check.sh "${version}" "${site}"
+  # Each image of Linux Mint needs approximately 3 GB, so an image that this script downloaded does not stay.
   [[ -n "${present}" ]] || docker image rm "${image}" > /dev/null
 done
-echo "Presswork ${version} and typst-pw install on Linux Mint ${releases[*]}."
+echo "Presswork ${version} and typst-pw install and start on ${releases[*]}."

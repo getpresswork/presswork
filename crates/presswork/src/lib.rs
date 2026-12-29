@@ -299,7 +299,7 @@ mod tests {
 
         assert!(entry.lines().any(|line| line == "Exec=presswork %u"));
         assert!(entry.lines().any(|line| line
-            == "MimeType=text/vnd.typst;application/x-presswork-project;x-scheme-handler/presswork;"));
+            == "MimeType=text/vnd.typst;text/x-typst;application/x-presswork-project;x-scheme-handler/presswork;"));
         assert!(types.contains(r#"<mime-type type="text/vnd.typst">"#));
         assert!(types.contains(r#"<glob pattern="*.typ"/>"#));
         assert!(types.contains(r#"<mime-type type="application/x-presswork-project">"#));

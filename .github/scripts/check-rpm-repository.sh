@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Installs Presswork and typst-pw from an RPM repository in a container of each Fedora version
-# that the Fedora project maintains, and with rpm-ostree on the newest Fedora Silverblue. For the
+# Installs and starts Presswork and typst-pw from an RPM repository in a container of each maintained
+# version of Fedora and AlmaLinux, and with rpm-ostree on the newest Fedora Silverblue. For the
 # check, a key for this check only signs the repository. With "website" as PACKAGES and "newest" as
 # VERSION, the check uses the repository on the website of Presswork.
 
 if [[ $# -lt 2 ]]; then
-  echo "Usage: check-rpm-repository.sh PACKAGES VERSION [FEDORA-VERSION...]" >&2
+  echo "Usage: check-rpm-repository.sh PACKAGES VERSION [DISTRIBUTION...]
+A distribution is, for example, fedora45, almalinux9, or silverblue45." >&2
   exit 1
 fi
 
@@ -18,10 +19,12 @@ here="$(cd "$(dirname "$0")" && pwd)"
 if [[ $# -gt 0 ]]; then
   releases=("$@")
 else
-  read -ra releases <<< "$(bash "${here}/fedora-versions.sh")"
+  read -ra fedora <<< "$(bash "${here}/distribution-versions.sh" fedora)"
+  read -ra almalinux <<< "$(bash "${here}/distribution-versions.sh" almalinux)"
+  releases=("${fedora[@]/#/fedora}" "silverblue${fedora[-1]}" "${almalinux[@]/#/almalinux}")
 fi
 if [[ ${#releases[@]} -eq 0 ]]; then
-  echo "There is no list of Fedora versions." >&2
+  echo "There is no list of versions." >&2
   exit 1
 fi
 
@@ -108,20 +111,22 @@ typst-pw --version
 [[ "$(typst-pw eval --corrections off --in book.typ 'query(outline).first().location().page()')" == 1 ]]
 typst-pw compile book.typ
 [[ "$(head -c 5 book.pdf)" == "%PDF-" ]]
+bash /start.sh
 if command -v rpm-ostree > /dev/null; then
   exit 0
 fi
 dnf remove -y presswork typst-pw
 [[ ! -e /usr/bin/presswork && ! -e /usr/bin/typst-pw ]]
 EOF
-check() {
-  echo "$1"
+for release in "${releases[@]}"; do
+  case "${release}" in
+    fedora*) image="registry.fedoraproject.org/fedora:${release#fedora}" ;;
+    silverblue*) image="quay.io/fedora/fedora-silverblue:${release#silverblue}" ;;
+    *) image="quay.io/almalinuxorg/almalinux:${release#almalinux}" ;;
+  esac
+  echo "${image}"
   # shellcheck disable=SC2086 # The variable has the options for a container behind a proxy.
   docker run --rm --network host ${CONTAINER_OPTIONS:-} --volume "${work}/check.sh:/check.sh:ro,z" \
-    "$1" bash /check.sh "${version}" "${site}"
-}
-for release in "${releases[@]}"; do
-  check "registry.fedoraproject.org/fedora:${release}"
+    --volume "${here}/check-start.sh:/start.sh:ro,z" "${image}" bash /check.sh "${version}" "${site}"
 done
-check "quay.io/fedora/fedora-silverblue:${releases[-1]}"
-echo "Presswork ${version} and typst-pw install on Fedora ${releases[*]} and Silverblue ${releases[-1]}."
+echo "Presswork ${version} and typst-pw install and start on ${releases[*]}."

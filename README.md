@@ -37,7 +37,7 @@ Download a package of the desktop application from the [releases](https://github
 | macOS 13 or later | Disk image (DMG), archive |
 | Linux | AppImage, Debian package (DEB), Red Hat package (RPM), archive |
 
-Fedora and Linux Mint have a [repository](https://getpresswork.github.io/presswork/guide/install.html#fedora-repository) with Presswork, so new releases come with the updates of the system.
+Fedora, AlmaLinux, Ubuntu, and Linux Mint have a [repository](https://getpresswork.github.io/presswork/guide/install.html#linux) with Presswork, so new releases come with the updates of the system.
 
 Use the `x86_64` packages for Intel and Advanced Micro Devices (AMD) processors, and the `aarch64` packages for Arm processors, for example Apple silicon. The packages have no digital signatures yet. Windows shows a SmartScreen warning before the installation. macOS opens the app only after you approve it in System Settings, in Privacy & Security.
 

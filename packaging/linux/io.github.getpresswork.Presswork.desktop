@@ -8,6 +8,6 @@ Icon=io.github.getpresswork.Presswork
 Terminal=false
 Categories=Office;Publishing;
 Keywords=Typst;typesetting;book;publication;
-MimeType=text/vnd.typst;application/x-presswork-project;x-scheme-handler/presswork;
+MimeType=text/vnd.typst;text/x-typst;application/x-presswork-project;x-scheme-handler/presswork;
 StartupNotify=true
 StartupWMClass=io.github.getpresswork.Presswork
