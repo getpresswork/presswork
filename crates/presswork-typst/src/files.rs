@@ -91,6 +91,15 @@ impl Files {
         })
     }
 
+    /// The files that the compilation did not get, because their package is not there.
+    pub(crate) fn without_package(&self) -> Vec<FileId> {
+        self.slots()
+            .iter()
+            .filter(|(_, slot)| matches!(slot.bytes.get(), Some(Err(FileError::Package(_)))))
+            .map(|(&id, _)| id)
+            .collect()
+    }
+
     /// Keeps the state of a file directly before the compilation reads it.
     pub(crate) fn will_read(&self, path: &Path) {
         let mut states = self.0.states.lock().unwrap_or_else(PoisonError::into_inner);

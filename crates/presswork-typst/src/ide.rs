@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -12,6 +12,7 @@ use typst_ide::IdeWorld;
 use typst_layout::PagedDocument;
 
 use crate::outline::point_of;
+use crate::package::PackageName;
 use crate::page_names::PageNames;
 use crate::world::{World, file_id};
 
@@ -98,6 +99,12 @@ impl Analysis {
     #[must_use]
     pub fn has_old_files(&self) -> bool {
         self.world.has_old_files()
+    }
+
+    /// The packages that the compilation did not find.
+    #[must_use]
+    pub fn missing_packages(&self) -> BTreeSet<PackageName> {
+        self.world.missing_packages()
     }
 
     /// Whether the compilation did not find a package. A person can install it while

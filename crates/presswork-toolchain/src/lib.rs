@@ -8,6 +8,7 @@ mod error;
 #[cfg(all(unix, any(test, feature = "testing")))]
 mod fake_checkers;
 mod file_check;
+mod git_packages;
 mod install;
 mod package_folders;
 mod package_tests;
@@ -29,6 +30,7 @@ pub use error::ToolchainError;
 #[cfg(all(unix, any(test, feature = "testing")))]
 pub use fake_checkers::install_fake_checkers;
 pub use file_check::{FileCheck, Finding, add_check};
+pub use git_packages::{GitPackageError, GitPackages};
 pub use install::Toolchains;
 pub use package_folders::PackageFolders;
 pub use package_tests::{Compatibility, PackageTests};

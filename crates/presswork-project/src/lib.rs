@@ -3,6 +3,7 @@ mod kept;
 mod keys;
 mod manifest;
 mod measure;
+mod packages;
 mod problems;
 mod project;
 mod publication;
@@ -18,6 +19,7 @@ pub use manifest::{
     SourceChecks, TestSettings, TypesetSettings, WORD_LIST, standard_label,
 };
 pub use measure::{Length, LengthUnit, PageSize};
+pub use packages::Repositories;
 pub use problems::{ManifestProblem, ManifestProblemKind, manifest_problems};
 pub use project::{Project, default_manifest, natural_order, template_files};
 pub use publication::{Publication, PublicationProblem, is_isbn};

@@ -345,6 +345,12 @@ mod tests {
         let analysis = missing.analysis.as_ref().unwrap();
         assert!(!missing.has_pages());
         assert!(analysis.misses_packages());
+        let names: Vec<String> = analysis
+            .missing_packages()
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(names, ["@local/ink:1.0.0"]);
         assert!(!analysis.has_old_files());
 
         let folder = packages.path().join("local/ink/1.0.0");
@@ -361,6 +367,7 @@ mod tests {
         let analysis = found.analysis.as_ref().unwrap();
         assert!(found.has_pages());
         assert!(!analysis.misses_packages());
+        assert!(analysis.missing_packages().is_empty());
         assert!(!analysis.has_old_files());
     }
 

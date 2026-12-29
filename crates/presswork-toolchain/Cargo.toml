@@ -21,6 +21,7 @@ flate2.workspace = true
 lzma-rust2.workspace = true
 presswork-api.workspace = true
 presswork-client.workspace = true
+presswork-git.workspace = true
 presswork-package.workspace = true
 presswork-project.workspace = true
 presswork-typst.workspace = true
@@ -39,4 +40,5 @@ zip.workspace = true
 
 [dev-dependencies]
 jiff.workspace = true
+presswork-git = { workspace = true, features = ["testing"] }
 lzma-rust2 = { workspace = true, features = ["encoder"] }

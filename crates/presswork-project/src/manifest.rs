@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::ops::{Range, RangeInclusive};
 use std::path::{Path, PathBuf};
 
@@ -6,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{ProfileProblem, ProjectError};
 use crate::measure::{Length, PageSize};
+use crate::packages::{Place, Repositories, repositories};
 use crate::project::is_inside;
 use crate::publication::Publication;
 
@@ -42,6 +44,7 @@ pub struct Manifest {
     pub source: SourceChecks,
     pub tests: TestSettings,
     pub publication: Publication,
+    pub packages: Repositories,
 }
 
 /// The names of the source checks that a project changes.
@@ -411,6 +414,8 @@ struct File {
     source: SourceChecks,
     #[serde(default)]
     tests: TestSettings,
+    #[serde(default)]
+    packages: BTreeMap<String, Place>,
 }
 
 /// An error in the text of a manifest.
@@ -791,6 +796,7 @@ impl Manifest {
             source: file.source,
             tests: file.tests,
             publication: file.publication,
+            packages: repositories(file.packages),
         })
     }
 }
@@ -849,6 +855,7 @@ pub(crate) mod tests {
                     "typeset" => fields::<TypesetSettings>(),
                     "source" => fields::<SourceChecks>(),
                     "tests" => fields::<TestSettings>(),
+                    "packages" => &[presswork_data::ANY_NAME],
                     _ => &[],
                 };
                 (*table, fields)
@@ -876,6 +883,7 @@ pub(crate) mod tests {
                 source: SourceChecks::default(),
                 tests: TestSettings::default(),
                 publication: Publication::default(),
+                packages: Repositories::default(),
             }
         );
     }

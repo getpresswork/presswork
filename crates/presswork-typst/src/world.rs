@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -286,6 +286,16 @@ impl World {
 
     pub(crate) fn misses_packages(&self) -> bool {
         self.files.has_missing_folders()
+    }
+
+    pub(crate) fn missing_packages(&self) -> BTreeSet<PackageName> {
+        let files = self.files.without_package().into_iter();
+        files
+            .filter_map(|id| match id.get().root() {
+                VirtualRoot::Package(spec) => Some(PackageName::from(spec)),
+                VirtualRoot::Project => None,
+            })
+            .collect()
     }
 
     pub(crate) fn read_files_again(&mut self) {

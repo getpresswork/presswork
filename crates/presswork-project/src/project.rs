@@ -4,11 +4,14 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
+use presswork_git::Address;
+
 use crate::error::{ProfileChangeError, ProjectError};
 use crate::manifest::{
     ExportProfile, MANIFEST, Manifest, ProfileChange, with_ignored_check, with_pin,
     with_profile_change, with_room_after_italics, with_tests_before_export,
 };
+use crate::packages::with_repository;
 use crate::publication::{Publication, with_publication};
 use crate::template::{TITLE, Template};
 use crate::write::write_whole;
@@ -151,6 +154,15 @@ impl Project {
 
     pub fn set_tests_before_export(&mut self, on: bool) -> Result<(), ProjectError> {
         self.edit_manifest(|text| with_tests_before_export(text, on))
+    }
+
+    /// Writes the Git repository of a package, or removes the package from the project.
+    pub fn set_repository(
+        &mut self,
+        name: &str,
+        address: Option<&Address>,
+    ) -> Result<(), ProjectError> {
+        self.edit_manifest(|text| with_repository(text, name, address))
     }
 
     /// Writes the name of a source check that the project does not use.

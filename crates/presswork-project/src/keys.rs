@@ -1,4 +1,4 @@
-use presswork_data::{Key, Shape};
+use presswork_data::{ANY_NAME, Key, Shape};
 
 const CHOICE: &[&str] = &["true", "false"];
 
@@ -38,7 +38,7 @@ const SOURCE_CHECKS: [&str; 25] = [
 const OPTIONAL_CHECKS: [&str; 3] = ["manual-layout", "hyphen-as-dash", "space-before-unit"];
 
 /// The keys of `presswork.toml`.
-pub static MANIFEST_KEYS: [Key; 7] = [
+pub static MANIFEST_KEYS: [Key; 8] = [
     Key::new("project", "key-project", Shape::Table).with_keys(&[
         Key::new("name", "key-project-name", Shape::Text),
         Key::new("main", "key-project-main", Shape::Text),
@@ -112,6 +112,12 @@ pub static MANIFEST_KEYS: [Key; 7] = [
         Shape::Plain,
     )
     .with_values(CHOICE)]),
+    Key::new("packages", "key-packages", Shape::Table).with_keys(&[Key::new(
+        ANY_NAME,
+        "key-packages-name",
+        Shape::Table,
+    )
+    .with_keys(&[Key::new("git", "key-packages-git", Shape::Text)])]),
 ];
 
 #[cfg(test)]

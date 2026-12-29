@@ -6017,6 +6017,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "presswork-git"
+version = "1.0.0-alpha.3"
+dependencies = [
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "presswork-i18n"
 version = "1.0.0-alpha.3"
 dependencies = [
@@ -6119,6 +6127,7 @@ name = "presswork-project"
 version = "1.0.0-alpha.3"
 dependencies = [
  "presswork-data",
+ "presswork-git",
  "serde",
  "serde_json",
  "tempfile",
@@ -6283,6 +6292,7 @@ dependencies = [
  "lzma-rust2",
  "presswork-api",
  "presswork-client",
+ "presswork-git",
  "presswork-package",
  "presswork-project",
  "presswork-typst",

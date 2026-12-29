@@ -8,7 +8,7 @@ pub(crate) const PACKAGE_MANIFEST: &str = "typst.toml";
 pub const LOCAL_NAMESPACE: &str = "local";
 const UNIVERSE: &str = "preview";
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PackageName {
     pub namespace: String,
     pub name: String,

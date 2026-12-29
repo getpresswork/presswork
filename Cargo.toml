@@ -19,6 +19,7 @@ presswork-client = { path = "crates/presswork-client" }
 presswork-data = { path = "crates/presswork-data" }
 presswork-domain = { path = "crates/presswork-domain" }
 presswork-editor = { path = "crates/presswork-editor" }
+presswork-git = { path = "crates/presswork-git" }
 presswork-i18n = { path = "crates/presswork-i18n" }
 presswork-language = { path = "crates/presswork-language" }
 presswork-library = { path = "crates/presswork-library" }
