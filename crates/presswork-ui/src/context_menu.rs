@@ -69,9 +69,10 @@ impl<Message> Entry<Message> {
         &self.words
     }
 
+    /// A command that cannot operate now has no message.
     #[must_use]
-    pub fn is_enabled(&self) -> bool {
-        self.message.is_some()
+    pub fn message(&self) -> Option<&Message> {
+        self.message.as_ref()
     }
 
     pub fn map<B>(self, change: impl FnOnce(Message) -> B) -> Entry<B> {
@@ -347,10 +348,12 @@ impl<Message> Widget<Message, Theme, Renderer> for ContextMenu<'_, Message> {
                 translation,
             );
         };
-        let card = card(&entries, state.selected);
+        let rows = rows(&entries);
+        let card = card(&entries, &rows, state.selected);
         menu_tree.diff(&card);
         Some(overlay::Element::new(Box::new(Menu {
             card,
+            rows,
             messages: entries.into_iter().map(|entry| entry.message).collect(),
             anchor: anchor + translation,
             state,
@@ -365,14 +368,32 @@ impl<'a, Message: 'a> From<ContextMenu<'a, Message>> for Element<'a, Message> {
     }
 }
 
-/// The buttons send the number of their entry.
-fn card<'a, Message>(entries: &[Entry<Message>], selected: Option<usize>) -> Element<'a, usize> {
-    let mut items = column![];
+/// The number of the entry in each row of the menu. A line has no entry.
+fn rows<Message>(entries: &[Entry<Message>]) -> Vec<Option<usize>> {
+    let mut rows = Vec::new();
     for (number, entry) in entries.iter().enumerate() {
         if entry.starts_group && number > 0 {
+            rows.push(None);
+        }
+        rows.push(Some(number));
+    }
+    rows
+}
+
+/// The buttons send the number of their entry.
+fn card<'a, Message>(
+    entries: &[Entry<Message>],
+    rows: &[Option<usize>],
+    selected: Option<usize>,
+) -> Element<'a, usize> {
+    let mut items = column![];
+    for row_entry in rows {
+        let Some(number) = *row_entry else {
             let line = rule::horizontal(1).style(style::hairline);
             items = items.push(container(line).padding([gap::XS, gap::XXS]));
-        }
+            continue;
+        };
+        let entry = &entries[number];
         let enabled = entry.message.is_some();
         let keys = entry.keys.clone().map(|keys| {
             let keys = text(keys).size(font_size::SMALL);
@@ -395,11 +416,14 @@ fn card<'a, Message>(entries: &[Entry<Message>], selected: Option<usize>) -> Ele
             button(content)
                 .width(Fill)
                 .padding([gap::XS + gap::XXS, gap::S])
-                .style(move |theme, status| {
+                // The menu is new for each event, so a button does not know its own state.
+                .style(move |theme, _| {
                     let status = if is_selected {
                         button::Status::Hovered
+                    } else if enabled {
+                        button::Status::Active
                     } else {
-                        status
+                        button::Status::Disabled
                     };
                     style::menu_item(theme, status)
                 })
@@ -416,6 +440,7 @@ fn card<'a, Message>(entries: &[Entry<Message>], selected: Option<usize>) -> Ele
 
 struct Menu<'b, Message> {
     card: Element<'b, usize>,
+    rows: Vec<Option<usize>>,
     messages: Vec<Option<Message>>,
     anchor: Rectangle,
     state: &'b mut State,
@@ -433,6 +458,17 @@ impl<Message> Menu<'_, Message> {
             shell.publish(message);
             self.close(shell);
         }
+    }
+
+    /// The entry at the pointer, if it can operate.
+    fn at(&self, layout: Layout<'_>, cursor: mouse::Cursor) -> Option<usize> {
+        let place = cursor.position()?;
+        let row = layout
+            .children()
+            .next()?
+            .children()
+            .position(|row| row.bounds().contains(place))?;
+        self.rows[row].filter(|number| self.messages[*number].is_some())
     }
 
     /// The next entry that can operate, in the direction of the arrow key.
@@ -512,8 +548,13 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Menu<'_, Message> {
                 self.close(shell);
                 return;
             }
-            Event::Mouse(mouse::Event::CursorMoved { .. }) if is_over => {
-                self.state.selected = None;
+            // The pointer and the arrow keys move the same mark.
+            Event::Mouse(mouse::Event::CursorMoved { .. }) => {
+                let selected = self.at(layout, cursor);
+                if selected != self.state.selected {
+                    self.state.selected = selected;
+                    shell.request_redraw();
+                }
             }
             _ => {}
         }
@@ -561,12 +602,6 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer> for Menu<'_, Message> {
         layout: Layout<'_>,
         cursor: mouse::Cursor,
     ) {
-        // Only one entry shows its background, also when the pointer is over a different one.
-        let cursor = if self.state.selected.is_some() {
-            mouse::Cursor::Unavailable
-        } else {
-            cursor
-        };
         self.card.as_widget().draw(
             self.tree,
             renderer,
@@ -603,6 +638,8 @@ fn place(anchor: Rectangle, card: Size, window: Size) -> Point {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use iced::advanced::mouse::Button;
     use iced::widget::{column, container};
 
@@ -774,6 +811,41 @@ mod tests {
         let mut page = page.showing(view(&[OTHER]));
 
         assert!(!page.has(MENU));
+    }
+
+    fn dark_pixels(picture: &[u8]) -> usize {
+        let ink = |pixel: &&[u8; 4]| pixel[..3].iter().all(|part| *part < 100);
+        picture.as_chunks().0.iter().filter(ink).count()
+    }
+
+    #[test]
+    fn only_the_words_of_a_command_that_can_operate_are_dark() {
+        let picture = |enabled: bool| {
+            let row = container(space()).width(180).height(20).id(ROW);
+            let menu = context_menu(row, ROW, move || {
+                vec![Entry::new(Icon::Pencil, "Rename", String::new()).enabled(enabled)]
+            });
+            let mut page = Page::new(menu.without_mark().into());
+            right_click(&mut page, ROW);
+            let start = Instant::now();
+            page.picture(start);
+            page.picture(start + Duration::from_secs(1))
+        };
+
+        assert!(dark_pixels(&picture(true)) > 20);
+        assert_eq!(dark_pixels(&picture(false)), 0);
+    }
+
+    #[test]
+    fn the_pointer_and_the_arrow_keys_move_the_same_mark() {
+        let mut page = page();
+        right_click(&mut page, ROW);
+        let menu = page.bounds(MENU);
+
+        page.point_at(Point::new(menu.center_x(), menu.y + menu.height - 14.0));
+        let messages = page.send(&[key(Named::ArrowDown), key(Named::Enter)]);
+
+        assert_eq!(messages, ["rename row"]);
     }
 
     #[test]
